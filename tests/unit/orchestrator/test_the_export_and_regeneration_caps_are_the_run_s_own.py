@@ -77,3 +77,34 @@ def test_a_check_out_of_time_says_the_run_s_own_deadline() -> None:
     refusal = derived._out_of_time("m/board.kicad_sch", 3_600.0)  # noqa: SLF001 - its words
     assert "deadline of 3600 s" in refusal.reason
     assert "deadline of 900 s" in derived._out_of_time("m/board.kicad_sch").reason  # noqa: SLF001
+
+
+def _record(tmp_path: Path, timeout_s: int) -> object:
+    import json
+    from types import SimpleNamespace
+
+    root = tmp_path / f"root-{timeout_s}"
+    root.mkdir()
+    entry = {
+        "source": ".kicad_sch",
+        "products": [".net"],
+        "argv": ["{interpreter}", "-I", "{root}/regen.py", "{source}"],
+        "timeout_s": timeout_s,
+    }
+    (root / derived.DERIVED_FILE).write_text(json.dumps({"derivations": [entry]}))
+    return SimpleNamespace(roots=(str(root),))
+
+
+def test_a_recipe_past_the_run_s_own_timeout_is_refused_as_before(tmp_path: Path) -> None:
+    import pytest
+
+    at_600 = derived.read_derivations(_record(tmp_path, 600))  # type: ignore[arg-type]
+    assert at_600[0].derivation.timeout_s == 600
+    # A run that names no bound refuses 601 with the words it always had.
+    with pytest.raises(derived.DerivedError, match="less than or equal to 600"):
+        derived.read_derivations(_record(tmp_path, 601))  # type: ignore[arg-type]
+    # A run that names 1,800 takes it, and refuses past it.
+    named = derived.read_derivations(_record(tmp_path, 1_800), timeout_s=1_800)  # type: ignore[arg-type]
+    assert named[0].derivation.timeout_s == 1_800
+    with pytest.raises(derived.DerivedError, match="less than or equal to 1200"):
+        derived.read_derivations(_record(tmp_path, 1_201), timeout_s=1_200)  # type: ignore[arg-type]

@@ -70,8 +70,10 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    ValidationInfo,
     field_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from physgate.orchestrator.exceptions import GitError, InvocationError
 from physgate.orchestrator.exports import EXPORTS_DIR, SHOWN_IN_FULL, cap_of, suffix_of
@@ -178,6 +180,18 @@ class Derivation(BaseModel):
         default_factory=dict, max_length=16
     )
 
+    @field_validator("timeout_s")
+    @classmethod
+    def _within_the_run_s_own(cls, timeout_s: int, info: ValidationInfo) -> int:
+        # Held to the run's own bound on one regeneration (``limits.regeneration_timeout_s``):
+        # the code's where the run names none, so a record that names more is refused as before.
+        limit = (info.context or {}).get("timeout_s", MAX_TIMEOUT_S)
+        if timeout_s > limit:
+            raise PydanticCustomError(
+                "less_than_equal", "Input should be less than or equal to {le}", {"le": limit}
+            )
+        return timeout_s
+
     @field_validator("products")
     @classmethod
     def _shown_kinds(cls, products: tuple[str, ...]) -> tuple[str, ...]:
@@ -244,10 +258,14 @@ class HeldExports:
 _UNMADE: tuple[type[Exception], ...] = (OSError, GitError, RegenerationBoundError)
 
 
-def read_derivations(recorded: ToolEnvironment) -> tuple[Recipe, ...]:
+def read_derivations(
+    recorded: ToolEnvironment, *, timeout_s: int = MAX_TIMEOUT_S
+) -> tuple[Recipe, ...]:
     """Every entry of the record at the recorded roots; a root without the file adds none.
 
-    Read only once the environment has been held to the run's record.
+    Read only once the environment has been held to the run's record. An entry's ``timeout_s``
+    is held to ``timeout_s``, the run's own bound on one regeneration: the code's where the run
+    names none.
 
     Raises:
         DerivedError: a file cannot be read, is no regular file, is too big, or is outside its
@@ -266,7 +284,9 @@ def read_derivations(recorded: ToolEnvironment) -> tuple[Recipe, ...]:
             msg = f"{path} is no regular file of at most {MAX_DERIVED_BYTES} bytes"
             raise DerivedError(msg)
         try:
-            record = _Record.model_validate_json(path.read_bytes())
+            record = _Record.model_validate_json(
+                path.read_bytes(), context={"timeout_s": timeout_s}
+            )
         except OSError as exc:
             raise DerivedError(_unreadable(path, exc)) from None
         except ValidationError as exc:
@@ -364,7 +384,9 @@ def held_exports(  # noqa: PLR0913 - the change and the two ways to act on it
     """
     module = PurePosixPath(module_dir)
     timeout_s, total_s, most = bounds.resolved()
-    picked = _picked(repo, base, commit, module, environment, git_dir, most=most)
+    picked = _picked(
+        repo, base, commit, module, environment, git_dir, most=most, timeout_s=timeout_s
+    )
     if isinstance(picked, ExportRefusal):
         return HeldExports(refusal=picked)
     given = _Given(time.monotonic() + total_s, timeout_s, total_s, export_scale)
@@ -387,6 +409,7 @@ def _picked(  # noqa: PLR0911 - each refusal is its own return
     git_dir: GitDir | None,
     *,
     most: int = MAX_SETS_PER_CHECK,
+    timeout_s: int = MAX_TIMEOUT_S,
 ) -> ExportRefusal | list[tuple[_Set, ToolEnvironment]]:
     """The sets the change touches, each with the held environment, or why none may be made.
 
@@ -422,7 +445,7 @@ def _picked(  # noqa: PLR0911 - each refusal is its own return
             subject=shown[0],
         )
     try:
-        recipes = read_derivations(held)
+        recipes = read_derivations(held, timeout_s=timeout_s)
     except DerivedError as exc:
         return ExportRefusal(
             reason=(
