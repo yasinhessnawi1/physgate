@@ -236,9 +236,12 @@ def test_the_budget_is_read_from_the_first_line_as_the_loop_writes_it(tmp_path: 
     assert "repair_budget" not in _opening(None)
     assert budgets("before", _opening(None)) == {3}
     assert budgets("now", _opening(REPAIR_BUDGET)) == {REPAIR_BUDGET}
-    # A budget no code writes, or a first line that is no run's opening, does not read.
+    # A budget no run may name (one to ten), or a first line that is no run's opening, does not
+    # read.
+    from physgate.orchestrator.budget import MAX_REPAIR_BUDGET
+
     for name, first in (
-        ("four", _opening(REPAIR_BUDGET) | {"repair_budget": 4}),
+        ("eleven", _opening(REPAIR_BUDGET) | {"repair_budget": MAX_REPAIR_BUDGET + 1}),
         ("bare", {"kind": "run_started", "repair_budget": REPAIR_BUDGET}),
     ):
         with pytest.raises(analyse.AnalysisError):
