@@ -64,6 +64,7 @@ from physgate.reviewers.packet import (
     cut_lines,
     file_listing,
     split_parts,
+    unmarked,
 )
 from physgate.reviewers.places import READ_DIRNAME
 from physgate.reviewers.rubric import Rubric
@@ -378,7 +379,7 @@ def check_plan_packet(packet: PlanPacket, under: PlanUnderReview) -> None:
                 msg = f"a {kind} part is missing or is not what was issued"
                 raise PacketError(msg, part=part.name)
             bodies.append(body)
-        if not parts or b"".join(bodies) != source:
+        if not parts or unmarked(b"".join(bodies), source) != source:
             msg = f"the {kind}'s parts joined are not what they were cut from"
             raise PacketError(msg, read=str(read))
     recorded = (packet.brief_sha256, packet.plan_sha256, packet.stream_seal)

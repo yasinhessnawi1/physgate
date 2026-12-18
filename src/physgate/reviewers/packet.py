@@ -1093,7 +1093,12 @@ def _excerpt_parts(
         inside: bytes | None = None
         # A line longer than half a part is shown in pieces, so each fits a part with what
         # it must hold before it; a fence line is short and is never cut.
-        cut_shown = [piece for line in shown for piece in pieces(line, PART_MAX_BYTES // 2)]
+        rendering = b"".join(lines)
+        cut_shown = [
+            piece
+            for number, line in enumerate(shown, start=1)
+            for piece in marked_pieces(line, number, split_nonce(rendering), PART_MAX_BYTES // 2)
+        ]
         for index, line in enumerate(cut_shown):
             after = inside
             if line.startswith(opening):
@@ -1151,17 +1156,90 @@ def pieces(line: bytes, limit: int = PART_MAX_BYTES) -> list[bytes]:
     return found
 
 
+#: The room a piece leaves in its part for the harness's notes around it.
+_NOTE_ROOM = 400
+
+
+def split_nonce(data: bytes) -> str:
+    """The code the harness's notes in ``data``'s parts carry: from ``data``'s own digest.
+
+    The work under review writes the lines, but cannot write this code into them: it would have to
+    be a digest of the very bytes that hold it. A check holding parts to their source computes it
+    again from the source.
+    """
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _head(nonce: str, number: int, k: int, n: int) -> bytes:
+    return f"[harness {nonce}: continues line {number}, piece {k} of {n}] ".encode()
+
+
+def _tail(nonce: str, number: int, k: int, n: int) -> bytes:
+    if k == 1:
+        return (
+            f" [harness {nonce}: line {number} is longer than one part, so it is shown in {n} "
+            "pieces; each later piece starts with a note naming the line it continues, and no "
+            "note is part of the file]"
+        ).encode()
+    return f" [harness {nonce}: line {number} continues in piece {k + 1} of {n}]".encode()
+
+
+_NOTE = re.compile(
+    rb"\[harness ([0-9a-f]{16}): continues line [0-9]+, piece [0-9]+ of [0-9]+\] "
+    rb"| \[harness ([0-9a-f]{16}): line [0-9]+ (?:continues in piece [0-9]+ of [0-9]+|is longer "
+    rb"than one part, so it is shown in [0-9]+ pieces; each later piece starts with a note naming "
+    rb"the line it continues, and no note is part of the file)\]"
+)
+
+
+def unmarked(joined: bytes, source: bytes) -> bytes:
+    """``joined`` parts of ``source`` without the harness's notes: only those carrying its code.
+
+    A note the data itself holds carries another code, and is data.
+    """
+    nonce = split_nonce(source).encode()
+
+    def drop(found: re.Match[bytes]) -> bytes:
+        code = found.group(1) or found.group(2)
+        return b"" if code == nonce else found.group(0)
+
+    return _NOTE.sub(drop, joined) if b"[harness " in joined else joined
+
+
+def marked_pieces(line: bytes, number: int, nonce: str, limit: int = PART_MAX_BYTES) -> list[bytes]:
+    """``line`` (line ``number``) as :func:`pieces` for display, each continuation marked.
+
+    Every piece but the first starts with a harness note naming the line it continues, and every
+    piece but the last ends with one saying the line goes on; the notes carry ``nonce``. A line
+    that fits is itself, with no note.
+    """
+    if len(line) <= limit:
+        return [line]
+    cut = pieces(line, limit - _NOTE_ROOM)
+    n = len(cut)
+    return [
+        (_head(nonce, number, k, n) if k > 1 else b"")
+        + piece
+        + (_tail(nonce, number, k, n) if k < n else b"")
+        for k, piece in enumerate(cut, start=1)
+    ]
+
+
 def split_parts(data: bytes, pattern: str) -> list[tuple[str, bytes]]:
     """``data`` cut at line boundaries into parts one read can show whole, named by ``pattern``.
 
-    A line longer than one part is cut into pieces (:func:`pieces`), each in a part of its own:
-    split for display, never refused, the parts joined still ``data`` byte for byte. Data with no
-    such line is cut exactly as before.
+    A line longer than one part is cut into pieces of its own bytes (:func:`pieces`), each in a
+    part of its own, every continuation marked by the harness (:func:`marked_pieces`): split for
+    display, never refused. The parts joined without the notes (:func:`unmarked`) are ``data``
+    byte for byte; data with no such line is cut exactly as before, with no note.
     """
     parts: list[list[bytes]] = []
     size = 0
-    for line in data.splitlines(keepends=True):
-        for piece in pieces(line):
+    nonce: str | None = None
+    for number, line in enumerate(data.splitlines(keepends=True), start=1):
+        if len(line) > PART_MAX_BYTES and nonce is None:
+            nonce = split_nonce(data)
+        for piece in marked_pieces(line, number, nonce or "", PART_MAX_BYTES):
             full = size + len(piece) > PART_MAX_BYTES or (
                 parts and len(parts[-1]) >= PART_MAX_LINES
             )
@@ -2010,13 +2088,14 @@ def check_parts(packet: Packet, *, repo: Path, base_commit: str) -> None:
             bodies.append(body)
         joined[kind] = b"".join(bodies)
     transcript, _, _ = _rendered(artefact, _sealed(artefact), packet.transcript_nonces)
-    if joined["transcript"] != transcript or _digest(transcript) != packet.transcript_sha256:
+    shown = unmarked(joined["transcript"], transcript)
+    if shown != transcript or _digest(transcript) != packet.transcript_sha256:
         msg = "the transcript's parts joined are not the sealed trajectory's rendering"
         raise PacketError(msg, read=str(read))
     _check_earlier(packet, artefact, read)
     _check_session_hits(packet, artefact, read)
     diff = _diff(Path(repo), base_commit, artefact.attempt_commit, carried(artefact))
-    if joined["diff"] != diff or _digest(diff) != packet.diff_sha256:
+    if unmarked(joined["diff"], diff) != diff or _digest(diff) != packet.diff_sha256:
         msg = "the diff's parts joined are not the attempt's diff"
         raise PacketError(msg, read=str(read))
     _check_series_parts(packet, artefact, read)
@@ -2028,7 +2107,8 @@ def check_parts(packet: Packet, *, repo: Path, base_commit: str) -> None:
     _check_parts_record(packet, artefact, read)
     _check_copies(packet, artefact, read, Path(repo))
     # The listing names every file under ``read/`` as it stands now, and nothing else.
-    if joined["listing"] != file_listing(read, {part.name for part in packet.files_parts}):
+    listing = file_listing(read, {part.name for part in packet.files_parts})
+    if unmarked(joined["listing"], listing) != listing:
         msg = "the listing's parts joined are not the files under the read directory"
         raise PacketError(msg, read=str(read))
 
@@ -2064,7 +2144,7 @@ def _check_earlier(packet: Packet, artefact: Artefact, read: Path) -> None:
             msg = "the packet issued earlier attempts the attempt does not carry"
             raise PacketError(msg, read=str(read))
         return
-    joined = _issued(read, packet.earlier_parts, "an earlier attempt's")
+    joined = unmarked(_issued(read, packet.earlier_parts, "an earlier attempt's"), earlier.data)
     if joined != earlier.data or _digest(earlier.data) != packet.earlier_sha256:
         msg = "the earlier attempts' parts joined are not their sealed streams' rendering"
         raise PacketError(msg, read=str(read))
@@ -2156,7 +2236,7 @@ def _check_series_parts(packet: Packet, artefact: Artefact, read: Path) -> None:
             msg = "a series part is missing or is not what was issued"
             raise PacketError(msg, part=part.name)
         bodies.append(body)
-    if b"".join(bodies) != series or _digest(series) != packet.series_sha256:
+    if unmarked(b"".join(bodies), series) != series or _digest(series) != packet.series_sha256:
         msg = "the series parts joined are not the listing of the attempt's sealed records"
         raise PacketError(msg, read=str(read))
 
