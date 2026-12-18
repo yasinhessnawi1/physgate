@@ -183,3 +183,40 @@ def test_the_command_drives_resume_with_the_run_s_own_arguments(tmp_path: Path) 
     )
     assert autopilot(args, main) == 0
     assert seen == [["resume", "--run-dir", str(tmp_path.resolve()), "--install", "x"]]
+
+
+def test_a_rule_whose_decision_was_never_taken_is_not_counted(tmp_path: Path) -> None:
+    rig = _exhausted(tmp_path)
+    loop = rig.open()
+    decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    # Killed before the loop took the decision: the line stands, and counts for nothing yet.
+    events = read_events(tmp_path / "events.jsonl")
+    assert any(isinstance(e, RuleApplied) for e in events)
+    assert rule_counts(events) == {}
+
+
+def test_the_last_attempt_ending_on_no_verdict_restarts_or_merges_as_a_rejection_does() -> None:
+    from types import SimpleNamespace
+
+    from physgate.orchestrator.autonomy import rule_for
+    from physgate.orchestrator.replay import RunState
+
+    ending = SimpleNamespace(on_reject="end_subtask", on_approve="record_only")
+    item: Any = SimpleNamespace(source="review_unavailable", subtask_id="s9", consequence=ending)
+    decided = rule_for(item, RunState())
+    assert decided is not None and decided.rule == "ended_unmerged"
+    retrying = SimpleNamespace(on_reject="retry", on_approve="record_only")
+    item.consequence = retrying
+    decided = rule_for(item, RunState())
+    assert decided is not None and decided.rule == "no_verdict_rejected"
+
+
+def test_unbuilt_decomposition_retries_are_refused() -> None:
+    from orch_helpers import make_config
+    from pydantic import ValidationError
+
+    from physgate.orchestrator.run_config import RunLimits
+
+    with pytest.raises(ValidationError, match="not built"):
+        make_config(limits=RunLimits(decomposition_retries=2))

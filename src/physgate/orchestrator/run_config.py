@@ -895,6 +895,20 @@ class RunConfig(_Frozen):
         return self
 
     @model_validator(mode="after")
+    def _decomposition_retries_are_not_built(self) -> RunConfig:
+        # The decomposition retries its call once, on a schema refusal, as before: a run that
+        # names more would record a choice that changes nothing it does.
+        today = RunLimits()
+        named = (self.limits.decomposition_retries, self.limits.decomposition_retry_on)
+        if named != (today.decomposition_retries, today.decomposition_retry_on):
+            msg = (
+                "limits.decomposition_retries and decomposition_retry_on are not built: the "
+                "decomposition retries once, on a schema refusal; leave them out"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _level5_acts_on_its_rules(self) -> RunConfig:
         # At level 5 each point a person decides is a rule whose decision acts, so the run acts on
         # decisions; a run that only records them would wait on every item for ever.

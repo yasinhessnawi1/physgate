@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Literal
 
 from physgate.orchestrator import restart_rules
-from physgate.orchestrator.events import Event, RuleApplied, RuleName
+from physgate.orchestrator.events import DecisionTaken, Event, Merged, RuleApplied, RuleName
 from physgate.orchestrator.queue import (
     PersonDecision,
     QueueItem,
@@ -90,11 +90,14 @@ def rule_for(item: QueueItem, state: RunState) -> RuleDecision | None:
     """The rule's decision on ``item``, or ``None`` for an item no run decides (after its end)."""
     source = item.source
     consequence = item.consequence
-    if source == "review_unavailable":
-        return RuleDecision("no_verdict_rejected", "reject")
-    if source == "review_blocked":
-        return RuleDecision("blocked_rejected", "reject")
-    if source == "repair_budget_exhausted":
+    ending = consequence is not None and consequence.on_reject == "end_subtask"
+    if source in ("review_unavailable", "review_blocked") and not ending:
+        name: RuleName = (
+            "no_verdict_rejected" if source == "review_unavailable" else "blocked_rejected"
+        )
+        return RuleDecision(name, "reject")
+    if source in ("repair_budget_exhausted", "review_unavailable", "review_blocked"):
+        # The subtask's last attempt: a reject ends it, so it restarts or merges unapproved.
         if may_restart(state, item.subtask_id):
             return RuleDecision("ended_to_restart", "reject")
         if consequence is not None and consequence.on_approve == "merge_attempt":
@@ -174,26 +177,39 @@ def decide_open_items(
     return applied
 
 
-def owed_restarts(state: RunState, events: Iterable[Event]) -> list[str]:
-    """The modules the rules ended to restart and that may be restarted now, oldest first."""
-    ended = [
-        e.subtask_id
-        for e in events
-        if isinstance(e, RuleApplied) and e.rule == "ended_to_restart" and e.subtask_id
+def owed_restarts(state: RunState, events: Iterable[Event] = ()) -> list[str]:
+    """Every module that ended without a merge and may be restarted now, by the run's state.
+
+    Read from the state alone, whatever ended the module (the last attempt rejected, a review
+    with no verdict at the last attempt, a fix that was not accepted): at level 5 each is
+    restarted while its allowance lasts. ``events`` is kept for callers that pass the log.
+    """
+    del events
+    return [
+        subtask_id
+        for subtask_id, sub in state.subtasks.items()
+        if sub.status == "rejected"
+        and sub.successor is None
+        and restart_rules.refusal(state, subtask_id) is None
     ]
-    owed: list[str] = []
-    for subtask_id in dict.fromkeys(ended):
-        sub = state.subtasks.get(subtask_id)
-        if sub is None or sub.successor is not None:
-            continue
-        if restart_rules.refusal(state, subtask_id) is None:
-            owed.append(subtask_id)
-    return owed
+
+
+def _applied(events: Iterable[Event]) -> list[RuleApplied]:
+    """Every rule line that took effect: one on an item only once its decision was taken.
+
+    A rule's line is written before its decision, so a process killed between the two, or a
+    decision refused, leaves a line that did nothing; the next round writes the rule again.
+    """
+    lines = list(events)
+    taken = {e.item_id for e in lines if isinstance(e, DecisionTaken)}
+    return [
+        e for e in lines if isinstance(e, RuleApplied) and (e.item_id is None or e.item_id in taken)
+    ]
 
 
 def rule_counts(events: Iterable[Event]) -> dict[str, int]:
-    """How often each rule of level 5 was applied in the run, by its name."""
-    return dict(Counter(e.rule for e in events if isinstance(e, RuleApplied)))
+    """How often each rule of level 5 took effect in the run, by its name."""
+    return dict(Counter(e.rule for e in _applied(events)))
 
 
 def unapproved_modules(events: Iterable[Event]) -> tuple[str, ...]:
@@ -201,10 +217,12 @@ def unapproved_modules(events: Iterable[Event]) -> tuple[str, ...]:
 
     A result reports ``complete`` and ``complete with N unapproved modules`` apart.
     """
+    lines = list(events)
+    merged = {e.subtask_id for e in lines if isinstance(e, Merged)}
     return tuple(
         e.subtask_id
-        for e in events
-        if isinstance(e, RuleApplied) and e.rule == "merge_unapproved" and e.subtask_id
+        for e in _applied(lines)
+        if e.rule == "merge_unapproved" and e.subtask_id and e.subtask_id in merged
     )
 
 
