@@ -46,6 +46,7 @@ from typing import Literal
 
 from physgate.orchestrator import restart_rules
 from physgate.orchestrator.events import DecisionTaken, Event, Merged, RuleApplied, RuleName
+from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.queue import (
     PersonDecision,
     QueueItem,
@@ -141,44 +142,80 @@ def combined_verdict(verdicts: Sequence[Verdict]) -> Verdict:
     return "pass"
 
 
+def _fallbacks(decided: RuleDecision, item: QueueItem) -> list[RuleDecision]:
+    """``decided``, then the rules that follow it where the queue refuses it.
+
+    An item that ends a module merges unapproved where an approve may merge it, else ends
+    unmerged; any other item has none.
+    """
+    chain = [decided]
+    ending = decided.rule in ("ended_to_restart", "merge_unapproved")
+    if not ending:
+        return chain
+    consequence = item.consequence
+    if decided.rule != "merge_unapproved" and (
+        consequence is not None and consequence.on_approve == "merge_attempt"
+    ):
+        chain.append(RuleDecision("merge_unapproved", "approve"))
+    chain.append(RuleDecision("ended_unmerged", "reject"))
+    return chain
+
+
 def decide_open_items(
     run_dir: Path, state: RunState, emit: Callable[[dict[str, object]], RuleApplied]
 ) -> list[RuleApplied]:
     """Decide every open item by its rule: its line, then its decision, written as the rule's.
 
     The loop takes each decision at its next boundary, as it takes any. An item no rule decides
-    (one only a command lists after a run's end) is left.
+    (one only a command lists after a run's end) is left. A rule's line is written once per item:
+    a later round, after a process was killed between the line and its decision, writes the
+    decision under the line already there. Where the queue refuses a decision (a merge whose
+    trajectories no longer hold their seals, a view gone stale), the item's next rule follows
+    (:func:`_fallbacks`), its line saying why the one before was refused; an item no rule can
+    decide is left, and the driver goes on. Returns the line of every decision written now.
     """
     applied: list[RuleApplied] = []
     view = read_queue(run_dir)
+    written = {(e.item_id, e.rule): e for e in state.rules_applied if e.item_id is not None}
     for item in view.open_items():
-        decided = rule_for(item, state)
-        if decided is None:
+        first = rule_for(item, state)
+        if first is None:
             continue
-        shown = f" {decided.position}" if decided.position else ""
-        line = emit(
-            {
-                "rule": decided.rule,
-                "subtask_id": item.subtask_id,
-                "item_id": item.item_id,
-                "verb": decided.verb,
-                "position": decided.position,
-                "detail": f"{item.source}: {decided.verb}{shown}",
-            }
-        )
-        applied.append(line)
-        record_decision(
-            run_dir,
-            item.item_id,
-            person=PersonDecision(
-                verb=decided.verb, note=decided.note(), position=decided.position
-            ),
-            resolved_by=LEVEL5_BY,
-            shown=ShownItem(
-                item_sha256=view.digests[item.item_id],
-                trajectories=statuses_now(run_dir, item.item_id),
-            ),
-        )
+        why: str | None = None
+        for decided in _fallbacks(first, item):
+            line = written.get((item.item_id, decided.rule))
+            if line is None:
+                shown = f" {decided.position}" if decided.position else ""
+                said = f"{item.source}: {decided.verb}{shown}"
+                line = emit(
+                    {
+                        "rule": decided.rule,
+                        "subtask_id": item.subtask_id,
+                        "item_id": item.item_id,
+                        "verb": decided.verb,
+                        "position": decided.position,
+                        "detail": f"{said}; {why}"[:900] if why else said,
+                    }
+                )
+                written[(item.item_id, decided.rule)] = line
+            try:
+                record_decision(
+                    run_dir,
+                    item.item_id,
+                    person=PersonDecision(
+                        verb=decided.verb, note=decided.note(), position=decided.position
+                    ),
+                    resolved_by=LEVEL5_BY,
+                    shown=ShownItem(
+                        item_sha256=view.digests[item.item_id],
+                        trajectories=statuses_now(run_dir, item.item_id),
+                    ),
+                )
+            except QueueError as exc:
+                why = f"the queue refused {decided.rule}: {exc}"
+                continue
+            applied.append(line)
+            break
     return applied
 
 
@@ -202,13 +239,20 @@ def owed_restarts(state: RunState, events: Iterable[Event] = ()) -> list[str]:
 def _applied(events: Iterable[Event]) -> list[RuleApplied]:
     """Every rule line that took effect: one on an item only once its decision was taken.
 
-    A rule's line is written before its decision, so a process killed between the two, or a
-    decision refused, leaves a line that did nothing; the next round writes the rule again.
+    A rule's line is written before its decision, so a process killed between the two leaves a
+    line the next round writes the decision under; a decision the queue refused leaves a line
+    the item's next rule follows, and only an item's last line counts.
     """
     lines = list(events)
     taken = {e.item_id for e in lines if isinstance(e, DecisionTaken)}
+    # An item's last rule line is the one its decision was written under: one before it is a
+    # rule the queue refused, which the next one followed.
+    last = {e.item_id: e for e in lines if isinstance(e, RuleApplied) and e.item_id is not None}
     return [
-        e for e in lines if isinstance(e, RuleApplied) and (e.item_id is None or e.item_id in taken)
+        e
+        for e in lines
+        if isinstance(e, RuleApplied)
+        and (e.item_id is None or (e.item_id in taken and last[e.item_id] is e))
     ]
 
 

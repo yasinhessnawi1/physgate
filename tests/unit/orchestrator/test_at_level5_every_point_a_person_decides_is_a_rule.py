@@ -239,3 +239,64 @@ def test_a_halted_run_still_restarts_a_rejected_last_attempt_with_restarts_left(
     decided = rule_for(item, state)
     assert decided is not None and (decided.rule, decided.verb) == ("ended_to_restart", "reject")
     loop.close()
+
+
+def test_a_rule_line_is_written_once_per_item_however_often_the_rules_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.orchestrator import autonomy
+
+    rig = _exhausted(tmp_path)
+    loop = rig.open()
+    real = autonomy.record_decision
+
+    def killed(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(autonomy, "record_decision", killed)
+    with pytest.raises(KeyboardInterrupt):
+        decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    # The next round reads the line already written and writes the decision under it.
+    monkeypatch.setattr(autonomy, "record_decision", real)
+    loop = rig.open()
+    (again,) = decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    lines = [e for e in read_events(tmp_path / "events.jsonl") if isinstance(e, RuleApplied)]
+    assert len(lines) == 1 and again == lines[0]
+
+
+def test_a_refused_decision_falls_back_to_the_next_rule_and_says_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.orchestrator import autonomy
+    from physgate.orchestrator.exceptions import QueueError
+
+    rig = _exhausted(tmp_path)
+    loop = rig.open()
+    real = autonomy.record_decision
+    refused: list[str] = []
+
+    def refuse_first(run_dir: Path, item_id: str, **kwargs: Any) -> object:  # noqa: ANN401
+        if not refused:
+            refused.append(item_id)
+            msg = "the view is stale"
+            raise QueueError(msg, item=item_id)
+        return real(run_dir, item_id, **kwargs)
+
+    monkeypatch.setattr(autonomy, "record_decision", refuse_first)
+    (applied,) = decide_open_items(tmp_path, loop.state, _emitter(loop))
+    loop.close()
+    assert applied.rule != "ended_to_restart"
+    assert "the queue refused ended_to_restart" in applied.detail
+    loop = rig.open()
+    layer(loop)
+    loop.resume()
+    loop.close()
+    events = read_events(tmp_path / "events.jsonl")
+    # Both lines stand; only the one the decision was written under counts.
+    assert [e.rule for e in events if isinstance(e, RuleApplied)] == [
+        "ended_to_restart",
+        applied.rule,
+    ]
+    assert rule_counts(events) == {applied.rule: 1}
