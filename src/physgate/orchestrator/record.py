@@ -47,10 +47,12 @@ from physgate.orchestrator.events import (
     InstallChecked,
     PlannerFile,
     PlanProposed,
+    RuleApplied,
     RunStarted,
     SubtaskPlanned,
     SubtaskRemoved,
     TokensUsed,
+    blocked_refused_words,
     require_writable,
 )
 from physgate.orchestrator.exceptions import (
@@ -839,6 +841,16 @@ class RunRecord:
             started=timed.review_started if timed else None,
             ended=timed.review_ended if timed else None,
         )
+        ending = reviewed.result or reviewed.unavailable
+        refused = ending.blocked_refused if ending is not None else None
+        if refused and self.config.autonomy == "level5":
+            # The plan's reviewer gave blocked, which level 5 refuses for its form: the rule's
+            # application, on the record after the review it was applied in.
+            yield RuleApplied(
+                **envelope(),
+                rule="blocked_refused",
+                detail=blocked_refused_words(refused, "the plan"),
+            )
 
     def plan_item(self) -> QueueItem | None:
         """The item the plan's review holds the run on, built from the log; ``None`` if none."""

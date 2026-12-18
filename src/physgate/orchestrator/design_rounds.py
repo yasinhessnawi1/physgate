@@ -572,6 +572,7 @@ def review_round(
                 if exc.session_cause == CREDENTIAL_REFUSED and exc.usage_limit is None
                 else None
             ),
+            blocked_refused=exc.blocked_refused,
         )
         ending = {"session_id": exc.session_id, "usage": exc.usage, "unavailable": why}
         if exc.unreconciled is not None:

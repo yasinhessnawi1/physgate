@@ -168,7 +168,7 @@ from physgate.reviewers.rubric import (
 )
 from physgate.reviewers.scan import ScanHit
 from physgate.reviewers.transcript import SYNTHETIC_MODEL as SYNTHETIC_MODEL
-from physgate.reviewers.verdict import Unavailable, judge, to_result
+from physgate.reviewers.verdict import LEVEL5_REFUSAL, Unavailable, judge, to_result
 from physgate.reviewers.verdict_text import last_text_verdict
 
 #: How the binary marks a compaction in the stream (measured on both binaries).
@@ -909,6 +909,8 @@ class ClaudeReviewer:
         prior_compacted: tuple[int | None, ...] = ()
         prior_uncounted: tuple[int | None, ...] = ()
         resumes = 0
+        # A blocked verdict refused at level 5, each one asked again: counted for the run's rule.
+        refused_blocked = 0
         while True:
             outcome = self._conclude(
                 stdout,
@@ -933,8 +935,11 @@ class ClaudeReviewer:
                     update={
                         "repair_resumes": resumes if self._setup.repair_resumes else None,
                         "managed": tuple(self._seen),
+                        "blocked_refused": refused_blocked or None,
                     }
                 )
+            if outcome.cause == "invalid_verdict" and str(outcome) == LEVEL5_REFUSAL:
+                refused_blocked += 1
             # Under a run's own resume, only an answer refused for its form is resumed: one refused
             # for what it says stands, so a resumed answer never undoes such a refusal.
             repairable = outcome.cause == "invalid_verdict" and (
@@ -955,6 +960,7 @@ class ClaudeReviewer:
                     managed=tuple(self._seen),
                     session_cause=outcome.session_cause,
                     unreconciled=outcome.unreconciled,
+                    blocked_refused=refused_blocked or None,
                 )
             # The same session, resumed once with the check's own reason in plain words,
             # so the reviewer can answer what it has already read. It is the same review.
@@ -1685,6 +1691,15 @@ def design_reviewer(setup: ReviewerSetup, config: RunConfig) -> ClaudeReviewer |
     except ReviewError as exc:
         msg = f"the design reviewer's rubric does not load: {exc}"
         raise ReviewerNotRegisteredError(msg, **{**exc.context, "role": DESIGN_REVIEWER}) from None
+    if setup.autonomy == "level5":
+        # No person reads the plan's verdict either: the reviewer may not block, and is told so.
+        try:
+            rubric = at_level5(rubric)
+        except ReviewError as exc:
+            msg = f"the design reviewer's rubric does not take the level 5 section: {exc}"
+            raise ReviewerNotRegisteredError(
+                msg, **{**exc.context, "role": DESIGN_REVIEWER}
+            ) from None
     # The plan review's own bounds, where the run names them; the role reviewers keep the run's.
     # A verdict's result carries the cap it ran under; the effort is in the process record's
     # argv. Both are recorded in the run's configuration whatever the review came to.

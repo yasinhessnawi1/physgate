@@ -220,6 +220,7 @@ class ReviewUnavailableError(OrchestratorError):
         session_cause: str | None = None,
         unreconciled: UnreconciledAccount | None = None,
         reading_size: ReadingSize | None = None,
+        blocked_refused: int | None = None,
         **context: str,
     ) -> None:
         """Store the cause and what the review spent beside the message."""
@@ -248,6 +249,9 @@ class ReviewUnavailableError(OrchestratorError):
         self.unreconciled = unreconciled
         #: How much the review was required to read, where its packet was built.
         self.reading_size = reading_size
+        #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused;
+        #: ``None`` where it gave none.
+        self.blocked_refused = blocked_refused
 
 
 class HeldOutExposedError(OrchestratorError):

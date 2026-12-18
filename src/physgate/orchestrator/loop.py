@@ -138,6 +138,7 @@ from physgate.orchestrator.events import (
     ReviewRan,
     ReviewSkipped,
     ReviewUnavailable,
+    RuleApplied,
     SessionEnded,
     SessionFinding,
     SessionSpawned,
@@ -154,6 +155,7 @@ from physgate.orchestrator.events import (
     WorktreeRemoved,
     WriteDone,
     WriteIntended,
+    blocked_refused_words,
     completion_mark_problem,
     completion_owner_problem,
 )
@@ -3220,6 +3222,7 @@ class Loop:
             if indicator_scan_runs(artefact)
             else ()
         )
+        self._blocked_refused(subtask_id, attempt, review.blocked_refused)
         self._emit(
             ReviewRan(
                 **self._env(),
@@ -3506,6 +3509,7 @@ class Loop:
                 ):
                     return None
                 retry = exc.cause == "infrastructure"
+                self._blocked_refused(subtask_id, attempt, exc.blocked_refused)
                 self._emit(
                     ReviewUnavailable(
                         **self._env(),
@@ -3536,6 +3540,21 @@ class Loop:
             if self._review_held(subtask_id, review.session_id, review.managed, review):
                 return None
             return review
+
+    def _blocked_refused(self, subtask_id: str, attempt: int, count: int | None) -> None:
+        """At level 5, the rule line for each review that had a ``blocked`` verdict refused.
+
+        Written before the review's own line, as every rule's line comes before what it does.
+        """
+        if count and self.config.autonomy == "level5":
+            self._emit(
+                RuleApplied(
+                    **self._env(),
+                    rule="blocked_refused",
+                    subtask_id=subtask_id,
+                    detail=blocked_refused_words(count, f"{subtask_id} attempt {attempt}"),
+                )
+            )
 
     def _review_halts(
         self, subtask_id: str, attempt: int, exc: ReviewUnavailableError, *, retried: bool

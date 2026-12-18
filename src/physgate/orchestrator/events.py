@@ -1563,6 +1563,8 @@ RuleName = Literal[
     "no_verdict_rejected",
     # A blocked review that still stood: no person to hand it to, so it is rejected.
     "blocked_rejected",
+    # A blocked verdict refused for its form: the review was asked again for accept or reject.
+    "blocked_refused",
     # The last attempt rejected with a restart left: the module ends, to restart with a re-plan.
     "ended_to_restart",
     # A module restarted by the rule, its specification re-planned where the call answered.
@@ -1590,6 +1592,15 @@ RuleName = Literal[
     # The account's usage limit: the run resumed at the reset.
     "limit_resumed",
 ]
+
+
+def blocked_refused_words(count: int, judged: str) -> str:
+    """The words of a ``blocked_refused`` rule line: how often, and what the review judged."""
+    times = "once" if count == 1 else f"{count} times"
+    return (
+        f"the review of {judged} gave blocked {times}; at level 5 blocked is refused for its form "
+        "and the review was asked again for accept or reject"
+    )
 
 
 class RuleApplied(_Event):
@@ -1936,6 +1947,9 @@ class DesignUnavailable(BaseModel):
     #: end, beside the ``infrastructure`` cause: no attempt and no machine end, but a wait for a
     #: person, as for the plan's call; left out of every other end, so such a line keeps its bytes.
     session_cause: Literal["credential_refused"] | None = None
+    #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused before
+    #: it ended with no verdict; left out where it gave none, so such a line keeps its bytes.
+    blocked_refused: Annotated[int, Field(ge=1)] | None = None
 
     @model_validator(mode="after")
     def _only_infrastructure_ends_on_the_limit(self) -> DesignUnavailable:
@@ -1960,6 +1974,8 @@ class DesignUnavailable(BaseModel):
             data.pop("usage_limit", None)
         if self.session_cause is None:
             data.pop("session_cause", None)
+        if self.blocked_refused is None:
+            data.pop("blocked_refused", None)
         return data
 
 

@@ -1322,6 +1322,12 @@ class ReviewResult(_Frozen):
     #: One line per assumption the attempt stated, in a run that admits assumptions; empty, and
     #: not written, otherwise, so every other review is recorded byte for byte as before.
     assumptions: tuple[AssumptionVerdict, ...] = Field(default=(), exclude_if=lambda v: not v)
+    #: In a run at level 5, how many ``blocked`` verdicts the review gave and had refused for
+    #: their form before this one (each asked again for an accept or a reject); ``None``, and
+    #: not written, where it gave none, so every other review is recorded as before.
+    blocked_refused: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     #: In a run under ``accounting_mismatch: record``, the figures of the review session's
     #: account that the binary's totals did not bear out: the loop records them, and the
     #: difference as a line of its own, and the verdict stands. ``None``, and not written,
