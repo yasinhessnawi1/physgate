@@ -77,12 +77,17 @@ class RuleDecision:
 
 
 def may_restart(state: RunState, subtask_id: str) -> bool:
-    """Whether the module of ``subtask_id`` could be restarted once it ends without a merge."""
+    """Whether the module of ``subtask_id`` could be restarted once it ends without a merge.
+
+    Judged apart from a halt the run stands in: the halt is what the rule's decision ends (the
+    run resumes to take it), never a reason the module may not be restarted after.
+    """
     ended = copy.deepcopy(state)
     sub = ended.subtasks.get(subtask_id)
     if sub is None:
         return False
     sub.status = "rejected"
+    ended.halted = None
     return restart_rules.refusal(ended, subtask_id) is None
 
 

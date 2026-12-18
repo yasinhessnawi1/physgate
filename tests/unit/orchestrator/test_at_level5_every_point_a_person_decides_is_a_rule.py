@@ -220,3 +220,22 @@ def test_unbuilt_decomposition_retries_are_refused() -> None:
 
     with pytest.raises(ValidationError, match="not built"):
         make_config(limits=RunLimits(decomposition_retries=2))
+
+
+def test_a_halted_run_still_restarts_a_rejected_last_attempt_with_restarts_left(
+    tmp_path: Path,
+) -> None:
+    from physgate.orchestrator.autonomy import may_restart, rule_for
+    from physgate.orchestrator.events import Halted
+
+    rig = _exhausted(tmp_path)
+    loop = rig.open()
+    (item,) = loop.queue.open_items()
+    state = loop.state
+    state.halted = Halted.model_validate(
+        {**loop.record.envelope(), "reason": "incident", "detail": "a halt the decision ends"}
+    )
+    assert may_restart(state, "s1")
+    decided = rule_for(item, state)
+    assert decided is not None and (decided.rule, decided.verb) == ("ended_to_restart", "reject")
+    loop.close()
