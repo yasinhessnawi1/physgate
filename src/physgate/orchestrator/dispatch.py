@@ -3202,8 +3202,9 @@ class ClaudeDispatcher:
                     )
                 except UnreconciledError as exc:
                     # Arithmetic on a stream the runtime alone wrote: its own finding, not a
-                    # tampered stream's, read as the session's own end reads it.
-                    unreconciled = unreconciled or exc.account.model_copy(
+                    # tampered stream's, read as the session's own end reads it. Each result's
+                    # totals are the whole session's so far, so the last stream's account stands.
+                    unreconciled = exc.account.model_copy(
                         update={
                             "session_id": session_id,
                             "attribution": f"{kind}:{session_id}",
