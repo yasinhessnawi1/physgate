@@ -225,19 +225,22 @@ def _unavailable(record: FindRecord) -> tuple[str, ...]:
 
 
 def recheck_records(
-    before: Mapping[str, FindReading], now: Mapping[str, bytes]
+    before: Mapping[str, FindReading],
+    now: Mapping[str, bytes],
+    expected: frozenset[str] = frozenset(),
 ) -> tuple[FindReading, ...]:
     """Every part's find record read again, against the last reading of each.
 
     ``now`` is each record's bytes by node; ``before`` the last reading of each. A record that
     does not hold to its form is ``unreadable``, never dropped; one the last reading had and the
-    branch no longer holds is ``gone``.
+    branch no longer holds is ``gone``; a part in ``expected`` (released to be found) with no record
+    now nor before is ``missing``.
     """
     found: list[FindReading] = []
-    for node in sorted(set(before) | set(now)):
+    for node in sorted(set(before) | set(now) | expected):
         data = now.get(node)
         if data is None:
-            found.append(FindReading(node=node, status="gone"))
+            found.append(FindReading(node=node, status="gone" if node in before else "missing"))
             continue
         digest = hashlib.sha256(data).hexdigest()
         try:
@@ -282,9 +285,10 @@ def rechecked(
     now: Mapping[str, bytes],
     *,
     since_run: str | None = None,
+    expected: frozenset[str] = frozenset(),
 ) -> dict[str, object]:
     """The fields of a ``finds_rechecked`` line for the records ``now`` at ``commit``."""
-    readings = recheck_records(before, now)
+    readings = recheck_records(before, now, expected)
     return {
         "commit": commit,
         "since_run": since_run,

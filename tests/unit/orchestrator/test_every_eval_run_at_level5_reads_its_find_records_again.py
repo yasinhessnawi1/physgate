@@ -174,3 +174,37 @@ def test_the_driver_reads_the_finds_after_every_drive_at_level5_only(
     ports = Ports(store_for=lambda _c: None, caller=lambda _c: None, material=lambda _c: None)  # type: ignore[arg-type,return-value]
     assert autopilot(args, lambda _argv: 0, ports=ports) == 0
     assert read == ([rig.run_dir.resolve()] if level5 else [])
+
+
+def test_a_part_released_to_be_found_with_no_record_is_surfaced_as_missing() -> None:
+    (missing,) = recheck_records({}, {}, frozenset({NODE}))
+    assert missing.status == "missing" and missing.surfaced
+    (first,) = recheck_records({}, {NODE: _bytes()})
+    (gone,) = recheck_records({NODE: first}, {}, frozenset({NODE}))
+    assert gone.status == "gone"
+
+
+def test_a_run_whose_released_part_has_no_record_writes_a_reading_that_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    rig = _rig(tmp_path / "run")
+    monkeypatch.setattr(autopilot_module, "_branch_finds", lambda _t, _c: {})
+    real = autopilot_module.replay
+
+    def with_parts(events: Any) -> Any:  # noqa: ANN401 - a replayed state
+        state = real(events)
+        state.parts_released = SimpleNamespace(
+            components=(
+                SimpleNamespace(node=NODE, choice="find"),
+                SimpleNamespace(node="mech.frame", choice="have"),
+            )
+        )
+        return state
+
+    monkeypatch.setattr(autopilot_module, "replay", with_parts)
+    line = recheck_finds(rig.run_dir, tmp_path)
+    assert line is not None
+    assert [(r.node, r.status) for r in line.finds] == [(NODE, "missing")]
+    assert line.surfaced == (NODE,)

@@ -23,9 +23,11 @@ is let finish first, so nothing is left half written. Inside a drive, or a resta
 re-plan call, the signal is the step's own to handle, as it is for the command a person runs:
 its sessions are stopped and their credentials removed before it ends. Whatever ends the command,
 no credential file of a call it made is left (the sweep the next command on a killed run makes).
-It says why it stopped, and after how many drives, on one line of standard error: ``ended``,
-``drives_spent`` or the signal's name. No line is written to the run's record for it, so a run at
-level 4 is recorded as it was.
+It says why it stopped, and after how many drives, on one line of standard error and of
+:data:`STOPS_FILE` in the run's directory: ``ended``, ``drives_spent`` or the signal's name. A
+signal during a drive ends the process in that drive's own handler, so no line is written for it
+then. Nothing is written to the run's record for a stop, so a run at level 4 is recorded as it
+was.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ from physgate.orchestrator import autonomy
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
 from physgate.orchestrator.events import FindsRechecked, RuleApplied, read_events
-from physgate.orchestrator.exceptions import GitError, OrchestratorError
+from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
 from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
@@ -72,6 +74,9 @@ RESTART_NOTE = (
 )
 #: The most drives one command makes where ``--max-drives`` names none.
 MAX_DRIVES = 1_000
+#: The file in the run's directory each stop of the command is appended to, one line each: why
+#: it stopped, after how many drives, with what exit. Beside the run's record, never in it.
+STOPS_FILE = "autopilot-stops.jsonl"
 #: How long a drive that waits for the usage limit is waited for where its record names no reset.
 UNNAMED_RESET_WAIT_S = 300
 
@@ -95,7 +100,7 @@ class Ports:
     material: Callable[[RunConfig], MaterialCheck]
 
 
-class _Stopped(Exception):  # noqa: N818 - a stop, not an error
+class _Stopped(BaseException):  # noqa: N818 - a stop, not an error: never caught as one
     """A stop signal that reached the command between its steps."""
 
     def __init__(self, signum: int) -> None:
@@ -155,9 +160,15 @@ def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> Fin
     written yet and a record is there to read; ``None`` where nothing was written.
     """
     events = read_events(run_dir / "events.jsonl")
-    head = replay(events).run_head
+    state = replay(events)
+    head = state.run_head
     if head is None:
         return None
+    # Every part released to be found: one with no record is surfaced, never passed over.
+    released = state.parts_released
+    expected = frozenset(
+        part.node for part in (released.components if released else ()) if part.choice != "have"
+    )
     last, before = last_readings(events)
     since_run: str | None = None
     if last is not None and last.commit == head:
@@ -167,12 +178,15 @@ def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> Fin
         _, before = last_readings(earlier)
         since_run = load_run_config(since / "run.json").run_id
     now = _branch_finds(target, head)
-    if not now and not before:
+    if not now and not before and not expected:
         return None
     record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
     try:
         line = FindsRechecked.model_validate(
-            {**record.envelope(), **rechecked(head, before, now, since_run=since_run)}
+            {
+                **record.envelope(),
+                **rechecked(head, before, now, since_run=since_run, expected=expected),
+            }
         )
         record.emit(line)
     finally:
@@ -330,11 +344,20 @@ def _say_unread(exc: Exception) -> None:
         sys.stderr.flush()
 
 
-def _say(reason: str, drives: int, code: int) -> None:
-    line = {"autopilot_stopped": reason, "drives": drives, "exit": code}
+def _say(run_dir: Path, reason: str, drives: int, code: int) -> None:
+    """Say why the command stopped: on standard error, and on a line of :data:`STOPS_FILE`."""
+    line = {
+        "autopilot_stopped": reason,
+        "drives": drives,
+        "exit": code,
+        "at": utc_now().isoformat(),
+    }
+    text = json.dumps(line, sort_keys=True) + "\n"
     with contextlib.suppress(OSError, ValueError):
-        sys.stderr.write(json.dumps(line, sort_keys=True) + "\n")
+        sys.stderr.write(text)
         sys.stderr.flush()
+    with contextlib.suppress(OSError), (run_dir / STOPS_FILE).open("a", encoding="utf-8") as out:
+        out.write(text)
 
 
 def default_ports(target: Path, run_dir: Path, environ: Mapping[str, str] | None = None) -> Ports:
@@ -384,7 +407,7 @@ def autopilot(
             # Every drive of an evaluation run at level 5 reads its find records again.
             try:
                 guard.step(lambda: recheck_finds(run_dir, args.target.resolve(), since))()
-            except (GitError, OSError) as exc:
+            except Exception as exc:  # noqa: BLE001 - a reading that fails never ends the driver
                 _say_unread(exc)
         return ended
 
@@ -412,5 +435,5 @@ def autopilot(
         remove_held_secrets()
         remove_left_credentials(run_dir)
         reason, drives = said[-1] if said else ("raised", 0)
-        _say(reason, drives, code)
+        _say(run_dir, reason, drives, code)
     return code

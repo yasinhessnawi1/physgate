@@ -1624,15 +1624,16 @@ class FindReading(BaseModel):
 
     ``first``: no earlier reading named it. ``same`` or ``changed`` against the last reading's
     facts (``changes`` names each fact by part number). ``gone``: the last reading had it and the
-    branch holds none now. ``unreadable``: the file does not hold to the record's form
-    (``problem`` says why). ``unavailable`` names each candidate discontinued or of unknown
+    branch holds none now. ``missing``: a part released to be found has no record, and none was
+    read before. ``unreadable``: the file does not hold to the record's form (``problem`` says
+    why). ``unavailable`` names each candidate discontinued or of unknown
     availability.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     node: NonEmptyStr
-    status: Literal["first", "same", "changed", "gone", "unreadable"]
+    status: Literal["first", "same", "changed", "gone", "missing", "unreadable"]
     sha256: Sha256 | None = None
     #: Each candidate's facts, by part number: part, maker, ratings, price, availability, lead
     #: time, source and the date they were read on.
@@ -1644,7 +1645,7 @@ class FindReading(BaseModel):
     @property
     def surfaced(self) -> bool:
         """Whether the reading is one no result may keep silently."""
-        return self.status in ("changed", "gone", "unreadable") or bool(self.unavailable)
+        return self.status in ("changed", "gone", "missing", "unreadable") or bool(self.unavailable)
 
 
 class FindsRechecked(_Event):

@@ -191,6 +191,12 @@ def test_a_stop_signal_while_waiting_ends_the_command_and_leaves_no_credential(
     assert not (workdir / "config" / LOGIN_FILE).exists()
     said = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert said["autopilot_stopped"] == "SIGTERM"
+    # Recorded beside the run's record, never in it.
+    from physgate.orchestrator.autopilot import STOPS_FILE
+
+    kept = (rig.run_dir / STOPS_FILE).read_text().splitlines()
+    assert json.loads(kept[-1])["autopilot_stopped"] == "SIGTERM"
+    assert "autopilot_stopped" not in (rig.run_dir / "events.jsonl").read_text()
     # The handler the command found is put back.
     assert signal.getsignal(signal.SIGTERM) is not None
 
