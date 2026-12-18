@@ -80,8 +80,9 @@ from physgate.orchestrator.queue import (
 from physgate.orchestrator.replay import RunState, project_ledger
 from physgate.orchestrator.run_config import (
     RunConfig,
-    allows_restarts,
+    RunLimits,
     require_recorded,
+    restarts_per_module,
     write_run_config,
 )
 from physgate.orchestrator.sign_off import CURRENT_SHA256
@@ -666,10 +667,12 @@ class RunRecord:
             sign_offs=SIGN_OFF_RULES,
             # Never a parameter of the run either: the budget is this code's (ARCH-030), and the
             # run names it so replay and every rule read the budget it ran under.
-            repair_budget=None if RUN_BUDGET == BUDGET_BEFORE_RECORDED else RUN_BUDGET,
+            repair_budget=None if self._budget() == BUDGET_BEFORE_RECORDED else self._budget(),
             restarts=self._restarts(),
             # Named only in a run started under the hold, so every other line keeps its bytes.
             sizing_restart=self.config.sizing_restart,
+            # Named only at level 5, so every other line keeps its bytes.
+            autonomy="level5" if self.config.autonomy == "level5" else None,
         )
         calls = [*(one.call for one in earlier), *((call,) if call is not None else ())]
         if calls:
@@ -735,14 +738,20 @@ class RunRecord:
             )
 
     def _restarts(self) -> int | None:
-        """The restarts per module the first line allows: code's, never a parameter of the run.
+        """The restarts per module the first line allows (:func:`restarts_per_module`).
 
-        Only a run that acts on decisions, since a restart is a person's act, and never a
-        measured one: not reportable, not an ablation, with no held-out tier and with reviewers,
-        since a restarted run is no measured result and nothing else would judge the changed work.
-        Left out of every other run, so its first line keeps its bytes.
+        Two in a run that names none and allows them: one that acts on decisions, is not
+        measured and has reviewers. A run that names ``limits.module_restarts`` allows that many,
+        a measured one included. Left out of every other run, so its first line keeps its bytes.
         """
-        return RESTARTS_PER_MODULE if allows_restarts(self.config) else None
+        allowed = restarts_per_module(self.config)
+        named = self.config.limits.module_restarts
+        return RESTARTS_PER_MODULE if allowed is not None and named is None else allowed
+
+    def _budget(self) -> int:
+        """The repair budget the first line names: the run's own, else this code's."""
+        named = self.config.limits.repair_budget
+        return RUN_BUDGET if named == RunLimits().repair_budget else named
 
     def _assumes(self) -> Literal["on"] | None:
         """What the first line says of the assumptions switch: ``on``, or nothing under ``off``."""

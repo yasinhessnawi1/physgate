@@ -49,6 +49,7 @@ from physgate.orchestrator.arbitration import (
 from physgate.orchestrator.budget import (
     ATTEMPT_LIMIT,
     BUDGET_BEFORE_RECORDED,
+    MAX_MODULE_RESTARTS,
     InfraCause,
     RecordedBudget,
 )
@@ -309,6 +310,10 @@ class RunStarted(_Event):
     #: may restart it; replay refuses such a dispatch and ends the run owing the restart. Left out
     #: of every other run, so a line written before the rule keeps its bytes and replays as it did.
     sizing_restart: Literal["hold"] | None = None
+    #: ``level5`` in a run where every point a person decides is a fixed rule of the harness and
+    #: no queue item waits; replay admits the lines only such a run writes. Left out of every
+    #: other run, so a line written before the level existed keeps its bytes.
+    autonomy: Literal["level5"] | None = None
 
     @property
     def budget(self) -> int:
@@ -335,16 +340,17 @@ class RunStarted(_Event):
             "sign_offs",
             "restarts",
             "sizing_restart",
+            "autonomy",
         ):
             if getattr(self, absent) is None:
                 data.pop(absent, None)
         return data
 
 
-#: Restarts a person may take of one module in one run: the one allowance this code starts a run
-#: under. A line naming any other number was put there by hand.
+#: Restarts of one module in one run: the allowance this code starts a run under unless the run
+#: names another (``limits.module_restarts``), up to :data:`MAX_MODULE_RESTARTS`.
 RESTARTS_PER_MODULE = 2
-RecordedRestarts = Annotated[int, Field(ge=RESTARTS_PER_MODULE, le=RESTARTS_PER_MODULE)]
+RecordedRestarts = Annotated[int, Field(ge=1, le=MAX_MODULE_RESTARTS)]
 
 
 class SubtaskPlanned(_Event):

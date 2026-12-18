@@ -41,6 +41,7 @@ from physgate.flags import (
     replans,
 )
 from physgate.orchestrator.binaries import ClaudeBinary
+from physgate.orchestrator.budget import MAX_MODULE_RESTARTS, MAX_REPAIR_BUDGET
 from physgate.orchestrator.common import (
     AuthMode,
     GateMode,
@@ -350,6 +351,9 @@ def plan_review_bounds_named(params: Mapping[str, object]) -> dict[str, object]:
     return {**dict.fromkeys(PLAN_REVIEW_RUN_WIDE), **params}
 
 
+#: The most times a run may have one review resumed after its verdict was refused.
+MAX_REVIEW_REPAIR_RESUMES = 3
+
 #: How many times a review whose verdict was refused is resumed, the same session told why:
 #: ``None`` for none, which a parameters file that names none and a run recorded before the field
 #: existed read as, and what a run at that value leaves out of its recorded form.
@@ -416,8 +420,6 @@ def limits_named(params: Mapping[str, object]) -> dict[str, object]:
 #: the model's and the machine's limits rather than the harness's (four times the plan's sizes,
 #: the exports' caps and a tool server's answer; ten attempts; four restarts; two retries), and
 #: still bounded, so every schema that holds a run's records stays finite.
-MAX_REPAIR_BUDGET = 10
-MAX_MODULE_RESTARTS = 4
 MAX_DECOMPOSITION_RETRIES = 2
 MAX_SCALE = 4
 MAX_ASSUMPTIONS_PER_CHANGE = 64
@@ -567,10 +569,10 @@ class RunConfig(_Frozen):
     plan_review_max_output_tokens: Annotated[int, Field(gt=0)] | None
     #: How many times one of the run's reviews is resumed, the same session told the check's own
     #: reason, when its verdict was refused (the binary's cap on refused answers, or the check
-    #: after the session): ``1``, or ``None`` for none. The resumed answer is judged whole and
-    #: afresh, and the review's line counts the resume. ``None`` is what a parameters file that
-    #: names none reads as, and what a run recorded before the field existed ran with.
-    review_repair_resumes: Annotated[int, Field(ge=1, le=1)] | None
+    #: after the session): ``1`` to ``3``, or ``None`` for none. The resumed answer is judged
+    #: whole and afresh, and the review's line counts the resume. ``None`` is what a parameters
+    #: file that names none reads as, and what a run recorded before the field existed ran with.
+    review_repair_resumes: Annotated[int, Field(ge=1, le=MAX_REVIEW_REPAIR_RESUMES)] | None
     #: ``hold``: once sizing's first pass ends rejected while nothing after it has run, every later
     #: dispatch is held and the run ends owing its restart, which a person may then take; once the
     #: module's restart allowance is spent the run goes on as before. Only in a run that allows

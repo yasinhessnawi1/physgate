@@ -633,6 +633,8 @@ class RunState:
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
         self.account_resolved: AccountResolved | None = None
+        #: ``level5`` where the first line names it: every point a person decides is a rule.
+        self.autonomy: Literal["level4", "level5"] = "level4"
         #: The line before the one being taken: a resolution of an account follows its own line.
         self.last_line: Event | None = None
         #: The version of the sign-off rule table the run's first line names; ``None`` on a run
@@ -734,6 +736,7 @@ class RunState:
             self.repair_budget = event.budget
             self.restarts = event.restarts or 0
             self.sizing_hold = event.sizing_restart == "hold"
+            self.autonomy = "level5" if event.autonomy == "level5" else "level4"
             if self.sizing_hold and not self.restarts:
                 _refuse("a run under the sizing hold allows restarts: its first line names them")
             self.acts = event.queue_decisions == "act"

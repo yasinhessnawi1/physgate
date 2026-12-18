@@ -40,7 +40,9 @@ def test_the_run_s_budget_of_rejections_and_the_subtask_escalates_with_no_attemp
 
 def test_a_run_started_now_has_five_attempts_and_its_one_fix_is_the_sixth() -> None:
     assert REPAIR_BUDGET == 5
-    assert attempt_limit(REPAIR_BUDGET) == ATTEMPT_LIMIT == 6
+    assert attempt_limit(REPAIR_BUDGET) == 6
+    # The schemas hold the largest budget a run may name and its one fix.
+    assert ATTEMPT_LIMIT == attempt_limit(10) == 11
     # A run whose first line names no budget ran under three, and its one fix was the fourth.
     assert BUDGET_BEFORE_RECORDED == 3
     assert attempt_limit(BUDGET_BEFORE_RECORDED) == 4

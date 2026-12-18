@@ -75,7 +75,7 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     # A subtask id as the series reader spells it (its own pattern, not a copy), and one of a
     # subtask's attempts, so a simulation route never names what the reader would refuse.
     "subtask": SUBTASK_PATTERN,
-    "attempt": re.compile(r"^[1-9]$"),
+    "attempt": re.compile(r"^[1-9][0-9]?$"),
     # A record's id as the record format names it, from the format's own rule.
     "record": re.compile(NAME_PATTERN),
     # The curated library's files: which kind, which role (the knowledge layer's own role rule,
