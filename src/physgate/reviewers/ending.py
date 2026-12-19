@@ -27,7 +27,7 @@ import os
 import signal
 import subprocess
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from physgate.orchestrator.processes import (
@@ -60,6 +60,8 @@ class SessionEnd:
     #: The pid of every process found running under the session when its clock stopped it,
     #: or after it ended, each since stopped.
     left_running: tuple[int, ...]
+    #: Why the caller's watch stopped the session before its own end (``stop_when``), if it did.
+    stopped_for: str | None = None
 
 
 def group(pgid: int) -> list[Proc]:
@@ -140,16 +142,19 @@ def await_session(
     wall_clock_s: float,
     *,
     poll_s: float = POLL_S,
+    stop_when: Callable[[], str | None] | None = None,
 ) -> SessionEnd:
     """Wait for a review session to end, then stop everything it left running.
 
     ``started`` is the start time recorded for the session when it was spawned. At its
     wall clock the session is stopped with its whole tree; after any end, every process
     seen in its tree while it ran and every process still in its process group is
-    stopped too.
+    stopped too. ``stop_when`` is asked at every poll; the first cause it names stops the
+    session as its wall clock would, and is returned as ``stopped_for``.
     """
     seen: dict[tuple[int, str], Proc] = {}
     at_clock: list[Proc] = []
+    stopped_for: str | None = None
     deadline = time.monotonic() + wall_clock_s
     while True:
         try:
@@ -161,13 +166,17 @@ def await_session(
         collected = tree(process.pid)
         if collected and (started is None or collected[0].started == started):
             seen.update({(p.pid, p.started): p for p in collected[1:]})
-        if time.monotonic() >= deadline:
+        cause = stop_when() if stop_when is not None else None
+        # The clock first: a session past its wall clock ended at it, whatever else is seen.
+        timed_out = time.monotonic() >= deadline
+        if timed_out or cause is not None:
             # What runs under the session as its clock stops it is left running by it,
             # and named so, though the stop of its tree is what ends it.
             held = collected and (started is None or collected[0].started == started)
             at_clock = collected[1:] if held else []
             stop_tree(process.pid, started)
-            exit_code, timed_out = process.wait(), True
+            exit_code = process.wait()
+            stopped_for = None if timed_out else cause
             break
     since = _started(Proc(process.pid, 0, started)) if started is not None else None
 
@@ -188,4 +197,5 @@ def await_session(
         exit_code=exit_code,
         timed_out=timed_out,
         left_running=tuple(sorted(stopped)),
+        stopped_for=stopped_for,
     )

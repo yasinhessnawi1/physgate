@@ -161,6 +161,7 @@ from physgate.orchestrator.session_files import (
     read_beneath,
     read_bounded,
 )
+from physgate.orchestrator.session_watch import SessionWatch, watched_end
 from physgate.orchestrator.stop_signals import track
 from physgate.orchestrator.tool_environment import (
     changed_while_running,
@@ -2620,11 +2621,20 @@ class ClaudeDispatcher:
             # call of the orchestrator's on this attempt; then the sentinel's last check runs
             # once more, for what was written between SessionEnd and the stop.
             ended: SessionEnd | None = None
+            # A sentinel that refuses every call, or a run of refusals, stops the session at
+            # once, as its wall clock would, rather than at its turn limit.
+            watch = SessionWatch(
+                stream=stdout,
+                hook_log=sdir / "state" / LOG_NAME,
+                session_id=session_id,
+                stall_after=self._config.limits.stall_refusals,
+            )
             try:
                 ended = await_session(
                     process,
                     spawned,
                     request.bounds.session_wall_clock_s,
+                    stop_when=watch,
                 )
             except OSError as exc:
                 unconfirmed: str | None = f"the stop could not be completed: {exc!r}"
@@ -2755,6 +2765,7 @@ class ClaudeDispatcher:
             account.settle(session_id, request.subtask_id, request.attempt)
         exit_code: int | None = ended.exit_code
         timed_out = ended.timed_out
+        stopped_for = ended.stopped_for
         # A session killed mid-command can leave the sandbox's placeholders in the
         # worktree; they are removed before anything is committed, and recorded. What
         # the sweep refuses, or a sweep that fails, is recorded and refuses the attempt.
@@ -2798,6 +2809,9 @@ class ClaudeDispatcher:
             lost=captured.lost,
             claude_version=self._config.claude_version,
         )
+        if stopped_for is not None:
+            # Stopped by the orchestrator's watch: that is its end, whatever the stream says.
+            end, usage_limit = watched_end(stopped_for), None
         if end.outcome == "completed":
             # The binary's own messages (an error's notice) are no model's; none at all is no pin.
             echoed = answering_models(answered)

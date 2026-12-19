@@ -1610,9 +1610,12 @@ def judge(
         end.cause == "disk_full"
         or end.cause == "prompt_too_long"
         or end.cause == "structured_output_retry_exhausted"
+        or end.cause == "sentinel_lockout"
+        or end.cause == "stalled_on_refusals"
     ):
         # A role session's names, given only where a caller names its pin or a measured full
-        # volume: this call names neither, and reads the binary's reasons from its own table.
+        # volume, or where a role session's watch stopped it: this call has none of those, and
+        # reads the binary's reasons from its own table.
         return "unexpected_exit", f"the call ended with {end.cause}", None, seen_model, turns
     if end.cause is not None:
         return end.cause, f"the call ended with {end.cause}", None, seen_model, turns

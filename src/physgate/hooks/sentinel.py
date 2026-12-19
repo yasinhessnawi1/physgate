@@ -152,6 +152,20 @@ LINKED = (
     "a second name can be read where the first is withheld, so every call is refused."
 )
 
+#: The hook log's decisions for a change after which every later call of the session is refused:
+#: each is written where ``halted`` is set in the session's record.
+HALTING = frozenset(
+    {
+        "halt",
+        "unrestorable",
+        "journal changed",
+        "node mismatch",
+        "withheld",
+        "worktree not held",
+        "anchor not held",
+    }
+)
+
 #: The hook log's decision for a sandbox placeholder the put-back left where it is.
 SANDBOX_PLACEHOLDER = "sandbox placeholder left"
 
