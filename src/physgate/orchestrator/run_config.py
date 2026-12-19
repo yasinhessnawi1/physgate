@@ -428,6 +428,7 @@ MAX_REGENERATION_TIMEOUT_S = 1_800
 MAX_REGENERATION_TOTAL_S = 3_600
 MAX_REGENERATION_SETS = 16
 MAX_TOOL_ANSWER_TOKENS = 100_000
+MAX_STALL_REFUSALS = 1_000
 
 
 class RunLimits(_Frozen):
@@ -467,6 +468,11 @@ class RunLimits(_Frozen):
     regeneration_sets: Annotated[int, Field(ge=1, le=MAX_REGENERATION_SETS)] = 8
     #: The most one answer of a tool server may hold, in tokens (``MAX_MCP_OUTPUT_TOKENS``).
     tool_answer_tokens: Annotated[int, Field(ge=1, le=MAX_TOOL_ANSWER_TOKENS)] = 25_000
+    #: How many tool results in a row a role session's hooks may refuse before the orchestrator
+    #: stops the session as infrastructure, ``stalled_on_refusals``. Before this limit existed no
+    #: session was stopped for it; a run recorded then is held to this default when it resumes,
+    #: and a session that never refuses that many in a row ends as it did.
+    stall_refusals: Annotated[int, Field(ge=1, le=MAX_STALL_REFUSALS)] = 20
 
 
 #: The harness's limits and the autonomy level, by their names in a parameters file.

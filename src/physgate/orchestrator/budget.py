@@ -73,6 +73,12 @@ def attempt_limit(budget: int) -> int:
 #: ``disk_full``: the session ended as a finished one, the binary then said a full disk,
 #: or a used-up quota, lost the session's own records, and the harness measured the volume
 #: holding them as full; nothing it did is taken, it is not retried, and the loop halts.
+#: ``sentinel_lockout``: the sentinel halted, so every later call of the session was refused, and
+#: the orchestrator stopped it at once rather than at its turn limit. ``stalled_on_refusals``: the
+#: session's last tool results were all refusals of a hook, as many as the run's
+#: ``limits.stall_refusals``, and the orchestrator stopped it (:mod:`~physgate.orchestrator.
+#: session_watch`). Each is retried as any end of the machine's is; what the sentinel found is
+#: judged after the stop as it is after every end.
 InfraCause = Literal[
     "api_error",
     "credential_refused",
@@ -85,6 +91,8 @@ InfraCause = Literal[
     "turn_limit",
     "no_result",
     "unexpected_exit",
+    "sentinel_lockout",
+    "stalled_on_refusals",
 ]
 
 #: How the binary names a sandbox it was told it must have and could not start

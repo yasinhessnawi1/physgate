@@ -207,6 +207,19 @@ elif MODE in ("halted", "forget", "erase", "corrupt", "link"):
         time.sleep(120)
         os._exit(0)
     note(pid)
+elif MODE == "locked":
+    # The sentinel halted: its line on the hook log, as it writes one. The session goes on calling.
+    sdir = os.path.dirname(os.path.dirname(argv[argv.index("--settings") + 1]))
+    line = {"hook": "sentinel", "session": session_id, "decision": "unrestorable", "paths": []}
+    with open(os.path.join(sdir, "state", "hooks.log.jsonl"), "a") as out:
+        out.write(json.dumps(line) + "\n")
+elif MODE == "stalled":
+    # Every call refused by a hook, as the binary reports each, and the session goes on calling.
+    told = "PreToolUse:Bash hook error: refused"
+    block = {"type": "tool_result", "content": told, "is_error": True, "tool_use_id": "t"}
+    refused = {"type": "user", "message": {"content": [block]}}
+    sys.stdout.write((json.dumps(refused) + "\n") * 25)
+    sys.stdout.flush()
 elif MODE == "tamper":
     pid = os.fork()
     if pid == 0:
@@ -539,6 +552,29 @@ def test_a_check_that_cannot_run_after_the_stop_refuses_before_any_git_call(
     leftovers += session.pids()
     assert session.at_first_git is None
     assert session.pids() and all(started_at(pid) is None for pid in session.pids())
+
+
+@pytest.mark.parametrize(
+    ("mode", "cause"), [("locked", "sentinel_lockout"), ("stalled", "stalled_on_refusals")]
+)
+def test_a_session_every_call_of_which_is_refused_is_stopped_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, cause: str
+) -> None:
+    """A sentinel refusing every call, or a run of refusals, ends the session before its clock.
+
+    As infrastructure, under a cause that says which.
+    """
+    monkeypatch.setattr(ending, "GRACE_S", 0.5)
+    session = Session(tmp_path, mode, pause=120.0, wall_clock_s=90.0)
+    began = time.monotonic()
+    report = session.dispatcher(monkeypatch).run(session.request(), session.spawned)
+    assert time.monotonic() - began < 45.0
+    assert (report.end.outcome, report.end.cause) == ("infrastructure", cause)
+    ended = json.loads(
+        (session.run.run_dir / "sessions" / report.session_id / "ended.json").read_text()
+    )
+    assert not ended["timed_out"]
+    assert session.at_first_git is None
 
 
 def test_a_session_stopped_at_its_clock_leaves_no_setsid_grandchild(

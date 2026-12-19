@@ -143,6 +143,7 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     "limits.regeneration_total_s": "harness",
     "limits.regeneration_sets": "harness",
     "limits.tool_answer_tokens": "harness",
+    "limits.stall_refusals": "harness",
     "autonomy": "harness",
     # The binary's retries must be equal: retries in the binary hide requests from the raw
     # arm's cap. The turn and wall-clock bounds are compared at the harness's times its

@@ -20,7 +20,9 @@ says:
   session may not read (the held-out tier, a withheld run record), because the
   kept bytes would be one more place to read it from: such a file is written by
   no session on any layer, so a change to it is found by its digest, nothing is
-  put back, and every later call is refused.
+  put back, and every later call is refused. Inside the OS layer on Linux, the sandbox's own
+  empty, read-only placeholder at a denied path that did not exist is left where it is while a
+  command may hold it, and moved aside at the session's end (:func:`sandbox_names`).
 - ``journal``: the graph store's journal. The orchestrator appends to it while
   sessions run, so an append cannot be told from an agent's; the check is that
   the bytes already there are unchanged, and an append is left to the store's
@@ -149,6 +151,23 @@ LINKED = (
     "A held-out or answer-key file has a second name, changed, or cannot be checked ({paths}); "
     "a second name can be read where the first is withheld, so every call is refused."
 )
+
+#: The hook log's decisions for a change after which every later call of the session is refused:
+#: each is written where ``halted`` is set in the session's record.
+HALTING = frozenset(
+    {
+        "halt",
+        "unrestorable",
+        "journal changed",
+        "node mismatch",
+        "withheld",
+        "worktree not held",
+        "anchor not held",
+    }
+)
+
+#: The hook log's decision for a sandbox placeholder the put-back left where it is.
+SANDBOX_PLACEHOLDER = "sandbox placeholder left"
 
 #: Where the held-out and answer-key tripwire runs: the session's start and its end.
 #: (The orchestrator checks again before it commits the attempt.)
@@ -1107,7 +1126,12 @@ def _restore_entry(
 
 
 def _revert_held(
-    base: dict[str, Any], state: _State, config: ConfigView, held: int | None
+    base: dict[str, Any],
+    state: _State,
+    config: ConfigView,
+    held: int | None,
+    spare: frozenset[str] = frozenset(),
+    left: set[str] | None = None,
 ) -> tuple[list[str], list[str], str | None]:
     """Put every revert root back, each relative to the directory its put-back is held to.
 
@@ -1145,7 +1169,7 @@ def _revert_held(
         try:
             if fd is not None:
                 os.fchdir(fd)
-            done, missed = _revert(base, state, here, group)
+            done, missed = _revert(base, state, here, group, spare, left)
         except OSError as exc:
             if fd is not None and fd != held:
                 # Named by its recorded path, as it was before the put-back was held to the
@@ -1168,16 +1192,25 @@ def _revert(
     state: _State,
     here: _Here | None = None,
     roots: list[str] | None = None,
+    spare: frozenset[str] = frozenset(),
+    left: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Put the revert roots back. Returns (paths put back, paths that could not be).
 
-    Every path is opened as ``here`` names it (:class:`_Here`), and recorded by its own.
+    Every path is opened as ``here`` names it (:class:`_Here`), and recorded by its own. A sandbox
+    placeholder at a path of ``spare`` is left where it is, in either walk, and added to ``left``
+    (:func:`sandbox_names`).
     """
     here = here or _Here(None)
     exclude = base.get("revert_exceptions", [])
     roots = base["revert_roots"] if roots is None else roots
     current = here.signatures(roots, exclude)
     mine = {p: raw for p, raw in base["revert"].items() if _beneath_any(p, roots)}
+    spared = _left_to_the_sandbox(current, mine, spare)
+    for path in spared:
+        del current[path]
+    if left is not None:
+        left.update(spared)
     if current == {p: tuple(raw[0]) for p, raw in mine.items()}:
         # Every path is where it was, with the signature it had: nothing moved,
         # so there is nothing to put back and nothing to verify. That is every
@@ -1227,6 +1260,12 @@ def _revert(
     # Verify, and take the restored files' new signatures as the baseline: a
     # replaced file has a new inode, with the content it had before.
     after = here.signatures(roots, exclude)
+    # A placeholder the sandbox laid between the two walks is no path that was not put back.
+    spared = _left_to_the_sandbox(after, recorded, spare)
+    for path in spared:
+        del after[path]
+    if left is not None:
+        left.update(spared)
     failed = sorted(set(after) ^ set(recorded))
     for path, entry in recorded.items():
         if (
@@ -1243,6 +1282,60 @@ def _revert(
 
 def _beneath_any(path: str, roots: list[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+def _placeholder_shaped(sig: Any) -> bool:
+    """Whether a signature is the Linux sandbox's placeholder: empty, read-only, one name.
+
+    The shape :mod:`physgate.oslayer.placeholders` sweeps (that module is not imported here: a
+    hook loads only what its hot path needs). A regular file, no byte, no write permission for
+    anyone, a single link: it holds nothing to read and names nothing else.
+    """
+    kind, mode, _dev, _ino, size, _mtime, _ctime, links = sig
+    return kind == "file" and size == 0 and links == 1 and not mode & 0o222
+
+
+def sandbox_names(config: ConfigView, event: str | None) -> frozenset[str]:
+    """The paths where a placeholder of the Linux sandbox is left alone at this hook.
+
+    On Linux, Claude Code holds each write- or read-denied path that does not exist with an empty,
+    read-only placeholder file while a sandboxed command runs, binds it into the command's
+    bubblewrap, and removes it after (measured on 2.1.301). Every path the OS layer's deny lists
+    can name is one of these: a protected root, a held-out or answer-key path, the reviewers'
+    material. A hook of another tool call that runs meanwhile (tool calls can run in parallel)
+    sees the placeholder as a new entry under a protected root. Moved aside, bubblewrap then
+    finds no source to bind and aborts the command; appearing between the put-back's two walks,
+    it is a path that could not be put back, and every later call is refused.
+
+    So, only where the session runs inside the OS layer, and at every hook but ``SessionEnd``:
+    an entry at exactly one of these paths, absent when the session started, whose signature is
+    a placeholder's, is left where it is and is no change. At ``SessionEnd`` no command of the
+    session runs, so one left there is moved aside like any new entry. Anything else at such a
+    path (a byte, a write bit, a second name, a directory, a link) is a change, as before.
+    """
+    if not config.os_layer or event == "SessionEnd":
+        return frozenset()
+    return frozenset(
+        {
+            *(root.path for root in config.protected_roots),
+            *config.held_out,
+            *config.answer_keys,
+            *config.review_material,
+        }
+    )
+
+
+def _left_to_the_sandbox(
+    found: dict[str, Any], recorded: dict[str, Any], spare: frozenset[str]
+) -> set[str]:
+    """The entries of ``found`` that are sandbox placeholders left alone (:func:`sandbox_names`)."""
+    if not spare:
+        return set()
+    return {
+        path
+        for path, sig in found.items()
+        if path in spare and path not in recorded and _placeholder_shaped(sig)
+    }
 
 
 def _check_journals(
@@ -1623,6 +1716,8 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         if base.get("halted"):
             return refuse(base["halted"])
         named = _namer(config, state.apart, base)
+        #: Sandbox placeholders the put-back left where they are (:func:`sandbox_names`).
+        left_alone: set[str] = set()
         halted = [named(p) for p in _check_halt(base, config)]
         if halted:
             base["halted"] = HALTED.format(paths=", ".join(halted))
@@ -1638,8 +1733,11 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                 state.save(base)
                 _event(config, hook_input, "worktree not held", [])
                 return refuse(WORKTREE_NOT_HELD)
+            spare = sandbox_names(config, hook_input.hook_event_name)
             try:
-                put_back, failed, refused = _revert_held(base, state, config, held)
+                put_back, failed, refused = _revert_held(
+                    base, state, config, held, spare, left_alone
+                )
             finally:
                 os.fchdir(back_to)
                 if held is not None:
@@ -1674,6 +1772,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         records_changed = [one | {"path": named(str(one["path"]))} for one in records_changed]
         mismatched, restored = [named(p) for p in mismatched], [named(p) for p in restored]
         logged = [named(p) for p in logged]
+        sandboxed = sorted(named(p) for p in left_alone)
         if failed:
             base["halted"] = UNRESTORABLE.format(paths=", ".join(failed))
         elif journals_changed:
@@ -1690,6 +1789,9 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         _event(config, hook_input, "journal append", [journal], {"bytes": [first, end]})
     if logged:
         _event(config, hook_input, "changed", logged)
+    if sandboxed:
+        # Neither a refusal nor a put-back: no count of either reads this decision.
+        _event(config, hook_input, SANDBOX_PLACEHOLDER, sandboxed)
     if unsure:
         _event(config, hook_input, "withheld", unsure)
     # Every action taken is on record before any refusal is chosen: a halt for one
