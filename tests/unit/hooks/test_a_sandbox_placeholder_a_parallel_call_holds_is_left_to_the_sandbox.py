@@ -26,6 +26,7 @@ from physgate.hooks import sentinel
 from physgate.hooks.config import HookInput, SessionConfig
 from physgate.hooks.settings import InstallRequest, build_config
 from physgate.hooks.settings import current_installation as installation
+from physgate.hooks.snapshot import quarantine
 from physgate.hooks.state import LOG_NAME
 
 FILES = {
@@ -189,7 +190,7 @@ def test_a_placeholder_laid_between_the_put_back_s_two_walks_halts_nothing(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _started(root)
-    moved = sentinel.quarantine
+    moved = quarantine
 
     def and_the_sandbox_lays_one(path: str, directory: str) -> str:
         # The sandbox of a parallel call lays its placeholder while this check moves a plant.
@@ -213,7 +214,7 @@ def test_a_file_with_bytes_laid_between_the_two_walks_still_locks_out(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _started(root)
-    moved = sentinel.quarantine
+    moved = quarantine
 
     def and_a_write_lands(path: str, directory: str) -> str:
         done = moved(path, directory)

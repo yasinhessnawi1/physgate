@@ -196,8 +196,8 @@ def _kind(schema: Mapping[str, object]) -> str:
     if "anyOf" in schema:
         options = schema["anyOf"]
         assert isinstance(options, list)
-        said = [_kind(option) for option in options]
-        return " or ".join(f"({one})" if "," in one else one for one in said)
+        shown = [_kind(option) for option in options]
+        return " or ".join(f"({one})" if "," in one else one for one in shown)
     if "const" in schema:
         return f"exactly {json.dumps(schema['const'])}"
     if "enum" in schema:
