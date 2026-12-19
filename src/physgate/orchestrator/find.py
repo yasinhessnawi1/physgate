@@ -181,6 +181,87 @@ def recheck(
     return found
 
 
+def _between(low: object, high: object, what: str) -> str:
+    if low is not None and high is not None:
+        return f"{low} to {high} {what}"
+    if high is not None:
+        return f"at most {high} {what}"
+    return f"at least {low} {what}"
+
+
+def _kind(schema: Mapping[str, object]) -> str:
+    """One JSON Schema value of the find record's model, in words: its type and every bound."""
+    if "$ref" in schema:
+        return str(schema["$ref"]).rsplit("/", 1)[-1]
+    if "anyOf" in schema:
+        options = schema["anyOf"]
+        assert isinstance(options, list)
+        said = [_kind(option) for option in options]
+        return " or ".join(f"({one})" if "," in one else one for one in said)
+    if "const" in schema:
+        return f"exactly {json.dumps(schema['const'])}"
+    if "enum" in schema:
+        values = schema["enum"]
+        assert isinstance(values, list)
+        return "one of " + ", ".join(json.dumps(value) for value in values)
+    kind = schema.get("type")
+    said: list[str] = []
+    if kind == "string":
+        said.append("a date, YYYY-MM-DD" if schema.get("format") == "date" else "a string")
+        if "pattern" in schema:
+            said.append(f"matching {schema['pattern']}")
+        if "minLength" in schema or "maxLength" in schema:
+            said.append(_between(schema.get("minLength"), schema.get("maxLength"), "characters"))
+    elif kind in ("number", "integer"):
+        said.append("a whole number" if kind == "integer" else "a number")
+        if "minimum" in schema:
+            said.append(f"at least {schema['minimum']}")
+    elif kind == "array":
+        items = schema.get("items")
+        assert isinstance(items, dict)
+        bounds = _between(schema.get("minItems"), schema.get("maxItems"), "items")
+        said.append(f"a list of {bounds}, each {_kind(items)}")
+    elif kind == "object":
+        keyed = schema.get("patternProperties")
+        assert isinstance(keyed, dict)
+        ((names, value),) = keyed.items()
+        bounds = _between(schema.get("minProperties"), schema.get("maxProperties"), "entries")
+        said.append(f"an object of {bounds}, each key matching {names}, each value {_kind(value)}")
+    elif kind == "null":
+        said.append("null")
+    return ", ".join(said)
+
+
+def _shape(name: str, schema: Mapping[str, object]) -> list[str]:
+    """One object of the model: each field, whether it is required, and what it holds."""
+    properties = schema.get("properties")
+    assert isinstance(properties, dict)
+    required = schema.get("required", [])
+    assert isinstance(required, list)
+    closed = schema.get("additionalProperties") is False
+    lines = [f"{name}{' (no other key)' if closed else ''}:"]
+    for field, value in properties.items():
+        needed = "required" if field in required else "optional"
+        lines.append(f'- "{field}" ({needed}): {_kind(value)}')
+    return lines
+
+
+def find_rules() -> str:
+    """Every constraint a find record is held to, in words, generated from :class:`FindRecord`.
+
+    Read from the model's own JSON Schema, so what a session is told cannot drift from what the
+    change check refuses: each field, whether it is required, its type, its pattern, its length or
+    count bounds, its fixed value or its listed values, and that no other key is taken.
+    """
+    schema = FindRecord.model_json_schema()
+    shapes = schema.get("$defs", {})
+    assert isinstance(shapes, dict)
+    lines = _shape("A find record", schema)
+    for name in sorted(shapes):
+        lines += _shape(name, shapes[name])
+    return "\n".join(lines)
+
+
 #: What a session of a run at level 5 with parts is told of its find records.
 FIND_INSTRUCTION = (
     "\nEach part you size is both made and found, but one the parts record says the person has: "
@@ -195,6 +276,11 @@ FIND_INSTRUCTION = (
     '"lead_time" ({"value", "unit": "d" or "week"} or null), "source" (where you read the '
     'facts) and "read_on" (the date, YYYY-MM-DD). You reach no supplier: give what you know, '
     "and name its source. A find record is never a supplier quote, and says so in its basis.\n"
+    "The change check refuses a record that breaks any of these rules, generated from its "
+    f"schema; copy the basis exactly, and keep the file under {MAX_FIND_BYTES} bytes, its "
+    '"node" the id its file is named by. A part number is the maker\'s own, with no space.\n'
+    + find_rules()
+    + "\n"
 )
 
 
