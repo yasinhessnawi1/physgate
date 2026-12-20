@@ -1,0 +1,163 @@
+{
+  "experiment": "R-GEN-07",
+  "fill": "the run commit, the binary, the parameters and their first line, the digests, the parts sheets, what each sign-off binds, the machine and the account of the three runs (CRITERIA 3.1, 3.2, 3.4, 3.6 and 8.1 to 8.8)",
+  "dated": "2026-12-20T11:50:00Z",
+  "commit": "632fced03b24679c9283c8bdd717cdb6bc6a414a",
+  "prs_after_336": "none: the commit is #336's squash commit on master; it holds #335 (851a7609) and #336",
+  "machine": "server",
+  "claude_code": {
+    "version": "2.1.301",
+    "platform": "linux-x64",
+    "sha256_listed_by_the_harness_at_the_commit": "bc1aad9982c7b59c7d889ff92595d61cf46e0a6eae074cb551d932a989bcd222",
+    "sha256_on_the_server": "bc1aad9982c7b59c7d889ff92595d61cf46e0a6eae074cb551d932a989bcd222"
+  },
+  "parameters": {
+    "file": "params.g07.json",
+    "file_sha256": "7c4abe4914b29ef2408ae2aea3d20fb2d620a60c13f8be8d17fb525e50216924",
+    "sha256_without_places": "74ed3b31228a0d7144f5cc0757e961604bc6944d5ca6a06b2a4cdbf3eca29eca",
+    "sha256_without_places_by_each_launch_check": {
+      "g07-1-pt": "74ed3b31228a0d7144f5cc0757e961604bc6944d5ca6a06b2a4cdbf3eca29eca",
+      "g07-2-pl": "74ed3b31228a0d7144f5cc0757e961604bc6944d5ca6a06b2a4cdbf3eca29eca",
+      "g07-3-pb": "74ed3b31228a0d7144f5cc0757e961604bc6944d5ca6a06b2a4cdbf3eca29eca"
+    },
+    "first_line_expected": "kind=run_started assumptions=on restarts=4 repair_budget=10 sizing_restart=hold autonomy=level5 plan_scale=4"
+  },
+  "digests": {
+    "planner_prompts": {
+      "PT": {
+        "sha256": "11a595472a2e92918c3d27163f8c684196eb316eb779e98ca86b531544cfb880",
+        "bytes": 63049,
+        "as_R-GEN-06": true
+      },
+      "PL": {
+        "sha256": "e03e554bbdd6bf08593dd12b02718ca67b65c58bd4998d14004396face371147",
+        "bytes": 68049,
+        "as_R-GEN-06": true
+      },
+      "PB": {
+        "sha256": "e15772d22a3b25b2a3fb7444e00863826362c5ea1ff86392136383334f3ed63e",
+        "bytes": 67281,
+        "as_R-GEN-06": true
+      }
+    },
+    "sign_off_table": {
+      "version": 1,
+      "sha256": "0abd1fb61f4788d3464251a50527f766ade76a2df8e42889b4bef216efdef2ef",
+      "as_R-GEN-06": true
+    },
+    "knowledge": {
+      "files": 26,
+      "of_them_bounds": 3,
+      "tree_oid": "1ac2a9e29f55a56812c939b8c79877f344a8108e",
+      "sha256_of_the_sorted_sha256_path_lines": "54b8d463df50cb8990970a708bce1e87fde3166cd3e21af9300424637d09ffc9",
+      "every_file_equal_to_its_kit_pin": true,
+      "every_promotion_line_equal": true,
+      "files_no_pin_names": [],
+      "as_R-GEN-06": true
+    },
+    "contract_definition": "d3c9ff7efd1cdcee9c93436a80494743649686a189e20350569fe92bef120ff7",
+    "series_writer": "33bde7de0cc021f38d00603f4ef38f0f17a3386a6658f47d5efa8193edfd9a83",
+    "toolenv_sources_at_the_commit": {
+      "toolenv": "6bcb335a15e69235c30ed1142983e8d5cfcb9eb0",
+      "src/physgate/toolenv": "d6f3d6be23ed8347339162eb54bdea465df4decf",
+      "the_tree_built_from_them": true
+    },
+    "tool_tree_on_the_server": {
+      "manifest_both_roots": "77061059e44c7d49abb6444aa5457f7df439c9a29281a46f1116deba89d07d72",
+      "manifest_both_roots_kit_pin": "77061059e44c7d49abb6444aa5457f7df439c9a29281a46f1116deba89d07d72 (100494 entries)",
+      "toolenv_root": "d8f75f52411558a414a45c682406bff9f37ef7b8a0b27cf0e1ded9c139877585 (57995 entries)",
+      "toolenv_root_kit_pin": "d8f75f52411558a414a45c682406bff9f37ef7b8a0b27cf0e1ded9c139877585 (57995 entries)",
+      "kicad_root": "3f1e1bbf367b69aab4c2eb9218a54d6bba656f243531426e59b3e3164e48e6d1 (42499 entries), kicad 10.0.8",
+      "kicad_root_kit_pin": "3f1e1bbf367b69aab4c2eb9218a54d6bba656f243531426e59b3e3164e48e6d1 (42499 entries)",
+      "locks_equal_to_toolenv_at_the_commit": "yes: each launch check holds the tree to the manifest digest above, which is the pin the harness carries at the commit"
+    },
+    "closing_path_scan": {
+      "file": "scan_paths_runs.py",
+      "sha256": "e9ce7beb0a3aaa620005f22e79930e8cbe4718e9eb295ae5edaf96788c217625"
+    },
+    "words_of_3.6": {
+      "file": "account_words.txt",
+      "sha256": "06edfc7fa91c2e3e5501cdc826854b7b08d7940ecac8433d1096a1858e30be2a"
+    }
+  },
+  "briefs": {
+    "PT": {
+      "path": "experiments/R-GEN-01/briefs/pan_tilt.md",
+      "bytes": 10910,
+      "sha256": "9ed47f1ceefb5907163ea85ea1cba14e25df2ccd358814e84e3d55027d87c415"
+    },
+    "PL": {
+      "path": "briefs/self-balancing-printed-lab.md",
+      "bytes": 15910,
+      "sha256": "83f4625c23ee8369841e47e213b8b83e9da4457ae342afb06f10a18ca9a5c15e"
+    },
+    "PB": {
+      "path": "briefs/self-balancing-printed-balboa.md",
+      "bytes": 15142,
+      "sha256": "b671754ba162a69e51b0a5e47dd2141ad62521f8b8e929c0eaf4629be130e4e2"
+    }
+  },
+  "parts_sheets": {
+    "PT": {
+      "path": "the launch kit's parts_sheet.pt.json",
+      "sha256": "0b402e2d7828cd74daaccfda232dbc4b21e3a0f9989cea6a12eeb31e4266d197",
+      "entries": 8,
+      "on_hand": 4,
+      "as_R-GEN-06": "no: R-GEN-06's with the on_hand block of 3.4"
+    },
+    "PL": {
+      "path": "the launch kit's parts_sheet.pl.json",
+      "sha256": "15b973f1357c53e528dd2a7150e6213d9aff11a6ad5d3cd8053b567c5a7ce308",
+      "entries": 8,
+      "on_hand": 0,
+      "as_R-GEN-06": true
+    },
+    "PB": {
+      "path": "the launch kit's parts_sheet.pb.json",
+      "sha256": "9ada5d7696d868cf4ebc7b778520239450e3f94fcb5886415d76d11966475ff0",
+      "entries": 6,
+      "on_hand": 0,
+      "as_R-GEN-06": true
+    },
+    "read_by": "the harness's own reader (autonomy.read_parts_sheet), whose digest equals the file's"
+  },
+  "what_each_sign_off_binds": "R-GEN-04 8.6's table: the sign-off table's version (1) and digest at the commit are R-GEN-06's (CRITERIA 8.6)",
+  "machine_measures": {
+    "MemTotal": "15977600 kB (15.2 GiB)",
+    "P": "3.48 GiB (R-GEN-06 measure, the kit's PEAK_GIB)",
+    "runs_at_once": 3,
+    "swap": "none"
+  },
+  "os_layer_tests": {
+    "A_os_layer": {
+      "passed": 55,
+      "skipped": 3,
+      "exit": 0
+    },
+    "B_tool_environment_offline": {
+      "passed": 262,
+      "exit": 0
+    },
+    "C_dispatched_sessions": {
+      "passed": 11,
+      "exit": 0
+    },
+    "ended": "2026-12-20T11:47:03Z"
+  },
+  "account": {
+    "prefix": "872d766f",
+    "runs": "one account for all three runs; each run user's token line written by the owner himself",
+    "what_else_may_draw": "nothing while a run of this study lives: no other study's run, no operator session, no agent, no workflow (CRITERIA 3.6)",
+    "drew_in_the_seven_days_before_the_first_launch": [
+      {
+        "what": "the unrecorded shakedown's launches (CRITERIA 1.2)",
+        "start": "19.12.2026",
+        "end": "2026-12-20T10:36Z, the last shakedown run's end"
+      },
+      "nothing else known: the operator's session and its agents are on another account"
+    ],
+    "owner_reported": "weekly use at 20 % on 20.12.2026, at the approval (CRITERIA 8.10)",
+    "use_at_launch_as_the_harness_reads_it": "the harness does not read the account's weekly use; the owner reported 20 % at the approval"
+  },
+  "note": "As R-GEN-06's fill of 15.12.2026, the OS-layer tests are CI's integration rows for the OS layer and the tool environment, with the real binary and no model, run on the server at the commit (632fced0). The three launch checks then passed with the account pinned (20.12.2026 11:22-11:25Z)."
+}
