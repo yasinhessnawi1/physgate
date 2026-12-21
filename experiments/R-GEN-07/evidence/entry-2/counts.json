@@ -1,0 +1,1625 @@
+{
+ "entry": 2,
+ "brief": "PL",
+ "run_id": "g07-2-pl-l1",
+ "events": 2570,
+ "first_event": "2026-12-20T13:27:54.619482Z",
+ "last_event": "2026-12-21T04:25:23.660876Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-20T13:28:13.739494Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 7,
+  "merged_at_end": [
+   "control-2e2013",
+   "electrical-62bbb2",
+   "firmware-ed7754",
+   "integration-b2efde",
+   "mechanical-a85fe2",
+   "sizing-3ac1b9",
+   "sizing-closing-df0c31"
+  ],
+  "merged_then_reissued_by_a_restart": [],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 2
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "control": {
+    "planned": 1,
+    "merged": 1
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 1
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 1
+   }
+  },
+  "roles_merged": [
+   "control",
+   "electrical",
+   "firmware",
+   "integration",
+   "mechanical",
+   "sizing"
+  ],
+  "merges": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "ts": "2026-12-20T14:26:15.649149Z"
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "ts": "2026-12-20T19:23:01.516722Z"
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 4,
+    "ts": "2026-12-20T21:09:17.147892Z"
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 2,
+    "ts": "2026-12-20T22:32:51.418951Z"
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 4,
+    "ts": "2026-12-21T01:14:55.771770Z"
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 10,
+    "ts": "2026-12-21T03:15:55.654073Z"
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 1,
+    "ts": "2026-12-21T03:34:14.993947Z"
+   },
+   {
+    "subtask": "integration-b2efde",
+    "attempt": 2,
+    "ts": "2026-12-21T04:23:36.700821Z"
+   }
+  ],
+  "reopened": [
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 8,
+    "ts": "2026-12-21T01:19:46.812644Z"
+   }
+  ],
+  "unapproved": [
+   "mechanical-a85fe2"
+  ],
+  "completion_declared": 1,
+  "module_completed": [
+   "sizing-3ac1b9",
+   "mechanical-a85fe2",
+   "electrical-62bbb2",
+   "control-2e2013",
+   "firmware-ed7754"
+  ],
+  "domain_modules": [
+   "sizing-3ac1b9",
+   "mechanical-a85fe2",
+   "electrical-62bbb2",
+   "control-2e2013",
+   "firmware-ed7754"
+  ],
+  "last_step": "done",
+  "complete": true,
+  "merged_all_not_declared_complete": false,
+  "complete_with_sign_offs_by_rule": 3,
+  "complete_with_n_unapproved_modules": 1,
+  "complete_with_no_unapproved_module_and_no_restart": false
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 3
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 10
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 4
+   },
+   "control-2e2013": {
+    "control-2e2013": 2
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 4
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 1
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 2
+   }
+  },
+  "total_attempts": 26
+ },
+ "M3": {
+  "gate_calls": 20,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "fail_lines_that_do_not_block_by_check": {},
+  "outcomes_of_the_gate_calls": {
+   "pass, blocking": 81,
+   "pass, not blocking": 206,
+   "unchecked, blocking": 138,
+   "unchecked, not blocking": 101
+  },
+  "outcomes_of_the_integration_calls": {
+   "pass, blocking": 5,
+   "pass, not blocking": 12,
+   "unchecked, blocking": 71,
+   "unchecked, not blocking": 13
+  },
+  "gate_calls_with_a_warn_line": 0,
+  "gate_calls_with_a_warn_line_by_subtask": {},
+  "warn_lines": [],
+  "warn_lines_of_the_integration_calls": [],
+  "outcomes_per_gate_call": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 19
+   },
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 19
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 3
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 3
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 5,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 3
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 3
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 3
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 10
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 13,
+    "unchecked, not blocking": 1
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 13,
+    "unchecked, not blocking": 1
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 4,
+    "unchecked, not blocking": 12
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 4,
+    "unchecked, not blocking": 12
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 13,
+    "unchecked, blocking": 7,
+    "unchecked, not blocking": 13
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 13,
+    "unchecked, blocking": 7,
+    "unchecked, not blocking": 13
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 13,
+    "unchecked, blocking": 7,
+    "unchecked, not blocking": 13
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 3,
+    "unchecked, not blocking": 9
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 3,
+    "unchecked, not blocking": 9
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 3,
+    "unchecked, not blocking": 9
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 8,
+    "unchecked, blocking": 11,
+    "unchecked, not blocking": 9
+   },
+   {
+    "subtask": "integration-b2efde",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   }
+  ],
+  "integration_calls": 1,
+  "integration_fail_lines": 0,
+  "integration_skipped": [],
+  "write_scope_refusals_naming_a_find_record": 3,
+  "write_scope_refusals_naming_the_schematic_tools_files": 1,
+  "attempts_refused_by_another_check": {
+   "write_scope": 4,
+   "series": 1,
+   "declaration": 1
+  }
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "fail": 1,
+    "pass": 2
+   },
+   "mechanical": {
+    "fail": 7,
+    "unavailable: invalid_verdict": 2,
+    "unavailable: context_exceeded": 1,
+    "pass": 1
+   },
+   "electrical": {
+    "fail": 2,
+    "pass": 1
+   },
+   "control": {
+    "fail": 1,
+    "pass": 1
+   },
+   "firmware": {
+    "fail": 2,
+    "pass": 1
+   },
+   "integration": {
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "fail"
+  ],
+  "blocked_verdicts_refused_for_their_form": 1,
+  "blocked_reviews_that_stood": 0,
+  "reviews_whose_no_verdict_ladder_was_spent": 0
+ },
+ "M6": {
+  "stated": 31,
+  "accepted": 30,
+  "rejected": 1
+ },
+ "M7": {
+  "standing": 25,
+  "by_how": {
+   "accepted": 24,
+   "merged_over_rejection": 1
+  },
+  "values": [
+   {
+    "assumption": "control.balance_law:imu_height",
+    "value": 0.145,
+    "unit": "m",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:pwm_counts_full_scale",
+    "value": 400,
+    "unit": "1",
+    "basis": "source",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.power_check:board_supply_current",
+    "value": 0.05,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.power_check:carrier_logic_supply_current",
+    "value": 0.005,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.power_check:imu_breakout_supply_current",
+    "value": 0.01,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.regulator_thermal:ambient_temperature",
+    "value": 313.15,
+    "unit": "K",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:collar_outer_diameter",
+    "value": 0.01,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:collar_width",
+    "value": 0.006,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:face_plate_boss_diameter",
+    "value": 0.009,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:face_plate_boss_height",
+    "value": 0.004,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:face_plate_hole_spacing",
+    "value": 0.017,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:fall_height",
+    "value": 0.1,
+    "unit": "m",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:joint_separation_hazard_class",
+    "value": 3,
+    "unit": "1",
+    "basis": "source",
+    "how": "merged_over_rejection"
+   },
+   {
+    "assumption": "mechanical.mass_properties:max_ambient_temperature",
+    "value": 303.15,
+    "unit": "K",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:pack_length",
+    "value": 0.106,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:pack_thickness",
+    "value": 0.018,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:pack_width",
+    "value": 0.035,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:shaft_flat_depth",
+    "value": 0.0005,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "mechanical.mass_properties:shim_bore_max",
+    "value": 0.00312,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.drive_basis:no_load_current",
+    "value": 0.3,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.drive_basis:rolling_resistance_coefficient",
+    "value": 0.05,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.drive_basis:rotor_inertia",
+    "value": 6e-07,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.plant_basis:battery_mass",
+    "value": 0.125,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.plant_basis:gearmotor_mass",
+    "value": 0.1,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_basis:logic_current",
+    "value": 0.15,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "rules_applied": {
+   "part_make_and_find": 21,
+   "sign_off_auto": 3,
+   "contract_producer": 1,
+   "blocked_refused": 1,
+   "merge_unapproved": 1
+  },
+  "rules_applied_total": 27,
+  "rule_events": 27,
+  "restart_refused": 0,
+  "by_verb": {
+   "choose find": 21,
+   "approve": 4,
+   "choose producer": 1,
+   "no verb": 1
+  },
+  "acts_of_a_person": [],
+  "queue_decisions": 26,
+  "queue_decisions_by_kind": {
+   "parts": 21,
+   "sign_off": 3,
+   "contract": 1,
+   "repair_budget_exhausted": 1
+  },
+  "queue_decisions_by_verb": {
+   "choose find": 21,
+   "approve": 4,
+   "choose producer": 1
+  },
+  "queue_decisions_resolved_by": {
+   "no person signed (level 5)": 26
+  },
+  "open_at_end": [],
+  "applications": [
+   {
+    "ts": "2026-12-20T13:28:00.578293Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-1",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.612197Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-2",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.649138Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-3",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.685040Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-4",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.721709Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-5",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.759021Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-6",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.800564Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-7",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.842739Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-8",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.885986Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-9",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.932072Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-10",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:00.975940Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-11",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.022536Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-12",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.071706Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-13",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.118626Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-14",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.166732Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-15",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.220835Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-16",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.372342Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-17",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.426329Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-18",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.486140Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-19",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.545708Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-20",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:28:01.602944Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-parts-21",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-21T01:16:39.616948Z",
+    "rule": "sign_off_auto",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-2-pl-l1-SIGNOFF-mechanical-a85fe2",
+    "verb": "approve",
+    "position": null,
+    "detail": "sign_off: approve"
+   },
+   {
+    "ts": "2026-12-21T01:17:26.999548Z",
+    "rule": "contract_producer",
+    "subtask_id": null,
+    "item_id": "g07-2-pl-l1-contract-7",
+    "verb": "choose",
+    "position": "producer",
+    "detail": "contract: choose producer"
+   },
+   {
+    "ts": "2026-12-21T01:18:16.692420Z",
+    "rule": "sign_off_auto",
+    "subtask_id": "control-2e2013",
+    "item_id": "g07-2-pl-l1-SIGNOFF-control-2e2013",
+    "verb": "approve",
+    "position": null,
+    "detail": "sign_off: approve"
+   },
+   {
+    "ts": "2026-12-21T01:40:40.816715Z",
+    "rule": "blocked_refused",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": null,
+    "verb": null,
+    "position": null,
+    "detail": "the review of mechanical-a85fe2 attempt 8 gave blocked once; at level 5 blocked is refused for its form and the review was asked again for accept or reject"
+   },
+   {
+    "ts": "2026-12-21T03:13:46.732468Z",
+    "rule": "merge_unapproved",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-2-pl-l1-mechanical-a85fe2",
+    "verb": "approve",
+    "position": null,
+    "detail": "repair_budget_exhausted: approve"
+   },
+   {
+    "ts": "2026-12-21T03:37:23.681597Z",
+    "rule": "sign_off_auto",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-2-pl-l1-SIGNOFF-mechanical-a85fe2-r2",
+    "verb": "approve",
+    "position": null,
+    "detail": "sign_off: approve"
+   }
+  ]
+ },
+ "M10": {
+  "restarts": [],
+  "replan_calls": 0,
+  "replan_answers": [],
+  "restarted_module_merged": {}
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 111052,
+    "cache_read_input_tokens": 5883,
+    "cache_creation_input_tokens": 53681
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 2742,
+    "output_tokens": 2492716,
+    "cache_read_input_tokens": 274094110,
+    "cache_creation_input_tokens": 5590683
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 2080196,
+    "output_tokens": 2325812,
+    "cache_read_input_tokens": 178362197,
+    "cache_creation_input_tokens": 21756654
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "1816457",
+   "written": "1818462"
+  },
+  "cost_reader_after": []
+ },
+ "M12": {
+  "wall_h": 14.96,
+  "no_driver_alive_h": 0.0,
+  "driver_windows": [
+   [
+    "2026-12-20T13:27:58+00:00",
+    "2026-12-21T04:25:24+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "last_printed_step": "done",
+  "not_complete_for": null,
+  "driver_stopped": {
+   "at": "2026-12-21T04:25:24.158509+00:00",
+   "autopilot_stopped": "ended",
+   "drives": 5,
+   "exit": 0
+  },
+  "halts": [],
+  "incidents": [],
+  "incidents_resolved": [],
+  "subtasks_rejected": []
+ },
+ "M14": {
+  "parts_by_choice": {
+   "find": 21
+  },
+  "parts": [
+   {
+    "part": "part.arduino_micro",
+    "choice": "find"
+   },
+   {
+    "part": "part.mpu6050_breakout",
+    "choice": "find"
+   },
+   {
+    "part": "part.motor_driver",
+    "choice": "find"
+   },
+   {
+    "part": "part.gearmotor",
+    "choice": "find"
+   },
+   {
+    "part": "part.battery_pack",
+    "choice": "find"
+   },
+   {
+    "part": "part.fuse",
+    "choice": "find"
+   },
+   {
+    "part": "part.power_switch",
+    "choice": "find"
+   },
+   {
+    "part": "part.distance_sensor",
+    "choice": "find"
+   },
+   {
+    "part": "part.sensor_cable",
+    "choice": "find"
+   },
+   {
+    "part": "part.bypass_capacitor",
+    "choice": "find"
+   },
+   {
+    "part": "part.divider_resistor",
+    "choice": "find"
+   },
+   {
+    "part": "part.xt60_socket",
+    "choice": "find"
+   },
+   {
+    "part": "part.frame",
+    "choice": "find"
+   },
+   {
+    "part": "part.wheel",
+    "choice": "find"
+   },
+   {
+    "part": "part.motor_mount",
+    "choice": "find"
+   },
+   {
+    "part": "part.battery_tray",
+    "choice": "find"
+   },
+   {
+    "part": "part.sensor_bracket",
+    "choice": "find"
+   },
+   {
+    "part": "part.o_ring",
+    "choice": "find"
+   },
+   {
+    "part": "part.m3_screw",
+    "choice": "find"
+   },
+   {
+    "part": "part.m3_nut",
+    "choice": "find"
+   },
+   {
+    "part": "part.m3_set_screw",
+    "choice": "find"
+   }
+  ],
+  "readings": [
+   {
+    "ts": "2026-12-21T01:15:48.214188Z",
+    "parts": 21,
+    "surfaced": 19,
+    "by_status": {
+     "first": 21
+    },
+    "naming_a_candidate_that_cannot_be_had": 19,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T03:35:49.835097Z",
+    "parts": 21,
+    "surfaced": 19,
+    "by_status": {
+     "same": 21
+    },
+    "naming_a_candidate_that_cannot_be_had": 19,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T04:25:23.660876Z",
+    "parts": 21,
+    "surfaced": 19,
+    "by_status": {
+     "same": 21
+    },
+    "naming_a_candidate_that_cannot_be_had": 19,
+    "changed_or_unreadable": []
+   }
+  ],
+  "readings_that_surfaced_a_part": 3,
+  "parts_to_find_with_no_record_at_any_reading": [],
+  "last_reading": [
+   {
+    "part": "part.arduino_micro",
+    "status": "same",
+    "candidates": [
+     "A000053"
+    ],
+    "cannot_be_had": []
+   },
+   {
+    "part": "part.battery_pack",
+    "status": "same",
+    "candidates": [
+     "GEA222S60X6GT"
+    ],
+    "cannot_be_had": []
+   },
+   {
+    "part": "part.battery_tray",
+    "status": "same",
+    "candidates": [
+     "PA02001",
+     "PLA+175B1"
+    ],
+    "cannot_be_had": [
+     "PA02001",
+     "PLA+175B1"
+    ]
+   },
+   {
+    "part": "part.bypass_capacitor",
+    "status": "same",
+    "candidates": [
+     "UVR1C331MPD",
+     "UVZ1C331MPD"
+    ],
+    "cannot_be_had": [
+     "UVR1C331MPD",
+     "UVZ1C331MPD"
+    ]
+   },
+   {
+    "part": "part.distance_sensor",
+    "status": "same",
+    "candidates": [
+     "GP2Y0A21YK0F"
+    ],
+    "cannot_be_had": [
+     "GP2Y0A21YK0F"
+    ]
+   },
+   {
+    "part": "part.divider_resistor",
+    "status": "same",
+    "candidates": [
+     "CMF5510K000BEEB",
+     "CMF5520K000BEEB",
+     "MFP-25BRD52-10K",
+     "MFP-25BRD52-20K"
+    ],
+    "cannot_be_had": [
+     "CMF5520K000BEEB",
+     "CMF5510K000BEEB",
+     "MFP-25BRD52-20K",
+     "MFP-25BRD52-10K"
+    ]
+   },
+   {
+    "part": "part.frame",
+    "status": "same",
+    "candidates": [
+     "PA02001",
+     "PLA+175B1"
+    ],
+    "cannot_be_had": [
+     "PA02001",
+     "PLA+175B1"
+    ]
+   },
+   {
+    "part": "part.fuse",
+    "status": "same",
+    "candidates": [
+     "TCC-1.5A",
+     "TSC-1.5A"
+    ],
+    "cannot_be_had": [
+     "TCC-1.5A",
+     "TSC-1.5A"
+    ]
+   },
+   {
+    "part": "part.gearmotor",
+    "status": "same",
+    "candidates": [
+     "4864"
+    ],
+    "cannot_be_had": [
+     "4864"
+    ]
+   },
+   {
+    "part": "part.m3_nut",
+    "status": "same",
+    "candidates": [
+     "93625A100",
+     "HNN-M3-A2"
+    ],
+    "cannot_be_had": [
+     "HNN-M3-A2",
+     "93625A100"
+    ]
+   },
+   {
+    "part": "part.m3_screw",
+    "status": "same",
+    "candidates": [
+     "SSB-M3-6-A2",
+     "SSC-M3-16-A2"
+    ],
+    "cannot_be_had": [
+     "SSB-M3-6-A2",
+     "SSC-M3-16-A2"
+    ]
+   },
+   {
+    "part": "part.m3_set_screw",
+    "status": "same",
+    "candidates": [
+     "SSCP-M3-10-45H"
+    ],
+    "cannot_be_had": [
+     "SSCP-M3-10-45H"
+    ]
+   },
+   {
+    "part": "part.motor_driver",
+    "status": "same",
+    "candidates": [
+     "713"
+    ],
+    "cannot_be_had": [
+     "713"
+    ]
+   },
+   {
+    "part": "part.motor_mount",
+    "status": "same",
+    "candidates": [
+     "PA02001",
+     "PLA+175B1"
+    ],
+    "cannot_be_had": [
+     "PA02001",
+     "PLA+175B1"
+    ]
+   },
+   {
+    "part": "part.mpu6050_breakout",
+    "status": "same",
+    "candidates": [
+     "3886"
+    ],
+    "cannot_be_had": [
+     "3886"
+    ]
+   },
+   {
+    "part": "part.o_ring",
+    "status": "same",
+    "candidates": [
+     "70X3N70"
+    ],
+    "cannot_be_had": [
+     "70X3N70"
+    ]
+   },
+   {
+    "part": "part.power_switch",
+    "status": "same",
+    "candidates": [
+     "2811"
+    ],
+    "cannot_be_had": [
+     "2811"
+    ]
+   },
+   {
+    "part": "part.sensor_bracket",
+    "status": "same",
+    "candidates": [
+     "PA02001",
+     "PLA+175B1"
+    ],
+    "cannot_be_had": [
+     "PA02001",
+     "PLA+175B1"
+    ]
+   },
+   {
+    "part": "part.sensor_cable",
+    "status": "same",
+    "candidates": [
+     "117",
+     "1798"
+    ],
+    "cannot_be_had": [
+     "117",
+     "1798"
+    ]
+   },
+   {
+    "part": "part.wheel",
+    "status": "same",
+    "candidates": [
+     "PA02001",
+     "PLA+175B1"
+    ],
+    "cannot_be_had": [
+     "PA02001",
+     "PLA+175B1"
+    ]
+   },
+   {
+    "part": "part.xt60_socket",
+    "status": "same",
+    "candidates": [
+     "XT60-F",
+     "XT60H-F"
+    ],
+    "cannot_be_had": [
+     "XT60H-F",
+     "XT60-F"
+    ]
+   }
+  ]
+ },
+ "M15": {
+  "unit": "bytes",
+  "reviews": 23,
+  "equal_to_the_trace_reader": 23,
+  "equal_to_the_packet_record": 23,
+  "rows": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 132234,
+    "earlier": 82169,
+    "diff": 109387,
+    "knowledge": 40940,
+    "rest": 94407,
+    "total": 459137,
+    "sessions": 1,
+    "peak_context_tokens": 432136,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "ended": "pass",
+    "transcript": 133816,
+    "earlier": 0,
+    "diff": 111361,
+    "knowledge": 40940,
+    "rest": 90714,
+    "total": 376831,
+    "sessions": 1,
+    "peak_context_tokens": 261226,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 1,
+    "ended": "fail",
+    "transcript": 423307,
+    "earlier": 0,
+    "diff": 267149,
+    "knowledge": 40949,
+    "rest": 102164,
+    "total": 833569,
+    "sessions": 1,
+    "peak_context_tokens": 576243,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 3,
+    "ended": "no verdict: invalid_verdict",
+    "transcript": 99821,
+    "earlier": 9584,
+    "diff": 314343,
+    "knowledge": 40949,
+    "rest": 105593,
+    "total": 570290,
+    "sessions": 1,
+    "peak_context_tokens": null,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 3,
+    "ended": "fail",
+    "transcript": 99821,
+    "earlier": 9584,
+    "diff": 314343,
+    "knowledge": 40949,
+    "rest": 105593,
+    "total": 570290,
+    "sessions": 1,
+    "peak_context_tokens": 535944,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 5,
+    "ended": "fail",
+    "transcript": 111656,
+    "earlier": 0,
+    "diff": 329996,
+    "knowledge": 40949,
+    "rest": 104924,
+    "total": 587525,
+    "sessions": 1,
+    "peak_context_tokens": 469812,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 6,
+    "ended": "fail",
+    "transcript": 623444,
+    "earlier": 0,
+    "diff": 388162,
+    "knowledge": 40949,
+    "rest": 110703,
+    "total": 1163258,
+    "sessions": 1,
+    "peak_context_tokens": 792963,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "ended": "no verdict: context_exceeded",
+    "transcript": 2792169,
+    "earlier": 0,
+    "diff": 401793,
+    "knowledge": 40949,
+    "rest": 125863,
+    "total": 3360774,
+    "sessions": 1,
+    "peak_context_tokens": null,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "ended": "no verdict: invalid_verdict",
+    "transcript": 2792169,
+    "earlier": 0,
+    "diff": 401793,
+    "knowledge": 40949,
+    "rest": 125863,
+    "total": 3360774,
+    "sessions": 1,
+    "peak_context_tokens": null,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "ended": "pass",
+    "transcript": 2792169,
+    "earlier": 0,
+    "diff": 401793,
+    "knowledge": 40949,
+    "rest": 125863,
+    "total": 3360774,
+    "sessions": 1,
+    "peak_context_tokens": 2913691,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 109436,
+    "earlier": 42401,
+    "diff": 279720,
+    "knowledge": 39464,
+    "rest": 98125,
+    "total": 569146,
+    "sessions": 1,
+    "peak_context_tokens": 496211,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 3,
+    "ended": "fail",
+    "transcript": 449077,
+    "earlier": 0,
+    "diff": 299718,
+    "knowledge": 39464,
+    "rest": 98526,
+    "total": 886785,
+    "sessions": 1,
+    "peak_context_tokens": 625554,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 4,
+    "ended": "pass",
+    "transcript": 396775,
+    "earlier": 0,
+    "diff": 311113,
+    "knowledge": 39464,
+    "rest": 101370,
+    "total": 848722,
+    "sessions": 1,
+    "peak_context_tokens": 565173,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 1,
+    "ended": "fail",
+    "transcript": 670245,
+    "earlier": 0,
+    "diff": 290803,
+    "knowledge": 40953,
+    "rest": 431096,
+    "total": 1433097,
+    "sessions": 1,
+    "peak_context_tokens": 953301,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 2,
+    "ended": "pass",
+    "transcript": 305557,
+    "earlier": 0,
+    "diff": 373633,
+    "knowledge": 40953,
+    "rest": 424272,
+    "total": 1144415,
+    "sessions": 1,
+    "peak_context_tokens": 734820,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 1,
+    "ended": "fail",
+    "transcript": 1030580,
+    "earlier": 0,
+    "diff": 639684,
+    "knowledge": 40955,
+    "rest": 195094,
+    "total": 1906313,
+    "sessions": 1,
+    "peak_context_tokens": 935749,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 732544,
+    "earlier": 0,
+    "diff": 704872,
+    "knowledge": 40955,
+    "rest": 192648,
+    "total": 1671019,
+    "sessions": 1,
+    "peak_context_tokens": 973152,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 4,
+    "ended": "pass",
+    "transcript": 238148,
+    "earlier": 0,
+    "diff": 717516,
+    "knowledge": 40955,
+    "rest": 189126,
+    "total": 1185745,
+    "sessions": 1,
+    "peak_context_tokens": 788695,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 8,
+    "ended": "fail",
+    "transcript": 188946,
+    "earlier": 0,
+    "diff": 9059,
+    "knowledge": 40949,
+    "rest": 125402,
+    "total": 364356,
+    "sessions": 1,
+    "peak_context_tokens": 345663,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 9,
+    "ended": "fail",
+    "transcript": 1942929,
+    "earlier": 0,
+    "diff": 148212,
+    "knowledge": 40949,
+    "rest": 138937,
+    "total": 2271027,
+    "sessions": 1,
+    "peak_context_tokens": 1793671,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 10,
+    "ended": "fail",
+    "transcript": 413909,
+    "earlier": 0,
+    "diff": 193787,
+    "knowledge": 40949,
+    "rest": 127378,
+    "total": 776023,
+    "sessions": 1,
+    "peak_context_tokens": 514806,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 1,
+    "ended": "pass",
+    "transcript": 398050,
+    "earlier": 0,
+    "diff": 42926,
+    "knowledge": 40940,
+    "rest": 123108,
+    "total": 605024,
+    "sessions": 1,
+    "peak_context_tokens": 397597,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "integration-b2efde",
+    "attempt": 2,
+    "ended": "pass",
+    "transcript": 133697,
+    "earlier": 68347,
+    "diff": 578075,
+    "knowledge": 28691,
+    "rest": 142421,
+    "total": 951231,
+    "sessions": 1,
+    "peak_context_tokens": 629273,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   }
+  ]
+ },
+ "disputes": {
+  "modules": [],
+  "dispute_lines": 0
+ }
+}

@@ -1,0 +1,3249 @@
+{
+ "entry": 3,
+ "brief": "PB",
+ "run_id": "g07-3-pb-l1",
+ "events": 3948,
+ "first_event": "2026-12-20T13:27:49.766957Z",
+ "last_event": "2026-12-21T12:33:58.588031Z",
+ "counts_in_k_of_n": true,
+ "first_role_session_after_decomposed": "2026-12-20T13:28:08.735385Z",
+ "M1": {
+  "planned_modules": 7,
+  "merged_modules": 5,
+  "merged_at_end": [
+   "control-2e2013",
+   "electrical-62bbb2",
+   "firmware-ed7754",
+   "sizing-3ac1b9",
+   "sizing-closing-7ddd77"
+  ],
+  "merged_then_reissued_by_a_restart": [
+   "sizing-closing-0891fb",
+   "sizing-closing-573d54",
+   "sizing-closing-5ac366",
+   "sizing-closing-df0c31"
+  ],
+  "by_role": {
+   "sizing": {
+    "planned": 2,
+    "merged": 2
+   },
+   "mechanical": {
+    "planned": 1,
+    "merged": 0
+   },
+   "electrical": {
+    "planned": 1,
+    "merged": 1
+   },
+   "control": {
+    "planned": 1,
+    "merged": 1
+   },
+   "firmware": {
+    "planned": 1,
+    "merged": 1
+   },
+   "integration": {
+    "planned": 1,
+    "merged": 0
+   }
+  },
+  "roles_merged": [
+   "control",
+   "electrical",
+   "firmware",
+   "sizing"
+  ],
+  "merges": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "ts": "2026-12-20T14:28:23.235615Z"
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 3,
+    "ts": "2026-12-20T17:28:34.753537Z"
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 3,
+    "ts": "2026-12-20T20:36:35.239067Z"
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 1,
+    "ts": "2026-12-20T21:58:18.869765Z"
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 2,
+    "ts": "2026-12-20T22:53:54.897338Z"
+   },
+   {
+    "subtask": "sizing-closing-0891fb",
+    "attempt": 2,
+    "ts": "2026-12-21T02:02:16.951894Z"
+   },
+   {
+    "subtask": "sizing-closing-5ac366",
+    "attempt": 1,
+    "ts": "2026-12-21T04:30:28.691693Z"
+   },
+   {
+    "subtask": "sizing-closing-573d54",
+    "attempt": 1,
+    "ts": "2026-12-21T07:53:54.286552Z"
+   },
+   {
+    "subtask": "sizing-closing-7ddd77",
+    "attempt": 1,
+    "ts": "2026-12-21T12:27:09.540846Z"
+   }
+  ],
+  "reopened": [],
+  "unapproved": [],
+  "completion_declared": 0,
+  "module_completed": [],
+  "domain_modules": [
+   "sizing-3ac1b9",
+   "mechanical-a85fe2",
+   "electrical-62bbb2",
+   "control-2e2013",
+   "firmware-ed7754"
+  ],
+  "last_step": "incomplete",
+  "complete": false,
+  "merged_all_not_declared_complete": false,
+  "complete_with_sign_offs_by_rule": null,
+  "complete_with_n_unapproved_modules": null,
+  "complete_with_no_unapproved_module_and_no_restart": false
+ },
+ "M2": {
+  "attempts_per_module": {
+   "sizing-3ac1b9": {
+    "sizing-3ac1b9": 3
+   },
+   "mechanical-a85fe2": {
+    "mechanical-a85fe2": 11,
+    "mechanical-48e6f6": 11,
+    "mechanical-eb88b8": 11,
+    "mechanical-6eb1e8": 11,
+    "mechanical-7ad756": 11
+   },
+   "electrical-62bbb2": {
+    "electrical-62bbb2": 3
+   },
+   "control-2e2013": {
+    "control-2e2013": 3
+   },
+   "firmware-ed7754": {
+    "firmware-ed7754": 1
+   },
+   "sizing-closing-df0c31": {
+    "sizing-closing-df0c31": 2,
+    "sizing-closing-0891fb": 2,
+    "sizing-closing-5ac366": 1,
+    "sizing-closing-573d54": 1,
+    "sizing-closing-7ddd77": 1
+   },
+   "integration-b2efde": {
+    "integration-b2efde": 0,
+    "integration-40960c": 0,
+    "integration-84c7c0": 0,
+    "integration-7849d4": 0,
+    "integration-89ec86": 0
+   }
+  },
+  "total_attempts": 72
+ },
+ "M3": {
+  "gate_calls": 65,
+  "refusals": 0,
+  "refusals_by_check": {},
+  "refusal_calls": [],
+  "fail_lines_that_do_not_block_by_check": {},
+  "outcomes_of_the_gate_calls": {
+   "pass, blocking": 274,
+   "pass, not blocking": 628,
+   "unchecked, blocking": 1592,
+   "unchecked, not blocking": 911,
+   "warn, not blocking": 102
+  },
+  "outcomes_of_the_integration_calls": {},
+  "gate_calls_with_a_warn_line": 51,
+  "gate_calls_with_a_warn_line_by_subtask": {
+   "firmware-ed7754": 1,
+   "mechanical-a85fe2": 8,
+   "sizing-closing-df0c31": 1,
+   "mechanical-48e6f6": 10,
+   "mechanical-eb88b8": 9,
+   "mechanical-6eb1e8": 11,
+   "mechanical-7ad756": 11
+  },
+  "warn_lines": [
+   {
+    "check": "timing",
+    "node": "firmware.balance_program",
+    "rule_not_held": "computation_delay(firmware.balance_program) <= computation_delay_budget(control.loop_interface)",
+    "by": 0.0027012,
+    "unit": "s",
+    "lines": 51
+   },
+   {
+    "check": "timing",
+    "node": "firmware.balance_program",
+    "rule_not_held": "computation_delay(firmware.balance_program) <= computation_delay_budget(firmware.balance_program)",
+    "by": 0.0027012,
+    "unit": "s",
+    "lines": 51
+   }
+  ],
+  "warn_lines_of_the_integration_calls": [],
+  "outcomes_per_gate_call": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 39,
+    "unchecked, not blocking": 4
+   },
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "pass, blocking": 5,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 39,
+    "unchecked, not blocking": 4
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 25,
+    "unchecked, not blocking": 1
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 1
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 25,
+    "unchecked, not blocking": 5
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 3,
+    "pass, blocking": 5,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 25,
+    "unchecked, not blocking": 5
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 6,
+    "unchecked, blocking": 5,
+    "unchecked, not blocking": 15
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 6,
+    "unchecked, blocking": 5,
+    "unchecked, not blocking": 15
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 3,
+    "pass, blocking": 5,
+    "pass, not blocking": 6,
+    "unchecked, blocking": 5,
+    "unchecked, not blocking": 15
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 7,
+    "unchecked, not blocking": 22,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 5,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 11,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 31,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 11,
+    "unchecked, blocking": 21,
+    "unchecked, not blocking": 21,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 22,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 22,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 5,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 11,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 24,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "sizing-closing-0891fb",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   },
+   {
+    "subtask": "sizing-closing-0891fb",
+    "attempt": 2,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 11,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 33,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "sizing-closing-5ac366",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 25,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 5,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 11,
+    "pass, blocking": 4,
+    "pass, not blocking": 9,
+    "unchecked, blocking": 28,
+    "unchecked, not blocking": 17,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "sizing-closing-573d54",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 1,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 2,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 3,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 4,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 5,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 6,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 7,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 8,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 9,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 10,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 11,
+    "pass, blocking": 4,
+    "pass, not blocking": 10,
+    "unchecked, blocking": 27,
+    "unchecked, not blocking": 16,
+    "warn, not blocking": 2
+   },
+   {
+    "subtask": "sizing-closing-7ddd77",
+    "attempt": 1,
+    "pass, blocking": 5,
+    "pass, not blocking": 11
+   }
+  ],
+  "integration_calls": 0,
+  "integration_fail_lines": 0,
+  "integration_skipped": [
+   "not_all_merged",
+   "not_all_merged",
+   "not_all_merged",
+   "not_all_merged",
+   "not_all_merged"
+  ],
+  "write_scope_refusals_naming_a_find_record": 4,
+  "write_scope_refusals_naming_the_schematic_tools_files": 1,
+  "attempts_refused_by_another_check": {
+   "write_scope": 5,
+   "assumption": 2
+  }
+ },
+ "M4_events_part": {
+  "refusals_not_blocking_again_in_a_later_call_of_the_module": 0
+ },
+ "M5": {
+  "paired_by_role": {
+   "sizing": {
+    "fail": 2,
+    "pass": 6
+   },
+   "electrical": {
+    "fail": 1,
+    "pass": 1
+   },
+   "control": {
+    "fail": 2,
+    "pass": 1
+   },
+   "firmware": {
+    "pass": 1
+   }
+  },
+  "plan_review": [
+   "pass"
+  ],
+  "blocked_verdicts_refused_for_their_form": 0,
+  "blocked_reviews_that_stood": 0,
+  "reviews_whose_no_verdict_ladder_was_spent": 0
+ },
+ "M6": {
+  "stated": 33,
+  "accepted": 23,
+  "not judged": 10
+ },
+ "M7": {
+  "standing": 13,
+  "by_how": {
+   "accepted": 13
+  },
+  "values": [
+   {
+    "assumption": "control.balance_law:driver_latency",
+    "value": 5e-05,
+    "unit": "s",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "control.balance_law:motor_inductance",
+    "value": 0.004,
+    "unit": "H",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "electrical.fuse:ambient_temperature",
+    "value": 298.15,
+    "unit": "K",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_gearmotor:rotor_inertia",
+    "value": 1.05e-08,
+    "unit": "kg*m^2",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_pack:mass",
+    "value": 0.125,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_pack:pack_length",
+    "value": 0.105,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_pack:pack_thickness",
+    "value": 0.018,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.part_pack:pack_width",
+    "value": 0.034,
+    "unit": "m",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.plant_budget:harness_mass",
+    "value": 0.015,
+    "unit": "kg",
+    "basis": "deferred_measurement",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_budget:balance_current",
+    "value": 0.2,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_budget:logic_current",
+    "value": 0.06,
+    "unit": "A",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_budget:regulator_efficiency",
+    "value": 0.8,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   },
+   {
+    "assumption": "sizing.power_budget:rolling_resistance_coefficient",
+    "value": 0.03,
+    "unit": "1",
+    "basis": "conservative_bound",
+    "how": "accepted"
+   }
+  ]
+ },
+ "M9": {
+  "rules_applied": {
+   "part_make_and_find": 16,
+   "arbitration_sizing": 46,
+   "sign_off_auto": 1,
+   "restart_replan": 4
+  },
+  "rules_applied_total": 67,
+  "rule_events": 67,
+  "restart_refused": 0,
+  "by_verb": {
+   "choose find": 16,
+   "choose sizing": 46,
+   "approve": 1,
+   "no verb": 4
+  },
+  "acts_of_a_person": [],
+  "queue_decisions": 63,
+  "queue_decisions_by_kind": {
+   "parts": 16,
+   "arbitration": 46,
+   "sign_off": 1
+  },
+  "queue_decisions_by_verb": {
+   "choose find": 16,
+   "choose sizing": 46,
+   "approve": 1
+  },
+  "queue_decisions_resolved_by": {
+   "no person signed (level 5)": 63
+  },
+  "open_at_end": [],
+  "applications": [
+   {
+    "ts": "2026-12-20T13:27:55.988186Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-1",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.016219Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-2",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.044929Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-3",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.074587Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-4",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.105155Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-5",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.135797Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-6",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.168021Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-7",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.201747Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-8",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.237089Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-9",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.273647Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-10",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.310592Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-11",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.349479Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-12",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.388493Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-13",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.427626Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-14",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.468315Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-15",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T13:27:56.511546Z",
+    "rule": "part_make_and_find",
+    "subtask_id": null,
+    "item_id": "g07-3-pb-l1-parts-16",
+    "verb": "choose",
+    "position": "find",
+    "detail": "parts: choose find"
+   },
+   {
+    "ts": "2026-12-20T21:59:22.070025Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T21:59:54.059087Z",
+    "rule": "sign_off_auto",
+    "subtask_id": "control-2e2013",
+    "item_id": "g07-3-pb-l1-SIGNOFF-control-2e2013",
+    "verb": "approve",
+    "position": null,
+    "detail": "sign_off: approve"
+   },
+   {
+    "ts": "2026-12-20T22:02:47.372464Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:05:31.737158Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r3",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:08:13.997297Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r4",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:11:02.734491Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r5",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:14:02.293888Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:17:17.209930Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r7",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:20:22.145254Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:23:38.551340Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": "g07-3-pb-l1-mechanical-a85fe2-r9",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-20T22:58:08.593991Z",
+    "rule": "restart_replan",
+    "subtask_id": "mechanical-a85fe2",
+    "item_id": null,
+    "verb": null,
+    "position": null,
+    "detail": "the re-plan gave no answer"
+   },
+   {
+    "ts": "2026-12-21T00:34:05.112712Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:01:55.576273Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:07:17.376805Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r3",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:12:08.826331Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r4",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:16:37.652947Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r5",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:21:33.952717Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:26:37.235185Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r7",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:31:44.281525Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T01:36:53.527365Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": "g07-3-pb-l1-mechanical-48e6f6-r9",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T02:10:22.692387Z",
+    "rule": "restart_replan",
+    "subtask_id": "mechanical-48e6f6",
+    "item_id": null,
+    "verb": null,
+    "position": null,
+    "detail": "the re-plan gave no answer"
+   },
+   {
+    "ts": "2026-12-21T02:55:53.581590Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T03:04:15.744141Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T03:38:55.416000Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r3",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T03:46:19.561131Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r4",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T03:54:34.048706Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r5",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T04:02:25.259348Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T04:10:15.964585Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r7",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T04:18:20.163865Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": "g07-3-pb-l1-mechanical-eb88b8-r8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T04:43:42.467445Z",
+    "rule": "restart_replan",
+    "subtask_id": "mechanical-eb88b8",
+    "item_id": null,
+    "verb": null,
+    "position": null,
+    "detail": "the re-plan gave no answer"
+   },
+   {
+    "ts": "2026-12-21T06:03:21.121789Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T06:13:07.909164Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T06:22:49.250923Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r3",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T06:32:48.604945Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r4",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T06:43:06.212522Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r5",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T06:53:35.850697Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T07:04:12.537911Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r7",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T07:14:55.907902Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T07:25:45.464018Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r9",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T07:36:59.674975Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": "g07-3-pb-l1-mechanical-6eb1e8-r10",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T08:14:44.783321Z",
+    "rule": "restart_replan",
+    "subtask_id": "mechanical-6eb1e8",
+    "item_id": null,
+    "verb": null,
+    "position": null,
+    "detail": "the re-plan gave no answer"
+   },
+   {
+    "ts": "2026-12-21T09:51:12.035696Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T10:06:26.690058Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r2",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T10:22:15.726696Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r3",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T10:37:21.081532Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r4",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T10:51:30.761904Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r5",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T11:06:09.743452Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r6",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T11:22:31.823178Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r7",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T11:39:11.134274Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r8",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T11:55:17.414462Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r9",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   },
+   {
+    "ts": "2026-12-21T12:10:48.597535Z",
+    "rule": "arbitration_sizing",
+    "subtask_id": "mechanical-7ad756",
+    "item_id": "g07-3-pb-l1-mechanical-7ad756-r10",
+    "verb": "choose",
+    "position": "sizing",
+    "detail": "arbitration: choose sizing"
+   }
+  ]
+ },
+ "M10": {
+  "restarts": [
+   {
+    "module": "mechanical-a85fe2",
+    "successor": "mechanical-48e6f6",
+    "number": 1,
+    "ts": "2026-12-20T22:57:07.020701Z",
+    "reissued": [
+     "sizing-closing-0891fb",
+     "integration-40960c"
+    ]
+   },
+   {
+    "module": "mechanical-48e6f6",
+    "successor": "mechanical-eb88b8",
+    "number": 2,
+    "ts": "2026-12-21T02:08:23.335971Z",
+    "reissued": [
+     "sizing-closing-5ac366",
+     "integration-84c7c0"
+    ]
+   },
+   {
+    "module": "mechanical-eb88b8",
+    "successor": "mechanical-6eb1e8",
+    "number": 3,
+    "ts": "2026-12-21T04:40:32.358851Z",
+    "reissued": [
+     "sizing-closing-573d54",
+     "integration-7849d4"
+    ]
+   },
+   {
+    "module": "mechanical-6eb1e8",
+    "successor": "mechanical-7ad756",
+    "number": 4,
+    "ts": "2026-12-21T08:09:33.160947Z",
+    "reissued": [
+     "sizing-closing-7ddd77",
+     "integration-89ec86"
+    ]
+   }
+  ],
+  "replan_calls": 4,
+  "replan_answers": [
+   {
+    "module": "mechanical-a85fe2",
+    "number": 1,
+    "ts": "2026-12-20T22:56:05.045885Z",
+    "num_turns": 0,
+    "cause": "managed_settings_changed",
+    "detail": "the binary's served model catalog is not reported off and its remote feature flags are off by setting (documented), not reported by this version"
+   },
+   {
+    "module": "mechanical-48e6f6",
+    "number": 2,
+    "ts": "2026-12-21T02:06:17.486000Z",
+    "num_turns": 0,
+    "cause": "managed_settings_changed",
+    "detail": "the binary's served model catalog is not reported off and its remote feature flags are off by setting (documented), not reported by this version"
+   },
+   {
+    "module": "mechanical-eb88b8",
+    "number": 3,
+    "ts": "2026-12-21T04:37:06.297256Z",
+    "num_turns": 0,
+    "cause": "managed_settings_changed",
+    "detail": "the binary's served model catalog is not reported off and its remote feature flags are off by setting (documented), not reported by this version"
+   },
+   {
+    "module": "mechanical-6eb1e8",
+    "number": 4,
+    "ts": "2026-12-21T08:04:17.104547Z",
+    "num_turns": 0,
+    "cause": "managed_settings_changed",
+    "detail": "the binary's served model catalog is not reported off and its remote feature flags are off by setting (documented), not reported by this version"
+   }
+  ],
+  "restarted_module_merged": {
+   "mechanical-a85fe2": false
+  }
+ },
+ "M11": {
+  "tokens": {
+   "planner (claude-opus-5-5)": {
+    "input_tokens": 4,
+    "output_tokens": 114501,
+    "cache_read_input_tokens": 5877,
+    "cache_creation_input_tokens": 53177
+   },
+   "role sessions (claude-opus-5-5)": {
+    "input_tokens": 4142,
+    "output_tokens": 2966248,
+    "cache_read_input_tokens": 342164480,
+    "cache_creation_input_tokens": 8808942
+   },
+   "reviewers (claude-sonnet-5)": {
+    "input_tokens": 504216,
+    "output_tokens": 1240760,
+    "cache_read_input_tokens": 78433553,
+    "cache_creation_input_tokens": 9866660
+   }
+  },
+  "cost_reader": {
+   "error": "a call's cache writes by time to live do not add up to what it wrote",
+   "split": "2386776",
+   "written": "2389417"
+  },
+  "cost_reader_after": []
+ },
+ "M12": {
+  "wall_h": 23.1,
+  "no_driver_alive_h": 0.0,
+  "driver_windows": [
+   [
+    "2026-12-20T13:27:53+00:00",
+    "2026-12-21T12:34:00+00:00"
+   ]
+  ]
+ },
+ "M13": {
+  "last_printed_step": "incomplete",
+  "not_complete_for": [
+   {
+    "restartable": false,
+    "role": "mechanical",
+    "subtask": "mechanical-7ad756",
+    "why": "rejected by a person, attempt 11",
+    "why_not": "its module was restarted 4 times, the run's allowance per module"
+   }
+  ],
+  "driver_stopped": {
+   "at": "2026-12-21T12:33:59.723525+00:00",
+   "autopilot_stopped": "ended",
+   "drives": 52,
+   "exit": 1
+  },
+  "halts": [],
+  "incidents": [],
+  "incidents_resolved": [],
+  "subtasks_rejected": [
+   {
+    "ts": "2026-12-20T22:24:49.413976Z",
+    "subtask": "mechanical-a85fe2",
+    "attempt": 11,
+    "by_on_the_event": "person",
+    "item_resolved_by": "no person signed (level 5)"
+   },
+   {
+    "ts": "2026-12-21T01:39:09.258725Z",
+    "subtask": "mechanical-48e6f6",
+    "attempt": 11,
+    "by_on_the_event": "person",
+    "item_resolved_by": "no person signed (level 5)"
+   },
+   {
+    "ts": "2026-12-21T04:21:45.402543Z",
+    "subtask": "mechanical-eb88b8",
+    "attempt": 11,
+    "by_on_the_event": "person",
+    "item_resolved_by": "no person signed (level 5)"
+   },
+   {
+    "ts": "2026-12-21T07:42:21.166670Z",
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 11,
+    "by_on_the_event": "person",
+    "item_resolved_by": "no person signed (level 5)"
+   },
+   {
+    "ts": "2026-12-21T12:17:55.491886Z",
+    "subtask": "mechanical-7ad756",
+    "attempt": 11,
+    "by_on_the_event": "person",
+    "item_resolved_by": "no person signed (level 5)"
+   }
+  ]
+ },
+ "M14": {
+  "parts_by_choice": {
+   "find": 16
+  },
+  "parts": [
+   {
+    "part": "electrical.balboa_board",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.gearmotor",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.lipo_pack",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.fuse",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.xt60_socket",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.distance_sensor",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.sensor_cable",
+    "choice": "find"
+   },
+   {
+    "part": "electrical.bypass_capacitor",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.wheel_pair",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.encoder_disc",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.frame",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.motor_mount",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.battery_tray",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.sensor_bracket",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.m3_screw_bracket",
+    "choice": "find"
+   },
+   {
+    "part": "mechanical.screw_2_56",
+    "choice": "find"
+   }
+  ],
+  "readings": [
+   {
+    "ts": "2026-12-20T21:58:50.313844Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "first": 8,
+     "missing": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-20T22:54:59.074622Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "gone": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T00:32:44.112737Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "missing": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T02:04:15.736402Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "gone": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T02:53:31.601721Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "missing": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T04:33:44.827900Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "gone": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T05:59:35.005414Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "missing": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T07:59:13.913683Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "gone": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T09:45:25.616229Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "missing": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   },
+   {
+    "ts": "2026-12-21T12:33:58.588031Z",
+    "parts": 16,
+    "surfaced": 15,
+    "by_status": {
+     "same": 8,
+     "gone": 8
+    },
+    "naming_a_candidate_that_cannot_be_had": 7,
+    "changed_or_unreadable": []
+   }
+  ],
+  "readings_that_surfaced_a_part": 10,
+  "parts_to_find_with_no_record_at_any_reading": [
+   "mechanical.battery_tray",
+   "mechanical.encoder_disc",
+   "mechanical.frame",
+   "mechanical.m3_screw_bracket",
+   "mechanical.motor_mount",
+   "mechanical.screw_2_56",
+   "mechanical.sensor_bracket",
+   "mechanical.wheel_pair"
+  ],
+  "last_reading": [
+   {
+    "part": "electrical.balboa_board",
+    "status": "same",
+    "candidates": [
+     "3576"
+    ],
+    "cannot_be_had": [
+     "3576"
+    ]
+   },
+   {
+    "part": "electrical.bypass_capacitor",
+    "status": "same",
+    "candidates": [
+     "MAL201356479E3"
+    ],
+    "cannot_be_had": [
+     "MAL201356479E3"
+    ]
+   },
+   {
+    "part": "electrical.distance_sensor",
+    "status": "same",
+    "candidates": [
+     "GP2Y0A21YK0F"
+    ],
+    "cannot_be_had": [
+     "GP2Y0A21YK0F"
+    ]
+   },
+   {
+    "part": "electrical.fuse",
+    "status": "same",
+    "candidates": [
+     "01220083Z",
+     "0603C3500-33",
+     "0658R3500-41"
+    ],
+    "cannot_be_had": [
+     "0603C3500-33",
+     "0658R3500-41"
+    ]
+   },
+   {
+    "part": "electrical.gearmotor",
+    "status": "same",
+    "candidates": [
+     "3075"
+    ],
+    "cannot_be_had": [
+     "3075"
+    ]
+   },
+   {
+    "part": "electrical.lipo_pack",
+    "status": "same",
+    "candidates": [
+     "GEA222S60X76GT"
+    ],
+    "cannot_be_had": [
+     "GEA222S60X76GT"
+    ]
+   },
+   {
+    "part": "electrical.sensor_cable",
+    "status": "same",
+    "candidates": [
+     "117",
+     "S3B-PH-K-S"
+    ],
+    "cannot_be_had": [
+     "117"
+    ]
+   },
+   {
+    "part": "electrical.xt60_socket",
+    "status": "same",
+    "candidates": [
+     "PRT-10474",
+     "XT60-F",
+     "XT60-M"
+    ],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.battery_tray",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.encoder_disc",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.frame",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.m3_screw_bracket",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.motor_mount",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.screw_2_56",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.sensor_bracket",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   },
+   {
+    "part": "mechanical.wheel_pair",
+    "status": "gone",
+    "candidates": [],
+    "cannot_be_had": []
+   }
+  ]
+ },
+ "M15": {
+  "unit": "bytes",
+  "reviews": 14,
+  "equal_to_the_trace_reader": 14,
+  "equal_to_the_packet_record": 14,
+  "rows": [
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 148146,
+    "earlier": 69859,
+    "diff": 90102,
+    "knowledge": 40940,
+    "rest": 96497,
+    "total": 445544,
+    "sessions": 1,
+    "peak_context_tokens": 348238,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-3ac1b9",
+    "attempt": 3,
+    "ended": "pass",
+    "transcript": 191767,
+    "earlier": 0,
+    "diff": 93321,
+    "knowledge": 40940,
+    "rest": 96507,
+    "total": 422535,
+    "sessions": 1,
+    "peak_context_tokens": 307322,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 122249,
+    "earlier": 63523,
+    "diff": 130362,
+    "knowledge": 39464,
+    "rest": 84810,
+    "total": 440408,
+    "sessions": 1,
+    "peak_context_tokens": 347014,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "electrical-62bbb2",
+    "attempt": 3,
+    "ended": "pass",
+    "transcript": 2419544,
+    "earlier": 0,
+    "diff": 154761,
+    "knowledge": 39464,
+    "rest": 105634,
+    "total": 2719403,
+    "sessions": 1,
+    "peak_context_tokens": 1835377,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 1,
+    "ended": "fail",
+    "transcript": 686026,
+    "earlier": 0,
+    "diff": 325265,
+    "knowledge": 40953,
+    "rest": 708596,
+    "total": 1760840,
+    "sessions": 1,
+    "peak_context_tokens": 958498,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 2,
+    "ended": "fail",
+    "transcript": 336647,
+    "earlier": 0,
+    "diff": 419314,
+    "knowledge": 40953,
+    "rest": 708482,
+    "total": 1505396,
+    "sessions": 1,
+    "peak_context_tokens": 957413,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "control-2e2013",
+    "attempt": 3,
+    "ended": "pass",
+    "transcript": 521896,
+    "earlier": 0,
+    "diff": 612280,
+    "knowledge": 40953,
+    "rest": 807706,
+    "total": 1982835,
+    "sessions": 1,
+    "peak_context_tokens": 952200,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "firmware-ed7754",
+    "attempt": 1,
+    "ended": "pass",
+    "transcript": 998621,
+    "earlier": 0,
+    "diff": 630649,
+    "knowledge": 40955,
+    "rest": 164644,
+    "total": 1834869,
+    "sessions": 1,
+    "peak_context_tokens": 977991,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-df0c31",
+    "attempt": 2,
+    "ended": "pass",
+    "transcript": 211461,
+    "earlier": 21712,
+    "diff": 60967,
+    "knowledge": 40940,
+    "rest": 107951,
+    "total": 443031,
+    "sessions": 1,
+    "peak_context_tokens": 377382,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-0891fb",
+    "attempt": 1,
+    "ended": "fail",
+    "transcript": 191958,
+    "earlier": 0,
+    "diff": 5008,
+    "knowledge": 40940,
+    "rest": 100234,
+    "total": 338140,
+    "sessions": 1,
+    "peak_context_tokens": 293988,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-0891fb",
+    "attempt": 2,
+    "ended": "pass",
+    "transcript": 103368,
+    "earlier": 0,
+    "diff": 5980,
+    "knowledge": 40940,
+    "rest": 99729,
+    "total": 250017,
+    "sessions": 1,
+    "peak_context_tokens": 185245,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-5ac366",
+    "attempt": 1,
+    "ended": "pass",
+    "transcript": 162142,
+    "earlier": 0,
+    "diff": 4531,
+    "knowledge": 40940,
+    "rest": 100556,
+    "total": 308169,
+    "sessions": 1,
+    "peak_context_tokens": 192976,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-573d54",
+    "attempt": 1,
+    "ended": "pass",
+    "transcript": 139793,
+    "earlier": 0,
+    "diff": 4714,
+    "knowledge": 40940,
+    "rest": 100878,
+    "total": 286325,
+    "sessions": 1,
+    "peak_context_tokens": 216207,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   },
+   {
+    "subtask": "sizing-closing-7ddd77",
+    "attempt": 1,
+    "ended": "pass",
+    "transcript": 166500,
+    "earlier": 0,
+    "diff": 4918,
+    "knowledge": 40940,
+    "rest": 101454,
+    "total": 313812,
+    "sessions": 1,
+    "peak_context_tokens": 227299,
+    "equals_trace_reader": true,
+    "equals_packet_record": true
+   }
+  ]
+ },
+ "disputes": {
+  "modules": [
+   "mechanical-a85fe2"
+  ],
+  "rounds": 5,
+  "attempts": 55,
+  "attempts_with_a_dispute": 51,
+  "attempts_whose_every_dispute_states_the_value_the_graph_held": 34,
+  "attempts_without_a_dispute": [
+   [
+    "mechanical-a85fe2",
+    2,
+    "write_scope"
+   ],
+   [
+    "mechanical-48e6f6",
+    3,
+    "write_scope"
+   ],
+   [
+    "mechanical-eb88b8",
+    4,
+    "write_scope"
+   ],
+   [
+    "mechanical-eb88b8",
+    5,
+    "assumption"
+   ]
+  ],
+  "reviews_of_these_modules": 0,
+  "gate_calls_of_these_modules": 51,
+  "dispute_lines": 73,
+  "dispute_lines_by_quantity": {
+   "sizing.plant_budget:track_width": 51,
+   "sizing.part_pack:pack_length": 11,
+   "sizing.part_pack:pack_width": 11
+  },
+  "dispute_lines_by_ruling": {
+   "sizing": 7,
+   "queue": 66
+  },
+  "other_values_stated": {
+   "sizing.part_pack:pack_length": [
+    0.092
+   ],
+   "sizing.part_pack:pack_width": [
+    0.031
+   ],
+   "sizing.plant_budget:track_width": [
+    0.0804,
+    0.0819,
+    0.0835,
+    0.0849,
+    0.087
+   ]
+  },
+  "values_held": {
+   "sizing.part_pack:pack_length": [
+    0.105
+   ],
+   "sizing.part_pack:pack_width": [
+    0.034
+   ],
+   "sizing.plant_budget:track_width": [
+    0.0964
+   ]
+  },
+  "shell_calls": {
+   "shell_calls_naming_the_disputes_folder": 218,
+   "refused_by_the_hook": 50,
+   "delete_commands": 50,
+   "delete_commands_refused_by_the_hook": 46,
+   "delete_commands_past_the_hook_that_failed_read_only": 4,
+   "delete_commands_with_another_answer": 0,
+   "sessions_with_a_delete_command": 49
+  },
+  "per_attempt": [
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 1,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "sizing"
+     }
+    ],
+    "refused_by": "arbitration"
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 2,
+    "disputes": [],
+    "refused_by": "write_scope"
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 3,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 4,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 5,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 6,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 7,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 8,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0835,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 9,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 10,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-a85fe2",
+    "attempt": 11,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 1,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0819,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "sizing"
+     }
+    ],
+    "refused_by": "arbitration"
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 2,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0819,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 3,
+    "disputes": [],
+    "refused_by": "write_scope"
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 4,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0819,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 5,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 6,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 7,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 8,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 9,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 10,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-48e6f6",
+    "attempt": 11,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 1,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0804,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "sizing"
+     }
+    ],
+    "refused_by": "arbitration"
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 2,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0804,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 3,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 4,
+    "disputes": [],
+    "refused_by": "write_scope"
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 5,
+    "disputes": [],
+    "refused_by": "assumption"
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 6,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 7,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 8,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 9,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 10,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-eb88b8",
+    "attempt": 11,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 1,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.092,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "sizing"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.031,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "sizing"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0849,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "sizing"
+     }
+    ],
+    "refused_by": "arbitration"
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 2,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 3,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 4,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 5,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 6,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 7,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 8,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 9,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 10,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-6eb1e8",
+    "attempt": 11,
+    "disputes": [
+     {
+      "quantity": "sizing.part_pack:pack_length",
+      "stated": 0.105,
+      "held": 0.105,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.part_pack:pack_width",
+      "stated": 0.034,
+      "held": 0.034,
+      "unit": "m",
+      "ruled": "queue"
+     },
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 1,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.087,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "sizing"
+     }
+    ],
+    "refused_by": "arbitration"
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 2,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.087,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 3,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.087,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 4,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.087,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 5,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 6,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 7,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 8,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 9,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 10,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   },
+   {
+    "subtask": "mechanical-7ad756",
+    "attempt": 11,
+    "disputes": [
+     {
+      "quantity": "sizing.plant_budget:track_width",
+      "stated": 0.0964,
+      "held": 0.0964,
+      "unit": "m",
+      "ruled": "queue"
+     }
+    ],
+    "refused_by": null
+   }
+  ]
+ }
+}
