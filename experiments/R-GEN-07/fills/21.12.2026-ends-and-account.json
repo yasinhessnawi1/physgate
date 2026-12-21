@@ -1,0 +1,57 @@
+{
+ "experiment": "R-GEN-07",
+ "fill": "how each counted run ended, with its cause, and the account's use as the runs' own notices gave it (CRITERIA 2.3, 3.6, 3.7, 5 and threat 8)",
+ "dated": "21.12.2026",
+ "commit": "632fced03b24679c9283c8bdd717cdb6bc6a414a",
+ "times": "UTC throughout",
+ "launches": {
+  "what": "Each entry launched once, on the server, in the order of 2.2, one start at a time, and each started a role session after its plan (5: the launch counts). Each launch record holds one launch line in run mode. The launch checks of 20.12.2026 11:22Z to 11:25Z are in the fill of 20.12.2026 and started no call.",
+  "runs": [
+   {"entry": 1, "brief": "PT", "launched": "2026-12-20T12:59:36Z", "decompose": "13:00:18Z to 13:28:40Z", "autopilot_started": "13:28:43Z", "first_role_session": "13:28:58Z", "autopilot_ended": "2026-12-21T01:31:28Z"},
+   {"entry": 2, "brief": "PL", "launched": "2026-12-20T13:00:27Z", "decompose": "13:01:06Z to 13:27:55Z", "autopilot_started": "13:27:58Z", "first_role_session": "13:28:13Z", "autopilot_ended": "2026-12-21T04:25:24Z"},
+   {"entry": 3, "brief": "PB", "launched": "2026-12-20T13:01:22Z", "decompose": "13:02:01Z to 13:27:50Z", "autopilot_started": "13:27:53Z", "first_role_session": "13:28:08Z", "autopilot_ended": "2026-12-21T12:34:00Z"}
+  ]
+ },
+ "ends": {
+  "entry_1_PT": {"exit": 0, "last_printed_step": "done", "drives": 3, "halts": 0, "incidents": 0, "cause": "the run's own end: complete", "row_of_5": "none: the run's own end"},
+  "entry_2_PL": {"exit": 0, "last_printed_step": "done", "drives": 5, "halts": 0, "incidents": 0, "cause": "the run's own end: complete, with one module merged unapproved", "row_of_5": "none: the run's own end"},
+  "entry_3_PB": {
+   "exit": 1, "last_printed_step": "incomplete", "drives": 52, "halts": 0, "incidents": 0,
+   "the_drivers_last_result": "mechanical is not complete, attempt 11, and cannot be restarted: its module was restarted 4 times, the run's allowance per module. No queue item was open.",
+   "cause": "The run's own end. Mechanical's restarts were spent on a dispute with sizing over the track width that the harness told its sessions to withdraw by deleting a file, and that none of them could delete. In words this is a defect of the harness.",
+   "row_of_5": "None. The harness-defect row of CRITERIA 5 is known by a halt with reason role_not_built, or by an error the harness's own code raises that a resume meets again. The run has neither, so that row did not fire. It is counted, as not complete, cause named, either way."
+  },
+  "when_the_cause_was_written": "CRITERIA 5 asks that each cause be written down with its time before anyone counts merges. The operator's dated notes of the ends were written on 21.12.2026 at about 01:45Z (PT), 04:35Z (PL) and 12:50Z (PB). Each came after the driver's last printed line had shown the step and the state of every module together. PB's dispute was read afterwards from the event log and the sessions' commands."
+ },
+ "account": {
+  "prefix": "872d766f",
+  "the_same_for_all_three": "yes: each run's own record holds this prefix",
+  "halts_on_the_limit": 0,
+  "resumes_by_limit_resumed": 0,
+  "owner_reported_use": "20 % of the week, at the approval on 20.12.2026 (CRITERIA 8.10)",
+  "use_as_the_runs_read_it": {
+   "source": "the limit notices in the session streams of the three archives, counted by count_measures.py (evidence/account_use.json). A notice carries no time, so each is bounded by the model calls before and after it.",
+   "window": "seven_day in every notice (274 notices). It resets 2026-12-25T22:00:00Z.",
+   "at_the_planning_calls": "0.50, first between 13:10:42Z and 13:17:04Z on 20.12.2026. It is not the 20 % the owner reported. The difference is not explained here.",
+   "readings_on_21.12": [
+    {"used": 0.86, "between": "04:19:28Z and 04:19:35Z", "run": "PL"},
+    {"used": 0.87, "between": "05:53:36Z and 05:53:39Z", "run": "PB"},
+    {"used": 0.88, "between": "07:42:44Z and 07:42:47Z", "run": "PB"},
+    {"used": 0.89, "between": "08:20:51Z and 08:20:54Z", "run": "PB"},
+    {"used": 0.90, "between": "08:45:23Z and 08:48:00Z", "run": "PB"},
+    {"used": 0.91, "between": "08:48:23Z and 08:48:47Z", "run": "PB"},
+    {"used": 0.94, "between": "09:01:48Z and 09:03:00Z", "run": "PB"},
+    {"used": 0.95, "between": "09:07:34Z and 09:11:46Z", "run": "PB"},
+    {"used": 0.96, "between": "09:12:20Z and 09:12:35Z", "run": "PB"},
+    {"used": 0.97, "between": "09:26:28Z and 09:26:34Z", "run": "PB"},
+    {"used": 0.98, "between": "a call at 12:27:06Z and the end of PB's last session", "run": "PB"}
+   ]
+  },
+  "possible_breach_of_3.6": "CRITERIA 3.6 says nothing else draws on the account while a run lives. From 04:25:24Z on 21.12.2026 only PB lived. Between the first readings of 0.90 and of 0.97, about 40 minutes, PB's own calls hold 10.9 million tokens. Each one-point step before PL ended took between 10.2 and 56.3 million tokens of the three runs. The two steps before 0.90 held only 1.4 and 2.8 million, so the rise may have begun after 07:42Z. So PB's own use does not seem to explain the rise. No other use of the account was identified by the operator. The source is unknown, and this fill does not say there was one.",
+  "extra_usage": "Every notice says extra usage was rejected and not in use. The reason given was org_level_disabled in 264 notices. In the last 10 it was out_of_credits, first between 10:29:41Z and 10:29:43Z on 21.12.2026. Why it changed is not known here.",
+  "sharers_as_far_as_known": "none while a run lived"
+ },
+ "incidents_and_the_owners_resolve": "No run recorded an incident, and the owner resolved none (3.7).",
+ "hard_stop": "2026-12-23T12:00:00Z. Every run ended on its own before it, so it bound nothing. The operator read the machine on 21.12.2026 at 13:05Z: records equal to the retained and published ones, and no process of the study alive.",
+ "not_launched": "none: all three entries launched, each once"
+}
