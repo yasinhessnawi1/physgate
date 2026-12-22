@@ -1,12 +1,29 @@
 /** The guide's other sections: the overview, the lists, the wiring, the programs and the tests. */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import type { DoList, DoStep, Guide, ShoppingItem, WiringStep } from "../../../api/buildGuide";
+import type {
+  DoList,
+  DoStep,
+  Guide,
+  ShoppingItem,
+  Shown,
+  WiringStep,
+} from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
 import { Segmented } from "../../../design/components/actions/Segmented";
 import { Icon } from "../../../design/components/icons/Icon";
 import { wireCss } from "../../../guide3d/materials";
-import { figure, FileLinks, Picture, RightWhen, Sources, Tick, useWorld, Warning } from "./parts";
+import {
+  figure,
+  FileLinks,
+  PartPicture,
+  Picture,
+  RightWhen,
+  Sources,
+  Tick,
+  useWorld,
+  Warning,
+} from "./parts";
 import { StageView, wantsStill } from "./StageView";
 import { type Ticks, useTicks } from "./ticks";
 import { GUIDE_COPY as COPY, type SectionId, SECTIONS } from "./words";
@@ -50,7 +67,12 @@ export function Overview() {
   return (
     <>
       <div className="pg-guide-hero">
-        <StageView show={{ kind: "whole", apart: apart / 100, turning }}>
+        <StageView
+          show={{ kind: "whole", apart: apart / 100, turning }}
+          onTaken={() => {
+            setTurning(false);
+          }}
+        >
           <div className="pg-guide-walk">
             <label className="pg-guide-slider">
               <span>{COPY.apart}</span>
@@ -126,7 +148,7 @@ export function Overview() {
           </ul>
         </details>
       )}
-      <Sources of={[...guide.notes, ...guide.changes].map((one) => one.source)} />
+      <Sources of={[...guide.facts, ...guide.notes, ...guide.changes].map((one) => one.source)} />
     </>
   );
 }
@@ -135,15 +157,25 @@ type Filter = "all" | "lab" | "buy";
 
 function Line({ item }: { readonly item: ShoppingItem }) {
   const ticks = useTicks();
-  const [part] = item.gives;
+  // Every different thing the line gives has its own picture.
+  const pictures = useMemo(
+    (): readonly Shown[] => [
+      ...item.gives.map((part) => ({ kind: "part", part }) as const),
+      ...item.supplies.map((supply) => ({ kind: "supply", supply }) as const),
+    ],
+    [item],
+  );
   return (
     <li className="pg-guide-item" data-done={ticks.has(`get.${item.id}`)}>
       <Tick id={`get.${item.id}`} label={COPY.got(item.name)} />
-      {part === undefined ? (
-        <span className="pg-guide-picture pg-guide-nopicture" aria-hidden="true" />
-      ) : (
-        <Picture part={part} />
-      )}
+      <span className="pg-guide-item-pictures">
+        {pictures.map((one) => (
+          <Picture
+            key={one.kind === "part" ? one.part : one.kind === "supply" ? one.supply : ""}
+            of={one}
+          />
+        ))}
+      </span>
       <div className="pg-guide-item-words">
         <strong>{item.name}</strong> {item.lab && <span className="pg-guide-lab">{COPY.lab}</span>}
         <p>{item.why}</p>
@@ -193,6 +225,9 @@ export function Get() {
         <strong role="status">{COPY.leftToGet(of - done)}</strong>
       </div>
       <p className="pg-guide-lead">{COPY.labNote}</p>
+      {guide.shopping.some((one) => one.supplies.length > 0) && (
+        <p className="pg-guide-lead">{COPY.supplyNote}</p>
+      )}
       {groups.map((group) => (
         <section key={group} aria-label={group}>
           <h3>{group}</h3>
@@ -230,7 +265,7 @@ export function Print() {
           const name = guide.parts.get(one.part)?.name ?? one.part;
           return (
             <li key={one.part} className="pg-card">
-              <Picture part={one.part} wide={520} tall={390} className="pg-guide-big" />
+              <PartPicture part={one.part} wide={520} tall={390} className="pg-guide-big" />
               <h3>
                 {name} <span className="pg-guide-times">× {one.count}</span>
               </h3>
@@ -244,7 +279,7 @@ export function Print() {
         })}
       </ul>
       {guide.printNote !== null && <p className="pg-guide-lead">{guide.printNote}</p>}
-      <Sources of={guide.prints.map((one) => one.source)} />
+      <Sources of={[...guide.printSettings, ...guide.prints].map((one) => one.source)} />
     </>
   );
 }
@@ -259,11 +294,11 @@ function Wiring({ step, at }: { readonly step: WiringStep; readonly at: number }
       {step.warning !== null && <Warning>{step.warning}</Warning>}
       <div className="pg-guide-ends">
         <div>
-          {step.leftPart !== null && <Picture part={step.leftPart} />}
+          {step.leftPart !== null && <PartPicture part={step.leftPart} />}
           <strong>{step.left}</strong>
         </div>
         <div>
-          {step.rightPart !== null && <Picture part={step.rightPart} />}
+          {step.rightPart !== null && <PartPicture part={step.rightPart} />}
           <strong>{step.right}</strong>
         </div>
       </div>
@@ -271,17 +306,23 @@ function Wiring({ step, at }: { readonly step: WiringStep; readonly at: number }
         {step.wires.map((wire, i) => (
           <li key={`${wire.start} ${wire.end}`}>
             <span className="pg-guide-pin">{wire.start}</span>
-            <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
-              {["pg-guide-wire-rim", "pg-guide-wire"].map((name) => (
-                <path
-                  key={name}
-                  className={name}
-                  d={i % 2 === 0 ? "M0 16C30 6 70 26 100 16" : "M0 16C30 26 70 6 100 16"}
-                  {...(name === "pg-guide-wire" ? { stroke: wireCss(wire.colour) } : {})}
-                />
-              ))}
-            </svg>
-            <span className="pg-visually-hidden">{`, ${wire.colour.replace("_", " ")} to `}</span>
+            <span className="pg-guide-line">
+              <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+                {["pg-guide-wire-rim", "pg-guide-wire"].map((name) => (
+                  <path
+                    key={name}
+                    className={name}
+                    d={i % 2 === 0 ? "M0 16C30 6 70 26 100 16" : "M0 16C30 26 70 6 100 16"}
+                    {...(name === "pg-guide-wire" ? { stroke: wireCss(wire.colour) } : {})}
+                  />
+                ))}
+              </svg>
+              <span className="pg-guide-colour">
+                <span className="pg-visually-hidden">, </span>
+                {COPY.wireColour(wire.colour)}
+                <span className="pg-visually-hidden"> to </span>
+              </span>
+            </span>
             <span className="pg-guide-pin">{wire.end}</span>
           </li>
         ))}
@@ -309,6 +350,7 @@ export function Wire() {
                   <path className="pg-guide-wire" d="M0 5H100" stroke={wireCss(one.colour)} />
                 </svg>
                 <strong>{one.name}</strong>
+                <span className="pg-guide-colour">{COPY.wireColour(one.colour)}</span>
               </li>
             ))}
           </ul>
@@ -320,14 +362,16 @@ export function Wire() {
         ))}
       </ol>
       {guide.wiringChecks !== null && <Do list={guide.wiringChecks} />}
-      <Sources of={guide.wiring.map((one) => one.source)} />
+      <Sources
+        of={[...guide.wiring, ...(guide.wiringChecks?.steps ?? [])].map((one) => one.source)}
+      />
     </>
   );
 }
 
 function DoLine({ step }: { readonly step: DoStep }) {
   return (
-    <li>
+    <li data-pictures={step.shows.length > 0}>
       <div className="pg-guide-do-body">
         <h4>
           {step.key !== null && (
@@ -345,6 +389,13 @@ function DoLine({ step }: { readonly step: DoStep }) {
           {COPY.done}
         </Tick>
       </div>
+      {step.shows.length > 0 && (
+        <div className="pg-guide-do-pictures">
+          {step.shows.map((one, i) => (
+            <Picture key={i} of={one} wide={400} tall={300} className="pg-guide-picture" />
+          ))}
+        </div>
+      )}
     </li>
   );
 }

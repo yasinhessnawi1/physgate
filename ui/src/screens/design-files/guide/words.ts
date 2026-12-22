@@ -41,7 +41,7 @@ export const GUIDE_COPY = {
   printed: "Printed",
   makerModel: "Maker's 3D model",
   datasheet: "Drawn from the datasheet",
-  drawn: "Drawn",
+  drawn: "Drawn by the app",
   leftToGet: (n: number) =>
     n === 0 ? "You have everything." : `${String(n)} ${n === 1 ? "thing" : "things"} left to get`,
   filter: "Filter the shopping list",
@@ -51,6 +51,9 @@ export const GUIDE_COPY = {
   lab: "Ask the lab",
   labNote:
     "Ask a university lab first for what is marked. The mark is a guess about what labs keep.",
+  supplyNote:
+    "The tools and supplies are drawn as examples of their kind. Yours may look different.",
+  toTop: "Back to top",
   each: "each",
   got: (name: string) => `Got it: ${name}`,
   print: "Print the parts",
@@ -59,6 +62,7 @@ export const GUIDE_COPY = {
   copy: "Copy the program",
   copied: "Copied. Paste it into the Arduino IDE.",
   copyFailed: "Copying was blocked. Use Download instead.",
+  wireColour: (name: string) => name.replace("_", " "),
   rails: "First, name your shared lines",
   wired: "Done, and each wire tugged gently",
   type: "Type",

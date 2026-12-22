@@ -3,13 +3,22 @@
  * what to do and with which parts on the other. The arrow keys change the step from anywhere on
  * the page but a field or the 3D view, whose own arrows turn it.
  */
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AssemblyStep, Guide } from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
 import { Icon } from "../../../design/components/icons/Icon";
 import { notAShortcut } from "../../../shell/shortcuts";
-import { madeBy, Picture, RightWhen, Sources, Tick, useWorld, Warning } from "./parts";
+import {
+  madeBy,
+  PartPicture,
+  RightWhen,
+  Sources,
+  Tick,
+  useWorld,
+  Warning,
+  windowHeight,
+} from "./parts";
 import { StageView } from "./StageView";
 import { useTicks } from "./ticks";
 import { GUIDE_COPY as COPY } from "./words";
@@ -24,6 +33,17 @@ export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [s
       if (part !== undefined) found.set(part, (found.get(part) ?? 0) + 1);
     }
   return [...found];
+}
+
+/** The room kept above and below a view that stays beside its text, in pixels. */
+const AROUND = 32;
+
+/**
+ * Whether the 3D view stays in sight while the text beside it is read: only where that text is
+ * longer than the window, and the whole view with its buttons fits in it.
+ */
+export function staysInView(view: number, text: number, window: number): boolean {
+  return text > window && view + AROUND <= window;
 }
 
 export function Assemble({ index }: { readonly index: number }) {
@@ -47,10 +67,29 @@ export function Assemble({ index }: { readonly index: number }) {
     };
   });
   const step = guide.assembly[index];
+  const view = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLElement>(null);
+  const [follows, setFollows] = useState(false);
+  useEffect(() => {
+    const [left, right] = [view.current, words.current];
+    if (left === null || right === null) return;
+    const measure = () => {
+      setFollows(staysInView(left.offsetHeight, right.offsetHeight, windowHeight(left)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    sizes?.observe(left);
+    sizes?.observe(right);
+    return () => {
+      window.removeEventListener("resize", measure);
+      sizes?.disconnect();
+    };
+  }, [index]);
   if (step === undefined) return null;
   return (
     <div className="pg-guide-assembly">
-      <div className="pg-guide-left">
+      <div className="pg-guide-left" ref={view} data-follows={follows}>
         <StageView show={{ kind: "step", index }} again>
           <div className="pg-guide-walk">
             <Button
@@ -96,7 +135,7 @@ export function Assemble({ index }: { readonly index: number }) {
         </StageView>
         <p className="pg-guide-hint">{COPY.newParts}</p>
       </div>
-      <article className="pg-guide-step" aria-live="polite">
+      <article className="pg-guide-step" aria-live="polite" ref={words}>
         <header>
           <p className="pg-guide-count">{COPY.stepOf(index + 1, guide.assembly.length)}</p>
           <h2>{step.title}</h2>
@@ -125,7 +164,7 @@ export function Assemble({ index }: { readonly index: number }) {
               if (part === undefined) return null;
               return (
                 <li key={id}>
-                  <Picture part={id} />
+                  <PartPicture part={id} />
                   <span>
                     <strong>
                       {n} × {part.name}

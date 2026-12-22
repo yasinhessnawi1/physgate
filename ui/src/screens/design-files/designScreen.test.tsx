@@ -9,12 +9,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DRAWINGS, guideAnswer } from "../../api/buildGuide";
+import { DRAWINGS, guideAnswer, type Shown } from "../../api/buildGuide";
 import served from "../../api/served/build-guide.json";
 import listing from "../../api/served/design-files-listing.json";
 import type { EngineLoader, Show } from "../../guide3d/engine";
 import DesignScreen from "./DesignScreen";
-import { partsOf } from "./guide/Assemble";
+import { partsOf, staysInView } from "./guide/Assemble";
 import { sectionOf, stepIndex } from "./guide/words";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,30 +48,42 @@ const STATUS = {
 let answers: Record<string, readonly [number, unknown]> = {};
 let shown: Show[] = [];
 let calls: string[] = [];
+let pictures: Shown[] = [];
+let taken: (() => void) | undefined;
+let refusesNext = false;
 const engine: EngineLoader = () =>
   Promise.resolve(() =>
     Promise.resolve({
-      open: () => ({
-        show: (what) => {
-          shown.push(what);
-        },
-        replay: () => {
-          calls.push("replay");
-        },
-        turn: (across, up) => {
-          calls.push(`turn ${String(across)} ${String(up)}`);
-        },
-        zoom: () => {
-          calls.push("zoom");
-        },
-        reset: () => {
-          calls.push("reset");
-        },
-        destroy: () => {
-          calls.push("destroy");
-        },
-      }),
-      picture: () => undefined,
+      open: (_, options) => {
+        if (refusesNext) {
+          refusesNext = false;
+          throw new Error("the first try failed");
+        }
+        taken = options.taken;
+        return {
+          show: (what) => {
+            shown.push(what);
+          },
+          replay: () => {
+            calls.push("replay");
+          },
+          turn: (across, up) => {
+            calls.push(`turn ${String(across)} ${String(up)}`);
+          },
+          zoom: () => {
+            calls.push("zoom");
+          },
+          reset: () => {
+            calls.push("reset");
+          },
+          destroy: () => {
+            calls.push("destroy");
+          },
+        };
+      },
+      picture: (_, what) => {
+        pictures.push(what);
+      },
       destroy: () => undefined,
     }),
   );
@@ -83,6 +95,8 @@ let box: HTMLElement;
 beforeEach(() => {
   shown = [];
   calls = [];
+  pictures = [];
+  refusesNext = false;
   window.localStorage.clear();
   window.location.hash = "";
   answers = {
@@ -219,6 +233,22 @@ describe("the assembly", () => {
 
   it("says whose shape each bought part has", async () => {
     await open("&section=assemble&step=3");
+    // Its page is a shop's, which is no datasheet, and the guide names none.
+    expect(text()).toContain("Drawn by the app");
+    expect(text()).not.toContain("Drawn from the datasheet");
+    const sheet = structuredClone(served) as unknown as {
+      guide: { parts: { id: string; source: unknown; drawn: { datasheet: unknown } | null }[] };
+    };
+    const sensor = sheet.guide.parts.find((one) => one.id === "sensor");
+    if (sensor?.drawn == null) throw new Error("the guide draws no sensor");
+    expect(sensor.source).toMatchObject({ kind: "maker" });
+    sensor.drawn.datasheet = sensor.source;
+    answers[`${BASE}/build-guide`] = [200, sheet];
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+    await open("&section=assemble&step=3");
     expect(text()).toContain("Drawn from the datasheet");
     const added = structuredClone(served) as unknown as {
       models: Record<string, { sha256: string }>;
@@ -243,17 +273,17 @@ describe("the assembly", () => {
 describe("the ticks", () => {
   it("are remembered for this guide", async () => {
     await open("&section=get");
-    expect(text()).toContain("2 things left to get");
+    expect(text()).toContain("3 things left to get");
     act(() => {
       box.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
     });
-    expect(text()).toContain("1 thing left to get");
+    expect(text()).toContain("2 things left to get");
     act(() => {
       root?.unmount();
     });
     root = null;
     await open("&section=get");
-    expect(text()).toContain("1 thing left to get");
+    expect(text()).toContain("2 things left to get");
   });
 });
 
@@ -272,12 +302,122 @@ describe("the other sections", () => {
   it("names every wire by its two pins and its colour, for a reader who cannot see it", async () => {
     await open("&section=wire");
     expect(text()).toContain("Plus, red wire to VCC");
+    // And in sight, the shared lines too: only the words around the colour are for a listener.
+    const seen = [...box.querySelectorAll(".pg-guide-colour")].map((one) => {
+      const copy = one.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".pg-visually-hidden").forEach((hidden) => {
+        hidden.remove();
+      });
+      return copy.textContent;
+    });
+    expect(seen).toEqual(["black wire", "red wire", "white wire"]);
   });
 
   it("links a shop as an address of its own page, without telling it where from", async () => {
     await open("&section=get");
     const link = box.querySelector<HTMLAnchorElement>('a[href="https://shop.example/sensor"]');
     expect(link?.rel).toBe("noreferrer");
+  });
+});
+
+describe("the pictures", () => {
+  it("shows every different thing a shopping row gives, and its tools", async () => {
+    await open("&section=get");
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((row) => row.querySelectorAll("canvas").length)).toEqual([3, 2, 2]);
+    expect(pictures).toEqual([
+      ...["screw", "washer", "nut", "sensor", "plug"].map((part) => ({ kind: "part", part })),
+      ...["multimeter", "hex_keys"].map((supply) => ({ kind: "supply", supply })),
+    ]);
+  });
+
+  it("puts a plain sign in every picture's place where no 3D can be drawn", async () => {
+    await open("&section=get", noEngine);
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((row) => row.querySelectorAll(".pg-guide-nopicture .pg-icon").length)).toEqual([
+      3, 2, 2,
+    ]);
+  });
+
+  it("shows what a test is about, and says what an arrow means", async () => {
+    await open("&section=test");
+    expect(pictures.map((one) => one.kind)).toEqual(["part", "build"]);
+    expect(box.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
+      "A hand waves over the sensor",
+    );
+  });
+});
+
+describe("the view that turns by itself", () => {
+  it("says it has stopped once a person takes it, and turns again when asked", async () => {
+    await open();
+    expect(button("Stop turning")).toBeDefined();
+    act(() => taken?.());
+    expect(button("Stop turning")).toBeUndefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+    act(() => button("Turn by itself")?.click());
+    expect(button("Stop turning")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: true });
+  });
+
+  it("no longer says it failed once a later try succeeds", async () => {
+    refusesNext = true;
+    await open();
+    expect(text()).toContain("the first try failed");
+    await act(async () => {
+      document.documentElement.dataset.theme = "dark";
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    delete document.documentElement.dataset.theme;
+    expect(text()).not.toContain("the first try failed");
+    expect(button("Zoom in")).toBeDefined();
+  });
+});
+
+describe("where things come from", () => {
+  const written = "Written after the run by an AI";
+  it.each([
+    ["overview", "modules/stand/results/parts.tsv"],
+    ["print", written],
+    ["wire", written],
+  ])("%s names the source of all it says", async (section, source) => {
+    const only = structuredClone(served) as unknown as { guide: Record<string, unknown[]> };
+    const run = { kind: "run", file: "modules/a.py" };
+    const told = ["notes", "changes", "prints", "wiring"];
+    for (const name of told)
+      only.guide[name] = (only.guide[name] ?? []).map((one) => ({
+        ...(one as object),
+        source: run,
+      }));
+    answers[`${BASE}/build-guide`] = [200, only];
+    await open(`&section=${section}`);
+    // Only the facts, the print settings and the wiring's checks come from there here.
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(source);
+  });
+});
+
+describe("moving between sections", () => {
+  it("opens the next one at its top, with the focus on its heading", async () => {
+    const tops = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    await open("&section=get");
+    expect(tops).not.toHaveBeenCalled();
+    await open("&section=print");
+    expect(tops).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.tagName).toBe("H2");
+    expect(document.activeElement?.textContent).toBe("Print");
+    await open("&section=assemble&step=1");
+    expect(tops).toHaveBeenCalledTimes(2);
+    expect(document.activeElement?.textContent).toBe("Plate on the table");
+    // A step is no section: the reader stays where they are.
+    await open("&section=assemble&step=2");
+    expect(tops).toHaveBeenCalledTimes(2);
+    tops.mockRestore();
+  });
+
+  it("keeps the 3D view in sight only beside a longer text, and only when it fits whole", () => {
+    expect(staysInView(600, 1200, 800)).toBe(true);
+    expect(staysInView(600, 700, 800)).toBe(false);
+    expect(staysInView(790, 1200, 800)).toBe(false);
   });
 });
 
@@ -317,6 +457,28 @@ describe("the reader", () => {
     const lost = copy() as unknown as { guide: { instances: unknown[] } };
     lost.guide.instances.pop();
     expect(() => guideAnswer(lost)).toThrow(/parts the guide has/);
+  });
+
+  it("refuses a size left out, one too many, a resistor of no value and an unknown tool", () => {
+    type Loose = {
+      guide: {
+        parts: { drawn: { name: string; sizes: Record<string, unknown> } | null }[];
+        shopping: { supplies: string[] }[];
+      };
+    };
+    const changed = (edit: (held: Loose["guide"]) => void) => {
+      const held = copy() as unknown as Loose;
+      edit(held.guide);
+      return () => guideAnswer(held);
+    };
+    const washer = (held: Loose["guide"]) =>
+      held.parts.find((one) => one.drawn?.name === "washer")?.drawn;
+    const size = { value: 3, unit: "mm" };
+    expect(changed((held) => { delete washer(held)?.sizes.outer; })).toThrow(/sizes the picture washer/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held)?.sizes ?? {}, { more: size }); })).toThrow(/sizes the picture washer/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held)?.sizes ?? {}, { outer: { ...size, value: -1 } }); })).toThrow(/more than none/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held) ?? {}, { name: "resistor", sizes: {} }); })).toThrow(/resistor/); // prettier-ignore
+    expect(changed((held) => { held.shopping[2]?.supplies.push("teapot"); })).toThrow(/tool or a supply/); // prettier-ignore
   });
 
   it("knows a picture once", () => {

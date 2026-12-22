@@ -7,14 +7,14 @@
  */
 import "./guide.css";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Guide } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
 import { type EngineLoader, loadGuideEngine, type Shop } from "../../../guide3d/engine";
 import { hrefFor } from "../../../shell/route";
 import { Assemble } from "./Assemble";
-import { type GuideWorld, WorldContext } from "./parts";
+import { type GuideWorld, windowHeight, WorldContext } from "./parts";
 import { doneIn, DoLists, Fix, Get, Overview, Print, Wire } from "./Sections";
 import { TicksContext, useGuideTicks } from "./ticks";
 import { GUIDE_COPY as COPY, sectionOf, SECTIONS, stepIndex } from "./words";
@@ -49,6 +49,27 @@ function useShop(guide: Guide, base: string, engine: EngineLoader): Parts {
     };
   }, [guide, base, engine]);
   return parts;
+}
+
+/** Whether what ``of`` holds is longer than one and a half windows, so its top is out of sight. */
+function useLonger(of: RefObject<HTMLElement | null>): boolean {
+  const [longer, setLonger] = useState(false);
+  useEffect(() => {
+    const held = of.current;
+    if (held === null) return;
+    const measure = () => {
+      setLonger(held.offsetHeight > windowHeight(held) * 1.5);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    sizes?.observe(held);
+    return () => {
+      window.removeEventListener("resize", measure);
+      sizes?.disconnect();
+    };
+  }, [of]);
+  return longer;
 }
 
 export function BuildGuide({
@@ -98,13 +119,31 @@ export function BuildGuide({
     if (list === null || !(here instanceof HTMLElement)) return;
     list.scrollLeft = here.offsetLeft - list.offsetLeft - (list.clientWidth - here.offsetWidth) / 2;
   }, [section]);
+  // Another section opens at its top, with the focus on its heading, wherever the last was left.
+  const top = useRef<HTMLDivElement>(null);
+  const before = useRef(section);
+  const goToTop = () => {
+    const heading = top.current?.querySelector<HTMLElement>(".pg-guide-section h2");
+    if (heading != null) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    top.current?.scrollIntoView({ block: "start" });
+  };
+  useEffect(() => {
+    if (before.current === section) return;
+    before.current = section;
+    goToTop();
+  }, [section]);
+  const body = useRef<HTMLDivElement>(null);
+  const long = useLonger(body);
   const at = SECTIONS.findIndex((one) => one.id === section);
   const here = SECTIONS[at];
   const next = SECTIONS[at + 1];
   return (
     <WorldContext value={world}>
       <TicksContext value={ticks}>
-        <div className="pg-guide">
+        <div className="pg-guide" ref={top}>
           <nav className="pg-guide-nav" aria-label={COPY.sections}>
             <ul ref={tabs}>
               {SECTIONS.map((one) => {
@@ -123,7 +162,7 @@ export function BuildGuide({
               })}
             </ul>
           </nav>
-          <div className="pg-guide-section" data-section={section}>
+          <div className="pg-guide-section" data-section={section} ref={body}>
             {section !== "overview" && section !== "assemble" && here !== undefined && (
               <header className="pg-guide-head">
                 <h2>{here.title}</h2>
@@ -139,15 +178,30 @@ export function BuildGuide({
             {section === "test" && <DoLists lists={guide.tests} />}
             {section === "fix" && <Fix />}
           </div>
-          {next !== undefined && section !== "overview" && (
-            <a className="pg-guide-onward" href={world.to(next.id)}>
-              <span>
-                <strong>{next.title}</strong>
-                {next.lead}
-              </span>
-              <Icon name="arrow-right" size={20} />
-            </a>
-          )}
+          <div className="pg-guide-end">
+            {next !== undefined && section !== "overview" && (
+              <a className="pg-guide-onward" href={world.to(next.id)}>
+                <span>
+                  <strong>{next.title}</strong>
+                  {next.lead}
+                </span>
+                <Icon name="arrow-right" size={20} />
+              </a>
+            )}
+            {long && (
+              <a
+                className="pg-guide-top"
+                href={world.to(section, section === "assemble" ? index : undefined)}
+                onClick={(event) => {
+                  event.preventDefault();
+                  goToTop();
+                }}
+              >
+                <Icon name="arrow-up" size={18} />
+                {COPY.toTop}
+              </a>
+            )}
+          </div>
         </div>
       </TicksContext>
     </WorldContext>

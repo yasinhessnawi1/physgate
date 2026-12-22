@@ -5,12 +5,13 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 
-import type { Guide, GuideFile, GuidePart, Source } from "../../../api/buildGuide";
+import type { Guide, GuideFile, GuidePart, Shown, Source } from "../../../api/buildGuide";
 import { guideFileRoute } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
 import type { Quantity } from "../../../design/quantity";
@@ -19,6 +20,12 @@ import type { Theme } from "../../../design/tokens";
 import type { Shop } from "../../../guide3d/engine";
 import { useTicks } from "./ticks";
 import { GUIDE_COPY as COPY } from "./words";
+
+/** How much of the page is seen at once, in pixels: the shell scrolls its content region, not the
+ * window, except on a narrow page. */
+export function windowHeight(of: HTMLElement): number {
+  return Math.min(window.innerHeight, of.closest(".pg-content")?.clientHeight ?? Infinity);
+}
 
 /** What the sections share: the guide, the run's address, and the 3D parts once they are ready. */
 export interface GuideWorld {
@@ -54,34 +61,53 @@ export function figure({ value, unit }: Quantity): string {
   return unit === "%" ? `${valueLabel(value)}%` : `${valueLabel(value)} ${unitSymbol(unit)}`;
 }
 
-/** A small drawn picture of one part; decoration, since its name is always beside it. */
+/** A small drawn picture; decoration where its name stands beside it, else it says what it is.
+ * Where there is no 3D, a plain sign of its kind stands in its place, so none is left empty. */
 export function Picture({
-  part,
+  of,
   wide = 176,
   tall = 132,
   className = "pg-guide-picture",
 }: {
-  readonly part: string;
+  readonly of: Shown;
   readonly wide?: number;
   readonly tall?: number;
   readonly className?: string;
 }) {
-  const { shop } = useWorld();
+  const { shop, noShop } = useWorld();
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useThemeNow();
   useEffect(() => {
-    if (canvas.current !== null) shop?.picture(canvas.current, part, theme);
-  }, [shop, part, theme]);
-  return (
-    <canvas ref={canvas} width={wide} height={tall} className={className} aria-hidden="true" />
-  );
+    if (canvas.current !== null) shop?.picture(canvas.current, of, theme);
+  }, [shop, of, theme]);
+  const said =
+    of.kind === "build"
+      ? ({ role: "img", "aria-label": of.says } as const)
+      : ({ "aria-hidden": true } as const);
+  if (noShop !== null)
+    return (
+      <span className={`${className} pg-guide-nopicture`} {...said}>
+        <Icon name={of.kind === "supply" ? "hammer" : "package"} size={24} />
+      </span>
+    );
+  return <canvas ref={canvas} width={wide} height={tall} className={className} {...said} />;
+}
+
+/** The picture of one part. */
+export function PartPicture({
+  part,
+  ...rest
+}: { readonly part: string } & Omit<Parameters<typeof Picture>[0], "of">) {
+  const of = useMemo((): Shown => ({ kind: "part", part }), [part]);
+  return <Picture of={of} {...rest} />;
 }
 
 /** Whose shape a part's picture is. */
 export function madeBy(guide: Guide, part: GuidePart): string {
   if (part.role === "printed") return COPY.printed;
   if (guide.models.has(part.id)) return COPY.makerModel;
-  return part.source.kind === "maker" ? COPY.datasheet : COPY.drawn;
+  // A shop's page is no datasheet: the guide says so where one gave the dimensions.
+  return part.drawn?.datasheet == null ? COPY.drawn : COPY.datasheet;
 }
 
 /** A tick a person makes, remembered in this browser. */

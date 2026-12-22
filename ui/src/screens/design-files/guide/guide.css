@@ -67,14 +67,6 @@
 }
 
 /* -- the sections' own navigation ------------------------------------------------------------- */
-.pg-guide-nav {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  padding: var(--space-2) 0;
-  background: var(--color-bg);
-}
-
 .pg-guide-nav ul {
   display: flex;
   gap: var(--space-1);
@@ -329,12 +321,16 @@
 }
 
 .pg-guide-left {
-  position: sticky;
-  top: calc(var(--size-touch-min) + var(--space-8));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+/* Beside a text longer than the window, a view that fits it whole stays in sight. */
+.pg-guide-left[data-follows="true"] {
+  position: sticky;
+  top: var(--space-5);
 }
 
 .pg-guide-step {
@@ -449,7 +445,13 @@
 }
 
 .pg-guide-nopicture {
-  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-3);
+}
+
+.pg-guide h2:focus {
+  outline: none;
 }
 
 .pg-guide-warning,
@@ -524,6 +526,11 @@
 .pg-guide-item[data-done="true"] .pg-guide-item-words,
 .pg-guide-item[data-done="true"] .pg-guide-picture {
   opacity: 0.72;
+}
+
+.pg-guide-item-pictures {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .pg-guide-item p {
@@ -656,13 +663,24 @@
 
 .pg-guide-wires li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(48px, 0.7fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(56px, 0.7fr) minmax(0, 1fr);
   align-items: center;
+}
+
+.pg-guide-line {
+  display: grid;
+  justify-items: center;
+}
+
+.pg-guide-colour {
+  color: var(--color-text-2);
+  font-size: var(--type-label-size);
+  line-height: 1.2;
 }
 
 .pg-guide-wires svg {
   width: 100%;
-  height: 32px;
+  height: 24px;
 }
 
 .pg-guide-wire,
@@ -708,6 +726,24 @@
   font-weight: 600;
 }
 
+.pg-guide-dos > li[data-pictures="true"] {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+
+.pg-guide-do-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  max-width: 440px;
+  padding-left: var(--space-5);
+}
+
+.pg-guide-do-pictures .pg-guide-picture {
+  width: 200px;
+  height: 150px;
+}
+
 .pg-guide-do-body {
   display: flex;
   flex-direction: column;
@@ -741,7 +777,28 @@
 }
 
 /* -- on to the next section ------------------------------------------------------------------- */
+.pg-guide-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+}
+
+.pg-guide-end:empty {
+  display: none;
+}
+
+.pg-guide-top {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch-min);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 .pg-guide-onward {
+  flex: 1 1 320px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -763,6 +820,18 @@
   border-color: var(--color-accent);
 }
 
+/* A view too narrow for Back, every step and Next on one line keeps the two buttons together. */
+.pg-guide-left {
+  container-type: inline-size;
+}
+
+@container (max-width: 640px) {
+  .pg-guide-dots {
+    order: 3;
+    flex: 1 0 100%;
+  }
+}
+
 /* -- narrow: one column, the picture first ---------------------------------------------------- */
 @media (max-width: 1080px) {
   .pg-guide-hero,
@@ -771,7 +840,7 @@
     gap: var(--space-6);
   }
 
-  .pg-guide-left {
+  .pg-guide-left[data-follows="true"] {
     position: static;
   }
 
@@ -791,6 +860,23 @@
 
   .pg-guide-item-shops {
     grid-column: 3;
+  }
+
+  .pg-guide-dos > li[data-pictures="true"] {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: var(--space-4);
+  }
+
+  .pg-guide-do-pictures {
+    grid-column: 2;
+    justify-content: flex-start;
+    max-width: none;
+    padding-left: 0;
+  }
+
+  .pg-guide-do-pictures .pg-guide-picture {
+    width: 132px;
+    height: 99px;
   }
 
   .pg-guide-troubles thead {

@@ -26,29 +26,42 @@ export function StageView({
   show,
   children,
   again,
+  onTaken,
 }: {
   readonly show: Show;
   /** More controls beside the view's own. */
   readonly children?: ReactNode;
   /** Whether "Show again" is offered: a step has something to show again. */
   readonly again?: boolean;
+  /** A person has turned or zoomed the view themselves, so it no longer turns by itself. */
+  readonly onTaken?: () => void;
 }) {
   const { shop, noShop } = useWorld();
   const theme = useThemeNow();
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const asked = useRef(show);
+  const taken = useRef(onTaken);
+  useEffect(() => {
+    taken.current = onTaken;
+  });
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (shop === null || host.current === null) return;
+    let why: string | null = null;
     try {
-      stage.current = shop.open(host.current, { theme, still: wantsStill() });
+      stage.current = shop.open(host.current, {
+        theme,
+        still: wantsStill(),
+        taken: () => taken.current?.(),
+      });
       stage.current.show(asked.current);
     } catch (error) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the stage says it only here
-      setFailed(error instanceof Error ? error.message : String(error));
+      why = error instanceof Error ? error.message : String(error);
     }
+    // An earlier try may have failed, in the other theme say, and this one not.
+    setFailed(why);
     return () => {
       stage.current?.destroy();
       stage.current = null;
