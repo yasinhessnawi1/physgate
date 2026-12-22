@@ -3,7 +3,7 @@
  * this: the tests hand in a stand-in, since a test's document draws no WebGL. The real one draws
  * with three.js and is a chunk of its own, loaded the first time a guide is shown.
  */
-import type { Guide } from "../api/buildGuide";
+import type { Guide, Shown } from "../api/buildGuide";
 import type { Theme } from "../design/tokens";
 
 /** What the stage shows. */
@@ -26,11 +26,19 @@ export interface Stage {
   destroy(): void;
 }
 
+export interface StageOptions {
+  readonly theme: Theme;
+  /** Nothing moves by itself: parts are shown in place, and a view is there at once. */
+  readonly still: boolean;
+  /** Said when a person turns or zooms the view: the stage has stopped turning by itself. */
+  readonly taken?: () => void;
+}
+
 export interface Shop {
-  /** A stage inside ``host``. ``still`` moves nothing by itself: parts are shown in place. */
-  open(host: HTMLElement, options: { readonly theme: Theme; readonly still: boolean }): Stage;
-  /** A small picture of one part, drawn into ``canvas``. */
-  picture(canvas: HTMLCanvasElement, part: string, theme: Theme): void;
+  /** A stage inside ``host``. */
+  open(host: HTMLElement, options: StageOptions): Stage;
+  /** A small picture, drawn into ``canvas``. */
+  picture(canvas: HTMLCanvasElement, what: Shown, theme: Theme): void;
   destroy(): void;
 }
 

@@ -6,7 +6,8 @@
     "counts: parts list, print list and shopping list agree",
     "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
     "nothing floats: every part is within 0.6 mm of another",
-    "seen: every kind of part is in its step's picture"
+    "seen: every kind of part is in its step's picture",
+    "arrows: each lies by the build it is drawn over"
   ],
   "guide": {
     "assembly": [
@@ -204,10 +205,10 @@
       },
       {
         "file": "print/plate.stl",
-        "sha256": "4b62e2f11478836cfb0535fb30a66fffbb529f0bde805ee7f0887e6fe0f1e461",
+        "sha256": "bb82087e19e722a9ce7e03814fee63ed39b15f6de8fffb18e7262bffb97976e6",
         "size": {
           "unit": "byte",
-          "value": 27
+          "value": 7935
         },
         "what": "Plate, to print"
       },
@@ -431,7 +432,9 @@
           "value": 2
         },
         "drawn": {
+          "datasheet": null,
           "name": "screw_socket",
+          "resistance": null,
           "sizes": {
             "length": {
               "unit": "mm",
@@ -442,7 +445,7 @@
         "file": null,
         "id": "screw",
         "maker": null,
-        "name": "Screw M3 \u00d7 10",
+        "name": "Screw M3 × 10",
         "role": "fastener",
         "shape": [
           {
@@ -490,8 +493,23 @@
           "value": 2
         },
         "drawn": {
+          "datasheet": null,
           "name": "washer",
-          "sizes": {}
+          "resistance": null,
+          "sizes": {
+            "height": {
+              "unit": "mm",
+              "value": 0.5
+            },
+            "inner": {
+              "unit": "mm",
+              "value": 3.2
+            },
+            "outer": {
+              "unit": "mm",
+              "value": 7.0
+            }
+          }
         },
         "file": null,
         "id": "washer",
@@ -530,8 +548,19 @@
           "value": 2
         },
         "drawn": {
+          "datasheet": null,
           "name": "nut",
-          "sizes": {}
+          "resistance": null,
+          "sizes": {
+            "across_flats": {
+              "unit": "mm",
+              "value": 5.5
+            },
+            "height": {
+              "unit": "mm",
+              "value": 2.4
+            }
+          }
         },
         "file": null,
         "id": "nut",
@@ -570,7 +599,9 @@
           "value": 1
         },
         "drawn": {
+          "datasheet": null,
           "name": "tb6612_carrier",
+          "resistance": null,
           "sizes": {}
         },
         "file": null,
@@ -620,7 +651,9 @@
           "value": 1
         },
         "drawn": {
+          "datasheet": null,
           "name": "xt60_socket",
+          "resistance": null,
           "sizes": {}
         },
         "file": null,
@@ -691,6 +724,7 @@
             "id": "upload",
             "key": null,
             "right_when": "It says done.",
+            "shows": [],
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
@@ -746,6 +780,7 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "supplies": [],
         "why": "They hold the stand together."
       },
       {
@@ -786,7 +821,24 @@
           "title": "A shop",
           "url": "https://maker.example/part"
         },
+        "supplies": [],
         "why": "It feels what happens."
+      },
+      {
+        "gives": [],
+        "group": "Tools",
+        "id": "meter",
+        "lab": true,
+        "name": "Multimeter, and hex keys",
+        "note": null,
+        "price": null,
+        "price_each": false,
+        "shops": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "supplies": ["multimeter", "hex_keys"],
+        "why": "To check the wires."
       }
     ],
     "shopping_note": null,
@@ -801,6 +853,57 @@
             "id": "wave",
             "key": "1",
             "right_when": "It answers.",
+            "shows": [
+              {
+                "kind": "part",
+                "part": "sensor"
+              },
+              {
+                "arrows": [
+                  {
+                    "end": {
+                      "unit": "mm",
+                      "value": [9.0, 0.0, 20.0]
+                    },
+                    "kind": "straight",
+                    "start": {
+                      "unit": "mm",
+                      "value": [0.0, 0.0, 20.0]
+                    }
+                  },
+                  {
+                    "axis": "z",
+                    "centre": {
+                      "unit": "mm",
+                      "value": [0.0, 0.0, 0.0]
+                    },
+                    "kind": "round",
+                    "radius": {
+                      "unit": "mm",
+                      "value": 20.0
+                    },
+                    "start": {
+                      "unit": "deg",
+                      "value": 0.0
+                    },
+                    "sweep": {
+                      "unit": "deg",
+                      "value": 120.0
+                    }
+                  }
+                ],
+                "azimuth": {
+                  "unit": "deg",
+                  "value": 40.0
+                },
+                "elevation": {
+                  "unit": "deg",
+                  "value": 20.0
+                },
+                "kind": "build",
+                "says": "A hand waves over the sensor"
+              }
+            ],
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
@@ -861,6 +964,12 @@
           "id": "beep",
           "key": null,
           "right_when": null,
+          "shows": [
+            {
+              "kind": "supply",
+              "supply": "multimeter"
+            }
+          ],
           "source": {
             "kind": "written_after_the_run_by_an_ai"
           },
@@ -880,6 +989,6 @@
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "8c17dba3828aa9032669392915732b6f8211c9e859a5118b4e321b8bce9f8ea7",
+  "sha256": "68de0eb3522d548e9190955971cea04a7125d14a2815cbe80ce8db03e699057e",
   "state": "shown"
 }

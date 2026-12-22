@@ -1,15 +1,64 @@
 // @vitest-environment happy-dom
-/** Every part the app can draw is a real shape, of a sane size and not too heavy to turn. */
+/** Every part the app can draw is a real shape, of the sizes it is given and not too heavy. */
 import { Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { DRAWINGS } from "../api/buildGuide";
-import { draw } from "./drawn";
+import { DRAWINGS, DRAWN_SIZES, type Drawing } from "../api/buildGuide";
+import { draw, rings } from "./drawn";
+import { threaded } from "./kit";
 
-function measured(name: (typeof DRAWINGS)[number], sizes: Record<string, number> = {}) {
+type Sizes = Readonly<Record<string, number>>;
+
+/** Sizes unlike any real part's, so a size that was built in would show. */
+const SIZES: Readonly<Partial<Record<Drawing, Sizes>>> = {
+  capacitor: { length: 21, radius: 5 },
+  foam_pad: { width: 12, depth: 20, tall_outside: 18, tall_inside: 23 },
+  foam_tape: { width: 9, length: 30, height: 2 },
+  fuse_holder: { length: 52, radius: 6 },
+  header_socket: { length: 25.4, height: 7 },
+  lipo_2s_xt60: { width: 40, length: 120, height: 22 },
+  lock_nut: { across_flats: 7, height: 5 },
+  nut: { across_flats: 7, height: 3.2 },
+  o_ring: { ring_radius: 20, section_radius: 2 },
+  pin_strip: { length: 25.4 },
+  plain_block: { width: 11, length: 12, height: 13 },
+  screw_button: { length: 9 },
+  screw_set: { length: 7 },
+  screw_socket: { length: 23 },
+  strap: { width: 25, span: 70, thick: 2, drop: 30 },
+  washer: { outer: 9, inner: 4.3, height: 0.8 },
+};
+/** Where each ends along x, y and z: the server holds a part's space to these same ends. */
+type Ends = readonly (readonly [number | null, number | null])[];
+const no = [null, null] as const;
+const about = (size: number) => [-size / 2, size / 2] as const;
+const ENDS: Readonly<Partial<Record<Drawing, Ends>>> = {
+  capacitor: [about(10), about(10), [null, 21]],
+  foam_pad: [about(12), about(20), [-23, 0]],
+  foam_tape: [about(9), about(30), [0, 2]],
+  fuse_holder: [about(12), about(52), no],
+  header_socket: [no, about(25.4), [null, 7]],
+  lipo_2s_xt60: [about(40), about(120), [-11, 31]],
+  lock_nut: [no, about(7), about(5)],
+  nut: [no, about(7), about(3.2)],
+  o_ring: [about(44), about(44), about(4)],
+  pin_strip: [no, about(25.4), no],
+  plain_block: [about(11), about(12), [0, 13]],
+  screw_button: [no, no, [-9, null]],
+  screw_set: [no, no, [-7, null]],
+  screw_socket: [no, no, [-23, null]],
+  strap: [about(70), about(25), [-28, 2]],
+  washer: [about(9), about(9), about(0.8)],
+};
+
+/** The loose wires of a part, which its space leaves out. */
+const LOOSE = /^(wire|nylonPale)/;
+
+function measured(name: Drawing, sizes: Sizes = SIZES[name] ?? {}, loose = true) {
   const box = new Box3();
   let triangles = 0;
-  for (const { geometry } of draw(name, sizes)) {
+  for (const { geometry, finish } of draw(name, sizes, name === "resistor" ? 10_000 : null)) {
+    if (!loose && LOOSE.test(finish)) continue;
     geometry.computeBoundingBox();
     if (geometry.boundingBox !== null) box.union(geometry.boundingBox);
     triangles += geometry.getAttribute("position").count / 3;
@@ -28,6 +77,33 @@ describe("the drawn parts", () => {
     expect(triangles).toBeLessThan(40_000);
   });
 
+  it.each(Object.entries(DRAWN_SIZES) as [Drawing, readonly string[]][])(
+    "%s ends where its sizes say",
+    (name, wanted) => {
+      expect(Object.keys(SIZES[name] ?? {}).sort()).toEqual([...wanted]);
+      const { box } = measured(name, SIZES[name], false);
+      const ends = ENDS[name] ?? [];
+      expect(ends).toHaveLength(3);
+      (["x", "y", "z"] as const).forEach((axis, i) => {
+        const [low, high] = ends[i] ?? no;
+        if (low !== null) expect(Math.abs(box.min[axis] - low), `${axis} low`).toBeLessThan(0.8);
+        if (high !== null) expect(Math.abs(box.max[axis] - high), `${axis} high`).toBeLessThan(0.8);
+      });
+    },
+  );
+
+  it.each(Object.entries(DRAWN_SIZES) as [Drawing, readonly string[]][])(
+    "%s takes no size from the app",
+    (name, wanted) => {
+      for (const gone of wanted) {
+        const rest = Object.fromEntries(
+          Object.entries(SIZES[name] ?? {}).filter(([one]) => one !== gone),
+        );
+        expect(() => draw(name, rest), gone).toThrow(gone);
+      }
+    },
+  );
+
   it("the gearmotor has its datasheet's lengths: 66.5 mm of body and 12.5 mm of shaft", () => {
     const { box, size } = measured("gearmotor_25d");
     expect(box.max.z).toBeCloseTo(12.5, 1);
@@ -43,8 +119,17 @@ describe("the drawn parts", () => {
     expect(box.min.z).toBeCloseTo(-12.4, 0);
   });
 
-  it("a screw is as long as it is asked to be", () => {
-    expect(measured("screw_socket", { length: 16 }).box.min.z).toBeCloseTo(-16, 5);
-    expect(measured("screw_button", { length: 6 }).box.min.z).toBeCloseTo(-6, 5);
+  it("a resistor's rings say its own value", () => {
+    const names = (ohm: number) => rings(ohm).join(" ");
+    expect(names(10_000)).toBe("ringBrown plastic plastic wireRed ringBrown");
+    expect(names(20_000)).toBe("wireRed plastic plastic wireRed ringBrown");
+    expect(names(4.75)).toBe("wireYellow wirePurple wireGreen tin ringBrown");
+    expect(() => draw("resistor", {})).toThrow("for a value");
+  });
+
+  it("a thread has its real pitch, and a bounded number of turns however long it is", () => {
+    expect(threaded(1.5, 16).length).toBeGreaterThan(60);
+    expect(threaded(1.5, 16).length).toBeLessThan(70);
+    expect(threaded(1.5, 1e6).length).toBeLessThan(500);
   });
 });

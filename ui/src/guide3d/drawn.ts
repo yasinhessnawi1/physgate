@@ -12,13 +12,47 @@ import type { Drawing, Vec3 } from "../api/buildGuide";
 import { type Hole, Kit, outline, type Piece, rounded, threaded } from "./kit";
 import type { FinishName } from "./materials";
 
+/** What a resistor's rings are coloured, by the digit each says. */
+const DIGITS: readonly FinishName[] = [
+  "plastic",
+  "ringBrown",
+  "wireRed",
+  "wireOrange",
+  "wireYellow",
+  "wireGreen",
+  "wireBlue",
+  "wirePurple",
+  "wireGrey",
+  "wireWhite",
+];
+
+/** The five rings of ``ohm``: three digits, a power of ten, and brown for 1 percent. */
+export function rings(ohm: number): readonly FinishName[] {
+  const [digits = "", power = "0"] = ohm.toExponential(2).split("e");
+  const tens = Number(power) - 2;
+  const digit = (n: number): FinishName => DIGITS[n] ?? "plastic";
+  return [
+    ...digits
+      .replace(".", "")
+      .split("")
+      .map((one) => digit(Number(one))),
+    tens === -2 ? "tin" : tens === -1 ? "gilt" : digit(tens),
+    "ringBrown",
+  ];
+}
+
 type Sizes = Readonly<Record<string, number>>;
 const PITCH = 2.54;
 
 /** ``n`` places a pitch apart about the middle. */
 const row = (n: number): readonly number[] =>
   Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * PITCH);
-const pick = (sizes: Sizes, name: string, otherwise: number): number => sizes[name] ?? otherwise;
+/** A size the guide gives. There is no size to fall back on: it would be another part's. */
+function pick(sizes: Sizes, name: string): number {
+  const found = sizes[name];
+  if (found === undefined) throw new Error(`a picture is drawn without its ${name}`);
+  return found;
+}
 
 /** A chip with legs on two sides (along x) or on all four, its first pin dotted. */
 function chip(
@@ -282,7 +316,7 @@ function breadboard(kit: Kit): void {
 }
 
 function socketStrip(kit: Kit, sizes: Sizes): void {
-  const [length, height] = [pick(sizes, "length", 20.32), pick(sizes, "height", 8.5)];
+  const [length, height] = [pick(sizes, "length"), pick(sizes, "height")];
   const places = row(Math.max(1, Math.round(length / PITCH)));
   kit.box("plastic", [2.5, length, height], [0, 0, height / 2]);
   for (const y of places) {
@@ -292,11 +326,7 @@ function socketStrip(kit: Kit, sizes: Sizes): void {
 }
 
 function lipo(kit: Kit, sizes: Sizes): void {
-  const [w, l, h] = [
-    pick(sizes, "width", 35),
-    pick(sizes, "length", 106),
-    pick(sizes, "height", 18),
-  ];
+  const [w, l, h] = [pick(sizes, "width"), pick(sizes, "length"), pick(sizes, "height")];
   // Two flat cells in one blue sleeve, its ends black.
   kit.plate("shrink", rounded(w, h, 3.2), l - 6, [0, l / 2 - 3, 0], {
     turn: [Math.PI / 2, 0, 0],
@@ -307,11 +337,13 @@ function lipo(kit: Kit, sizes: Sizes): void {
     bevel: 0.8,
   });
   kit.box("silk", [w - 9, l * 0.52, 0.06], [0, 0, h / 2 + 0.01]);
-  kit.print("LiPo 2S\n7.4 V  2200 mAh", l * 0.46, w * 0.46, [0, 0, h / 2 + 0.08], [0, 0, Math.PI / 2], "shrink"); // prettier-ignore
+  kit.print("LiPo 2S\n7.4 V", l * 0.46, w * 0.46, [0, 0, h / 2 + 0.08], [0, 0, Math.PI / 2], "shrink"); // prettier-ignore
   for (const side of [-1, 1])
-    kit.print("7.4 V  2200 mAh  60C", l * 0.6, h * 0.36, [(side * w) / 2 + side * 0.06, 0, 0], [Math.PI / 2, (side * Math.PI) / 2, 0]); // prettier-ignore
+    kit.print("LiPo 2S  7.4 V", l * 0.6, h * 0.36, [(side * w) / 2 + side * 0.06, 0, 0], [Math.PI / 2, (side * Math.PI) / 2, 0]); // prettier-ignore
   // The two thick wires to the yellow plug, and the thin ones of the balance plug.
   const end = l / 2;
+  // The plug lies folded back over the cells.
+  const plug: Vec3 = [0, end - 12, h / 2 + 16];
   for (const [side, colour] of [
     [-1, "wireBlack"],
     [1, "wireRed"],
@@ -319,11 +351,11 @@ function lipo(kit: Kit, sizes: Sizes): void {
     kit.wire(
       colour,
       [
-        [side * 5, end - 1, 3],
-        [side * 5, end + 5, 5],
-        [side * 4.4, end + 8, 14],
-        [side * 3.8, end + 4, 24],
-        [side * 3.6, 48, 25],
+        [side * 5, end - 1, h / 6],
+        [side * 5, end + 5, h / 2 - 4],
+        [side * 4.4, end + 8, h / 2 + 5],
+        [side * 3.8, end + 4, plug[2] - 1],
+        [side * 3.6, plug[1] + 7, plug[2]],
       ],
       1.5,
     );
@@ -331,7 +363,7 @@ function lipo(kit: Kit, sizes: Sizes): void {
   (["wireBlack", "wireWhite", "wireRed"] as const).forEach((colour, i) => {
     kit.wire(colour, [[-11.5 + i * 2.5, end - 1, -1], [-11.5 + i * 2.5, end + 2.5, 1]], 0.6); // prettier-ignore
   });
-  xt60(kit, [0, 41, 25], -1);
+  xt60(kit, plug, -1);
 }
 
 /** Half of an XT60 pair about ``at``, its mouth towards ``way`` along y. */
@@ -353,7 +385,7 @@ function xt60(kit: Kit, [x, y, z]: Vec3, way: 1 | -1): void {
 }
 
 function fuseHolder(kit: Kit, sizes: Sizes): void {
-  const [l, r] = [pick(sizes, "length", 40), pick(sizes, "radius", 5)];
+  const [l, r] = [pick(sizes, "length"), pick(sizes, "radius")];
   const half = l / 2;
   kit.turned(
     "plastic",
@@ -381,7 +413,7 @@ function fuseHolder(kit: Kit, sizes: Sizes): void {
   kit.bar("wireRed", 1, 2.4, [0, -half, 0], "y", 14);
 }
 
-function resistor(kit: Kit): void {
+function resistor(kit: Kit, ohm: number): void {
   kit.turned(
     "resistorBlue",
     [[0, -3.15], [0.7, -3.1], [1.2, -2.7], [1.2, -1.9], [0.95, -1.5], [0.95, 1.5], [1.2, 1.9], [1.2, 2.7], [0.7, 3.1], [0, 3.15]], // prettier-ignore
@@ -389,7 +421,7 @@ function resistor(kit: Kit): void {
     "x",
     20,
   );
-  (["wireRed", "plastic", "plastic", "wireOrange", "boardBrown"] as const).forEach((colour, i) => {
+  rings(ohm).forEach((colour, i) => {
     const x = [-2.3, -1, 0, 1, 2.3][i] ?? 0;
     kit.bar(colour, Math.abs(x) > 2 ? 1.22 : 0.98, 0.45, [x, 0, 1.2], "x", 20);
   });
@@ -398,7 +430,7 @@ function resistor(kit: Kit): void {
 }
 
 function capacitor(kit: Kit, sizes: Sizes): void {
-  const [r, l] = [pick(sizes, "radius", 4), pick(sizes, "length", 11.5)];
+  const [r, l] = [pick(sizes, "radius"), pick(sizes, "length")];
   kit.turned(
     "shrink",
     [[r - 0.6, 0], [r, 0.3], [r, 1.2], [r - 0.25, 1.6], [r, 2], [r, l - 0.3], [r - 0.5, l]], // prettier-ignore
@@ -422,8 +454,8 @@ function capacitor(kit: Kit, sizes: Sizes): void {
 }
 
 function foamPad(kit: Kit, sizes: Sizes): void {
-  const [w, d] = [pick(sizes, "width", 10), pick(sizes, "depth", 14)];
-  const [out, inn] = [pick(sizes, "tall_outside", 32), pick(sizes, "tall_inside", 40)];
+  const [w, d] = [pick(sizes, "width"), pick(sizes, "depth")];
+  const [out, inn] = [pick(sizes, "tall_outside"), pick(sizes, "tall_inside")];
   const side = outline([[-w / 2, -inn], [w / 2, -out], [w / 2, 0], [-w / 2, 0]]); // prettier-ignore
   kit.plate("foam", side, d, [0, d / 2, 0], { turn: [Math.PI / 2, 0, 0], bevel: 0.3 });
 }
@@ -440,7 +472,7 @@ function hexagon(across: number): Shape {
 }
 
 function nut(kit: Kit, sizes: Sizes, lock: boolean): void {
-  const [af, h] = [pick(sizes, "across_flats", 5.5), pick(sizes, "height", 2.4)];
+  const [af, h] = [pick(sizes, "across_flats"), pick(sizes, "height")];
   const steel = lock ? h - 1.2 : h;
   kit.plate("steel", hexagon(af), steel, [0, 0, -h / 2], {
     holes: [{ x: 0, y: 0, r: 1.5 }],
@@ -454,7 +486,7 @@ function nut(kit: Kit, sizes: Sizes, lock: boolean): void {
 }
 
 function screw(kit: Kit, sizes: Sizes, head: "socket" | "button" | "none"): void {
-  const length = pick(sizes, "length", 16);
+  const length = pick(sizes, "length");
   kit.turned("steel", threaded(1.5, length), [0, 0, 0], "z", 20);
   if (head === "none") {
     kit.plate("hole", hexagon(1.5), 0.04, [0, 0, 0.01]);
@@ -478,33 +510,25 @@ function screw(kit: Kit, sizes: Sizes, head: "socket" | "button" | "none"): void
 }
 
 function washer(kit: Kit, sizes: Sizes): void {
-  const [out, inn, h] = [
-    pick(sizes, "outer", 7),
-    pick(sizes, "inner", 3.2),
-    pick(sizes, "height", 0.5),
-  ];
+  const [out, inn, h] = [pick(sizes, "outer"), pick(sizes, "inner"), pick(sizes, "height")];
   kit.turned("steel", [[inn / 2, -h / 2], [out / 2, -h / 2], [out / 2, h / 2], [inn / 2, h / 2], [inn / 2, -h / 2]], [0, 0, 0], "z", 32); // prettier-ignore
 }
 
 function strap(kit: Kit, sizes: Sizes): void {
-  const [w, span] = [pick(sizes, "width", 18), pick(sizes, "span", 42)];
-  const [t, drop] = [pick(sizes, "thick", 1.2), pick(sizes, "drop", 14)];
+  const [w, span] = [pick(sizes, "width"), pick(sizes, "span")];
+  const [t, drop] = [pick(sizes, "thick"), pick(sizes, "drop")];
   kit.box("plastic", [span, w, t], [0, 0, t / 2]);
   for (const side of [-1, 1])
     kit.box("plastic", [1, w, drop], [side * (span / 2 - 0.5), 0, t - drop / 2]);
   for (const y of [-w / 2 + 1.2, w / 2 - 1.2]) kit.box("ash", [span, 0.35, 0.05], [0, y, t + 0.02]);
 }
 
-const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes) => void>> = {
+const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => void>> = {
   arduino_micro: arduinoMicro,
   capacitor,
   foam_pad: foamPad,
   foam_tape: (kit, sizes) => {
-    const [w, l, h] = [
-      pick(sizes, "width", 12),
-      pick(sizes, "length", 14),
-      pick(sizes, "height", 1),
-    ];
+    const [w, l, h] = [pick(sizes, "width"), pick(sizes, "length"), pick(sizes, "height")];
     kit.box("tape", [w, l, h], [0, 0, h / 2]);
   },
   fuse_holder: fuseHolder,
@@ -520,22 +544,20 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes) => void>> = {
     nut(kit, sizes, false);
   },
   o_ring: (kit, sizes) => {
-    const [ring, section] = [pick(sizes, "ring_radius", 38), pick(sizes, "section_radius", 1.5)];
+    const [ring, section] = [pick(sizes, "ring_radius"), pick(sizes, "section_radius")];
     kit.add("rubber", new TorusGeometry(ring, section, 16, 96));
   },
   pin_strip: (kit, sizes) => {
-    const length = pick(sizes, "length", 20.32);
+    const length = pick(sizes, "length");
     pins(kit, 0, row(Math.max(1, Math.round(length / PITCH))));
   },
   plain_block: (kit, sizes) => {
-    const [w, l, h] = [
-      pick(sizes, "width", 10),
-      pick(sizes, "length", 10),
-      pick(sizes, "height", 10),
-    ];
+    const [w, l, h] = [pick(sizes, "width"), pick(sizes, "length"), pick(sizes, "height")];
     kit.box("ash", [w, l, h], [0, 0, h / 2]);
   },
-  resistor,
+  resistor: (kit, _, ohm) => {
+    resistor(kit, ohm);
+  },
   screw_button: (kit, sizes) => {
     screw(kit, sizes, "button");
   },
@@ -555,9 +577,10 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes) => void>> = {
   },
 };
 
-/** The pieces of one drawn part, in its own frame. */
-export function draw(name: Drawing, sizes: Sizes): readonly Piece[] {
+/** The pieces of one drawn part, in its own frame; ``ohm`` is what a resistor's rings say. */
+export function draw(name: Drawing, sizes: Sizes, ohm: number | null = null): readonly Piece[] {
+  if (name === "resistor" && ohm === null) throw new Error("a resistor is drawn for a value");
   const kit = new Kit();
-  DRAW[name](kit, sizes);
+  DRAW[name](kit, sizes, ohm ?? 0);
   return kit.done();
 }

@@ -8,6 +8,7 @@ import {
   BackSide,
   Box3,
   type BufferGeometry,
+  CatmullRomCurve3,
   Color,
   DirectionalLight,
   EdgesGeometry,
@@ -17,6 +18,7 @@ import {
   LineSegments,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   NeutralToneMapping,
   PerspectiveCamera,
@@ -25,6 +27,7 @@ import {
   Scene,
   ShaderMaterial,
   type Texture,
+  TubeGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -32,16 +35,41 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import { type Guide, type GuidePart, guideModelRoute, type Pose } from "../api/buildGuide";
+import {
+  type Guide,
+  type GuideCable,
+  type GuidePart,
+  guideModelRoute,
+  type Pose,
+  type Shown,
+  type Supply,
+  type Vec3,
+} from "../api/buildGuide";
 import { NO_WEBGL } from "../models3d/engine";
+import { arrowLine, arrowShape } from "./arrows";
 import { draw } from "./drawn";
 import type { GuideEngine, Shop } from "./engine";
-import { css, EDGE, FINISHES, type FinishName, GROUND, NEW_PART } from "./materials";
+import type { Piece } from "./kit";
+import {
+  css,
+  EDGE,
+  type Finish,
+  FINISHES,
+  type FinishName,
+  GROUND,
+  NEW_PART,
+  WIRES,
+} from "./materials";
 import { GuideStage } from "./stage";
+import { drawSupply, SUPPLY_VIEW } from "./supplies";
 
 const RAD = Math.PI / 180;
 /** Faces that meet at more than this many degrees get a line, on a printed part. */
 const EDGE_DEGREES = 28;
+/** Where a part is seen from in its small picture. */
+const PART_VIEW: Vec3 = [0.75, -0.95, 0.8];
+/** An arrow's line, as a share of the build's own size. */
+const ARROW_THICK = 0.02;
 
 /** One finish of a part: its joined geometry, and its look in place and while it is new. */
 export interface Skin {
@@ -120,8 +148,13 @@ class Looks {
     const key = `${finish} ${String(whole)}`;
     const known = this.held.get(key);
     if (known !== undefined) return known;
-    const { colour, metal, rough } = FINISHES[finish];
-    const settled = new MeshStandardMaterial({ color: colour, metalness: metal, roughness: rough });
+    const { colour, metal, rough, clear }: Finish = FINISHES[finish];
+    const settled = new MeshStandardMaterial({
+      color: colour,
+      metalness: metal,
+      roughness: rough,
+      ...(clear === undefined ? {} : { transparent: true, opacity: clear, depthWrite: false }),
+    });
     const made = [settled, freshOf(settled, whole)] as const;
     this.held.set(key, made);
     return made;
@@ -228,14 +261,45 @@ function shellOf(skins: readonly Skin[]): BufferGeometry {
 }
 
 function fromDrawing(part: GuidePart, looks: Looks): Asset {
-  const { name, sizes } = part.drawn ?? { name: "plain_block" as const, sizes: {} };
-  const skins = draw(name, sizes).map(({ geometry, finish, print }) => {
-    const [settled, fresh] =
-      print === null ? looks.of(finish, part.role === "fastener") : looks.print(finish, print);
+  if (part.drawn === null) throw new Error(`the 3D model of ${part.name} is not there`);
+  const { name, sizes, resistance } = part.drawn;
+  const fastener = part.role === "fastener";
+  const skins = skinsOf(draw(name, sizes, resistance), looks, fastener);
+  return { skins, edges: null, shell: fastener ? null : shellOf(skins), bounds: boundsOf(skins) };
+}
+
+function skinsOf(pieces: readonly Piece[], looks: Looks, whole: boolean): readonly Skin[] {
+  return pieces.map(({ geometry, finish, print }) => {
+    const [settled, fresh] = print === null ? looks.of(finish, whole) : looks.print(finish, print);
     return { geometry, settled, fresh };
   });
-  const shell = part.role === "fastener" ? null : shellOf(skins);
-  return { skins, edges: null, shell, bounds: boundsOf(skins) };
+}
+
+function dispose({ skins, edges, shell }: Asset): void {
+  edges?.dispose();
+  shell?.dispose();
+  for (const skin of skins) {
+    skin.geometry.dispose();
+    skin.settled.map?.dispose();
+    skin.settled.dispose();
+    skin.fresh.dispose();
+  }
+}
+
+/** One of the guide's cables, as a soft tube. */
+export function strung(cable: GuideCable): Mesh<TubeGeometry, MeshStandardMaterial> {
+  const { colour, rough } = FINISHES[WIRES[cable.colour]];
+  const path = new CatmullRomCurve3(
+    cable.points.map((point) => new Vector3(...point)),
+    false,
+    "centripetal",
+  );
+  const mesh = new Mesh(
+    new TubeGeometry(path, cable.points.length * 12, cable.width / 2, 8),
+    new MeshStandardMaterial({ color: colour, roughness: rough }),
+  );
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /** A part ready to place: its meshes in one group, and how to make it stand out. */
@@ -289,6 +353,73 @@ function canDraw(): boolean {
   return document.createElement("canvas").getContext("webgl2") !== null;
 }
 
+/** How much of a small picture its subject fills. */
+const FILLS = 0.88;
+
+/** Where a camera seeing ``points`` from ``from`` looks, and how far away it just holds them. */
+export function framed(
+  points: readonly Vector3[],
+  from: Vector3,
+  degrees: number,
+  aspect: number,
+): { readonly target: Vector3; readonly far: number } {
+  const out = from.clone().normalize();
+  const side = new Vector3(0, 0, 1).cross(out).normalize();
+  const up = out.clone().cross(side);
+  const ends = [side, up, out].map((way) => {
+    let [low, high] = [Infinity, -Infinity];
+    for (const point of points) {
+      const at = point.dot(way);
+      low = Math.min(low, at);
+      high = Math.max(high, at);
+    }
+    return (low + high) / 2;
+  });
+  const [across = 0, tall = 0, deep = 0] = ends;
+  const target = new Vector3()
+    .addScaledVector(side, across)
+    .addScaledVector(up, tall)
+    .addScaledVector(out, deep);
+  const half = Math.tan((degrees / 2) * RAD) * FILLS;
+  let far = 1;
+  for (const point of points) {
+    const near = point.dot(out) - deep;
+    far = Math.max(
+      far,
+      near + Math.abs(point.dot(side) - across) / (half * aspect),
+      near + Math.abs(point.dot(up) - tall) / half,
+    );
+  }
+  return { target, far };
+}
+
+/** The finished build with everything in its place, and the corners of the room it takes. */
+function whole(
+  guide: Guide,
+  assets: ReadonlyMap<string, Asset>,
+  edge: LineBasicMaterial,
+  round: ShaderMaterial,
+): { readonly group: Group; readonly points: readonly Vector3[]; readonly size: number } {
+  const group = new Group();
+  const all = new Box3();
+  const points: Vector3[] = [];
+  for (const one of guide.instances) {
+    const asset = assets.get(one.part);
+    if (asset === undefined) continue;
+    const made = build(asset, edge, round).group;
+    const matrix = poseMatrix(one);
+    matrix.decompose(made.position, made.quaternion, made.scale);
+    group.add(made);
+    all.union(asset.bounds.clone().applyMatrix4(matrix));
+    const { min, max } = asset.bounds;
+    for (const x of [min.x, max.x])
+      for (const y of [min.y, max.y])
+        for (const z of [min.z, max.z]) points.push(new Vector3(x, y, z).applyMatrix4(matrix));
+  }
+  for (const cable of guide.cables) group.add(strung(cable));
+  return { group, points, size: all.getSize(new Vector3()).length() };
+}
+
 /** The small pictures' own renderer, made when the first one is asked for. */
 class Pictures {
   private readonly renderer = new WebGLRenderer({ antialias: true, alpha: true });
@@ -296,42 +427,99 @@ class Pictures {
   private readonly camera = new PerspectiveCamera(24, 1, 1, 5000);
   private readonly edge = new LineBasicMaterial({ color: EDGE, transparent: true, opacity: 0.5 });
   private readonly round = rim();
+  private readonly over = new MeshBasicMaterial({
+    color: NEW_PART,
+    depthTest: false,
+    transparent: true,
+    toneMapped: false,
+  });
+  private made: ReturnType<typeof whole> | null = null;
 
-  constructor() {
+  constructor(
+    private readonly guide: Guide,
+    private readonly assets: ReadonlyMap<string, Asset>,
+  ) {
     lit(this.renderer, this.scene);
     this.camera.up.set(0, 0, 1);
   }
 
-  draw(canvas: HTMLCanvasElement, asset: Asset, printed: boolean, ground: number): void {
-    const surface = canvas.getContext("2d");
-    if (surface === null) return;
+  /** The finished build with its arrows, which lie over it so that none is hidden. */
+  build(
+    canvas: HTMLCanvasElement,
+    { azimuth, elevation, arrows }: Extract<Shown, { kind: "build" }>,
+    ground: number,
+  ): void {
+    this.made ??= whole(this.guide, this.assets, this.edge, this.round);
+    const { group, points, size } = this.made;
+    const shapes = arrows.map((arrow) => {
+      const mesh = new Mesh(arrowShape(arrow, size * ARROW_THICK), this.over);
+      mesh.renderOrder = 1;
+      return mesh;
+    });
+    const flat = Math.cos(elevation * RAD);
+    const from = new Vector3(
+      flat * Math.cos(azimuth * RAD),
+      flat * Math.sin(azimuth * RAD),
+      Math.sin(elevation * RAD),
+    );
+    if (shapes.length > 0) group.add(...shapes);
+    this.shoot(canvas, group, [...points, ...arrows.flatMap(arrowLine)], from, ground);
+    if (shapes.length > 0) group.remove(...shapes);
+    for (const { geometry } of shapes) geometry.dispose();
+  }
+
+  /** A part or a supply alone, seen from ``from``. */
+  one(canvas: HTMLCanvasElement, asset: Asset, printed: boolean, from: Vec3, ground: number): void {
     const { group } = build(asset, this.edge, this.round);
     const size = asset.bounds.getSize(new Vector3());
     // A flat printed part lies down, as it does on the printer.
     if (printed && size.y < 0.5 * Math.min(size.x, size.z)) group.rotation.x = Math.PI / 2;
-    this.scene.add(group);
     group.updateMatrixWorld(true);
-    const box = new Box3().setFromObject(group);
-    const middle = box.getCenter(new Vector3());
-    const reach = box.getSize(new Vector3()).length() / 2;
+    const points: Vector3[] = [];
+    for (const { geometry } of asset.skins) {
+      const at = geometry.getAttribute("position");
+      for (let i = 0; i < at.count; i++)
+        points.push(new Vector3().fromBufferAttribute(at, i).applyMatrix4(group.matrixWorld));
+    }
+    this.shoot(canvas, group, points, new Vector3(...from), ground);
+  }
+
+  /** ``what`` in the light, as large as the picture holds ``points``, seen from ``from``. */
+  shoot(
+    canvas: HTMLCanvasElement,
+    what: Group,
+    points: readonly Vector3[],
+    from: Vector3,
+    ground: number,
+  ): void {
+    const surface = canvas.getContext("2d");
+    if (surface === null || points.length === 0) return;
+    const { target, far } = framed(points, from, this.camera.fov, canvas.width / canvas.height);
     this.renderer.setSize(canvas.width, canvas.height, false);
     this.camera.aspect = canvas.width / canvas.height;
-    const half = Math.tan((this.camera.fov / 2) * RAD) * Math.min(1, this.camera.aspect);
-    const far = (reach * 0.93) / half;
-    this.camera.position.copy(middle).add(new Vector3(0.75, -0.95, 0.8).normalize().setLength(far));
+    this.camera.position.copy(target).add(from.clone().setLength(far));
     this.camera.near = far / 50;
     this.camera.far = far * 4;
-    this.camera.lookAt(middle);
+    this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
+    this.scene.add(what);
     this.renderer.render(this.scene, this.camera);
     surface.fillStyle = css(ground);
     surface.fillRect(0, 0, canvas.width, canvas.height);
     surface.drawImage(this.renderer.domElement, 0, 0);
-    this.scene.remove(group);
+    this.scene.remove(what);
   }
 
   destroy(): void {
+    this.made?.group.traverse((node) => {
+      if (!(node instanceof Mesh) || !(node.geometry instanceof TubeGeometry)) return;
+      // The cables are this picture's own; every other shape is the shop's.
+      const { geometry, material } = node as Mesh<TubeGeometry, MeshStandardMaterial>;
+      geometry.dispose();
+      material.dispose();
+    });
     this.scene.environment?.dispose();
+    this.over.dispose();
     this.edge.dispose();
     this.round.dispose();
     this.renderer.dispose();
@@ -353,29 +541,38 @@ export const openShop: GuideEngine = async (guide: Guide, base: string): Promise
       }),
     ),
   );
+  const supplies = new Map<Supply, Asset>();
   let pictures: Pictures | null = null;
+  const paint = (canvas: HTMLCanvasElement, what: Shown, ground: number): void => {
+    pictures ??= new Pictures(guide, assets);
+    if (what.kind === "build") {
+      pictures.build(canvas, what, ground);
+      return;
+    }
+    if (what.kind === "supply") {
+      let asset = supplies.get(what.supply);
+      if (asset === undefined) {
+        const skins = skinsOf(drawSupply(what.supply), looks, false);
+        asset = { skins, edges: null, shell: null, bounds: boundsOf(skins) };
+        supplies.set(what.supply, asset);
+      }
+      pictures.one(canvas, asset, false, SUPPLY_VIEW[what.supply] ?? PART_VIEW, ground);
+      return;
+    }
+    const asset = assets.get(what.part);
+    if (asset === undefined) return;
+    pictures.one(canvas, asset, guide.parts.get(what.part)?.role === "printed", PART_VIEW, ground);
+  };
   return {
     open: (host, options) => new GuideStage(host, guide, assets, options),
-    picture(canvas, id, theme) {
-      const asset = assets.get(id);
-      const part = guide.parts.get(id);
-      if (asset === undefined || part === undefined) return;
-      pictures ??= new Pictures();
-      pictures.draw(canvas, asset, part.role === "printed", GROUND[theme]);
+    picture(canvas, what, theme) {
+      paint(canvas, what, GROUND[theme]);
     },
     destroy() {
       pictures?.destroy();
       pictures = null;
-      for (const { skins, edges, shell } of assets.values()) {
-        edges?.dispose();
-        shell?.dispose();
-        for (const skin of skins) {
-          skin.geometry.dispose();
-          skin.settled.map?.dispose();
-          skin.settled.dispose();
-          skin.fresh.dispose();
-        }
-      }
+      for (const asset of [...assets.values(), ...supplies.values()]) dispose(asset);
+      supplies.clear();
     },
   };
 };

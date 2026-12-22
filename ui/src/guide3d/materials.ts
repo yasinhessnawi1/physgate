@@ -10,6 +10,8 @@ export interface Finish {
   readonly colour: number;
   readonly metal: number;
   readonly rough: number;
+  /** How much of what lies behind is hidden, for glass. */
+  readonly clear?: number;
 }
 
 const f = (colour: number, metal: number, rough: number): Finish => ({ colour, metal, rough });
@@ -26,16 +28,23 @@ export const FINISHES = {
   chip: f(0x1c1d21, 0, 0.6),
   copper: f(0xb87333, 0.8, 0.4),
   darkSteel: f(0x4a4e57, 0.8, 0.42),
+  darkPlastic: f(0x3a3f4a, 0, 0.6),
   foam: f(0x33363e, 0, 1),
+  glass: { colour: 0xa9cfe0, metal: 0, rough: 0.1, clear: 0.38 },
   gilt: f(0xe2b34f, 0.9, 0.3),
   lamp: f(0x1f9d55, 0, 0.5),
   hole: f(0x07080a, 0, 0.9),
+  ink: f(0x1b2230, 0, 0.7),
   lens: f(0x3a1626, 0.1, 0.12),
   nylon: f(0x2d6fd2, 0, 0.5),
   pla: f(0xf1f3f7, 0, 0.58),
   resistorBlue: f(0x6fb3d9, 0, 0.5),
+  ringBrown: f(0x6b3a17, 0, 0.5),
   rubber: f(0x1b1b1d, 0, 0.88),
+  screen: f(0xb7c7ae, 0, 0.5),
+  screenBlue: f(0x23407a, 0, 0.5),
   shrink: f(0x1d3f94, 0, 0.35),
+  foil: f(0xa4acb8, 0.25, 0.6),
   silk: f(0xf4f6f8, 0, 0.7),
   steel: f(0xaeb4be, 0.9, 0.3),
   ceramic: f(0xc7a16b, 0, 0.6),

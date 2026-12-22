@@ -1,0 +1,295 @@
+// @vitest-environment happy-dom
+/**
+ * The stage's own behaviour, on real scenes with a renderer that draws nothing: turning by itself
+ * and by hand, standing still where nothing may move, bringing a step in again, and giving back
+ * every shape and look it made.
+ */
+import { BufferGeometry, Material, type PerspectiveCamera, type Scene } from "three";
+import type * as Three from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Guide, guideAnswer } from "../api/buildGuide";
+import served from "../api/served/build-guide.json";
+import type { StageOptions } from "./engine";
+import { openShop } from "./shop";
+
+const drawn = vi.hoisted(() => ({
+  frames: [] as { eye: [number, number, number]; places: Map<string, string> }[],
+  lost: 0,
+  freed: 0,
+}));
+
+vi.mock("three", async (original) => {
+  const three = await original<typeof Three>();
+  class WebGLRenderer {
+    domElement = document.createElement("canvas");
+    shadowMap = { enabled: false, type: 0 };
+    toneMapping = 0;
+    toneMappingExposure = 1;
+    setPixelRatio() {
+      return undefined;
+    }
+    setSize() {
+      return undefined;
+    }
+    render(scene: Scene, camera: PerspectiveCamera) {
+      const places = new Map<string, string>();
+      scene.children.forEach((one, i) => {
+        if (one instanceof three.Group)
+          places.set(String(i), `${one.visible ? "" : "hidden "}${one.position.toArray().map((v) => v.toFixed(2)).join()}`); // prettier-ignore
+      });
+      drawn.frames.push({ eye: camera.position.toArray(), places });
+    }
+    dispose() {
+      drawn.freed += 1;
+    }
+    forceContextLoss() {
+      drawn.lost += 1;
+    }
+  }
+  class PMREMGenerator {
+    fromScene() {
+      return { texture: new three.Texture() };
+    }
+    dispose() {
+      return undefined;
+    }
+  }
+  return { ...three, WebGLRenderer, PMREMGenerator };
+});
+
+/** The made-up guide with no file to read, so every shape in it is drawn here. */
+const answer = guideAnswer(served);
+if (answer.state !== "shown") throw new Error("the kept answer shows a guide");
+const guide: Guide = {
+  ...answer.guide,
+  models: new Map(),
+  parts: new Map(
+    [...answer.guide.parts].map(([id, part]) => [
+      id,
+      {
+        ...part,
+        drawn: part.drawn ?? {
+          name: "plain_block",
+          sizes: { width: 40, length: 40, height: 3 },
+          datasheet: null,
+          resistance: null,
+        },
+      },
+    ]),
+  ),
+};
+
+let now = 0;
+let waiting: FrameRequestCallback[] = [];
+
+/** Let ``seconds`` pass, a frame each 50 ms, for as long as the stage asks for frames. */
+function pass(seconds: number): void {
+  const until = now + seconds * 1000;
+  while (now < until) {
+    now += 50;
+    const due = waiting;
+    waiting = [];
+    for (const one of due) one(now);
+  }
+}
+const last = () => {
+  const found = drawn.frames.at(-1);
+  if (found === undefined) throw new Error("nothing is drawn");
+  return found;
+};
+const bearing = () => {
+  const [x, y] = last().eye;
+  return Math.atan2(y, x);
+};
+
+beforeEach(() => {
+  drawn.frames.length = 0;
+  drawn.lost = drawn.freed = 0;
+  now = 0;
+  waiting = [];
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (one: FrameRequestCallback) => waiting.push(one));
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    waiting = [];
+  });
+  vi.stubGlobal("ResizeObserver", undefined);
+  vi.stubGlobal("IntersectionObserver", undefined);
+  // This document draws nothing; the engine only asks whether it could.
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the canvas below
+  const real = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+    this: HTMLCanvasElement,
+    ...asked: unknown[]
+  ) {
+    return asked[0] === "webgl2" ? ({} as never) : real.apply(this, asked as never);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function opened(options: Partial<StageOptions> = {}) {
+  const shop = await openShop(guide, "/api/runs/0/run-7");
+  const host = document.createElement("div");
+  Object.defineProperties(host, { clientWidth: { value: 800 }, clientHeight: { value: 500 } });
+  const stage = shop.open(host, { theme: "light", still: false, ...options });
+  return { shop, host, stage };
+}
+
+describe("turning by itself", () => {
+  it("turns for as long as it is asked to", async () => {
+    const { stage } = await opened();
+    stage.show({ kind: "whole", apart: 0, turning: true });
+    pass(2);
+    const before = bearing();
+    pass(1);
+    expect(bearing() - before).toBeCloseTo(0.32, 1);
+    stage.show({ kind: "whole", apart: 0, turning: false });
+    pass(0.2);
+    const stopped = bearing();
+    pass(1);
+    expect(bearing()).toBe(stopped);
+    expect(waiting).toHaveLength(0);
+  });
+
+  it.each([
+    ["an arrow key's turn", (s: { turn(a: number, u: number): void }) => { s.turn(8, 0); }], // prettier-ignore
+    ["a zoom", (s: { zoom(r: number): void }) => { s.zoom(1.2); }], // prettier-ignore
+  ] as const)("%s stops it, says so, and it turns again when asked", async (_, act) => {
+    const taken = vi.fn();
+    const { stage } = await opened({ taken });
+    stage.show({ kind: "whole", apart: 0, turning: true });
+    pass(2);
+    act(stage);
+    expect(taken).toHaveBeenCalledTimes(1);
+    pass(0.2);
+    const held = bearing();
+    pass(1);
+    expect(bearing()).toBe(held);
+    act(stage);
+    expect(taken).toHaveBeenCalledTimes(1);
+    // What the page shows then, and what its button asks for next.
+    stage.show({ kind: "whole", apart: 0, turning: false });
+    stage.show({ kind: "whole", apart: 0, turning: true });
+    pass(0.2);
+    const again = bearing();
+    pass(1);
+    expect(bearing() - again).toBeCloseTo(0.32, 1);
+  });
+
+  it("a drag stops it too", async () => {
+    const taken = vi.fn();
+    const { stage, host } = await opened({ taken });
+    stage.show({ kind: "whole", apart: 0, turning: true });
+    pass(2);
+    const canvas = host.querySelector("canvas");
+    if (canvas === null) throw new Error("no canvas");
+    canvas.setPointerCapture = () => undefined;
+    const point = (kind: string, x: number) =>
+      canvas.dispatchEvent(
+        new PointerEvent(kind, { pointerId: 1, clientX: x, clientY: 50, pointerType: "mouse" }),
+      );
+    point("pointerdown", 100);
+    expect(taken).not.toHaveBeenCalled();
+    point("pointermove", 60);
+    expect(taken).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a step", () => {
+  const sensor = 2;
+
+  it("brings its parts in, and brings them in again", async () => {
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(8);
+    const settled = [...last().places.values()].join(" ");
+    expect(waiting).toHaveLength(0);
+    stage.replay();
+    pass(0.1);
+    expect([...last().places.values()].join(" ")).not.toBe(settled);
+    pass(8);
+    expect([...last().places.values()].join(" ")).toBe(settled);
+  });
+
+  it("stands finished at once where nothing may move by itself", async () => {
+    const moving = await opened();
+    moving.stage.show({ kind: "step", index: sensor });
+    pass(8);
+    const settled = [...last().places.values()].join(" ");
+    const eye = last().eye;
+    const { stage } = await opened({ still: true });
+    drawn.frames.length = 0;
+    stage.show({ kind: "step", index: sensor });
+    pass(0.05);
+    expect(drawn.frames).toHaveLength(1);
+    expect([...last().places.values()].join(" ")).toBe(settled);
+    last().eye.forEach((v, i) => {
+      expect(v).toBeCloseTo(eye[i] ?? NaN, 3);
+    });
+    expect(waiting).toHaveLength(0);
+  });
+});
+
+describe("giving back what was made", () => {
+  it("the shop and its stage leave no shape and no look behind", async () => {
+    const live = new Set<object>();
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called on each shape below
+    const free = BufferGeometry.prototype.dispose;
+    vi.spyOn(BufferGeometry.prototype, "dispose").mockImplementation(function (
+      this: BufferGeometry,
+    ) {
+      live.delete(this);
+      free.call(this);
+    });
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called on each look below
+    const freeLook = Material.prototype.dispose;
+    const looks = new Set<object>();
+    vi.spyOn(Material.prototype, "dispose").mockImplementation(function (this: Material) {
+      looks.add(this);
+      freeLook.call(this);
+    });
+    const { shop, stage, host } = await opened();
+    stage.show({ kind: "whole", apart: 0, turning: false });
+    // Every shape the stage has in its scene, found through a frame of its own.
+    const scene = (stage as unknown as { scene: Scene }).scene;
+    const used = new Set<Material>();
+    scene.traverse((node) => {
+      const { geometry: shape, material } = node as {
+        geometry?: BufferGeometry;
+        material?: Material;
+      };
+      if (shape !== undefined) live.add(shape);
+      if (material !== undefined) used.add(material);
+    });
+    expect(live.size).toBeGreaterThan(5);
+    expect(used.size).toBeGreaterThan(5);
+    stage.destroy();
+    shop.destroy();
+    expect(live.size).toBe(0);
+    expect([...used].filter((one) => !looks.has(one))).toEqual([]);
+    expect([drawn.freed, drawn.lost]).toEqual([1, 1]);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it("the small pictures give back theirs", async () => {
+    const { shop } = await opened();
+    const canvas = document.createElement("canvas");
+    const surface = { fillRect: () => undefined, drawImage: () => undefined };
+    Object.defineProperty(canvas, "getContext", { value: () => surface });
+    const freed = vi.spyOn(BufferGeometry.prototype, "dispose");
+    shop.picture(canvas, { kind: "supply", supply: "multimeter" }, "light");
+    shop.picture(canvas, { kind: "part", part: "screw" }, "light");
+    const shown = guide.tests[0]?.steps[0]?.shows.find((one) => one.kind === "build");
+    if (shown === undefined) throw new Error("the kept guide has a picture with arrows");
+    const before = freed.mock.calls.length;
+    shop.picture(canvas, shown, "dark");
+    expect(freed.mock.calls.length).toBeGreaterThan(before);
+    expect(drawn.frames).toHaveLength(4);
+    shop.destroy();
+    expect(drawn.lost).toBe(1);
+  });
+});

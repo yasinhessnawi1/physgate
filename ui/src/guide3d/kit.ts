@@ -141,6 +141,8 @@ export class Kit {
       readonly holes?: readonly Hole[];
       readonly turn?: Vec3;
       readonly bevel?: number;
+      /** Straight pieces in each curve of the outline and of each hole. */
+      readonly curve?: number;
     } = {},
   ): this {
     for (const { x, y, r } of options.holes ?? []) {
@@ -151,7 +153,7 @@ export class Kit {
     const bevel = options.bevel ?? 0;
     const made = new ExtrudeGeometry(shape, {
       depth: thick - 2 * bevel,
-      curveSegments: 8,
+      curveSegments: options.curve ?? 8,
       bevelEnabled: bevel > 0,
       bevelThickness: bevel,
       bevelSize: bevel,
@@ -241,13 +243,17 @@ function lettered(words: string, wide: number, tall: number, colour: number): Te
   return texture;
 }
 
+/** The most turns a thread is drawn with; a longer screw is drawn with a coarser one. */
+const MOST_TURNS = 240;
+
 /** The screw thread's profile from ``top`` down to ``top - length``: a real 0.5 mm pitch. */
 export function threaded(
   radius: number,
   length: number,
   top = 0,
-  pitch = 0.5,
+  finest = 0.5,
 ): readonly (readonly [number, number])[] {
+  const pitch = Math.max(finest, length / MOST_TURNS);
   const points: [number, number][] = [
     [0, top - length],
     [radius - 0.45, top - length],

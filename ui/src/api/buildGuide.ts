@@ -42,6 +42,48 @@ export const DRAWINGS = [
 ] as const;
 export type Drawing = (typeof DRAWINGS)[number];
 
+/** The sizes each picture is drawn to, all given by the guide; one not here has its one size. */
+export const DRAWN_SIZES: Readonly<Partial<Record<Drawing, readonly string[]>>> = {
+  capacitor: ["length", "radius"],
+  foam_pad: ["depth", "tall_inside", "tall_outside", "width"],
+  foam_tape: ["height", "length", "width"],
+  fuse_holder: ["length", "radius"],
+  header_socket: ["height", "length"],
+  lipo_2s_xt60: ["height", "length", "width"],
+  lock_nut: ["across_flats", "height"],
+  nut: ["across_flats", "height"],
+  o_ring: ["ring_radius", "section_radius"],
+  pin_strip: ["length"],
+  plain_block: ["height", "length", "width"],
+  screw_button: ["length"],
+  screw_set: ["length"],
+  screw_socket: ["length"],
+  strap: ["drop", "span", "thick", "width"],
+  washer: ["height", "inner", "outer"],
+};
+
+/** The tools and supplies the app can draw: pictures only, never a part of the build. */
+export const SUPPLIES = [
+  "battery_bag",
+  "battery_charger",
+  "contact_glue",
+  "drill_bit",
+  "filament",
+  "fuses",
+  "hex_keys",
+  "laptop",
+  "micro_usb_cable",
+  "multimeter",
+  "pliers",
+  "printer",
+  "sensor_cable",
+  "solder",
+  "soldering_iron",
+  "spanner",
+  "wire_spools",
+] as const;
+export type Supply = (typeof SUPPLIES)[number];
+
 export const WIRE_COLOURS = [
   "black_wire",
   "blue_wire",
@@ -78,6 +120,10 @@ export interface GuidePart extends Sourced {
   readonly drawn: {
     readonly name: Drawing;
     readonly sizes: Readonly<Record<string, number>>;
+    /** The maker's document its dimensions were read from, where there is one. */
+    readonly datasheet: Source | null;
+    /** What a resistor's rings say, in ohm. */
+    readonly resistance: number | null;
   } | null;
   readonly maker: (Pose & { readonly title: string; readonly url: string }) | null;
 }
@@ -150,6 +196,30 @@ export interface GuideFile {
   readonly what: string;
 }
 
+/** An arrow over the build, in its own frame; a round one turns y to z about x, and so on. */
+export type Arrow =
+  | { readonly kind: "straight"; readonly start: Vec3; readonly end: Vec3 }
+  | {
+      readonly kind: "round";
+      readonly centre: Vec3;
+      readonly axis: "x" | "y" | "z";
+      readonly radius: number;
+      readonly start: number;
+      readonly sweep: number;
+    };
+
+/** One small picture: a part, a tool or supply, or the finished build with arrows over it. */
+export type Shown =
+  | { readonly kind: "part"; readonly part: string }
+  | { readonly kind: "supply"; readonly supply: Supply }
+  | {
+      readonly kind: "build";
+      readonly azimuth: number;
+      readonly elevation: number;
+      readonly arrows: readonly Arrow[];
+      readonly says: string;
+    };
+
 export interface DoStep extends Sourced {
   readonly id: string;
   readonly title: string;
@@ -158,6 +228,7 @@ export interface DoStep extends Sourced {
   readonly warning: string | null;
   readonly key: string | null;
   readonly file: GuideFile | null;
+  readonly shows: readonly Shown[];
 }
 
 export interface DoList {
@@ -179,6 +250,8 @@ export interface ShoppingItem extends Sourced {
   readonly shops: readonly { readonly name: string; readonly url: string | null }[];
   readonly lab: boolean;
   readonly gives: readonly string[];
+  /** The tools and supplies in it, which are no parts of the build. */
+  readonly supplies: readonly Supply[];
 }
 
 export interface PrintItem extends Sourced {
@@ -203,7 +276,7 @@ export interface Guide {
   readonly sha256: string;
   readonly title: string;
   readonly summary: string;
-  readonly facts: readonly { readonly label: string; readonly value: Quantity }[];
+  readonly facts: readonly (Sourced & { readonly label: string; readonly value: Quantity })[];
   readonly notes: readonly GuideNote[];
   readonly changes: readonly GuideNote[];
   readonly parts: ReadonlyMap<string, GuidePart>;
@@ -212,7 +285,10 @@ export interface Guide {
   readonly assembly: readonly AssemblyStep[];
   readonly shoppingNote: string | null;
   readonly shopping: readonly ShoppingItem[];
-  readonly printSettings: readonly { readonly name: string; readonly value: Quantity | string }[];
+  readonly printSettings: readonly (Sourced & {
+    readonly name: string;
+    readonly value: Quantity | string;
+  })[];
   readonly printNote: string | null;
   readonly prints: readonly PrintItem[];
   readonly wiringNote: string | null;
@@ -308,9 +384,72 @@ function pose(held: Json, what: string): Pose {
   };
 }
 
+/** The sizes of a picture: every one it is drawn to, no other, and each more than none. */
+function sizesOf(name: Drawing, raw: unknown): Readonly<Record<string, number>> {
+  const held = object(raw, "a picture's sizes");
+  const wanted = DRAWN_SIZES[name] ?? [];
+  if (Object.keys(held).length !== wanted.length || !wanted.every((one) => one in held))
+    throw new ShapeError(`the sizes the picture ${name} is drawn to`);
+  return Object.fromEntries(
+    wanted.map((one) => {
+      const size = measure(held[one], "mm", "a picture's size");
+      if (size <= 0) throw new ShapeError("a picture's size, more than none");
+      return [one, size];
+    }),
+  );
+}
+
+function pictureOf(raw: unknown): GuidePart["drawn"] {
+  if (raw === null) return null;
+  const held = object(raw, "a part's picture");
+  const name = oneOf(held.name, DRAWINGS, "a picture the app can draw");
+  const datasheet = held.datasheet === null ? null : source(held.datasheet);
+  if (datasheet !== null && datasheet.kind !== "maker") throw new ShapeError("a maker's datasheet");
+  const resistance =
+    held.resistance === null ? null : measure(held.resistance, "ohm", "a resistor's value");
+  if ((resistance !== null) !== (name === "resistor") || (resistance ?? 1) < 1)
+    throw new ShapeError("a resistor's value, for a resistor alone");
+  return { name, sizes: sizesOf(name, held.sizes), datasheet, resistance };
+}
+
+function arrow(raw: unknown): Arrow {
+  const held = object(raw, "an arrow");
+  if (oneOf(held.kind, ["straight", "round"] as const, "a kind of arrow") === "straight")
+    return {
+      kind: "straight",
+      start: triple(held.start, "mm", "an arrow's start"),
+      end: triple(held.end, "mm", "an arrow's end"),
+    };
+  return {
+    kind: "round",
+    centre: triple(held.centre, "mm", "an arrow's centre"),
+    axis: oneOf(held.axis, ["x", "y", "z"] as const, "an arrow's axis"),
+    radius: measure(held.radius, "mm", "an arrow's radius"),
+    start: measure(held.start, "deg", "an arrow's start"),
+    sweep: measure(held.sweep, "deg", "an arrow's sweep"),
+  };
+}
+
+function shownIn(raw: unknown): Shown {
+  const held = object(raw, "a step's picture");
+  switch (oneOf(held.kind, ["part", "supply", "build"] as const, "a kind of picture")) {
+    case "part":
+      return { kind: "part", part: text(held.part, "a picture's part") };
+    case "supply":
+      return { kind: "supply", supply: oneOf(held.supply, SUPPLIES, "a tool or a supply") };
+    case "build":
+      return {
+        kind: "build",
+        azimuth: measure(held.azimuth, "deg", "a picture's azimuth"),
+        elevation: measure(held.elevation, "deg", "a picture's elevation"),
+        arrows: list(held.arrows, "a picture's arrows").map(arrow),
+        says: text(held.says, "what a picture says"),
+      };
+  }
+}
+
 function part(raw: unknown): GuidePart {
   const held = object(raw, "a part");
-  const drawn = held.drawn === null ? null : object(held.drawn, "a part's picture");
   const maker = held.maker === null ? null : object(held.maker, "a maker's model");
   const page = maker === null ? null : source(maker.source);
   if (page !== null && page.kind !== "maker") throw new ShapeError("a maker's page");
@@ -319,18 +458,7 @@ function part(raw: unknown): GuidePart {
     name: text(held.name, "a part's name"),
     role: oneOf(held.role, ["printed", "bought", "fastener"] as const, "a part's role"),
     count: measure(held.count, "piece", "a part's count"),
-    drawn:
-      drawn === null
-        ? null
-        : {
-            name: oneOf(drawn.name, DRAWINGS, "a picture the app can draw"),
-            sizes: Object.fromEntries(
-              Object.entries(object(drawn.sizes, "a picture's sizes")).map(([name, size]) => [
-                name,
-                measure(size, "mm", "a picture's size"),
-              ]),
-            ),
-          },
+    drawn: pictureOf(held.drawn),
     maker:
       maker === null || page === null
         ? null
@@ -449,6 +577,12 @@ function guideOf(answer: Json): Guide {
           warning: maybe(step.warning, "a step's warning"),
           key: maybe(step.key, "what is typed"),
           file: step.file === null ? null : fileOf(step.file),
+          shows: list(step.shows, "a step's pictures").map((rawShown) => {
+            const shown = shownIn(rawShown);
+            if (shown.kind === "part" && !parts.has(shown.part))
+              throw new ShapeError("a picture of a part the guide has");
+            return shown;
+          }),
           source: source(step.source),
         };
       }),
@@ -485,7 +619,11 @@ function guideOf(answer: Json): Guide {
     summary: text(held.summary, "the guide's summary"),
     facts: list(held.facts, "the guide's facts").map((raw) => {
       const one = object(raw, "a fact");
-      return { label: text(one.label, "a fact's label"), value: quantity(one.value, "a fact") };
+      return {
+        label: text(one.label, "a fact's label"),
+        value: quantity(one.value, "a fact"),
+        source: source(one.source),
+      };
     }),
     notes: list(held.notes, "the guide's notes").map(note),
     changes: list(held.changes, "the guide's changes").map(note),
@@ -525,6 +663,9 @@ function guideOf(answer: Json): Guide {
         gives: list(one.gives, "what a line gives").map((given) =>
           text(object(given, "what a line gives").part, "a part"),
         ),
+        supplies: list(one.supplies, "a line's tools and supplies").map((v) =>
+          oneOf(v, SUPPLIES, "a tool or a supply"),
+        ),
         source: source(one.source),
       };
     }),
@@ -533,6 +674,7 @@ function guideOf(answer: Json): Guide {
       return {
         name: text(one.name, "a setting's name"),
         value: typeof one.value === "string" ? one.value : quantity(one.value, "a setting"),
+        source: source(one.source),
       };
     }),
     printNote: maybe(held.print_note, "the print note"),

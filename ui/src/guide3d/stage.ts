@@ -8,29 +8,27 @@
  */
 import {
   Box3,
-  CatmullRomCurve3,
   Color,
   type DirectionalLight,
   type Group,
   LineBasicMaterial,
   Mesh,
-  MeshStandardMaterial,
+  type MeshStandardMaterial,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
   Scene,
   ShadowMaterial,
-  TubeGeometry,
+  type TubeGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
 
 import type { Guide, GuideMove, Vec3 } from "../api/buildGuide";
-import type { Theme } from "../design/tokens";
-import type { Show, Stage } from "./engine";
-import { EDGE, FINISHES, GROUND, WIRES } from "./materials";
-import { type Asset, build, lit, type Mark, poseMatrix, rim } from "./shop";
+import type { Show, Stage, StageOptions } from "./engine";
+import { EDGE, GROUND } from "./materials";
+import { type Asset, build, lit, type Mark, poseMatrix, rim, strung } from "./shop";
 
 /** The camera's opening from top to bottom, in degrees; the server's rules judge a step by it. */
 export const VIEW_DEGREES = 32;
@@ -108,7 +106,6 @@ export class GuideStage implements Stage {
   private glide = 1;
   private frame = 0;
   private last = 0;
-  private held = false;
   private pointer: { id: number; x: number; y: number } | null = null;
   private seen = true;
   private readonly sizes: ResizeObserver | null;
@@ -118,7 +115,7 @@ export class GuideStage implements Stage {
     private readonly host: HTMLElement,
     private readonly guide: Guide,
     assets: ReadonlyMap<string, Asset>,
-    private readonly options: { readonly theme: Theme; readonly still: boolean },
+    private readonly options: StageOptions,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -211,16 +208,12 @@ export class GuideStage implements Stage {
   /** The guide's cables, as soft tubes that grow along their length when their step comes. */
   private strings(): void {
     for (const one of this.guide.cables) {
-      const { colour, rough } = FINISHES[WIRES[one.colour]];
-      const path = new CatmullRomCurve3(one.points.map(vec), false, "centripetal");
-      const tube = new TubeGeometry(path, one.points.length * 12, one.width / 2, 8);
-      const mesh = new Mesh(tube, new MeshStandardMaterial({ color: colour, roughness: rough }));
-      mesh.castShadow = true;
+      const mesh = strung(one);
       this.scene.add(mesh);
       this.cables.push({
         mesh,
         step: this.guide.assembly.findIndex((step) => step.id === one.step),
-        length: tube.index?.count ?? 0,
+        length: mesh.geometry.index?.count ?? 0,
       });
     }
   }
@@ -324,7 +317,6 @@ export class GuideStage implements Stage {
 
   /** Glide to ``to``, or stand there at once when nothing may move by itself. */
   private look(to: View): void {
-    this.held = false;
     this.from = { ...this.view, target: this.view.target.clone() };
     this.wanted = { ...to, azimuth: nearest(this.view.azimuth, to.azimuth) };
     this.glide = 0;
@@ -360,9 +352,13 @@ export class GuideStage implements Stage {
     this.ask();
   }
 
-  /** The person has the view: it stays where they turn it until the next step. */
+  /** The person has the view: it stays where they turn it, and turns by itself no more until it
+   * is asked to again. */
   private hold(): void {
-    this.held = true;
+    if (this.what.kind === "whole" && this.what.turning) {
+      this.what = { ...this.what, turning: false };
+      this.options.taken?.();
+    }
     this.glide = 1;
     this.view = { ...this.view, target: this.view.target.clone() };
   }
@@ -434,7 +430,7 @@ export class GuideStage implements Stage {
         target: this.from.target.clone().lerp(this.wanted.target, t),
       };
       more = true;
-    } else if (this.what.kind === "whole" && this.what.turning && !this.held) {
+    } else if (this.what.kind === "whole" && this.what.turning) {
       this.view.azimuth += passed * 0.32;
       more = true;
     }
