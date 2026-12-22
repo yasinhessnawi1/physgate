@@ -23,9 +23,18 @@ The closed layout is a contract with :file:`ui/src/api/buildGuide.ts`, which rea
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 KIND = "build_guide"
 SCHEMA = 1
@@ -50,7 +59,12 @@ RunFile = Annotated[
 ]
 Url = Annotated[str, StringConstraints(pattern=r"^https://[^\s\"<>]{1,500}$")]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
-Triple = tuple[Finite, Finite, Finite]
+#: The furthest anything is from the origin, or the most it measures, in millimetres: a robot a
+#: person builds on a table is far inside it.
+REACH_MM = 5000.0
+Mm = Annotated[float, Field(ge=-REACH_MM, le=REACH_MM, allow_inf_nan=False)]
+Size = Annotated[float, Field(gt=0, le=REACH_MM, allow_inf_nan=False)]
+Degrees = Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)]
 
 #: The pictures the app can draw of a bought part. The app's own list is held to this one.
 Drawing = Literal[
@@ -80,6 +94,47 @@ Drawing = Literal[
     "washer",
     "xt60_socket",
 ]
+#: The sizes each picture is drawn to, all of them given by the guide: a picture takes no size
+#: from the app that another part would not have. One that is not here has its one real size.
+DRAWN_SIZES: Mapping[str, tuple[str, ...]] = {
+    "capacitor": ("length", "radius"),
+    "foam_pad": ("depth", "tall_inside", "tall_outside", "width"),
+    "foam_tape": ("height", "length", "width"),
+    "fuse_holder": ("length", "radius"),
+    "header_socket": ("height", "length"),
+    "lipo_2s_xt60": ("height", "length", "width"),
+    "lock_nut": ("across_flats", "height"),
+    "nut": ("across_flats", "height"),
+    "o_ring": ("ring_radius", "section_radius"),
+    "pin_strip": ("length",),
+    "plain_block": ("height", "length", "width"),
+    "screw_button": ("length",),
+    "screw_set": ("length",),
+    "screw_socket": ("length",),
+    "strap": ("drop", "span", "thick", "width"),
+    "washer": ("height", "inner", "outer"),
+}
+#: The tools and supplies the app draws. They are pictures only: one is no part of the build, has
+#: no size or place, and counts for nothing. Each is a general drawing of its kind.
+Supply = Literal[
+    "battery_bag",
+    "battery_charger",
+    "contact_glue",
+    "drill_bit",
+    "filament",
+    "fuses",
+    "hex_keys",
+    "laptop",
+    "micro_usb_cable",
+    "multimeter",
+    "pliers",
+    "printer",
+    "sensor_cable",
+    "solder",
+    "soldering_iron",
+    "spanner",
+    "wire_spools",
+]
 #: The colours a wire may have.
 WireColour = Literal[
     "black_wire",
@@ -102,30 +157,37 @@ class _Held(BaseModel):
 
 
 class Length(_Held):
-    """A length in millimetres."""
+    """A length in millimetres, more than none."""
 
-    value: Finite
+    value: Size
     unit: Literal["mm"]
 
 
 class Position(_Held):
-    """Three lengths along x, y and z, in millimetres."""
+    """Three distances along x, y and z, in millimetres."""
 
-    value: Triple
+    value: tuple[Mm, Mm, Mm]
+    unit: Literal["mm"]
+
+
+class Sides(_Held):
+    """A box's three sides along x, y and z, in millimetres, each more than none."""
+
+    value: tuple[Size, Size, Size]
     unit: Literal["mm"]
 
 
 class Rotation(_Held):
     """Three angles about x, y and z, in degrees."""
 
-    value: Triple
+    value: tuple[Degrees, Degrees, Degrees]
     unit: Literal["deg"]
 
 
 class Angle(_Held):
     """An angle in degrees."""
 
-    value: Finite
+    value: Degrees
     unit: Literal["deg"]
 
 
@@ -202,7 +264,7 @@ class Box(_Held):
     """A box about its centre, turned about it."""
 
     kind: Literal["box"]
-    size: Position
+    size: Sides
     centre: Position
     rotation: Rotation | None = None
 
@@ -217,27 +279,98 @@ class Cylinder(_Held):
     rotation: Rotation | None = None
     bore: Length | None = None
 
+    @model_validator(mode="after")
+    def _bore_inside(self) -> Self:
+        if self.bore is not None and self.bore.value >= 2 * self.radius.value:
+            msg = "the bore is as wide as the cylinder, which leaves nothing of it"
+            raise ValueError(msg)
+        return self
+
+
+#: How far a corner may lie outside another edge's line and the outline still be convex, in
+#: millimetres: corners are given to a few decimals.
+CONVEX_MM = 0.001
+#: The least area an outline has, in square millimetres.
+LEAST_AREA_MM2 = 0.01
+
 
 class Prism(_Held):
     """A convex outline in its own x and y, extruded along its own z about its centre."""
 
     kind: Literal["prism"]
-    outline: Annotated[tuple[tuple[Finite, Finite], ...], Field(min_length=3, max_length=24)]
+    outline: Annotated[tuple[tuple[Mm, Mm], ...], Field(min_length=3, max_length=24)]
     unit: Literal["mm"]
     length: Length
     centre: Position
     rotation: Rotation | None = None
     bore: Length | None = None
 
+    @model_validator(mode="after")
+    def _convex(self) -> Self:
+        edges = list(zip(self.outline, self.outline[1:] + self.outline[:1], strict=True))
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in edges) / 2
+        if abs(area) < LEAST_AREA_MM2:
+            msg = "the outline encloses no area"
+            raise ValueError(msg)
+        way = math.copysign(1, area)
+        inside = math.inf
+        for a, b in edges:
+            size = math.dist(a, b)
+            if size == 0:
+                msg = "the outline names one corner twice in a row"
+                raise ValueError(msg)
+            # How far a point lies inside this edge's line.
+            nx, ny = -way * (b[1] - a[1]) / size, way * (b[0] - a[0]) / size
+            if any((x - a[0]) * nx + (y - a[1]) * ny < -CONVEX_MM for x, y in self.outline):
+                msg = "the outline is not convex: give it as several convex ones"
+                raise ValueError(msg)
+            inside = min(inside, -a[0] * nx - a[1] * ny)
+        if self.bore is not None and self.bore.value / 2 >= inside:
+            msg = "the bore does not lie inside the outline"
+            raise ValueError(msg)
+        return self
+
 
 Solid = Annotated[Box | Cylinder | Prism, Field(discriminator="kind")]
 
 
+class Resistance(_Held):
+    """What a resistor's coloured rings say: three digits and a power of ten, in ohm."""
+
+    value: Annotated[float, Field(ge=1, le=1e9, allow_inf_nan=False)]
+    unit: Literal["ohm"]
+
+    @model_validator(mode="after")
+    def _in_rings(self) -> Self:
+        if not math.isclose(self.value, float(f"{self.value:.2e}"), rel_tol=1e-9):
+            msg = "a resistor's rings say three digits"
+            raise ValueError(msg)
+        return self
+
+
 class Drawn(_Held):
-    """A picture the app draws, with the sizes that vary from one part to another."""
+    """A picture the app draws, with the sizes that vary from one part to another.
+
+    ``datasheet`` is the maker's document the picture's dimensions were read from. Only with it
+    does the app say a part is drawn from its datasheet; a shop's page is no such document.
+    """
 
     name: Drawing
     sizes: dict[Id, Length] = {}
+    datasheet: FromMaker | None = None
+    #: What a resistor's rings are drawn for, and only a resistor's.
+    resistance: Resistance | None = None
+
+    @model_validator(mode="after")
+    def _its_sizes(self) -> Self:
+        wanted = DRAWN_SIZES.get(self.name, ())
+        if sorted(self.sizes) != sorted(wanted):
+            msg = f"the picture {self.name} is drawn to {', '.join(wanted) or 'no size'}"
+            raise ValueError(msg)
+        if (self.resistance is not None) != (self.name == "resistor"):
+            msg = "a resistor's picture says its resistance, and no other does"
+            raise ValueError(msg)
+        return self
 
 
 class MakerModel(_Sourced):
@@ -263,7 +396,7 @@ class Part(_Sourced):
     count: Count
     #: A printed part's mesh, a file the guide names.
     file: GuideFile | None = None
-    shape: tuple[Solid, ...] = ()
+    shape: Annotated[tuple[Solid, ...], Field(max_length=64)] = ()
     drawn: Drawn | None = None
     maker: MakerModel | None = None
 
@@ -328,7 +461,7 @@ class Camera(_Held):
 class Move(_Held):
     """Parts that come in together, from a distance to their place."""
 
-    instances: Annotated[tuple[Id, ...], Field(min_length=1)]
+    instances: Annotated[tuple[Id, ...], Field(min_length=1, max_length=1000)]
     start: Position
 
 
@@ -338,15 +471,15 @@ class AssemblyStep(_Sourced):
     id: Id
     title: Line
     text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=8)]
-    tools: tuple[Line, ...] = ()
+    tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None
     link: Literal["wire", "program", "test"] | None = None
-    arrivals: Annotated[tuple[Move, ...], Field(min_length=1)]
+    arrivals: Annotated[tuple[Move, ...], Field(min_length=1, max_length=100)]
     #: Parts of an earlier step that move into their place in this one.
-    moves: tuple[Move, ...] = ()
+    moves: Annotated[tuple[Move, ...], Field(max_length=100)] = ()
     #: Parts of an earlier step laid aside: placed, and not drawn in this step.
-    aside: tuple[Id, ...] = ()
+    aside: Annotated[tuple[Id, ...], Field(max_length=1000)] = ()
     camera: Camera
 
 
@@ -371,7 +504,7 @@ class WiringStep(_Sourced):
     #: The parts drawn on each side, where one is a part of the guide.
     left_part: Id | None = None
     right_part: Id | None = None
-    wires: Annotated[tuple[Wire, ...], Field(min_length=1)]
+    wires: Annotated[tuple[Wire, ...], Field(min_length=1, max_length=100)]
     text: Text | None = None
     warning: Text | None = None
 
@@ -381,6 +514,77 @@ class Rail(_Held):
 
     name: Line
     colour: WireColour
+
+
+class StraightArrow(_Held):
+    """An arrow over the build, in its own frame, from one place to another."""
+
+    kind: Literal["straight"]
+    start: Position
+    end: Position
+
+    @model_validator(mode="after")
+    def _goes_somewhere(self) -> Self:
+        if math.dist(self.start.value, self.end.value) < 1:
+            msg = "an arrow goes from one place to another"
+            raise ValueError(msg)
+        return self
+
+
+#: The least a round arrow turns, in degrees: a shorter one does not say which way.
+LEAST_SWEEP_DEG = 20
+
+
+class RoundArrow(_Held):
+    """An arrow about an axis of the build.
+
+    A positive sweep turns y to z about x, z to x about y and x to y about z, and the angles
+    count from the first of the two.
+    """
+
+    kind: Literal["round"]
+    centre: Position
+    axis: Literal["x", "y", "z"]
+    radius: Length
+    start: Angle
+    sweep: Angle
+
+    @model_validator(mode="after")
+    def _goes_somewhere(self) -> Self:
+        if abs(self.sweep.value) < LEAST_SWEEP_DEG:
+            msg = "a round arrow turns by more than that"
+            raise ValueError(msg)
+        return self
+
+
+class ShownPart(_Held):
+    """A picture of one of the build's parts."""
+
+    kind: Literal["part"]
+    part: Id
+
+
+class ShownSupply(_Held):
+    """A picture of a tool or a supply."""
+
+    kind: Literal["supply"]
+    supply: Supply
+
+
+class ShownBuild(_Held):
+    """A small picture of the finished build with arrows over it. ``says`` is it in words."""
+
+    kind: Literal["build"]
+    azimuth: Angle
+    elevation: Angle
+    arrows: Annotated[
+        tuple[Annotated[StraightArrow | RoundArrow, Field(discriminator="kind")], ...],
+        Field(max_length=4),
+    ] = ()
+    says: Line
+
+
+Shown = Annotated[ShownPart | ShownSupply | ShownBuild, Field(discriminator="kind")]
 
 
 class DoStep(_Sourced):
@@ -395,6 +599,8 @@ class DoStep(_Sourced):
     key: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{1,8}$")] | None = None
     #: A file of the guide it uses, offered to copy and to save.
     file: GuideFile | None = None
+    #: What it is about, in pictures.
+    shows: Annotated[tuple[Shown, ...], Field(max_length=4)] = ()
 
 
 class DoList(_Held):
@@ -404,7 +610,7 @@ class DoList(_Held):
     title: Line
     intro: Text | None = None
     warning: Text | None = None
-    steps: Annotated[tuple[DoStep, ...], Field(min_length=1)]
+    steps: Annotated[tuple[DoStep, ...], Field(min_length=1, max_length=100)]
 
 
 class Shop(_Held):
@@ -431,10 +637,22 @@ class ShoppingItem(_Sourced):
     note: Text | None = None
     price: Price | None = None
     price_each: bool = False
-    shops: tuple[Shop, ...] = ()
+    shops: Annotated[tuple[Shop, ...], Field(max_length=20)] = ()
     #: A university lab probably has it: a guess, shown as one.
     lab: bool = False
-    gives: tuple[Given, ...] = ()
+    gives: Annotated[tuple[Given, ...], Field(max_length=50)] = ()
+    #: The tools and supplies in it, which are no parts of the build.
+    supplies: Annotated[tuple[Supply, ...], Field(max_length=6)] = ()
+
+    @model_validator(mode="after")
+    def _has_a_picture(self) -> Self:
+        if not self.gives and not self.supplies:
+            msg = "a thing to get has a picture: the parts it gives, or a tool or supply"
+            raise ValueError(msg)
+        if len(set(self.supplies)) != len(self.supplies):
+            msg = "a tool or supply is shown once"
+            raise ValueError(msg)
+        return self
 
 
 class PrintItem(_Sourced):
@@ -491,26 +709,35 @@ class Guide(_Held):
     schema_: Literal[1] = Field(alias="schema")
     title: Line
     summary: Text
-    facts: tuple[Fact, ...]
-    notes: tuple[Note, ...]
+    facts: Annotated[tuple[Fact, ...], Field(max_length=50)]
+    notes: Annotated[tuple[Note, ...], Field(max_length=100)]
     #: What the guide changed from the design, each with its reason.
-    changes: tuple[Note, ...]
-    files: tuple[Listed, ...]
-    parts: Annotated[tuple[Part, ...], Field(min_length=1)]
+    changes: Annotated[tuple[Note, ...], Field(max_length=100)]
+    files: Annotated[tuple[Listed, ...], Field(max_length=400)]
+    parts: Annotated[tuple[Part, ...], Field(min_length=1, max_length=300)]
     instances: Annotated[tuple[Instance, ...], Field(min_length=1, max_length=1000)]
-    fits: tuple[Fit, ...]
-    cables: tuple[Cable, ...]
-    assembly: Annotated[tuple[AssemblyStep, ...], Field(min_length=1)]
+    fits: Annotated[tuple[Fit, ...], Field(max_length=200)]
+    cables: Annotated[tuple[Cable, ...], Field(max_length=300)]
+    assembly: Annotated[tuple[AssemblyStep, ...], Field(min_length=1, max_length=100)]
     shopping_note: Text | None = None
-    shopping: tuple[ShoppingItem, ...]
-    print_settings: tuple[Setting, ...]
+    shopping: Annotated[tuple[ShoppingItem, ...], Field(max_length=300)]
+    print_settings: Annotated[tuple[Setting, ...], Field(max_length=50)]
     print_note: Text | None = None
-    prints: tuple[PrintItem, ...]
+    prints: Annotated[tuple[PrintItem, ...], Field(max_length=300)]
     wiring_note: Text | None = None
     wiring_warning: Text | None = None
-    rails: tuple[Rail, ...]
-    wiring: tuple[WiringStep, ...]
+    rails: Annotated[tuple[Rail, ...], Field(max_length=50)]
+    wiring: Annotated[tuple[WiringStep, ...], Field(max_length=100)]
     wiring_checks: DoList | None = None
-    program: tuple[DoList, ...]
-    tests: tuple[DoList, ...]
-    troubles: tuple[Trouble, ...]
+    program: Annotated[tuple[DoList, ...], Field(max_length=20)]
+    tests: Annotated[tuple[DoList, ...], Field(max_length=20)]
+    troubles: Annotated[tuple[Trouble, ...], Field(max_length=200)]
+
+    @field_validator("schema_", mode="before")
+    @classmethod
+    def _a_number(cls, value: object) -> object:
+        # In Python ``True`` is equal to 1, and a layout's version is not a yes.
+        if type(value) is not int:
+            msg = "the layout's version is a whole number"
+            raise ValueError(msg)
+        return value

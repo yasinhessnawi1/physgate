@@ -13,14 +13,15 @@ import pytest
 from ui_guide_rig import MAKER_STEP, plant_guide
 from ui_models_rig import glb_bytes, stand_in
 
-from physgate.build.guide.components import RefusedError, add, main, missing, reader
+from physgate.build.drawings.kernel import KernelError
+from physgate.build.guide.components import RefusedError, add, main, merged, missing, reader
 from physgate.build.guide.folder import Loaded, load
 
 TREE = Path("/nowhere")
 
 
 def _loaded(folder: Path) -> Loaded:
-    loaded = load(reader(folder))
+    loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     return loaded
 
@@ -75,6 +76,36 @@ def test_a_model_that_is_there_and_is_not_the_named_one_refuses_the_guide(
     loaded = _loaded(folder)
     assert loaded.guide is None
     assert loaded.checked.reasons == (f"the maker's model of sensor: {words}",)
+
+
+def test_a_file_nothing_could_be_made_from_is_still_said_to_be_missing(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path / "run")
+
+    def broken(*_: object, **__: object) -> dict[str, object]:
+        msg = "the kernel fell over"
+        raise KernelError(msg)
+
+    ((name, made, why),) = add(TREE, folder, [_given(tmp_path)], runner=broken)
+    assert (name, made) == ("sensor.step", False)
+    assert "the kernel fell over" in why
+    assert list((folder / "components").iterdir()) == []
+    assert [maker.file for maker in missing(folder)] == ["sensor.step"]
+
+
+def test_a_maker_s_file_without_its_model_is_still_said_to_be_missing(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path / "run")
+    (folder / "components").mkdir(exist_ok=True)
+    (folder / "components" / "sensor.step").write_bytes(b"left by a try that was cut off")
+    assert [maker.file for maker in missing(folder)] == ["sensor.step"]
+
+
+def test_a_failed_second_try_takes_nothing_from_the_first(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path / "run")
+    add(TREE, folder, [_given(tmp_path)], runner=stand_in())
+    (folder / "components" / "sensor.step").unlink()
+    assert [maker.file for maker in missing(folder)] == ["sensor.step"]
+    add(TREE, folder, [_given(tmp_path)], runner=stand_in())
+    assert missing(folder) == []
 
 
 def test_a_components_folder_that_is_a_link_is_refused(tmp_path: Path) -> None:

@@ -152,7 +152,7 @@ def take(found: BuildFile, most: int | None = None) -> bytes:
             bytes (by default :data:`MAX_FILE_BYTES`), does not hash to its id, or is not a
             plain drawing where it must be one.
     """
-    data = _read_once(found.path, found.relative, MAX_FILE_BYTES if most is None else most)
+    data = read_once(found.path, found.relative, MAX_FILE_BYTES if most is None else most)
     if hashlib.sha256(data).hexdigest() != found.sha256:
         msg = "the file is not the one the screen listed: it changed since"
         raise DownloadRefusedError(msg, file=found.relative)
@@ -164,7 +164,7 @@ def take(found: BuildFile, most: int | None = None) -> bytes:
     return data
 
 
-def _read_once(path: Path, relative: str, most: int) -> bytes:
+def read_once(path: Path, relative: str, most: int) -> bytes:
     """The bytes at ``path``, read once: never a name refused, a link, or a file of two names.
 
     Raises:
@@ -379,7 +379,7 @@ def _manual_files(context: Context, run_dir: Path) -> list[BuildFile]:
         try:
             if context.allowlist.resolve(path) != path or not path.is_file():
                 continue
-            data = _read_once(path, relative, MAX_FILE_BYTES)
+            data = read_once(path, relative, MAX_FILE_BYTES)
         except GuardRefusedError:
             raise
         except UIError:

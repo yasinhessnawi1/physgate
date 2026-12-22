@@ -212,3 +212,19 @@ def test_a_count_over_the_whole_budget_is_refused_unread(reads: list[int]) -> No
     with pytest.raises(MeshError, match="more points and triangles"):
         glb_mesh(glb_bytes(scene, data[20 + size + 8 :]))
     assert reads == []
+
+
+def test_a_surface_that_does_not_close_gives_no_solid() -> None:
+    """Whichever side is missing, and also when one triangle faces the wrong way."""
+    for gone in range(0, 12, 2):
+        with pytest.raises(MeshError, match="not closed"):
+            glb_mesh(mesh_glb(CUBE[:gone] + CUBE[gone + 2 :]))
+    a, b, c = CUBE[0]
+    with pytest.raises(MeshError, match="not closed"):
+        glb_mesh(mesh_glb([(a, c, b), *CUBE[1:]]))
+
+
+def test_a_sheet_folded_back_on_itself_gives_no_solid() -> None:
+    flat = [((0.0, 0.0, 0.0), (9.0, 0.0, 0.0), (0.0, 9.0, 0.0))]
+    with pytest.raises(MeshError, match="encloses nothing"):
+        glb_mesh(mesh_glb([*flat, *((a, c, b) for a, b, c in flat)]))

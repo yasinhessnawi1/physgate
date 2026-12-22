@@ -7,6 +7,7 @@ network and no model.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -14,19 +15,31 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
-from ui_guide_rig import at, deg, guide_data, mm, pieces, plant_guide
+from ui_guide_rig import (
+    FILES,
+    at,
+    deg,
+    guide_data,
+    mesh_glb,
+    mm,
+    pieces,
+    plant_guide,
+    plate_triangles,
+)
 
+from physgate.build.guide import folder as folder_module
 from physgate.build.guide.check import VIEW_DEGREES
-from physgate.build.guide.components import main, reader
-from physgate.build.guide.folder import Loaded, guide_of, load
-from physgate.build.guide.schema import Drawing, WireColour
+from physgate.build.guide.components import main, merged, reader
+from physgate.build.guide.folder import Loaded, Read, guide_of, load, taken
+from physgate.build.guide.schema import DRAWN_SIZES, Drawing, Supply, WireColour
 
 UI = Path(__file__).resolve().parents[3] / "ui" / "src"
 Edit = Callable[[dict[str, Any]], None]
 
 
 def _loaded(run_dir: Path, edit: Edit | None = None) -> Loaded:
-    loaded = load(reader(plant_guide(run_dir, edit)))
+    folder = plant_guide(run_dir, edit)
+    loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     return loaded
 
@@ -45,7 +58,7 @@ def test_the_made_up_guide_passes(tmp_path: Path) -> None:
 
 
 def test_a_folder_with_no_guide_has_none(tmp_path: Path) -> None:
-    assert load(reader(tmp_path)) is None
+    assert load(reader(tmp_path), merged(tmp_path)) is None
 
 
 def _nudge(name: str, *by: float) -> Edit:
@@ -136,7 +149,61 @@ def _from_below(guide: dict[str, Any]) -> None:
     step["camera"] |= {"elevation": deg(-60)}
 
 
+def _two_bodies(guide: dict[str, Any]) -> None:
+    """The plug lies on the sensor, so neither floats; both lie away from the plate."""
+    sensor, plug = (_one(guide["instances"], name) for name in ("sensor", "plug"))
+    plug["hangs"] = None
+    sensor["position"], plug["position"] = at(0, 0, 14), at(0, 0, 23)
+
+
+def _ghost_source(guide: dict[str, Any]) -> None:
+    guide["instances"][0]["source"] = {"kind": "run", "file": "nowhere/nothing.py"}
+
+
+def _prints_a_program(guide: dict[str, Any]) -> None:
+    guide["prints"][0]["file"] = "programs/check.ino"
+    del guide["files"][1]
+
+
+def _far_camera(guide: dict[str, Any]) -> None:
+    guide["assembly"][2]["camera"]["distance"] = mm(1500)
+
+
+def _longer_picture(guide: dict[str, Any]) -> None:
+    _one(guide["parts"], "screw")["drawn"]["sizes"]["length"] = mm(16)
+
+
+def _wider_hole(guide: dict[str, Any]) -> None:
+    _one(guide["parts"], "washer")["drawn"]["sizes"]["inner"] = mm(6.5)
+
+
+def _test_pictures(guide: dict[str, Any]) -> list[dict[str, Any]]:
+    shows: list[dict[str, Any]] = guide["tests"][0]["steps"][0]["shows"]
+    return shows
+
+
+def _unknown_picture(guide: dict[str, Any]) -> None:
+    _test_pictures(guide)[0]["part"] = "motor"
+
+
+def _arrow_in_the_next_room(guide: dict[str, Any]) -> None:
+    _test_pictures(guide)[1]["arrows"][0]["end"] = at(900, 0, 20)
+
+
+def _round_arrow_too_wide(guide: dict[str, Any]) -> None:
+    _test_pictures(guide)[1]["arrows"][1]["radius"] = mm(400)
+
+
 FAULTS: dict[str, tuple[Edit, str]] = {
+    "a picture of a part that is not there": (_unknown_picture, "names the part motor"),
+    "an arrow far from the build": (_arrow_in_the_next_room, "an arrow of the step wave lies away"),
+    "an arrow round the room": (_round_arrow_too_wide, "an arrow of the step wave lies away"),
+    "two bodies, each part on another": (_two_bodies, "the finished build is 2 bodies, not one"),
+    "a run's file that is not there": (_ghost_source, "the run's file nowhere/nothing.py"),
+    "a program on the print list": (_prints_a_program, "programs/check.ino, which is no file to"),
+    "a camera a room away": (_far_camera, "so far away that it shows a speck"),
+    "a picture longer than its part": (_longer_picture, "picture of screw ends at z = -16 mm"),
+    "a hole only the picture has": (_wider_hole, "the picture of washer has a hole"),
     "a part named by no part": (_unknown_part, "names the part socket"),
     "a cable of no step": (_unknown_step, "names the step later"),
     "two parts of one name": (_same_name, "the placed part sensor is named twice"),
@@ -171,10 +238,126 @@ def test_one_mistake_refuses_the_guide_and_says_which(name: str, tmp_path: Path)
     assert any(words in reason for reason in loaded.checked.reasons), loaded.checked.reasons
 
 
+@pytest.mark.parametrize(
+    "data", [b"", b"solid plate\nendsolid plate\n", b"\0" * 84, b"// a program\n" * 20]
+)
+def test_a_file_to_print_that_no_slicer_opens_refuses_the_guide(
+    data: bytes, tmp_path: Path
+) -> None:
+    def edit(guide: dict[str, Any]) -> None:
+        listed = guide["files"][1]
+        listed["sha256"], listed["size"]["value"] = hashlib.sha256(data).hexdigest(), len(data)
+
+    folder = plant_guide(tmp_path, edit)
+    (folder / "print" / "plate.stl").write_bytes(data)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert loaded.checked.reasons == ("the file print/plate.stl is not a mesh a slicer opens",)
+
+
+def test_an_stl_in_its_binary_form_is_a_file_to_print(tmp_path: Path) -> None:
+    data = b"\0" * 80 + (1).to_bytes(4, "little") + b"\0" * 50
+
+    def edit(guide: dict[str, Any]) -> None:
+        listed = guide["files"][1]
+        listed["sha256"], listed["size"]["value"] = hashlib.sha256(data).hexdigest(), len(data)
+
+    folder = plant_guide(tmp_path, edit)
+    (folder / "print" / "plate.stl").write_bytes(data)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert loaded.checked.reasons == ()
+
+
+def test_a_printed_part_whose_surface_is_open_refuses_the_guide(tmp_path: Path) -> None:
+    data = mesh_glb(plate_triangles()[:-2])
+
+    def edit(guide: dict[str, Any]) -> None:
+        listed = guide["files"][0]
+        listed["sha256"], listed["size"]["value"] = hashlib.sha256(data).hexdigest(), len(data)
+
+    folder = plant_guide(tmp_path, edit)
+    (folder / "parts" / "plate.glb").write_bytes(data)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert len(loaded.checked.reasons) == 1
+    assert loaded.checked.reasons[0].startswith("the file parts/plate.glb gives no solid: ")
+    assert "not closed" in loaded.checked.reasons[0]
+
+
+def _counted(folder: Path) -> tuple[Read, list[str]]:
+    asked: list[str] = []
+    given = reader(folder)
+
+    def read(name: str, most: int) -> bytes | None:
+        asked.append(name)
+        return given(name, most)
+
+    return read, asked
+
+
+def test_a_file_named_many_times_is_refused_before_any_is_read(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path, lambda guide: guide["files"].extend(guide["files"][:1] * 300))
+    read, asked = _counted(folder)
+    loaded = load(read, merged(folder))
+    assert loaded is not None
+    assert loaded.checked.reasons == ("the file parts/plate.glb is named twice",)
+    assert asked == ["guide.json"]
+
+
+def test_the_files_are_held_to_one_total(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = plant_guide(tmp_path)
+    sizes = [len(data) for data, _ in FILES.values()]
+    monkeypatch.setattr(folder_module, "MAX_TOTAL_BYTES", sizes[0] + sizes[1])
+    read, asked = _counted(folder)
+    loaded = load(read, merged(folder))
+    assert loaded is not None
+    assert loaded.guide is None
+    assert loaded.checked.reasons[0].startswith("programs/check.ino: the guide's files are over ")
+    monkeypatch.setattr(folder_module, "MAX_TOTAL_BYTES", sizes[0] - 1)
+    asked.clear()
+    assert load(read, merged(folder)) is not None
+    # Nothing more is read once the total is passed.
+    assert asked == ["guide.json", "parts/plate.glb"]
+
+
+def test_one_file_of_a_guide_known_to_pass_is_read_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(folder_module, "_passed", {})
+    folder = plant_guide(tmp_path)
+    read, asked = _counted(folder)
+    there = merged(folder)
+    data = FILES["programs/check.ino"][0]
+    sha256 = hashlib.sha256(data).hexdigest()
+    # Not known yet: the whole guide is held to its rules first.
+    assert taken(read, there, sha256, "file") == ("programs/check.ino", data)
+    assert "print/plate.stl" in asked
+    asked.clear()
+    assert taken(read, there, sha256, "file") == ("programs/check.ino", data)
+    assert asked == ["guide.json", "programs/check.ino"]
+    # A program is no model, and a file that changed is not served.
+    assert taken(read, there, sha256, "model") is None
+    (folder / "programs" / "check.ino").write_bytes(b"// another\n")
+    assert taken(read, there, sha256, "file") is None
+    # Nor is any file of a guide that changed into one that fails.
+    plant_guide(tmp_path, _count)
+    assert taken(read, there, sha256, "file") is None
+
+
+def test_a_file_of_a_run_that_lost_what_the_guide_comes_from_is_not_served(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path)
+    there = merged(folder)
+    sha256 = hashlib.sha256(FILES["programs/check.ino"][0]).hexdigest()
+    assert load(reader(folder), there) is not None
+    (tmp_path / "worktrees" / "_integration" / "modules" / "stand" / "assembly.py").unlink()
+    assert taken(reader(folder), there, sha256, "file") is None
+
+
 def test_a_named_file_that_is_not_there_refuses_the_guide(tmp_path: Path) -> None:
     folder = plant_guide(tmp_path)
     (folder / "print" / "plate.stl").unlink()
-    loaded = load(reader(folder))
+    loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     assert loaded.checked.reasons == ("the file print/plate.stl is not there",)
 
@@ -184,7 +367,7 @@ def test_a_file_that_is_a_link_refuses_the_guide(tmp_path: Path) -> None:
     kept = tmp_path / "elsewhere.stl"
     (folder / "print" / "plate.stl").rename(kept)
     (folder / "print" / "plate.stl").symlink_to(kept)
-    loaded = load(reader(folder))
+    loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     assert loaded.checked.reasons == ("print/plate.stl: a link is not followed",)
 
@@ -217,6 +400,92 @@ def _other_version(guide: dict[str, Any]) -> None:
     guide["schema"] = 2
 
 
+def _yes_for_a_version(guide: dict[str, Any]) -> None:
+    guide["schema"] = True
+
+
+def _of_plug(**solid: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: dict[str, Any]) -> None:
+        given = {"centre": at(0, 0, 0), **solid}
+        _one(guide["parts"], "plug")["shape"] = [given]
+
+    return edit
+
+
+def _prism(*corners: tuple[float, float], **more: Any) -> Edit:  # noqa: ANN401
+    outline = [list(corner) for corner in corners]
+    return _of_plug(kind="prism", outline=outline, unit="mm", length=mm(6), **more)
+
+
+ELL = ((-30, -30), (30, -30), (30, -20), (-20, -20), (-20, 30), (-30, 30))
+STAR = ((0, 10), (6, -8), (-10, 3), (10, 3), (-6, -8))
+SQUARE = ((-5, -5), (5, -5), (5, 5), (-5, 5))
+
+
+def _screw_drawn(**sizes: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: dict[str, Any]) -> None:
+        _one(guide["parts"], "screw")["drawn"]["sizes"] = sizes
+
+    return edit
+
+
+def _many_notes(guide: dict[str, Any]) -> None:
+    guide["notes"] = guide["notes"] * 101
+
+
+def _camera_a_kilometre_away(guide: dict[str, Any]) -> None:
+    guide["assembly"][0]["camera"]["distance"] = mm(1e6)
+
+
+def _nothing_to_see(guide: dict[str, Any]) -> None:
+    guide["shopping"][2]["supplies"] = []
+
+
+def _no_such_tool(guide: dict[str, Any]) -> None:
+    guide["shopping"][2]["supplies"] = ["left_handed_hammer"]
+
+
+def _one_tool_twice(guide: dict[str, Any]) -> None:
+    guide["shopping"][2]["supplies"] = ["multimeter", "multimeter"]
+
+
+def _arrow_to_nowhere(guide: dict[str, Any]) -> None:
+    _test_pictures(guide)[1]["arrows"][0]["end"] = at(0, 0, 20)
+
+
+def _arrow_that_hardly_turns(guide: dict[str, Any]) -> None:
+    _test_pictures(guide)[1]["arrows"][1]["sweep"] = deg(5)
+
+
+def _resistor(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: dict[str, Any]) -> None:
+        _one(guide["parts"], "plug")["drawn"] = {"name": "resistor", **more}
+
+    return edit
+
+
+def _ohm(value: float) -> dict[str, Any]:
+    return {"value": value, "unit": "ohm"}
+
+
+def _screw_with_rings(guide: dict[str, Any]) -> None:
+    _one(guide["parts"], "screw")["drawn"]["resistance"] = _ohm(100)
+
+
+def test_a_resistor_s_picture_says_a_value_its_rings_can() -> None:
+    for value in (1, 4.75, 10_000, 20_000, 1e9):
+        held = guide_data()
+        _resistor(resistance=_ohm(value))(held)
+        assert guide_of(json.dumps(held).encode())[1] == ()
+
+
+def test_a_convex_outline_is_read_whichever_way_round_it_is_given() -> None:
+    for corners in (SQUARE, SQUARE[::-1], (*SQUARE, (-5, 0))):
+        held = guide_data()
+        _prism(*corners, bore=mm(4))(held)
+        assert guide_of(json.dumps(held).encode())[1] == ()
+
+
 @pytest.mark.parametrize(
     "edit",
     [
@@ -227,6 +496,33 @@ def _other_version(guide: dict[str, Any]) -> None:
         _printed_and_drawn,
         _other_picture,
         _other_version,
+        _yes_for_a_version,
+        _many_notes,
+        _camera_a_kilometre_away,
+        _prism(*ELL),
+        _prism(*STAR),
+        _prism((0, 0), (5, 0), (10, 0)),
+        _prism((0, 0), (0, 0), (5, 0), (5, 5)),
+        _prism(*SQUARE, bore=mm(10)),
+        _of_plug(kind="box", size=at(-6, -6, -6)),
+        _of_plug(kind="box", size=at(6, 0, 6)),
+        _of_plug(kind="box", size=at(1e308, 6, 6)),
+        _of_plug(kind="cylinder", radius=mm(-3), length=mm(6)),
+        _of_plug(kind="cylinder", radius=mm(3), length=mm(0)),
+        _of_plug(kind="cylinder", radius=mm(3), length=mm(6), bore=mm(6)),
+        _nothing_to_see,
+        _no_such_tool,
+        _one_tool_twice,
+        _arrow_to_nowhere,
+        _arrow_that_hardly_turns,
+        _resistor(),
+        _resistor(resistance=_ohm(0)),
+        _resistor(resistance=_ohm(12345)),
+        _screw_with_rings,
+        _screw_drawn(),
+        _screw_drawn(length=mm(-5)),
+        _screw_drawn(length=mm(1e7)),
+        _screw_drawn(length=mm(10), nonsense=mm(1)),
     ],
 )
 def test_a_guide_outside_its_closed_layout_is_not_read(edit: Edit) -> None:
@@ -266,6 +562,12 @@ def test_the_app_draws_every_picture_and_wire_the_layout_names() -> None:
     text = (UI / "api" / "buildGuide.ts").read_text(encoding="utf-8")
     assert _listed(text, "DRAWINGS") == list(get_args(Drawing))
     assert _listed(text, "WIRE_COLOURS") == list(get_args(WireColour))
+    found = re.search(r"export const DRAWN_SIZES[^=]*= \{(.*?)\};", text, re.S)
+    assert found is not None
+    rows = re.findall(r"(\w+): \[([^\]]*)\]", found.group(1))
+    assert {name: tuple(re.findall(r'"(\w+)"', sizes)) for name, sizes in rows} == DRAWN_SIZES
+    assert _listed(text, "SUPPLIES") == list(get_args(Supply))
+    assert set(DRAWN_SIZES) <= set(get_args(Drawing))
 
 
 def test_the_app_s_camera_opens_as_wide_as_the_rules_judge_by() -> None:
@@ -273,6 +575,27 @@ def test_the_app_s_camera_opens_as_wide_as_the_rules_judge_by() -> None:
     found = re.search(r"export const VIEW_DEGREES = ([\d.]+);", text)
     assert found is not None
     assert float(found.group(1)) == VIEW_DEGREES
+
+
+def test_the_command_follows_two_dots_and_not_a_link(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, beside = tmp_path / "run", tmp_path / "beside"
+    plant_guide(run)
+    beside.mkdir()
+    monkeypatch.chdir(beside)
+    assert main(["check", "../run"]) == 0
+    linked = tmp_path / "linked"
+    linked.symlink_to(run)
+    capsys.readouterr()
+    assert main(["check", str(linked)]) == 2
+    assert "link" in capsys.readouterr().err
+    # Two dots after a link lead to where the link goes, not to where it lies.
+    far = tmp_path / "far" / "deep"
+    far.mkdir(parents=True)
+    (beside / "out").symlink_to(far)
+    plant_guide(beside / "run")
+    assert main(["check", "out/../run"]) == 2
 
 
 def test_the_command_says_what_the_rules_found(

@@ -35,14 +35,16 @@ from physgate.build.guide.folder import (
     COMPONENTS,
     GUIDE_DIR,
     GUIDE_FILE,
+    MERGED_WORK,
     GuideFileError,
     Read,
+    There,
     guide_of,
     load,
 )
 from physgate.build.guide.schema import MAX_GUIDE_BYTES, MakerModel
 from physgate.build.models3d.convert import Runner, convert_step
-from physgate.build.models3d.record import MAX_STEP_BYTES, Source
+from physgate.build.models3d.record import MAX_STEP_BYTES, RECORD_SUFFIX, Source
 from physgate.build.schematics.run import driven
 
 EXIT_DONE = 0
@@ -62,8 +64,10 @@ def folder_of(run: Path) -> Path:
     Raises:
         RefusedError: the run, or its guide folder, is not there or is reached through a link.
     """
-    folder = run.absolute() / GUIDE_DIR
-    if folder.resolve() != folder:
+    # ``..`` is taken out of the path by its words, which is right unless a link stands before it.
+    plain = Path(os.path.abspath(run))
+    folder = plain / GUIDE_DIR
+    if folder.resolve() != folder or run.resolve() != plain:
         msg = "the run's guide folder is reached through a link, and a link is not followed"
         raise RefusedError(msg)
     if not (folder / GUIDE_FILE).is_file():
@@ -90,6 +94,17 @@ def reader(folder: Path) -> Read:
         return data
 
     return read
+
+
+def merged(folder: Path) -> There:
+    """Whether a file is in the merged work of the run whose guide folder is ``folder``."""
+    work = folder.parent.joinpath(*MERGED_WORK)
+
+    def there(name: str) -> bool:
+        path = work / name
+        return path.is_file() and path.resolve() == path
+
+    return there
 
 
 def _place(folder: Path, name: str, data: bytes) -> None:
@@ -133,17 +148,28 @@ def add(
             continue
         target.mkdir(exist_ok=True)
         _place(target, maker.file, step)
-        line = convert_step(
-            tree,
-            target / maker.file,
-            within=folder,
-            cap=COMPONENT_CAP_BYTES,
-            source=Source(title=maker.source.title, url=maker.source.url),
-            runner=runner,
-        )
+        try:
+            line = convert_step(
+                tree,
+                target / maker.file,
+                within=folder,
+                cap=COMPONENT_CAP_BYTES,
+                source=Source(title=maker.source.title, url=maker.source.url),
+                runner=runner,
+            )
+        finally:
+            # A file nothing was made from is not left behind as if it had been added.
+            if not _made(target, maker):
+                (target / maker.file).unlink(missing_ok=True)
         made = line.change != "not made"
         lines.append((maker.file, made, line.reason or f"{line.change}, {line.size} bytes"))
     return lines
+
+
+def _made(target: Path, maker: MakerModel) -> bool:
+    """Whether the maker's file is there with the record of the model made from it."""
+    stem = maker.file.removesuffix(".step")
+    return (target / maker.file).is_file() and (target / f"{stem}{RECORD_SUFFIX}").is_file()
 
 
 def missing(folder: Path) -> list[MakerModel]:
@@ -154,12 +180,12 @@ def missing(folder: Path) -> list[MakerModel]:
     return [
         part.maker
         for part in guide.parts
-        if part.maker is not None and not (folder / COMPONENTS / part.maker.file).is_file()
+        if part.maker is not None and not _made(folder / COMPONENTS, part.maker)
     ]
 
 
 def _check(folder: Path) -> int:
-    loaded = load(reader(folder))
+    loaded = load(reader(folder), merged(folder))
     if loaded is None:
         return EXIT_REFUSED
     for line in loaded.checked.ran:

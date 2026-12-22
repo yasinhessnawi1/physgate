@@ -11,7 +11,9 @@ directory, the guide's folder and a name the guide's closed layout allows, and m
 the path as built, so a link, even to another file of the same run, is refused.
 
 **A file is asked for by its sha256**, the one the guide or the first answer names, never by a
-path; a guide that is refused serves none of its files. No path of the machine is in any answer.
+path; a guide that is refused serves none of its files. Once a guide is known to pass, such a
+request reads the guide and that one file, and nothing is served but the bytes named. No path
+of the machine is in any answer.
 """
 
 from __future__ import annotations
@@ -20,9 +22,18 @@ import hashlib
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Literal
 
-from physgate.build.guide.folder import GUIDE_DIR, GuideFileError, Loaded, Read, load
-from physgate.ui.downloads import content_type, download_name
+from physgate.build.guide.folder import (
+    GUIDE_DIR,
+    MERGED_WORK,
+    GuideFileError,
+    Read,
+    There,
+    load,
+    taken,
+)
+from physgate.ui.downloads import DownloadRefusedError, content_type, download_name, read_once
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, UIError
 from physgate.ui.models3d import GLB_TYPE
 from physgate.ui.readers import run_dir_of
@@ -30,10 +41,8 @@ from physgate.ui.routes import Context, Response, json_response
 
 
 def _reader(context: Context, run_dir: Path) -> Read:
-    folder = run_dir / GUIDE_DIR
-
     def read(name: str, most: int) -> bytes | None:
-        built = folder / name
+        built = run_dir / GUIDE_DIR / name
         try:
             real = context.allowlist.resolve(built)
         except GuardRefusedError:
@@ -46,34 +55,26 @@ def _reader(context: Context, run_dir: Path) -> Read:
         if not built.is_file():
             return None
         try:
-            with built.open("rb") as handle:
-                data = handle.read(most + 1)
-        except OSError as exc:
-            msg = f"the file cannot be read: {exc.strerror}"
-            raise GuideFileError(msg) from None
-        if len(data) > most:
-            msg = f"the file is over {most} bytes"
-            raise GuideFileError(msg)
-        return data
+            return read_once(built, f"{GUIDE_DIR}/{name}", most)
+        except DownloadRefusedError as exc:
+            raise GuideFileError(str(exc)) from None
 
     return read
 
 
-def _loaded(context: Context, params: Mapping[str, str]) -> Loaded | None:
-    return load(_reader(context, run_dir_of(context, params)))
+def _there(context: Context, run_dir: Path) -> There:
+    """Whether a file is in the run's merged work, as the allowlist lets this server see it."""
+    work = run_dir.joinpath(*MERGED_WORK)
 
+    def there(name: str) -> bool:
+        try:
+            return context.allowlist.resolve(work / name) == work / name and (work / name).is_file()
+        except GuardRefusedError:
+            raise
+        except UIError:
+            return False
 
-def _shown(context: Context, params: Mapping[str, str]) -> Loaded:
-    """The run's guide, once it passed.
-
-    Raises:
-        NotFoundError: the run has no guide, or one that is refused.
-    """
-    loaded = _loaded(context, params)
-    if loaded is None or loaded.guide is None:
-        msg = "the run has no build guide that is shown"
-        raise NotFoundError(msg)
-    return loaded
+    return there
 
 
 def guide(context: Context, params: Mapping[str, str]) -> Response:
@@ -82,7 +83,8 @@ def guide(context: Context, params: Mapping[str, str]) -> Response:
     Raises:
         NotFoundError: the run is not there.
     """
-    loaded = _loaded(context, params)
+    run_dir = run_dir_of(context, params)
+    loaded = load(_reader(context, run_dir), _there(context, run_dir))
     if loaded is None:
         return json_response({"state": "none"})
     if loaded.guide is None:
@@ -101,17 +103,25 @@ def guide(context: Context, params: Mapping[str, str]) -> Response:
     )
 
 
+def _taken(
+    context: Context, params: Mapping[str, str], kind: Literal["model", "file"]
+) -> tuple[str, bytes]:
+    run_dir = run_dir_of(context, params)
+    found = taken(_reader(context, run_dir), _there(context, run_dir), params["file"], kind)
+    if found is None:
+        msg = f"the run has no build guide that is shown and names a {kind} with that sha256"
+        raise NotFoundError(msg, file=params["file"])
+    return found
+
+
 def model(context: Context, params: Mapping[str, str]) -> Response:
     """One part's 3D model, by its sha256.
 
     Raises:
         NotFoundError: the run has no guide shown, or it has no model of that sha256.
     """
-    for data in _shown(context, params).models.values():
-        if hashlib.sha256(data).hexdigest() == params["file"]:
-            return Response(200, data, GLB_TYPE)
-    msg = "the guide has no model with that sha256"
-    raise NotFoundError(msg, file=params["file"])
+    _, data = _taken(context, params, "model")
+    return Response(200, data, GLB_TYPE)
 
 
 def file(context: Context, params: Mapping[str, str]) -> Response:
@@ -120,12 +130,5 @@ def file(context: Context, params: Mapping[str, str]) -> Response:
     Raises:
         NotFoundError: the run has no guide shown, or it names no file of that sha256.
     """
-    loaded = _shown(context, params)
-    if loaded.guide is not None:
-        for one in loaded.guide.files:
-            if one.sha256 == params["file"]:
-                return Response(
-                    200, loaded.files[one.file], content_type(one.file), download_name(one.file)
-                )
-    msg = "the guide names no file with that sha256"
-    raise NotFoundError(msg, file=params["file"])
+    name, data = _taken(context, params, "file")
+    return Response(200, data, content_type(name), download_name(name))

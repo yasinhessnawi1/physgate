@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import math
 import struct
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -234,6 +235,39 @@ def _tree(held: list[tuple[Vec, Triangle]]) -> _Node:
     return _Node(low, high, _tree(held[:half]), _tree(held[half:]), ())
 
 
+def open_edges(triangles: Iterable[Triangle]) -> int:
+    """How many edges the surface is open at.
+
+    On a closed surface each edge is walked as often one way as the other: every triangle on one
+    side of it has one on the other side.
+    """
+    walked: Counter[tuple[Vec, Vec]] = Counter()
+    for a, b, c in triangles:
+        for start, end in ((a, b), (b, c), (c, a)):
+            if start < end:
+                walked[start, end] += 1
+            else:
+                walked[end, start] -= 1
+    return sum(1 for n in walked.values() if n)
+
+
+#: The least a model encloses, in cubic millimetres: a sheet folded back on itself is closed.
+LEAST_VOLUME_MM3 = 0.01
+
+
+def enclosed(triangles: Iterable[Triangle]) -> float:
+    """The volume a closed surface encloses."""
+    return abs(
+        math.fsum(
+            a[0] * (b[1] * c[2] - b[2] * c[1])
+            + a[1] * (b[2] * c[0] - b[0] * c[2])
+            + a[2] * (b[0] * c[1] - b[1] * c[0])
+            for a, b, c in triangles
+        )
+        / 6
+    )
+
+
 class Mesh:
     """A closed surface of triangles."""
 
@@ -241,15 +275,20 @@ class Mesh:
         """Take the triangles; a line is then answered through a tree of boxes round them.
 
         Raises:
-            MeshError: there are none.
+            MeshError: there are none, or they do not close: an open surface has no inside, so
+                nothing could be said to share its room.
         """
         if not triangles:
             msg = "the model holds no triangle"
             raise MeshError(msg)
+        gaps = open_edges(triangles)
+        if gaps:
+            msg = f"the model's surface is not closed: it is open at {gaps} edges"
+            raise MeshError(msg)
+        if enclosed(triangles) < LEAST_VOLUME_MM3:
+            msg = "the model's surface encloses nothing"
+            raise MeshError(msg)
         self.triangles = len(triangles)
-        #: Lines that crossed the surface an odd number of times, and lines asked.
-        self.odd = 0
-        self.asked = 0
         self._root = _tree(
             [
                 ((sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3, sum(p[2] for p in t) / 3), t)
@@ -309,11 +348,9 @@ class Mesh:
         return kept
 
     def spans(self, origin: Vec, along: Vec) -> list[Span]:
-        """See :class:`Solid`. A line that grazes an edge answers nothing, and is counted."""
+        """See :class:`Solid`. A line that only grazes an edge or a corner answers nothing."""
         found = self.crossings(origin, along)
-        self.asked += 1
         if len(found) % 2:
-            self.odd += 1
             return []
         return list(zip(found[::2], found[1::2], strict=True))
 

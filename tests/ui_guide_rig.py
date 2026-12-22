@@ -99,7 +99,7 @@ def mesh_glb(triangles: list[Triangle], name: str = "plate") -> bytes:
     return glb_bytes(scene, body)
 
 
-def plate_glb() -> bytes:
+def plate_triangles() -> list[Triangle]:
     """The printed plate, 60 by 40 by 4 mm from z = 0, with a square hole at x = -20 and x = 20.
 
     Each hole is 4 mm wide. The plate is built of solid strips that meet, each a closed box.
@@ -111,13 +111,30 @@ def plate_glb() -> bytes:
     for middle in (-20.0, 20.0):
         for y0, y1 in ((-20.0, -2.0), (2.0, 20.0)):
             found += box_triangles((middle - 2, y0, 0.0), (middle + 2, y1, 4.0))
-    return mesh_glb(found)
+    return found
 
 
 PROGRAM = b"// a made-up program\nvoid setup() {}\nvoid loop() {}\n"
-PRINT = b"solid plate\nendsolid plate\n"
+
+
+def stl_text(triangles: list[Triangle], name: str = "plate") -> bytes:
+    """An STL file of ``triangles`` in its text form, as a slicer opens it."""
+    lines = [f"solid {name}"]
+    for triangle in triangles:
+        corners = [f"vertex {x:g} {y:g} {z:g}" for x, y, z in triangle]
+        lines += ["facet normal 0 0 0", "outer loop", *corners, "endloop", "endfacet"]
+    return "\n".join([*lines, f"endsolid {name}", ""]).encode()
+
+
+PRINT = stl_text(plate_triangles())
+#: The files of the run the guide says its entries come from, in the run's merged work.
+RUN_FILES = {
+    "modules/stand/assembly.py": b"# a made-up assembly\n",
+    "modules/stand/results/parts.tsv": b"plate\t1\n",
+    "modules/wiring/stand.kicad_sch": b"(kicad_sch)\n",
+}
 FILES = {
-    "parts/plate.glb": (plate_glb(), "Plate, for the 3D view"),
+    "parts/plate.glb": (mesh_glb(plate_triangles()), "Plate, for the 3D view"),
     "print/plate.stl": (PRINT, "Plate, to print"),
     "programs/check.ino": (PROGRAM, "The check program"),
 }
@@ -223,7 +240,10 @@ def guide_data() -> dict[str, Any]:
                 2,
                 role="fastener",
                 shape=[_cylinder(3.5, 0.5, 0, 3.2)],
-                drawn={"name": "washer", "sizes": {}},
+                drawn={
+                    "name": "washer",
+                    "sizes": {"outer": mm(7), "inner": mm(3.2), "height": mm(0.5)},
+                },
             ),
             _part(
                 "nut",
@@ -231,7 +251,7 @@ def guide_data() -> dict[str, Any]:
                 2,
                 role="fastener",
                 shape=[_cylinder(2.9, 2.4, 0, 2.6)],
-                drawn={"name": "nut", "sizes": {}},
+                drawn={"name": "nut", "sizes": {"across_flats": mm(5.5), "height": mm(2.4)}},
             ),
             _part(
                 "sensor",
@@ -312,6 +332,15 @@ def guide_data() -> dict[str, Any]:
                 "gives": [{"part": p, "count": pieces(1)} for p in ("sensor", "plug")],
                 "source": maker_page("A shop"),
             },
+            {
+                "id": "meter",
+                "group": "Tools",
+                "name": "Multimeter, and hex keys",
+                "why": "To check the wires.",
+                "lab": True,
+                "supplies": ["multimeter", "hex_keys"],
+                "source": AFTER,
+            },
         ],
         "print_settings": [
             {"name": "Layers", "value": mm(0.2), "source": AFTER},
@@ -348,7 +377,13 @@ def guide_data() -> dict[str, Any]:
             "id": "meter",
             "title": "Check with a multimeter",
             "steps": [
-                {"id": "beep", "title": "Beep", "text": "Touch the tips.", "source": AFTER},
+                {
+                    "id": "beep",
+                    "title": "Beep",
+                    "text": "Touch the tips.",
+                    "shows": [{"kind": "supply", "supply": "multimeter"}],
+                    "source": AFTER,
+                },
             ],
         },
         "program": [
@@ -378,6 +413,30 @@ def guide_data() -> dict[str, Any]:
                         "text": "Wave at the sensor.",
                         "key": "1",
                         "right_when": "It answers.",
+                        "shows": [
+                            {"kind": "part", "part": "sensor"},
+                            {
+                                "kind": "build",
+                                "azimuth": deg(40),
+                                "elevation": deg(20),
+                                "arrows": [
+                                    {
+                                        "kind": "straight",
+                                        "start": at(0, 0, 20),
+                                        "end": at(9, 0, 20),
+                                    },
+                                    {
+                                        "kind": "round",
+                                        "centre": at(0, 0, 0),
+                                        "axis": "z",
+                                        "radius": mm(20),
+                                        "start": deg(0),
+                                        "sweep": deg(120),
+                                    },
+                                ],
+                                "says": "A hand waves over the sensor",
+                            },
+                        ],
                         "source": AFTER,
                     }
                 ],
@@ -405,6 +464,10 @@ def plant_guide(run_dir: Path, edit: Edit | None = None) -> Path:
     for name, (data, _) in FILES.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(data)
+    for name, data in RUN_FILES.items():
+        path = run_dir / "worktrees" / "_integration" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     held = guide_data()
     if edit is not None:
         edit(held)
