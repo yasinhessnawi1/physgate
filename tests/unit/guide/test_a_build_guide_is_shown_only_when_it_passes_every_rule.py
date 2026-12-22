@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Any, get_args
 import pytest
 from ui_guide_rig import (
     FILES,
+    Triangle,
     at,
     deg,
     guide_data,
@@ -25,16 +27,27 @@ from ui_guide_rig import (
     pieces,
     plant_guide,
     plate_triangles,
+    stl_text,
 )
 
 from physgate.build.guide import folder as folder_module
 from physgate.build.guide.check import VIEW_DEGREES, WAYS, left_of
 from physgate.build.guide.components import main, merged, reader
 from physgate.build.guide.folder import Loaded, Read, guide_of, load, taken
-from physgate.build.guide.schema import DRAWN_SIZES, Drawing, Supply, WireColour
+from physgate.build.guide.schema import (
+    DRAWN_SIZES,
+    Drawing,
+    Front,
+    Supply,
+    WayArrow,
+    WireColour,
+)
 
 UI = Path(__file__).resolve().parents[3] / "ui" / "src"
-WAYS_TO_GO = ("tilt_forward", "drive_forward", "drive_back", "turn_left", "turn_right")
+#: The arrows that go along the build's own way, those that go round over it, and both.
+WAYS_ALONG = ("tilt_forward", "drive_forward", "drive_back")
+WAYS_ROUND = ("turn_left", "turn_right")
+WAYS_TO_GO = get_args(WayArrow.model_fields["kind"].annotation)
 Edit = Callable[[dict[str, Any]], None]
 
 
@@ -79,8 +92,41 @@ def test_left_is_up_turned_into_forward() -> None:
         assert ((way, 0) if axis == 0 else (0, way)) == (-y, x)
 
 
-def test_a_wheel_on_its_side_seen_from_there_passes(tmp_path: Path) -> None:
-    assert _loaded(tmp_path, _wheeled()).checked.reasons == ()
+@pytest.mark.parametrize(("azimuth", "elevation"), [(0, 20), (50, 20), (-50, 20), (0, 55)])
+def test_a_wheel_on_its_side_seen_from_there_passes(
+    azimuth: float, elevation: float, tmp_path: Path
+) -> None:
+    edit = _then(_wheeled(), _seen_at(azimuth, elevation))
+    assert _loaded(tmp_path, edit).checked.reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("kind", "azimuth", "elevation"),
+    [
+        *((kind, way, 5) for kind in WAYS_ALONG for way in (55, 125, 235, 305)),
+        *((kind, way, 20) for kind in WAYS_ROUND for way in (0, 90, 270)),
+    ],
+)
+def test_an_arrow_seen_well_aside_passes(
+    kind: str, azimuth: float, elevation: float, tmp_path: Path
+) -> None:
+    edit = _then(_arrow(kind=kind), _seen_at(azimuth, elevation))
+    assert _loaded(tmp_path, edit).checked.reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("sides", "passes"), [(64, True), (24, True), (8, False), (6, False), (4, False)]
+)
+def test_a_printed_wheel_is_round_by_its_own_solid(
+    sides: int, passes: bool, tmp_path: Path
+) -> None:
+    folder = plant_guide(tmp_path, _printed_wheel(sides))
+    for name, data in _wheel_files(sides).items():
+        (folder / name).write_bytes(data)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    refused = "wheel in the step wave is no wheel that rolls forward"
+    assert loaded.checked.reasons == (() if passes else (refused,))
 
 
 def test_a_folder_with_no_guide_has_none(tmp_path: Path) -> None:
@@ -267,6 +313,78 @@ def _bar_for_a_wheel(guide: dict[str, Any]) -> None:
     bar["drawn"] = {"name": "plain_block", "sizes": sizes}
 
 
+def _square_plate_for_a_wheel(guide: dict[str, Any]) -> None:
+    """As tall as it is long and as thin as a wheel, so the box round it is a wheel's."""
+    _wheeled()(guide)
+    plate = _one(guide["parts"], "wheel")
+    plate["shape"] = [{"kind": "box", "size": at(20, 20, 4), "centre": at(0, 0, 2)}]
+    sizes = {"width": mm(20), "length": mm(20), "height": mm(4)}
+    plate["drawn"] = {"name": "plain_block", "sizes": sizes}
+
+
+def _lathe(sides: int) -> list[Triangle]:
+    """A closed wheel about z with as many corners as ``sides``.
+
+    It has a hub longer than the web, a hole for the axle, and a rim with a groove round it.
+    """
+    outline = [(2.0, -3.0), (4.0, -3.0), (4.0, -1.0), (8.0, -1.0), (8.0, -2.0), (10.0, -2.0)]
+    outline += [(8.8, -0.6), (8.8, 0.6)]
+    outline += [(10.0, 2.0), (8.0, 2.0), (8.0, 1.0), (4.0, 1.0), (4.0, 2.0), (2.0, 2.0)]
+    turns = [2 * math.pi * i / sides for i in range(sides)]
+    rings = [[(r * math.cos(a), r * math.sin(a), z) for r, z in outline] for a in turns]
+    found: list[Triangle] = []
+    for one, two in zip(rings, rings[1:] + rings[:1], strict=True):
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            found += [(one[i], two[i], two[j]), (one[i], two[j], one[j])]
+    return found
+
+
+def _wheel_files(sides: int) -> dict[str, bytes]:
+    made = _lathe(sides)
+    return {"parts/wheel.glb": mesh_glb(made, "wheel"), "print/wheel.stl": stl_text(made, "wheel")}
+
+
+def _printed_wheel(sides: int) -> Edit:
+    """The wheel of :func:`_wheeled` as a printed part, from its own mesh."""
+
+    def edit(guide: dict[str, Any]) -> None:
+        _wheeled()(guide)
+        wheel = _one(guide["parts"], "wheel")
+        del wheel["shape"], wheel["drawn"]
+        wheel |= {"role": "printed", "file": "parts/wheel.glb"}
+        guide["shopping"][0]["gives"].pop()
+        printed = {"part": "wheel", "file": "print/wheel.stl"}
+        guide["prints"].append(guide["prints"][0] | printed)
+        for name, data in _wheel_files(sides).items():
+            size = {"value": len(data), "unit": "byte"}
+            sha256 = hashlib.sha256(data).hexdigest()
+            guide["files"].append({"file": name, "sha256": sha256, "size": size, "what": "Wheel"})
+
+    return edit
+
+
+def _seen_at(azimuth: float, elevation: float) -> Edit:
+    def edit(guide: dict[str, Any]) -> None:
+        _test_pictures(guide)[1].update(azimuth=deg(azimuth), elevation=deg(elevation))
+
+    return edit
+
+
+def _then(*edits: Edit) -> Edit:
+    def edit(guide: dict[str, Any]) -> None:
+        for one in edits:
+            one(guide)
+
+    return edit
+
+
+def _in_the_middle(guide: dict[str, Any]) -> None:
+    """The wheel a hair right of the build's middle, which is on neither side of it."""
+    _wheeled()(guide)
+    _one(guide["instances"], "wheel")["position"] = at(0.5, 0, 40)
+
+
 FAULTS: dict[str, tuple[Edit, str]] = {
     "a picture of a part that is not there": (_unknown_picture, "names the part motor"),
     "forward the wrong way round": (_front("-y"), "plug does not lie at the front, which is -y"),
@@ -281,6 +399,27 @@ FAULTS: dict[str, tuple[Edit, str]] = {
     ),
     "a wheel on the other side": (_wheeled("left", 180), "wheel in the step wave is not on the le"),
     "a wheel seen from behind the build": (_wheeled(seen_from=180), "wheel from its other side"),
+    "a square plate for a wheel": (_square_plate_for_a_wheel, "wave is no wheel that rolls"),
+    "a wheel in the middle": (_in_the_middle, "wheel in the step wave is not on the right"),
+    # Head-on, the cosine of 90 degrees is a hair over none, which is no side.
+    "a wheel seen head-on": (_wheeled(seen_from=90), "wheel from its other side or edge on"),
+    "a wheel seen nearly head-on": (_wheeled(seen_from=65), "from its other side or edge on"),
+    "a wheel seen from above": (_then(_wheeled(), _seen_at(0, 65)), "other side or edge on"),
+    **{
+        f"{kind} seen from {way}": (
+            _then(_arrow(kind=kind), _seen_at(way, 5)),
+            f"the step wave shows its arrow {kind} end on",
+        )
+        for kind in WAYS_ALONG
+        for way in (90, 270, 65, 115)
+    },
+    **{
+        f"{kind} seen level": (
+            _then(_arrow(kind=kind), _seen_at(40, 5)),
+            f"the step wave shows its arrow {kind} edge on",
+        )
+        for kind in WAYS_ROUND
+    },
     "a wheel that lies flat": (_wheeled(lies=90), "wheel in the step wave is no wheel that rolls"),
     "a bar for a wheel": (_bar_for_a_wheel, "wheel in the step wave is no wheel that rolls"),
     "a roller for a wheel": (_wheeled(wide=18), "wheel in the step wave is no wheel that rolls"),
@@ -597,6 +736,8 @@ def test_a_convex_outline_is_read_whichever_way_round_it_is_given() -> None:
         _one_tool_twice,
         _one_part_twice,
         _front("up"),
+        # Past straight up the camera is on the build's other side; under the ground, left is right.
+        *(_seen_at(0, elevation) for elevation in (-20, 0, 90, 160)),
         _arrow(kind="drive_backwards"),
         _arrow(kind="wheel_forward", wheel="plug"),
         # An arrow says what it means, and has no direction that could be the other one.
@@ -644,7 +785,7 @@ def test_a_number_is_never_bare_in_the_guide() -> None:
 def _listed(text: str, name: str) -> list[str]:
     found = re.search(rf"export const {name} = \[(.*?)\] as const;", text, re.S)
     assert found is not None
-    return re.findall(r'"([a-z0-9_]+)"', found.group(1))
+    return re.findall(r'"([^"]+)"', found.group(1))
 
 
 def test_the_app_draws_every_picture_and_wire_the_layout_names() -> None:
@@ -657,6 +798,15 @@ def test_the_app_draws_every_picture_and_wire_the_layout_names() -> None:
     assert {name: tuple(re.findall(r'"(\w+)"', sizes)) for name, sizes in rows} == DRAWN_SIZES
     assert _listed(text, "SUPPLIES") == list(get_args(Supply))
     assert set(DRAWN_SIZES) <= set(get_args(Drawing))
+
+
+def test_the_app_knows_every_way_to_go_and_every_front_the_layout_names() -> None:
+    text = (UI / "api" / "buildGuide.ts").read_text(encoding="utf-8")
+    forwards = list(get_args(Front.model_fields["forward"].annotation))
+    assert _listed(text, "WAYS_TO_GO") == list(WAYS_TO_GO)
+    assert _listed(text, "FORWARDS") == forwards
+    assert list(WAYS) == forwards
+    assert sorted(WAYS_ALONG + WAYS_ROUND) == sorted(WAYS_TO_GO)
 
 
 def test_the_app_s_camera_opens_as_wide_as_the_rules_judge_by() -> None:

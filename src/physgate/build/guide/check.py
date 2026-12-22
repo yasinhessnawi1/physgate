@@ -27,7 +27,7 @@ In order, and each a sentence when it fails:
 8. **Arrows.** An arrow has a meaning, and the app draws its direction from the front the guide
    states; one that needs a front is refused where there is none (:func:`names`). The part said to
    lie at the front does, a wheel is a disc that rolls that way, on the side said, and is seen
-   from that side.
+   from that side. No arrow is seen so nearly end on or edge on that its way cannot be read.
 
 What passes these can still be wrong: a part turned the wrong way round may fit. The rules find
 the mistakes that arithmetic can find.
@@ -46,6 +46,7 @@ from itertools import combinations
 from pydantic import BaseModel
 
 from physgate.build.guide.schema import (
+    Arrow,
     AssemblyStep,
     FromRun,
     Guide,
@@ -89,9 +90,23 @@ DRAWN_MM = 1.0
 WAYS: Mapping[str, tuple[int, int]] = {"+x": (0, 1), "-x": (0, -1), "+y": (1, 1), "-y": (1, -1)}
 #: How far ahead of the build's middle the part at its front lies, as a share of the way there.
 AT_FRONT = 0.25
-#: How far a wheel's length may be from its height, and how wide it may be, as shares of its height.
-ROUND = 0.1
+#: How much less than its furthest a wheel may reach in some direction, as a share: a circle a
+#: printer's file draws with ten corners or more passes, and an octagon (0.076) does not.
+ROUND = 0.05
+#: How wide a wheel may be, as a share of its height.
 FLAT = 0.75
+#: The lines through a wheel's axle that find how far it reaches, a half turn of them, and the
+#: places along the axle where each is asked. A groove or a hub is met at some, the rim at others.
+ROUND_LINES = 36
+ROUND_PLACES = 12
+#: The least share of an arrow's length, or of a wheel's face, the camera sees: half, which is 30
+#: degrees off the arrow's own line or off the wheel's plane. Less than that is mostly the arrow's
+#: head, and no figure near the arithmetic's own error can pass for a side.
+SEEN_SHARE = 0.5
+#: The same for an arrow that goes round over the build, whose circle lies level: a quarter, near
+#: 15 degrees over the ground. A flatter circle's near and far halves, which go opposite ways,
+#: fall on each other.
+SEEN_ROUND = 0.25
 #: How many of a part's sample lines must reach it for it to be seen.
 SEEN_LINES = 2
 #: How many lines along each side of a part find the points of its surface that are aimed at.
@@ -592,6 +607,48 @@ def left_of(forward: str) -> tuple[int, int]:
     return (1, sign) if along == 0 else (0, -sign)
 
 
+def sight_of(shown: ShownBuild) -> Vec:
+    """The way from the build to the camera of a picture, one long."""
+    az, el = (math.radians(a.value) for a in (shown.azimuth, shown.elevation))
+    return math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)
+
+
+def _is_round(wheel: Placed, across: int) -> bool:
+    """Whether the solid itself reaches equally far all the way round its middle line.
+
+    Its furthest at each angle counts, wherever along ``across`` that is, so a groove in the rim,
+    a hub or holes in the web take nothing away; a corner or a gap in the rim does.
+    """
+    low, high = wheel.bounds
+    middle = _middle(wheel)
+    u, v = (across + 1) % 3, (across + 2) % 3
+    reaches: list[float] = []
+    for i in range(ROUND_LINES):
+        # A little off a regular grid, so that no line runs along a face or an edge.
+        angle = math.pi * (i + 0.37) / ROUND_LINES
+        along = [0.0, 0.0, 0.0]
+        along[u], along[v] = math.cos(angle), math.sin(angle)
+        one = other = 0.0
+        for j in range(ROUND_PLACES):
+            origin = list(middle)
+            origin[across] = low[across] + (high[across] - low[across]) * (j + 0.47) / ROUND_PLACES
+            spans = wheel.spans((origin[0], origin[1], origin[2]), (along[0], along[1], along[2]))
+            if spans:
+                one, other = max(one, spans[-1][1]), max(other, -spans[0][0])
+        reaches += [one, other]
+    return min(reaches) >= (1 - ROUND) * max(reaches) > 0
+
+
+def _unread(arrow: Arrow, along: int, sight: Vec) -> str | None:
+    """How ``arrow`` is seen when its way cannot be read from ``sight``, or none."""
+    if arrow.kind in ("tilt_forward", "drive_forward", "drive_back"):
+        # What is seen of a line is the sine of its angle to the sight.
+        return "end on" if math.sqrt(1 - sight[along] ** 2) < SEEN_SHARE else None
+    if arrow.kind in ("turn_left", "turn_right"):
+        return "edge on" if sight[2] < SEEN_ROUND else None
+    return None
+
+
 def _directions(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     """Rule 8, for a build that has a front."""
     if guide.front is None:
@@ -605,20 +662,24 @@ def _directions(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     if ahead < AT_FRONT * (high[along] - low[along]) / 2:
         found.append(f"{guide.front.at} does not lie at the front, which is {guide.front.forward}")
     for step, shown in _shown_builds(guide):
+        sight = sight_of(shown)
         for arrow in shown.arrows:
+            unread = _unread(arrow, along, sight)
+            if unread is not None:
+                found.append(f"the step {step} shows its arrow {arrow.kind} {unread}")
             if not isinstance(arrow, WheelArrow):
                 continue
             wheel = placed[arrow.wheel]
             size = minus(wheel.bounds[1], wheel.bounds[0])
-            if abs(size[along] - size[2]) > ROUND * size[2] or size[across] > FLAT * size[2]:
+            if size[across] > FLAT * size[2] or not _is_round(wheel, across):
                 found.append(f"{arrow.wheel} in the step {step} is no wheel that rolls forward")
             to_left = left * (_middle(wheel)[across] - middle[across])
             side = 1 if arrow.side == "left" else -1
-            if side * to_left <= 0:
+            # All of it lies on its side: one that the middle runs through is on neither.
+            if side * to_left <= size[across] / 2:
                 found.append(f"{arrow.wheel} in the step {step} is not on the {arrow.side}")
-            angle = math.radians(shown.azimuth.value)
-            if side * left * (math.cos(angle), math.sin(angle))[across] <= 0:
-                found.append(f"the step {step} shows {arrow.wheel} from its other side")
+            if side * left * sight[across] < SEEN_SHARE:
+                found.append(f"the step {step} shows {arrow.wheel} from its other side or edge on")
     return found
 
 

@@ -194,6 +194,17 @@ class Angle(_Held):
     unit: Literal["deg"]
 
 
+class Above(_Held):
+    """How high over the ground a picture is taken from, in degrees.
+
+    At 90 it looks straight down, past 90 it is on the other side of the build, and under the
+    ground left and right change places: none of these shows what the picture says.
+    """
+
+    value: Annotated[Finite, Field(gt=0, lt=90)]
+    unit: Literal["deg"]
+
+
 class Volume(_Held):
     """A volume in cubic millimetres."""
 
@@ -574,7 +585,7 @@ class ShownBuild(_Held):
 
     kind: Literal["build"]
     azimuth: Angle
-    elevation: Angle
+    elevation: Above
     arrows: Annotated[tuple[Arrow, ...], Field(max_length=4)] = ()
 
 

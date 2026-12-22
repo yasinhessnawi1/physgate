@@ -452,13 +452,17 @@ function shownIn(raw: unknown): Shown {
       return { kind: "part", part: text(held.part, "a picture's part") };
     case "supply":
       return { kind: "supply", supply: oneOf(held.supply, SUPPLIES, "a tool or a supply") };
-    case "build":
+    case "build": {
+      const elevation = measure(held.elevation, "deg", "a picture's elevation");
+      if (elevation <= 0 || elevation >= 90)
+        throw new ShapeError("a picture's elevation, above the ground and not straight down");
       return {
         kind: "build",
         azimuth: measure(held.azimuth, "deg", "a picture's azimuth"),
-        elevation: measure(held.elevation, "deg", "a picture's elevation"),
+        elevation,
         arrows: list(held.arrows, "a picture's arrows").map(arrow),
       };
+    }
   }
 }
 

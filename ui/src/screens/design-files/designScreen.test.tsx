@@ -194,6 +194,27 @@ describe("which tab opens", () => {
   });
 });
 
+describe("a picture of the build", () => {
+  const seenAt = (elevation: number) => {
+    const changed = structuredClone(served) as unknown as {
+      guide: { tests: { steps: { shows: { kind: string; elevation?: unknown }[] }[] }[] };
+    };
+    const shows = changed.guide.tests[0]?.steps[0]?.shows ?? [];
+    const build = shows.find((one) => one.kind === "build");
+    if (build === undefined) throw new Error("the kept guide has a picture of the build");
+    build.elevation = { value: elevation, unit: "deg" };
+    return () => guideAnswer(changed);
+  };
+
+  it.each([-20, 0, 90, 160])("is not read when it is taken from %d degrees up", (elevation) => {
+    expect(seenAt(elevation)).toThrow("above the ground and not straight down");
+  });
+
+  it.each([0.5, 40, 89.5])("is read when it is taken from %d degrees up", (elevation) => {
+    expect(seenAt(elevation)).not.toThrow();
+  });
+});
+
 describe("the assembly", () => {
   it("opens the step its address names, with its parts, its warning and its check", async () => {
     await open("&section=assemble&step=2");
