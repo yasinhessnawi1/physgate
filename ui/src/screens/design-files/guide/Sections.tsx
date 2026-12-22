@@ -24,7 +24,7 @@ import {
   useWorld,
   Warning,
 } from "./parts";
-import { StageView, wantsStill } from "./StageView";
+import { StageView, useStill } from "./StageView";
 import { type Ticks, useTicks } from "./ticks";
 import { GUIDE_COPY as COPY, type SectionId, SECTIONS } from "./words";
 
@@ -63,7 +63,14 @@ export function Overview() {
   const { guide, to } = useWorld();
   const ticks = useTicks();
   const [apart, setApart] = useState(0);
-  const [turning, setTurning] = useState(() => !wantsStill());
+  const still = useStill();
+  const [turning, setTurning] = useState(!still);
+  // A new wish for less motion stops it; the end of one does not start it again.
+  const [was, setWas] = useState(still);
+  if (was !== still) {
+    setWas(still);
+    if (still) setTurning(false);
+  }
   return (
     <>
       <div className="pg-guide-hero">

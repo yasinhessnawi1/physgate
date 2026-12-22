@@ -614,16 +614,15 @@ def sight_of(shown: ShownBuild) -> Vec:
     return math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)
 
 
-def _is_round(wheel: Placed, across: int) -> bool:
-    """Whether the solid itself reaches equally far all the way round its middle line.
+def _reaches(wheel: Placed, across: int, middle: Vec) -> list[tuple[float, float, float]]:
+    """How far the solid reaches from the line along ``across`` through ``middle``, all round it.
 
-    Its furthest at each angle counts, wherever along ``across`` that is, so a groove in the rim,
-    a hub or holes in the web take nothing away; a corner or a gap in the rim does.
+    Each is the furthest at one angle, wherever along the line that is, with the two parts of the
+    way it was found in.
     """
     low, high = wheel.bounds
-    middle = _middle(wheel)
     u, v = (across + 1) % 3, (across + 2) % 3
-    reaches: list[float] = []
+    reaches: list[tuple[float, float, float]] = []
     for i in range(ROUND_LINES):
         # A little off a regular grid, so that no line runs along a face or an edge.
         angle = math.pi * (i + 0.37) / ROUND_LINES
@@ -636,7 +635,22 @@ def _is_round(wheel: Placed, across: int) -> bool:
             spans = wheel.spans((origin[0], origin[1], origin[2]), (along[0], along[1], along[2]))
             if spans:
                 one, other = max(one, spans[-1][1]), max(other, -spans[0][0])
-        reaches += [one, other]
+        reaches += [(one, along[u], along[v]), (other, -along[u], -along[v])]
+    return reaches
+
+
+def _is_round(wheel: Placed, across: int) -> bool:
+    """Whether the solid itself reaches equally far all the way round its middle line.
+
+    A groove in the rim, a hub or holes in the web take nothing away; a corner or a gap in the rim
+    does. The middle is that of the circle that fits the rim best: a circle drawn with an odd
+    number of corners does not lie in the middle of the box round it.
+    """
+    middle = list(_middle(wheel))
+    first = _reaches(wheel, across, _middle(wheel))
+    for axis, part in (((across + 1) % 3, 1), ((across + 2) % 3, 2)):
+        middle[axis] += 2 * sum(one[0] * one[part] for one in first) / len(first)
+    reaches = [one[0] for one in _reaches(wheel, across, (middle[0], middle[1], middle[2]))]
     return min(reaches) >= (1 - ROUND) * max(reaches) > 0
 
 

@@ -491,6 +491,37 @@ describe("the pictures", () => {
 });
 
 describe("the view that turns by itself", () => {
+  it("stops, and says so, when the person's system asks for less motion", async () => {
+    let still = false;
+    const heard = new Set<() => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return still;
+      },
+      addEventListener: (_: string, one: () => void) => heard.add(one),
+      removeEventListener: (_: string, one: () => void) => heard.delete(one),
+    }));
+    const wish = (now: boolean) => {
+      act(() => {
+        still = now;
+        for (const one of heard) one();
+      });
+    };
+    await open();
+    expect(button("Stop turning")).toBeDefined();
+    wish(true);
+    expect(button("Turn by itself")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+    // Asked for, it turns all the same; and it does not begin by itself when the wish ends.
+    act(() => button("Turn by itself")?.click());
+    expect(shown.at(-1)).toMatchObject({ turning: true });
+    wish(false);
+    wish(true);
+    wish(false);
+    expect(button("Turn by itself")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+  });
+
   it("says it has stopped once a person takes it, and turns again when asked", async () => {
     await open();
     expect(button("Stop turning")).toBeDefined();

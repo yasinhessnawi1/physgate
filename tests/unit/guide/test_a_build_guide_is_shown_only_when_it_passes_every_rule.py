@@ -129,6 +129,26 @@ def test_a_printed_wheel_is_round_by_its_own_solid(
     assert loaded.checked.reasons == (() if passes else (refused,))
 
 
+@pytest.mark.parametrize("turned", [0, 7, 13, 19, 25])
+@pytest.mark.parametrize(
+    ("sides", "passes"), [(8, False), (10, True), (11, True), (13, True), (15, True)]
+)
+def test_a_wheel_with_few_corners_is_judged_from_its_own_middle(
+    sides: int, passes: bool, turned: float, tmp_path: Path
+) -> None:
+    def edit(guide: dict[str, Any]) -> None:
+        _wheeled()(guide)
+        wheel = _one(guide["parts"], "wheel")
+        angles = [2 * math.pi * i / sides + math.radians(turned) for i in range(sides)]
+        outline = [[10 * math.cos(a), 10 * math.sin(a)] for a in angles]
+        prism = {"kind": "prism", "outline": outline, "unit": "mm", "length": mm(4)}
+        wheel["shape"] = [prism | {"centre": at(0, 0, 0), "bore": mm(3)}]
+
+    reasons = _loaded(tmp_path, edit).checked.reasons
+    refused = "wheel in the step wave is no wheel that rolls forward"
+    assert reasons == (() if passes else (refused,))
+
+
 def test_a_folder_with_no_guide_has_none(tmp_path: Path) -> None:
     assert load(reader(tmp_path), merged(tmp_path)) is None
 

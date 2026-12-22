@@ -22,7 +22,7 @@ const ZOOM = 1.2;
 
 const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 /** Whether the person asked their system for less motion. */
-export function wantsStill(): boolean {
+function wantsStill(): boolean {
   try {
     return window.matchMedia(LESS_MOTION).matches;
   } catch {
@@ -42,6 +42,11 @@ function watchStill(changed: () => void): () => void {
   };
 }
 
+/** Whether the person's system asks for less motion, followed while it is shown. */
+export function useStill(): boolean {
+  return useSyncExternalStore(watchStill, wantsStill);
+}
+
 export function StageView({
   show,
   children,
@@ -58,7 +63,7 @@ export function StageView({
 }) {
   const { shop, noShop } = useWorld();
   const theme = useThemeNow();
-  const still = useSyncExternalStore(watchStill, wantsStill);
+  const still = useStill();
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const asked = useRef(show);
