@@ -16,6 +16,7 @@ const FILES = import.meta.glob<string>("../../icons/*.svg", {
 export const ICON_NAMES = [
   "activity",
   "arrow-down",
+  "arrow-left",
   "arrow-right",
   "arrow-up-from-line",
   "arrow-up",

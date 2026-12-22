@@ -88,7 +88,7 @@ export const VIEWS: readonly ViewDef[] = [
     run: true,
     title: "Design files",
     icon: "package",
-    component: lazy(() => import("./design-files/DesignFiles")),
+    component: lazy(() => import("./design-files/DesignScreen")),
   },
   {
     group: "run",

@@ -1,0 +1,94 @@
+/** The build guide's own words: its sections, its buttons and what each state says. */
+export const GUIDE_COPY = {
+  tab: "Build guide",
+  filesTab: "All files",
+  tabs: "Build guide or all files",
+  none: "This run has no build guide.",
+  errorTitle: "The build guide could not be read",
+  refusedTitle: "The build guide is not shown",
+  refusedBody:
+    "A guide is shown only when it passes every check. This one did not, for these reasons. The run's files are under All files.",
+  sections: "Guide sections",
+  loading: "Making the 3D view ready",
+  failed: "The 3D view is not shown",
+  failedBody: "The written steps work without it.",
+  view: "3D view of the build. Arrow keys turn it, plus and minus zoom, Home resets it.",
+  apart: "Take it apart",
+  turn: "Turn by itself",
+  stop: "Stop turning",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  resetView: "Reset the view",
+  otherSide: "See the other side",
+  back: "Back",
+  next: "Next step",
+  again: "Show again",
+  steps: "Assembly steps",
+  stepOf: (n: number, of: number) => `Step ${String(n)} of ${String(of)}`,
+  stepName: (n: number, title: string) => `Step ${String(n)}: ${title}`,
+  parts: "Parts for this step",
+  tools: "Tools",
+  rightWhen: "Right when",
+  done: "Done",
+  newParts:
+    "New parts stand out in a bright colour. Drag to turn the picture. The left and right arrow keys change the step.",
+  warning: "Careful",
+  sources: "Where this comes from",
+  fromRun: "This run",
+  written: "Written after the run by an AI",
+  goodToKnow: "Good to know",
+  changes: "What this guide changed from the design",
+  printed: "Printed",
+  makerModel: "Maker's 3D model",
+  datasheet: "Drawn from the datasheet",
+  drawn: "Drawn",
+  leftToGet: (n: number) =>
+    n === 0 ? "You have everything." : `${String(n)} ${n === 1 ? "thing" : "things"} left to get`,
+  filter: "Filter the shopping list",
+  everything: "Everything",
+  askLab: "Ask the lab",
+  onlyBuy: "Only what to buy",
+  lab: "Ask the lab",
+  labNote:
+    "Ask a university lab first for what is marked. The mark is a guess about what labs keep.",
+  each: "each",
+  got: (name: string) => `Got it: ${name}`,
+  print: "Print the parts",
+  printed_: (name: string) => `Printed: ${name}`,
+  download: "Download",
+  copy: "Copy the program",
+  copied: "Copied. Paste it into the Arduino IDE.",
+  copyFailed: "Copying was blocked. Use Download instead.",
+  rails: "First, name your shared lines",
+  wired: "Done, and each wire tugged gently",
+  type: "Type",
+  see: "What you see",
+  reason: "Likely reason",
+  fix: "What to do",
+  open: { wire: "Open the wiring", program: "Open the programs", test: "Open the tests" },
+  progress: (done: number, of: number) => `${String(done)} of ${String(of)} done`,
+} as const;
+
+/** The guide's sections, in the order they are followed, by the name its address carries. */
+export const SECTIONS = [
+  { id: "overview", title: "Overview", lead: "What you build" },
+  { id: "get", title: "What to get", lead: "Parts, tools and where to find them" },
+  { id: "print", title: "Print", lead: "The printed parts and their settings" },
+  { id: "assemble", title: "Assemble", lead: "Put it together, one step at a time" },
+  { id: "wire", title: "Wire", lead: "One picture at a time" },
+  { id: "program", title: "Program", lead: "Load the programs" },
+  { id: "test", title: "Test", lead: "Check each part, then let it go" },
+  { id: "fix", title: "Fix problems", lead: "When something is wrong" },
+] as const;
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** The section an address asks for; the overview for anything else. */
+export function sectionOf(asked: string | null): SectionId {
+  return SECTIONS.find((one) => one.id === asked)?.id ?? "overview";
+}
+
+/** The step an address asks for, counted from 1 there and from 0 here, held inside the guide. */
+export function stepIndex(asked: string | null, count: number): number {
+  const n = asked === null || !/^\d{1,3}$/.test(asked) ? 1 : Number(asked);
+  return Math.min(Math.max(n, 1), count) - 1;
+}
