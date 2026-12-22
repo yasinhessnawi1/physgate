@@ -99,7 +99,7 @@ export function Assemble({ index }: { readonly index: number }) {
       <article className="pg-guide-step" aria-live="polite">
         <header>
           <p className="pg-guide-count">{COPY.stepOf(index + 1, guide.assembly.length)}</p>
-          <h3>{step.title}</h3>
+          <h2>{step.title}</h2>
         </header>
         {step.warning !== null && <Warning>{step.warning}</Warning>}
         <ol className="pg-guide-do">
@@ -118,7 +118,7 @@ export function Assemble({ index }: { readonly index: number }) {
         <RightWhen>{step.rightWhen}</RightWhen>
         <Tick id={`assemble.${step.id}`}>{COPY.done}</Tick>
         <section aria-label={COPY.parts}>
-          <h4>{COPY.parts}</h4>
+          <h3>{COPY.parts}</h3>
           <ul className="pg-guide-parts">
             {partsOf(guide, step).map(([id, n]) => {
               const part = guide.parts.get(id);

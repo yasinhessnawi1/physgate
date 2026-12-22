@@ -29,7 +29,8 @@
   line-height: var(--type-section-title-line);
 }
 
-.pg-guide h4 {
+.pg-guide h4,
+.pg-guide-step section h3 {
   font-size: var(--type-card-title-size);
   line-height: var(--type-card-title-line);
 }
@@ -70,8 +71,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  margin: 0 calc(-1 * var(--space-2));
-  padding: var(--space-2);
+  padding: var(--space-2) 0;
   background: var(--color-bg);
 }
 
@@ -344,7 +344,7 @@
   min-width: 0;
 }
 
-.pg-guide-step header h3 {
+.pg-guide-step header h2 {
   font-size: var(--type-page-title-size);
   line-height: var(--type-page-title-line);
 }
