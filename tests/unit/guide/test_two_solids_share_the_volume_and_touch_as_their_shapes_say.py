@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import math
 import struct
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
-from ui_guide_rig import at, box_triangles, mesh_glb, mm, turn
+from ui_guide_rig import Triangle, at, box_triangles, mesh_glb, mm, turn
 from ui_models_rig import glb_bytes
 
 from physgate.build.guide import solids
@@ -119,10 +120,10 @@ CUBE = box_triangles((-5.0, -5.0, -5.0), (5.0, 5.0, 5.0))
 def _with_nodes(
     nodes: list[dict[str, Any]],
     roots: list[int],
-    triangles: list[tuple[tuple[float, ...], ...]] = CUBE,
+    triangles: Sequence[Triangle] = CUBE,
 ) -> bytes:
     """The triangles' file with other nodes over its one mesh."""
-    data = mesh_glb(triangles)
+    data = mesh_glb(list(triangles))
     size = struct.unpack_from("<I", data, 12)[0]
     scene = json.loads(data[20 : 20 + size])
     scene["nodes"], scene["scenes"] = nodes, [{"nodes": roots}]
@@ -184,7 +185,7 @@ def test_numbers_read_again_by_many_nodes_are_charged_each_time_before_they_are_
     reads: list[int],
 ) -> None:
     """Triangles of no size too, which leave no triangle and so met no limit before."""
-    flat = [((0.0, 0.0, 0.0),) * 3] * 100
+    flat: list[Triangle] = [((0.0, 0.0, 0.0),) * 3] * 100
     many = _with_nodes([{"mesh": 0} for _ in range(1000)], list(range(1000)), flat)
     # Each node costs 1, its primitive 1, 300 points and 300 indices: 602, so 4 fit in 2700
     # with 292 left, which the fifth node's 300 points do not.
