@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { RUNS } from "../playwright.config";
 import { local, serve, type Started, stopServers } from "./serve";
@@ -38,6 +38,32 @@ test.afterAll(async () => {
 const address = (run: string, more = "", theme = "light") =>
   `${server.url}?theme=${theme}#/orchestration/design-files?run=0/${run}${more}`;
 
+/** How many colours the middle of ``of`` has on the screen, each to a sixteenth of its range. */
+async function colours(page: Page, of: Locator): Promise<number> {
+  await of.scrollIntoViewIfNeeded();
+  const png = (await of.screenshot()).toString("base64");
+  // Read back on a page of its own: the guide's own policy lets no such picture in.
+  const reader = await page.context().newPage();
+  const found = await reader.evaluate(async (data) => {
+    const picture = new Image();
+    picture.src = `data:image/png;base64,${data}`;
+    await picture.decode();
+    // The middle alone, so the buttons over a corner of the view are not counted.
+    const [w, h] = [Math.floor(picture.width * 0.6), Math.floor(picture.height * 0.6)];
+    const canvas = new OffscreenCanvas(w, h);
+    const surface = canvas.getContext("2d");
+    if (surface === null) return 0;
+    surface.drawImage(picture, -picture.width * 0.2, -picture.height * 0.2);
+    const { data: seen } = surface.getImageData(0, 0, w, h);
+    const each = new Set<number>();
+    for (let i = 0; i < seen.length; i += 4)
+      each.add(((seen[i] ?? 0) >> 4) * 256 + ((seen[i + 1] ?? 0) >> 4) * 16 + ((seen[i + 2] ?? 0) >> 4)); // prettier-ignore
+    return each.size;
+  }, png);
+  await reader.close();
+  return found;
+}
+
 /** The 3D view is drawn: its controls open only then, and its canvas is no single colour. */
 async function drawn(page: Page) {
   const stage = page.locator('.pg-guide-stage[data-state="ready"]');
@@ -45,6 +71,8 @@ async function drawn(page: Page) {
   const box = await stage.locator("canvas").boundingBox();
   expect(box?.width ?? 0).toBeGreaterThan(200);
   expect(box?.height ?? 0).toBeGreaterThan(200);
+  // The ground and its shadow alone are a few; a lit build has many more.
+  await expect.poll(() => colours(page, stage.locator("canvas"))).toBeGreaterThan(24);
 }
 
 async function clean(page: Page, outbound: readonly string[]) {
@@ -131,6 +159,37 @@ test("a phone's width holds every section without scrolling sideways", async ({ 
       .evaluate((el) => el.scrollWidth - el.clientWidth + document.body.scrollWidth - innerWidth);
     expect(over, section).toBeLessThanOrEqual(0);
   }
+});
+
+test("every row to get has its pictures, and a test's shows the build with its arrow", async ({
+  page,
+}) => {
+  await page.goto(address(SHOWN, "&section=get"));
+  const pictures = page.locator(".pg-guide-item .pg-guide-picture");
+  await expect(pictures).toHaveCount(7);
+  for (const one of await pictures.all())
+    await expect.poll(() => colours(page, one), { timeout: 30_000 }).toBeGreaterThan(4);
+  await page.goto(address(SHOWN, "&section=test"));
+  const shown = page.getByRole("img", { name: "A hand waves over the sensor" });
+  await expect.poll(() => colours(page, shown), { timeout: 30_000 }).toBeGreaterThan(24);
+});
+
+test("nothing floats over a section, and the next one opens at its top", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto(address(SHOWN, "&section=get"));
+  const sections = page.getByRole("navigation", { name: "Guide sections" });
+  await expect(sections).toBeInViewport();
+  const onward = page.locator(".pg-guide-onward");
+  await onward.scrollIntoViewIfNeeded();
+  await expect(sections).not.toBeInViewport();
+  await page.getByRole("link", { name: "Back to top" }).click();
+  await expect(sections).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "What to get" })).toBeFocused();
+  await onward.click();
+  await expect(page).toHaveURL(/section=print/);
+  await expect(page.getByRole("heading", { name: "Print", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Print", exact: true })).toBeInViewport();
 });
 
 test("a guide that fails a rule is refused with its reason, its files still there", async ({
