@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import struct
 from collections.abc import Callable
 from pathlib import Path
@@ -409,3 +410,19 @@ def plant_guide(run_dir: Path, edit: Edit | None = None) -> Path:
         edit(held)
     write_guide(folder, held)
     return folder
+
+
+#: The browser tests' runs: one whose guide is shown, and one whose guide is refused.
+E2E_SHOWN = "guide-shown"
+E2E_REFUSED = "guide-refused"
+
+
+def _miscounted(guide: dict[str, Any]) -> None:
+    guide["parts"][1]["count"] = pieces(3)
+
+
+def guide_runs(made: Path, root: Path) -> None:
+    """Two copies of the run at ``made`` under ``root``: with the guide, and with a wrong one."""
+    for name, edit in ((E2E_SHOWN, None), (E2E_REFUSED, _miscounted)):
+        shutil.copytree(made, root / name, symlinks=True)
+        plant_guide(root / name, edit)
