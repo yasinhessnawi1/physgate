@@ -90,7 +90,7 @@ export function Assemble({ index }: { readonly index: number }) {
   return (
     <div className="pg-guide-assembly">
       <div className="pg-guide-left" ref={view} data-follows={follows}>
-        <StageView show={{ kind: "step", index }} again>
+        <StageView show={{ kind: "step", index }} plays>
           <div className="pg-guide-walk">
             <Button
               icon="arrow-left"

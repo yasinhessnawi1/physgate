@@ -10,13 +10,13 @@ import type { Theme } from "../design/tokens";
 export type Show =
   /** The finished build; ``apart`` from 0 (together) to 1 (every part pulled out). */
   | { readonly kind: "whole"; readonly apart: number; readonly turning: boolean }
-  /** One assembly step: its parts come in, those of earlier steps are in place. */
+  /** One assembly step: its parts come in, over and over; those of earlier steps are in place. */
   | { readonly kind: "step"; readonly index: number };
 
 export interface Stage {
   show(what: Show): void;
-  /** Bring the step's parts in again. */
-  replay(): void;
+  /** Play the step over and over, or stop it at the frame it is at. */
+  play(on: boolean): void;
   /** Turn the view about the model, in degrees across and up. */
   turn(across: number, up: number): void;
   /** Come closer (above 1) or move away (below 1). */

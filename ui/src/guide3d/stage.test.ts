@@ -228,24 +228,76 @@ describe("turning by itself", () => {
 describe("a step", () => {
   const sensor = 2;
 
-  it("brings its parts in, and brings them in again", async () => {
+  const places = () => [...last().places.values()].join(" ");
+  /** Every part's place once the step is finished. */
+  async function finished(): Promise<string> {
+    const { stage } = await opened({ still: true });
+    stage.show({ kind: "step", index: sensor });
+    pass(0.05);
+    return places();
+  }
+
+  it("brings its parts in over and over, and leaves the view where a person turned it", async () => {
+    const settled = await finished();
     const { stage } = await opened();
     stage.show({ kind: "step", index: sensor });
-    pass(8);
-    const settled = [...last().places.values()].join(" ");
-    expect(waiting).toHaveLength(0);
-    stage.replay();
+    pass(1.2);
+    stage.turn(90, 0);
     pass(0.1);
-    expect([...last().places.values()].join(" ")).not.toBe(settled);
-    pass(8);
-    expect([...last().places.values()].join(" ")).toBe(settled);
+    const turned = last().eye;
+    drawn.frames.length = 0;
+    pass(20);
+    const in_ = drawn.frames.map((one) => [...one.places.values()].join(" ") === settled);
+    const begun = in_.filter((one, i) => !one && in_[i - 1] === true).length;
+    expect(begun).toBeGreaterThanOrEqual(2);
+    expect(waiting).toHaveLength(1);
+    expect(last().eye).toEqual(turned);
+  });
+
+  it("stops at the frame it is at, and goes on from there", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(1);
+    stage.play(false);
+    pass(0.1);
+    const held = places();
+    expect(held).not.toBe(settled);
+    pass(10);
+    expect(places()).toBe(held);
+    expect(waiting).toHaveLength(0);
+    stage.turn(30, 0);
+    pass(0.1);
+    expect(places()).toBe(held);
+    stage.play(true);
+    pass(0.1);
+    expect(places()).not.toBe(held);
+    // The next step plays by itself, also after a stop.
+    stage.play(false);
+    stage.show({ kind: "step", index: sensor });
+    pass(1);
+    expect(waiting).toHaveLength(1);
+  });
+
+  it("stands finished when stopped before it began, and plays from its beginning", async () => {
+    const settled = await finished();
+    const { stage } = await opened({ still: true });
+    stage.show({ kind: "step", index: sensor });
+    stage.play(false);
+    pass(0.1);
+    expect(places()).toBe(settled);
+    stage.play(true);
+    pass(0.3);
+    expect(places()).not.toBe(settled);
   });
 
   it("stands finished at once where nothing may move by itself", async () => {
     const moving = await opened();
     moving.stage.show({ kind: "step", index: sensor });
-    pass(8);
-    const settled = [...last().places.values()].join(" ");
+    pass(3.5);
+    moving.stage.play(false);
+    pass(0.1);
+    const settled = places();
     const eye = last().eye;
     const { stage } = await opened({ still: true });
     drawn.frames.length = 0;

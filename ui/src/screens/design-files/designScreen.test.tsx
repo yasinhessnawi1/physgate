@@ -64,8 +64,8 @@ const engine: EngineLoader = () =>
           show: (what) => {
             shown.push(what);
           },
-          replay: () => {
-            calls.push("replay");
+          play: (on) => {
+            calls.push(on ? "play" : "stop");
           },
           turn: (across, up) => {
             calls.push(`turn ${String(across)} ${String(up)}`);
@@ -222,13 +222,31 @@ describe("the assembly", () => {
     expect(window.location.hash).toBe("");
   });
 
-  it("shows a step again and its other side", async () => {
+  it("plays each step until it is stopped there, and shows its other side", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
     await open("&section=assemble&step=2");
+    expect(calls.at(-1)).toBe("play");
     act(() => {
-      button("Show again")?.click();
+      button("Stop")?.click();
+    });
+    expect(calls.at(-1)).toBe("stop");
+    expect(button("Stop")).toBeUndefined();
+    act(() => {
+      button("Play")?.click();
+    });
+    expect(calls.at(-1)).toBe("play");
+    act(() => {
+      button("Stop")?.click();
       button("See the other side")?.click();
     });
-    expect(calls).toEqual(expect.arrayContaining(["replay", "turn 180 0"]));
+    expect(calls.at(-1)).toBe("turn 180 0");
+  });
+
+  it("waits to be asked to play where the person wants less motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    expect(calls.at(-1)).toBe("stop");
+    expect(button("Play")).toBeDefined();
   });
 
   it("says whose shape each bought part has", async () => {

@@ -25,14 +25,14 @@ export function wantsStill(): boolean {
 export function StageView({
   show,
   children,
-  again,
+  plays,
   onTaken,
 }: {
   readonly show: Show;
   /** More controls beside the view's own. */
   readonly children?: ReactNode;
-  /** Whether "Show again" is offered: a step has something to show again. */
-  readonly again?: boolean;
+  /** Whether what is shown plays over and over, with a button to stop it at a frame. */
+  readonly plays?: boolean;
   /** A person has turned or zoomed the view themselves, so it no longer turns by itself. */
   readonly onTaken?: () => void;
 }) {
@@ -46,6 +46,14 @@ export function StageView({
     taken.current = onTaken;
   });
   const [failed, setFailed] = useState<string | null>(null);
+  const key = JSON.stringify(show);
+  // Stopping holds for the step it was pressed in: the next one plays by itself again.
+  const [chosen, setChosen] = useState<{ readonly key: string; readonly playing: boolean }>();
+  const playing = chosen?.key === key ? chosen.playing : !wantsStill();
+  const plan = useRef(playing);
+  useEffect(() => {
+    plan.current = playing;
+  });
 
   useEffect(() => {
     if (shop === null || host.current === null) return;
@@ -57,6 +65,7 @@ export function StageView({
         taken: () => taken.current?.(),
       });
       stage.current.show(asked.current);
+      stage.current.play(plan.current);
     } catch (error) {
       why = error instanceof Error ? error.message : String(error);
     }
@@ -67,7 +76,6 @@ export function StageView({
       stage.current = null;
     };
   }, [shop, theme]);
-  const key = JSON.stringify(show);
   useEffect(() => {
     asked.current = show;
     stage.current?.show(show);
@@ -131,16 +139,17 @@ export function StageView({
               : ""}
         </p>
         <div className="pg-guide-view-buttons">
-          {again === true && (
+          {plays === true && (
             <Button
               variant="browse"
-              icon="play"
+              icon={playing ? "pause" : "play"}
               disabled={!ready}
               onClick={() => {
-                stage.current?.replay();
+                setChosen({ key, playing: !playing });
+                stage.current?.play(!playing);
               }}
             >
-              {COPY.again}
+              {playing ? COPY.pause : COPY.play}
             </Button>
           )}
           <Button

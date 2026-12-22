@@ -2,7 +2,7 @@
  * The guide's 3D stage: the build in the run's own frame, seen by a camera that glides from one
  * step's view to the next. In a step, its new parts wait where they come from, then come in one
  * group after another and take their colour of being new with them; the parts of earlier steps
- * stand in place. The whole build can be turned and pulled apart.
+ * stand in place. A step plays over and over until it is stopped. The whole build can be turned and pulled apart.
  *
  * Nothing is drawn while nothing moves: a frame is asked for only by a change.
  */
@@ -41,6 +41,8 @@ const TRAVEL = 1.05;
 const BETWEEN = 0.42;
 const GLIDE = 0.9;
 const WIRES_IN = 1.3;
+/** How long a finished step is shown before it plays again. */
+const REST = 2;
 /** Whole turns a screw or a nut makes on its way in. */
 const TWISTS = 3;
 
@@ -102,6 +104,8 @@ export class GuideStage implements Stage {
   private ways: readonly Way[] = [];
   private time = 0;
   private ends = 0;
+  /** Whether the step's time runs; stopped, it stands at the frame it was at. */
+  private playing = false;
   private view: View;
   private from: View;
   private wanted: View;
@@ -255,6 +259,7 @@ export class GuideStage implements Stage {
     this.what = what;
     if (what.kind === "step") {
       this.lay(what.index);
+      this.playing = !this.options.still;
       const { target, azimuth, elevation, distance } = this.guide.assembly[what.index]?.camera ?? {
         target: [0, 0, 0] as const,
         azimuth: 40,
@@ -287,10 +292,14 @@ export class GuideStage implements Stage {
     this.ask();
   }
 
-  replay(): void {
+  play(on: boolean): void {
     if (this.what.kind !== "step") return;
-    this.lay(this.what.index);
-    this.reset();
+    this.playing = on;
+    const done = this.ends + WIRES_IN;
+    // Stopped before it began, a step stands finished; played when finished, it begins again.
+    if (!on && this.time === 0) this.time = done;
+    else if (on && this.time >= done) this.time = 0;
+    this.ask();
   }
 
   /** Who is there in step ``index``, who is new, and each group's way in. */
@@ -441,9 +450,9 @@ export class GuideStage implements Stage {
       more = true;
     }
     if (this.what.kind === "step") {
-      const until = this.ends + WIRES_IN;
-      if (this.time < until) {
+      if (this.playing) {
         this.time += passed;
+        if (this.time >= this.ends + WIRES_IN + REST) this.time = 0;
         more = true;
       }
       for (const way of this.ways) {

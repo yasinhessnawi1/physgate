@@ -126,8 +126,10 @@ test("the assembly is walked by keyboard, and the 3D view keeps its own arrow ke
   await page.keyboard.press("+");
   await page.keyboard.press("Home");
   await expect(page.getByText("Step 2 of 3")).toBeVisible();
-  await page.getByRole("button", { name: "Show again" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Step 3: Sensor on the plate" }).click();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sensor on the plate" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
   await page.goBack();
