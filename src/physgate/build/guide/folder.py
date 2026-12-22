@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future
 from dataclasses import dataclass
 
 from pydantic import ValidationError
@@ -108,8 +109,8 @@ def maker_model(read: Read, maker: MakerModel) -> bytes | None:
     return glb
 
 
-_verdicts: dict[tuple[str, ...], Checked] = {}
-_one_at_a_time = threading.Lock()
+_verdicts: dict[tuple[str, ...], Future[Checked]] = {}
+_verdicts_lock = threading.Lock()
 _KEPT = 8
 
 
@@ -118,14 +119,29 @@ def verdict(guide: Guide, sha256: str, files: dict[str, bytes]) -> Checked:
 
     The answer is a function of exactly those bytes, so it is worked out once for them; a file
     that changes is a new question. Nothing is written, so no stored verdict can be forged.
+
+    The lock is held only to look an answer up or to say who works it out, never while the rules
+    run: a request for the same bytes waits for that one answer, and one for another guide does
+    not wait. Rules that broke off leave no answer, so the next request asks again.
     """
     key = (sha256, *(f"{n}:{hashlib.sha256(files[n]).hexdigest()}" for n in sorted(files)))
-    with _one_at_a_time:
-        if key not in _verdicts:
-            while len(_verdicts) >= _KEPT:
-                _verdicts.pop(next(iter(_verdicts)))
-            _verdicts[key] = check(guide, files)
-        return _verdicts[key]
+    with _verdicts_lock:
+        answer = _verdicts.get(key)
+        mine = answer is None
+        if answer is None:
+            answer = _verdicts[key] = Future()
+            done = [k for k, held in _verdicts.items() if held.done()]
+            for old in done[: max(len(_verdicts) - _KEPT, 0)]:
+                del _verdicts[old]
+    if mine:
+        try:
+            answer.set_result(check(guide, files))
+        except BaseException as exc:
+            with _verdicts_lock:
+                _verdicts.pop(key, None)
+            answer.set_exception(exc)
+            raise
+    return answer.result()
 
 
 def load(read: Read) -> Loaded | None:

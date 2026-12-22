@@ -450,17 +450,39 @@ _FORMATS = {5121: ("B", 1), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 _WIDTHS = {"SCALAR": 1, "VEC3": 3}
 #: The most triangles a mesh is read with: a printed part of a desk robot has a few thousand.
 MAX_TRIANGLES = 400_000
+#: The most a whole guide's model files may ask to be read: one for each node, each primitive,
+#: each vertex and each index, counted every time it is read and before it is.
+MAX_READ = 2 * 3 * MAX_TRIANGLES
 
 
-def _column(scene: dict[str, Any], body: bytes, index: int) -> list[tuple[float, ...]]:
+class Budget:
+    """What may still be read of the model files of one guide."""
+
+    def __init__(self, most: int = MAX_READ) -> None:
+        """A budget of ``most`` points, indices, nodes and primitives."""
+        self.left = most
+
+    def charge(self, amount: int) -> None:
+        """Take ``amount`` from what is left.
+
+        Raises:
+            MeshError: there is not that much left.
+        """
+        if not 0 <= amount <= self.left:
+            msg = "the models ask for more points and triangles than a guide may have"
+            raise MeshError(msg)
+        self.left -= amount
+
+
+def _column(
+    scene: dict[str, Any], body: bytes, index: int, budget: Budget
+) -> list[tuple[float, ...]]:
     accessor = scene["accessors"][index]
     view = scene["bufferViews"][accessor["bufferView"]]
     letter, size = _FORMATS[accessor["componentType"]]
     width = _WIDTHS[accessor["type"]]
     count = int(accessor["count"])
-    if not 0 <= count <= 3 * MAX_TRIANGLES:
-        msg = f"the model has more than {MAX_TRIANGLES} triangles"
-        raise MeshError(msg)
+    budget.charge(count)
     start = int(view.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
     stride = int(view.get("byteStride", width * size))
     row = struct.Struct(f"<{width}{letter}")
@@ -499,12 +521,17 @@ def _mm(m: list[float], p: tuple[float, ...]) -> Vec:
     return round(x * 1000, 5), round(-z * 1000, 5), round(y * 1000, 5)
 
 
-def glb_mesh(data: bytes) -> Mesh:
+def glb_mesh(data: bytes, budget: Budget | None = None) -> Mesh:
     """The triangles of a GLB file already held to be one the screen may draw.
 
+    The nodes must be a tree, as glTF 2.0 says (section 3.5.2): a node reached twice, by two
+    parents or by a circle, refuses the file. What is read is charged to ``budget``, which the
+    files of one guide share.
+
     Raises:
-        MeshError: its triangles cannot be read.
+        MeshError: its triangles cannot be read, or there are more than may be.
     """
+    budget = Budget() if budget is None else budget
     try:
         size = struct.unpack_from("<I", data, 12)[0]
         scene = json.loads(data[20 : 20 + size])
@@ -514,8 +541,17 @@ def glb_mesh(data: bytes) -> Mesh:
         one = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
         waiting: list[tuple[int, list[float], int]] = [(i, one, 0) for i in start]
         triangles: list[Triangle] = []
+        reached: set[int] = set()
         while waiting:
             index, above, depth = waiting.pop()
+            budget.charge(1)
+            if type(index) is not int or not 0 <= index < len(nodes):
+                msg = "the model names a node it does not have"
+                raise MeshError(msg)
+            if index in reached:
+                msg = "a node of the model is reached twice, and its nodes must be a tree"
+                raise MeshError(msg)
+            reached.add(index)
             if depth > 32:
                 msg = "the model's nodes are nested too deep"
                 raise MeshError(msg)
@@ -525,12 +561,12 @@ def glb_mesh(data: bytes) -> Mesh:
             if "mesh" not in node:
                 continue
             for primitive in scene["meshes"][node["mesh"]]["primitives"]:
+                budget.charge(1)
                 if primitive.get("mode", 4) != 4:
                     continue
-                points = [
-                    _mm(here, p) for p in _column(scene, body, primitive["attributes"]["POSITION"])
-                ]
-                order = [int(i[0]) for i in _column(scene, body, primitive["indices"])]
+                corners = _column(scene, body, primitive["attributes"]["POSITION"], budget)
+                points = [_mm(here, p) for p in corners]
+                order = [int(i[0]) for i in _column(scene, body, primitive["indices"], budget)]
                 for k in range(0, len(order) - 2, 3):
                     a, b, c = (points[order[k + j]] for j in range(3))
                     if a != b and b != c and a != c:
@@ -538,7 +574,14 @@ def glb_mesh(data: bytes) -> Mesh:
                 if len(triangles) > MAX_TRIANGLES:
                     msg = f"the model has more than {MAX_TRIANGLES} triangles"
                     raise MeshError(msg)
-    except (KeyError, IndexError, TypeError, ValueError, struct.error) as exc:
+    except (
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+        OverflowError,
+        struct.error,
+    ) as exc:
         if isinstance(exc, MeshError):
             raise
         msg = "the model's triangles cannot be read"

@@ -34,6 +34,7 @@ from itertools import combinations
 from physgate.build.guide.schema import AssemblyStep, Guide
 from physgate.build.guide.solids import (
     AXES,
+    Budget,
     MeshError,
     Placed,
     Shapes,
@@ -221,13 +222,14 @@ def solids_of(guide: Guide, files: Mapping[str, bytes]) -> tuple[dict[str, Solid
     """Each part's solid, and why a printed part's file gives none."""
     held: dict[str, Solid] = {}
     found: list[str] = []
+    budget = Budget()
     for part in guide.parts:
         if part.file is None:
             held[part.id] = Shapes(part.shape)
             continue
         try:
             read_glb(files[part.file])
-            held[part.id] = glb_mesh(files[part.file])
+            held[part.id] = glb_mesh(files[part.file], budget)
         except (GlbError, MeshError) as exc:
             found.append(f"the file {part.file} gives no solid: {exc}")
     return held, found

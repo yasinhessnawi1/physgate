@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import json
 import math
+import struct
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
 from ui_guide_rig import at, box_triangles, mesh_glb, mm, turn
+from ui_models_rig import glb_bytes
 
+from physgate.build.guide import solids
 from physgate.build.guide.schema import Rotation, Solid
 from physgate.build.guide.solids import (
     IDENTITY,
+    MAX_READ,
+    Budget,
     Mesh,
     MeshError,
     Placed,
@@ -105,3 +111,103 @@ def test_two_parts_touch_across_a_gap_no_wider_than_the_one_allowed(
 def test_a_file_with_no_triangle_gives_no_solid() -> None:
     with pytest.raises(MeshError, match="no triangle"):
         glb_mesh(mesh_glb([((0.0, 0.0, 0.0),) * 3]))
+
+
+CUBE = box_triangles((-5.0, -5.0, -5.0), (5.0, 5.0, 5.0))
+
+
+def _with_nodes(
+    nodes: list[dict[str, Any]],
+    roots: list[int],
+    triangles: list[tuple[tuple[float, ...], ...]] = CUBE,
+) -> bytes:
+    """The triangles' file with other nodes over its one mesh."""
+    data = mesh_glb(triangles)
+    size = struct.unpack_from("<I", data, 12)[0]
+    scene = json.loads(data[20 : 20 + size])
+    scene["nodes"], scene["scenes"] = nodes, [{"nodes": roots}]
+    return glb_bytes(scene, data[20 + size + 8 :])
+
+
+@pytest.fixture
+def reads(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The accessors a file's reading asked for, in order."""
+    asked: list[int] = []
+    column = solids._column
+
+    def counted(scene: Any, body: bytes, index: int, budget: Budget) -> Any:  # noqa: ANN401
+        found = column(scene, body, index, budget)
+        asked.append(index)
+        return found
+
+    monkeypatch.setattr(solids, "_column", counted)
+    return asked
+
+
+def test_a_tree_of_nodes_is_read() -> None:
+    glb_mesh(_with_nodes([{"children": [1, 2]}, {"mesh": 0}, {"mesh": 0}], [0]))
+
+
+@pytest.mark.parametrize(
+    ("nodes", "roots"),
+    [
+        ([{"children": [1, 2]}, {"children": [3]}, {"children": [3]}, {"mesh": 0}], [0]),
+        ([{"children": [1, 1]}, {"mesh": 0}], [0]),
+        ([{"mesh": 0}], [0, 0]),
+    ],
+    ids=["two parents", "one parent twice", "a root twice"],
+)
+def test_a_shared_child_refuses_the_file(
+    nodes: list[dict[str, Any]], roots: list[int], reads: list[int]
+) -> None:
+    with pytest.raises(MeshError, match="reached twice"):
+        glb_mesh(_with_nodes(nodes, roots))
+    assert len(reads) <= 2
+
+
+@pytest.mark.parametrize(
+    "nodes",
+    [[{"children": [0]}], [{"children": [1]}, {"children": [0]}]],
+    ids=["its own child", "a circle of two"],
+)
+def test_a_circle_of_nodes_refuses_the_file(nodes: list[dict[str, Any]]) -> None:
+    with pytest.raises(MeshError, match="reached twice"):
+        glb_mesh(_with_nodes(nodes, [0]))
+
+
+def test_a_node_counted_from_the_end_is_no_second_name_for_it() -> None:
+    with pytest.raises(MeshError, match="does not have"):
+        glb_mesh(_with_nodes([{"children": [-1]}, {"mesh": 0}], [0]))
+
+
+def test_numbers_read_again_by_many_nodes_are_charged_each_time_before_they_are_read(
+    reads: list[int],
+) -> None:
+    """Triangles of no size too, which leave no triangle and so met no limit before."""
+    flat = [((0.0, 0.0, 0.0),) * 3] * 100
+    many = _with_nodes([{"mesh": 0} for _ in range(1000)], list(range(1000)), flat)
+    # Each node costs 1, its primitive 1, 300 points and 300 indices: 602, so 4 fit in 2700
+    # with 292 left, which the fifth node's 300 points do not.
+    with pytest.raises(MeshError, match="more points and triangles"):
+        glb_mesh(many, Budget(2700))
+    assert reads == [0, 1] * 4
+
+
+def test_the_files_of_one_guide_share_one_budget() -> None:
+    cube = mesh_glb(CUBE)
+    budget = Budget(2 * 74)
+    glb_mesh(cube, budget)
+    glb_mesh(cube, budget)
+    assert budget.left == 0
+    with pytest.raises(MeshError, match="more points and triangles"):
+        glb_mesh(cube, budget)
+
+
+def test_a_count_over_the_whole_budget_is_refused_unread(reads: list[int]) -> None:
+    data = mesh_glb(CUBE)
+    size = struct.unpack_from("<I", data, 12)[0]
+    scene = json.loads(data[20 : 20 + size])
+    scene["accessors"][0]["count"] = MAX_READ + 1
+    with pytest.raises(MeshError, match="more points and triangles"):
+        glb_mesh(glb_bytes(scene, data[20 + size + 8 :]))
+    assert reads == []
