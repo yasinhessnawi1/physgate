@@ -51,6 +51,9 @@ let calls: string[] = [];
 let pictures: Shown[] = [];
 let taken: (() => void) | undefined;
 let refusesNext = false;
+/** What each stage was opened with, and what it was told changed since. */
+let opened: object[] = [];
+let told: object[] = [];
 const engine: EngineLoader = () =>
   Promise.resolve(() =>
     Promise.resolve({
@@ -60,7 +63,11 @@ const engine: EngineLoader = () =>
           throw new Error("the first try failed");
         }
         taken = options.taken;
+        opened.push({ theme: options.theme, still: options.still });
         return {
+          set: (now) => {
+            told.push(now);
+          },
           show: (what) => {
             shown.push(what);
           },
@@ -96,6 +103,8 @@ beforeEach(() => {
   shown = [];
   calls = [];
   pictures = [];
+  opened = [];
+  told = [];
   refusesNext = false;
   window.localStorage.clear();
   window.location.hash = "";
@@ -268,6 +277,85 @@ describe("the assembly", () => {
     await open("&section=assemble&step=2");
     expect(calls.at(-1)).toBe("stop");
     expect(button("Play")).toBeDefined();
+  });
+
+  it.each([
+    ["plays each step again when it is opened again after a stop", false, "Stop", "Play", "play"],
+    ["waits again in a step that was played and is opened again", true, "Play", "Stop", "stop"],
+  ])("%s", async (_, still, before, after, does) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: still, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    act(() => {
+      button(before)?.click();
+    });
+    expect(button(after)).toBeDefined();
+    await open("&section=assemble&step=3");
+    expect(button(before)).toBeDefined();
+    await open("&section=assemble&step=2");
+    expect(button(before)).toBeDefined();
+    expect(button(after)).toBeUndefined();
+    expect(calls.at(-1)).toBe(does);
+  });
+
+  it("stays the same view, stopped where it was, when the theme changes", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    act(() => {
+      button("Stop")?.click();
+    });
+    const asked = shown.length;
+    await act(async () => {
+      document.documentElement.dataset.theme = "dark";
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    delete document.documentElement.dataset.theme;
+    expect(opened).toEqual([{ theme: "light", still: false }]);
+    expect(told).toEqual([{ theme: "dark", still: false }]);
+    expect(calls).not.toContain("destroy");
+    expect(calls.at(-1)).toBe("stop");
+    expect(shown).toHaveLength(asked);
+    expect(button("Play")).toBeDefined();
+  });
+
+  it("follows the wish for less motion while it is shown, its button and its view alike", async () => {
+    let still = false;
+    const heard = new Set<() => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return still;
+      },
+      addEventListener: (_: string, one: () => void) => heard.add(one),
+      removeEventListener: (_: string, one: () => void) => heard.delete(one),
+    }));
+    const wish = (now: boolean) => {
+      act(() => {
+        still = now;
+        for (const one of heard) one();
+      });
+    };
+    await open("&section=assemble&step=2");
+    expect(button("Stop")).toBeDefined();
+    wish(true);
+    expect(told.at(-1)).toEqual({ theme: "light", still: true });
+    expect(button("Play")).toBeDefined();
+    expect(calls.at(-1)).toBe("stop");
+    wish(false);
+    expect(told.at(-1)).toEqual({ theme: "light", still: false });
+    expect(button("Stop")).toBeDefined();
+    expect(calls.at(-1)).toBe("play");
+    // One who stopped it finds it stopped still; one who played it now wants less.
+    act(() => {
+      button("Stop")?.click();
+    });
+    wish(true);
+    wish(false);
+    expect(button("Play")).toBeDefined();
+    act(() => {
+      button("Play")?.click();
+    });
+    wish(true);
+    expect(button("Play")).toBeDefined();
+    expect(calls.at(-1)).toBe("stop");
   });
 
   it("says whose shape each bought part has", async () => {

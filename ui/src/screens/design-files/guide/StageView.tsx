@@ -3,7 +3,14 @@
  * ready or when it cannot be. It is a picture of what the words beside it say, so nothing is lost
  * without it.
  */
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "../../../design/components/actions/Button";
 import type { Show, Stage } from "../../../guide3d/engine";
@@ -13,13 +20,26 @@ import { GUIDE_COPY as COPY } from "./words";
 const TURN = 15;
 const ZOOM = 1.2;
 
+const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 /** Whether the person asked their system for less motion. */
 export function wantsStill(): boolean {
   try {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return window.matchMedia(LESS_MOTION).matches;
   } catch {
     return true;
   }
+}
+function watchStill(changed: () => void): () => void {
+  let query: MediaQueryList;
+  try {
+    query = window.matchMedia(LESS_MOTION);
+  } catch {
+    return () => undefined;
+  }
+  query.addEventListener("change", changed);
+  return () => {
+    query.removeEventListener("change", changed);
+  };
 }
 
 export function StageView({
@@ -38,6 +58,7 @@ export function StageView({
 }) {
   const { shop, noShop } = useWorld();
   const theme = useThemeNow();
+  const still = useSyncExternalStore(watchStill, wantsStill);
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const asked = useRef(show);
@@ -47,21 +68,40 @@ export function StageView({
   });
   const [failed, setFailed] = useState<string | null>(null);
   const key = JSON.stringify(show);
-  // Stopping holds for the step it was pressed in: the next one plays by itself again.
-  const [chosen, setChosen] = useState<{ readonly key: string; readonly playing: boolean }>();
-  const playing = chosen?.key === key ? chosen.playing : !wantsStill();
+  // Whether the person pressed Play or Stop, and which: it holds until another step is opened, also
+  // when they come back to this one. A new wish for less motion ends a Play and leaves a Stop.
+  const [chosen, setChosen] = useState<boolean>();
+  const [was, setWas] = useState({ key, still });
+  if (was.key !== key || was.still !== still) {
+    setWas({ key, still });
+    if (was.key !== key || chosen === true) setChosen(undefined);
+  }
+  const playing = chosen ?? !still;
   const plan = useRef(playing);
   useEffect(() => {
     plan.current = playing;
   });
 
+  useEffect(
+    () => () => {
+      stage.current?.destroy();
+      stage.current = null;
+    },
+    [shop],
+  );
   useEffect(() => {
     if (shop === null || host.current === null) return;
+    // A view that is there stays: a new one would lose its frame and where it was turned to.
+    if (stage.current !== null) {
+      stage.current.set({ theme, still });
+      stage.current.play(plan.current);
+      return;
+    }
     let why: string | null = null;
     try {
       stage.current = shop.open(host.current, {
         theme,
-        still: wantsStill(),
+        still,
         taken: () => taken.current?.(),
       });
       stage.current.show(asked.current);
@@ -71,14 +111,11 @@ export function StageView({
     }
     // An earlier try may have failed, in the other theme say, and this one not.
     setFailed(why);
-    return () => {
-      stage.current?.destroy();
-      stage.current = null;
-    };
-  }, [shop, theme]);
+  }, [shop, theme, still]);
   useEffect(() => {
     asked.current = show;
     stage.current?.show(show);
+    stage.current?.play(plan.current);
     // The key says what is shown; the object is made again on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -145,7 +182,7 @@ export function StageView({
               icon={playing ? "pause" : "play"}
               disabled={!ready}
               onClick={() => {
-                setChosen({ key, playing: !playing });
+                setChosen(!playing);
                 stage.current?.play(!playing);
               }}
             >

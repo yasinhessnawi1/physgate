@@ -4,7 +4,8 @@
  * group after another and take their colour of being new with them; the parts of earlier steps
  * stand in place. A step plays over and over until it is stopped. The whole build can be turned and pulled apart.
  *
- * Nothing is drawn while nothing moves: a frame is asked for only by a change.
+ * Nothing is drawn while nothing moves: a frame is asked for only by a change, and a finished step
+ * waits for its next time round without one.
  */
 import {
   Box3,
@@ -26,6 +27,7 @@ import {
 } from "three";
 
 import type { Guide, GuideMove, Vec3 } from "../api/buildGuide";
+import type { Theme } from "../design/tokens";
 import type { Show, Stage, StageOptions } from "./engine";
 import { EDGE, GROUND } from "./materials";
 import { type Asset, build, lit, type Mark, poseMatrix, rim, strung } from "./shop";
@@ -102,10 +104,15 @@ export class GuideStage implements Stage {
 
   private what: Show = { kind: "whole", apart: 0, turning: false };
   private ways: readonly Way[] = [];
+  /** Whether anything was asked for yet: until then the view is the one it was made with. */
+  private begun = false;
   private time = 0;
   private ends = 0;
   /** Whether the step's time runs; stopped, it stands at the frame it was at. */
   private playing = false;
+  /** The wait of a finished step before it begins again, or 0. */
+  private rest = 0;
+  private still: boolean;
   private view: View;
   private from: View;
   private wanted: View;
@@ -128,7 +135,7 @@ export class GuideStage implements Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
-    this.scene.background = new Color(GROUND[options.theme]);
+    this.still = options.still;
     this.key = lit(this.renderer, this.scene);
     this.camera.up.set(0, 0, 1);
 
@@ -138,8 +145,9 @@ export class GuideStage implements Stage {
     this.strings();
     this.floor = new Mesh(
       new PlaneGeometry(this.reach * 12, this.reach * 12),
-      new ShadowMaterial({ opacity: options.theme === "dark" ? 0.4 : 0.2 }),
+      new ShadowMaterial(),
     );
+    this.paint(options.theme);
     this.floor.position.set(this.middle.x, this.middle.y, box.min.z);
     this.floor.receiveShadow = true;
     this.scene.add(this.floor);
@@ -170,6 +178,7 @@ export class GuideStage implements Stage {
         : new IntersectionObserver((entries) => {
             this.seen = entries.at(-1)?.isIntersecting ?? true;
             if (this.seen) this.ask();
+            else this.wake();
           });
     this.sight?.observe(host);
     this.resize();
@@ -254,12 +263,34 @@ export class GuideStage implements Stage {
     };
   }
 
+  private paint(theme: Theme): void {
+    this.scene.background = new Color(GROUND[theme]);
+    this.floor.material.opacity = theme === "dark" ? 0.4 : 0.2;
+  }
+
+  set({ theme, still }: Pick<StageOptions, "theme" | "still">): void {
+    this.paint(theme);
+    if (still && !this.still) {
+      if (this.glide < 1) this.view = this.wanted;
+      this.glide = 1;
+      if (this.playing) {
+        this.wake();
+        this.playing = false;
+        this.time = this.done;
+      }
+    }
+    this.still = still;
+    this.ask();
+  }
+
   show(what: Show): void {
-    const was = this.what;
+    const was = this.begun ? this.what : null;
+    this.begun = true;
     this.what = what;
+    this.wake();
     if (what.kind === "step") {
       this.lay(what.index);
-      this.playing = !this.options.still;
+      this.playing = !this.still;
       const { target, azimuth, elevation, distance } = this.guide.assembly[what.index]?.camera ?? {
         target: [0, 0, 0] as const,
         azimuth: 40,
@@ -279,28 +310,43 @@ export class GuideStage implements Stage {
         one.group.visible = true;
         one.mark("settled");
       }
-      const moved = was.kind !== "whole" || was.apart !== what.apart;
-      if (moved || this.time === 0) {
-        const home = this.home(what.apart);
-        // Pulling apart keeps the side a person turned to, and only steps back from it.
-        if (was.kind === "whole" && this.time > 0)
-          this.view = { ...this.view, distance: home.distance, target: home.target };
-        else this.look(home);
-      }
-      this.time = Math.max(this.time, 1e-3);
+      const home = this.home(what.apart);
+      if (was?.kind !== "whole") this.look(home);
+      // Pulling apart keeps the side a person turned to, and only steps back from it.
+      else if (was.apart !== what.apart)
+        this.view = { ...this.view, distance: home.distance, target: home.target };
     }
     this.ask();
   }
 
   play(on: boolean): void {
-    if (this.what.kind !== "step") return;
+    if (this.what.kind !== "step" || this.playing === on) return;
+    this.wake();
     this.playing = on;
-    const done = this.ends + WIRES_IN;
-    // Stopped before it began, a step stands finished; played when finished, it begins again.
-    if (!on && this.time === 0) this.time = done;
-    else if (on && this.time >= done) this.time = 0;
+    // Played when finished, it begins again.
+    if (on && this.time >= this.done) this.time = 0;
     this.ask();
   }
+
+  /** When everything of the step is in, its wires too. */
+  private get done(): number {
+    return this.ends + WIRES_IN;
+  }
+
+  /** End the wait before the next time round, if there is one. */
+  private wake(): void {
+    window.clearTimeout(this.rest);
+    this.rest = 0;
+  }
+
+  /** The rest is over. Its first frame is drawn at once, so that is what a stop then holds. */
+  private readonly again = (): void => {
+    this.rest = 0;
+    this.time = 0;
+    this.move(0);
+    this.draw();
+    this.ask();
+  };
 
   /** Who is there in step ``index``, who is new, and each group's way in. */
   private lay(index: number): void {
@@ -324,7 +370,7 @@ export class GuideStage implements Stage {
     const after = step.moves.length > 0 ? WAIT + TRAVEL * 0.7 : WAIT;
     this.ways = [...ways, ...step.arrivals.map((move, i) => way(move, after + i * BETWEEN))];
     this.ends = Math.max(...this.ways.map((one) => one.from)) + TRAVEL;
-    this.time = this.options.still ? this.ends + WIRES_IN : 0;
+    this.time = this.still ? this.done : 0;
   }
 
   /** Glide to ``to``, or stand there at once when nothing may move by itself. */
@@ -332,7 +378,7 @@ export class GuideStage implements Stage {
     this.from = { ...this.view, target: this.view.target.clone() };
     this.wanted = { ...to, azimuth: nearest(this.view.azimuth, to.azimuth) };
     this.glide = 0;
-    if (this.options.still) {
+    if (this.still) {
       this.glide = 1;
       this.view = this.wanted;
     }
@@ -450,10 +496,11 @@ export class GuideStage implements Stage {
       more = true;
     }
     if (this.what.kind === "step") {
-      if (this.playing) {
-        this.time += passed;
-        if (this.time >= this.ends + WIRES_IN + REST) this.time = 0;
-        more = true;
+      if (this.playing && this.rest === 0) {
+        this.time = Math.min(this.time + passed, this.done);
+        if (this.time < this.done) more = true;
+        // Out of sight it waits to be seen again, and rests then.
+        else if (this.seen) this.rest = window.setTimeout(this.again, REST * 1000);
       }
       for (const way of this.ways) {
         const left = 1 - landing(clamp((this.time - way.from) / TRAVEL));
@@ -503,6 +550,7 @@ export class GuideStage implements Stage {
 
   destroy(): void {
     cancelAnimationFrame(this.frame);
+    this.wake();
     this.sizes?.disconnect();
     this.sight?.disconnect();
     for (const { mesh } of this.cables) {

@@ -91,6 +91,7 @@ function pass(seconds: number): void {
     const due = waiting;
     waiting = [];
     for (const one of due) one(now);
+    vi.advanceTimersByTime(50);
   }
 }
 const last = () => {
@@ -108,6 +109,7 @@ beforeEach(() => {
   drawn.lost = drawn.freed = 0;
   now = 0;
   waiting = [];
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.stubGlobal("requestAnimationFrame", (one: FrameRequestCallback) => waiting.push(one));
   vi.stubGlobal("cancelAnimationFrame", () => {
@@ -127,6 +129,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -225,18 +228,17 @@ describe("turning by itself", () => {
   });
 });
 
+const sensor = 2;
+const places = () => [...last().places.values()].join(" ");
+/** Every part's place once the step is finished. */
+async function finished(): Promise<string> {
+  const { stage } = await opened({ still: true });
+  stage.show({ kind: "step", index: sensor });
+  pass(0.05);
+  return places();
+}
+
 describe("a step", () => {
-  const sensor = 2;
-
-  const places = () => [...last().places.values()].join(" ");
-  /** Every part's place once the step is finished. */
-  async function finished(): Promise<string> {
-    const { stage } = await opened({ still: true });
-    stage.show({ kind: "step", index: sensor });
-    pass(0.05);
-    return places();
-  }
-
   it("brings its parts in over and over, and leaves the view where a person turned it", async () => {
     const settled = await finished();
     const { stage } = await opened();
@@ -250,7 +252,6 @@ describe("a step", () => {
     const in_ = drawn.frames.map((one) => [...one.places.values()].join(" ") === settled);
     const begun = in_.filter((one, i) => !one && in_[i - 1] === true).length;
     expect(begun).toBeGreaterThanOrEqual(2);
-    expect(waiting).toHaveLength(1);
     expect(last().eye).toEqual(turned);
   });
 
@@ -279,7 +280,25 @@ describe("a step", () => {
     expect(waiting).toHaveLength(1);
   });
 
-  it("stands finished when stopped before it began, and plays from its beginning", async () => {
+  it("stops at the first frame of its next time round as at any other", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(3.5);
+    expect(places()).toBe(settled);
+    for (let i = 0; i < 60 && places() === settled; i++) pass(0.05);
+    const first = places();
+    expect(first).not.toBe(settled);
+    stage.play(false);
+    pass(1);
+    expect(places()).toBe(first);
+    stage.play(true);
+    pass(1);
+    expect(places()).not.toBe(first);
+    expect(places()).not.toBe(settled);
+  });
+
+  it("stands finished until it is played, then plays from its beginning", async () => {
     const settled = await finished();
     const { stage } = await opened({ still: true });
     stage.show({ kind: "step", index: sensor });
@@ -309,6 +328,190 @@ describe("a step", () => {
       expect(v).toBeCloseTo(eye[i] ?? NaN, 3);
     });
     expect(waiting).toHaveLength(0);
+  });
+});
+
+describe("the rest between two times round", () => {
+  /** A step that has just finished, and waits to begin again. */
+  async function resting() {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(3.3);
+    expect(places()).toBe(settled);
+    drawn.frames.length = 0;
+    return { stage, settled };
+  }
+  it("draws nothing, and then the step begins again", async () => {
+    const { settled } = await resting();
+    pass(1.4);
+    expect(drawn.frames).toHaveLength(0);
+    expect(waiting).toHaveLength(0);
+    pass(1);
+    expect(drawn.frames.length).toBeGreaterThan(5);
+    expect(places()).not.toBe(settled);
+  });
+
+  it("is no longer for a view that is turned in it", async () => {
+    const { stage, settled } = await resting();
+    pass(1);
+    stage.turn(30, 0);
+    pass(0.4);
+    expect(drawn.frames).toHaveLength(1);
+    expect(places()).toBe(settled);
+    expect(vi.getTimerCount()).toBe(1);
+    pass(1);
+    expect(drawn.frames.length).toBeGreaterThan(5);
+  });
+
+  it("goes on through a change of the theme", async () => {
+    const { stage, settled } = await resting();
+    pass(1);
+    stage.set({ theme: "dark", still: false });
+    stage.play(true);
+    pass(0.4);
+    expect(places()).toBe(settled);
+    expect(vi.getTimerCount()).toBe(1);
+    pass(1);
+    expect(places()).not.toBe(settled);
+  });
+
+  it("ends when the step is stopped, which then begins again when played", async () => {
+    const { stage, settled } = await resting();
+    stage.play(false);
+    expect(vi.getTimerCount()).toBe(0);
+    pass(10);
+    expect(places()).toBe(settled);
+    expect(drawn.frames).toHaveLength(1);
+    stage.play(true);
+    pass(1);
+    expect(places()).not.toBe(settled);
+  });
+
+  it.each([
+    ["another step", { kind: "step", index: 1 }],
+    ["the whole build", { kind: "whole", apart: 0, turning: false }],
+  ] as const)("ends when %s is shown", async (_, what) => {
+    const { stage } = await resting();
+    expect(vi.getTimerCount()).toBe(1);
+    stage.show(what);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ends with the stage", async () => {
+    const { stage } = await resting();
+    expect(vi.getTimerCount()).toBe(1);
+    stage.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+    pass(5);
+    expect(drawn.frames).toHaveLength(0);
+  });
+});
+
+describe("a view that is off the screen", () => {
+  let sees: (on: boolean) => void;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(said: (entries: { isIntersecting: boolean }[]) => void) {
+          sees = (on) => {
+            said([{ isIntersecting: on }]);
+          };
+        }
+        observe() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      },
+    );
+  });
+
+  it("draws nothing, and goes on from where it was once it is seen", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(1);
+    sees(false);
+    pass(0.1);
+    const held = places();
+    expect(held).not.toBe(settled);
+    drawn.frames.length = 0;
+    pass(20);
+    expect(drawn.frames).toHaveLength(0);
+    expect(waiting).toHaveLength(0);
+    sees(true);
+    pass(0.1);
+    expect(places()).not.toBe(held);
+    expect(places()).not.toBe(settled);
+    pass(1.5);
+    expect(places()).toBe(settled);
+  });
+
+  it("ends its rest, and rests and begins again once it is seen", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(3.3);
+    expect(vi.getTimerCount()).toBe(1);
+    sees(false);
+    expect(vi.getTimerCount()).toBe(0);
+    // An arrow key turns a view that is out of sight; that starts no rest.
+    stage.turn(5, 0);
+    pass(0.1);
+    expect(vi.getTimerCount()).toBe(0);
+    drawn.frames.length = 0;
+    pass(20);
+    expect(drawn.frames).toHaveLength(0);
+    sees(true);
+    pass(1);
+    expect(places()).toBe(settled);
+    pass(2);
+    expect(places()).not.toBe(settled);
+  });
+});
+
+describe("a change of the page's theme or of the wish for less motion", () => {
+  const ground = (stage: unknown) =>
+    ((stage as { scene: Scene }).scene.background as { getHex(): number }).getHex();
+
+  it("keeps a stopped step at its frame, stopped, and the view where it was turned", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(1);
+    stage.turn(30, 0);
+    stage.play(false);
+    pass(0.1);
+    const [held, eye, light] = [places(), last().eye, ground(stage)];
+    expect(held).not.toBe(settled);
+    stage.set({ theme: "dark", still: false });
+    pass(5);
+    expect(ground(stage)).not.toBe(light);
+    expect(places()).toBe(held);
+    expect(last().eye).toEqual(eye);
+    expect(waiting).toHaveLength(0);
+    stage.play(true);
+    pass(0.1);
+    expect(places()).not.toBe(held);
+    expect(places()).not.toBe(settled);
+  });
+
+  it("stands a playing step finished once less motion is wanted", async () => {
+    const settled = await finished();
+    const { stage } = await opened();
+    stage.show({ kind: "step", index: sensor });
+    pass(0.7);
+    stage.set({ theme: "light", still: true });
+    pass(0.05);
+    expect(places()).toBe(settled);
+    const eye = last().eye;
+    pass(10);
+    expect(last().eye).toEqual(eye);
+    expect(places()).toBe(settled);
+    expect([waiting.length, vi.getTimerCount()]).toEqual([0, 0]);
   });
 });
 
