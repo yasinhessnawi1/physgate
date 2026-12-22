@@ -24,7 +24,10 @@ In order, and each a sentence when it fails:
    every kind of part that arrives is in the picture, and at least one of each kind is not hidden
    behind something else, as it comes in or in its place (a washer is hidden for good once the
    screw head sits on it).
-8. **Arrows.** An arrow drawn over a picture of the build lies by the build.
+8. **Arrows.** An arrow has a meaning, and the app draws its direction from the front the guide
+   states; one that needs a front is refused where there is none (:func:`names`). The part said to
+   lie at the front does, a wheel is a disc that rolls that way, on the side said, and is seen
+   from that side.
 
 What passes these can still be wrong: a part turned the wrong way round may fit. The rules find
 the mistakes that arithmetic can find.
@@ -47,10 +50,10 @@ from physgate.build.guide.schema import (
     FromRun,
     Guide,
     Part,
-    RoundArrow,
+    PointArrow,
     ShownBuild,
     ShownPart,
-    StraightArrow,
+    WheelArrow,
 )
 from physgate.build.guide.solids import (
     AXES,
@@ -82,8 +85,13 @@ VIEW_ASPECT = 1.0
 LEAST_SHARE = 0.15
 #: How far a picture's end may be from the end of the space its part takes, in millimetres.
 DRAWN_MM = 1.0
-#: How far from the build an arrow over it may lie, as a share of the build's own size.
-ARROW_REACH = 0.4
+#: Each way a build may go: the axis, and which way along it.
+WAYS: Mapping[str, tuple[int, int]] = {"+x": (0, 1), "-x": (0, -1), "+y": (1, 1), "-y": (1, -1)}
+#: How far ahead of the build's middle the part at its front lies, as a share of the way there.
+AT_FRONT = 0.25
+#: How far a wheel's length may be from its height, and how wide it may be, as shares of its height.
+ROUND = 0.1
+FLAT = 0.75
 #: How many of a part's sample lines must reach it for it to be seen.
 SEEN_LINES = 2
 #: How many lines along each side of a part find the points of its surface that are aimed at.
@@ -188,6 +196,17 @@ def names(guide: Guide) -> list[str]:
             for shown in do.shows:
                 if isinstance(shown, ShownPart):
                     known(shown.part, parts, "part", f"the step {do.id}")
+    if guide.front is not None:
+        known(guide.front.at, instances, "placed part", "the front")
+    for name, build in _shown_builds(guide):
+        for arrow in build.arrows:
+            if isinstance(arrow, PointArrow):
+                known(arrow.at, instances, "placed part", f"the step {name}")
+                continue
+            if isinstance(arrow, WheelArrow):
+                known(arrow.wheel, instances, "placed part", f"the step {name}")
+            if guide.front is None:
+                found.append(f"the step {name} has the arrow {arrow.kind}, and the build no front")
     return found
 
 
@@ -556,45 +575,59 @@ def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     return found
 
 
-def _points(arrow: StraightArrow | RoundArrow) -> list[Vec]:
-    """Places along ``arrow``, its two ends among them."""
-    if isinstance(arrow, StraightArrow):
-        return [arrow.start.value, arrow.end.value]
-    first = {"x": 1, "y": 2, "z": 0}[arrow.axis]
-    found: list[Vec] = []
-    for i in range(13):
-        angle = math.radians(arrow.start.value + arrow.sweep.value * i / 12)
-        at = list(arrow.centre.value)
-        at[first] += arrow.radius.value * math.cos(angle)
-        at[(first + 1) % 3] += arrow.radius.value * math.sin(angle)
-        found.append((at[0], at[1], at[2]))
+def _shown_builds(guide: Guide) -> Iterable[tuple[str, ShownBuild]]:
+    """Each picture of the build in a thing to do, with that thing's id."""
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    for one in lists:
+        for step in one.steps:
+            for shown in step.shows:
+                if isinstance(shown, ShownBuild):
+                    yield step.id, shown
+
+
+def left_of(forward: str) -> tuple[int, int]:
+    """The axis and the way along it that lie left of ``forward``, up being z."""
+    along, sign = WAYS[forward]
+    return (1, sign) if along == 0 else (0, -sign)
+
+
+def _directions(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
+    """Rule 8, for a build that has a front."""
+    if guide.front is None:
+        return []
+    along, sign = WAYS[guide.front.forward]
+    across, left = left_of(guide.front.forward)
+    low, high = bounds_of(corner for one in placed.values() for corner in one.bounds)
+    middle = _between(low, high)
+    found: list[str] = []
+    ahead = sign * (_middle(placed[guide.front.at])[along] - middle[along])
+    if ahead < AT_FRONT * (high[along] - low[along]) / 2:
+        found.append(f"{guide.front.at} does not lie at the front, which is {guide.front.forward}")
+    for step, shown in _shown_builds(guide):
+        for arrow in shown.arrows:
+            if not isinstance(arrow, WheelArrow):
+                continue
+            wheel = placed[arrow.wheel]
+            size = minus(wheel.bounds[1], wheel.bounds[0])
+            if abs(size[along] - size[2]) > ROUND * size[2] or size[across] > FLAT * size[2]:
+                found.append(f"{arrow.wheel} in the step {step} is no wheel that rolls forward")
+            to_left = left * (_middle(wheel)[across] - middle[across])
+            side = 1 if arrow.side == "left" else -1
+            if side * to_left <= 0:
+                found.append(f"{arrow.wheel} in the step {step} is not on the {arrow.side}")
+            angle = math.radians(shown.azimuth.value)
+            if side * left * (math.cos(angle), math.sin(angle))[across] <= 0:
+                found.append(f"the step {step} shows {arrow.wheel} from its other side")
     return found
 
 
-def _arrows(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
-    """Rule 8."""
-    low, high = bounds_of(corner for one in placed.values() for corner in one.bounds)
-    around = ARROW_REACH * math.dist(low, high)
-    lists = [*guide.program, *guide.tests]
-    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
-    return [
-        f"an arrow of the step {step.id} lies away from the build"
-        for one in lists
-        for step in one.steps
-        for shown in step.shows
-        if isinstance(shown, ShownBuild)
-        for arrow in shown.arrows
-        if any(
-            not low[i] - around <= point[i] <= high[i] + around
-            for point in _points(arrow)
-            for i in range(3)
-        )
-    ]
+def _between(low: Vec, high: Vec) -> Vec:
+    return (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2
 
 
 def _middle(part: Placed) -> Vec:
-    low, high = part.bounds
-    return (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2
+    return _between(*part.bounds)
 
 
 def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
@@ -617,12 +650,12 @@ def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
     placed = {one.id: Placed.of(solids[one.part], one) for one in guide.instances}
     room, near = _room(guide, placed)
     reasons = room + _touching(guide, placed) + _visible(guide, placed)
-    reasons += _arrows(guide, placed)
+    reasons += _directions(guide, placed)
     ran += [
         f"room: no pair shares over {OVERLAP_MM3:g} mm^3 outside {len(guide.fits)} declared fits "
         f"({near} pairs share any)",
         f"nothing floats: every part is within {TOUCH_MM:g} mm of another",
         "seen: every kind of part is in its step's picture",
-        "arrows: each lies by the build it is drawn over",
+        "arrows: the front is where the guide says, and each wheel on its side",
     ]
     return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))

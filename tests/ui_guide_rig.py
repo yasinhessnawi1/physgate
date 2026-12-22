@@ -279,6 +279,7 @@ def guide_data() -> dict[str, Any]:
             ),
         ],
         "instances": instances,
+        "front": {"forward": "+y", "at": "plug"},
         "fits": [
             {
                 "parts": ["nut", "screw"],
@@ -381,7 +382,7 @@ def guide_data() -> dict[str, Any]:
                     "id": "beep",
                     "title": "Beep",
                     "text": "Touch the tips.",
-                    "shows": [{"kind": "supply", "supply": "multimeter"}],
+                    "shows": [{"kind": "supply", "supply": "multimeter_beep"}],
                     "source": AFTER,
                 },
             ],
@@ -420,21 +421,9 @@ def guide_data() -> dict[str, Any]:
                                 "azimuth": deg(40),
                                 "elevation": deg(20),
                                 "arrows": [
-                                    {
-                                        "kind": "straight",
-                                        "start": at(0, 0, 20),
-                                        "end": at(9, 0, 20),
-                                    },
-                                    {
-                                        "kind": "round",
-                                        "centre": at(0, 0, 0),
-                                        "axis": "z",
-                                        "radius": mm(20),
-                                        "start": deg(0),
-                                        "sweep": deg(120),
-                                    },
+                                    {"kind": "tilt_forward"},
+                                    {"kind": "points_at", "at": "sensor"},
                                 ],
-                                "says": "A hand waves over the sensor",
                             },
                         ],
                         "source": AFTER,

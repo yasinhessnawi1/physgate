@@ -115,7 +115,8 @@ DRAWN_SIZES: Mapping[str, tuple[str, ...]] = {
     "washer": ("height", "inner", "outer"),
 }
 #: The tools and supplies the app draws. They are pictures only: one is no part of the build, has
-#: no size or place, and counts for nothing. Each is a general drawing of its kind.
+#: no size or place, and counts for nothing. Each is a general drawing of its kind. A multimeter
+#: is off, set to the sound it makes where two points are joined, or set to volts.
 Supply = Literal[
     "battery_bag",
     "battery_charger",
@@ -127,6 +128,8 @@ Supply = Literal[
     "laptop",
     "micro_usb_cable",
     "multimeter",
+    "multimeter_beep",
+    "multimeter_volts",
     "pliers",
     "printer",
     "sensor_cable",
@@ -516,45 +519,40 @@ class Rail(_Held):
     colour: WireColour
 
 
-class StraightArrow(_Held):
-    """An arrow over the build, in its own frame, from one place to another."""
+class Front(_Held):
+    """Which way the build goes: along an axis of its own frame, z up, and what sits at its front.
 
-    kind: Literal["straight"]
-    start: Position
-    end: Position
-
-    @model_validator(mode="after")
-    def _goes_somewhere(self) -> Self:
-        if math.dist(self.start.value, self.end.value) < 1:
-            msg = "an arrow goes from one place to another"
-            raise ValueError(msg)
-        return self
-
-
-#: The least a round arrow turns, in degrees: a shorter one does not say which way.
-LEAST_SWEEP_DEG = 20
-
-
-class RoundArrow(_Held):
-    """An arrow about an axis of the build.
-
-    A positive sweep turns y to z about x, z to x about y and x to y about z, and the angles
-    count from the first of the two.
+    Left is not stated: it follows from forward and up, so the two can never disagree.
     """
 
-    kind: Literal["round"]
-    centre: Position
-    axis: Literal["x", "y", "z"]
-    radius: Length
-    start: Angle
-    sweep: Angle
+    forward: Literal["+x", "-x", "+y", "-y"]
+    #: A placed part that lies at the front. The rules hold ``forward`` against it.
+    at: Id
 
-    @model_validator(mode="after")
-    def _goes_somewhere(self) -> Self:
-        if abs(self.sweep.value) < LEAST_SWEEP_DEG:
-            msg = "a round arrow turns by more than that"
-            raise ValueError(msg)
-        return self
+
+class WayArrow(_Held):
+    """An arrow for a way the whole build goes. The app draws it from the guide's front."""
+
+    kind: Literal["tilt_forward", "drive_forward", "drive_back", "turn_left", "turn_right"]
+
+
+class WheelArrow(_Held):
+    """An arrow for a wheel that rolls the build forward."""
+
+    kind: Literal["wheel_forward"]
+    wheel: Id
+    side: Literal["left", "right"]
+
+
+class PointArrow(_Held):
+    """An arrow that points at a placed part. It needs no front."""
+
+    kind: Literal["points_at"]
+    at: Id
+
+
+#: An arrow has a meaning and no direction of its own, so none can point against what it says.
+Arrow = Annotated[WayArrow | WheelArrow | PointArrow, Field(discriminator="kind")]
 
 
 class ShownPart(_Held):
@@ -572,16 +570,12 @@ class ShownSupply(_Held):
 
 
 class ShownBuild(_Held):
-    """A small picture of the finished build with arrows over it. ``says`` is it in words."""
+    """A small picture of the finished build with arrows over it. The app says it in words."""
 
     kind: Literal["build"]
     azimuth: Angle
     elevation: Angle
-    arrows: Annotated[
-        tuple[Annotated[StraightArrow | RoundArrow, Field(discriminator="kind")], ...],
-        Field(max_length=4),
-    ] = ()
-    says: Line
+    arrows: Annotated[tuple[Arrow, ...], Field(max_length=4)] = ()
 
 
 Shown = Annotated[ShownPart | ShownSupply | ShownBuild, Field(discriminator="kind")]
@@ -652,6 +646,9 @@ class ShoppingItem(_Sourced):
         if len(set(self.supplies)) != len(self.supplies):
             msg = "a tool or supply is shown once"
             raise ValueError(msg)
+        if len({one.part for one in self.gives}) != len(self.gives):
+            msg = "a part is given once in a line, with its count"
+            raise ValueError(msg)
         return self
 
 
@@ -716,6 +713,8 @@ class Guide(_Held):
     files: Annotated[tuple[Listed, ...], Field(max_length=400)]
     parts: Annotated[tuple[Part, ...], Field(min_length=1, max_length=300)]
     instances: Annotated[tuple[Instance, ...], Field(min_length=1, max_length=1000)]
+    #: None where the build has no front; it then has no arrow that needs one.
+    front: Front | None = None
     fits: Annotated[tuple[Fit, ...], Field(max_length=200)]
     cables: Annotated[tuple[Cable, ...], Field(max_length=300)]
     assembly: Annotated[tuple[AssemblyStep, ...], Field(min_length=1, max_length=100)]

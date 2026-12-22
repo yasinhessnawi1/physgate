@@ -28,12 +28,13 @@ from ui_guide_rig import (
 )
 
 from physgate.build.guide import folder as folder_module
-from physgate.build.guide.check import VIEW_DEGREES
+from physgate.build.guide.check import VIEW_DEGREES, WAYS, left_of
 from physgate.build.guide.components import main, merged, reader
 from physgate.build.guide.folder import Loaded, Read, guide_of, load, taken
 from physgate.build.guide.schema import DRAWN_SIZES, Drawing, Supply, WireColour
 
 UI = Path(__file__).resolve().parents[3] / "ui" / "src"
+WAYS_TO_GO = ("tilt_forward", "drive_forward", "drive_back", "turn_left", "turn_right")
 Edit = Callable[[dict[str, Any]], None]
 
 
@@ -55,6 +56,31 @@ def test_the_made_up_guide_passes(tmp_path: Path) -> None:
     assert loaded.guide is not None
     # The printed part is the run's own file; the sensor's maker's model was never added.
     assert set(loaded.models) == {"plate"}
+
+
+def test_a_build_with_no_front_has_a_guide_without_a_way_to_go(tmp_path: Path) -> None:
+    def edit(guide: dict[str, Any]) -> None:
+        _no_front(guide)
+        _arrow(kind="points_at", at="sensor")(guide)
+
+    assert _loaded(tmp_path, edit).checked.reasons == ()
+
+
+@pytest.mark.parametrize("kind", WAYS_TO_GO)
+def test_every_way_to_go_passes_where_the_build_has_a_front(kind: str, tmp_path: Path) -> None:
+    assert _loaded(tmp_path, _arrow(kind=kind)).checked.reasons == ()
+
+
+def test_left_is_up_turned_into_forward() -> None:
+    for forward, (along, sign) in WAYS.items():
+        x, y = (sign, 0) if along == 0 else (0, sign)
+        axis, way = left_of(forward)
+        # The cross product of up, (0, 0, 1), and forward, (x, y, 0).
+        assert ((way, 0) if axis == 0 else (0, way)) == (-y, x)
+
+
+def test_a_wheel_on_its_side_seen_from_there_passes(tmp_path: Path) -> None:
+    assert _loaded(tmp_path, _wheeled()).checked.reasons == ()
 
 
 def test_a_folder_with_no_guide_has_none(tmp_path: Path) -> None:
@@ -186,18 +212,78 @@ def _unknown_picture(guide: dict[str, Any]) -> None:
     _test_pictures(guide)[0]["part"] = "motor"
 
 
-def _arrow_in_the_next_room(guide: dict[str, Any]) -> None:
-    _test_pictures(guide)[1]["arrows"][0]["end"] = at(900, 0, 20)
+def _arrow(**arrow: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: dict[str, Any]) -> None:
+        _test_pictures(guide)[1]["arrows"] = [arrow]
+
+    return edit
 
 
-def _round_arrow_too_wide(guide: dict[str, Any]) -> None:
-    _test_pictures(guide)[1]["arrows"][1]["radius"] = mm(400)
+def _front(forward: str, at_part: str = "plug") -> Edit:
+    def edit(guide: dict[str, Any]) -> None:
+        guide["front"] = {"forward": forward, "at": at_part}
+
+    return edit
+
+
+def _no_front(guide: dict[str, Any]) -> None:
+    del guide["front"]
+
+
+def _wheeled(side: str = "right", seen_from: float = 0, wide: float = 4, lies: float = 0) -> Edit:
+    """A wheel beside the plate at x = 40, which is right of a build that goes along +y."""
+
+    def edit(guide: dict[str, Any]) -> None:
+        wheel = json.loads(json.dumps(_one(guide["parts"], "washer")))
+        round_ = {"kind": "cylinder", "radius": mm(10), "length": mm(wide), "bore": mm(3)}
+        wheel |= {
+            "id": "wheel",
+            "count": pieces(1),
+            "shape": [round_ | {"centre": at(0, 0, 0)}],
+            "drawn": {
+                "name": "washer",
+                "sizes": {"outer": mm(20), "inner": mm(3), "height": mm(wide)},
+            },
+        }
+        guide["parts"].append(wheel)
+        placed = json.loads(json.dumps(_one(guide["instances"], "plug")))
+        turned = {"value": [0, 90 - lies, 0], "unit": "deg"}
+        placed |= {"id": "wheel", "part": "wheel", "position": at(40, 0, 2), "rotation": turned}
+        guide["instances"].append(placed)
+        guide["assembly"][2]["arrivals"][0]["instances"].append("wheel")
+        guide["shopping"][0]["gives"].append({"part": "wheel", "count": pieces(1)})
+        picture = _test_pictures(guide)[1]
+        picture["azimuth"] = deg(seen_from)
+        picture["arrows"] = [{"kind": "wheel_forward", "wheel": "wheel", "side": side}]
+
+    return edit
+
+
+def _bar_for_a_wheel(guide: dict[str, Any]) -> None:
+    _wheeled()(guide)
+    bar = _one(guide["parts"], "wheel")
+    bar["shape"] = [{"kind": "box", "size": at(20, 8, 4), "centre": at(0, 0, 2)}]
+    sizes = {"width": mm(20), "length": mm(8), "height": mm(4)}
+    bar["drawn"] = {"name": "plain_block", "sizes": sizes}
 
 
 FAULTS: dict[str, tuple[Edit, str]] = {
     "a picture of a part that is not there": (_unknown_picture, "names the part motor"),
-    "an arrow far from the build": (_arrow_in_the_next_room, "an arrow of the step wave lies away"),
-    "an arrow round the room": (_round_arrow_too_wide, "an arrow of the step wave lies away"),
+    "forward the wrong way round": (_front("-y"), "plug does not lie at the front, which is -y"),
+    "forward to the side": (_front("+x"), "plug does not lie at the front, which is +x"),
+    "a front that is the middle": (_front("+y", "sensor"), "sensor does not lie at the front"),
+    "a front of nothing": (_front("+y", "nose"), "the front names the placed part nose"),
+    "a way to go and no front": (_no_front, "has the arrow tilt_forward, and the build no front"),
+    "an arrow at nothing": (_arrow(kind="points_at", at="nose"), "names the placed part nose"),
+    "a wheel that is not there": (
+        _arrow(kind="wheel_forward", wheel="nose", side="left"),
+        "names the placed part nose",
+    ),
+    "a wheel on the other side": (_wheeled("left", 180), "wheel in the step wave is not on the le"),
+    "a wheel seen from behind the build": (_wheeled(seen_from=180), "wheel from its other side"),
+    "a wheel that lies flat": (_wheeled(lies=90), "wheel in the step wave is no wheel that rolls"),
+    "a bar for a wheel": (_bar_for_a_wheel, "wheel in the step wave is no wheel that rolls"),
+    "a roller for a wheel": (_wheeled(wide=18), "wheel in the step wave is no wheel that rolls"),
     "two bodies, each part on another": (_two_bodies, "the finished build is 2 bodies, not one"),
     "a run's file that is not there": (_ghost_source, "the run's file nowhere/nothing.py"),
     "a program on the print list": (_prints_a_program, "programs/check.ino, which is no file to"),
@@ -449,12 +535,8 @@ def _one_tool_twice(guide: dict[str, Any]) -> None:
     guide["shopping"][2]["supplies"] = ["multimeter", "multimeter"]
 
 
-def _arrow_to_nowhere(guide: dict[str, Any]) -> None:
-    _test_pictures(guide)[1]["arrows"][0]["end"] = at(0, 0, 20)
-
-
-def _arrow_that_hardly_turns(guide: dict[str, Any]) -> None:
-    _test_pictures(guide)[1]["arrows"][1]["sweep"] = deg(5)
+def _one_part_twice(guide: dict[str, Any]) -> None:
+    guide["shopping"][0]["gives"].append({"part": "nut", "count": pieces(1)})
 
 
 def _resistor(**more: Any) -> Edit:  # noqa: ANN401
@@ -513,8 +595,15 @@ def test_a_convex_outline_is_read_whichever_way_round_it_is_given() -> None:
         _nothing_to_see,
         _no_such_tool,
         _one_tool_twice,
-        _arrow_to_nowhere,
-        _arrow_that_hardly_turns,
+        _one_part_twice,
+        _front("up"),
+        _arrow(kind="drive_backwards"),
+        _arrow(kind="wheel_forward", wheel="plug"),
+        # An arrow says what it means, and has no direction that could be the other one.
+        *(_arrow(kind=kind, end=at(0, 9, 0)) for kind in WAYS_TO_GO),
+        *(_arrow(kind=kind, sweep=deg(-90)) for kind in WAYS_TO_GO),
+        _arrow(kind="points_at", at="sensor", start=at(0, 9, 0)),
+        _arrow(kind="straight", start=at(9, 0, 0), end=at(0, 0, 0)),
         _resistor(),
         _resistor(resistance=_ohm(0)),
         _resistor(resistance=_ohm(12345)),
