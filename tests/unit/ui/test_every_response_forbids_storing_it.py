@@ -18,6 +18,7 @@ from ui_design_files_rig import plant_swept
 from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing, record_sha256
+from ui_guide_rig import PLATE_SHA256, plant_guide
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_models_rig import plant_model
 from ui_rig import (
@@ -52,6 +53,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     plant_model(root / RUN, DRAWN_PART)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(root / RUN)
+    plant_guide(root / RUN)
     ui = fake_ui(base / "checkout")
     library = build_library(base / "checkout").root
     return {"root": root, "ui": ui, "library": library, "concepts": build_sets(base)}
@@ -90,6 +92,8 @@ def _targets(world: dict[str, Path]) -> list[str]:
         "model_file": f"{DRAWN_PART}.pmi.glb",
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
         "sha256": DRAWN_SHA256,
+        # The build guide's own files: the made-up guide's printed plate.
+        "guide_sha256": PLATE_SHA256,
     }
     targets = ["/", "/no/such/route", "/api/runs/0/..%2f/ledger", "/?query=1"]
     # Every route the command serves, the ones its composition root registers included.

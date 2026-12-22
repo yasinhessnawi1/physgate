@@ -1,0 +1,740 @@
+"""The rules a build guide must pass before a screen shows it. Code alone; no model judges.
+
+In order, and each a sentence when it fails:
+
+1. **Names.** Every id is used once, and every id and file named elsewhere is there; a file to
+   print is named as one. This rule reads no file, so it is held before any is read
+   (:func:`names`). Beside it, every file of the run that an entry says it comes from is there
+   (:func:`run_files`, held by the reader, which knows the run).
+   A thing to get has a picture: the layout itself refuses one without.
+2. **Files.** Every file the guide names has the bytes it names, every named file is used, and a
+   file to print is a mesh a slicer opens. A bought part's picture is as large as the space it is
+   said to take, so what is seen is what was checked.
+3. **Steps.** Every part in its place arrives in exactly one step; a part moves or is laid aside
+   only after the step it arrived in.
+4. **Counts.** The parts in place are as many as the parts list says; the printing makes exactly
+   those that are printed; the shopping list gives at least those that are bought.
+5. **Room.** No two parts share more than :data:`OVERLAP_MM3`, except a pair of kinds the guide
+   declares as a fit, with its reason and within the volume it names. A declared fit that no two
+   parts need is refused too, so the list cannot hide a mistake.
+6. **Nothing floats.** Every part comes within :data:`TOUCH_MM` of another that is there when its
+   step ends, unless it lies there alone, and the finished build is one body. A part that hangs in
+   its wires says so.
+7. **Seen.** Each step's camera stands near enough for the build to be more than a speck. In it,
+   every kind of part that arrives is in the picture, and at least one of each kind is not hidden
+   behind something else, as it comes in or in its place (a washer is hidden for good once the
+   screw head sits on it).
+8. **Arrows.** An arrow has a meaning, and the app draws its direction from the front the guide
+   states; one that needs a front is refused where there is none (:func:`names`). The part said to
+   lie at the front does, a wheel is a disc that rolls that way, on the side said, and is seen
+   from that side. No arrow is seen so nearly end on or edge on that its way cannot be read.
+
+What passes these can still be wrong: a part turned the wrong way round may fit. The rules find
+the mistakes that arithmetic can find.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import struct
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from itertools import combinations
+
+from pydantic import BaseModel
+
+from physgate.build.guide.schema import (
+    Arrow,
+    AssemblyStep,
+    FromRun,
+    Guide,
+    Part,
+    PointArrow,
+    ShownBuild,
+    ShownPart,
+    WheelArrow,
+)
+from physgate.build.guide.solids import (
+    AXES,
+    Budget,
+    MeshError,
+    Placed,
+    Shapes,
+    Solid,
+    Vec,
+    bounds_of,
+    glb_mesh,
+    minus,
+    overlap,
+    plus,
+    touches,
+)
+from physgate.build.models3d.glb import GlbError, read_glb
+
+#: The most two parts may share without a declared fit, in cubic millimetres.
+OVERLAP_MM3 = 1.0
+#: How close two parts must come to be said to touch, in millimetres: a screw's play in its hole.
+TOUCH_MM = 0.6
+#: The camera's opening, top to bottom, in degrees; the app's own view uses the same.
+VIEW_DEGREES = 32.0
+#: The narrowest picture a step is judged in: as wide as it is tall.
+VIEW_ASPECT = 1.0
+#: The least of the picture's height the build so far is across: a camera further away shows a
+#: speck, whatever stands in the middle of it.
+LEAST_SHARE = 0.15
+#: How far a picture's end may be from the end of the space its part takes, in millimetres.
+DRAWN_MM = 1.0
+#: Each way a build may go: the axis, and which way along it.
+WAYS: Mapping[str, tuple[int, int]] = {"+x": (0, 1), "-x": (0, -1), "+y": (1, 1), "-y": (1, -1)}
+#: How far ahead of the build's middle the part at its front lies, as a share of the way there.
+AT_FRONT = 0.25
+#: How much less than its furthest a wheel may reach in some direction, as a share: a circle a
+#: printer's file draws with ten corners or more passes, and an octagon (0.076) does not.
+ROUND = 0.05
+#: How wide a wheel may be, as a share of its height.
+FLAT = 0.75
+#: The lines through a wheel's axle that find how far it reaches, a half turn of them, and the
+#: places along the axle where each is asked. A groove or a hub is met at some, the rim at others.
+ROUND_LINES = 36
+ROUND_PLACES = 12
+#: The least share the camera sees of a straight arrow's length, or of the face of the upright
+#: circle a wheel's or a tilting arrow goes round: half, which is 30 degrees off that line or that
+#: plane. Less than that is mostly the arrow's head, and no figure near the arithmetic's own error
+#: can pass for a side.
+SEEN_SHARE = 0.5
+#: The same for an arrow that goes round over the build, whose circle lies level: a quarter, near
+#: 15 degrees over the ground. A flatter circle's near and far halves, which go opposite ways,
+#: fall on each other.
+SEEN_ROUND = 0.25
+#: How many of a part's sample lines must reach it for it to be seen.
+SEEN_LINES = 2
+#: How many lines along each side of a part find the points of its surface that are aimed at.
+AIM_LINES = 9
+#: The most reasons listed; a guide with more is as wrong as one with these.
+MAX_REASONS = 40
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What the rules found: the reasons it is refused (none when it passes), and what was done."""
+
+    reasons: tuple[str, ...]
+    #: One line per rule that ran, in words, with its figures.
+    ran: tuple[str, ...]
+
+    @property
+    def passed(self) -> bool:
+        """Whether every rule passed."""
+        return not self.reasons
+
+
+def _twice(ids: Iterable[str]) -> list[str]:
+    return sorted(one for one, n in Counter(ids).items() if n > 1)
+
+
+def run_files(held: object) -> set[str]:
+    """Every file of the run that something in ``held`` says it comes from."""
+    if isinstance(held, FromRun):
+        return {held.file}
+    if isinstance(held, BaseModel):
+        return set().union(*(run_files(getattr(held, name)) for name in type(held).model_fields))
+    if isinstance(held, tuple):
+        return set().union(*(run_files(one) for one in held))
+    return set()
+
+
+def names(guide: Guide) -> list[str]:
+    """Rule 1, and that a file is named as the kind of file it is used as."""
+    found: list[str] = []
+    listed = {one.file for one in guide.files}
+    parts = {one.id: one for one in guide.parts}
+    instances = {one.id for one in guide.instances}
+    steps = {one.id for one in guide.assembly}
+    kinds: list[tuple[str, list[str]]] = [
+        ("file", [one.file for one in guide.files]),
+        ("part", [one.id for one in guide.parts]),
+        ("placed part", [one.id for one in guide.instances]),
+        ("assembly step", [one.id for one in guide.assembly]),
+        ("cable", [one.id for one in guide.cables]),
+        ("wiring step", [one.id for one in guide.wiring]),
+        ("shopping line", [one.id for one in guide.shopping]),
+        ("printed part's line", [one.part for one in guide.prints]),
+        ("maker's file", [one.maker.file for one in guide.parts if one.maker is not None]),
+    ]
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    kinds.append(("list", [one.id for one in lists]))
+    kinds.append(("thing to do", [step.id for one in lists for step in one.steps]))
+    for what, ids in kinds:
+        found += [f"the {what} {one} is named twice" for one in _twice(ids)]
+
+    def known(name: str, among: Iterable[str], what: str, where: str) -> None:
+        if name not in among:
+            found.append(f"{where} names the {what} {name}, which the guide does not have")
+
+    for part in guide.parts:
+        if part.file is not None:
+            known(part.file, listed, "file", f"the part {part.id}")
+            if not part.file.endswith(".glb"):
+                found.append(f"the printed part {part.id} is not a 3D model (.glb)")
+    for instance in guide.instances:
+        known(instance.part, parts, "part", f"the placed part {instance.id}")
+    for fit in guide.fits:
+        for name in fit.parts:
+            known(name, parts, "part", "a fit")
+    for cable in guide.cables:
+        known(cable.step, steps, "step", f"the cable {cable.id}")
+    for step in guide.assembly:
+        where = f"the step {step.id}"
+        for move in (*step.arrivals, *step.moves):
+            for name in move.instances:
+                known(name, instances, "placed part", where)
+        for name in step.aside:
+            known(name, instances, "placed part", where)
+    for wiring in guide.wiring:
+        for side in (wiring.left_part, wiring.right_part):
+            if side is not None:
+                known(side, parts, "part", f"the wiring step {wiring.id}")
+    for item in guide.shopping:
+        for given in item.gives:
+            known(given.part, parts, "part", f"the shopping line {item.id}")
+    for printed in guide.prints:
+        known(printed.part, parts, "part", "the print list")
+        known(printed.file, listed, "file", "the print list")
+        if not printed.file.endswith(".stl"):
+            found.append(f"the print list prints {printed.file}, which is no file to print (.stl)")
+    for one in lists:
+        for do in one.steps:
+            if do.file is not None:
+                known(do.file, listed, "file", f"the step {do.id}")
+            for shown in do.shows:
+                if isinstance(shown, ShownPart):
+                    known(shown.part, parts, "part", f"the step {do.id}")
+    if guide.front is not None:
+        known(guide.front.at, instances, "placed part", "the front")
+    for name, build in _shown_builds(guide):
+        for arrow in build.arrows:
+            if isinstance(arrow, PointArrow):
+                known(arrow.at, instances, "placed part", f"the step {name}")
+                continue
+            if isinstance(arrow, WheelArrow):
+                known(arrow.wheel, instances, "placed part", f"the step {name}")
+            if guide.front is None:
+                found.append(f"the step {name} has the arrow {arrow.kind}, and the build no front")
+    return found
+
+
+def _prints(data: bytes) -> bool:
+    """Whether ``data`` is an STL file with at least one triangle, in either of its two forms."""
+    if len(data) >= 84:
+        count = int(struct.unpack_from("<I", data, 80)[0])
+        if count > 0 and len(data) == 84 + 50 * count:
+            return True
+    return data.lstrip().startswith(b"solid") and b"facet normal" in data and b"endsolid" in data
+
+
+Ends = dict[tuple[int, int], float]
+
+
+def _drawn_ends(part: Part) -> Ends:
+    """Where the picture of ``part`` ends, by axis and side, along each it is given a size for.
+
+    It is the layout of the app's drawings (``ui/src/guide3d/drawn.ts``), and a test of the app
+    holds every drawing to the same ends.
+    """
+    if part.drawn is None or not part.drawn.sizes:
+        return {}
+    s = {name: size.value for name, size in part.drawn.sizes.items()}
+
+    def across(axis: int, size: float) -> Ends:
+        return {(axis, 0): -size / 2, (axis, 1): size / 2}
+
+    match part.drawn.name:
+        case "capacitor":
+            return {**across(0, 2 * s["radius"]), **across(1, 2 * s["radius"]), (2, 1): s["length"]}
+        case "foam_pad":
+            deep = -max(s["tall_inside"], s["tall_outside"])
+            return {**across(0, s["width"]), **across(1, s["depth"]), (2, 0): deep, (2, 1): 0.0}
+        case "foam_tape" | "plain_block":
+            return {
+                **across(0, s["width"]),
+                **across(1, s["length"]),
+                (2, 0): 0.0,
+                (2, 1): s["height"],
+            }
+        case "fuse_holder":
+            return {**across(0, 2 * s["radius"]), **across(1, s["length"])}
+        case "header_socket":
+            return {**across(1, s["length"]), (2, 1): s["height"]}
+        case "lipo_2s_xt60":
+            return {
+                **across(0, s["width"]),
+                **across(1, s["length"]),
+                (2, 0): -s["height"] / 2,
+                (2, 1): s["height"] / 2 + 20,  # its plug, folded back over it
+            }
+        case "lock_nut" | "nut":
+            return {**across(1, s["across_flats"]), **across(2, s["height"])}
+        case "o_ring":
+            wide = 2 * (s["ring_radius"] + s["section_radius"])
+            return {**across(0, wide), **across(1, wide), **across(2, 2 * s["section_radius"])}
+        case "pin_strip":
+            return across(1, s["length"])
+        case "screw_button" | "screw_set" | "screw_socket":
+            return {(2, 0): -s["length"]}
+        case "strap":
+            return {
+                **across(0, s["span"]),
+                **across(1, s["width"]),
+                (2, 0): s["thick"] - s["drop"],
+                (2, 1): s["thick"],
+            }
+        case "washer":
+            return {**across(0, s["outer"]), **across(1, s["outer"]), **across(2, s["height"])}
+        case _:
+            return {}
+
+
+def _pictures(guide: Guide) -> list[str]:
+    """That each drawn picture is as large as the space its part is said to take."""
+    found: list[str] = []
+    for part in guide.parts:
+        ends = _drawn_ends(part)
+        if not ends or part.drawn is None:
+            continue
+        solid = Shapes(part.shape)
+        for (axis, side), at in ends.items():
+            there = solid.bounds[side][axis]
+            if abs(there - at) > DRAWN_MM:
+                found.append(
+                    f"the picture of {part.id} ends at {'xyz'[axis]} = {at:g} mm, and the space "
+                    f"the part takes ends at {there:g} mm"
+                )
+        s = {name: size.value for name, size in part.drawn.sizes.items()}
+        hole = {
+            "washer": s.get("inner", 0) / 2,
+            "o_ring": s.get("ring_radius", 0) - s.get("section_radius", 0),
+        }.get(part.drawn.name)
+        if hole is not None and (
+            hole <= 0
+            or solid.spans((max(hole - DRAWN_MM, 0.0), 0.0, 0.0), AXES[2])
+            or not solid.spans((hole + DRAWN_MM, 0.0, 0.0), AXES[2])
+        ):
+            found.append(f"the picture of {part.id} has a hole that the space it takes does not")
+        if part.drawn.name == "foam_pad":
+            half = s["width"] / 2 - 0.1
+            for x, tall in ((-half, s["tall_inside"]), (half, s["tall_outside"])):
+                spans = solid.spans((x, 0.0, 0.0), AXES[2])
+                if not spans or abs(spans[0][0] + tall) > DRAWN_MM:
+                    found.append(f"the picture of {part.id} is slanted, and its space is not so")
+                    break
+    return found
+
+
+def _files(guide: Guide, files: Mapping[str, bytes]) -> list[str]:
+    """Rule 2."""
+    found = _pictures(guide)
+    for name in sorted({one.file for one in guide.prints}):
+        if name in files and not _prints(files[name]):
+            found.append(f"the file {name} is not a mesh a slicer opens")
+    used = {one.file for one in guide.parts if one.file is not None}
+    used |= {one.file for one in guide.prints}
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    used |= {do.file for one in lists for do in one.steps if do.file is not None}
+    for one in guide.files:
+        data = files.get(one.file)
+        if data is None:
+            found.append(f"the file {one.file} is not there")
+        elif len(data) != one.size.value or hashlib.sha256(data).hexdigest() != one.sha256:
+            found.append(f"the file {one.file} is not the one the guide names: its bytes changed")
+        if one.file not in used:
+            found.append(f"the file {one.file} is listed and used by nothing")
+    return found
+
+
+def _steps(guide: Guide) -> list[str]:
+    """Rule 3."""
+    found: list[str] = []
+    arrives: dict[str, list[int]] = {one.id: [] for one in guide.instances}
+    for at, step in enumerate(guide.assembly):
+        for move in step.arrivals:
+            for name in move.instances:
+                arrives[name].append(at)
+    for name, at_steps in arrives.items():
+        if not at_steps:
+            found.append(f"the placed part {name} arrives in no step")
+        elif len(at_steps) > 1:
+            found.append(f"the placed part {name} arrives in {len(at_steps)} steps, not one")
+    for at, step in enumerate(guide.assembly):
+        later = [("moves", n) for move in step.moves for n in move.instances]
+        later += [("is laid aside", n) for n in step.aside]
+        for what, name in later:
+            if not arrives[name] or min(arrives[name]) >= at:
+                found.append(f"{name} {what} in the step {step.id} before it has arrived")
+        both = {n for move in step.moves for n in move.instances} & set(step.aside)
+        found += [f"{n} both moves and is laid aside in the step {step.id}" for n in sorted(both)]
+    return found
+
+
+def _counts(guide: Guide) -> list[str]:
+    """Rule 4."""
+    found: list[str] = []
+    placed = Counter(one.part for one in guide.instances)
+    printed: Counter[str] = Counter()
+    for one in guide.prints:
+        printed[one.part] += one.count.value
+    given: Counter[str] = Counter()
+    for item in guide.shopping:
+        for gives in item.gives:
+            given[gives.part] += gives.count.value
+    for part in guide.parts:
+        want = part.count.value
+        if placed[part.id] != want:
+            found.append(
+                f"the parts list says {want} of {part.id}, and {placed[part.id]} are placed"
+            )
+        if part.role == "printed" and printed[part.id] != want:
+            found.append(f"{want} of {part.id} are used, and {printed[part.id]} are printed")
+        if part.role != "printed" and printed[part.id]:
+            found.append(f"{part.id} is bought, and the print list prints it")
+        if part.role != "printed" and given[part.id] < want:
+            found.append(
+                f"{want} of {part.id} are used, and the shopping list gives {given[part.id]}"
+            )
+    return found
+
+
+def solids_of(guide: Guide, files: Mapping[str, bytes]) -> tuple[dict[str, Solid], list[str]]:
+    """Each part's solid, and why a printed part's file gives none."""
+    held: dict[str, Solid] = {}
+    found: list[str] = []
+    budget = Budget()
+    for part in guide.parts:
+        if part.file is None:
+            held[part.id] = Shapes(part.shape)
+            continue
+        try:
+            read_glb(files[part.file])
+            held[part.id] = glb_mesh(files[part.file], budget)
+        except (GlbError, MeshError) as exc:
+            found.append(f"the file {part.file} gives no solid: {exc}")
+    return held, found
+
+
+def _room(guide: Guide, placed: Mapping[str, Placed]) -> tuple[list[str], int]:
+    """Rule 5, and how many pairs were near enough to measure."""
+    found: list[str] = []
+    fits = {frozenset(one.parts): one for one in guide.fits}
+    needed: set[frozenset[str]] = set()
+    near = 0
+    for a, b in combinations(guide.instances, 2):
+        shared = overlap(placed[a.id], placed[b.id])
+        if shared <= 0:
+            continue
+        near += 1
+        if shared <= OVERLAP_MM3:
+            continue
+        pair = frozenset((a.part, b.part))
+        fit = fits.get(pair)
+        if fit is None:
+            found.append(
+                f"{a.id} and {b.id} share {shared:.1f} mm^3, and the guide declares no fit of them"
+            )
+        else:
+            needed.add(pair)
+            if shared > fit.most.value:
+                found.append(
+                    f"{a.id} and {b.id} share {shared:.1f} mm^3, more than the "
+                    f"{fit.most.value:g} mm^3 their fit allows"
+                )
+    for pair, fit in fits.items():
+        if pair not in needed:
+            found.append(f"the fit of {' and '.join(fit.parts)} is declared, and nothing needs it")
+    return found, near
+
+
+def _touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
+    """Rule 6."""
+    found: list[str] = []
+    hangs = {one.id for one in guide.instances if one.hangs is not None}
+    there: list[str] = []
+    group = {one.id: one.id for one in guide.instances}
+
+    def root(name: str) -> str:
+        while group[name] != name:
+            group[name] = group[group[name]]
+            name = group[name]
+        return name
+
+    for step in guide.assembly:
+        new = [name for move in step.arrivals for name in move.instances]
+        there += new
+        for name in new:
+            if name in hangs:
+                continue
+            met = False
+            for other in there:
+                if other == name or (met and root(other) == root(name)):
+                    continue
+                if touches(placed[name], placed[other], TOUCH_MM):
+                    met = True
+                    group[root(name)] = root(other)
+            # The one part on the table is what the next ones are built onto.
+            if not met and len(set(there) - set(step.aside)) > 1:
+                found.append(f"{name} floats: nothing there at the end of {step.id} touches it")
+    bodies = Counter(root(one.id) for one in guide.instances if one.id not in hangs)
+    if not found and len(bodies) > 1:
+        main = bodies.most_common(1)[0][0]
+        loose = sorted(
+            one.id for one in guide.instances if one.id not in hangs and root(one.id) != main
+        )
+        found.append(f"the finished build is {len(bodies)} bodies, not one: apart are {loose[:6]}")
+    return found
+
+
+def eye_of(step: AssemblyStep) -> Vec:
+    """Where a step's camera stands."""
+    az, el = (math.radians(a.value) for a in (step.camera.azimuth, step.camera.elevation))
+    far = step.camera.distance.value
+    way = (math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el))
+    return plus(step.camera.target.value, way, far)
+
+
+def _in_picture(step: AssemblyStep, eye: Vec, point: Vec) -> bool:
+    """Whether ``point`` lies inside the narrowest picture the step is shown in."""
+    ahead = minus(step.camera.target.value, eye)
+    size = math.dist(step.camera.target.value, eye)
+    ax, ay, az = (v / size for v in ahead)
+    level = math.hypot(ax, ay)
+    right = (ay / level, -ax / level, 0.0)
+    up = (-ax * az / level, -ay * az / level, level)
+    to = minus(point, eye)
+    depth = to[0] * ax + to[1] * ay + to[2] * az
+    if depth <= 1:
+        return False
+    half = math.tan(math.radians(VIEW_DEGREES / 2)) * depth
+    across = abs(to[0] * right[0] + to[1] * right[1])
+    high = abs(to[0] * up[0] + to[1] * up[1] + to[2] * up[2])
+    return across <= half * VIEW_ASPECT and high <= half
+
+
+def _aims(part: Placed) -> list[Vec]:
+    """Points on the part's own surface: where lines along each axis enter and leave it."""
+    found: list[Vec] = []
+    low, high = part.bounds
+    for axis, along in enumerate(AXES):
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        for i in range(AIM_LINES):
+            for j in range(AIM_LINES):
+                start = [0.0, 0.0, 0.0]
+                start[u] = low[u] + (high[u] - low[u]) * (i + 0.47) / AIM_LINES
+                start[v] = low[v] + (high[v] - low[v]) * (j + 0.52) / AIM_LINES
+                origin = (start[0], start[1], start[2])
+                for span in part.spans(origin, along):
+                    found += [plus(origin, along, t) for t in span]
+    return found
+
+
+def _seen(name: str, eye: Vec, shown: Mapping[str, Placed]) -> bool:
+    """Whether enough lines from the eye reach the part's surface before anything else."""
+    reached = 0
+    for aim in _aims(shown[name]):
+        along = minus(aim, eye)
+        if any(
+            span[1] > 0 and span[0] < 1 - 1e-4
+            for solid in shown.values()
+            if solid.met(eye, along)
+            for span in solid.spans(eye, along)
+        ):
+            continue
+        reached += 1
+        if reached >= SEEN_LINES:
+            return True
+    return False
+
+
+def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
+    """Rule 7."""
+    found: list[str] = []
+    part_of = {one.id: one.part for one in guide.instances}
+    there: list[str] = []
+    for step in guide.assembly:
+        camera = step.camera
+        if not -85 <= camera.elevation.value <= 85 or camera.distance.value <= 1:
+            found.append(f"the camera of the step {step.id} looks straight down, up or from inside")
+            continue
+        eye = eye_of(step)
+        there += [name for move in step.arrivals for name in move.instances]
+        shown = {name: placed[name] for name in there if name not in step.aside}
+        low, high = bounds_of(corner for one in shown.values() for corner in one.bounds)
+        tall = 2 * math.tan(math.radians(VIEW_DEGREES / 2)) * camera.distance.value
+        if math.dist(low, high) < LEAST_SHARE * tall:
+            found.append(f"the camera of the step {step.id} is so far away that it shows a speck")
+            continue
+        coming = dict(shown)
+        kinds: dict[str, list[str]] = {}
+        for move in (*step.moves, *step.arrivals):
+            for name in move.instances:
+                coming[name] = placed[name].moved(move.start.value)
+        for move in step.arrivals:
+            for name in move.instances:
+                kinds.setdefault(part_of[name], []).append(name)
+        for kind, names in kinds.items():
+            inside = [n for n in names if _in_picture(step, eye, _middle(placed[n]))]
+            if not inside:
+                found.append(f"{kind} arrives outside the picture of the step {step.id}")
+            elif not any(_seen(n, eye, shown) or _seen(n, eye, coming) for n in inside):
+                found.append(f"{kind} arrives in the step {step.id} and is hidden in its picture")
+    return found
+
+
+def _shown_builds(guide: Guide) -> Iterable[tuple[str, ShownBuild]]:
+    """Each picture of the build in a thing to do, with that thing's id."""
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    for one in lists:
+        for step in one.steps:
+            for shown in step.shows:
+                if isinstance(shown, ShownBuild):
+                    yield step.id, shown
+
+
+def left_of(forward: str) -> tuple[int, int]:
+    """The axis and the way along it that lie left of ``forward``, up being z."""
+    along, sign = WAYS[forward]
+    return (1, sign) if along == 0 else (0, -sign)
+
+
+def sight_of(shown: ShownBuild) -> Vec:
+    """The way from the build to the camera of a picture, one long."""
+    az, el = (math.radians(a.value) for a in (shown.azimuth, shown.elevation))
+    return math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)
+
+
+def _reaches(wheel: Placed, across: int, middle: Vec) -> list[tuple[float, float, float]]:
+    """How far the solid reaches from the line along ``across`` through ``middle``, all round it.
+
+    Each is the furthest at one angle, wherever along the line that is, with the two parts of the
+    way it was found in.
+    """
+    low, high = wheel.bounds
+    u, v = (across + 1) % 3, (across + 2) % 3
+    reaches: list[tuple[float, float, float]] = []
+    for i in range(ROUND_LINES):
+        # A little off a regular grid, so that no line runs along a face or an edge.
+        angle = math.pi * (i + 0.37) / ROUND_LINES
+        along = [0.0, 0.0, 0.0]
+        along[u], along[v] = math.cos(angle), math.sin(angle)
+        one = other = 0.0
+        for j in range(ROUND_PLACES):
+            origin = list(middle)
+            origin[across] = low[across] + (high[across] - low[across]) * (j + 0.47) / ROUND_PLACES
+            spans = wheel.spans((origin[0], origin[1], origin[2]), (along[0], along[1], along[2]))
+            if spans:
+                one, other = max(one, spans[-1][1]), max(other, -spans[0][0])
+        reaches += [(one, along[u], along[v]), (other, -along[u], -along[v])]
+    return reaches
+
+
+def _is_round(wheel: Placed, across: int) -> bool:
+    """Whether the solid itself reaches equally far all the way round its middle line.
+
+    A groove in the rim, a hub or holes in the web take nothing away; a corner or a gap in the rim
+    does. The middle is that of the circle that fits the rim best: a circle drawn with an odd
+    number of corners does not lie in the middle of the box round it.
+    """
+    middle = list(_middle(wheel))
+    first = _reaches(wheel, across, _middle(wheel))
+    for axis, part in (((across + 1) % 3, 1), ((across + 2) % 3, 2)):
+        middle[axis] += 2 * sum(one[0] * one[part] for one in first) / len(first)
+    reaches = [one[0] for one in _reaches(wheel, across, (middle[0], middle[1], middle[2]))]
+    return min(reaches) >= (1 - ROUND) * max(reaches) > 0
+
+
+def _unread(arrow: Arrow, along: int, sight: Vec) -> str | None:
+    """How ``arrow`` is seen when its way cannot be read from ``sight``, or none."""
+    if arrow.kind == "tilt_forward":
+        # An arc over the build, in the upright plane it goes forward in, like a wheel's arrow.
+        return "edge on" if abs(sight[1 - along]) < SEEN_SHARE else None
+    if arrow.kind in ("drive_forward", "drive_back"):
+        # What is seen of a line is the sine of its angle to the sight.
+        return "end on" if math.sqrt(1 - sight[along] ** 2) < SEEN_SHARE else None
+    if arrow.kind in ("turn_left", "turn_right"):
+        return "edge on" if sight[2] < SEEN_ROUND else None
+    return None
+
+
+def _directions(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
+    """Rule 8, for a build that has a front."""
+    if guide.front is None:
+        return []
+    along, sign = WAYS[guide.front.forward]
+    across, left = left_of(guide.front.forward)
+    low, high = bounds_of(corner for one in placed.values() for corner in one.bounds)
+    middle = _between(low, high)
+    found: list[str] = []
+    ahead = sign * (_middle(placed[guide.front.at])[along] - middle[along])
+    if ahead < AT_FRONT * (high[along] - low[along]) / 2:
+        found.append(f"{guide.front.at} does not lie at the front, which is {guide.front.forward}")
+    for step, shown in _shown_builds(guide):
+        sight = sight_of(shown)
+        for arrow in shown.arrows:
+            unread = _unread(arrow, along, sight)
+            if unread is not None:
+                found.append(f"the step {step} shows its arrow {arrow.kind} {unread}")
+            if not isinstance(arrow, WheelArrow):
+                continue
+            wheel = placed[arrow.wheel]
+            size = minus(wheel.bounds[1], wheel.bounds[0])
+            if size[across] > FLAT * size[2] or not _is_round(wheel, across):
+                found.append(f"{arrow.wheel} in the step {step} is no wheel that rolls forward")
+            to_left = left * (_middle(wheel)[across] - middle[across])
+            side = 1 if arrow.side == "left" else -1
+            # All of it lies on its side: one that the middle runs through is on neither.
+            if side * to_left <= size[across] / 2:
+                found.append(f"{arrow.wheel} in the step {step} is not on the {arrow.side}")
+            if side * left * sight[across] < SEEN_SHARE:
+                found.append(f"the step {step} shows {arrow.wheel} from its other side or edge on")
+    return found
+
+
+def _between(low: Vec, high: Vec) -> Vec:
+    return (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2
+
+
+def _middle(part: Placed) -> Vec:
+    return _between(*part.bounds)
+
+
+def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
+    """Hold ``guide`` to every rule; ``files`` is each named file's bytes, by the guide's name."""
+    ran = [f"names: {len(guide.parts)} parts, {len(guide.assembly)} steps"]
+    reasons = names(guide)
+    if reasons:
+        return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
+    reasons += _files(guide, files) + _steps(guide) + _counts(guide)
+    ran += [
+        f"files: {len(guide.files)} held to their sha256",
+        f"steps: {len(guide.instances)} placed parts, each arriving once",
+        "counts: parts list, print list and shopping list agree",
+    ]
+    if reasons:
+        return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
+    solids, reasons = solids_of(guide, files)
+    if reasons:
+        return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
+    placed = {one.id: Placed.of(solids[one.part], one) for one in guide.instances}
+    room, near = _room(guide, placed)
+    reasons = room + _touching(guide, placed) + _visible(guide, placed)
+    reasons += _directions(guide, placed)
+    ran += [
+        f"room: no pair shares over {OVERLAP_MM3:g} mm^3 outside {len(guide.fits)} declared fits "
+        f"({near} pairs share any)",
+        f"nothing floats: every part is within {TOUCH_MM:g} mm of another",
+        "seen: every kind of part is in its step's picture",
+        "arrows: the front is where the guide says, and each wheel on its side",
+    ]
+    return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))

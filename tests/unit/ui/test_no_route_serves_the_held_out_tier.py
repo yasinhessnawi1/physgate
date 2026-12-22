@@ -30,6 +30,7 @@ from ui_design_files_rig import plant_swept
 from ui_drawings_rig import FIXTURE as DRAWN_FIXTURE
 from ui_drawings_rig import PART as DRAWN_PART
 from ui_drawings_rig import plant_drawing, record_sha256
+from ui_guide_rig import PLATE_SHA256, plant_guide
 from ui_library_rig import STANDARDS_CANDIDATE, build_library
 from ui_models_rig import plant_kit, plant_model
 from ui_rig import context_over, evaluation_rig, fake_ui, sealed_session, serving, swept
@@ -127,6 +128,7 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> World:
     plant_model(runs / RUN, DRAWN_PART)
     # Real design files in the run's merged modules, so the design-files routes read records.
     plant_swept(runs / RUN)
+    plant_guide(runs / RUN)
     # A whole-design export beside the run, so the what-if routes step a law and answer.
     export_beside(runs / RUN)
     return World(
@@ -234,6 +236,8 @@ def _valid(world: World) -> dict[str, str]:
         "model_file": f"{DRAWN_PART}.pmi.glb",
         # A build file to save: the planted drawing's record, by the sha256 its screen shows.
         "sha256": DRAWN_SHA256,
+        # The build guide's printed plate, which is both one of its files and one of its models.
+        "guide_sha256": PLATE_SHA256,
     }
 
 

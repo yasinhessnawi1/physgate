@@ -1,0 +1,699 @@
+// @vitest-environment happy-dom
+/**
+ * The Design files screen with a build guide, over the answer the server's own route gives for a
+ * small made-up guide (``api/served/build-guide.json``; a server test holds it to the route). The
+ * 3D engine is a stand-in, since a test's document draws no WebGL: it records what it is asked to
+ * show, which is what the screen decides.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Arrow, DRAWINGS, guideAnswer, type Shown } from "../../api/buildGuide";
+import served from "../../api/served/build-guide.json";
+import listing from "../../api/served/design-files-listing.json";
+import type { EngineLoader, Show } from "../../guide3d/engine";
+import DesignScreen from "./DesignScreen";
+import { partsOf, staysInView } from "./guide/Assemble";
+import { buildSays, sectionOf, stepIndex } from "./guide/words";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const BASE = "/api/runs/0/run-7";
+const RUNS = {
+  runs: [
+    { root: 0, name: "run-7", run_id: "r-7", manifest_id: "m", gate_mode: "on", os_layer: null },
+  ],
+};
+const CONFIG = {
+  manifest_id: "m",
+  config: {
+    run_id: "r-7",
+    gate_mode: "on",
+    harness: { commit: "fedcba9876543210" },
+    auth: "api_key",
+    brief_sha256: "a",
+    seed: 7,
+    models: { roles: { mechanical: "model-x" }, decomposition: "model-x" },
+    os_layer: null,
+  },
+};
+const STATUS = {
+  next_step: { kind: "session", subtask_id: "s1" },
+  halted: null,
+  owed_halt: null,
+  completion: { owner: false, modules: [] },
+};
+
+let answers: Record<string, readonly [number, unknown]> = {};
+let shown: Show[] = [];
+let calls: string[] = [];
+let pictures: Shown[] = [];
+let taken: (() => void) | undefined;
+let refusesNext = false;
+/** What each stage was opened with, and what it was told changed since. */
+let opened: object[] = [];
+let told: object[] = [];
+const engine: EngineLoader = () =>
+  Promise.resolve(() =>
+    Promise.resolve({
+      open: (_, options) => {
+        if (refusesNext) {
+          refusesNext = false;
+          throw new Error("the first try failed");
+        }
+        taken = options.taken;
+        opened.push({ theme: options.theme, still: options.still });
+        return {
+          set: (now) => {
+            told.push(now);
+          },
+          show: (what) => {
+            shown.push(what);
+          },
+          play: (on) => {
+            calls.push(on ? "play" : "stop");
+          },
+          turn: (across, up) => {
+            calls.push(`turn ${String(across)} ${String(up)}`);
+          },
+          zoom: () => {
+            calls.push("zoom");
+          },
+          reset: () => {
+            calls.push("reset");
+          },
+          destroy: () => {
+            calls.push("destroy");
+          },
+        };
+      },
+      picture: (_, what) => {
+        pictures.push(what);
+      },
+      destroy: () => undefined,
+    }),
+  );
+const noEngine: EngineLoader = () => Promise.reject(new Error("it offers no WebGL"));
+
+let root: Root | null = null;
+let box: HTMLElement;
+
+beforeEach(() => {
+  shown = [];
+  calls = [];
+  pictures = [];
+  opened = [];
+  told = [];
+  refusesNext = false;
+  window.localStorage.clear();
+  window.location.hash = "";
+  answers = {
+    "/api/runs": [200, RUNS],
+    [`${BASE}/config`]: [200, CONFIG],
+    [`${BASE}/status`]: [200, STATUS],
+    [`${BASE}/design-files`]: [200, { ...listing, modules: [] }],
+    [`${BASE}/build-guide`]: [200, served],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string) => {
+      const [status, body] = answers[input] ?? [404, { error: "no such route" }];
+      return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    }),
+  );
+});
+
+afterEach(() => {
+  act(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function open(query = "", load: EngineLoader = engine) {
+  if (root === null) {
+    box = document.createElement("div");
+    document.body.append(box);
+    root = createRoot(box);
+  }
+  const mounted = root;
+  await act(async () => {
+    mounted.render(
+      <DesignScreen
+        setHeader={() => undefined}
+        query={new URLSearchParams(`run=0/run-7${query}`)}
+        engine={load}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+const text = () => box.textContent;
+const button = (name: string) =>
+  [...box.querySelectorAll("button")].find((b) => b.textContent.includes(name) || b.title === name);
+const press = (target: EventTarget, key: string) => {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+};
+
+describe("which tab opens", () => {
+  it("opens the guide first where the run has one", async () => {
+    await open();
+    expect(box.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      "Build guide",
+    );
+    expect(text()).toContain("Build a small stand");
+    expect(shown.at(-1)).toMatchObject({ kind: "whole", apart: 0 });
+  });
+
+  it("opens the files for an address that names a module, as links from other screens do", async () => {
+    await open("&module=bracket");
+    expect(box.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("All files");
+    expect(text()).toContain("No design files in this run");
+  });
+
+  it("is the files alone, under one line that says so, where the run has no guide", async () => {
+    answers[`${BASE}/build-guide`] = [200, { state: "none" }];
+    await open();
+    expect(text()).toContain("This run has no build guide.");
+    expect(box.querySelector('[role="tablist"]')).toBeNull();
+    expect(text()).toContain("No design files in this run");
+  });
+
+  it("says why a guide that failed a rule is not shown, and shows nothing of it", async () => {
+    answers[`${BASE}/build-guide`] = [200, { state: "refused", reasons: ["plug floats"] }];
+    await open();
+    expect(text()).toContain("The build guide is not shown");
+    expect(text()).toContain("plug floats");
+    expect(text()).not.toContain("Build a small stand");
+    expect(shown).toEqual([]);
+  });
+
+  it("refuses an answer that is not the layout this page reads", async () => {
+    const changed = structuredClone(served) as unknown as { guide: { schema: number } };
+    changed.guide.schema = 2;
+    answers[`${BASE}/build-guide`] = [200, changed];
+    await open();
+    expect(text()).toContain("The build guide could not be read");
+  });
+});
+
+describe("a picture of the build", () => {
+  const seenAt = (elevation: number) => {
+    const changed = structuredClone(served) as unknown as {
+      guide: { tests: { steps: { shows: { kind: string; elevation?: unknown }[] }[] }[] };
+    };
+    const shows = changed.guide.tests[0]?.steps[0]?.shows ?? [];
+    const build = shows.find((one) => one.kind === "build");
+    if (build === undefined) throw new Error("the kept guide has a picture of the build");
+    build.elevation = { value: elevation, unit: "deg" };
+    return () => guideAnswer(changed);
+  };
+
+  it.each([-20, 0, 90, 160])("is not read when it is taken from %d degrees up", (elevation) => {
+    expect(seenAt(elevation)).toThrow("above the ground and not straight down");
+  });
+
+  it.each([0.5, 40, 89.5])("is read when it is taken from %d degrees up", (elevation) => {
+    expect(seenAt(elevation)).not.toThrow();
+  });
+});
+
+describe("the assembly", () => {
+  it("opens the step its address names, with its parts, its warning and its check", async () => {
+    await open("&section=assemble&step=2");
+    expect(shown.at(-1)).toEqual({ kind: "step", index: 1 });
+    expect(text()).toContain("Step 2 of 3");
+    expect(text()).toContain("2 × Screw M3 × 10");
+    expect(text()).toContain("Do not use a longer screw.");
+    expect(text()).toContain("Nothing wobbles.");
+    expect(box.querySelector('[aria-current="step"]')?.textContent).toBe("2");
+  });
+
+  it("changes the step with the arrow keys, each step at its own address", async () => {
+    await open("&section=assemble&step=2");
+    press(window, "ArrowRight");
+    expect(window.location.hash).toContain("section=assemble&step=3");
+    press(window, "ArrowLeft");
+    expect(window.location.hash).toContain("section=assemble&step=1");
+  });
+
+  it("turns the model, and not the page, with the arrow keys on the 3D view", async () => {
+    await open("&section=assemble&step=2");
+    const view = box.querySelector('[role="application"]');
+    if (view === null) throw new Error("the 3D view is not there");
+    press(view, "ArrowRight");
+    expect(calls).toContain("turn 15 0");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("plays each step until it is stopped there, and shows its other side", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    expect(calls.at(-1)).toBe("play");
+    act(() => {
+      button("Stop")?.click();
+    });
+    expect(calls.at(-1)).toBe("stop");
+    expect(button("Stop")).toBeUndefined();
+    act(() => {
+      button("Play")?.click();
+    });
+    expect(calls.at(-1)).toBe("play");
+    act(() => {
+      button("Stop")?.click();
+      button("See the other side")?.click();
+    });
+    expect(calls.at(-1)).toBe("turn 180 0");
+  });
+
+  it("waits to be asked to play where the person wants less motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    expect(calls.at(-1)).toBe("stop");
+    expect(button("Play")).toBeDefined();
+  });
+
+  it.each([
+    ["plays each step again when it is opened again after a stop", false, "Stop", "Play", "play"],
+    ["waits again in a step that was played and is opened again", true, "Play", "Stop", "stop"],
+  ])("%s", async (_, still, before, after, does) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: still, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    act(() => {
+      button(before)?.click();
+    });
+    expect(button(after)).toBeDefined();
+    await open("&section=assemble&step=3");
+    expect(button(before)).toBeDefined();
+    await open("&section=assemble&step=2");
+    expect(button(before)).toBeDefined();
+    expect(button(after)).toBeUndefined();
+    expect(calls.at(-1)).toBe(does);
+  });
+
+  it("stays the same view, stopped where it was, when the theme changes", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })); // prettier-ignore
+    await open("&section=assemble&step=2");
+    act(() => {
+      button("Stop")?.click();
+    });
+    const asked = shown.length;
+    await act(async () => {
+      document.documentElement.dataset.theme = "dark";
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    delete document.documentElement.dataset.theme;
+    expect(opened).toEqual([{ theme: "light", still: false }]);
+    expect(told).toEqual([{ theme: "dark", still: false }]);
+    expect(calls).not.toContain("destroy");
+    expect(calls.at(-1)).toBe("stop");
+    expect(shown).toHaveLength(asked);
+    expect(button("Play")).toBeDefined();
+  });
+
+  it("follows the wish for less motion while it is shown, its button and its view alike", async () => {
+    let still = false;
+    const heard = new Set<() => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return still;
+      },
+      addEventListener: (_: string, one: () => void) => heard.add(one),
+      removeEventListener: (_: string, one: () => void) => heard.delete(one),
+    }));
+    const wish = (now: boolean) => {
+      act(() => {
+        still = now;
+        for (const one of heard) one();
+      });
+    };
+    await open("&section=assemble&step=2");
+    expect(button("Stop")).toBeDefined();
+    wish(true);
+    expect(told.at(-1)).toEqual({ theme: "light", still: true });
+    expect(button("Play")).toBeDefined();
+    expect(calls.at(-1)).toBe("stop");
+    wish(false);
+    expect(told.at(-1)).toEqual({ theme: "light", still: false });
+    expect(button("Stop")).toBeDefined();
+    expect(calls.at(-1)).toBe("play");
+    // One who stopped it finds it stopped still; one who played it now wants less.
+    act(() => {
+      button("Stop")?.click();
+    });
+    wish(true);
+    wish(false);
+    expect(button("Play")).toBeDefined();
+    act(() => {
+      button("Play")?.click();
+    });
+    wish(true);
+    expect(button("Play")).toBeDefined();
+    expect(calls.at(-1)).toBe("stop");
+  });
+
+  it("says whose shape each bought part has", async () => {
+    await open("&section=assemble&step=3");
+    // Its page is a shop's, which is no datasheet, and the guide names none.
+    expect(text()).toContain("Drawn by the app");
+    expect(text()).not.toContain("Drawn from the datasheet");
+    const sheet = structuredClone(served) as unknown as {
+      guide: { parts: { id: string; source: unknown; drawn: { datasheet: unknown } | null }[] };
+    };
+    const sensor = sheet.guide.parts.find((one) => one.id === "sensor");
+    if (sensor?.drawn == null) throw new Error("the guide draws no sensor");
+    expect(sensor.source).toMatchObject({ kind: "maker" });
+    sensor.drawn.datasheet = sensor.source;
+    answers[`${BASE}/build-guide`] = [200, sheet];
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+    await open("&section=assemble&step=3");
+    expect(text()).toContain("Drawn from the datasheet");
+    const added = structuredClone(served) as unknown as {
+      models: Record<string, { sha256: string }>;
+    };
+    added.models.sensor = { sha256: "a".repeat(64) };
+    answers[`${BASE}/build-guide`] = [200, added];
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+    await open("&section=assemble&step=3");
+    expect(text()).toContain("Maker's 3D model");
+  });
+
+  it("keeps every word where no 3D can be drawn", async () => {
+    await open("&section=assemble&step=1", noEngine);
+    expect(text()).toContain("The 3D view is not shown: it offers no WebGL.");
+    expect(text()).toContain("Plate on the table");
+  });
+});
+
+describe("the ticks", () => {
+  it("are remembered for this guide", async () => {
+    await open("&section=get");
+    expect(text()).toContain("3 things left to get");
+    act(() => {
+      box.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+    });
+    expect(text()).toContain("2 things left to get");
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+    await open("&section=get");
+    expect(text()).toContain("2 things left to get");
+  });
+});
+
+describe("the other sections", () => {
+  it.each([
+    ["print", "Lies flat."],
+    ["wire", "Plus and minus must never touch."],
+    ["program", "Copy the program"],
+    ["test", "Wave at the sensor."],
+    ["fix", "Plug it in."],
+  ])("%s", async (section, words) => {
+    await open(`&section=${section}`);
+    expect(text()).toContain(words);
+  });
+
+  it("names every wire by its two pins and its colour, for a reader who cannot see it", async () => {
+    await open("&section=wire");
+    expect(text()).toContain("Plus, red wire to VCC");
+    // And in sight, the shared lines too: only the words around the colour are for a listener.
+    const seen = [...box.querySelectorAll(".pg-guide-colour")].map((one) => {
+      const copy = one.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".pg-visually-hidden").forEach((hidden) => {
+        hidden.remove();
+      });
+      return copy.textContent;
+    });
+    expect(seen).toEqual(["black wire", "red wire", "white wire"]);
+  });
+
+  it("links a shop as an address of its own page, without telling it where from", async () => {
+    await open("&section=get");
+    const link = box.querySelector<HTMLAnchorElement>('a[href="https://shop.example/sensor"]');
+    expect(link?.rel).toBe("noreferrer");
+  });
+});
+
+describe("the pictures", () => {
+  it("shows every different thing a shopping row gives, and its tools", async () => {
+    await open("&section=get");
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((row) => row.querySelectorAll("canvas").length)).toEqual([3, 2, 2]);
+    expect(pictures).toEqual([
+      ...["screw", "washer", "nut", "sensor", "plug"].map((part) => ({ kind: "part", part })),
+      ...["multimeter", "hex_keys"].map((supply) => ({ kind: "supply", supply })),
+    ]);
+  });
+
+  it("shows a part and a tool of one name as two pictures", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const named = JSON.parse(
+      JSON.stringify(served).replaceAll('"plug"', '"hex_keys"'),
+    ) as typeof served;
+    const row = named.guide.shopping[1] as { supplies: string[] };
+    row.supplies = ["hex_keys"];
+    answers[`${BASE}/build-guide`] = [200, named];
+    await open("&section=get");
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((one) => one.querySelectorAll("canvas").length)).toEqual([3, 3, 2]);
+    expect(said.mock.calls.filter(([one]) => String(one).includes("same key"))).toEqual([]);
+    said.mockRestore();
+  });
+
+  it("puts a plain sign in every picture's place where no 3D can be drawn", async () => {
+    await open("&section=get", noEngine);
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((row) => row.querySelectorAll(".pg-guide-nopicture .pg-icon").length)).toEqual([
+      3, 2, 2,
+    ]);
+  });
+
+  it("shows what a test is about, and says what an arrow means", async () => {
+    await open("&section=test");
+    expect(pictures.map((one) => one.kind)).toEqual(["part", "build"]);
+    expect(box.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
+      "The finished build, seen from its front right. An arrow over the top tips it forward, to the side with this part: Plug. An arrow points at this part: Sensor.",
+    );
+  });
+});
+
+describe("the view that turns by itself", () => {
+  it("stops, and says so, when the person's system asks for less motion", async () => {
+    let still = false;
+    const heard = new Set<() => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return still;
+      },
+      addEventListener: (_: string, one: () => void) => heard.add(one),
+      removeEventListener: (_: string, one: () => void) => heard.delete(one),
+    }));
+    const wish = (now: boolean) => {
+      act(() => {
+        still = now;
+        for (const one of heard) one();
+      });
+    };
+    await open();
+    expect(button("Stop turning")).toBeDefined();
+    wish(true);
+    expect(button("Turn by itself")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+    // Asked for, it turns all the same; and it does not begin by itself when the wish ends.
+    act(() => button("Turn by itself")?.click());
+    expect(shown.at(-1)).toMatchObject({ turning: true });
+    wish(false);
+    wish(true);
+    wish(false);
+    expect(button("Turn by itself")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+  });
+
+  it("says it has stopped once a person takes it, and turns again when asked", async () => {
+    await open();
+    expect(button("Stop turning")).toBeDefined();
+    act(() => taken?.());
+    expect(button("Stop turning")).toBeUndefined();
+    expect(shown.at(-1)).toMatchObject({ turning: false });
+    act(() => button("Turn by itself")?.click());
+    expect(button("Stop turning")).toBeDefined();
+    expect(shown.at(-1)).toMatchObject({ turning: true });
+  });
+
+  it("no longer says it failed once a later try succeeds", async () => {
+    refusesNext = true;
+    await open();
+    expect(text()).toContain("the first try failed");
+    await act(async () => {
+      document.documentElement.dataset.theme = "dark";
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    delete document.documentElement.dataset.theme;
+    expect(text()).not.toContain("the first try failed");
+    expect(button("Zoom in")).toBeDefined();
+  });
+});
+
+describe("where things come from", () => {
+  const written = "Written after the run by an AI";
+  it.each([
+    ["overview", "modules/stand/results/parts.tsv"],
+    ["print", written],
+    ["wire", written],
+  ])("%s names the source of all it says", async (section, source) => {
+    const only = structuredClone(served) as unknown as { guide: Record<string, unknown[]> };
+    const run = { kind: "run", file: "modules/a.py" };
+    const told = ["notes", "changes", "prints", "wiring"];
+    for (const name of told)
+      only.guide[name] = (only.guide[name] ?? []).map((one) => ({
+        ...(one as object),
+        source: run,
+      }));
+    answers[`${BASE}/build-guide`] = [200, only];
+    await open(`&section=${section}`);
+    // Only the facts, the print settings and the wiring's checks come from there here.
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(source);
+  });
+});
+
+describe("moving between sections", () => {
+  it("opens the next one at its top, with the focus on its heading", async () => {
+    const tops = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    await open("&section=get");
+    expect(tops).not.toHaveBeenCalled();
+    await open("&section=print");
+    expect(tops).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.tagName).toBe("H2");
+    expect(document.activeElement?.textContent).toBe("Print");
+    await open("&section=assemble&step=1");
+    expect(tops).toHaveBeenCalledTimes(2);
+    expect(document.activeElement?.textContent).toBe("Plate on the table");
+    // A step is no section: the reader stays where they are.
+    await open("&section=assemble&step=2");
+    expect(tops).toHaveBeenCalledTimes(2);
+    tops.mockRestore();
+  });
+
+  it("keeps the 3D view in sight only beside a longer text, and only when it fits whole", () => {
+    expect(staysInView(600, 1200, 800)).toBe(true);
+    expect(staysInView(600, 700, 800)).toBe(false);
+    expect(staysInView(790, 1200, 800)).toBe(false);
+  });
+});
+
+describe("the address", () => {
+  it("falls back to the overview and to a step the guide has", () => {
+    expect(sectionOf("nowhere")).toBe("overview");
+    expect(sectionOf("wire")).toBe("wire");
+    expect([stepIndex(null, 3), stepIndex("0", 3), stepIndex("99", 3), stepIndex("x", 3)]).toEqual([
+      0, 0, 2, 0,
+    ]);
+  });
+});
+
+describe("the reader", () => {
+  const copy = () => structuredClone(served) as unknown as { guide: Record<string, never[]> };
+
+  it("counts a step's parts by kind", () => {
+    const answer = guideAnswer(served);
+    if (answer.state !== "shown") throw new Error("the guide is not shown");
+    const step = answer.guide.assembly[1];
+    if (step === undefined) throw new Error("the guide has no second step");
+    expect(partsOf(answer.guide, step)).toEqual([
+      ["washer", 2],
+      ["screw", 2],
+      ["nut", 2],
+    ]);
+  });
+
+  it("refuses a bare number, an unknown picture and a step of a part the guide lacks", () => {
+    const bare = copy() as unknown as { guide: { cables: { width: unknown }[] } };
+    if (bare.guide.cables[0] !== undefined) bare.guide.cables[0].width = 1.2;
+    expect(() => guideAnswer(bare)).toThrow(/width/);
+    const other = copy() as unknown as { guide: { parts: { drawn: { name: string } | null }[] } };
+    const drawn = other.guide.parts[1]?.drawn;
+    if (drawn != null) drawn.name = "teapot";
+    expect(() => guideAnswer(other)).toThrow(/picture the app can draw/);
+    const lost = copy() as unknown as { guide: { instances: unknown[] } };
+    lost.guide.instances.shift();
+    expect(() => guideAnswer(lost)).toThrow(/parts the guide has/);
+  });
+
+  it("refuses a size left out, one too many, a resistor of no value and an unknown tool", () => {
+    type Loose = {
+      guide: {
+        parts: { drawn: { name: string; sizes: Record<string, unknown> } | null }[];
+        shopping: { supplies: string[] }[];
+      };
+    };
+    const changed = (edit: (held: Loose["guide"]) => void) => {
+      const held = copy() as unknown as Loose;
+      edit(held.guide);
+      return () => guideAnswer(held);
+    };
+    const washer = (held: Loose["guide"]) =>
+      held.parts.find((one) => one.drawn?.name === "washer")?.drawn;
+    const size = { value: 3, unit: "mm" };
+    expect(changed((held) => { delete washer(held)?.sizes.outer; })).toThrow(/sizes the picture washer/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held)?.sizes ?? {}, { more: size }); })).toThrow(/sizes the picture washer/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held)?.sizes ?? {}, { outer: { ...size, value: -1 } }); })).toThrow(/more than none/); // prettier-ignore
+    expect(changed((held) => { Object.assign(washer(held) ?? {}, { name: "resistor", sizes: {} }); })).toThrow(/resistor/); // prettier-ignore
+    expect(changed((held) => { held.shopping[2]?.supplies.push("teapot"); })).toThrow(/tool or a supply/); // prettier-ignore
+  });
+
+  it("refuses a part given twice in a line, and an arrow without what it needs", () => {
+    type Loose = {
+      guide: {
+        front: unknown;
+        shopping: { gives: unknown[] }[];
+        tests: { steps: { shows: { arrows?: unknown[] }[] }[] }[];
+      };
+    };
+    const changed = (edit: (held: Loose["guide"]) => void) => {
+      const held = copy() as unknown as Loose;
+      edit(held.guide);
+      return () => guideAnswer(held);
+    };
+    const arrows = (one: unknown) => (held: Loose["guide"]) => {
+      const shown = held.tests[0]?.steps[0]?.shows[1];
+      if (shown !== undefined) shown.arrows = [one];
+    };
+    expect(changed((held) => { held.shopping[0]?.gives.push(held.shopping[0].gives[0]); })).toThrow(/once/); // prettier-ignore
+    expect(changed((held) => { held.front = null; })).toThrow(/with a front/); // prettier-ignore
+    expect(changed((held) => { held.front = { forward: "+z", at: "plug" }; })).toThrow(/forward/); // prettier-ignore
+    expect(changed(arrows({ kind: "straight" }))).toThrow(/an arrow/);
+    expect(changed(arrows({ kind: "points_at", at: "nose" }))).toThrow(/a part the guide has/);
+    expect(changed(arrows({ kind: "drive_back" }))).not.toThrow();
+  });
+
+  it("says each arrow's way in words, from whichever side the build is seen", () => {
+    const answer = guideAnswer(served);
+    if (answer.state !== "shown") throw new Error("the guide is not shown");
+    const { guide } = answer;
+    const says = (azimuth: number, ...arrows: Arrow[]) =>
+      buildSays(guide, { kind: "build", azimuth, elevation: 20, arrows });
+    // It goes along +y, so its left is -x.
+    expect(says(90, { kind: "turn_left" })).toBe("The finished build, seen from its front. An arrow over the top turns it to its left."); // prettier-ignore
+    expect(says(180, { kind: "wheel_forward", wheel: "nut_left", side: "left" })).toBe("The finished build, seen from its left. An arrow over the left wheel rolls it forward."); // prettier-ignore
+    expect(says(-90, { kind: "drive_back" })).toBe("The finished build, seen from its back. An arrow points back, away from this part: Plug."); // prettier-ignore
+    expect(says(0, { kind: "turn_right" })).toMatch(/from its right\. .* to its right\.$/);
+    expect(buildSays({ ...guide, front: null }, { kind: "build", azimuth: 0, elevation: 0, arrows: [] })).toBe("The finished build."); // prettier-ignore
+  });
+
+  it("knows a picture once", () => {
+    expect(new Set(DRAWINGS).size).toBe(DRAWINGS.length);
+  });
+});

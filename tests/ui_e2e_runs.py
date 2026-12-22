@@ -37,6 +37,10 @@ root, never in it, with the reportable run's held-out tier beside them: each kin
 drifted run, and two the server cannot read. The Evidence screen's browser tests start a server
 of their own over that root, so the other screens' tests read none of them.
 
+The build guide's runs (see ``ui_guide_rig.guide_runs``) are made under ``guide/runs`` beside the
+root: a copy of the clean run with a made-up guide that passes its rules, and one whose guide
+fails one. The build guide's browser tests start a server of their own over that root.
+
 Usage: ``uv run python tests/ui_e2e_runs.py <directory>``. The directory is emptied first.
 """
 
@@ -51,6 +55,7 @@ from stand_in_roles import register
 from ui_design_files_rig import design_file_runs
 from ui_drawings_rig import drawing_runs
 from ui_evidence_rig import evidence_runs
+from ui_guide_rig import guide_runs
 from ui_library_rig import build_library
 from ui_models_rig import model_runs
 from ui_parts_rig import parts_runs
@@ -193,6 +198,7 @@ def main(argv: list[str]) -> int:
     drawing_runs(runs)
     model_runs(runs, out)
     evidence_runs(out / "evidence")
+    guide_runs(runs / "run-clean", out / "guide" / "runs")
     live_run(out, runs)
     # One run with a whole-design export beside it, never in it, for the what-if form.
     export_beside(runs / "run-series-observe")

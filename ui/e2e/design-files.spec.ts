@@ -43,6 +43,8 @@ const ROUTES: readonly RegExp[] = [
   /^\/api\/runs\/0\/[^/]+\/design-files\/[A-Za-z0-9][A-Za-z0-9_-]*\/schematic$/,
   // The schematic as KiCad wrote it, which the page draws to explore.
   /^\/api\/runs\/0\/[^/]+\/design-files\/[A-Za-z0-9][A-Za-z0-9_-]*\/schematic\/source$/,
+  // Whether the run has a build guide, which decides the screen's first tab.
+  /^\/api\/runs\/0\/[^/]+\/build-guide$/,
 ];
 
 function unlisted(paths: Iterable<string>): string[] {
