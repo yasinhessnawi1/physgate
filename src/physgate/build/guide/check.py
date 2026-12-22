@@ -99,9 +99,10 @@ FLAT = 0.75
 #: places along the axle where each is asked. A groove or a hub is met at some, the rim at others.
 ROUND_LINES = 36
 ROUND_PLACES = 12
-#: The least share of an arrow's length, or of a wheel's face, the camera sees: half, which is 30
-#: degrees off the arrow's own line or off the wheel's plane. Less than that is mostly the arrow's
-#: head, and no figure near the arithmetic's own error can pass for a side.
+#: The least share the camera sees of a straight arrow's length, or of the face of the upright
+#: circle a wheel's or a tilting arrow goes round: half, which is 30 degrees off that line or that
+#: plane. Less than that is mostly the arrow's head, and no figure near the arithmetic's own error
+#: can pass for a side.
 SEEN_SHARE = 0.5
 #: The same for an arrow that goes round over the build, whose circle lies level: a quarter, near
 #: 15 degrees over the ground. A flatter circle's near and far halves, which go opposite ways,
@@ -641,7 +642,10 @@ def _is_round(wheel: Placed, across: int) -> bool:
 
 def _unread(arrow: Arrow, along: int, sight: Vec) -> str | None:
     """How ``arrow`` is seen when its way cannot be read from ``sight``, or none."""
-    if arrow.kind in ("tilt_forward", "drive_forward", "drive_back"):
+    if arrow.kind == "tilt_forward":
+        # An arc over the build, in the upright plane it goes forward in, like a wheel's arrow.
+        return "edge on" if abs(sight[1 - along]) < SEEN_SHARE else None
+    if arrow.kind in ("drive_forward", "drive_back"):
         # What is seen of a line is the sine of its angle to the sight.
         return "end on" if math.sqrt(1 - sight[along] ** 2) < SEEN_SHARE else None
     if arrow.kind in ("turn_left", "turn_right"):

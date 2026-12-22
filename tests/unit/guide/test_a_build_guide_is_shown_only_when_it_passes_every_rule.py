@@ -408,10 +408,18 @@ FAULTS: dict[str, tuple[Edit, str]] = {
     **{
         f"{kind} seen from {way}": (
             _then(_arrow(kind=kind), _seen_at(way, 5)),
-            f"the step wave shows its arrow {kind} end on",
+            f"the step wave shows its arrow {kind} {seen} on",
         )
-        for kind in WAYS_ALONG
+        for kind, seen in zip(WAYS_ALONG, ("edge", "end", "end"), strict=True)
         for way in (90, 270, 65, 115)
+    },
+    # The tilting arrow is an arc: from in front and above, or straight above, it is a plain line.
+    **{
+        f"tilt_forward seen from {way} and {up} up": (
+            _then(_arrow(kind="tilt_forward"), _seen_at(way, up)),
+            "the step wave shows its arrow tilt_forward edge on",
+        )
+        for way, up in ((90, 40), (270, 40), (0, 80))
     },
     **{
         f"{kind} seen level": (
