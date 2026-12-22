@@ -19,7 +19,7 @@ import { unitSymbol, valueLabel } from "../../../design/quantity";
 import type { Theme } from "../../../design/tokens";
 import type { Shop } from "../../../guide3d/engine";
 import { useTicks } from "./ticks";
-import { GUIDE_COPY as COPY } from "./words";
+import { buildSays, GUIDE_COPY as COPY } from "./words";
 
 /** How much of the page is seen at once, in pixels: the shell scrolls its content region, not the
  * window, except on a narrow page. */
@@ -74,7 +74,7 @@ export function Picture({
   readonly tall?: number;
   readonly className?: string;
 }) {
-  const { shop, noShop } = useWorld();
+  const { guide, shop, noShop } = useWorld();
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useThemeNow();
   useEffect(() => {
@@ -82,7 +82,7 @@ export function Picture({
   }, [shop, of, theme]);
   const said =
     of.kind === "build"
-      ? ({ role: "img", "aria-label": of.says } as const)
+      ? ({ role: "img", "aria-label": buildSays(guide, of) } as const)
       : ({ "aria-hidden": true } as const);
   if (noShop !== null)
     return (

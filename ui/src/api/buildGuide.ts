@@ -74,6 +74,8 @@ export const SUPPLIES = [
   "laptop",
   "micro_usb_cable",
   "multimeter",
+  "multimeter_beep",
+  "multimeter_volts",
   "pliers",
   "printer",
   "sensor_cable",
@@ -196,17 +198,25 @@ export interface GuideFile {
   readonly what: string;
 }
 
-/** An arrow over the build, in its own frame; a round one turns y to z about x, and so on. */
+/** Which way the build goes, and the placed part at its front. Left follows from it, up being z. */
+export const FORWARDS = ["+x", "-x", "+y", "-y"] as const;
+export interface Front {
+  readonly forward: (typeof FORWARDS)[number];
+  readonly at: string;
+}
+
+/** An arrow says what it means; which way it is drawn follows from the guide's front. */
+export const WAYS_TO_GO = [
+  "tilt_forward",
+  "drive_forward",
+  "drive_back",
+  "turn_left",
+  "turn_right",
+] as const;
 export type Arrow =
-  | { readonly kind: "straight"; readonly start: Vec3; readonly end: Vec3 }
-  | {
-      readonly kind: "round";
-      readonly centre: Vec3;
-      readonly axis: "x" | "y" | "z";
-      readonly radius: number;
-      readonly start: number;
-      readonly sweep: number;
-    };
+  | { readonly kind: (typeof WAYS_TO_GO)[number] }
+  | { readonly kind: "wheel_forward"; readonly wheel: string; readonly side: "left" | "right" }
+  | { readonly kind: "points_at"; readonly at: string };
 
 /** One small picture: a part, a tool or supply, or the finished build with arrows over it. */
 export type Shown =
@@ -217,7 +227,6 @@ export type Shown =
       readonly azimuth: number;
       readonly elevation: number;
       readonly arrows: readonly Arrow[];
-      readonly says: string;
     };
 
 export interface DoStep extends Sourced {
@@ -281,6 +290,8 @@ export interface Guide {
   readonly changes: readonly GuideNote[];
   readonly parts: ReadonlyMap<string, GuidePart>;
   readonly instances: readonly GuideInstance[];
+  /** None where the build has no front, and then no arrow that needs one. */
+  readonly front: Front | null;
   readonly cables: readonly GuideCable[];
   readonly assembly: readonly AssemblyStep[];
   readonly shoppingNote: string | null;
@@ -412,22 +423,26 @@ function pictureOf(raw: unknown): GuidePart["drawn"] {
   return { name, sizes: sizesOf(name, held.sizes), datasheet, resistance };
 }
 
+function once(names: readonly string[]): readonly string[] {
+  if (new Set(names).size !== names.length) throw new ShapeError("a part once in a line");
+  return names;
+}
+
+function frontOf(raw: unknown): Front {
+  const held = object(raw, "the build's front");
+  return {
+    forward: oneOf(held.forward, FORWARDS, "which way is forward"),
+    at: text(held.at, "what lies at the front"),
+  };
+}
+
 function arrow(raw: unknown): Arrow {
   const held = object(raw, "an arrow");
-  if (oneOf(held.kind, ["straight", "round"] as const, "a kind of arrow") === "straight")
-    return {
-      kind: "straight",
-      start: triple(held.start, "mm", "an arrow's start"),
-      end: triple(held.end, "mm", "an arrow's end"),
-    };
-  return {
-    kind: "round",
-    centre: triple(held.centre, "mm", "an arrow's centre"),
-    axis: oneOf(held.axis, ["x", "y", "z"] as const, "an arrow's axis"),
-    radius: measure(held.radius, "mm", "an arrow's radius"),
-    start: measure(held.start, "deg", "an arrow's start"),
-    sweep: measure(held.sweep, "deg", "an arrow's sweep"),
-  };
+  const kind = oneOf(held.kind, [...WAYS_TO_GO, "wheel_forward", "points_at"] as const, "an arrow");
+  if (kind === "points_at") return { kind, at: text(held.at, "what an arrow points at") };
+  if (kind !== "wheel_forward") return { kind };
+  const side = oneOf(held.side, ["left", "right"] as const, "a wheel's side");
+  return { kind, wheel: text(held.wheel, "an arrow's wheel"), side };
 }
 
 function shownIn(raw: unknown): Shown {
@@ -443,7 +458,6 @@ function shownIn(raw: unknown): Shown {
         azimuth: measure(held.azimuth, "deg", "a picture's azimuth"),
         elevation: measure(held.elevation, "deg", "a picture's elevation"),
         arrows: list(held.arrows, "a picture's arrows").map(arrow),
-        says: text(held.says, "what a picture says"),
       };
   }
 }
@@ -581,6 +595,7 @@ function guideOf(answer: Json): Guide {
             const shown = shownIn(rawShown);
             if (shown.kind === "part" && !parts.has(shown.part))
               throw new ShapeError("a picture of a part the guide has");
+            if (shown.kind === "build") shown.arrows.forEach(meant);
             return shown;
           }),
           source: source(step.source),
@@ -607,6 +622,14 @@ function guideOf(answer: Json): Guide {
     };
   });
   const placed = new Set(instances.map((one) => one.id));
+  const front = held.front === null ? null : frontOf(held.front);
+  if (front !== null && !placed.has(front.at)) throw new ShapeError("a front the guide has");
+  const meant = (one: Arrow): void => {
+    if (one.kind !== "points_at" && front === null)
+      throw new ShapeError("an arrow with a direction, on a build with a front");
+    const at = one.kind === "points_at" ? one.at : one.kind === "wheel_forward" ? one.wheel : null;
+    if (at !== null && !placed.has(at)) throw new ShapeError("an arrow at a part the guide has");
+  };
   const steps = list(held.assembly, "the assembly steps").map(assembly);
   for (const step of steps)
     for (const one of [...step.arrivals, ...step.moves])
@@ -629,6 +652,7 @@ function guideOf(answer: Json): Guide {
     changes: list(held.changes, "the guide's changes").map(note),
     parts,
     instances,
+    front,
     cables: list(held.cables, "the guide's cables").map((raw) => {
       const one = object(raw, "a cable");
       return {
@@ -660,8 +684,10 @@ function guideOf(answer: Json): Guide {
           };
         }),
         lab: flag(one.lab, "whether a lab may have it"),
-        gives: list(one.gives, "what a line gives").map((given) =>
-          text(object(given, "what a line gives").part, "a part"),
+        gives: once(
+          list(one.gives, "what a line gives").map((given) =>
+            text(object(given, "what a line gives").part, "a part"),
+          ),
         ),
         supplies: list(one.supplies, "a line's tools and supplies").map((v) =>
           oneOf(v, SUPPLIES, "a tool or a supply"),

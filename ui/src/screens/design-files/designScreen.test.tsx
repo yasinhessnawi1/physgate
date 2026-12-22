@@ -9,13 +9,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DRAWINGS, guideAnswer, type Shown } from "../../api/buildGuide";
+import { type Arrow, DRAWINGS, guideAnswer, type Shown } from "../../api/buildGuide";
 import served from "../../api/served/build-guide.json";
 import listing from "../../api/served/design-files-listing.json";
 import type { EngineLoader, Show } from "../../guide3d/engine";
 import DesignScreen from "./DesignScreen";
 import { partsOf, staysInView } from "./guide/Assemble";
-import { sectionOf, stepIndex } from "./guide/words";
+import { buildSays, sectionOf, stepIndex } from "./guide/words";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -331,6 +331,21 @@ describe("the pictures", () => {
     ]);
   });
 
+  it("shows a part and a tool of one name as two pictures", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const named = JSON.parse(
+      JSON.stringify(served).replaceAll('"plug"', '"hex_keys"'),
+    ) as typeof served;
+    const row = named.guide.shopping[1] as { supplies: string[] };
+    row.supplies = ["hex_keys"];
+    answers[`${BASE}/build-guide`] = [200, named];
+    await open("&section=get");
+    const rows = [...box.querySelectorAll(".pg-guide-item")];
+    expect(rows.map((one) => one.querySelectorAll("canvas").length)).toEqual([3, 3, 2]);
+    expect(said.mock.calls.filter(([one]) => String(one).includes("same key"))).toEqual([]);
+    said.mockRestore();
+  });
+
   it("puts a plain sign in every picture's place where no 3D can be drawn", async () => {
     await open("&section=get", noEngine);
     const rows = [...box.querySelectorAll(".pg-guide-item")];
@@ -343,7 +358,7 @@ describe("the pictures", () => {
     await open("&section=test");
     expect(pictures.map((one) => one.kind)).toEqual(["part", "build"]);
     expect(box.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
-      "A hand waves over the sensor",
+      "The finished build, seen from its front right. An arrow over the top tips it forward, to the side with this part: Plug. An arrow points at this part: Sensor.",
     );
   });
 });
@@ -455,7 +470,7 @@ describe("the reader", () => {
     if (drawn != null) drawn.name = "teapot";
     expect(() => guideAnswer(other)).toThrow(/picture the app can draw/);
     const lost = copy() as unknown as { guide: { instances: unknown[] } };
-    lost.guide.instances.pop();
+    lost.guide.instances.shift();
     expect(() => guideAnswer(lost)).toThrow(/parts the guide has/);
   });
 
@@ -479,6 +494,45 @@ describe("the reader", () => {
     expect(changed((held) => { Object.assign(washer(held)?.sizes ?? {}, { outer: { ...size, value: -1 } }); })).toThrow(/more than none/); // prettier-ignore
     expect(changed((held) => { Object.assign(washer(held) ?? {}, { name: "resistor", sizes: {} }); })).toThrow(/resistor/); // prettier-ignore
     expect(changed((held) => { held.shopping[2]?.supplies.push("teapot"); })).toThrow(/tool or a supply/); // prettier-ignore
+  });
+
+  it("refuses a part given twice in a line, and an arrow without what it needs", () => {
+    type Loose = {
+      guide: {
+        front: unknown;
+        shopping: { gives: unknown[] }[];
+        tests: { steps: { shows: { arrows?: unknown[] }[] }[] }[];
+      };
+    };
+    const changed = (edit: (held: Loose["guide"]) => void) => {
+      const held = copy() as unknown as Loose;
+      edit(held.guide);
+      return () => guideAnswer(held);
+    };
+    const arrows = (one: unknown) => (held: Loose["guide"]) => {
+      const shown = held.tests[0]?.steps[0]?.shows[1];
+      if (shown !== undefined) shown.arrows = [one];
+    };
+    expect(changed((held) => { held.shopping[0]?.gives.push(held.shopping[0].gives[0]); })).toThrow(/once/); // prettier-ignore
+    expect(changed((held) => { held.front = null; })).toThrow(/with a front/); // prettier-ignore
+    expect(changed((held) => { held.front = { forward: "+z", at: "plug" }; })).toThrow(/forward/); // prettier-ignore
+    expect(changed(arrows({ kind: "straight" }))).toThrow(/an arrow/);
+    expect(changed(arrows({ kind: "points_at", at: "nose" }))).toThrow(/a part the guide has/);
+    expect(changed(arrows({ kind: "drive_back" }))).not.toThrow();
+  });
+
+  it("says each arrow's way in words, from whichever side the build is seen", () => {
+    const answer = guideAnswer(served);
+    if (answer.state !== "shown") throw new Error("the guide is not shown");
+    const { guide } = answer;
+    const says = (azimuth: number, ...arrows: Arrow[]) =>
+      buildSays(guide, { kind: "build", azimuth, elevation: 20, arrows });
+    // It goes along +y, so its left is -x.
+    expect(says(90, { kind: "turn_left" })).toBe("The finished build, seen from its front. An arrow over the top turns it to its left."); // prettier-ignore
+    expect(says(180, { kind: "wheel_forward", wheel: "nut_left", side: "left" })).toBe("The finished build, seen from its left. An arrow over the left wheel rolls it forward."); // prettier-ignore
+    expect(says(-90, { kind: "drive_back" })).toBe("The finished build, seen from its back. An arrow points back, away from this part: Plug."); // prettier-ignore
+    expect(says(0, { kind: "turn_right" })).toMatch(/from its right\. .* to its right\.$/);
+    expect(buildSays({ ...guide, front: null }, { kind: "build", azimuth: 0, elevation: 0, arrows: [] })).toBe("The finished build."); // prettier-ignore
   });
 
   it("knows a picture once", () => {

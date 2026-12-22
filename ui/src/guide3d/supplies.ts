@@ -250,15 +250,22 @@ function microUsbCable(kit: Kit): void {
   kit.plate("tin", outline([[-3.6, -0.9], [-2.6, -1.6], [2.6, -1.6], [3.6, -0.9], [3.6, 1], [-3.6, 1]]), 8, [-70.5, 28, 3.6], { turn: [0, -Math.PI / 2, 0] }); // prettier-ignore
 }
 
-function multimeter(kit: Kit): void {
+/** The dial's places, in degrees from the top, clockwise. */
+const DIAL = { off: 0, volts: -60, beep: 60 } as const;
+
+/** A multimeter that is off, set to volts with nothing measured yet, or set to the sound it makes
+ * where two points are joined. It never shows a value that a reader could take for their own. */
+function multimeter(kit: Kit, set: keyof typeof DIAL): void {
   kit.plate("wireYellow", rounded(76, 146, 12), 24, [0, 0, 0], { bevel: 3 });
   kit.plate("darkPlastic", rounded(64, 132, 8), 3, [0, 0, 22.6], { bevel: 0.6 });
   kit.plate("screen", rounded(52, 27, 3), 1, [0, 46, 25.4]);
-  kit.print("8.21", 44, 23, [0, 46, 26.6], [0, 0, 0], "ink");
+  if (set === "volts") kit.print("--.-- V", 46, 21, [0, 46, 26.6], [0, 0, 0], "ink");
+  if (set === "beep") sounding(kit, [-3, 46, 26.4], 1);
   // The dial with its mark, the settings round it, and the three sockets.
   kit.bar("plastic", 18, 7, [0, -4, 28], "z", 48);
-  kit.box("ash", [7, 34, 5], [0, -4, 33], [0, 0, 0.7]);
-  kit.box("silk", [2, 9, 0.6], [-7.4, 4.8, 35.7], [0, 0, 0.7]);
+  const turned = -DIAL[set] * (Math.PI / 180);
+  kit.box("ash", [7, 34, 5], [0, -4, 33], [0, 0, turned]);
+  kit.box("silk", [2, 9, 0.6], [-11.5 * Math.sin(turned), -4 + 11.5 * Math.cos(turned), 35.7], [0, 0, turned]); // prettier-ignore
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * 2 * Math.PI;
     const mark = i % 4 === 0 ? "wireRed" : "silk";
@@ -291,6 +298,23 @@ function multimeter(kit: Kit): void {
       "y",
       16,
     );
+  }
+}
+
+/** The sign of a sound: a small loudspeaker and the waves that leave it. */
+function sounding(kit: Kit, [x, y, z]: Vec3, size: number): void {
+  const at = (px: number, py: number): [number, number] => [px * size, py * size];
+  kit.plate("ink", outline([at(-13, -3.5), at(-8, -3.5), at(-1, -9), at(-1, 9), at(-8, 3.5), at(-13, 3.5)]), 0.5, [x, y, z]); // prettier-ignore
+  for (const radius of [6, 11, 16]) {
+    const wave = Array.from({ length: 9 }, (_, i): Vec3 => {
+      const angle = ((i / 8) * 100 - 50) * (Math.PI / 180);
+      return [
+        x + radius * size * Math.cos(angle),
+        y + radius * size * Math.sin(angle) * 0.75,
+        z + 0.3,
+      ];
+    });
+    kit.wire("ink", wave, 0.8 * size);
   }
 }
 
@@ -434,7 +458,15 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   hex_keys: hexKeys,
   laptop,
   micro_usb_cable: microUsbCable,
-  multimeter,
+  multimeter: (kit) => {
+    multimeter(kit, "off");
+  },
+  multimeter_beep: (kit) => {
+    multimeter(kit, "beep");
+  },
+  multimeter_volts: (kit) => {
+    multimeter(kit, "volts");
+  },
   pliers,
   printer,
   sensor_cable: sensorCable,
@@ -446,6 +478,7 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
 
 /** Where each is seen from: what lies flat from above, along its length. */
 const FLAT: Vec3 = [-0.25, -0.75, 1.1];
+const METER: Vec3 = [0.15, -0.7, 1.2];
 export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   battery_bag: [0.45, -1, 0.35],
   battery_charger: [0.35, -0.8, 1],
@@ -456,7 +489,9 @@ export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   hex_keys: FLAT,
   laptop: [0.45, -1, 0.7],
   micro_usb_cable: [0.1, -0.7, 1.1],
-  multimeter: [0.15, -0.7, 1.2],
+  multimeter: METER,
+  multimeter_beep: METER,
+  multimeter_volts: METER,
   pliers: [1.2, 0.35, 1.3],
   printer: [0.6, -1, 0.45],
   sensor_cable: FLAT,

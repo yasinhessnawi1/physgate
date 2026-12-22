@@ -7,7 +7,7 @@
     "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
     "nothing floats: every part is within 0.6 mm of another",
     "seen: every kind of part is in its step's picture",
-    "arrows: each lies by the build it is drawn over"
+    "arrows: the front is where the guide says, and each wheel on its side"
   ],
   "guide": {
     "assembly": [
@@ -235,6 +235,10 @@
         }
       }
     ],
+    "front": {
+      "at": "plug",
+      "forward": "+y"
+    },
     "instances": [
       {
         "apart": null,
@@ -861,35 +865,11 @@
               {
                 "arrows": [
                   {
-                    "end": {
-                      "unit": "mm",
-                      "value": [9.0, 0.0, 20.0]
-                    },
-                    "kind": "straight",
-                    "start": {
-                      "unit": "mm",
-                      "value": [0.0, 0.0, 20.0]
-                    }
+                    "kind": "tilt_forward"
                   },
                   {
-                    "axis": "z",
-                    "centre": {
-                      "unit": "mm",
-                      "value": [0.0, 0.0, 0.0]
-                    },
-                    "kind": "round",
-                    "radius": {
-                      "unit": "mm",
-                      "value": 20.0
-                    },
-                    "start": {
-                      "unit": "deg",
-                      "value": 0.0
-                    },
-                    "sweep": {
-                      "unit": "deg",
-                      "value": 120.0
-                    }
+                    "at": "sensor",
+                    "kind": "points_at"
                   }
                 ],
                 "azimuth": {
@@ -900,8 +880,7 @@
                   "unit": "deg",
                   "value": 20.0
                 },
-                "kind": "build",
-                "says": "A hand waves over the sensor"
+                "kind": "build"
               }
             ],
             "source": {
@@ -967,7 +946,7 @@
           "shows": [
             {
               "kind": "supply",
-              "supply": "multimeter"
+              "supply": "multimeter_beep"
             }
           ],
           "source": {
@@ -989,6 +968,6 @@
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "68de0eb3522d548e9190955971cea04a7125d14a2815cbe80ce8db03e699057e",
+  "sha256": "1eb00255ecc0304538e98aa775188273983bd1f88bb71b320c78038c8e682206",
   "state": "shown"
 }

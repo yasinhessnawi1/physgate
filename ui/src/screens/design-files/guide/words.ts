@@ -1,3 +1,5 @@
+import type { Guide, Shown } from "../../../api/buildGuide";
+
 /** The build guide's own words: its sections, its buttons and what each state says. */
 export const GUIDE_COPY = {
   tab: "Build guide",
@@ -95,4 +97,51 @@ export function sectionOf(asked: string | null): SectionId {
 export function stepIndex(asked: string | null, count: number): number {
   const n = asked === null || !/^\d{1,3}$/.test(asked) ? 1 : Number(asked);
   return Math.min(Math.max(n, 1), count) - 1;
+}
+
+/** The eight sides a build is seen from, by how far round to its left the picture is taken. */
+const SEEN_FROM = [
+  "front",
+  "front left",
+  "left",
+  "back left",
+  "back",
+  "back right",
+  "right",
+  "front right",
+] as const;
+const FORWARD_DEGREES = { "+x": 0, "+y": 90, "-x": 180, "-y": 270 } as const;
+
+/** A picture of the build in words: where it is seen from, and what each arrow over it means. */
+export function buildSays(
+  { front, instances, parts }: Pick<Guide, "front" | "instances" | "parts">,
+  { azimuth, arrows }: Extract<Shown, { kind: "build" }>,
+): string {
+  const named = (id: string): string => {
+    const part = instances.find((one) => one.id === id)?.part;
+    return parts.get(part ?? "")?.name ?? id;
+  };
+  const nose = front === null ? "" : named(front.at);
+  const said = arrows.map((arrow): string => {
+    switch (arrow.kind) {
+      case "tilt_forward":
+        return `An arrow over the top tips it forward, to the side with this part: ${nose}.`;
+      case "drive_forward":
+        return `An arrow points forward, to the side with this part: ${nose}.`;
+      case "drive_back":
+        return `An arrow points back, away from this part: ${nose}.`;
+      case "turn_left":
+        return "An arrow over the top turns it to its left.";
+      case "turn_right":
+        return "An arrow over the top turns it to its right.";
+      case "wheel_forward":
+        return `An arrow over the ${arrow.side} wheel rolls it forward.`;
+      case "points_at":
+        return `An arrow points at this part: ${named(arrow.at)}.`;
+    }
+  });
+  if (front === null) return ["The finished build.", ...said].join(" ");
+  const round = (((azimuth - FORWARD_DEGREES[front.forward]) % 360) + 360) % 360;
+  const from = SEEN_FROM[Math.round(round / 45) % 8] ?? "front";
+  return [`The finished build, seen from its ${from}.`, ...said].join(" ");
 }

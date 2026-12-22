@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-/** Every tool and supply has a drawing of its own, and an arrow points where the guide says. */
+/** Every tool and supply has a drawing of its own, and an arrow points where its meaning says. */
 import { Box3, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { type Arrow, SUPPLIES } from "../api/buildGuide";
+import { type Arrow, FORWARDS, type Front, SUPPLIES } from "../api/buildGuide";
 import { arrowLine, arrowShape } from "./arrows";
 import { framed } from "./shop";
 import { drawSupply } from "./supplies";
@@ -32,7 +32,8 @@ describe("the tools and supplies", () => {
     const seen = SUPPLIES.map((name) =>
       drawSupply(name)
         .map(
-          ({ geometry, finish }) => `${finish} ${String(geometry.getAttribute("position").count)}`,
+          ({ geometry, finish }) =>
+            `${finish} ${String(Array.from(geometry.getAttribute("position").array).reduce((sum, v) => sum + Math.abs(v), 0))}`,
         )
         .join(),
     );
@@ -40,29 +41,120 @@ describe("the tools and supplies", () => {
   });
 });
 
-describe("an arrow over the build", () => {
-  const round = (axis: "x" | "y" | "z", start: number, sweep: number): Arrow => ({
-    kind: "round",
-    centre: [1, 2, 3],
-    axis,
-    radius: 10,
-    start,
-    sweep,
-  });
-  const ends = (arrow: Arrow) => {
-    const line = arrowLine(arrow);
-    return [line[0], line.at(-1)].map((p) => p?.toArray().map((v) => Math.round(v * 10) / 10));
+describe("a multimeter's screen", () => {
+  /** The words printed on a drawing, and whether its screen carries the sign of a sound. */
+  const screen = (name: "multimeter" | "multimeter_beep" | "multimeter_volts") => {
+    const words: string[] = [];
+    const surface = { font: "10px x", fillText: (word: string) => words.push(word) };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(surface as never);
+    const pieces = drawSupply(name);
+    vi.restoreAllMocks();
+    return { words, sound: pieces.some((one) => one.finish === "ink" && one.print === null) };
   };
 
-  it("turns y to z about x, z to x about y and x to y about z", () => {
-    expect(ends(round("x", 0, 90))).toEqual([[1, 12, 3], [1, 2, 13]]); // prettier-ignore
-    expect(ends(round("y", 0, 90))).toEqual([[1, 2, 13], [11, 2, 3]]); // prettier-ignore
-    expect(ends(round("z", 0, 90))).toEqual([[11, 2, 3], [1, 12, 3]]); // prettier-ignore
-    expect(ends(round("z", 0, -90))[1]).toEqual([1, -8, 3]);
+  it("shows nothing when it is off, a sound for a beep, and volts without a value", () => {
+    expect(screen("multimeter")).toEqual({ words: [], sound: false });
+    expect(screen("multimeter_beep")).toEqual({ words: [], sound: true });
+    const volts = screen("multimeter_volts");
+    expect(volts.sound).toBe(false);
+    expect(volts.words.join()).toMatch(/V$/);
+    expect(volts.words.join()).not.toMatch(/[0-9]/);
+  });
+});
+
+describe("an arrow over the build", () => {
+  // A build 100 long, 60 wide and 80 tall about z = 0, its wheels beside it, its nose in front,
+  // for each way it may go: ``put`` turns what is ahead, to the left and up into its frame.
+  const AHEAD = {
+    "+x": [1, 0],
+    "-x": [-1, 0],
+    "+y": [0, 1],
+    "-y": [0, -1],
+  } as const;
+  const world = (forward: Front["forward"]) => {
+    const [ax, ay] = AHEAD[forward];
+    const put = (ahead: number, left: number, up: number) =>
+      new Vector3(ahead * ax - left * ay, ahead * ay + left * ax, up);
+    const box = (at: [number, number, number], half: [number, number, number]) =>
+      new Box3().setFromPoints([
+        put(at[0] - half[0], at[1] - half[1], at[2] - half[2]),
+        put(at[0] + half[0], at[1] + half[1], at[2] + half[2]),
+      ]);
+    const boxes = new Map([
+      ["body", box([0, 0, 0], [50, 30, 40])],
+      ["nose", box([48, 0, -10], [4, 10, 5])],
+      ["tail", box([-48, 0, 10], [4, 10, 5])],
+      ["left_wheel", box([0, 34, -20], [20, 3, 20])],
+      ["right_wheel", box([0, -34, -20], [20, 3, 20])],
+    ]);
+    const line = (arrow: Arrow) => {
+      const points = arrowLine(arrow, { forward, at: "nose" }, boxes);
+      // Back into ahead, left and up, whichever way the build goes.
+      return points.map((p) => ({ ahead: p.x * ax + p.y * ay, left: p.y * ax - p.x * ay, up: p.z })); // prettier-ignore
+    };
+    const ends = (arrow: Arrow) => {
+      const all = line(arrow);
+      const [tail, top, tip] = [all[0], all[Math.floor(all.length / 2)], all.at(-1)];
+      if (tail === undefined || top === undefined || tip === undefined) throw new Error("no line");
+      return { tail, top, tip };
+    };
+    return { ends };
+  };
+
+  describe.each(FORWARDS)("on a build that goes along %s", (forward) => {
+    const { ends } = world(forward);
+
+    it("points ahead to drive forward, and behind to drive back", () => {
+      const on = ends({ kind: "drive_forward" });
+      expect(on.tail.ahead).toBeGreaterThan(50);
+      expect(on.tip.ahead).toBeGreaterThan(on.tail.ahead + 20);
+      const back = ends({ kind: "drive_back" });
+      expect(back.tail.ahead).toBeLessThan(-50);
+      expect(back.tip.ahead).toBeLessThan(back.tail.ahead - 20);
+    });
+
+    it("falls forward over the top to tilt", () => {
+      const { tail, tip } = ends({ kind: "tilt_forward" });
+      expect(tip.ahead).toBeGreaterThan(tail.ahead + 20);
+      expect(tip.up).toBeLessThan(tail.up);
+      expect(tail.up).toBeGreaterThan(40);
+    });
+
+    it("goes from the front round to the side it turns to", () => {
+      const left = ends({ kind: "turn_left" });
+      expect(left.tail.left).toBeLessThan(-20);
+      expect(left.top.ahead).toBeGreaterThan(20);
+      expect(left.tip.left).toBeGreaterThan(20);
+      const right = ends({ kind: "turn_right" });
+      expect(right.tail.left).toBeGreaterThan(20);
+      expect(right.top.ahead).toBeGreaterThan(20);
+      expect(right.tip.left).toBeLessThan(-20);
+    });
+
+    it.each(["left", "right"] as const)("goes forward over the %s wheel, outside it", (side) => {
+      const { tail, top, tip } = ends({ kind: "wheel_forward", wheel: `${side}_wheel`, side });
+      expect(tail.ahead).toBeLessThan(-15);
+      expect(tip.ahead).toBeGreaterThan(15);
+      expect(top.up).toBeGreaterThan(0);
+      expect(top.left * (side === "left" ? 1 : -1)).toBeGreaterThan(37);
+    });
+
+    it("comes from outside to the part it points at", () => {
+      const nose = ends({ kind: "points_at", at: "nose" });
+      expect(nose.tail.ahead).toBeGreaterThan(nose.tip.ahead + 20);
+      expect(nose.tip.ahead).toBeGreaterThan(52);
+      expect(ends({ kind: "points_at", at: "tail" }).tip.ahead).toBeLessThan(-52);
+    });
+  });
+
+  it("points at a part of a build with no front, and says no way to go", () => {
+    const boxes = new Map([["body", new Box3(new Vector3(-9, -9, 0), new Vector3(9, 9, 9))]]);
+    expect(arrowLine({ kind: "points_at", at: "body" }, null, boxes)).toHaveLength(2);
+    expect(arrowLine({ kind: "drive_forward" }, null, boxes)).toHaveLength(0);
   });
 
   it("has its head at the end of its line", () => {
-    const shape = arrowShape({ kind: "straight", start: [0, 0, 0], end: [100, 0, 0] }, 4);
+    const shape = arrowShape([new Vector3(), new Vector3(100, 0, 0)], 4);
     const at = shape.getAttribute("position");
     let [tail, head] = [0, 0];
     for (let i = 0; i < at.count; i++) {

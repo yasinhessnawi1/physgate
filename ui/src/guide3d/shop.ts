@@ -399,10 +399,17 @@ function whole(
   assets: ReadonlyMap<string, Asset>,
   edge: LineBasicMaterial,
   round: ShaderMaterial,
-): { readonly group: Group; readonly points: readonly Vector3[]; readonly size: number } {
+): {
+  readonly group: Group;
+  readonly points: readonly Vector3[];
+  readonly size: number;
+  /** The room each placed part takes, by its id. */
+  readonly boxes: ReadonlyMap<string, Box3>;
+} {
   const group = new Group();
   const all = new Box3();
   const points: Vector3[] = [];
+  const boxes = new Map<string, Box3>();
   for (const one of guide.instances) {
     const asset = assets.get(one.part);
     if (asset === undefined) continue;
@@ -410,14 +417,16 @@ function whole(
     const matrix = poseMatrix(one);
     matrix.decompose(made.position, made.quaternion, made.scale);
     group.add(made);
-    all.union(asset.bounds.clone().applyMatrix4(matrix));
+    const box = asset.bounds.clone().applyMatrix4(matrix);
+    boxes.set(one.id, box);
+    all.union(box);
     const { min, max } = asset.bounds;
     for (const x of [min.x, max.x])
       for (const y of [min.y, max.y])
         for (const z of [min.z, max.z]) points.push(new Vector3(x, y, z).applyMatrix4(matrix));
   }
   for (const cable of guide.cables) group.add(strung(cable));
-  return { group, points, size: all.getSize(new Vector3()).length() };
+  return { group, points, size: all.getSize(new Vector3()).length(), boxes };
 }
 
 /** The small pictures' own renderer, made when the first one is asked for. */
@@ -450,9 +459,10 @@ class Pictures {
     ground: number,
   ): void {
     this.made ??= whole(this.guide, this.assets, this.edge, this.round);
-    const { group, points, size } = this.made;
-    const shapes = arrows.map((arrow) => {
-      const mesh = new Mesh(arrowShape(arrow, size * ARROW_THICK), this.over);
+    const { group, points, size, boxes } = this.made;
+    const lines = arrows.map((arrow) => arrowLine(arrow, this.guide.front, boxes));
+    const shapes = lines.map((line) => {
+      const mesh = new Mesh(arrowShape(line, size * ARROW_THICK), this.over);
       mesh.renderOrder = 1;
       return mesh;
     });
@@ -463,7 +473,7 @@ class Pictures {
       Math.sin(elevation * RAD),
     );
     if (shapes.length > 0) group.add(...shapes);
-    this.shoot(canvas, group, [...points, ...arrows.flatMap(arrowLine)], from, ground);
+    this.shoot(canvas, group, [...points, ...lines.flat()], from, ground);
     if (shapes.length > 0) group.remove(...shapes);
     for (const { geometry } of shapes) geometry.dispose();
   }

@@ -171,7 +171,7 @@ function Line({ item }: { readonly item: ShoppingItem }) {
       <span className="pg-guide-item-pictures">
         {pictures.map((one) => (
           <Picture
-            key={one.kind === "part" ? one.part : one.kind === "supply" ? one.supply : ""}
+            key={`${one.kind} ${one.kind === "part" ? one.part : one.kind === "supply" ? one.supply : ""}`}
             of={one}
           />
         ))}

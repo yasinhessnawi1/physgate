@@ -194,7 +194,33 @@ describe("turning by itself", () => {
       );
     point("pointerdown", 100);
     expect(taken).not.toHaveBeenCalled();
+    point("pointermove", 98);
+    expect(taken).not.toHaveBeenCalled();
     point("pointermove", 60);
+    expect(taken).toHaveBeenCalledTimes(1);
+  });
+
+  it("a finger that scrolls the page past it leaves it turning, and one that goes across stops it", async () => {
+    const taken = vi.fn();
+    const { stage, host } = await opened({ taken });
+    stage.show({ kind: "whole", apart: 0, turning: true });
+    pass(2);
+    const canvas = host.querySelector("canvas");
+    if (canvas === null) throw new Error("no canvas");
+    canvas.setPointerCapture = () => undefined;
+    const finger = (kind: string, x: number, y: number) =>
+      canvas.dispatchEvent(
+        new PointerEvent(kind, { pointerId: 1, clientX: x, clientY: y, pointerType: "touch" }),
+      );
+    finger("pointerdown", 100, 50);
+    for (let i = 1; i <= 10; i++) finger("pointermove", 100 + i, 50 + 12 * i);
+    finger("pointerup", 110, 170);
+    expect(taken).not.toHaveBeenCalled();
+    const before = bearing();
+    pass(1);
+    expect(bearing() - before).toBeCloseTo(0.32, 1);
+    finger("pointerdown", 100, 50);
+    finger("pointermove", 120, 54);
     expect(taken).toHaveBeenCalledTimes(1);
   });
 });

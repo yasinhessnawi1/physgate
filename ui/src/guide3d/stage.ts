@@ -32,6 +32,8 @@ import { type Asset, build, lit, type Mark, poseMatrix, rim, strung } from "./sh
 
 /** The camera's opening from top to bottom, in degrees; the server's rules judge a step by it. */
 export const VIEW_DEGREES = 32;
+/** How far a pointer moves before it is a drag, in pixels: less is a click or an unsteady hand. */
+const DRAG_PX = 6;
 const RAD = Math.PI / 180;
 /** Seconds: the wait before the first part moves, one group's way in, and between two groups. */
 const WAIT = 0.55;
@@ -106,7 +108,8 @@ export class GuideStage implements Stage {
   private glide = 1;
   private frame = 0;
   private last = 0;
-  private pointer: { id: number; x: number; y: number } | null = null;
+  /** The finger or button that is down; it turns nothing until it has moved enough to mean it. */
+  private pointer: { id: number; x: number; y: number; turns: boolean } | null = null;
   private seen = true;
   private readonly sizes: ResizeObserver | null;
   private readonly sight: IntersectionObserver | null;
@@ -364,17 +367,20 @@ export class GuideStage implements Stage {
   }
 
   private readonly press = (event: PointerEvent): void => {
-    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, turns: false };
     this.renderer.domElement.setPointerCapture(event.pointerId);
   };
 
   private readonly drag = (event: PointerEvent): void => {
     const was = this.pointer;
     if (was?.id !== event.pointerId) return;
-    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    const [across, down] = [event.clientX - was.x, event.clientY - was.y];
     // A finger moving up or down scrolls the page; across, it turns the model.
-    const up = event.pointerType === "touch" ? 0 : (event.clientY - was.y) * 0.4;
-    this.turn((was.x - event.clientX) * 0.5, up);
+    const touch = event.pointerType === "touch";
+    const moved = touch ? Math.abs(across) : Math.hypot(across, down);
+    if (!was.turns && (moved < DRAG_PX || (touch && moved <= Math.abs(down)))) return;
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, turns: true };
+    this.turn(-across * 0.5, touch ? 0 : down * 0.4);
   };
 
   private readonly release = (): void => {

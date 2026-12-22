@@ -170,7 +170,7 @@ test("every row to get has its pictures, and a test's shows the build with its a
   for (const one of await pictures.all())
     await expect.poll(() => colours(page, one), { timeout: 30_000 }).toBeGreaterThan(4);
   await page.goto(address(SHOWN, "&section=test"));
-  const shown = page.getByRole("img", { name: "A hand waves over the sensor" });
+  const shown = page.getByRole("img", { name: /tips it forward.*points at/ });
   await expect.poll(() => colours(page, shown), { timeout: 30_000 }).toBeGreaterThan(24);
 });
 
