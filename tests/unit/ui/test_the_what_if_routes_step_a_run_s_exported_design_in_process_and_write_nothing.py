@@ -388,11 +388,12 @@ def test_only_the_route_that_computes_and_the_downloads_are_held_to_this_server_
     None
 ):
     held = [route.pattern for route in ROUTES if route.own_page_only]
-    # The two downloads are held to the same rule: a page of another site may not save them.
+    # The downloads are held to the same rule: a page of another site may not save them.
     assert held == [
         f"{RUN}/what-if/{{changes:what_if_changes}}",
         f"{RUN}/build-files/all",
         f"{RUN}/build-files/{{file:sha256}}",
+        f"{RUN}/build-guide/files/{{file:guide_sha256}}",
     ]
 
 

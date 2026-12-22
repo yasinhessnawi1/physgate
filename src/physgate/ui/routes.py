@@ -91,6 +91,8 @@ PARAMETERS: Mapping[str, re.Pattern[str]] = {
     "model_file": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,251}\.glb$"),
     # A build file a screen offers, by the sha256 the screen shows beside it: lowercase hex alone.
     "sha256": re.compile(r"^[0-9a-f]{64}$"),
+    # A file or a 3D model of a run's build guide, by the sha256 the guide or its answer names.
+    "guide_sha256": re.compile(r"^[0-9a-f]{64}$"),
     # The changes of one what-if: one to eight ``name=value`` by commas, each a parameter's name
     # and a decimal number. No separator, no unit and nothing that is not a name or a number.
     "what_if_changes": re.compile(rf"^{_ONE_CHANGE}(?:,{_ONE_CHANGE}){{0,7}}$"),

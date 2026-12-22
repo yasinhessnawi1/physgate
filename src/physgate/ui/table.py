@@ -18,6 +18,7 @@ import physgate.ui.design_files as design_files
 import physgate.ui.schematic_source as schematic_source
 from physgate.ui import (
     actions,
+    build_guide,
     concepts,
     downloads,
     drawings,
@@ -127,6 +128,17 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/build-files", "read", downloads.listing),
     Route("GET", f"{RUN}/build-files/all", "read", downloads.everything, own_page_only=True),
     Route("GET", f"{RUN}/build-files/{{file:sha256}}", "read", downloads.one, own_page_only=True),
+    # The run's build guide, written after the run: shown only when it passes its rules, which are
+    # run on the bytes there now; its models and its files are each asked for by sha256.
+    Route("GET", f"{RUN}/build-guide", "read", build_guide.guide),
+    Route("GET", f"{RUN}/build-guide/shapes/{{file:guide_sha256}}", "read", build_guide.model),
+    Route(
+        "GET",
+        f"{RUN}/build-guide/files/{{file:guide_sha256}}",
+        "read",
+        build_guide.file,
+        own_page_only=True,
+    ),
     # The one route that acts: a decision, through the approval queue's own function.
     Route("POST", f"{RUN}/queue/decisions", "act", actions.decide),
 )

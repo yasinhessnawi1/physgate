@@ -12,6 +12,7 @@ the server as the package's own handlers do.
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -194,6 +195,10 @@ ALLOWED_MODULES = {
     # library alone, bytes in and a record out; it opens no file and starts nothing. Never the
     # package's command, which builds with PlatformIO.
     "physgate.build.firmware.record",
+    # A run's build guide: its layout, its rules, the geometry the rules run on and the reader
+    # that joins them. Bytes are handed in by the route; none of these opens a file or starts
+    # anything. Never the package's command, which adds makers' models with the CAD kernel.
+    "physgate.build.guide.folder",
 }
 #: The build packages' modules the server may import: readers and rule modules that run nothing.
 BUILD_READERS = frozenset(
@@ -207,6 +212,7 @@ BUILD_READERS = frozenset(
         "physgate.build.models3d.glb",
         "physgate.build.models3d.record",
         "physgate.build.firmware.record",
+        "physgate.build.guide.folder",
     }
 )
 #: Names that load or evaluate code however they are reached.
@@ -281,6 +287,22 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
     source = planted.read_text()
     for refused in ("drawings.kernel", "drawings.cli", "drawings.sheet", "subprocess"):
         assert refused not in source, refused
+
+
+def test_the_guide_s_rules_open_no_file_and_never_import_its_command() -> None:
+    """What the route imports reaches only its own package, the 3D readers and plain modules."""
+    package = PACKAGE.parent / "build" / "guide"
+    for module in ("schema.py", "solids.py", "check.py", "folder.py"):
+        text = (package / module).read_text(encoding="utf-8")
+        named = set(re.findall(r"^(?:from|import) (physgate[\w.]*)", text, re.M))
+        assert named <= {
+            "physgate.build.guide.check",
+            "physgate.build.guide.schema",
+            "physgate.build.guide.solids",
+            "physgate.build.models3d.glb",
+            "physgate.build.models3d.record",
+        }, module
+        assert not re.search(r"\b(?:open|subprocess|socket|os)\b\s*[.(]", text), module
 
 
 def test_the_3d_routes_import_the_readers_and_never_the_converter() -> None:
