@@ -49,14 +49,17 @@ _PRINTER = "infill layer layers nozzle perimeter perimeters wall walls"
 #: What a thing does, said of it. The plain form of a verb is an order, so none is here.
 _DOES = """
 stands turns moves rolls drives balances walks tilts nods swings lifts holds carries follows looks
-points keeps stays spins stops goes has is
+points keeps spins goes has is
 """
 _BETWEEN = """
-a an the it its itself that which and or with on of to of in into from by for at over under around
+a an the it its itself that which and or with on of to in from by for at under around
 along across between behind up down forward forwards backward backwards sideways own
 """
 NAMES = frozenset(f"{_KINDS}{_SIZES}{_ROBOT}{_PARTS}{_PRINTER}".split())
-WORDS = frozenset(f"{_KINDS}{_ROBOT}{_DOES}{_BETWEEN}".split())
+#: A name may have these. In a sentence they are also the reader's own body, or a claim that a
+#: thing is right.
+_NOT_SAID = frozenset({"body", "foot", "head", "left", "right"})
+WORDS = frozenset(f"{_KINDS}{_ROBOT}{_DOES}{_BETWEEN}".split()) - _NOT_SAID
 
 _LETTERS = f"{string.ascii_letters} ,.-"
 _BEGINS = re.compile(r"(?:A|An|The|It|Its) ")
@@ -74,6 +77,12 @@ def unlisted(text: str, *, sentences: bool) -> tuple[str, ...]:
         return (f"a figure or a sign that is no plain letter: {' '.join(strange[:MOST_NAMED])}",)
     words = re.findall(r"[a-z]+", text.lower())
     found = [one for one in words if one not in WORDS] or ([] if words else ["no word at all"])
+    # A lamp on a stand is a thing, and "stand on it" is an order: the only such word there is.
+    if words[:1] == ["stand"]:
+        found.append("stand, as the first word")
+    # "On its wheels" says where a thing is, and "it stays on" that it has power.
+    if re.search(r"\bon\b(?! (?:a|an|the|its|top)\b)", " ".join(words)):
+        found.append("on, without what it is on")
     if sentences:
         found += [
             f"a sentence that does not begin with A, The or It: {one.strip()[:60]}"

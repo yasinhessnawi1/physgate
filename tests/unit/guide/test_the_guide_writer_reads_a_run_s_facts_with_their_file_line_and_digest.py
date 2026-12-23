@@ -771,6 +771,16 @@ def _beside(other: str) -> Literals:
         "from p import *\nP.append(3)",
         "import p\nsetattr(p, 'P', [])",
         "import p\nvars(p)['P'] = []",
+        "import p\ngetattr(p, 'P').append(3)",
+        "import p\ngetattr(p, a + b).append(3)",
+        "x = __import__(name)\nx.P.append(3)",
+        "import importlib\nx = importlib.import_module(name)\nx.P = []",
+        "from importlib import import_module\nsetattr(import_module(name), 'P', [])",
+        "x = __import__('p')\nx.P = []",
+        "import p\nimport importlib.util",
+        "import p\nfrom importlib import import_module as take",
+        "import p\ntake = __import__\ntake('p')",
+        "import p\nimport importlib as i",
     ],
 )
 def test_a_list_another_file_of_the_run_may_change_is_not_readable(other: str) -> None:
@@ -791,6 +801,13 @@ def test_a_value_other_files_only_read_or_never_name_stays_readable() -> None:
     assert len(said.rows("P")) == 2
     assert said.value("N") is not None
     assert _beside("import p\np.N = 4\n").changed("N")
+    # A file taken by a name that is worked out is only taken, until something is given anew.
+    taken = (
+        "import p\nimport importlib\n__import__(a).build()\nimportlib.import_module(b).build()\n"
+    )
+    assert len(_beside(taken).rows("P")) == 2
+    assert _beside(taken + "getattr(args, 'M')\n").value("N") is not None
+    assert _beside(taken + "x.N = 4\n").changed("N")
     # A file that is not Python runs nowhere.
     assert not _beside("def (").changed("P")
 

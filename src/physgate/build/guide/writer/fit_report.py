@@ -274,8 +274,8 @@ def _words(held: list[Finding], *, meant: bool) -> tuple[str, str]:
             "The fit of the gears’ teeth was not checked",
             "The design’s own shapes show these gears without their teeth, so the check cannot "
             "say whether the teeth fit into each other. That is no sign of a fault. Before you "
-            "fasten the gears, turn them slowly by hand: they turn all the way round, and the "
-            "teeth of one go between the teeth of the other.",
+            "fasten the gears, look at where they meet: the teeth of one go between the teeth of "
+            "the other, with a little play.",
         )
     if isinstance(one, _Lacking):
         return (

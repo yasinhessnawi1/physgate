@@ -1,0 +1,88 @@
+"""The fixed sentences on power, and the order they stand in, for the designs a run can give."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
+
+from physgate.build.guide.schema import Figure, Guide, Safety
+from physgate.build.guide.writer import fixed
+
+
+@pytest.fixture(name="guide")
+def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
+    return _attempt(tmp_path, *_good().values())[0].guide
+
+
+def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN401
+    """``guide`` with its battery of this category, and all of the power stated."""
+    parts = tuple(
+        one.model_copy(
+            update={"safety": Safety(category=category, rating=Figure(value=7.4, unit=unit))}  # type: ignore[arg-type]
+        )
+        if one.safety is not None and one.safety.category in ("battery", "lithium_battery")
+        else one
+        for one in guide.parts
+    )
+    return guide.model_copy(update={"parts": parts, "unwired": ()})
+
+
+def _titles(guide: Guide) -> list[str]:
+    held = fixed.tests(guide)
+    assert held is not None
+    return [one.title for one in held.steps]
+
+
+def test_plus_is_found_with_a_meter_before_the_battery_goes_in_and_it_goes_in_last(
+    guide: Guide,
+) -> None:
+    titles = _titles(_with(guide, "lithium_battery"))
+    order = [
+        "Find plus and minus of the battery", "See that plus meets plus",
+        "Connect the battery, last of all", "Disconnect it again",
+    ]  # fmt: skip
+    assert [one for one in titles if one in order] == order
+
+
+def test_the_meter_is_plugged_for_volts_before_it_touches_a_battery(guide: Guide) -> None:
+    held = fixed.tests(_with(guide, "lithium_battery"))
+    assert held is not None
+    first = next(one for one in held.steps if one.title.startswith("Find plus"))
+    assert "never in one marked A" in first.text
+    assert "about 7.4 V" in (first.right_when or "")
+    assert "cells are loose" not in first.text
+
+
+def test_loose_cells_go_into_their_holder_only_when_they_are_measured(guide: Guide) -> None:
+    loose = _with(guide, "battery")
+    held = fixed.tests(loose)
+    assert held is not None
+    (told,) = (one for one in held.steps if "into their holder" in one.text)
+    assert told.title == "Find plus and minus of the battery"
+    burns = next(one for one in fixed.notes(loose) if one.title == "Batteries can burn you")
+    assert "out of their holder until the guide says so" in burns.text
+
+
+def test_a_failing_battery_is_left_alone_and_the_fire_service_called(guide: Guide) -> None:
+    lithium = _with(guide, "lithium_battery")
+    assert all("fire service" in text for text in (
+        next(one.text for one in fixed.notes(lithium) if "greatest danger" in one.title),
+        next(one.fix for one in fixed.troubles(lithium) if "gets hot" in one.see),
+    ))  # fmt: skip
+
+
+def test_nobody_is_told_to_connect_a_power_the_design_does_not_state(guide: Guide) -> None:
+    lacks = guide.model_copy(update={"unwired": (guide.parts[0].id,)})
+    titles = _titles(lacks)
+    assert "Stop here: do not connect the power" in titles
+    assert not any(one.startswith(("Connect", "Switch it on", "Measure")) for one in titles)
+
+
+def test_nobody_is_told_to_turn_a_motor_s_shaft_by_hand(guide: Guide) -> None:
+    motor = guide.parts[0].model_copy(update={"safety": Safety(category="motor")})
+    held = fixed.tests(guide.model_copy(update={"parts": (motor, *guide.parts[1:])}))
+    assert held is not None
+    assert held.steps[0].title == "Look at what will move"
+    assert "Do not turn it by hand" in held.steps[0].text

@@ -60,7 +60,6 @@ _READING_METHODS = frozenset({"count", "get", "index", "items", "keys", "values"
 _REACHES = frozenset(
     {
         "__builtins__",
-        "__import__",
         "compile",
         "delattr",
         "eval",
@@ -72,7 +71,7 @@ _REACHES = frozenset(
     }
 )
 _REACHING_ATTRIBUTES = frozenset({"__dict__", "__globals__", "f_globals", "f_locals"})
-_REACHING_MODULES = frozenset({"__main__", "builtins", "gc", "importlib", "inspect", "runpy"})
+_REACHING_MODULES = frozenset({"__main__", "builtins", "gc", "inspect", "runpy"})
 
 
 class _NotStated:
@@ -130,14 +129,52 @@ class _Uses:
         self.bound: Counter[str] = Counter()
         #: Whether the file can reach its names in a way that is not by their name.
         self.reaches = False
+        #: Whether it imports a file by a name it works out: any file may then be meant. That gives
+        #: it a module and changes nothing, so what it does with the module is what counts.
+        self.imports_any = False
+        #: The names asked for by ``getattr``; ``None`` for one that is worked out.
+        self.asked: set[str | None] = set()
+        self._importers: set[ast.AST] = set()
         for node in ast.walk(tree):
             for inner in ast.iter_child_nodes(node):
                 self._within[inner] = node
             self._note(node, own)
+        for name in ("__import__", "import_module", "importlib"):
+            if any(self._importer(one) not in self._importers for one in self._of.get(name, [])):
+                self.reaches = True
         for one in self._of.get("sys", []):
             within = self._within[one]
             if not isinstance(within, ast.Attribute) or within.attr == "modules":
                 self.reaches = True
+
+    def _importer(self, use: ast.Name) -> ast.AST:
+        """What is called where ``use`` names an import: itself, or its ``import_module``."""
+        return self._within[use] if use.id == "importlib" else use
+
+    def _called(self, node: ast.Call, own: str) -> None:
+        said = ast.unparse(node.func)
+        asked = node.args[0] if node.args else None
+        text = asked.value if isinstance(asked, ast.Constant) else None
+        if said.startswith("sys.path."):
+            self.looks_in |= {
+                part
+                for one in ast.walk(node)
+                if isinstance(one, ast.Constant) and isinstance(one.value, str)
+                for part in one.value.split("/")
+            }
+        elif said in ("__import__", "import_module", "importlib.import_module"):
+            self._importers.add(node.func)
+            if isinstance(text, str):
+                self.modules.update(text.split("."))
+                self.reaches = self.reaches or bool(
+                    set(text.split(".")) & (_REACHING_MODULES | {own, "sys", "importlib"})
+                )
+            else:
+                self.imports_any = True
+        elif said == "getattr":
+            named = node.args[1] if len(node.args) > 1 else None
+            text = named.value if isinstance(named, ast.Constant) else None
+            self.asked.add(text if isinstance(text, str) else None)
 
     def _note(self, node: ast.AST, own: str) -> None:
         if isinstance(node, ast.Name):
@@ -150,13 +187,7 @@ class _Uses:
             self.reaches = self.reaches or node.attr in _REACHING_ATTRIBUTES
             self._attributes.setdefault(node.attr, []).append(node)
         elif isinstance(node, ast.Call):
-            if ast.unparse(node.func).startswith("sys.path."):
-                self.looks_in |= {
-                    part
-                    for one in ast.walk(node)
-                    if isinstance(one, ast.Constant) and isinstance(one.value, str)
-                    for part in one.value.split("/")
-                }
+            self._called(node, own)
         elif isinstance(node, ast.arg):
             self.bound[node.arg] += 1
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -184,6 +215,16 @@ class _Uses:
             self.reaches = True
         if isinstance(node, ast.ImportFrom) and node.module == "sys" and "modules" in of:
             self.reaches = True
+        # Of importlib only ``import_module`` is known here, by its own name.
+        if isinstance(node, ast.ImportFrom) and node.module == "importlib":
+            self.reaches = self.reaches or of != ["import_module"] or bool(node.names[0].asname)
+        elif any("importlib" in one.split(".") for one in whole):
+            plain = isinstance(node, ast.Import) and all(
+                one.name == "importlib" and one.asname is None
+                for one in node.names
+                if "importlib" in one.name
+            )
+            self.reaches = self.reaches or not plain
 
     def only_read(self, name: str) -> bool:
         """Whether every use of ``name``, a list or a dict of fixed entries, can only read it."""
@@ -195,11 +236,14 @@ class _Uses:
         A value that is ``fixed`` can only be given anew; a list can also change where it stands.
         """
         met = self._attributes.get(name, [])
-        if own in self.modules and any(not isinstance(one.ctx, ast.Load) for one in met):
+        may_mean = own in self.modules or self.imports_any
+        if may_mean and any(not isinstance(one.ctx, ast.Load) for one in met):
             return True
         met = [one for one in met if isinstance(one.ctx, ast.Load)]
         if fixed:
             return False
+        if may_mean and self.asked & {name, None}:
+            return True
         called = {here for there, here in self.taken if there == name}
         # What ``import *`` brings in is met by its own name.
         called |= {name} if any(there == "*" for there, _ in self.taken) else set()
@@ -299,7 +343,7 @@ class Others:
                 if file != own and self._may_mean(file, own)
             ]
         stem = PurePosixPath(own).stem
-        if any(uses.reaches and stem in uses.modules for uses in others):
+        if any(uses.reaches and (stem in uses.modules or uses.imports_any) for uses in others):
             return True
         # A name may be handed on under another one.
         names, more = {name}, {name}
@@ -329,6 +373,8 @@ class Literals:
         self._given: dict[str, ast.expr] = {}
         self._left = MAX_VALUES
         uses = _Uses(tree, PurePosixPath(name).stem)
+        # The file itself may be what it imports by a name it works out.
+        reaches = uses.reaches or uses.imports_any
         self._changed: set[str] = set()
         for line in tree.body:
             if isinstance(line, ast.Assign) and len(line.targets) == 1:
@@ -340,7 +386,7 @@ class Literals:
             if not isinstance(target, ast.Name):
                 continue
             # A name bound anywhere else as well may hold another value when it is used.
-            stated = uses.bound[target.id] == 1 and not uses.reaches
+            stated = uses.bound[target.id] == 1 and not reaches
             if stated and not _fixed(value):
                 stated = _entries(value) is not None and uses.only_read(target.id)
             if stated and work is not None:

@@ -97,8 +97,18 @@ SENTENCES = (
     "Look down the shaft while you turn the wheel.",
     "Hold the spring between your teeth.",
     "Stand on the frame to press it flat.",
+    "Stand on the table.",
     "The robot can carry a person.",
     "It lifts a heavy person.",
+    "The arm swings into the head.",
+    "It spins over the head.",
+    "The gripper holds a body.",
+    # What says that something has power, or is right, or looks after itself.
+    "The motor is on at the front.",
+    "It turns on by itself.",
+    "It keeps the motor on.",
+    "The robot is right.",
+    "It stops by itself at the edge.",
     # Figures in every form.
     "Use 8 screws.",
     "Use eight screws.",

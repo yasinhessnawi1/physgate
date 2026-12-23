@@ -3,17 +3,22 @@
 Each is a fixed text with names and figures filled in from the guide's own wiring table, nets and
 safety categories. No AI sees them, words them or can take one away.
 
-Where the facts in them come from:
+Where the facts in them come from, each page read in December 2026:
 
 - the signs of a failing lithium battery, and to stop using it: U.S. Fire Administration,
   https://usfa.fema.gov/prevention/home-fires/prevent-fires/batteries/
+- to get outside and call the fire service when one smokes: New York State Division of Homeland
+  Security, https://www.dhses.ny.gov/lithium-ion-battery-fire-warning-signs
 - a NiMH cell whose ends are joined gives enough current to burn skin or start a fire: Energizer,
   Nickel Metal Hydride Handbook and Application Manual (NiMH02.01), "Care and Handling"
-- the red lead belongs in the socket marked V and not in the one marked A, and a minus sign shows
-  that the tips are the other way round: Fluke, "How to Measure DC Voltage with a Digital
-  Multimeter"
-- continuity is tested with no power, and a charged capacitor misleads it: Fluke, "A Guide to
-  Continuity Testing with a Multimeter"
+- not to solder on a battery, not to mix kinds or old and new, and what a cell put in the wrong way
+  round does: Toshiba, https://www.toshiba-lifestyle.com/jp/batteries-other-en/precautions
+- the black lead belongs in COM and the red one in V, never in A, and a minus sign shows that the
+  tips are the other way round: Fluke, "How to Measure DC Voltage with a Digital Multimeter"
+- continuity is tested with no power, and a large capacitor makes one short sound: Adafruit,
+  https://learn.adafruit.com/multimeters/continuity
+- the gears in a motor can break when its shaft is turned from outside: a reply of the maker
+  Pololu, https://forum.pololu.com/t/25d-37d-gearmotors-reverse-mechanical-input/7026
 
 The order is part of what they say. The parts go in with nothing connected; each joint is made and
 compared with its picture; the meter is used while there is no power; and the battery is connected
@@ -73,8 +78,8 @@ STOP_AT_ONCE = (
     "until it is cold, and then look for the fault."
 )
 BATTERY_FIRE = (
-    "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: keep "
-    "away, let everyone leave the room, and call the fire service."
+    "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: get "
+    "everyone outside, stay outside, and call the fire service."
 )
 
 
@@ -263,7 +268,8 @@ def checks(guide: Guide) -> DoList | None:
         steps.add(
             f"Listen for a short between {net.name} and {net.returns}",
             "Nothing has power yet. Set the multimeter to the sound it makes when its two tips "
-            f"touch, and touch them together once to hear it. Then hold one tip on {net.name} and "
+            "touch. Its black lead goes in the socket COM and the red one in the socket marked V. "
+            f"Touch the tips together once to hear the sound. Then hold one tip on {net.name} and "
             f"the other on {net.returns}.",
             right="The multimeter is silent. A short sound that stops by itself is a capacitor "
             "filling up, and is right too.",
@@ -366,6 +372,16 @@ def _pictured(part: Part, name: str) -> bool:
     return part.drawn is not None and part.drawn.name == name
 
 
+def _loose(batteries: Sequence[Part]) -> str:
+    """What to do with cells that come loose, before the ends of the battery can be measured."""
+    if not any(one.safety is not None and one.safety.category == "battery" for one in batteries):
+        return ""
+    return (
+        "If its cells are loose, put them into their holder now, each with its plus end at the "
+        "mark + of the holder. "
+    )
+
+
 def _shows_volts(batteries: Sequence[Part]) -> str:
     """What the multimeter shows on a battery, by the rating the design states of it."""
     rated = [one.safety.rating for one in batteries if one.safety is not None]
@@ -387,10 +403,11 @@ def tests(guide: Guide) -> DoList | None:
     moves = any(_is(one, frozenset({"motor"})) for one in guide.parts)
     if moves:
         steps.add(
-            "Move it by hand",
-            "Nothing has power yet. Turn each part that can move, slowly and by hand, as far as it "
-            "goes.",
-            right="It moves the whole way, and nothing rubs or jams.",
+            "Look at what will move",
+            "Nothing has power yet. Look at each part that will move, and follow with your eyes "
+            "the way it will take. Do not turn it by hand where a motor holds it: that can break "
+            "the gears in the motor.",
+            right="Nothing stands in its way: no wire, no screw and no other part.",
         )
     lacks = unknown(guide)
     if lacks:
@@ -410,10 +427,10 @@ def tests(guide: Guide) -> DoList | None:
         if battery:
             steps.add(
                 "Find plus and minus of the battery",
-                f"{LAST} Put the black lead of the multimeter in the socket COM and the red one in "
-                "the socket marked V, never in one marked A. Set it to direct voltage. Hold the "
-                "red tip on the plus end of the battery and the black tip on its minus end. The "
-                "tips must not touch each other.",
+                f"{LAST} {_loose(battery)}Put the black lead of the multimeter in the "
+                "socket COM and the red one in the socket marked V, never in one marked A. "
+                "Set it to direct voltage. Hold the red tip on the plus end of the battery and "
+                "the black tip on its minus end. The tips must not touch each other.",
                 right=_shows_volts(battery),
                 warning="A minus sign means that plus and minus are the other way round than you "
                 "thought. Mark the ends before you go on.",
@@ -438,8 +455,9 @@ def tests(guide: Guide) -> DoList | None:
             )
         steps.add(
             "Connect the battery, last of all" if battery else "Connect the power, last of all",
-            f"{LAST if battery else LAST_POWER} Hold the robot so that its wheels and moving parts "
-            f"touch nothing. Then make the joints of {where} of the wiring: {joints}.",
+            f"{LAST if battery else LAST_POWER} Have someone hold the robot, or stand it on a "
+            "box, so that its wheels and moving parts touch nothing and it cannot fall. "
+            f"Then make the joints of {where} of the wiring: {joints}.",
             right="Nothing gets hot, smells or smokes.",
             warning=f"{STOP_AT_ONCE} {BATTERY_FIRE}" if battery else STOP_AT_ONCE,
             shows=shown,
@@ -447,7 +465,8 @@ def tests(guide: Guide) -> DoList | None:
         if switch:
             steps.add(
                 "Switch it on",
-                "Keep holding it, and keep a hand near the switch. Switch it on.",
+                "Its wheels and moving parts still touch nothing. Keep a hand near the switch, "
+                "and switch it on.",
                 right="Nothing gets hot, smells or smokes.",
                 warning="If it does, switch it off and disconnect the power at once.",
                 shows=_shows([one.id for one in switch][:2]),
@@ -555,8 +574,9 @@ def notes(guide: Guide) -> tuple[Note, ...]:
             (
                 "Batteries can burn you",
                 "Metal that joins the two ends of a battery gets very hot at once. Keep coins, "
-                "tools and loose screws away from them. Use batteries of one kind together, and "
-                "charge them only with a charger made for that kind.",
+                "tools and loose screws away from them, and keep loose cells out of their holder "
+                "until the guide says so. Never mix kinds, or old and new ones. Charge only the "
+                "ones that say they can be charged, with a charger made for that kind.",
             )
         )
     found.append(
@@ -612,8 +632,9 @@ def _with_power(guide: Guide) -> list[Trouble]:
             Trouble(
                 source=BY_CODE,
                 see="A motor turns the wrong way.",
-                reason="Its wires are not where their picture has them.",
-                fix="Disconnect the power. Then compare each wire of that motor with its picture.",
+                reason="Its wires may not be where their picture has them.",
+                fix="Disconnect the power. Then compare each wire of that motor with its picture. "
+                "If they are right, ask someone who knows the design.",
             )
         )
     return found
