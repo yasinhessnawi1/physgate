@@ -1026,6 +1026,7 @@ ALLOWED_IMPORTS = {
     "subprocess",
     "sys",
     "tempfile",
+    "time",
     "typing",
     "build123d",
     "fastener_table",
@@ -1080,7 +1081,8 @@ def _compared_with_a_number(tree: ast.AST) -> list[str]:
 
 #: The names each helper compares with that stand for a number written into it. In the assembly fit
 #: check they are the bounds on what is read at all, past which a record is refused in words that
-#: give the number; what decides a finding has no place here. The others' are shapes and caps.
+#: give the number; what decides a finding has no place here. How often a long check says that it is
+#: still at it decides nothing either. The others' are shapes and caps.
 NAMED_NUMBERS = {
     "assembly_record.py": {
         "AXES",
@@ -1091,6 +1093,7 @@ NAMED_NUMBERS = {
         "MAX_WASHERS",
         "SQUARE",
     },
+    "assembly_solids.py": {"TELL_EVERY_S"},
     "circuit.py": {"MAX_FINDINGS", "MAX_REPORT_BYTES"},
     "geometry.py": {"AXES"},
     "result_file.py": {"MAX_DEPTH", "MAX_RESULT_BYTES", "SCHEMA"},

@@ -454,6 +454,50 @@ def test_no_place_that_measures_or_looks_goes_on_where_its_limit_is_reached(
         _asked(check, solids, place)()
 
 
+def test_a_piece_is_not_said_to_float_where_something_nearer_could_not_be_measured(
+    fit: ModuleType, built: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = built(pieces=[piece(name, box(9, 9, 9)) for name in ("one", "two", "three")])
+    one, two, three = check.bodies
+    apart = fit.Pair(one, two, "gap", ["home"], 9.0)
+    failed = fit.Pair(one, three, "not decided", ["home"], why="the kernel gave up")
+    monkeypatch.setattr(check, "_resting", lambda: [one])
+    monkeypatch.setattr(check, "nearest", lambda *_: (apart, [failed]))
+    check.floating()
+    assert [(found.check, found.about) for found in check.findings] == [
+        ("not decided", ("one", "three"))
+    ]
+
+
+def test_a_long_check_says_now_and_then_what_it_is_doing_and_not_in_its_report(
+    fit: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = [100.0]
+    work = fit.Work(99, 99, 99, clock=lambda: now[0])
+    work.stage = "gear meshes"
+    for second in range(61):
+        now[0] = 100.0 + second
+        work.measure()
+        work.look()
+    said = capsys.readouterr()
+    assert said.out == "" and len(said.err.splitlines()) == 60 // fit.solids.TELL_EVERY_S == 4
+    assert all("gear meshes" in line for line in said.err.splitlines())
+    assert "16 solids" in said.err.splitlines()[0]
+
+
+def test_each_stage_of_the_check_is_named_while_it_runs(
+    fit: ModuleType,
+    built: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _pairs(fit, monkeypatch)
+    monkeypatch.setattr(fit.solids, "TELL_EVERY_S", 0)
+    built(pieces=[piece(name, box(9, 9, 9)) for name in ("one", "two")]).run()
+    said = capsys.readouterr().err
+    assert "where the pieces stand" in said and "what touches nothing" in said
+
+
 def test_what_is_counted_never_passes_its_limit_and_the_limit_itself_is_reached(
     fit: ModuleType,
 ) -> None:

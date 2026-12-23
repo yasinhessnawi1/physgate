@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -96,6 +97,10 @@ class NotReachedError(Exception):
     """The check has done as much as its bound lets it."""
 
 
+#: How long a check works before it says again, beside its report, that it is still at it.
+TELL_EVERY_S = 15.0
+
+
 class Work:
     """How much a check has done of what it may: counted where it is done, before it is done.
 
@@ -103,10 +108,20 @@ class Work:
     measured between, with the few cuts that one question about them takes. A line, a circle or a
     ball through a solid takes it less, and to look at a pair of bodies, or at a pair in a pose,
     takes no kernel at all.
+
+    What is counted is also what a waiting person is told of now and then, on the standard error.
     """
 
-    def __init__(self, measurements: float, looks: float, lines: float) -> None:
+    def __init__(
+        self,
+        measurements: float,
+        looks: float,
+        lines: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """Nothing is done yet, and no more may be than the three limits."""
+        self.stage = "the start"
+        self._clock, self._told = clock, clock()
         self._most = {"measurements": measurements, "looks at a pair": looks, "lines": lines}
         self.done = dict.fromkeys(self._most, 0)
 
@@ -114,6 +129,11 @@ class Work:
         if self.done[what] + times > self._most[what]:
             raise NotReachedError(f"{self._most[what]:g} {what}")
         self.done[what] += times
+        if self._clock() - self._told >= TELL_EVERY_S:
+            self._told = self._clock()
+            done = self.done["measurements"]
+            text = f"Still checking: {self.stage}. {done} solids placed or measured so far."
+            print(text, file=sys.stderr, flush=True)
 
     def measure(self, times: int = 1) -> None:
         """Count what the kernel is about to place or measure.

@@ -838,7 +838,8 @@ class Fit:
             ("screws in their holes", self.screws),
             ("relations that nothing needs", self.relations.unneeded),
         )
-        for index, (_, stage) in enumerate(stages):
+        for index, (name, stage) in enumerate(stages):
+            self.work.stage = name
             try:
                 stage()
             except NotReachedError as stopped:
