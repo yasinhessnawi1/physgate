@@ -176,42 +176,35 @@ def places(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
     }  # fmt: skip
 
 
-def step(title: str, *brings: str, text: str = "Put it down.", **more: Any) -> dict[str, Any]:  # noqa: ANN401
-    return {
-        "title": title,
-        "text": [text],
-        "right_when": "It does not move.",
-        "brings": list(brings),
-        **more,
-    }
+def action(do: str, part: str, *to: str, **more: Any) -> dict[str, Any]:  # noqa: ANN401
+    return {"do": do, "part": part, "to": list(to), **more}
+
+
+def step(*brings: str, actions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {"brings": list(brings), "actions": actions or []}
 
 
 def assembly(*steps: dict[str, Any]) -> dict[str, Any]:
     return {
         "steps": list(
-            steps or (step("Lay the plate down", "plate"), step("Set the block down", "block"))
+            steps
+            or (
+                step("plate", actions=[action("lay_down", "plate")]),
+                step("block", actions=[action("set_on", "block", "plate")]),
+            )
         )
     }
 
 
 def fact(name: str = "PLATE_THICK_MM", *, at: str = SIZES, line: int = 4) -> dict[str, Any]:
     """A figure of the run, by the constant that states it."""
-    return {"id": name.lower(), "file": at, "line": line, "name": name}
+    return {"file": at, "line": line, "name": name}
 
 
 def texts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
     return {
         "title": "Lamp on a stand",
-        "summary": "A small lamp that stands on a plate: {fact:plate_thick_mm}.",
-        "facts": [fact()],
-        "figures": ["plate_thick_mm"],
-        "notes": [{"title": "The plate", "text": "The side with the notch is the front."}],
-        "troubles": [
-            {
-                "see": "The lamp is loose on the plate.",
-                "reason": "{part:block} is tilted.",
-                "fix": "Lift {part:block} up, and set it flat on {part:plate}.",
-            }
-        ],
+        "summary": "A small lamp that stands on a flat side.",
+        "figures": [fact()],
         **changed,
     }

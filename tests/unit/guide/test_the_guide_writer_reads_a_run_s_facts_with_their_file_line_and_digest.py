@@ -795,6 +795,34 @@ def test_a_value_other_files_only_read_or_never_name_stays_readable() -> None:
     assert not _beside("def (").changed("P")
 
 
+_SETS = "import sys\nimport params as q\nsetattr(q, 'P', [])\n"
+
+
+@pytest.mark.parametrize(
+    ("chain", "beside", "changed"),
+    [
+        # Two folders have a params.py, and the file looks for its own in the other one.
+        ("sys.path.insert(0, '../control')\n", "", False),
+        # It names this one's folder too, itself or by a file beside it, or by a full name.
+        ("sys.path.insert(0, 'control')\nsys.path.append('mech')\n", "", True),
+        ("sys.path.insert(0, 'control')\n", "import sys\nsys.path.insert(0, 'x/mech')\n", True),
+        ("sys.path.insert(0, 'control')\nfrom mech import params\n", "", True),
+        # Nothing says which of the two it means.
+        ("", "", True),
+    ],
+)
+def test_a_file_that_changes_another_folder_s_file_of_the_same_name_leaves_this_one_readable(
+    chain: str, beside: str, *, changed: bool
+) -> None:
+    files = {
+        "mech/params.py": _ROWS, "control/params.py": _ROWS, "all/chain.py": _SETS + chain,
+        "all/common.py": beside,
+    }  # fmt: skip
+    work = held("0" * 40, {name: text.encode() for name, text in files.items()})
+    assert Literals(_ROWS.encode(), "mech/params.py", work).changed("P") is changed
+    assert Literals(_ROWS.encode(), "control/params.py", work).changed("P")
+
+
 def test_a_file_that_is_no_python_is_refused() -> None:
     with pytest.raises(WorkError, match="is not Python"):
         Literals(b"def (", "bad.py")

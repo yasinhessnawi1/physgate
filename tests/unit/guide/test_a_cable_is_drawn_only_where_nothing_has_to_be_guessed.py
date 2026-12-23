@@ -14,8 +14,8 @@ from physgate.build.guide.writer import finish
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import draft
 from physgate.build.guide.writer.places import Resolved
-from physgate.build.guide.writer.said import Sources
 from physgate.build.guide.writer.sections import Building, Placing
+from physgate.build.guide.writer.work import Sources
 
 TWO_BLOCKS = b"what,x,y,z\nfoam block,5,5,3\nfoam block,-5,-5,3\n"
 
@@ -28,7 +28,7 @@ def _built(tmp_path: Path, spots: bytes | None = None, *brings: str) -> tuple[Gu
     placing.judge(whole.places())
     assert placing.best is not None
     building = Building(draft(work, collected, placing.best), placing.best, Sources(work))
-    steps = whole.assembly(whole.step("Down", "plate"), whole.step("Add", *(brings or ("block",))))
+    steps = whole.assembly(whole.step("plate"), whole.step(*(brings or ("block",))))
     assert building.judge(steps) == ()
     assert building.guide is not None
     return building.guide, placing.best

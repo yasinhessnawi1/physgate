@@ -26,6 +26,8 @@ _VOLTS = re.compile(r"/?(?:\+|[A-Z]+_)(\d+)V(\d*)")
 RETURNS = frozenset(
     {"0V", "AGND", "DGND", "GND", "GNDA", "GNDD", "GNDPWR", "GNDREF", "PGND", "VSS"}
 )
+#: What a part's reference and a pin's number may be: a guide prints both.
+_MARK = re.compile(r"[^\s]{1,16}")
 _COLOURS: dict[str, WireColour] = {one.removesuffix("_wire"): one for one in get_args(WireColour)}
 
 
@@ -174,6 +176,10 @@ def wiring_of(work: Work, name: str) -> Wiring:
         msg = f"the netlist {name} reads as two different wirings"
         raise WorkError(msg)
     known = {one.ref for one in parts}
+    marks = known | {pin.pin for net in nets for pin in net.pins}
+    if any(_MARK.fullmatch(one) is None for one in marks):
+        msg = f"the netlist {name} has a part or a pin whose mark is no short code"
+        raise WorkError(msg)
     lost = sorted({pin.ref for net in nets for pin in net.pins} - known)
     if lost or len(known) != len(parts):
         msg = f"the netlist {name} wires a part it does not list, or lists one twice"

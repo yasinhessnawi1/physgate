@@ -1,130 +1,136 @@
-"""The words an AI may use in a guide: a list of what is allowed, and nothing else.
+"""The words of a guide that code did not write itself: three short lists, and nothing beside them.
 
-A guide is followed by a person with batteries and motors in their hands, and nobody can list
-every way to say something dangerous. So the list is the other way round. Text of an AI may hold
-the words below, which are about putting solid parts together, and pointers to the guide's own
-parts and to figures of the run. Everything else is refused, in any language and any wording,
-because it is not here.
+A guide is followed by a person with batteries and motors in their hands. No list of harmless
+words keeps harm out of a free sentence: "press the lever until it bends" is made of nothing else.
+So nobody but the program tells a reader to do anything (:mod:`.actions`, :mod:`.fixed`). What is
+left for others is naming and describing, and each of the three has its own list:
 
-What is left out is left out on purpose, and a word goes in only when none of these is true of it:
+- :data:`NAMES`, for the name of a part or of a figure: nouns and what says which one is meant.
+  With no verb, no article and no "not", nothing in it can be read as an instruction.
+- :func:`unlisted`, for the title and the summary, where an AI says what the robot is and does. Its
+  verbs are of a thing that does something ("turns", "holds"), and each sentence begins with that
+  thing, so it can tell nobody to do anything.
+- :func:`named`, for what a wiring list of the run calls its parts and nets: a code such as
+  ``+5V``, or the usual words of electric parts.
 
-- it says how many, how much or in which unit;
-- it is about power: batteries, charging, fuses, wires and their ends, colours or poles, mains,
-  heat, or switching anything on;
-- it says that something was built, tested, checked, safe or finished;
-- it says that something may be skipped, left out, put off or chosen, or is not needed.
-
-A word that is harmless in one use only (``not``, ``hand``, ``on``) is allowed in that use
-(:data:`_ONLY_IN`). The sentences about all of that are the program's own (:mod:`.fixed`).
+What is left out is left out on purpose. Nothing here says how many or how much, that something is
+safe, tested, finished or needed, or that something may be skipped.
 """
 
 from __future__ import annotations
 
 import re
 import string
-from collections.abc import Mapping
 
-_LISTED = """
-a an the this that these those it its they them their you your and but then when until while so as
-if where which what how also again here there of to in into onto on at by for from with over under
-above below behind beside between through along across around against near toward towards up down
-inside outside forward backward sideways is are be has will must do does not no nothing
-
-put puts lay lays lie lies set sets place places stand stands hold holds keep keeps press presses
-push pushes pull pulls slide slides turn turns lift lifts lower drop drops roll rolls tilt tilts
-tilted fit fits line lines point points look looks see feel feels find take pick bring brings move
-moves stop stops go goes come comes meet meets rest rests sit sits reach reaches stick sticks glue
-tighten tightens fasten fastens stretch wrap swing swings open opens close closes face faces touch
-touches mark marks shake wobble wobbles rattle rattles rock rocks shift shifts slip slips fall
-falls click clicks nod nods hang hangs support supports carry carries show shows cover covers
-begin stay stays align aligns centre centres center centers grip grips rub rubs lean leans follow
-follows drive drives balance balances walk walks spin spins say says bend bends force scratch
-crush twist swap mix jam jams catch catches belong belongs
-
-side sides edge edges corner corners end ends top tops bottom middle front back left right upper
-hole holes slot slots groove grooves notch rim hub axle axles flat round square long short longer
-shorter wide narrow thin thick large small big tall low high deep level upright straight vertical
-horizontal parallel tight loose firm firmly gently slowly evenly snug flush clean smooth heavy
-curved same different other all every each together next way ways direction row gap gaps position
-further picture table floor surface hand hands
-
-robot machine lamp frame frames plate plates base bracket brackets mount mounts tray holder clip
-clips shelf post posts mast arm arms foot feet wheel wheels tyre tyres tire tires gear gears tooth
-teeth belt belts pulley pulleys chain screw screws nut nuts bolt bolts washer washers shim shims
-spacer spacers standoff standoffs collar collars ring rings pad pads tape foam block blocks
-bearing bearings spring springs hinge hinges cam cams lever levers camera lens head heads body lid
-sensor sensors motor motors board boards shaft shafts rail rails kit piece pieces part parts stand
-strap platform tower column beam joint sleeve sleeves gripper turntable design key keys spanner
-screwdriver pliers cloth
-
-radius diameter width length height thickness depth mass weight distance angle clearance torque
-size total overall travel pitch bore inner outer
-
-person room desk ball object objects thing things
+#: What a thing is like, and where on it.
+_KINDS = """
+top bottom middle front back left right upper lower inner outer flat round square long short wide
+narrow thin thick large small big tall low high upright vertical horizontal main soft rubber
 """
-#: Weighed and left out: ``ground``, ``pin``, ``leg`` and ``lead`` are of the wiring, ``light`` and
-#: ``start`` of the power, ``step`` lets a text send its reader past one, ``remove`` and ``out``
-#: undo one, and a ``finger`` has no place between parts that move, nor has a ``thumb``.
-WORDS: frozenset[str] = frozenset(_LISTED.split())
+_SIZES = """
+radius diameter width length height thick thickness depth mass weight distance angle clearance
+torque size total overall travel pitch bore gap position speed
+"""
+_ROBOT = """
+robot machine lamp frame base arm arms foot feet wheel wheels tyre tyres tire tires gear gears belt
+belts camera lens head body sensor sensors motor motors shaft gripper turntable platform tower
+column table desk floor object objects thing things side sides stand kit
+"""
+_PARTS = """
+plate plates bracket brackets mount mounts tray holder clip clips shelf post posts mast tooth teeth
+pulley pulleys chain screw screws nut nuts bolt bolts washer washers shim shims spacer spacers
+standoff standoffs collar collars ring rings pad pads tape foam block blocks bearing bearings spring
+springs hinge hinges cam cams lever levers lid board boards rail rails piece pieces part parts strap
+beam joint sleeve sleeves edge edges corner corners hole holes slot slots groove grooves rim hub
+hubs axle axles
+"""
+#: What a printer's settings are called.
+_PRINTER = "infill layer layers nozzle perimeter perimeters wall walls"
+#: What a thing does, said of it. The plain form of a verb is an order, so none is here.
+_DOES = """
+stands turns moves rolls drives balances walks tilts nods swings lifts holds carries follows looks
+points keeps stays spins stops goes has is
+"""
+_BETWEEN = """
+a an the it its itself that which and or with on of to of in into from by for at over under around
+along across between behind up down forward forwards backward backwards sideways own
+"""
+NAMES = frozenset(f"{_KINDS}{_SIZES}{_ROBOT}{_PARTS}{_PRINTER}".split())
+WORDS = frozenset(f"{_KINDS}{_ROBOT}{_DOES}{_BETWEEN}".split())
 
-#: What may not move, and what a builder is told not to do. Anything else said with "not" could
-#: take a step away.
-_STATES = (
-    "move|turn|slide|rock|wobble|rattle|fall|bend|slip|shift|tilt|lean|rub|touch|jam|say|show|swing"
-)
-_NEVER = "force|bend|scratch|crush|drop|twist|mix"
-#: Words that are allowed in these uses only, each written so that the whole use is matched.
-_ONLY_IN: Mapping[str, re.Pattern[str]] = {
-    "not": re.compile(rf"\b(?:(?:does|must) not (?:{_STATES})|do not (?:{_NEVER}))\b"),
-    "nothing": re.compile(
-        r"\bnothing (?:moves|turns|slides|rocks|wobbles|rattles|falls|slips|rubs|shifts)\b"
-    ),
-    "no": re.compile(r"\bno (?:gap|gaps|further)\b"),
-    "hand": re.compile(r"\b(?:by hand|in (?:your|the other) hand|with your hand)\b"),
-    "hands": re.compile(r"\b(?:in|with) your hands\b"),
-    # Of a thing that is on something, never of a thing that is turned on.
-    "on": re.compile(
-        r"(?<!turn )(?<!turns )(?<!go )(?<!goes )(?<!come )(?<!comes )\bon (?=[a-z@])"
-    ),
-}
-_PLACEHOLDER = re.compile(r"\{(part|fact):([a-z][a-z0-9_]{0,63})\}(?:'s)?")
-#: What stands for a pointer while the words round it are read.
-_STANDS = "@"
-_LETTERS = f"{string.ascii_letters} ,.;:()-"
+_LETTERS = f"{string.ascii_letters} ,.-"
+_BEGINS = re.compile(r"(?:A|An|The|It|Its) ")
 MOST_NAMED = 12
 
 
-def pointers(text: str) -> tuple[tuple[str, str], ...]:
-    """What ``text`` points at: the kind of each pointer, ``part`` or ``fact``, and its id."""
-    return tuple((one[1], one[2]) for one in _PLACEHOLDER.finditer(text))
-
-
-def unlisted(text: str) -> tuple[str, ...]:
+def unlisted(text: str, *, sentences: bool) -> tuple[str, ...]:
     """What of ``text`` an AI may not write, in its own words; empty where all of it is allowed.
 
-    The answer quotes the text, so it is for the AI that wrote it and never for a page.
+    With ``sentences``, each must begin with the thing it is about. The answer quotes the text, so
+    it is for the AI that wrote it and never for a page.
     """
-    strange = sorted(set(_PLACEHOLDER.sub("", text)) - set(_LETTERS))
+    strange = sorted(set(text) - set(_LETTERS))
     if strange:
         return (f"a figure or a sign that is no plain letter: {' '.join(strange[:MOST_NAMED])}",)
-    bare = _PLACEHOLDER.sub(_STANDS, text)
-    low = " ".join(bare.lower().split())
-    found = [one for one in re.findall(r"[a-z]+", low) if one not in WORDS]
-    for word, uses in _ONLY_IN.items():
-        said = len(re.findall(rf"\b{word}\b", low))
-        if said > sum(len(re.findall(rf"\b{word}\b", one[0])) for one in uses.finditer(low)):
-            found.append(f"{word} (in this use)")
+    words = re.findall(r"[a-z]+", text.lower())
+    found = [one for one in words if one not in WORDS] or ([] if words else ["no word at all"])
+    if sentences:
+        found += [
+            f"a sentence that does not begin with A, The or It: {one.strip()[:60]}"
+            for one in re.split(r"\.", text)
+            if one.strip() and _BEGINS.match(one.strip()) is None
+        ]
     return tuple(dict.fromkeys(found))[:MOST_NAMED]
 
 
-def filled(text: str, parts: Mapping[str, str], facts: Mapping[str, str]) -> str:
-    """``text`` with each pointer replaced by the words the guide has for what it points at."""
+def is_name(text: str) -> bool:
+    """Whether ``text`` is a name in plain words: nouns and what tells them apart."""
+    words = re.findall(r"[A-Za-z]+", text.lower())
+    plain = re.fullmatch(r"[A-Za-z]+(?:[ -][A-Za-z]+)*", text) is not None
+    return plain and set(words) <= NAMES
 
-    def put(one: re.Match[str]) -> str:
-        said = (parts if one[1] == "part" else facts)[one[2]]
-        if one.start() and re.match(r"[A-Z][a-z ]", said):
-            said = said[0].lower() + said[1:]
-        return said + ("'s" if one[0].endswith("'s") else "")
 
-    done = _PLACEHOLDER.sub(put, text)
-    return done[:1].upper() + done[1:]
+#: The usual words of electric parts, as a wiring list writes them.
+_ELECTRIC = """
+aluminium analog analogue barrel batt battery blade block board boost brushed buck button buzzer
+cable camera capacitor carrier cartridge cathode anode cell cells ceramic charger channel common
+connector contact control controller converter crystal current diode display distance driver drain
+dual electrolytic enable encoder female film fuse gate glass ground header holder inductor input
+interface jack lead leads light limit logic male mains micro mini mode module motor negative output
+pack part pigtail plug polarised polarized positive power regulator relay reset resistor ribbon
+right left screw sensor series serial servo shield signal single slide slow snap socket solder
+source speaker stepper supply switch switched temperature terminal thermal through transistor
+trigger tilt pan home voltage wire wires with action black white yellow green orange purple brown
+breakout bypass gearmotor gearmotors
+pololu arduino adafruit vishay sharp gens keystone littelfuse nichicon amass raspberry balboa bourns
+molex omron panasonic sparkfun fused sense time lag red blue pin ext ace
+ain aout aref bat bin bout enc lipo mah mic miso mosi mot mpu pwma pwmb raw sda stby uf vbat vin
+vout vreg vo
+"""
+_WIRED = NAMES | frozenset(_ELECTRIC.split())
+#: A code's own letters are few, and it has no vowel or stands beside a digit. "Put", "in" and "it"
+#: are as short as many a code, and a whole order can be made of them.
+_CODE = 4
+_CODED = re.compile(r"[^\W\d_aeiouyAEIOUY]{1,4}")
+_MOST_WORDS = 8
+MOST_NAME = 60
+
+
+def named(text: str | None, instead: str) -> str:
+    """What the run's wiring calls something, where it is a name; ``instead`` where it is not.
+
+    A wiring list may hold any text, and a guide prints its names in the middle of what it tells a
+    reader to do. A sentence there would read as the guide's own.
+    """
+    said = " ".join((text or "").split())
+    words = re.findall(r"[^\W\d_]+", said)
+    coded = set(re.findall(r"(?<=\d)[^\W\d_]+|[^\W\d_]+(?=\d)", said))
+
+    def known(one: str) -> bool:
+        short = len(one) == 1 or _CODED.fullmatch(one) or one in coded or len(words) == 1
+        return one.lower() in _WIRED or (len(one) <= _CODE and bool(short))
+
+    strange = [one for one in words if not known(one)]
+    if not said or strange or len(words) > _MOST_WORDS or len(said) > MOST_NAME:
+        return instead
+    return said

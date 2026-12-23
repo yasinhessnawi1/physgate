@@ -12,6 +12,7 @@ the writing stands.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import shutil
@@ -87,7 +88,7 @@ def standing(run_dir: Path) -> Guide | None:
 
 
 def worse(new: Guide, old: Guide) -> bool:
-    """Whether ``new`` lacks something that ``old`` has: a section, or a step's own words."""
+    """Whether ``new`` lacks something that ``old`` has: a section, a part's place, or words."""
 
     def plain(guide: Guide) -> int:
         return sum(isinstance(one.source, WrittenByCode) for one in guide.assembly)
@@ -95,7 +96,9 @@ def worse(new: Guide, old: Guide) -> bool:
     if {one.section for one in new.missing} - {one.section for one in old.missing}:
         return True
     same = new.run is not None and old.run is not None and new.run.commit == old.run.commit
-    return same and bool(old.assembly) and plain(new) > plain(old)
+    if not same or not old.assembly:
+        return False
+    return len(new.instances) < len(old.instances) or plain(new) > plain(old)
 
 
 def _swap(one: Path, other: Path) -> bool:
@@ -147,7 +150,10 @@ def place(run_dir: Path, work: Path, files: Mapping[str, bytes], ready: Progress
         if not target.exists():
             new.rename(target)
         elif _swap(new, target):
-            new.rename(old)
+            # The new guide is in place. The old one only keeps a name that says less, if this
+            # cannot be done, and that is no failure to write the guide.
+            with contextlib.suppress(OSError):
+                new.rename(old)
         else:
             try:
                 target.rename(old)

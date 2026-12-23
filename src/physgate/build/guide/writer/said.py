@@ -1,24 +1,13 @@
-"""What an AI may say in a guide, and what it becomes on the page.
-
-A text of an AI is words of :mod:`.words` and pointers: ``{part:id}`` for a part of the guide,
-``{fact:id}`` for a figure it has shown the place of (:mod:`.quantities`). It is refused for
-anything else, and code puts the part's own name and the run's own figure where the pointers are.
-
-A part of the power or of its wiring cannot be pointed at. What is said of one is the program's
-own (:mod:`.fixed`).
-"""
+"""What the guide's own sentences call its parts, and which of them only fixed texts are about."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+import re
+from collections.abc import Iterable, Sequence
 
-from physgate.build.guide.schema import Drawing, Guide, Part, SafetyCategory
-from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
-from physgate.build.guide.writer.words import filled, pointers, unlisted
-from physgate.build.guide.writer.work import Sources
+from physgate.build.guide.schema import Drawing, Part, SafetyCategory
 
-#: What an AI's words are never about, by its category.
+#: What the actions of an answer are never about, by its category.
 _POWER: frozenset[SafetyCategory] = frozenset(
     {"battery", "fuse", "lithium_battery", "mains", "polarised_capacitor", "supply"}
 )
@@ -37,11 +26,15 @@ _WIRED: frozenset[Drawing] = frozenset(
         "xt60_socket",
     }
 )
-MOST_TEXT, MOST_LINE = 1200, 200
+#: Names that are written with a capital letter in the middle of a sentence too.
+_PROPER = frozenset({"Arduino", "Balboa", "Raspberry"})
+#: Where the thing itself ends in a name: "switch with a lever", "nut M3", "clip for a fuse".
+_REST = re.compile(r" (?=(?:with|for|of|in|from)\b|\S*\d|[A-Z]{2,})")
+_ODD = {"foot": "feet", "battery": "batteries"}
 
 
 def is_power(part: Part) -> bool:
-    """Whether only code writes about ``part``: it is of the power, or nobody judged it."""
+    """Whether only a fixed text is about ``part``: it is of the power, or nobody judged it."""
     if part.safety is None or part.safety.category in _POWER:
         return True
     return part.drawn is not None and part.drawn.name in _WIRED
@@ -52,60 +45,55 @@ def short_name(part: Part) -> str:
     return part.name.partition(",")[0].partition(" (")[0].strip() or part.name
 
 
-@dataclass
-class Gate:
-    """The one way of an AI's words into a guide."""
+def _low(name: str) -> str:
+    """``name`` as it stands inside a sentence."""
+    first = name.partition(" ")[0]
+    if first in _PROPER or re.fullmatch(r"[A-Z][a-z-]+", first) is None:
+        return name
+    return name[0].lower() + name[1:]
 
-    guide: Guide
-    sources: Sources
-    #: Why something was refused, for the AI: it quotes the answer, and no page shows it.
-    reasons: list[str] = field(default_factory=list)
-    facts: dict[str, Quantity] = field(default_factory=dict)
 
-    def __post_init__(self) -> None:
-        """Know the guide's parts, by what a sentence may call them."""
-        self.names = {one.id: short_name(one) for one in self.guide.parts}
-        self.closed = {one.id for one in self.guide.parts if is_power(one)}
-
-    def read(self, given: Sequence[Reading]) -> None:
-        """Read the figures an answer points at, and refuse those that are not there."""
-        for one in given:
-            if one.id in self.facts:
-                self.reasons.append(f"two facts are called {one.id}")
-                continue
-            try:
-                self.facts[one.id] = quantity(self.sources, one)
-            except ReadingError as exc:
-                self.reasons.append(f"the fact {one.id}: {exc}")
-
-    def text(
-        self, where: str, text: str, *, there: Mapping[str, int] | None = None, at: int = 0,
-        most: int = MOST_TEXT,
-    ) -> str | None:  # fmt: skip
-        """``text`` as the page has it, or none with the reasons kept.
-
-        ``there`` is the step each part comes in, for a text of the step ``at``: a part that comes
-        later, or in none, is not yet in the reader's hands.
-        """
-        why = [f"{where}: not allowed: {', '.join(found)}"] if (found := unlisted(text)) else []
-        for kind, name in pointers(text):
-            if kind == "fact":
-                if name not in self.facts:
-                    why.append(f"{where} points at the fact {name}, which the answer does not have")
-            elif name not in self.names:
-                why.append(f"{where} points at the part {name}, which the guide does not have")
-            elif name in self.closed:
-                why.append(f"{where} points at {name}: only the program writes about that part")
-            elif there is not None and there.get(name, at + 1) > at:
-                why.append(f"{where} uses {name}, which no step has brought by then")
-        if not why:
-            said = filled(text, self.names, {k: one.said for k, one in self.facts.items()})
-            if len(said) <= most:
-                return said
-            why = [f"{where} is too long"]
-        self.reasons += why
+def _more(name: str) -> str | None:
+    """``name`` of several, where it is a name in plain words."""
+    thing, *rest = _REST.split(name, maxsplit=1)
+    before, _, last = thing.rpartition(" ")
+    if re.fullmatch(r"[a-z]+", last) is None:
         return None
+    if last in ("tape", "foam"):
+        return " ".join(("pieces of", thing, *rest))
+    plural = _ODD.get(last) or (last + ("es" if last.endswith(("ch", "sh", "s", "x")) else "s"))
+    return " ".join(one for one in (before, plural, *rest) if one)
 
-    def line(self, where: str, text: str) -> str | None:
-        """A title, held as :meth:`text` is."""
-        return self.text(where, text, most=MOST_LINE)
+
+def several(names: Sequence[str], most: int = 8) -> str:
+    """Names in a sentence: "a, b and c"."""
+    held = list(dict.fromkeys(names))
+    if len(held) > most:
+        return f"{', '.join(held[:most])} and {len(held) - most} more"
+    return held[0] if len(held) == 1 else f"{', '.join(held[:-1])} and {held[-1]}"
+
+
+def the(parts: Iterable[tuple[Part, int | None]]) -> str:
+    """Parts in a sentence with how many of each: "the frame and the 4 lock nuts M3".
+
+    Two parts of one name are one thing to a reader, so they are counted together. A count nobody
+    recorded is not said.
+    """
+    held: dict[str, int | None] = {}
+    for part, count in parts:
+        name = _low(short_name(part))
+        before = held.get(name, 0)
+        held[name] = None if count is None or before is None else before + count
+    said: list[str] = []
+    for name, count in held.items():
+        if count is None or count == 1:
+            said.append(f"the {name}")
+        else:
+            many = _more(name)
+            said.append(f"the {name} ({count} of them)" if many is None else f"the {count} {many}")
+    return several(said)
+
+
+def begun(text: str) -> str:
+    """``text`` as a sentence begins."""
+    return text[:1].upper() + text[1:]

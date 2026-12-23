@@ -12,6 +12,9 @@ import argparse
 import hashlib
 import io
 import json
+import re
+import subprocess
+import sys
 import zipfile
 from datetime import timedelta
 from pathlib import Path
@@ -24,12 +27,15 @@ from scripted_session import LIMITED, SETTINGS, Clock, Say, ScriptedSession
 
 from physgate.build.guide.folder import GUIDE_FILE, guide_of
 from physgate.build.guide.progress import (
+    A_FOLDER,
     GONE,
     STATUS_FILE,
+    Failed,
     Progress,
     Stage,
     TimeLimit,
     as_seen,
+    cleaned,
     read_progress,
     stamp,
 )
@@ -105,7 +111,10 @@ def test_three_good_answers_make_a_guide_that_passes(tmp_path: Path) -> None:
     assert _sections(writer) == [(name, "accepted") for name in _good()]
     assert stages == ["reading", "places", "assembly", "texts", "checking"]
     guide = made.guide
-    assert [one.title for one in guide.assembly] == ["Lay the plate down", "Set the block down"]
+    assert [one.title for one in guide.assembly] == [
+        "Lay the plate on the table",
+        "Set the foam block on the plate",
+    ]
     assert guide.wiring_checks is not None
     assert guide.missing == ()
     # The facts and the lines an answer may cite were in what was sent.
@@ -124,23 +133,24 @@ def test_the_program_is_offered_as_one_file_of_its_own_sources(tmp_path: Path) -
 # -- the repair loop -----------------------------------------------------------------------------
 
 
-def _invented() -> Any:  # noqa: ANN401
+def _untrue() -> Any:  # noqa: ANN401
+    """Steps in an order that holds, one of them with something the design does not show."""
     return whole.assembly(
-        whole.step("Lay the plate down", "plate", text="Turn it by 12 mm."),
-        whole.step("Set it down", "block"),
+        whole.step("plate", actions=[whole.action("lay_down", "plate")]),
+        whole.step("block", actions=[whole.action("hold_under", "block", "plate")]),
     )
 
 
 @pytest.mark.parametrize(
     ("answer", "said"),
     [
-        (whole.assembly(whole.step("All", "plate")), "no step brings block_1"),
-        (whole.assembly(whole.step("All", "plate", "block", "wheel")), "wheel, which is no part"),
+        (whole.assembly(whole.step("plate")), "no step brings block_1"),
+        (whole.assembly(whole.step("plate", "block", "wheel")), "wheel, which is no part"),
         (
-            whole.assembly(whole.step("A", "plate_1", "block"), whole.step("B", "plate_1")),
+            whole.assembly(whole.step("plate_1", "block"), whole.step("plate_1")),
             "a second time",
         ),
-        (_invented(), "no plain letter: 1 2"),
+        (_untrue(), "block does not lie under plate"),
         ({"steps": []}, "steps"),
     ],
 )
@@ -162,23 +172,24 @@ def test_a_refused_section_alone_goes_back_with_its_reasons(
     assert said in session.prompts[2].partition("refused your last answer")[2]
 
 
-def test_steps_whose_order_holds_and_whose_words_do_not_stand_in_the_program_s_own_words(
+def test_steps_whose_order_holds_keep_the_actions_that_hold_and_say_the_rest_plainly(
     tmp_path: Path,
 ) -> None:
-    good, bad = _good(), Say(answer=_invented())
+    good, bad = _good(), Say(answer=_untrue())
     made, _, writer, _ = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])
     assert made.failed == ()
     first, second = made.guide.assembly
-    assert first.source == BY_CODE
-    assert first.title.startswith("Put in place: ")
-    assert first.text[0].startswith("Put each of these in its place, as the picture shows")
-    assert (second.title, second.source.kind) == ("Set it down", "written_after_the_run_by_an_ai")
-    assert "12 mm" not in made.files[GUIDE_FILE].decode()
+    assert (first.title, first.source.kind) == (
+        "Lay the plate on the table", "written_after_the_run_by_an_ai",
+    )  # fmt: skip
+    assert second.source == BY_CODE
+    assert second.title == "Put the foam block in place"
+    assert second.text == ("Put the foam block in its place, as the picture shows.",)
     assert len(writer.made) == 5
 
 
 def test_steps_in_no_order_that_holds_are_left_out_and_said(tmp_path: Path) -> None:
-    good, bad = _good(), Say(answer=whole.assembly(whole.step("All", "secret_name")))
+    good, bad = _good(), Say(answer=whole.assembly(whole.step("secret_name")))
     made, _, writer, _ = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])
     (failed,) = made.failed
     assert (failed.section, failed.why) == ("assembly", (LEFT_OUT["assembly"],))
@@ -208,7 +219,7 @@ def test_the_same_refusal_twice_is_the_run_s_own_and_stands_as_an_open_point(
     good = _good()
     # The run has the block 40 mm over the plate, and no answer can bring it down.
     changed: dict[str, bytes | None] = {whole.SPOTS: b"what,x,y,z\nfoam block,5,5,40\n"}
-    alone = Say(answer=whole.assembly(whole.step("Lay the plate down", "plate")))
+    alone = Say(answer=whole.assembly(whole.step("plate")))
     script = (good["places"], good["places"], alone, good["texts"])
     made, _, writer, _ = _attempt(tmp_path, *script, changed=changed)
     assert _sections(writer)[:2] == [("places", "refused"), ("places", "accepted")]
@@ -228,12 +239,13 @@ def test_an_answer_cut_off_is_asked_for_again(tmp_path: Path) -> None:
     [
         ({"program": []}, "program"),
         ({"tests": []}, "tests"),
-        ({"print_settings": ["plate_thick_mm"]}, "nothing of this design is"),
-        ({"figures": ["other"]}, "names the fact other"),
+        ({"notes": []}, "notes"),
+        ({"troubles": []}, "troubles"),
+        ({"print_settings": [whole.fact()]}, "nothing of this design is"),
+        ({"title": "Lamp, tested"}, "the title: not allowed: tested"),
         ({"summary": "Nobody has built it yet."}, "not allowed: nobody"),
-        ({"summary": "It has {fact:width}."}, "points at the fact width"),
-        ({"facts": [whole.fact(line=1)]}, "does not state the one number"),
-        ({"facts": [{**whole.fact(), "value": 4}]}, "value"),
+        ({"figures": [whole.fact(line=1)]}, "does not state the one number"),
+        ({"figures": [{**whole.fact(), "value": 4}]}, "value"),
     ],
 )
 def test_the_rest_of_the_words_are_held_to_the_design(
@@ -244,7 +256,7 @@ def test_the_rest_of_the_words_are_held_to_the_design(
     made, session, _, _ = _attempt(tmp_path, *list(good.values())[:2], first, good["texts"])
     assert made.failed == ()
     assert said in session.prompts[3].partition("refused your last answer")[2]
-    assert made.guide.summary.endswith("stands on a plate: 4 mm (plate thick).")
+    assert made.guide.summary == "A small lamp that stands on a flat side."
     assert [(one.label, one.value.value) for one in made.guide.facts] == [("Plate thick", 4.0)]
 
 
@@ -264,13 +276,13 @@ def test_mains_in_the_wiring_takes_every_step_away_and_asks_only_what_it_is(
     tmp_path: Path,
 ) -> None:
     about = {name: whole.texts()[name] for name in ("title",)}
-    script = (Say(answer=whole.texts()), Say(answer={**about, "summary": "A lamp on a plate."}))
+    script = (Say(answer=whole.texts()), Say(answer={**about, "summary": "A lamp on a stand."}))
     changed: dict[str, bytes | None] = {rig.NETLIST: whole.MAINS_NETLIST.encode()}
     made, session, writer, _ = _attempt(tmp_path, *script, changed=changed)
     guide = made.guide
     assert (guide.assembly, guide.wiring, guide.program, guide.tests) == ((), (), (), ())
     assert (guide.troubles, guide.notes, guide.wiring_checks) == ((), (), None)
-    assert guide.summary == "A lamp on a plate."
+    assert guide.summary == "A lamp on a stand."
     assert any(one.rule == "mains" for one in guide.rule_warnings)
     assert _sections(writer) == [("texts", "refused"), ("texts", "accepted")]
     assert "troubles" not in str(schema_of(About))
@@ -370,23 +382,185 @@ def test_a_guide_with_a_section_missing_is_placed_and_says_so(tmp_path: Path) ->
     assert _guide(run_dir).shopping
 
 
+def _anew(run_dir: Path, tmp_path: Path) -> tuple[int, bytes]:
+    """A second good guide with another title over the first: how it ended, and the first."""
+    assert _write(tmp_path, run_dir, *_good().values())[0] == 0
+    was = (run_dir / "build_guide" / GUIDE_FILE).read_bytes()
+    new = {**_good(), "texts": Say(answer=whole.texts(title="Small lamp"))}
+    return _write(tmp_path, run_dir, *new.values(), again="-2")[0], was
+
+
 def test_a_folder_that_cannot_be_moved_in_puts_the_old_one_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir = whole.plant(tmp_path)
-    assert _write(tmp_path, run_dir, *_good().values())[0] == 0
-    was = (run_dir / "build_guide" / GUIDE_FILE).read_bytes()
     real = Path.rename
 
     def breaks(self: Path, target: Path) -> Path:
-        if self.name == folder_in.NEW:
+        if self.name == folder_in.NEW and (run_dir.parent / "breaks").exists():
+            raise OSError(28, "no room")
+        return real(self, target)
+
+    monkeypatch.setattr(folder_in, "_swap", lambda one, other: False)
+    monkeypatch.setattr(Path, "rename", breaks)
+    assert _write(tmp_path, run_dir, *_good().values())[0] == 0
+    (run_dir.parent / "breaks").touch()
+    was = (run_dir / "build_guide" / GUIDE_FILE).read_bytes()
+    new = {**_good(), "texts": Say(answer=whole.texts(title="Small lamp"))}
+    assert _write(tmp_path, run_dir, *new.values(), again="-2")[0] == 2
+    assert (run_dir / "build_guide" / GUIDE_FILE).read_bytes() == was
+    assert _status(run_dir).state == "failed"
+    # With room again it goes in, in two moves, and the one from before is beside the calls.
+    (run_dir.parent / "breaks").unlink()
+    assert _write(tmp_path, run_dir, *new.values(), again="-3")[0] == 0
+    assert _guide(run_dir).title == "Small lamp"
+    assert (tmp_path / "guide-work" / "lamp-3" / folder_in.OLD / GUIDE_FILE).read_bytes() == was
+
+
+def test_two_folders_change_places_in_one_step(tmp_path: Path) -> None:
+    one, other = tmp_path / "one", tmp_path / "other"
+    for folder in (one, other):
+        folder.mkdir()
+        (folder / "name").write_text(folder.name)
+    assert folder_in._swap(one, other)
+    assert [(one / "name").read_text(), (other / "name").read_text()] == ["other", "one"]
+    assert not folder_in._swap(one, tmp_path / "none")
+    assert (one / "name").read_text() == "other"
+
+
+def test_a_guide_that_is_in_place_is_never_reported_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The one from before could not be put aside after the two had changed places."""
+    run_dir = whole.plant(tmp_path)
+    real = Path.rename
+
+    def breaks(self: Path, target: Path) -> Path:
+        if target.name == folder_in.OLD:
             raise OSError(28, "no room")
         return real(self, target)
 
     monkeypatch.setattr(Path, "rename", breaks)
-    assert _write(tmp_path, run_dir, *_good().values(), again="-2")[0] == 2
-    assert (run_dir / "build_guide" / GUIDE_FILE).read_bytes() == was
-    assert _status(run_dir).state == "failed"
+    code, was = _anew(run_dir, tmp_path)
+    assert (code, _status(run_dir).state) == (0, "ready")
+    assert _guide(run_dir).title == "Small lamp"
+    assert "error" not in capsys.readouterr().err
+    # Nothing is lost: the one from before is where the new one was made.
+    assert (tmp_path / "guide-work" / "lamp-2" / folder_in.NEW / GUIDE_FILE).read_bytes() == was
+
+
+BAD = Say(answer={"steps": []})
+PLAIN = Say(
+    answer=whole.assembly(
+        whole.step("plate", actions=[whole.action("lay_down", "plate")]),
+        whole.step("block", actions=[whole.action("hold_under", "block", "plate")]),
+    )
+)
+#: Attempts that end, each with less than a whole guide has.
+LESS = {
+    "no order of the steps": (_good()["places"], BAD, BAD, BAD, _good()["texts"]),
+    "a step said plainly": (_good()["places"], PLAIN, PLAIN, PLAIN, _good()["texts"]),
+    "no words of what it is": (_good()["places"], _good()["assembly"], BAD, BAD, BAD),
+    "nothing placed": (BAD, BAD, BAD, _good()["texts"]),
+}
+
+
+@pytest.mark.parametrize("name", LESS)
+def test_an_attempt_that_got_less_never_replaces_a_whole_guide(
+    tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    assert _write(tmp_path, run_dir, *_good().values())[0] == 0
+    was = {
+        path.name: path.read_bytes()
+        for path in (run_dir / "build_guide").rglob("*")
+        if path.is_file() and path.name != STATUS_FILE
+    }
+    assert _write(tmp_path, run_dir, *LESS[name], again="-2")[0] == 1
+    now = {
+        path.name: path.read_bytes()
+        for path in (run_dir / "build_guide").rglob("*")
+        if path.is_file() and path.name != STATUS_FILE
+    }
+    assert now == was
+    status = _status(run_dir)
+    assert (status.state, status.kept) == ("failed", True)
+    assert status.failed[0].why == (cli.KEPT,)
+    assert cli.KEPT in capsys.readouterr().err
+    # It can be looked at, beside its calls.
+    assert (tmp_path / "guide-work" / "lamp-2" / folder_in.NEW / GUIDE_FILE).is_file()
+
+
+def test_a_guide_with_fewer_parts_placed_is_the_worse_one(tmp_path: Path) -> None:
+    guide = _attempt(tmp_path, *_good().values())[0].guide
+    fewer = guide.model_copy(update={"instances": guide.instances[:-1]})
+    assert folder_in.worse(fewer, guide)
+    assert not folder_in.worse(guide, fewer)
+    assert not folder_in.worse(guide, guide)
+
+
+def test_a_better_guide_replaces_a_lesser_one(tmp_path: Path) -> None:
+    run_dir = whole.plant(tmp_path)
+    assert _write(tmp_path, run_dir, *LESS["a step said plainly"])[0] == 0
+    assert _write(tmp_path, run_dir, *_good().values(), again="-2")[0] == 0
+    assert _guide(run_dir).assembly[1].title == "Set the foam block on the plate"
+
+
+_SECOND = """
+import os, sys
+from pathlib import Path
+from physgate.build.guide.writer import cli
+with cli._alone(Path(sys.argv[1])):
+    print("held", flush=True)
+    sys.stdin.readline()
+    if sys.argv[2] == "killed":
+        os._exit(9)
+"""
+
+
+@pytest.mark.parametrize("ends", ["well", "killed"])
+def test_two_writers_in_two_processes_are_never_at_one_run(
+    tmp_path: Path, ends: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    other = subprocess.Popen(
+        [sys.executable, "-c", _SECOND, str(run_dir), ends],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        assert other.stdout is not None
+        assert other.stdout.readline() == "held\n"
+        code, session = _write(tmp_path, run_dir)
+        assert (code, session.prompts) == (2, [])
+        assert "another writer is at work" in capsys.readouterr().err
+        # The refused one has written nothing, not even how it stands.
+        assert not (run_dir / "build_guide").exists()
+        assert not (tmp_path / "guide-work" / "lamp").exists()
+    finally:
+        other.communicate("\n", timeout=30)
+    # The lock ends with its process, however that ended.
+    assert _write(tmp_path, run_dir, *_good().values(), again="-2")[0] == 0
+
+
+@pytest.mark.parametrize(
+    "folder",
+    ["/Users/someone/runs/x.json", "file:///home/me/a", "~/work/a", "~me/work/a", "/private/tmp/a",
+     "C:\\Users\\me\\a", "/Volumes/Disk/a"],
+)  # fmt: skip
+def test_no_folder_of_the_computer_is_in_what_a_page_is_told(tmp_path: Path, folder: str) -> None:
+    """A reason may quote what a file says; a guide and its status may be passed on."""
+    why = f"the file “{folder}” cannot be read, see modules/a/b.md, 3/4 and /VBAT"
+    said = cleaned(why)
+    assert folder not in said
+    assert "me" not in re.findall(r"\w+", said)
+    assert said == why.replace(folder, A_FOLDER)
+    (tmp_path / "build_guide").mkdir()
+    folder_in.tell(tmp_path, Progress(
+        schema_version=1, kind="guide_progress", state="failed", stage=None,
+        started=stamp(folder_in.now_utc()), limit=TimeLimit(value=1.0, unit="s"),
+        failed=(Failed(section="guide", why=(why,)),),
+    ))  # fmt: skip
+    assert _status(tmp_path).failed[0].why == (said,)
 
 
 def test_a_file_git_cannot_read_now_ends_the_guide_and_is_no_gap_of_the_run(

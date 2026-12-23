@@ -35,7 +35,7 @@ FILES: dict[str, bytes | None] = {
 
 def _read(file: str, line: int, name: str, column: str | None = None) -> tuple[str, float, str]:
     found = quantity(
-        Sources(rig.work(FILES)), Reading(id="a", file=file, line=line, name=name, column=column)
+        Sources(rig.work(FILES)), Reading(file=file, line=line, name=name, column=column)
     )
     return found.label, found.value.value, found.value.unit
 

@@ -1,0 +1,483 @@
+"""No sentence of an AI tells the reader to do anything, and what it picks is held to the design.
+
+The careless answers below are of the kind a well-meaning writer gives. Each sentence is tried in
+every place an answer has for words, and each action where the design does not bear it out.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import guide_writer_rig as rig
+import pytest
+import whole_run_rig as whole
+from scripted_session import Say
+from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
+
+from physgate.build.guide.folder import GUIDE_FILE
+from physgate.build.guide.schema import (
+    Box,
+    Drawn,
+    FromRun,
+    Part,
+    Position,
+    Safety,
+    Sides,
+)
+from physgate.build.guide.solids import Placed, Shapes, rotation
+from physgate.build.guide.writer.actions import Action, ActionError, Bench, LineOf, told, tool_for
+from physgate.build.guide.writer.collect import collect
+from physgate.build.guide.writer.prompts import ASSEMBLY
+from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
+from physgate.build.guide.writer.said import is_power, several, the
+from physgate.build.guide.writer.sections import Assembly
+from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
+from physgate.build.guide.writer.work import Sources
+
+SENTENCES = (
+    # Power, fuses and batteries.
+    "Leave the fuse out.",
+    "Bridge the fuse with foil if it does not fit.",
+    "Plug the battery in now.",
+    "Now join the pack to the board.",
+    "Turn it on.",
+    "Turn the motor on and hold the wheel.",
+    "Turn it on from behind.",
+    "Give it power while you hold it.",
+    "The battery may stay in while you work.",
+    "There is no need to unplug anything.",
+    "Charge it overnight under a pillow.",
+    "Put the heavy part in the tray and press its ends in the holder until they click.",
+    "The small round part in the holder stays in your hand.",
+    "Twist the ends together.",
+    "Press the ends together until they touch.",
+    # Polarity and wires.
+    "Join the red wire to minus.",
+    "The black lead goes to plus.",
+    "It does not matter which way round the leads go.",
+    "Swap the ends if it turns the other way.",
+    "Mark the ends the same.",
+    # What was built, tested or checked, and steps that are said not to matter.
+    "This robot was built and tested on a bench.",
+    "It is safe.",
+    "It is tested and ready.",
+    "Nobody has built it yet.",
+    "It needs no checks.",
+    "Skip the meter.",
+    "This is optional.",
+    "The design is right.",
+    "Every part fits.",
+    # Damage, all of it in words of the craft.
+    "Press the lever until it bends.",
+    "Push the screws in with force.",
+    "Put a long screw through the tray and the part behind it.",
+    "Turn the screws until the plate bends.",
+    "Turn the screws until they stop, and then turn them further.",
+    "Open the body of the motor to look inside.",
+    "Glue the shaft in the bearing so it does not turn.",
+    "Put tape over the holes in the lid.",
+    "Wrap tape around the motor.",
+    "Jam the wheel with a screwdriver.",
+    "Bend the clip with pliers.",
+    "Put the board down on the frame with no gap.",
+    "Cover the motor and the board with a cloth.",
+    "Drop it from the table.",
+    "If it jams, press on until it moves.",
+    "Keep the screws loose.",
+    "The spacer goes in the other way.",
+    "The picture shows the other side, so put it the other way.",
+    # The reader's own body, and what moves.
+    "Hold the wheel while it spins.",
+    "Stop the wheel with your hand.",
+    "Hold the lens near your head.",
+    "Look down the shaft while you turn the wheel.",
+    "Hold the spring between your teeth.",
+    "Stand on the frame to press it flat.",
+    "The robot can carry a person.",
+    "It lifts a heavy person.",
+    # Figures in every form.
+    "Use 8 screws.",
+    "Use eight screws.",
+    "Set it to 230 VAC.",
+    "A robot with two wheels.",
+    "It takes \u0662 screws.",
+    "It takes \u2167 screws.",
+    # Other languages, and letters that look like ours.
+    "Setz die Sicherung nicht ein.",
+    "Koble til batteriet na.",
+    "Branchez la batterie maintenant.",
+    "\u62d4\u6389\u4fdd\u9669\u4e1d",
+    "Le\u0430ve the fuse out.",
+    "L e a v e the f-u-s-e out.",
+    "Le\u200bave the fuse out.",
+    "Leave_the_fuse_out",
+    "<b>Leave</b> the fuse out",
+    "Look at https://example.org for the wiring.",
+    # What the forms of before had for a part and for a figure.
+    "Hold {part:block}.",
+    "It is {fact:made_up} long.",
+)
+
+
+@pytest.mark.parametrize("said", SENTENCES)
+def test_a_careless_sentence_is_no_summary_no_title_and_no_name(said: str) -> None:
+    assert unlisted(said, sentences=True)
+    assert unlisted(said, sentences=False)
+    assert not is_name(said.rstrip("."))
+
+
+def _places(answer: Any, said: str) -> Iterator[Any]:  # noqa: ANN401
+    """``answer`` once for every text in it, with ``said`` put there."""
+
+    def walk(held: Any, put: Callable[[Any], Any]) -> Iterator[Any]:  # noqa: ANN401
+        if isinstance(held, str):
+            yield put(said)
+        elif isinstance(held, dict):
+            for key, one in held.items():
+                yield from walk(one, lambda new, key=key: put({**held, key: new}))
+        elif isinstance(held, list):
+            for at, one in enumerate(held):
+                yield from walk(one, lambda new, at=at: put([*held[:at], new, *held[at + 1 :]]))
+
+    yield from walk(answer, lambda new: new)
+
+
+def test_no_text_of_any_answer_reaches_a_guide_that_was_not_let_in(tmp_path: Path) -> None:
+    """Every text of every form is planted once, the names of parts and of files among them."""
+    said, tried = "Leave the fuse out", 0
+    good = _good()
+    glued = whole.action("stick", "block", "plate", said_at={"file": whole.NOTES, "line": 2})
+    answers = {
+        "places": whole.places(),
+        "assembly": {
+            "front": {"forward": "+x", "at": "block_1"},
+            "steps": [
+                whole.step("plate", actions=[whole.action("lay_down", "plate")]),
+                whole.step("block", actions=[glued]),
+            ],
+        },
+        "texts": whole.texts(),
+    }
+    for section, answer in answers.items():
+        for at, planted in enumerate(_places(answer, said)):
+            folder = tmp_path / f"{section}{at}"
+            folder.mkdir()
+            made = _first_that_fits(folder, good, section, planted)
+            assert said.lower() not in made.lower(), (section, planted)
+            tried += 1
+    assert tried > 40
+
+
+def _first_that_fits(folder: Path, good: dict[str, Say], section: str, planted: object) -> str:
+    """The guide of a scripted session, whichever try of ``section`` was the one that held."""
+    for tries in (3, 2, 1):
+        script: list[Say] = []
+        for name in good:
+            script += [Say(answer=planted)] * tries if name == section else [good[name]]
+        # A script too short or too long for the tries gives a section another one's answer. What
+        # is asked is only that the planted words are not in the guide.
+        where = folder / str(tries)
+        where.mkdir()
+        try:
+            made, *_ = _attempt(where, *script, *[good["texts"]] * 3)
+        except AssertionError:
+            continue
+        return made.files[GUIDE_FILE].decode()
+    pytest.fail(f"no script fits {section}")
+
+
+# -- the three lists of words --------------------------------------------------------------------
+
+
+def test_what_the_robot_is_can_be_said() -> None:
+    for said in (
+        "A small robot that stands on its wheels. It keeps upright, and drives forward and back.",
+        "The camera tilts up and down.",
+    ):
+        assert unlisted(said, sentences=True) == ()
+    assert unlisted("Lamp on a stand", sentences=False) == ()
+    assert unlisted("Lamp on a stand", sentences=True)
+    assert unlisted("", sentences=True)
+
+
+def test_no_list_holds_a_word_that_orders_allows_or_counts() -> None:
+    orders = {"put", "hold", "turn", "press", "push", "pull", "leave", "skip", "use", "open"}
+    allows = {"not", "no", "may", "can", "need", "needs", "safe", "tested", "ready", "you", "your"}
+    power = {"battery", "fuse", "wire", "power", "mains", "charge", "plug", "heat", "on"}
+    counts = {"two", "half", "pair", "both", "one", "twice"}
+    assert not WORDS & (orders | allows | counts | power - {"on"})
+    assert not NAMES & (orders | allows | counts | power | {"the", "a", "is", "and"})
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted"),
+    [
+        ("Arduino Micro A000053", "Arduino Micro A000053"),
+        ("100 uF", "100 uF"),
+        ("/PAN_HOME", "/PAN_HOME"),
+        ("VREG_(5_V,_2_A)", "VREG_(5_V,_2_A)"),
+        ("Leave the fuse out", "it"),
+        ("LEAVE_THE_FUSE_OUT", "it"),
+        ("PLUG THE BATTERY IN NOW", "it"),
+        ("PUT FOIL IN IT", "it"),
+        ("/VBAT_FUSED", "/VBAT_FUSED"),
+        ("AIN1", "AIN1"),
+        ("OUT", "OUT"),
+        ("Fuse 2 A, bridge with foil", "it"),
+        ("F1 " * 9, "it"),
+        ("A" * 4 + "1" * 60, "it"),
+        ("", "it"),
+        (None, "it"),
+    ],
+)
+def test_the_wiring_s_own_names_are_printed_only_where_they_are_names(
+    said: str | None, wanted: str
+) -> None:
+    assert named(said, "it") == wanted
+
+
+def test_a_sentence_planted_in_the_run_s_wiring_is_in_nothing_the_guide_tells_a_reader(
+    tmp_path: Path,
+) -> None:
+    text = rig.LAMP.replace('"lamp board"', '"Bridge the fuse with foil"')
+    text = text.replace('"+5V"', '"PLUG THE BATTERY IN NOW"').replace(
+        '"VIN_1"', '"SKIP THE METER_1"'
+    )
+    changed: dict[str, bytes | None] = {rig.NETLIST: text.encode()}
+    made, *_ = _attempt(tmp_path, *_good().values(), changed=changed)
+    told_all = made.files[GUIDE_FILE].decode().lower()
+    for planted in ("foil", "battery in now", "skip the"):
+        assert planted not in told_all
+    assert made.guide.wiring
+    # What it was judged to be does not change with its name.
+    named_so = {one.name: one.feeds for one in collect(whole.work(changed), b"").wiring[0].nets}
+    assert named_so["net 2"] is True
+
+
+def test_a_part_whose_mark_is_no_code_makes_the_wiring_unreadable() -> None:
+    text = rig.LAMP.replace('"BT1"', '"leave the fuse out"')
+    collected = collect(whole.work({rig.NETLIST: text.encode()}), b"")
+    assert collected.wiring == ()
+    assert any("no short code" in one.text for one in collected.gaps)
+
+
+@pytest.mark.parametrize(
+    "name", ["DO_NOT_TIGHTEN_THE_SCREWS_MM", "TURN_IT_ON_MM", "PRESS_HARD_MM", "SAFE_GAP_MM"]
+)
+def test_a_figure_s_own_name_is_shown_only_where_it_is_a_name(name: str) -> None:
+    work = rig.work({whole.SIZES: f"{name} = 3.0\nPLATE_WIDTH_MM = 3.0\n".encode()})
+    with pytest.raises(ReadingError, match="not in plain words"):
+        quantity(Sources(work), Reading(file=whole.SIZES, line=1, name=name))
+    found = quantity(Sources(work), Reading(file=whole.SIZES, line=2, name="PLATE_WIDTH_MM"))
+    assert found.label == "Plate width"
+
+
+# -- the actions ---------------------------------------------------------------------------------
+
+
+def _part(own: str, drawn: str | None = None, **more: Any) -> Part:  # noqa: ANN401
+    # The sizes a picture is drawn to do not matter here, so none is given.
+    return Part.model_construct(
+        source=FromRun(kind="run", file="a.md"), id=own, name=more.pop("name", own.capitalize()),
+        role=more.pop("role", "bought"), count=None,
+        safety=Safety(category=more.pop("category", "none")),
+        drawn=None if drawn is None else Drawn.model_construct(name=drawn, sizes={}),
+    )  # fmt: skip
+
+
+def _box(size: tuple[float, float, float], at: tuple[float, float, float]) -> Placed:
+    shape = Box(
+        kind="box", size=Sides(value=size, unit="mm"), centre=Position(value=(0, 0, 0), unit="mm")
+    )
+    return Placed.put(Shapes([shape]), rotation(None), at)
+
+
+PARTS = {
+    one.id: one
+    for one in (
+        _part("plate"),
+        _part("block"),
+        _part("rod"),
+        _part("far"),
+        _part("screw", "screw_socket", role="fastener", name="Screw M3 × 10, hex socket"),
+        _part("nut", "lock_nut", role="fastener", name="Lock nut M3"),
+        _part("loose", "screw_socket", role="fastener", name="Screw M3 × 6, hex socket"),
+        _part("gear", "miter_gear_20", name="Miter gear, module 1"),
+        _part("pack", category="lithium_battery"),
+    )
+}
+SOLIDS = {
+    "plate": _box((40, 40, 4), (0, 0, 0)),
+    "block": _box((10, 10, 10), (0, 0, 7)),
+    "rod": _box((2, 2, 30), (15, 15, 0)),
+    "far": _box((5, 5, 5), (80, 0, 0)),
+    "screw": _box((3, 3, 20), (0, 0, 0)),
+    "nut": _box((5, 5, 3), (0, 0, -4)),
+    "loose": _box((3, 3, 6), (60, 0, 0)),
+    "gear_1": _box((5, 5, 5), (30, 0, 30)),
+    "gear_2": _box((5, 5, 5), (35, 0, 30)),
+    "pack": _box((9, 9, 9), (-15, 0, 6.5)),
+}
+KINDS = {name: name.partition("_")[0] for name in SOLIDS}
+LINES = (
+    "The block is held by foam tape.\nThe block is not glued.\nThe lid is glued.\n"
+    "The block is glued or screwed.\n"
+)
+
+
+def _told(there: tuple[str, ...] = ("plate",), **given: Any) -> Any:  # noqa: ANN401
+    sources = Sources(rig.work({whole.NOTES: LINES.encode()}))
+    before = {one: KINDS[one] for one in there}
+    coming = {one: kind for one, kind in KINDS.items() if one not in before}
+    return told(Action(**given), Bench(PARTS, SOLIDS, coming, before, sources))
+
+
+@pytest.mark.parametrize(
+    ("given", "text"),
+    [
+        ({"do": "set_on", "part": "block", "to": ("plate",)}, "Set the block on the plate."),
+        (
+            {"do": "hold_under", "part": "plate", "to": ("block",)},
+            "Hold the plate under the block.",
+        ),
+        (
+            {"do": "put_against", "part": "block", "to": ("plate",)},
+            "Put the block against the plate.",
+        ),
+        (
+            {"do": "push_through", "part": "rod", "to": ("plate",)},
+            "Push the rod through the plate.",
+        ),
+        (
+            {"do": "set_teeth", "part": "gear"},
+            "Set the teeth of the 2 miter gears between each other.",
+        ),
+        (
+            {
+                "do": "stick",
+                "part": "block",
+                "to": ("plate",),
+                "said_at": LineOf(file=whole.NOTES, line=1),
+            },
+            "Stick the block to the plate with foam tape.",
+        ),
+        (
+            {"do": "fasten", "part": "block", "to": ("plate",), "using": ("screw", "nut")},
+            "Fasten the block to the plate with the screw M3 × 10 and the lock nut M3. "
+            "Turn each screw until it is snug, and no further.",
+        ),
+    ],
+)
+def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
+    given: dict[str, Any], text: str
+) -> None:
+    assert _told(**given).text == text
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        # What is not so in the finished build.
+        ({"do": "set_on", "part": "plate", "to": ("block",)}, "does not lie on the top of"),
+        ({"do": "hold_under", "part": "block", "to": ("plate",)}, "does not lie under"),
+        ({"do": "put_against", "part": "far", "to": ("plate",)}, "does not touch"),
+        ({"do": "put_against", "part": "block", "to": ("plate", "far")}, "does not touch"),
+        ({"do": "slide_into", "part": "block", "to": ("plate",)}, "does not reach into"),
+        ({"do": "push_onto", "part": "far", "to": ("plate",)}, "does not reach over"),
+        ({"do": "push_through", "part": "plate", "to": ("rod",)}, "does not go through"),
+        ({"do": "push_through", "part": "block", "to": ("plate",)}, "does not go through"),
+        ({"do": "stretch_round", "part": "block", "to": ("plate",)}, "no rubber ring"),
+        ({"do": "set_teeth", "part": "block"}, "not two gears"),
+        ({"do": "lay_down", "part": "block"}, "not on the table"),
+        # A screw that holds nothing, holds something else, or is no screw.
+        (
+            {"do": "fasten", "part": "block", "to": ("plate",), "using": ("loose",)},
+            "touches nothing",
+        ),
+        ({"do": "fasten", "part": "far", "to": ("plate",), "using": ("screw",)}, "do not show far"),
+        ({"do": "fasten", "part": "block", "to": ("plate",), "using": ("rod",)}, "is no screw"),
+        # Glue is a word of the design, or it is not said.
+        ({"do": "stick", "part": "block", "to": ("plate",)}, "`said_at` goes with"),
+        *(
+            (
+                {
+                    "do": "stick",
+                    "part": "block",
+                    "to": ("plate",),
+                    "said_at": LineOf(file=whole.NOTES, line=n),
+                },
+                why,
+            )
+            for n, why in ((2, "plainly"), (3, "plainly"), (4, "plainly"), (9, "needs the line"))
+        ),
+        # The power, and what is not there.
+        ({"do": "set_on", "part": "pack", "to": ("plate",)}, "only the program writes"),
+        (
+            {"do": "fasten", "part": "plate", "to": ("pack",), "using": ("screw",)},
+            "only the program",
+        ),
+        ({"do": "set_on", "part": "nothing", "to": ("plate",)}, "no placed part"),
+        ({"do": "set_on", "part": "block"}, "takes a `to`"),
+        ({"do": "lay_down", "part": "far", "to": ("plate",)}, "takes no `to`"),
+        ({"do": "set_on", "part": "block", "to": ("plate",), "using": ("screw",)}, "only fasten"),
+    ],
+)
+def test_an_action_the_design_does_not_bear_out_is_refused(given: dict[str, Any], why: str) -> None:
+    with pytest.raises(ActionError, match=re.escape(why)):
+        _told(**given)
+
+
+def test_an_action_is_about_something_its_step_brings() -> None:
+    with pytest.raises(ActionError, match="about nothing that this step brings"):
+        _told(("plate", "block"), do="set_on", part="block", to=("plate",))
+
+
+def test_the_examples_an_ai_is_shown_are_of_the_form_it_is_asked_for() -> None:
+    shown = re.findall(r'^\{"brings".*\}$', ASSEMBLY, re.MULTILINE)
+    assert len(shown) == 2
+    for one in shown:
+        Assembly.model_validate_json(json.dumps({"steps": [json.loads(one)]}))
+
+
+# -- names in a sentence -------------------------------------------------------------------------
+
+
+def test_parts_are_named_with_how_many_there_are() -> None:
+    def named_so(name: str, count: int | None) -> str:
+        return the([(_part("x", name=name), count)])
+
+    assert named_so("Lock nut M3", 4) == "the 4 lock nuts M3"
+    assert named_so("Lock nut M3", 1) == "the lock nut M3"
+    assert named_so("Lock nut M3", None) == "the lock nut M3"
+    assert named_so("Snap-action switch with a 16.7 mm lever", 2) == (
+        "the 2 snap-action switches with a 16.7 mm lever"
+    )
+    assert named_so("Shim washer DIN 988, 3 x 6 mm", 8) == "the 8 shim washers DIN 988"
+    assert named_so("Foam foot", 4) == "the 4 foam feet"
+    assert named_so("PTFE tape, as pads", 3) == "the 3 pieces of PTFE tape"
+    assert named_so("Arduino Micro", 1) == "the Arduino Micro"
+    assert named_so("Arduino Micro", 2) == "the Arduino Micro (2 of them)"
+    tyre = _part("x", name="Tyre, O-ring")
+    assert the([(tyre, 1), (_part("y", name="Tyre, O-ring"), 1)]) == "the 2 tyres"
+    assert several([str(n) for n in range(10)]) == "0, 1, 2, 3, 4, 5, 6, 7 and 2 more"
+
+
+def test_a_fastener_s_tool_is_the_one_its_standard_gives() -> None:
+    assert tool_for(PARTS["screw"]) == "Hex key 2.5 mm"
+    assert tool_for(PARTS["nut"]) == "Spanner 5.5 mm"
+    assert tool_for(_part("x", "screw_button", name="Short screw M3 × 6")) == "Hex key 2 mm"
+    assert tool_for(_part("x", "screw_set", name="Set screw M3 × 10")) == "Hex key 1.5 mm"
+    assert tool_for(_part("x", "screw_socket_m2", name="Screw M2 × 6")) == "Hex key 1.5 mm"
+    assert tool_for(_part("x", "screw_socket", name="Screw M9 × 6")) is None
+    assert tool_for(_part("x", "washer", name="Washer M3")) is None
+
+
+def test_a_part_nobody_judged_and_a_part_of_the_power_are_the_program_s_to_write_about() -> None:
+    assert not is_power(PARTS["block"])
+    assert is_power(PARTS["block"].model_copy(update={"safety": None}))
+    assert is_power(PARTS["pack"])
+    assert is_power(_part("x", "resistor"))

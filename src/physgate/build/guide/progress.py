@@ -29,7 +29,7 @@ _Why = Annotated[tuple[Annotated[str, Field(max_length=2000)], ...], Field(max_l
 _LOCAL = re.compile(
     r"(?:(?<![\w/.:-])(?:file://)?/(?:Users|home|private|tmp|var|root|opt|mnt|media|srv|data|Volumes"
     r"|workspace|workspaces|Library|Applications|usr|etc)(?=/)|(?<![\w/])~[\w.-]*(?=/)|\b[A-Z]:\\)"
-    r"[^\s\"'<>|;,)]*"
+    r"[^\s\"'“”‘’<>|;,)]*"
 )
 A_FOLDER = "(a folder of the computer it was written on)"
 

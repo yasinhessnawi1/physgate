@@ -36,26 +36,10 @@ A program checks your answer and refuses what it does not know.
 """
 
 WORDING = """\
-How to write. Short sentences, simple words, one action at a time. Say what to look at and what it \
-looks like when it is right.
-
-- Use only the words in the list below, and the signs , . ; : ( ) and -. Any other word, any digit \
-and any other sign is refused. The list is all there is: do not look for a way round it.
-- Some words are allowed in one use only. "on" stands before what a thing lies on ("on the \
-plate"), never at the end. "not" stands in "does not move" (or turn, slide, wobble, \
-fall, touch and the like) and in "do not force" (or bend, scratch, drop, twist). "no" stands in \
-"no further" and "no gap". "hand" stands in "by hand" and "with your hand".
-- Never write a number, not even as a word. Where a figure of the design matters, give it an entry \
-in `facts` and write {fact:its_id} where it belongs. The program reads the figure and its unit \
-from the design's file and prints both. An entry of `facts` has an `id` of your own, the `file`, \
-the `line`, and the `name` the figure has there: the name of a constant that ends in its unit \
-(such as WHEEL_RADIUS_MM), or the first cell of a table's row with the `column` that holds it.
-- Never write a part's name. Write {part:its_id}, and the program prints the name. A step may \
-point only at parts that it or an earlier step brings.
-- Write nothing about wires, plugs, power, batteries, fuses, the board, the program or testing, \
-and nothing about what was built or checked. The program writes all of that, at its right place. \
-The parts marked "program only" below cannot be pointed at.
-- Do not change the design, and do not say that a step may be left out.
+How to write the title and the summary. They say what the robot is and what it does, and nothing \
+else: not how it is built, powered or used, not how good or safe it is, and no figure, not even \
+as a word. Use only the words in the list below, full stops, commas and hyphens. Each sentence of \
+the summary begins with A, The or It. Any other word is refused, and the list is all there is.
 
 The words:
 {words}
@@ -110,36 +94,52 @@ what a later part would cover goes on first.
 - A part without a place may be named in the step it belongs to: the program then says there that \
 the design does not record where it goes. A part that such a part holds comes in the same step or \
 in a later one. Never guess a place.
-- Parts marked "program only" come in a step like all others: name them in `brings`. The program \
-says itself what to do with them. Leave `text` empty where a step brings nothing else.
-- text: up to five short paragraphs, each one action. right_when: what is seen or felt when the \
-step is right. tools: what is held in the hand, from the form's own list.
-- front: which way the build faces, along an axis, and a placed part that lies there; leave it out \
-for a build with no front.
+- front: which way the build faces, along an axis, and a placed part that lies on that side; leave \
+it out for a build with no front.
+- actions: what to do with the parts, in order, one action for each thing done with the hands. You \
+write no sentence. You pick an action and name its parts by their ids, and the program writes the \
+sentence with the parts' names and counts. It writes one only where the design's shapes bear it \
+out, so name what really lies on, under or in what:
+  - {"do": "lay_down", "part": P}: P lies on the table, and touches nothing that is there already.
+  - {"do": "set_on", "part": P, "to": [T]}: P lies on the top of T. "hold_under": P lies under T.
+  - {"do": "put_against", "part": P, "to": [T]}: P touches T, in any other way.
+  - {"do": "slide_into" or "push_onto", "part": P, "to": [T]}: P goes into T, or T into P, such as \
+a wheel pushed onto a shaft.
+  - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through T and out at both ends.
+  - {"do": "stretch_round", "part": P, "to": [T]}: P is a rubber ring round T.
+  - {"do": "set_teeth", "part": P}: P is two gears whose teeth meet.
+  - {"do": "fasten", "part": P, "to": [T, ...], "using": [S, ...]}: the screws, nuts, washers and \
+spacers S hold P to T.
+  - {"do": "stick", "part": P, "to": [T], "said_at": {"file": F, "line": N}}: line N of the file F \
+says that P is glued or taped.
+- An action is about at least one part that its step brings, and about no part that comes later or \
+has no place. Name a part that several steps bring by the ids of its pieces.
+- A part that no action is about is put in its place "as the picture shows": the program says so. \
+Leave an action out rather than guess at one.
+- Parts marked "program only" are in no action. Name them in `brings` like all others, and the \
+program says what to do with them.
 
-Two steps of another guide, as an example of the tone:
-{"title": "Put the motors in their mounts", "text": ["Stand {part:gearmotor} on its end, with the \
-shaft up.", "Lay {part:motor_mount} over the shaft. The holes line up with the holes behind \
-them.", "Put in the short screws. Turn them until they stop, and no further."], "tools": \
-["hex_keys"], "right_when": "The motor does not move in its mount.", "brings": \
-["motor_mount", "gearmotor", "screw_face"]}
-{"title": "Set the frame on the mounts", "text": ["Hold {part:frame} over the mounts. Its flat \
-side goes down.", "Put a long screw through each corner, and a nut on from below."], "tools": \
-["hex_keys", "spanner"], "right_when": "The frame stands level and firm.", "brings": \
-["frame", "screw_mount", "nut_mount"]}
+Two steps of another guide, as an example:
+{"brings": ["motor_mount", "gearmotor", "screw_face"], "actions": [{"do": "push_onto", "part": \
+"motor_mount", "to": ["gearmotor"]}, {"do": "fasten", "part": "motor_mount", "to": ["gearmotor"], \
+"using": ["screw_face"]}]}
+{"brings": ["frame", "screw_mount", "nut_mount"], "actions": [{"do": "set_on", "part": "frame", \
+"to": ["motor_mount"]}, {"do": "fasten", "part": "frame", "to": ["motor_mount"], "using": \
+["screw_mount", "nut_mount"]}]}
 """
 
 TEXTS = """\
-This section: the rest of the words.
+This section: what the robot is, for a person who has not seen it, and its figures.
 
-- title and summary: what the robot is and does, for a person who has not seen it.
-- facts: every figure this section points at, as said above.
-- figures: the ids of up to twelve of them that a builder wants to see in a list.
-- print_settings: for a design with printed parts, the ids of those that are settings of the \
-printer. Leave out what the files do not record.
-- notes: what a builder should know of the solid parts before starting. Each open point is listed \
-already: do not repeat it.
-- troubles: what may go wrong with the solid parts: what is seen, the likely reason, what to do.
+- title: a few words, such as: Robot that balances on its wheels.
+- summary: one or two sentences.
+- figures: up to twelve figures of the finished robot that a builder wants to see in a list, such \
+as the size of a wheel. You never write a figure. Say where the design's files state it: the \
+`file`, the `line`, and the `name` it has there. That is the name of a constant that ends in its \
+unit (such as WHEEL_RADIUS_MM), or the first cell of a table's row with the `column` that holds \
+the figure. The program reads the figure and its unit there.
+- print_settings: for a design with printed parts, the settings of the printer, pointed at in the \
+same way. Leave out what the files do not record.
 """
 
 ABOUT = """\
@@ -271,15 +271,7 @@ def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources) -> 
         "The parts the design gives no place:",
         ({"part": one.part, "why": one.why} for one in guide.unplaced),
     )
-    return (
-        TASK
-        + ASSEMBLY
-        + _wording()
-        + _parts(guide)
-        + placed
-        + left
-        + sources_for("assembly", work, sources)
-    )
+    return TASK + ASSEMBLY + _parts(guide) + placed + left + sources_for("assembly", work, sources)
 
 
 def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str:

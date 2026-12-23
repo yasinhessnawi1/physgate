@@ -3,8 +3,8 @@
 The order is fixed: read the run, ask where the parts' places are recorded, draft everything code
 can say, ask for the steps, ask what the robot is, put in the program's own words on the wiring,
 the program and the tests (:mod:`.fixed`), and hold the whole to the checker the page itself uses.
-Where no answer's words pass, the steps stand in plain words of the program's; what cannot stand
-even so is left out and said. A run that did not finish gets its parts and its wiring, no steps,
+Where no answer's actions hold, the steps say only which parts to put where; what cannot stand even
+so is left out and said. A run that did not finish gets its parts and its wiring, no steps,
 and no call. A design with a voltage that can kill gets no steps, no wiring and no program, and an
 AI is asked only what it is.
 
@@ -124,12 +124,13 @@ def sent_its_own_way(program: bytes) -> bool:
 
 
 def finished_by_code(guide: Guide) -> Guide:
-    """``guide`` with the tests and what may go wrong with the power, and the way on to them."""
+    """``guide`` with its tests, what to know first and what may go wrong, and the way on."""
     tests = fixed.tests(guide)
     guide = guide.model_copy(
         update={
             "tests": () if tests is None else (tests,),
-            "troubles": (*fixed.troubles(guide), *guide.troubles),
+            "troubles": fixed.troubles(guide),
+            "notes": fixed.notes(guide),
         }
     )
     if not guide.assembly or guide.assembly[-1].link is not None:

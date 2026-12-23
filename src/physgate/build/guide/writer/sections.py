@@ -1,13 +1,14 @@
-"""The parts of the guide an AI writes: the form of each answer, and the rules it is held to.
+"""The parts of the guide an AI answers for: the form of each answer, and the rules it is held to.
 
 Three are asked for. *Places* says where in the run's files each part's place is recorded, and
-never a number (:mod:`.references`). *Assembly* orders the placed parts into steps and says what
-to do with them. *Texts* says what the robot is, and what a builder should know of its solid parts.
-Wires, power, the program and the tests are asked of nobody: code writes them (:mod:`.fixed`).
+never a number (:mod:`.references`). *Assembly* puts the placed parts into steps, and picks what
+to do with them from a closed list (:mod:`.actions`). *Texts* says what the robot is, in listed
+words (:mod:`.words`), and which figures of the run to show (:mod:`.quantities`). No sentence of
+an AI tells the reader to do anything: every such sentence is the program's own.
 
-Each answer is judged here, and what its words may be stands in :mod:`.said`. A refused answer goes
-back with every reason that was found, so one try can mend them all. Where no answer's words pass
-and its order does, the steps stand in the program's own plain words. Nothing here draws or places:
+Each answer is judged here. A refused answer goes back with every reason that was found, so one
+try can mend them all. Where no answer's actions hold and its order does, the actions that hold
+stand, and the rest of the step says only which parts to put where. Nothing here draws or places:
 :mod:`.finish` does that with an answer that holds.
 """
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -32,23 +33,22 @@ from physgate.build.guide.schema import (
     Id,
     Line,
     Move,
-    Note,
     Setting,
     Text,
-    Trouble,
-    WrittenAfter,
-    WrittenByCode,
 )
+from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer.actions import Action, ActionError, Bench, Told, told
 from physgate.build.guide.writer.catalogue import shown
 from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
 from physgate.build.guide.writer.finish import finished
-from physgate.build.guide.writer.fixed import BY_CODE, plain_step, power_parts
+from physgate.build.guide.writer.fixed import BY_CODE
+from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import Resolved, resolve, stands_on
-from physgate.build.guide.writer.quantities import Quantity, Reading
+from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
 from physgate.build.guide.writer.references import References
-from physgate.build.guide.writer.said import MOST_LINE, Gate, is_power
 from physgate.build.guide.writer.spaces import length, position
+from physgate.build.guide.writer.words import unlisted
 from physgate.build.guide.writer.work import Sources, Work
 
 #: The most reasons sent back at once.
@@ -57,59 +57,21 @@ _NO_NAME = ("title", "description", "$id", "$comment")
 NO_SHA256 = "0" * 64
 
 
-#: The tools a step may name, by the words the page has for each. None is of the wiring.
-TOOLS: Mapping[str, str] = {
-    "cloth": "Soft cloth",
-    "drill": "Drill",
-    "file": "File",
-    "glue": "Glue",
-    "hex_keys": "Hex keys",
-    "pliers": "Pliers",
-    "screwdriver": "Screwdriver",
-    "spanner": "Spanner",
-    "tape": "Tape",
-}
-Tool = Literal[
-    "cloth", "drill", "file", "glue", "hex_keys", "pliers", "screwdriver", "spanner", "tape"
-]
-
-
 class Step(_Held):
-    """One step of the assembly, by the parts it brings."""
+    """One step of the assembly: the parts it brings, and what to do with them, in order."""
 
-    title: Line
-    #: None where the step brings only parts the program writes about.
-    text: Annotated[tuple[Text, ...], Field(max_length=5)] = ()
-    tools: Annotated[tuple[Tool, ...], Field(max_length=6)] = ()
-    right_when: Text
     #: The parts the step brings, in the order they go on: a part's id for all of it that is
     #: left, or one placed part's own id. A part without a place may be named too: the step then
     #: tells of it.
     brings: Annotated[tuple[Id, ...], Field(max_length=200)]
+    actions: Annotated[tuple[Action, ...], Field(max_length=8)] = ()
 
 
 class Assembly(_Held):
     """The steps, and which way the build goes where it has a front."""
 
     front: Front | None = None
-    #: The figures of the run that the steps point at.
-    facts: Annotated[tuple[Reading, ...], Field(max_length=30)] = ()
     steps: Annotated[tuple[Step, ...], Field(min_length=1, max_length=40)]
-
-
-class Paragraph(_Held):
-    """A short titled paragraph."""
-
-    title: Line
-    text: Text
-
-
-class Fault(_Held):
-    """What is seen, the likely reason, and what to do."""
-
-    see: Text
-    reason: Text
-    fix: Text
 
 
 class About(_Held):
@@ -120,15 +82,12 @@ class About(_Held):
 
 
 class Texts(About):
-    """The rest of the guide's words."""
+    """What the design is, and its figures, each by the place the run states it at."""
 
-    facts: Annotated[tuple[Reading, ...], Field(max_length=30)] = ()
-    #: Which of the facts the page lists as figures of the finished build, and as settings of the
-    #: printer, by their ids.
-    figures: Annotated[tuple[Id, ...], Field(max_length=12)] = ()
-    print_settings: Annotated[tuple[Id, ...], Field(max_length=20)] = ()
-    notes: Annotated[tuple[Paragraph, ...], Field(max_length=20)] = ()
-    troubles: Annotated[tuple[Fault, ...], Field(max_length=40)] = ()
+    #: The figures of the finished build the page lists.
+    figures: Annotated[tuple[Reading, ...], Field(max_length=12)] = ()
+    #: The settings of the printer, for a design with printed parts.
+    print_settings: Annotated[tuple[Reading, ...], Field(max_length=20)] = ()
 
 
 def schema_of(model: type[BaseModel]) -> str:
@@ -226,8 +185,8 @@ class Building:
     resolved: Resolved
     sources: Sources
     guide: Guide | None = None
-    #: The last answer whose order holds and whose words do not, for :meth:`plain`.
-    _worded_ill: _Ordered | None = None
+    #: The last answer whose order holds and one of whose actions does not, for :meth:`plain`.
+    _acted_ill: _Ordered | None = None
 
     def brings(self, steps: Sequence[Step]) -> tuple[list[list[str]], dict[str, int], list[str]]:
         """The placed parts of each step, the step of each unplaced one, and what does not hold."""
@@ -269,12 +228,11 @@ class Building:
         brings, told, reasons = self.brings(given.steps)
         ordered = _Ordered(given, brings, told)
         reasons += self.out_of_order(ordered)
-        gate = Gate(self.draft.guide, self.sources)
-        gate.read(given.facts)
-        steps = self.steps(ordered, gate)
-        if not reasons and gate.reasons:
-            self._worded_ill = ordered
-        reasons += gate.reasons
+        reasons += self._front(given.front)
+        steps, refused = self.steps(ordered)
+        if not reasons and refused:
+            self._acted_ill = ordered
+        reasons += refused
         if reasons:
             return tuple(reasons[:MOST_REASONS])
         guide, why = self.held(ordered, steps)
@@ -282,15 +240,10 @@ class Building:
         return why
 
     def plain(self) -> Guide | None:
-        """The guide of the last answer whose order holds, in the program's own plain words.
-
-        Each step that no answer's words passed for says only which parts to put where.
-        """
-        if self._worded_ill is None:
+        """The guide of the last answer whose order holds, with those of its actions that hold."""
+        if self._acted_ill is None:
             return None
-        gate = Gate(self.draft.guide, self.sources)
-        gate.read(self._worded_ill.given.facts)
-        guide, why = self.held(self._worded_ill, self.steps(self._worded_ill, gate))
+        guide, why = self.held(self._acted_ill, self.steps(self._acted_ill)[0])
         return None if why else guide
 
     def held(
@@ -299,16 +252,26 @@ class Building:
         """The guide with these steps and their pictures, and why it does not pass."""
         guide = self.built(ordered, steps)
         # What stands on what is quick to ask; the pictures of the steps are not.
-        reasons = [*touching(guide, self.resolved.solids), *self._front(ordered.given.front)]
+        reasons = touching(guide, self.resolved.solids)
         if reasons:
             return guide, tuple(reasons[:MOST_REASONS])
         guide, _ = finished(guide, self.resolved, ordered.brings)
         return guide, passes(guide, self.draft.files).reasons[:MOST_REASONS]
 
-    def _front(self, front: Front | None) -> tuple[str, ...]:
-        if front is None or front.at in self.resolved.solids:
-            return ()
-        return (f"the front is at {front.at}, which is no placed part",)
+    def _front(self, front: Front | None) -> list[str]:
+        """Why the front does not hold: its part must lie on the side the build is said to face."""
+        if front is None:
+            return []
+        solids = self.resolved.solids
+        if front.at not in solids:
+            return [f"the front is at {front.at}, which is no placed part"]
+        axis, sign = "xy".index(front.forward[1]), 1 if front.forward[0] == "+" else -1
+        low = min(one.bounds[0][axis] for one in solids.values())
+        high = max(one.bounds[1][axis] for one in solids.values())
+        at = middle_of(solids[front.at].bounds)[axis]
+        if (at - (low + high) / 2) * sign > 0:
+            return []
+        return [f"{front.at} does not lie on the {front.forward} side of the build"]
 
     def out_of_order(self, ordered: _Ordered) -> list[str]:
         """What comes before something it stands on or hangs from."""
@@ -317,8 +280,10 @@ class Building:
         small = {one.id for one in self.draft.guide.parts if one.role == "fastener"}
         part_of = {one.id: one.part for one in self.resolved.instances}
         found: list[str] = []
-        for name in list(when)[:1]:
-            # The first part lies alone. It may not lie on air that a later part is to fill.
+        first = next(iter(when), None)
+        for name, at in when.items():
+            if part_of[name] in small:
+                continue
             under = [
                 one
                 for one in when
@@ -326,9 +291,11 @@ class Building:
                 and part_of[one] not in small
                 and stands_on(solids[name], solids[one])
             ]
-            if under:
+            # The very first part lies on the table alone, so what it stands on comes before it.
+            # A later one may be held by its side, or have one of several supports to come.
+            if under and (name == first or all(when[one] > at for one in under)):
                 found.append(
-                    f"step 1 begins with {name}, which stands on {', '.join(under[:3])}: "
+                    f"step {at + 1} brings {name}, which stands on {', '.join(under[:3])}: "
                     "bring that first"
                 )
         for name, at in when.items():
@@ -340,53 +307,44 @@ class Building:
                 )
         return found
 
-    def steps(self, ordered: _Ordered, gate: Gate) -> tuple[AssemblyStep, ...]:
-        """The steps as the page has them, with the program's own words where only it may write."""
+    def steps(self, ordered: _Ordered) -> tuple[tuple[AssemblyStep, ...], list[str]]:
+        """The steps as the page has them, and why an action of the answer is not among them."""
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
-        there: dict[str, int] = dict(ordered.told)
-        for at, names in enumerate(ordered.brings):
-            for name in names:
-                there.setdefault(part_of[name], at)
+        when: dict[str, int] = dict(ordered.told)
+        there: dict[str, str] = {}
         done: list[AssemblyStep] = []
+        refused: list[str] = []
         for at, step in enumerate(ordered.given.steps):
-            where, before = f"step {at + 1}", len(gate.reasons)
-            words = [
-                gate.text(f"the text of {where}", one, there=there, at=at) for one in step.text
-            ]
-            title = gate.text(
-                f"the title of {where}", step.title, there=there, at=at, most=MOST_LINE
-            )
-            right = gate.text(f"right_when of {where}", step.right_when, there=there, at=at)
-            here = list(dict.fromkeys(part_of[name] for name in ordered.brings[at]))
-            left = [one for one, told in ordered.told.items() if told == at and one not in here]
-            own = power_parts(
-                [parts[one] for one in here if is_power(parts[one])],
-                [parts[one] for one in left if is_power(parts[one])],
-            )
-            source: WrittenAfter | WrittenByCode = AFTER
-            if len(gate.reasons) > before or title is None or right is None:
-                rest = [parts[one] for one in (*here, *left) if not is_power(parts[one])]
-                title, text, right = plain_step(rest or [parts[one] for one in (*here, *left)])
-                words, source = [text] if rest or not own else [], BY_CODE
-            said = (*(one for one in words if one is not None), *own)
-            if not said:
-                gate.reasons.append(f"{where} has no text")
+            coming = {name: part_of[name] for name in ordered.brings[at]}
+            for part in coming.values():
+                when.setdefault(part, at)
+            bench = Bench(parts, self.resolved.solids, coming, there, self.sources)
+            did: list[Told] = []
+            before = len(refused)
+            for n, action in enumerate(step.actions):
+                try:
+                    did.append(told(action, bench))
+                except ActionError as exc:
+                    refused.append(f"step {at + 1}, action {n + 1}: {exc}")
+            left = [parts[one] for one, n in ordered.told.items() if n == at]
+            words = fixed.step_words(parts, coming, did, left)
             done.append(
                 AssemblyStep(
-                    source=source,
+                    source=AFTER if did and len(refused) == before else BY_CODE,
                     id=f"step_{at + 1}",
-                    title=title,
-                    text=said or (right,),
-                    tools=tuple(TOOLS[one] for one in dict.fromkeys(step.tools)),
-                    right_when=right,
-                    arrivals=(Move(instances=tuple(ordered.brings[at]), start=position((0, 0, 1))),)
-                    if ordered.brings[at]
+                    title=words.title,
+                    text=words.text,
+                    tools=words.tools,
+                    right_when=words.right_when,
+                    arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
+                    if coming
                     else (),
                     camera=_ANY_CAMERA,
                 )
             )
-        return self.linked(done, there)
+            there = {**there, **coming}
+        return self.linked(done, when), refused
 
     def linked(
         self, steps: Sequence[AssemblyStep], there: Mapping[str, int]
@@ -467,63 +425,46 @@ class Telling:
         if given is None:
             return why
         self._last = given
-        gate = Gate(self.guide, self.sources)
-        guide = self.told(given, gate)
-        if not gate.reasons:
+        guide, reasons = self.told(given)
+        if not reasons:
             self.written = guide
-        return tuple(gate.reasons[:MOST_REASONS])
+        return tuple(reasons[:MOST_REASONS])
 
     def plain(self) -> Guide | None:
         """The guide with what of the last answer passes; the rest of it is left out."""
-        if self._last is None:
-            return None
-        return self.told(self._last, Gate(self.guide, self.sources))
+        return None if self._last is None else self.told(self._last)[0]
 
-    def told(self, given: About, gate: Gate) -> Guide:
-        """``guide`` with those of the words of ``given`` that ``gate`` lets in."""
+    def told(self, given: About) -> tuple[Guide, list[str]]:
+        """``guide`` with what of ``given`` holds, and why the rest does not."""
         changed: dict[str, Any] = {}
+        why: list[str] = []
+        for name, text in (("title", given.title), ("summary", given.summary)):
+            found = unlisted(text, sentences=name == "summary")
+            if found:
+                why.append(f"the {name}: not allowed: {', '.join(found)}")
+            else:
+                changed[name] = text
         if isinstance(given, Texts):
-            gate.read(given.facts)
-            changed = self._rest(given, gate)
-        title = gate.line("the title", given.title)
-        summary = gate.text("the summary", given.summary)
-        changed["title"] = title or self.guide.title
-        changed["summary"] = summary or self.guide.summary
-        return self.guide.model_copy(update=changed)
-
-    def _rest(self, given: Texts, gate: Gate) -> dict[str, Any]:
-        def known(what: str, ids: Sequence[str]) -> list[Quantity]:
-            for one in ids:
-                if one not in gate.facts:
-                    gate.reasons.append(f"{what} names the fact {one}, which does not hold")
-            return [gate.facts[one] for one in dict.fromkeys(ids) if one in gate.facts]
-
-        if given.print_settings and not self.guide.prints:
-            gate.reasons.append("nothing of this design is printed, so it has no print settings")
-        settings = known("print_settings", given.print_settings) if self.guide.prints else []
-        notes: list[Note] = []
-        for at, note in enumerate(given.notes):
-            title = gate.line(f"the title of note {at + 1}", note.title)
-            text = gate.text(f"note {at + 1}", note.text)
-            if title is not None and text is not None:
-                notes.append(Note(source=AFTER, title=title, text=text))
-        troubles: list[Trouble] = []
-        for at, one in enumerate(given.troubles):
-            see, reason, fix = (
-                gate.text(f"{what} of trouble {at + 1}", text)
-                for what, text in (("see", one.see), ("reason", one.reason), ("fix", one.fix))
-            )
-            if see is not None and reason is not None and fix is not None:
-                troubles.append(Trouble(source=AFTER, see=see, reason=reason, fix=fix))
-        return {
-            "facts": tuple(
+            changed["facts"] = tuple(
                 Fact(source=FromRun(kind="run", file=one.file), label=one.label, value=one.value)
-                for one in known("figures", given.figures)
-            ),
-            "print_settings": tuple(
+                for one in self._read("figures", given.figures, why)
+            )
+            settings = given.print_settings
+            if settings and not self.guide.prints:
+                why.append("nothing of this design is printed, so it has no print settings")
+                settings = ()
+            changed["print_settings"] = tuple(
                 Setting(source=FromRun(kind="run", file=one.file), name=one.label, value=one.value)
-                for one in settings
-            ),
-            "notes": tuple(notes),
-            "troubles": tuple(troubles),
-        }
+                for one in self._read("print_settings", settings, why)
+            )
+        return self.guide.model_copy(update=changed), why
+
+    def _read(self, what: str, given: Sequence[Reading], why: list[str]) -> list[Quantity]:
+        """The figures an answer points at; those that are not there are said in ``why``."""
+        found: list[Quantity] = []
+        for at, one in enumerate(given):
+            try:
+                found.append(quantity(self.sources, one))
+            except ReadingError as exc:
+                why.append(f"{what}, number {at + 1}: {exc}")
+        return list(dict.fromkeys(found))

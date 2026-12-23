@@ -118,7 +118,7 @@ from physgate.build.guide.writer.references import (
 )
 from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
-from physgate.build.guide.writer.words import unlisted
+from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 # -- what comes out ------------------------------------------------------------------------------
@@ -1454,7 +1454,7 @@ def _figures(text: str) -> set[str]:
 def _name_of(given: Described, drawn: Drawn | None) -> str:
     """A part without a number in words: the reader's own where they are allowed, and its sizes."""
     own = given.name or ""
-    name = own if own and not unlisted(own) and "{" not in own else ""
+    name = own if is_name(own) else ""
     if not name:
         name = given.drawing.removeprefix("plain_").replace("_", " ")
         name = name[0].upper() + name[1:]

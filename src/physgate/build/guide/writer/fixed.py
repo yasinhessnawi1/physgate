@@ -1,8 +1,19 @@
-"""The sentences of a guide that only code may write: everything about wires, power and testing.
+"""The sentences of a guide that tell its reader what to do, but for the actions of its steps.
 
 Each is a fixed text with names and figures filled in from the guide's own wiring table, nets and
-safety categories. No AI sees them, words them or can take one away, and no rule of :mod:`.words`
-is asked of them: they are allowed because they stand here.
+safety categories. No AI sees them, words them or can take one away.
+
+Where the facts in them come from:
+
+- the signs of a failing lithium battery, and to stop using it: U.S. Fire Administration,
+  https://usfa.fema.gov/prevention/home-fires/prevent-fires/batteries/
+- a NiMH cell whose ends are joined gives enough current to burn skin or start a fire: Energizer,
+  Nickel Metal Hydride Handbook and Application Manual (NiMH02.01), "Care and Handling"
+- the red lead belongs in the socket marked V and not in the one marked A, and a minus sign shows
+  that the tips are the other way round: Fluke, "How to Measure DC Voltage with a Digital
+  Multimeter"
+- continuity is tested with no power, and a charged capacitor misleads it: Fluke, "A Guide to
+  Continuity Testing with a Multimeter"
 
 The order is part of what they say. The parts go in with nothing connected; each joint is made and
 compared with its picture; the meter is used while there is no power; and the battery is connected
@@ -12,13 +23,16 @@ rating, or which leg is plus, the power-up is not told at all, and the guide say
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 from physgate.build.guide.schema import (
     RATED,
     DoList,
     DoStep,
     Guide,
+    Note,
     Part,
     SafetyCategory,
     Shown,
@@ -30,7 +44,8 @@ from physgate.build.guide.schema import (
     WrittenByCode,
 )
 from physgate.build.guide.warnings import dangerous
-from physgate.build.guide.writer.said import short_name
+from physgate.build.guide.writer.actions import AS_SHOWN, Told
+from physgate.build.guide.writer.said import is_power, several, short_name, the
 
 BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
 _BATTERY: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
@@ -49,22 +64,22 @@ LAST = (
     "Do not connect the battery until the robot is fully assembled and every check of the wiring "
     "is right."
 )
+LAST_POWER = (
+    "Do not connect any power until the robot is fully assembled and every check of the wiring is "
+    "right."
+)
 STOP_AT_ONCE = (
     "If anything gets hot, smells, smokes or sparks, disconnect the power at once. Leave it alone "
     "until it is cold, and then look for the fault."
+)
+BATTERY_FIRE = (
+    "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: keep "
+    "away, let everyone leave the room, and call the fire service."
 )
 
 
 def _is(part: Part, kinds: frozenset[SafetyCategory]) -> bool:
     return part.safety is not None and part.safety.category in kinds
-
-
-def several(names: Sequence[str], most: int = 8) -> str:
-    """Names in a sentence: "a, b and c"."""
-    held = list(dict.fromkeys(names))
-    if len(held) > most:
-        return f"{', '.join(held[:most])} and {len(held) - most} more"
-    return held[0] if len(held) == 1 else f"{', '.join(held[:-1])} and {held[-1]}"
 
 
 def _shows(parts: Sequence[str], *supplies: Supply) -> tuple[Shown, ...]:
@@ -97,25 +112,80 @@ class _Steps:
 # -- in the assembly -----------------------------------------------------------------------------
 
 
-def power_parts(placed: Sequence[Part], left_out: Sequence[Part]) -> tuple[str, ...]:
-    """What a step says of the parts of the power that it brings."""
-    said: list[str] = []
-    batteries = [short_name(one) for one in placed if _is(one, _LIVE)]
-    others = [short_name(one) for one in placed if not _is(one, _LIVE)]
+@dataclass(frozen=True)
+class StepWords:
+    """Everything one step of the assembly says."""
+
+    title: str
+    text: tuple[str, ...]
+    right_when: str
+    tools: tuple[str, ...]
+
+
+def _put(placed: str, many: bool) -> str:
+    if many:
+        return f"Put these in their places, as the picture shows: {placed}."
+    return f"Put {placed} in its place, as the picture shows."
+
+
+def step_words(
+    parts: Mapping[str, Part],
+    coming: Mapping[str, str],
+    did: Sequence[Told],
+    left_out: Sequence[Part],
+) -> StepWords:
+    """The words of a step that brings ``coming``, its placed parts each with its kind.
+
+    ``did`` are the actions that hold. What none of them is about is said here: solid parts to be
+    put in place, the parts of the power, and those the design gives no place.
+    """
+
+    def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
+        return [(parts[kind], n) for kind, n in Counter(kinds).items()]
+
+    about = {one for told in did for one in told.parts}
+    rest = counted(k for one, k in coming.items() if one not in about and not is_power(parts[k]))
+    live = counted(kind for kind in coming.values() if _is(parts[kind], _LIVE))
+    others = counted(
+        kind for kind in coming.values() if is_power(parts[kind]) and not _is(parts[kind], _LIVE)
+    )
+    text = [one.text for one in did]
+    if rest:
+        text.append(_put(the(rest), sum(n for _, n in rest) > 1))
     if others:
-        said.append(
-            f"Put each of these in its place, as the picture shows: {several(others)}. Connect "
-            "nothing yet: their wires come later in this guide."
+        text.append(
+            f"{_put(the(others), sum(n for _, n in others) > 1)} Connect nothing yet: the wires "
+            "come later in this guide."
         )
-    if batteries:
-        said.append(
-            f"Put this in its place, as the picture shows: {several(batteries)}. Leave it "
-            "unplugged."
+    if live:
+        text.append(
+            f"{_put(the(live), sum(n for _, n in live) > 1)} Leave it unplugged, and let no metal "
+            "touch its ends."
         )
     if left_out:
-        names = several([short_name(one) for one in left_out])
-        said.append(f"The design does not record where this goes: {names}. Do not connect it.")
-    return tuple(said)
+        names = the((one, None if one.count is None else one.count.value) for one in left_out)
+        more = " Do not connect it." if any(is_power(one) for one in left_out) else ""
+        text.append(
+            f"The design does not record the place of {names}.{more} Ask someone who knows the "
+            "design before you go on."
+        )
+    main = [one for one in (*rest, *others, *live) if one[0].role != "fastener"]
+    if did:
+        title = did[0].title
+    elif main or rest:
+        title = f"Put {the((main or rest)[:3])} in place"
+    elif left_out:
+        title = f"Ask where to put {the((one, None) for one in left_out[:3])}"
+    else:
+        title = "Compare it with the picture"
+    right = list(dict.fromkeys([*([AS_SHOWN] if coming else []), *(one.right_when for one in did)]))
+    return StepWords(
+        title=title[:200],
+        text=tuple(one[:1200] for one in text[:8])
+        or ("This step brings no new part. Hold what you have beside the picture.",),
+        right_when=" ".join(right) or "You know where each of them goes.",
+        tools=tuple(dict.fromkeys(tool for one in did for tool in one.tools)),
+    )
 
 
 # -- the wiring ----------------------------------------------------------------------------------
@@ -139,8 +209,8 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     """What stands beside one picture of the wiring."""
     if len(step.wires) > MOST_WIRES:
         said = (
-            "Join each pin on the left to the one beside it on the right, with a wire in the "
-            "colour between them, one at a time."
+            f"On the left is {step.left}, on the right {step.right}. Join each pin on the left to "
+            "the one beside it on the right, with a wire in the colour between them, one at a time."
         )
     else:
         said = f"On the left is {step.left}, on the right {step.right}. Join {_wires(step)}."
@@ -160,6 +230,14 @@ def checks(guide: Guide) -> DoList | None:
         "end to the other.",
         right="Each wire goes where its picture has it, and no bare metal touches another wire.",
     )
+    if guide.joints != "plugged":
+        steps.add(
+            "Look at each soldered joint",
+            "Where you have soldered, look at the joint from all sides, and pull the wire lightly.",
+            right="The solder has flowed round the wire and onto what it is joined to, it reaches "
+            "no neighbour, and the wire does not move.",
+            warning="Solder only while nothing has power, and never on a battery itself.",
+        )
     for part in guide.parts:
         if part.safety is None:
             continue
@@ -185,30 +263,21 @@ def checks(guide: Guide) -> DoList | None:
         steps.add(
             f"Listen for a short between {net.name} and {net.returns}",
             "Nothing has power yet. Set the multimeter to the sound it makes when its two tips "
-            f"touch. Hold one tip on {net.name} and the other on {net.returns}.",
-            right="The multimeter is silent.",
-            warning="If it sounds, stop. Something is joined that must not be: find it first.",
+            f"touch, and touch them together once to hear it. Then hold one tip on {net.name} and "
+            f"the other on {net.returns}.",
+            right="The multimeter is silent. A short sound that stops by itself is a capacitor "
+            "filling up, and is right too.",
+            warning="If it goes on sounding, stop. Something is joined that must not be: find it "
+            "first.",
             shows=_shows([], "multimeter_beep"),
         )
     then = " The section Test says when and how." if guide.assembly else ""
-    steps.add("Leave the battery unplugged", f"{LAST}{then}")
+    live = [one for one in guide.parts if _is(one, _LIVE)]
+    if any(_is(one, _BATTERY) for one in live):
+        steps.add("Leave the battery unplugged", f"{LAST}{then}")
+    else:
+        steps.add("Leave the power off", f"{LAST_POWER}{then}")
     return DoList(id="wiring_checks", title="Before any power", steps=tuple(steps.held))
-
-
-def plain_step(parts: Sequence[Part]) -> tuple[str, str, str]:
-    """A step's title, text and sign that it is right, where no answer's own words passed."""
-    names = [short_name(one) for one in parts]
-    if not names:
-        return (
-            "Compare it with the picture",
-            "This step brings no new part. Hold what you have beside the picture.",
-            "Each part sits as it does in the picture.",
-        )
-    return (
-        f"Put in place: {several(names, 3)}"[:200],
-        f"Put each of these in its place, as the picture shows: {several(names)}."[:1200],
-        "Each part sits as it does in the picture.",
-    )
 
 
 def with_wiring(guide: Guide) -> Guide:
@@ -293,8 +362,24 @@ def unknown(guide: Guide) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _pictured(part: Part, name: str) -> bool:
+    return part.drawn is not None and part.drawn.name == name
+
+
+def _shows_volts(batteries: Sequence[Part]) -> str:
+    """What the multimeter shows on a battery, by the rating the design states of it."""
+    rated = [one.safety.rating for one in batteries if one.safety is not None]
+    volts = {one.value for one in rated if one is not None and one.unit == "V"}
+    if len(volts) != 1:
+        return "The multimeter shows a voltage, with no minus sign."
+    return (
+        f"The multimeter shows about {volts.pop():g} V, or somewhat more when the battery is newly "
+        "charged, with no minus sign."
+    )
+
+
 def tests(guide: Guide) -> DoList | None:
-    """The first tests, from the safest on; the battery is connected in the last but one."""
+    """The first tests, from the safest on; the power is connected once all before it is right."""
     if dangerous(guide) or not guide.assembly:
         return None
     steps = _Steps("test_1")
@@ -316,19 +401,57 @@ def tests(guide: Guide) -> DoList | None:
             shows=_shows([one.id for one in live][:3]),
         )
     elif live and guide.wiring:
+        battery = [one for one in live if _is(one, _BATTERY)]
         at = [n + 1 for n, one in enumerate(guide.wiring) if _live(guide, one)]
-        joints = [_wires(one) for one in guide.wiring if _live(guide, one)]
+        joints = "; ".join(_wires(one) for one in guide.wiring if _live(guide, one))
         where = f"picture{'' if len(at) == 1 else 's'} {several([str(n) for n in at])}"
+        shown = _shows([one.id for one in live][:3])
+        switch = [one for one in guide.parts if _pictured(one, "slide_switch_board")]
+        if battery:
+            steps.add(
+                "Find plus and minus of the battery",
+                f"{LAST} Put the black lead of the multimeter in the socket COM and the red one in "
+                "the socket marked V, never in one marked A. Set it to direct voltage. Hold the "
+                "red tip on the plus end of the battery and the black tip on its minus end. The "
+                "tips must not touch each other.",
+                right=_shows_volts(battery),
+                warning="A minus sign means that plus and minus are the other way round than you "
+                "thought. Mark the ends before you go on.",
+                shows=_shows([one.id for one in battery][:2], "multimeter_volts"),
+            )
+            steps.add(
+                "See that plus meets plus",
+                "Hold the battery beside what it is to be joined to, and do not join them yet. "
+                f"By {where} of the wiring: {joints}.",
+                right="The plus end you measured meets the plus side, and the minus end the minus "
+                "side.",
+                warning="A battery the wrong way round can destroy the electronics at once. If you "
+                "are not sure, ask someone who works with electronics to look.",
+                shows=shown,
+            )
+        if switch:
+            steps.add(
+                "Set the power switch to off",
+                f"Slide {the((one, 1) for one in switch)} to off, so that nothing runs when the "
+                "power is connected.",
+                shows=_shows([one.id for one in switch][:2]),
+            )
         steps.add(
-            "Connect the battery, last of all"
-            if any(_is(one, _BATTERY) for one in live)
-            else "Connect the power, last of all",
-            f"{LAST} Hold the robot so that its wheels and moving parts touch nothing. Then make "
-            f"the joints of {where} of the wiring: {'; '.join(joints)}.",
+            "Connect the battery, last of all" if battery else "Connect the power, last of all",
+            f"{LAST if battery else LAST_POWER} Hold the robot so that its wheels and moving parts "
+            f"touch nothing. Then make the joints of {where} of the wiring: {joints}.",
             right="Nothing gets hot, smells or smokes.",
-            warning=STOP_AT_ONCE,
-            shows=_shows([one.id for one in live][:3]),
+            warning=f"{STOP_AT_ONCE} {BATTERY_FIRE}" if battery else STOP_AT_ONCE,
+            shows=shown,
         )
+        if switch:
+            steps.add(
+                "Switch it on",
+                "Keep holding it, and keep a hand near the switch. Switch it on.",
+                right="Nothing gets hot, smells or smokes.",
+                warning="If it does, switch it off and disconnect the power at once.",
+                shows=_shows([one.id for one in switch][:2]),
+            )
         volts = [one for one in guide.power_nets if one.volts is not None]
         if volts:
             said = "; ".join(
@@ -338,8 +461,8 @@ def tests(guide: Guide) -> DoList | None:
             )
             steps.add(
                 "Measure the supply",
-                f"Set the multimeter to volts. Hold its red tip on the first and its black tip on "
-                f"the second: {said}.",
+                "Set the multimeter to direct voltage. Hold its red tip on the first and its black "
+                f"tip on the second, and let the tips touch nothing else: {said}.",
                 right="The multimeter shows about that, with no minus sign.",
                 warning="If it does not, disconnect the power and go through the wiring again.",
                 shows=_shows([], "multimeter_volts"),
@@ -356,16 +479,106 @@ def tests(guide: Guide) -> DoList | None:
 
 
 def troubles(guide: Guide) -> tuple[Trouble, ...]:
-    """What may go wrong with the power and the program, and what to do."""
-    if dangerous(guide) or not guide.wiring:
+    """What may go wrong, and what to do: first with the power, then with the solid parts."""
+    if dangerous(guide):
         return ()
+    return (*(_with_power(guide) if guide.wiring else ()), *_with_parts(guide))
+
+
+def _with_parts(guide: Guide) -> list[Trouble]:
+    """What may go wrong with solid parts, for the kinds of part this design has."""
+    if not guide.assembly:
+        return []
+    drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
+    known: list[tuple[bool, str, str, str]] = [
+        (
+            any(one.startswith("screw") for one in drawn),
+            "A screw does not go in.",
+            "The holes do not line up yet, or it is a screw of another step.",
+            "Take it out and compare it with the picture. Loosen the screws beside it a little, "
+            "line the holes up, and put it in again. Do not force it.",
+        ),
+        (
+            any(one.role == "printed" for one in guide.parts),
+            "A printed part does not fit.",
+            "Loose threads or rough edges from the printer are in the way.",
+            "Take them off with a small file, a little at a time, and try again. Do not force it.",
+        ),
+        (
+            any("gear_" in one for one in drawn),
+            "The gears jam or slip.",
+            "They stand too near each other, or too far apart.",
+            "Disconnect the power. Loosen what holds one of them, set it so that the teeth meet "
+            "with a little play, and tighten it again.",
+        ),
+        (
+            "screw_set" in drawn,
+            "A part turns on its shaft.",
+            "The set screw that holds it is loose, or it misses the flat side of the "
+            "shaft, where the shaft has one.",
+            "Disconnect the power. Loosen the set screw, turn the part until the screw points at "
+            "the flat side, and tighten it again.",
+        ),
+    ]
+    return [
+        Trouble(source=BY_CODE, see=see, reason=reason, fix=fix)
+        for asked, see, reason, fix in known
+        if asked
+    ]
+
+
+def notes(guide: Guide) -> tuple[Note, ...]:
+    """What to know before starting."""
+    if dangerous(guide) or not guide.assembly:
+        return ()
+    found: list[tuple[str, str]] = []
+    kinds = {one.safety.category for one in guide.parts if one.safety is not None}
+    if guide.wiring:
+        found.append(
+            (
+                "Get help with two things",
+                "Soldering, if you have never done it, and one look at your wiring before it gets "
+                "power for the first time. Ask someone who works with electronics.",
+            )
+        )
+    if "lithium_battery" in kinds:
+        found.append(
+            (
+                "The battery is the greatest danger here",
+                "A lithium battery can catch fire if its two ends touch, or if it is charged "
+                "wrongly. Keep it unplugged until the guide says so. Stop using it if it smells, "
+                f"leaks, or changes its colour or its shape. {BATTERY_FIRE}",
+            )
+        )
+    if "battery" in kinds:
+        found.append(
+            (
+                "Batteries can burn you",
+                "Metal that joins the two ends of a battery gets very hot at once. Keep coins, "
+                "tools and loose screws away from them. Use batteries of one kind together, and "
+                "charge them only with a charger made for that kind.",
+            )
+        )
+    found.append(
+        (
+            "If you get stuck",
+            "Stop, disconnect the power, and look at what may go wrong at the end of this guide. "
+            "Nothing is lost by waiting a day and asking someone.",
+        )
+    )
+    return tuple(Note(source=BY_CODE, title=title, text=text) for title, text in found)
+
+
+def _with_power(guide: Guide) -> list[Trouble]:
+    """What may go wrong with the power and the program."""
     found = [
         Trouble(
             source=BY_CODE,
             see="Something gets hot, smells or smokes.",
             reason="Two lines may be joined that must not be, or a part is the wrong way round.",
             fix="Disconnect the power at once, and touch nothing until it is cold. Then go through "
-            "the pictures of the wiring and the checks under them again.",
+            "the pictures of the wiring and the checks under them again."
+            + (f" {BATTERY_FIRE}" if any(_is(one, _BATTERY) for one in guide.parts) else ""),
         ),
         Trouble(
             source=BY_CODE,
@@ -394,4 +607,13 @@ def troubles(guide: Guide) -> tuple[Trouble, ...]:
                 fix="Try another USB cable, and then another socket of the computer.",
             )
         )
-    return tuple(found)
+    if any(_is(one, frozenset({"motor"})) for one in guide.parts):
+        found.append(
+            Trouble(
+                source=BY_CODE,
+                see="A motor turns the wrong way.",
+                reason="Its wires are not where their picture has them.",
+                fix="Disconnect the power. Then compare each wire of that motor with its picture.",
+            )
+        )
+    return found

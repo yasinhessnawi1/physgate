@@ -23,7 +23,7 @@ def _reasons(run: Path, data: Data) -> tuple[str, ...]:
 
 
 def _without_steps(data: Data) -> Data:
-    for name in ("instances", "assembly", "cables", "unplaced", "fits", "facts"):
+    for name in ("instances", "assembly", "cables", "unplaced", "fits", "facts", "found_after"):
         data[name] = []
     del data["front"]
     data["tests"][0]["steps"][0]["shows"].pop()

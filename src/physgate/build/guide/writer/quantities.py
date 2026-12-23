@@ -24,7 +24,7 @@ from pydantic import Field
 from physgate.build.guide.schema import Figure
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.literals import Literals
-from physgate.build.guide.writer.words import WORDS
+from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, WorkError
 
 #: Each unit as a file may write it, in small letters, and as the guide does.
@@ -46,7 +46,6 @@ _RULE = re.compile(r"\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*)?")
 class Reading(_Held):
     """Where a figure of the run stands, and what the run calls it there."""
 
-    id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
     file: str
     line: Annotated[int, Field(ge=1)]
     #: The constant's name, or what the first cell of the table's row says.
@@ -62,11 +61,6 @@ class Quantity:
     label: str
     value: Figure
     file: str
-
-    @property
-    def said(self) -> str:
-        """The figure in a sentence, with the run's own name for it, so a wrong one is seen."""
-        return f"{self.value.value:g} {self.value.unit} ({self.label[0].lower()}{self.label[1:]})"
 
 
 class ReadingError(ValueError):
@@ -86,10 +80,9 @@ def _unit_of(name: str) -> tuple[str, str | None]:
 
 
 def _label(*names: str) -> str:
-    """The run's own name for the figure in plain words, held to the words a guide may use."""
+    """The run's own name for the figure, where it is a name in plain words."""
     said = " ".join(one for one in re.split(r"[\s_]+", " ".join(names).strip(" `*")) if one)
-    words = re.findall(r"[A-Za-z]+", said.lower())
-    if not words or re.fullmatch(r"[A-Za-z -]+", said) is None or not set(words) <= WORDS:
+    if not is_name(said):
         msg = f"the run's name for it, {said[:80]}, is not in plain words the guide may show"
         raise ReadingError(msg)
     return said[0].upper() + said[1:].lower()

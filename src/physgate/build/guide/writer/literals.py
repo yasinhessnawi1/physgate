@@ -124,6 +124,8 @@ class _Uses:
         #: What each name brought in from another file is called there, and the files named.
         self.taken: list[tuple[str, str]] = []
         self.modules: set[str] = set()
+        #: The words of every call that changes where modules are looked for: names of folders.
+        self.looks_in: set[str] = set()
         #: How often each name is given a value, in whatever scope.
         self.bound: Counter[str] = Counter()
         #: Whether the file can reach its names in a way that is not by their name.
@@ -147,6 +149,14 @@ class _Uses:
         elif isinstance(node, ast.Attribute):
             self.reaches = self.reaches or node.attr in _REACHING_ATTRIBUTES
             self._attributes.setdefault(node.attr, []).append(node)
+        elif isinstance(node, ast.Call):
+            if ast.unparse(node.func).startswith("sys.path."):
+                self.looks_in |= {
+                    part
+                    for one in ast.walk(node)
+                    if isinstance(one, ast.Constant) and isinstance(one.value, str)
+                    for part in one.value.split("/")
+                }
         elif isinstance(node, ast.arg):
             self.bound[node.arg] += 1
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -229,6 +239,7 @@ class Others:
     def __init__(self, work: Work) -> None:
         """Parse every Python file of ``work``; one that is not Python runs nowhere either."""
         self._uses: dict[str, _Uses] = {}
+        self._beside: dict[str, list[_Uses]] = {}
         for name in work.names:
             if not name.endswith(".py"):
                 continue
@@ -247,9 +258,46 @@ class Others:
             held = work.worked_out["literals"] = cls(work)
         return held
 
+    def _may_mean(self, file: str, own: str) -> bool:
+        """Whether ``file`` may mean ``own`` by its name, where another file has that name too.
+
+        Two folders of a run may each hold a ``params.py``. A file that finds one of the others in
+        its own folder, or in one it adds to where it looks, and does not add ``own``'s, means the
+        other. So does its whole folder: a file beside it may be what says where to look.
+        """
+        here, there, stem = (
+            PurePosixPath(file).parent, PurePosixPath(own).parent, PurePosixPath(own).stem,
+        )  # fmt: skip
+        looks_in = {
+            one
+            for name, uses in self._uses.items()
+            if PurePosixPath(name).parent == here
+            for one in uses.looks_in
+        }
+
+        def found(folder: PurePosixPath) -> bool:
+            return folder == here or folder.name in looks_in
+
+        dotted = there.name in self._uses[file].modules
+        return (
+            dotted
+            or found(there)
+            or not any(
+                found(PurePosixPath(name).parent)
+                for name in self._uses
+                if name != own and PurePosixPath(name).stem == stem
+            )
+        )
+
     def change(self, name: str, own: str, *, fixed: bool) -> bool:
         """Whether a file other than ``own`` may change what ``own`` gives ``name``."""
-        others = [uses for file, uses in self._uses.items() if file != own]
+        others = self._beside.get(own)
+        if others is None:
+            others = self._beside[own] = [
+                uses
+                for file, uses in self._uses.items()
+                if file != own and self._may_mean(file, own)
+            ]
         stem = PurePosixPath(own).stem
         if any(uses.reaches and stem in uses.modules for uses in others):
             return True
