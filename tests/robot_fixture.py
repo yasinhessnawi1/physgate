@@ -74,6 +74,7 @@ ROBOT: dict[str, Any] = {
         "driver_resistance": stated(0.5, "ohm"),
         "gear_ratio": stated(34, "1"),
         "rotor_inertia": assumed(6e-7, "kg*m**2", 1e-7, 2e-6),
+        "rotor_turns": {"value": "with the shaft", "source": "the test's own robot"},
         "counts_per_turn": stated(1632, "1"),
         "friction_torque": assumed(0.0, "N*m", 0, 0.08),
         "gear_play": assumed(0.0, "deg", 0, 3),

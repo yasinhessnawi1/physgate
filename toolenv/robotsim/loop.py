@@ -61,7 +61,6 @@ NOT_SHOWN = (
     "sensor is mounted, where the design does not say: a run holds for the setting it names only, "
     "and a bench check settles it",
     "uneven or soft floors, and the flex of the frame, tyres and gears",
-    "the rotor's spin added to the body's own (the cross term of its inertia through the gear)",
     "the motors' inductance and heating; the driver's current limit and thermal shutdown",
     "the pack's discharge: its voltage sags with current and does not fall with time",
     "the supply wiring, the switch and the fuse, which the netlist reader does not check",

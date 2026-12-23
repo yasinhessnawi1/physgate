@@ -186,25 +186,37 @@ out(seen)
 """
 
 
-def _pendulum(tilt: float, kind: str, size: float) -> list[float]:
+def _pendulum(
+    tilt: float,
+    kind: str,
+    size: float,
+    *,
+    rotor: float = 6e-7,
+    ratio: float = 34.0,
+    turns: float = 1.0,
+    closed: bool = True,
+    steps: int = 3000,
+) -> list[float]:
     """The same run on the equations of a wheeled pendulum rolling without slip.
 
-    ``phi`` is the wheels' angle over the ground and ``theta`` the body's tilt; each motor's
-    rotor, seen through its gear, turns with their difference. Fourth-order Runge-Kutta.
+    ``phi`` is the wheels' angle over the ground and ``theta`` the body's tilt. Each motor's
+    rotor spins at ``theta' + turns * ratio * (phi' - theta')``, ``turns`` 1 or -1 by the gears;
+    0 leaves the product of its two parts out. Fourth-order Runge-Kutta.
     """
-    rotors = 2 * 6e-7 * 34**2
+    rotors = 2 * rotor * ratio**2
+    crossed = 2 * rotor * ratio * turns
     rolling = (BODY + 2 * WHEEL) * RADIUS**2 + 2 * SPIN + rotors
-    tilting = PITCH + BODY * HEIGHT**2 + rotors
+    tilting = PITCH + BODY * HEIGHT**2 + rotors - 2 * crossed
     lever = BODY * RADIUS * HEIGHT
 
     def solve(theta: float, first: float, second: float) -> tuple[float, float]:
-        both = lever * math.cos(theta) - rotors
+        both = lever * math.cos(theta) - rotors + crossed
         size = rolling * tilting - both * both
         return (tilting * first - both * second) / size, (rolling * second - both * first) / size
 
     def change(state: tuple[float, ...], share: float) -> tuple[float, ...]:
         _, theta, phi_rate, theta_rate = state
-        torque = 2 * 0.25 * (share * 7.4 - 0.5 * (phi_rate - theta_rate)) / 7.0
+        torque = 2 * 0.25 * (share * 7.4 - 0.5 * (phi_rate - theta_rate)) / 7.0 * closed
         turning = lever * math.sin(theta) * theta_rate**2
         weight = BODY * G * HEIGHT * math.sin(theta)
         return phi_rate, theta_rate, *solve(theta, torque + turning, weight - torque)
@@ -212,7 +224,7 @@ def _pendulum(tilt: float, kind: str, size: float) -> list[float]:
     state: tuple[float, ...] = (tilt, tilt, 0.0, 0.0)
     seen = []
     step_s = 1e-3
-    for step in range(3000):
+    for step in range(steps):
         if step == 1000 and size:
             phi, theta, phi_rate, theta_rate = state
             if kind == "push":
@@ -260,6 +272,79 @@ def test_upright_it_moves_as_a_wheeled_pendulum_under_the_same_law(
     apart = max(abs(a - b) for a, b in zip(found, expected, strict=True))
     assert apart < 0.05 * largest
     assert max(map(abs, found)) == pytest.approx(largest, rel=0.03)
+
+
+def test_a_rotor_s_spin_pushes_back_on_the_body_the_way_its_gears_turn_it(tmp_path: Path) -> None:
+    """Falling with its motors off, the body and a heavy rotor turn each other.
+
+    The rotor and the gear are chosen so that the way it turns decides the fall's pace.
+    """
+    script = """
+machine = Machine(read_robot(sys.argv[2]), 0.02)
+seen = []
+for _ in range(900):
+    seen.append(machine.tilt())
+    machine.advance(FREE, FREE)
+out(seen)
+"""
+    heavy = {"rotor": 2e-5, "ratio": 5.0, "closed": False, "steps": 900}
+    ways = {"with the shaft": 1.0, "against the shaft": -1.0}
+    expected = {turns: _pendulum(0.02, "push", 0.0, turns=turns, **heavy) for turns in (-1, 0, 1)}
+    for words, turns in ways.items():
+        found = ask(
+            script,
+            _robot(
+                tmp_path / words.split()[0],
+                motor__rotor_inertia=stated(2e-5, "kg*m**2"),
+                motor__gear_ratio=stated(5, "1"),
+                motor__rotor_turns={"value": words, "source": "a test"},
+            ),
+        )
+        # Up to twenty degrees, well before the bumper lands.
+        upto = next(i for i, tilt in enumerate(expected[int(turns)]) if tilt > 0.35)
+
+        def apart(other: float) -> float:
+            pairs = zip(found[:upto], expected[int(other)][:upto], strict=True)  # noqa: B023
+            return max(abs(a - b) for a, b in pairs)
+
+        assert apart(turns) < 0.004
+        assert apart(0) > 5 * apart(turns) and apart(-turns) > 5 * apart(turns)
+
+
+def test_in_the_air_the_motors_change_nothing_of_the_whole_spin(tmp_path: Path) -> None:
+    """Off the floor the robot keeps its angular momentum in space, its rotors' share included."""
+    found = ask(
+        """
+import mujoco, numpy as np
+machine = Machine(read_robot(sys.argv[2]))
+data, model = machine.data, machine.model
+data.qpos[2] = 100.0
+data.qvel[3:6] = [2.0, 1.0, 3.0]
+machine.settled()
+def spin():
+    mujoco.mj_subtreeVel(model, data)
+    turning = float(data.qvel[machine.shaft_rate].sum()) * 2e-5 * 5
+    rotors = data.xmat[machine.body].reshape(3, 3) @ np.array([0, turning, 0])
+    return data.subtree_angmom[machine.body].copy(), rotors
+first, last = [], []
+body, rotors = spin()
+first = [body.tolist(), (body + rotors).tolist()]
+for _ in range(300):
+    machine.advance({"left": 0.8, "right": -0.5}, SHORTED)
+body, rotors = spin()
+out([first, [body.tolist(), (body + rotors).tolist()]])
+""",
+        _robot(
+            tmp_path,
+            motor__rotor_inertia=stated(2e-5, "kg*m**2"),
+            motor__gear_ratio=stated(5, "1"),
+        ),
+    )
+    (body, whole), (body_after, whole_after) = found
+    moved = max(abs(a - b) for a, b in zip(body, body_after, strict=True))
+    kept = max(abs(a - b) for a, b in zip(whole, whole_after, strict=True))
+    assert moved > 5e-4, "the rotors must take a share of the spin worth measuring"
+    assert kept < 0.02 * moved
 
 
 # ---- which way things turn --------------------------------------------------------------------

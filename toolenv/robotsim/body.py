@@ -10,8 +10,10 @@ Each wheel hangs on its gearbox's output shaft, whose joint carries the motor's 
 through the gear, its friction and its torque; the encoder counts that shaft. Gear play is a
 second joint between shaft and wheel, free inside its range.
 
-Not in the model: the rotor's spin added to the body's own (its cross term, J N of a wheel's
-J N**2), the flex of the frame, the tyre and the gears.
+The joint alone would let a rotor spin with its shaft and not with the body it is mounted in;
+the rest of its motion is added in :meth:`machine.Machine.advance`.
+
+Not in the model: the flex of the frame, the tyre and the gears.
 
 It imports nothing of the harness, and MuJoCo only where a model is compiled.
 """
@@ -63,6 +65,7 @@ MOUNTINGS = tuple(
     if not np.dot(_DIRECTIONS[x], _DIRECTIONS[z])
 )
 _TURNS = ("clockwise", "counterclockwise")
+_ROTOR = ("with the shaft", "against the shaft")
 _COLUMNS = ("item", "mass_kg", "x_mm", "y_mm", "z_mm", "group")
 _MAX_PARTS = 1000
 
@@ -77,6 +80,7 @@ class Motor:
     driver_resistance: float
     gear_ratio: float
     rotor_inertia: float
+    rotor_turns: str
     counts_per_turn: float
     friction_torque: float
     gear_play: float
@@ -131,6 +135,20 @@ class Robot:
         """The whole robot's mass."""
         return self.body_mass + 2 * self.wheel_mass
 
+    @property
+    def rotor_cross(self) -> float:
+        """J N of one rotor, negative where the gears turn it against its shaft.
+
+        A rotor mounted in the body spins, about the wheels' axis, at the body's own rate
+        ``w`` plus ``s N q``, with ``q`` the shaft's rate in the body, ``N`` the gear ratio and
+        ``s`` 1 or -1 by the number of gear pairs, each of which turns the sense round. Its
+        energy ``J (w + s N q)**2 / 2`` is ``J w**2 / 2``, which the motor's own mass gives the
+        body, ``J N**2 q**2 / 2``, which is the shaft joint's armature, and the product
+        ``s J N w q``, whose factor this is.
+        """
+        turns = 1 if self.motor.rotor_turns == "with the shaft" else -1
+        return turns * self.motor.rotor_inertia * self.motor.gear_ratio
+
     def pendulum(self) -> tuple[Any, float]:
         """The upright robot rolling without slip, as a planar pendulum.
 
@@ -140,10 +158,12 @@ class Robot:
         """
         radius, height = self.wheel_radius, float(self.body_centre[2])
         rotors = 2 * self.motor.rotor_inertia * self.motor.gear_ratio**2
+        crossed = 2 * self.rotor_cross
         rolling = self.mass * radius**2 + 2 * self.wheel_spin_inertia + rotors
-        both = self.body_mass * radius * height - rotors
+        both = self.body_mass * radius * height - rotors + crossed
         ahead = float(self.body_centre[0])
         tilting = self.body_inertia[1][1] + self.body_mass * (height**2 + ahead**2) + rotors
+        tilting -= 2 * crossed
         return np.array([[rolling, both], [both, tilting]]), height
 
 
@@ -306,7 +326,7 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
         raw["motor"],
         "motor",
         ("torque_constant", "back_emf_constant", "resistance", "driver_resistance", "gear_ratio",
-         "rotor_inertia", "counts_per_turn", "friction_torque", "gear_play",
+         "rotor_inertia", "rotor_turns", "counts_per_turn", "friction_torque", "gear_play",
          "red_positive_turns", "a_leads_b_turning"),
     )  # fmt: skip
     battery = fields(raw["battery"], "battery", ("voltage", "resistance", "logic_current"))
@@ -357,6 +377,7 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
             ),
             gear_ratio=number(motor["gear_ratio"], "motor.gear_ratio", "number", above=True),
             rotor_inertia=number(motor["rotor_inertia"], "motor.rotor_inertia", "inertia"),
+            rotor_turns=reader.choice(motor["rotor_turns"], "motor.rotor_turns", _ROTOR),
             counts_per_turn=number(
                 motor["counts_per_turn"], "motor.counts_per_turn", "number", above=True
             ),

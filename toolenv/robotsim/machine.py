@@ -101,7 +101,12 @@ class Machine:
         mujoco.mj_resetData(self.model, data)
         data.qpos[2] = self.robot.wheel_radius - self._sinkage()
         data.qpos[3:7] = [math.cos(tilt / 2), 0, math.sin(tilt / 2), 0]
-        mujoco.mj_forward(self.model, data)
+        self.settled()
+
+    def settled(self) -> None:
+        """Take the state as it is now as the start: a rate set from outside is no push."""
+        mujoco.mj_forward(self.model, self.data)
+        self._rates = self.data.qvel.copy()
 
     def _sinkage(self) -> float:
         """How far the upright robot's weight presses its wheels into the floor's softness.
@@ -162,7 +167,8 @@ class Machine:
 
     def energy(self) -> float:
         """Kinetic and potential energy together, in joules."""
-        return float(self.data.energy[0] + self.data.energy[1])
+        rotors = self.robot.rotor_cross * self.tilt_rate() * self.data.qvel[self.shaft_rate].sum()
+        return float(self.data.energy[0] + self.data.energy[1] + rotors)
 
     def touching(self) -> list[str]:
         """The body's shapes that touch the floor."""
@@ -190,7 +196,28 @@ class Machine:
         self.data.qvel[4] += tilt_rate
         for at in self.shaft_rate:
             self.data.qvel[at] -= tilt_rate
-        mujoco.mj_forward(self.model, self.data)
+        self.settled()
+
+    def _rotors(self) -> None:
+        """Add what the rotors do to the body, and the body to them, to the applied forces.
+
+        By the product term of a rotor's energy, ``c w_y q`` (:attr:`body.Robot.rotor_cross`),
+        Lagrange's equations have ``c`` times the body's angular acceleration about its y axis
+        act back on each shaft, and ``c`` times each shaft's on the body. Off that axis the
+        same spin makes the rotors a gyroscope: their angular momentum ``h = c sum(q)`` along
+        the body's y turns with the body, which takes the moment ``w x h``. The accelerations
+        are the last half millisecond's, taken from the rates, so what one side gains the other
+        has lost when the motion ends; the term is a few hundredths of the masses it acts
+        between, so the half step's delay does not feed on itself.
+        """
+        data, cross = self.data, self.robot.rotor_cross
+        gained = (data.qvel - self._rates) / STEP_S
+        self._rates = data.qvel.copy()
+        data.qfrc_applied[self.shaft_rate] -= cross * gained[4]
+        spin = np.array([0, cross * float(data.qvel[self.shaft_rate].sum()), 0])
+        reaction = np.cross(data.qvel[3:6], spin)
+        reaction[1] += cross * float(gained[self.shaft_rate].sum())
+        data.qfrc_applied[3:6] = -reaction
 
     def advance(self, driven: Mapping[str, float], closed: Mapping[str, float]) -> None:
         """Move on by one millisecond with the motors driven so (:func:`currents`)."""
@@ -201,6 +228,7 @@ class Machine:
             data.qfrc_applied[self.shaft_rate] = (
                 self.motor_sign * self.robot.motor.torque_constant * self.current
             )
+            self._rotors()
             data.xfrc_applied[self.body] = 0
             if self._force is not None:
                 if data.time < self._force[1] - STEP_S / 2:
