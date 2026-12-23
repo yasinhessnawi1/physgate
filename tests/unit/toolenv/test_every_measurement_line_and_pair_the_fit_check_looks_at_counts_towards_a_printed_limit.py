@@ -425,23 +425,25 @@ def test_no_place_that_measures_or_looks_goes_on_where_its_limit_is_reached(
         face = type(
             "Face", (), {"axis_of_rotation": type("Axis", (), dict(position=0, direction=0))}
         )
-        for name, answer in (
+        faces: tuple[tuple[str, Any], ...] = (
             ("_cylinders", [face]),
             ("_vec", UP),
             ("_radius", 2),
             ("_outward", -1),
-        ):
-            monkeypatch.setattr(said, name, lambda *_, answer=answer: answer)
-    for name, answer in (
+        )
+        for name, given in faces:
+            monkeypatch.setattr(said, name, lambda *_, given=given: given)
+    others: tuple[tuple[str, Any], ...] = (
         ("_in_hole", None),
         ("_held_to", said.Teeth("is not looked at", "not decided")),
         ("_crush", {}),
         ("_press_fit", {}),
         ("_mesh", None),
         ("_pressed", (0.0, 1.0)),
-    ):
+    )
+    for name, given in others:
         if name != place:
-            monkeypatch.setattr(fit.Relations, name, lambda *_, answer=answer: answer)
+            monkeypatch.setattr(fit.Relations, name, lambda *_, given=given: given)
     check = built(
         pieces=[piece("a0", box(9, 9, 9)), piece("a1", box(9, 9, 9))],
         fasteners=[screw("s0", "M3", 8, "a0")],

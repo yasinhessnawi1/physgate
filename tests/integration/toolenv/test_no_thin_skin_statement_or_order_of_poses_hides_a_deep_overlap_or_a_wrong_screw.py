@@ -23,11 +23,15 @@ pytestmark = pytest.mark.integration
 Solids = dict[str, dict[str, Any]]
 
 
-def _block(size: tuple[float, ...], at: tuple[float, ...] = (0, 0, 0), **more: Any) -> Any:
+def _block(
+    size: tuple[float, ...], at: tuple[float, ...] = (0, 0, 0), **more: Any
+) -> dict[str, Any]:
     return {"size": list(size), "at": list(at)} | more
 
 
-def _rod(diameter: float, length: float, at: tuple[float, ...] = (0, 0, 0), **more: Any) -> Any:
+def _rod(
+    diameter: float, length: float, at: tuple[float, ...] = (0, 0, 0), **more: Any
+) -> dict[str, Any]:
     return {"diameter": diameter, "length": length, "at": list(at)} | more
 
 
