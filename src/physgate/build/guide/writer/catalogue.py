@@ -741,4 +741,7 @@ def body_of(entry: Entry | None, shape: tuple[Solid, ...]) -> tuple[At, At]:
     low, high = Shapes(kept).bounds
     x, y, z = ((a + b) / 2 for a, b in zip(low, high, strict=True))
     w, d, h = (b - a for a, b in zip(low, high, strict=True))
+    if entry is not None and entry.drawing == "shaft_with_flat":
+        # A shaft is as wide as it is round: its flat moves neither its middle nor its size.
+        y, d = 0.0, w
     return (x, y, z), (w, d, h)

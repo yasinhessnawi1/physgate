@@ -236,7 +236,8 @@ SCREW_HOLES = {"screw_socket_m2": (1.5, 3.0)}
 M3_HOLES = (2.4, 4.5)
 #: How far a part's own screw hole may be from a piece's, sideways and along.
 MOUNT_MM = 0.6
-MOUNT_PAST_MM = 6.0
+# A spacer may stand between the two.
+MOUNT_PAST_MM = 12.0
 #: How far a recorded centre of mass and a piece's own may be apart, in millimetres.
 SAME_PLACE_MM = 0.1
 SLIDE_STEP_MM = 0.25

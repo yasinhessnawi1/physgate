@@ -46,7 +46,7 @@ import hashlib
 import math
 import struct
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -56,7 +56,7 @@ from physgate.build.guide.schema import (
     FIRST_SCHEMA,
     AdjustedAfter,
     Arrow,
-    AssemblyStep,
+    Camera,
     FromRun,
     Guide,
     Part,
@@ -595,18 +595,18 @@ def _touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     return found
 
 
-def eye_of(step: AssemblyStep) -> Vec:
+def eye_of(camera: Camera) -> Vec:
     """Where a step's camera stands."""
-    az, el = (math.radians(a.value) for a in (step.camera.azimuth, step.camera.elevation))
-    far = step.camera.distance.value
+    az, el = (math.radians(a.value) for a in (camera.azimuth, camera.elevation))
+    far = camera.distance.value
     way = (math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el))
-    return plus(step.camera.target.value, way, far)
+    return plus(camera.target.value, way, far)
 
 
-def _in_picture(step: AssemblyStep, eye: Vec, point: Vec) -> bool:
-    """Whether ``point`` lies inside the narrowest picture the step is shown in."""
-    ahead = minus(step.camera.target.value, eye)
-    size = math.dist(step.camera.target.value, eye)
+def in_picture(camera: Camera, eye: Vec, point: Vec) -> bool:
+    """Whether ``point`` lies inside the narrowest picture a step is shown in."""
+    ahead = minus(camera.target.value, eye)
+    size = math.dist(camera.target.value, eye)
     ax, ay, az = (v / size for v in ahead)
     level = math.hypot(ax, ay)
     right = (ay / level, -ax / level, 0.0)
@@ -638,7 +638,7 @@ def _aims(part: Placed) -> list[Vec]:
     return found
 
 
-def _seen(name: str, eye: Vec, shown: Mapping[str, Placed]) -> bool:
+def is_seen(name: str, eye: Vec, shown: Mapping[str, Placed]) -> bool:
     """Whether enough lines from the eye reach the part's surface before anything else."""
     reached = 0
     for aim in _aims(shown[name]):
@@ -656,40 +656,55 @@ def _seen(name: str, eye: Vec, shown: Mapping[str, Placed]) -> bool:
     return False
 
 
+def view_faults(
+    step: str,
+    camera: Camera,
+    arriving: Mapping[str, Sequence[str]],
+    shown: Mapping[str, Placed],
+    coming: Mapping[str, Placed],
+) -> list[str]:
+    """What is wrong with the picture of one step, or nothing.
+
+    ``arriving`` is the instances that come in by the kind of part they are, ``shown`` every solid
+    of the picture in its place, and ``coming`` the same with the moving ones where they start.
+    """
+    if not -85 <= camera.elevation.value <= 85 or camera.distance.value <= 1:
+        return [f"the camera of the step {step} looks straight down, up or from inside"]
+    if not shown:
+        return []
+    low, high = bounds_of(corner for one in shown.values() for corner in one.bounds)
+    tall = 2 * math.tan(math.radians(VIEW_DEGREES / 2)) * camera.distance.value
+    if math.dist(low, high) < LEAST_SHARE * tall:
+        return [f"the camera of the step {step} is so far away that it shows a speck"]
+    eye = eye_of(camera)
+    found: list[str] = []
+    for kind, names in arriving.items():
+        inside = [n for n in names if n in shown]
+        inside = [n for n in inside if in_picture(camera, eye, _middle(shown[n]))]
+        if not inside:
+            found.append(f"{kind} arrives outside the picture of the step {step}")
+        elif not any(is_seen(n, eye, shown) or is_seen(n, eye, coming) for n in inside):
+            found.append(f"{kind} arrives in the step {step} and is hidden in its picture")
+    return found
+
+
 def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     """Rule 7."""
     found: list[str] = []
     part_of = {one.id: one.part for one in guide.instances}
     there: list[str] = []
     for step in guide.assembly:
-        camera = step.camera
-        if not -85 <= camera.elevation.value <= 85 or camera.distance.value <= 1:
-            found.append(f"the camera of the step {step.id} looks straight down, up or from inside")
-            continue
-        eye = eye_of(step)
         there += [name for move in step.arrivals for name in move.instances]
         shown = {name: placed[name] for name in there if name not in step.aside}
-        if not shown:
-            continue
-        low, high = bounds_of(corner for one in shown.values() for corner in one.bounds)
-        tall = 2 * math.tan(math.radians(VIEW_DEGREES / 2)) * camera.distance.value
-        if math.dist(low, high) < LEAST_SHARE * tall:
-            found.append(f"the camera of the step {step.id} is so far away that it shows a speck")
-            continue
         coming = dict(shown)
-        kinds: dict[str, list[str]] = {}
         for move in (*step.moves, *step.arrivals):
             for name in move.instances:
                 coming[name] = placed[name].moved(move.start.value)
+        kinds: dict[str, list[str]] = {}
         for move in step.arrivals:
             for name in move.instances:
                 kinds.setdefault(part_of[name], []).append(name)
-        for kind, names in kinds.items():
-            inside = [n for n in names if _in_picture(step, eye, _middle(placed[n]))]
-            if not inside:
-                found.append(f"{kind} arrives outside the picture of the step {step.id}")
-            elif not any(_seen(n, eye, shown) or _seen(n, eye, coming) for n in inside):
-                found.append(f"{kind} arrives in the step {step.id} and is hidden in its picture")
+        found += view_faults(step.id, step.camera, kinds, shown, coming)
     return found
 
 
