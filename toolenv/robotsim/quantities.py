@@ -189,6 +189,14 @@ class Reader:
             self._note(given, where)
         return str(value)
 
+    def text(self, given: Any, where: str) -> str:
+        """A few words the design states, never assumed."""
+        fields(given, where, ("value", "source"))
+        self._origin(given, where, numeric=False)
+        if not isinstance(given["value"], str) or not given["value"].strip():
+            raise RobotError(f"{where}.value is empty")
+        return str(given["value"])
+
     def _note(self, given: dict[str, Any], where: str) -> None:
         entry = {"what": where, "value": given["value"], "why": given["why"]}
         if "unit" in given:

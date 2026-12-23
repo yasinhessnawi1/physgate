@@ -56,6 +56,7 @@ def test_the_robot_stands_on_its_firmware_and_takes_a_push(
 ) -> None:
     found, rows = standing
     measured = found["measured"]
+    assert measured["outcome"]["value"] == "stood"
     assert measured["body_first_touched_the_floor"] is None
     assert len(rows) == 3200 and measured["simulated_time"] == {"value": 3.2, "unit": "s"}
     low, high = measured["tilt_in_the_last_second"]["value"]
@@ -100,6 +101,7 @@ def test_with_the_encoders_leads_exchanged_the_firmware_counts_backwards_and_it_
     found, rows = _run(tmp_path, sketch, nets=nets)
     fell = found["measured"]["body_first_touched_the_floor"]
     assert fell is not None and fell["shapes"]
+    assert found["measured"]["outcome"]["value"] == "fell"
     let_go = next(i for i, row in enumerate(rows) if row["released"])
     upright = rows[let_go + round(fell["value"] * 1000) - 1]
     assert abs(upright["counts"]["left"]) > 50
@@ -132,15 +134,17 @@ def test_a_firmware_that_wakes_its_driver_and_commands_nothing_does_not_hold_the
     # On a drawing that ties the driver awake, awake says nothing: this firmware never acts.
     found = _measure(tmp_path / "tied", wakes, None)
     assert found["let_go_after_power_on"] is found["largest_tilt"] is found["travelled"] is None
-    assert "never drove or held a motor" in found["note"]
+    assert "never drove or held a motor" in found["outcome"]["reason"]
 
 
 def _measure(where: Path, image: Path, nets: Any) -> dict[str, Any]:
-    description, drawing = write_robot(where, nets=nets)
+    robot = copy.deepcopy(ROBOT)
+    robot["firmware"]["self_check"]["value"] = "none"
+    description, drawing = write_robot(where, robot, nets)
     done = loop("--robot", description, "--netlist", drawing, "--elf", image, "--seconds", "0.4")
-    assert done.returncode == 0, done.stderr
+    assert done.returncode == 3, done.stderr
     measured = json.loads(done.stdout)["measured"]
-    assert isinstance(measured, dict)
+    assert isinstance(measured, dict) and measured["outcome"]["value"] == "not decided"
     return measured
 
 
@@ -155,7 +159,7 @@ def _loose_numbers(found: object) -> list[object]:
     return [found] if isinstance(found, (int, float)) else []
 
 
-def test_the_answer_is_labelled_lists_what_it_assumed_and_gives_no_verdict(
+def test_the_answer_is_labelled_and_lists_what_it_assumed(
     standing: tuple[dict[str, Any], list[dict[str, Any]]],
 ) -> None:
     found, _ = standing

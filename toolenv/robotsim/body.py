@@ -113,6 +113,7 @@ class Robot:
     battery: Battery
     motors: dict[str, str]
     analog: dict[str, float]
+    self_check: tuple[str, str] | None
     assumed: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -187,6 +188,17 @@ def _parts(path: str, left_out: list[str]) -> list[tuple[str, float, Any, str]]:
     return found
 
 
+def _symbol(reader: Reader, given: Any, where: str) -> tuple[str, str] | None:
+    """A variable of the firmware as (symbol, type), or None where the design says it has none."""
+    text = reader.text(given, where)
+    if text == "none":
+        return None
+    symbol, colon, kind = text.rpartition(":")
+    if not colon or not symbol:
+        raise RobotError(f"{where}.value is neither SYMBOL:TYPE nor none")
+    return symbol, kind
+
+
 def _together(items: list[tuple[float, Any, Any]]) -> tuple[float, Any, Any]:
     """Mass, centre of mass, and inertia about it, of (mass, place, own inertia) items."""
     mass = sum(m for m, _, _ in items)
@@ -205,7 +217,7 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
         read_json(path, "description"),
         "robot",
         ("robotsim_robot", "name", "parts", "wheels", "contacts", "imu", "motor", "motors",
-         "battery"),
+         "battery", "firmware"),
         ("own", "meshes", "analog"),
     )  # fmt: skip
     if raw["robotsim_robot"] != VERSION:
@@ -279,6 +291,7 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
     analog = raw.get("analog", {})
     if not isinstance(analog, dict):
         raise RobotError("analog is not an object")
+    firmware = fields(raw["firmware"], "firmware", ("self_check",))
     number = reader.number
     robot = Robot(
         name=raw["name"],
@@ -348,6 +361,7 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
         ),
         motors={ref: reader.choice(side, f"motors.{ref}", SIDES) for ref, side in sides.items()},
         analog={net: number(v, f"analog.{net}", "voltage") for net, v in analog.items()},
+        self_check=_symbol(reader, firmware["self_check"], "firmware.self_check"),
         assumed=reader.assumed,
     )
     reader.finish()

@@ -91,6 +91,7 @@ ROBOT: dict[str, Any] = {
         "logic_current": stated(0.1, "A"),
     },
     "analog": {"/LIGHT": stated(1.0, "V")},
+    "firmware": {"self_check": {"value": "failed_checks:uint8", "source": "the test's own sketch"}},
 }
 
 VALUES = {
@@ -179,7 +180,8 @@ def write_robot(
 
 #: A balancing firmware on the pins above: a fixed 200 Hz loop on Timer3, the encoders on their
 #: interrupts, the tilt from the gyroscope held to the accelerometer, and a state feedback.
-#: ``count_left`` and ``count_right`` are its own encoder counts.
+#: ``count_left`` and ``count_right`` are its own encoder counts, and ``failed_checks`` counts
+#: the readings of its inertial sensor that hold no gravity.
 SKETCH = r"""
 #include <Arduino.h>
 #include <Wire.h>
@@ -187,6 +189,7 @@ SKETCH = r"""
 volatile int32_t count_left = 0, count_right = 0;
 volatile uint8_t was_left = 0, was_right = 0;
 volatile uint16_t pack_raw = 0, light_raw = 0;
+volatile uint8_t failed_checks = 0;
 
 static int8_t turn(uint8_t was, uint8_t now) {
   static const int8_t step[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
@@ -233,6 +236,7 @@ void loop() {
   Wire.requestFrom(0x68, 14);
   int16_t ax = word16(); word16(); int16_t az = word16(); word16();
   word16(); int16_t gy = word16(); word16();
+  if (ax == 0 && az == 0) failed_checks++;
   float leaning = atan2((float)-ax, (float)az);
   float rate = gy / 65.5f * 0.0174533f;
   tilt = first ? leaning : 0.995f * (tilt + rate * 0.005f) + 0.005f * leaning;

@@ -12,9 +12,10 @@ Run on the tool environment's interpreter::
     python -B -I loop.py --robot robot.json --netlist wiring.net --elf firmware.elf \
         --seconds 10 --tilt-deg 2 --push 3,1.05 --trace run.jsonl
 
-It prints one JSON object: what was measured in the simulation, each number with its unit, what
-was assumed, and what is not shown. It gives no verdict, and everything in it is simulated: a
-result here advises a person and proves nothing of the built robot. It imports nothing of the
+It prints one JSON object: whether the simulated robot stood, fell, or neither can be said and
+why; what was measured, each number with its unit; what was assumed; and what is not shown.
+Everything in it is simulated: a result here advises a person and proves nothing of the built
+robot. It imports nothing of the
 harness.
 """
 
@@ -31,7 +32,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import mujoco
@@ -48,7 +49,11 @@ AVRSIM = os.path.join(os.path.dirname(HERE), "avrsim", "bin", "avrsim")
 MAX_SECONDS = 600.0
 #: How long at the end "at the end" is.
 LAST_S = 1.0
+#: A robot leaning more than this in its last second is not called standing. Our own figure.
+UPRIGHT_DEG = 10.0
+STOOD, FELL, NOT_DECIDED = "stood", "fell", "not decided"
 ANSWER_S = 60.0
+CLOCK_HZ = 16e6
 #: Held level, a firmware may have nothing to command, so a driver it has kept awake this long
 #: is let go too; not one tied awake, which says nothing of the firmware.
 AWAKE_MS = 100
@@ -175,6 +180,69 @@ def driven_and_closed(
     return driven, closed
 
 
+@dataclass
+class Seen:
+    """What a run showed, gathered as it goes; the steps count from power-on."""
+
+    steps: int
+    done: int = 0
+    released: int | None = None
+    awake: bool = False
+    fell: tuple[int, list[str]] | None = None
+    resets: int = 0
+    check_ready: bool = True
+    check_failed: int | None = None
+    ended: str | None = None
+    last: list[float] = field(default_factory=list)
+
+
+def outcome(seen: Seen) -> dict[str, str]:
+    """Whether the robot stood, fell, or neither can be said, and why.
+
+    A fall that was seen is a fall whatever came after it. Standing is said only of a run that
+    was simulated whole, with nothing in it that would have stopped the built robot; everything
+    else is not decided, and none of it reads as standing.
+    """
+
+    def undecided(why: str) -> dict[str, str]:
+        return {"value": NOT_DECIDED, "reason": why}
+
+    if seen.released is not None and seen.fell is not None:
+        at = (seen.fell[0] - seen.released) / 1000
+        return {
+            "value": FELL,
+            "reason": f"its body touched the floor {at:.3f} s after it was let go "
+            f"({', '.join(seen.fell[1])})",
+        }
+    if seen.ended is not None or seen.done < seen.steps:
+        why = seen.ended or "the run stopped"
+        return undecided(
+            f"cut short at {seen.done / 1000:.3f} s of {seen.steps / 1000:.3f} s: {why}"
+        )
+    if seen.released is None:
+        return undecided(NEVER_LET_GO)
+    if seen.resets:
+        return undecided("the chip reset itself during the run")
+    if seen.check_failed is not None:
+        return undecided(
+            f"the firmware's own self-check failed {seen.check_failed / 1000:.3f} s after power-on"
+        )
+    if not seen.check_ready:
+        return undecided("the firmware's own self-check never read as passed")
+    if not seen.awake:
+        return undecided("the motor driver was asleep at the end")
+    if len(seen.last) < LAST_S * 1000:
+        return undecided(f"it was free for less than {LAST_S:g} s")
+    leaning = math.degrees(max(map(abs, seen.last)))
+    if leaning > UPRIGHT_DEG:
+        return undecided(f"it leant {leaning:.1f} deg in its last second and had not fallen yet")
+    return {
+        "value": STOOD,
+        "reason": f"simulated whole, {(seen.done - seen.released) / 1000:.3f} s free, its body "
+        "never on the floor and its motors on at the end",
+    }
+
+
 def simulate(
     robot: Robot,
     wiring: dict[str, Any],
@@ -205,21 +273,21 @@ def simulate(
     """
     if not 0 < seconds <= MAX_SECONDS:
         raise RobotError(f"a run lasts more than 0 and at most {MAX_SECONDS} s")
-    setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watch])
+    check = robot.self_check
+    watched = [*watch, *([check] if check and check not in watch else [])]
+    setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
     machine = Machine(robot, tilt)
     waiting = sorted(pushes, key=lambda push: push.at_s)
-    steps = round(seconds * 1000)
-    released: int | None = None
+    seen = Seen(steps=round(seconds * 1000), check_ready=check is None)
     awake_ms = 0
     asleep_again: int | None = None
-    fell: tuple[int, list[str]] | None = None
     peak = 0.0
-    last: list[float] = []
     most_current, least_pack = 0.0, robot.battery.voltage
     firmware = Firmware(elf, setup, avrsim)
     started = time.perf_counter()
     try:
-        for step in range(steps):
+        for step in range(seen.steps):
+            released = seen.released
             if released is not None:
                 while waiting and step >= released + round(waiting[0].at_s * 1000):
                     push = waiting.pop(0)
@@ -231,64 +299,92 @@ def simulate(
             answer = firmware.step(
                 {"accel_g": accel, "gyro_dps": gyro, "counts": machine.counts(), "analog_v": volts}
             )
+            seen.done = step + 1
             shares = [answer["driver"][channel] for channel in ("a", "b")]
-            awake = any(s["standby"] < 1 for s in shares)
-            awake_ms = awake_ms + 1 if awake and setup["driver"]["stby"] != "high" else 0
+            seen.awake = any(s["standby"] < 1 for s in shares)
+            awake_ms = awake_ms + 1 if seen.awake and setup["driver"]["stby"] != "high" else 0
             acts = any(s["standby"] + s["off"] < 1 for s in shares)
+            seen.resets = answer["resets"]
+            if check and seen.check_failed is None:
+                # Until the firmware has cleared its memory the variable holds what was there.
+                failed = answer["watch"][check[0]] != 0
+                if failed and seen.check_ready:
+                    seen.check_failed = step
+                seen.check_ready |= not failed
             if released is None and (acts or awake_ms >= AWAKE_MS):
-                released = step
+                seen.released = released = step
             if released is not None:
                 machine.advance(*driven_and_closed(answer["driver"], wiring))
                 tilted = machine.tilt()
                 peak = max(peak, abs(tilted))
-                last.append(tilted)
-                if len(last) > LAST_S * 1000:
-                    last.pop(0)
-                if not awake and asleep_again is None:
+                seen.last.append(tilted)
+                if len(seen.last) > LAST_S * 1000:
+                    seen.last.pop(0)
+                if not seen.awake and asleep_again is None:
                     asleep_again = step
                 touching = machine.touching()
-                if touching and fell is None:
-                    fell = (step, touching)
+                if touching and seen.fell is None:
+                    seen.fell = (step, touching)
                 most_current = max(most_current, *map(abs, machine.current))
                 least_pack = min(least_pack, machine.pack_voltage)
             record(_row(step, released is not None, machine, answer))
             if answer["evidence_end"] is not None:
+                seen.ended = (
+                    "the simulated board can stand behind nothing after it: "
+                    f"{answer['evidence_end'].get('cause')}"
+                )
                 break
         end = firmware.finish()
     finally:
         firmware.close()
     wall = time.perf_counter() - started
-
-    let_go = released is not None
+    let_go = seen.released is not None
 
     def since(step: int | None) -> dict[str, Any] | None:
-        if step is None or released is None:
+        if step is None or seen.released is None:
             return None
-        return {"value": (step - released) / 1000, "unit": "s"}
+        return {"value": (step - seen.released) / 1000, "unit": "s"}
 
     return {
-        **({} if let_go else {"note": NEVER_LET_GO}),
+        "outcome": outcome(seen),
+        "chip_resets": [
+            {"cause": reset.get("cause"), "after_power_on": _seconds(reset["cycle"] / CLOCK_HZ)}
+            for reset in end["resets"][1:]
+        ],
+        "firmware_self_check": {
+            "watched": check[0] if check else None,
+            "first_failed_after_power_on": (
+                None if seen.check_failed is None else _seconds(seen.check_failed / 1000)
+            ),
+        },
         "let_go_after_power_on": (
-            None if released is None else {"value": released / 1000, "unit": "s"}
+            None if seen.released is None else _seconds(seen.released / 1000)
         ),
         "largest_tilt": {"value": math.degrees(peak), "unit": "deg"} if let_go else None,
         "tilt_in_the_last_second": (
             None
-            if len(last) < LAST_S * 1000
-            else {"value": [math.degrees(min(last)), math.degrees(max(last))], "unit": "deg"}
+            if len(seen.last) < LAST_S * 1000 or seen.done < seen.steps
+            else {
+                "value": [math.degrees(min(seen.last)), math.degrees(max(seen.last))],
+                "unit": "deg",
+            }
         ),
         "body_first_touched_the_floor": (
-            None if fell is None else {**(since(fell[0]) or {}), "shapes": fell[1]}
+            None if seen.fell is None else {**(since(seen.fell[0]) or {}), "shapes": seen.fell[1]}
         ),
         "driver_first_put_to_sleep": since(asleep_again),
         "travelled": {"value": float(machine.data.qpos[0]), "unit": "m"} if let_go else None,
         "turned": {"value": math.degrees(machine.heading()), "unit": "deg"} if let_go else None,
         "largest_motor_current": {"value": most_current, "unit": "A"} if let_go else None,
         "least_pack_voltage": {"value": least_pack, "unit": "V"} if let_go else None,
-        "simulated_time": {"value": end["steps"] / 1000, "unit": "s"},
-        "wall_time": {"value": wall, "unit": "s"},
+        "simulated_time": _seconds(seen.done / 1000),
+        "wall_time": _seconds(wall),
         "board": {**{k: v for k, v in firmware.header.items() if k != "type"}, "end": end},
     }
+
+
+def _seconds(value: float) -> dict[str, Any]:
+    return {"value": value, "unit": "s"}
 
 
 #: The unit of each number in a trace row; the header line carries it.
@@ -343,7 +439,7 @@ def _symbol(text: str) -> tuple[str, str]:
 
 
 def main(argv: list[str]) -> int:
-    """Run from the command line; 0 done, 2 refused."""
+    """Run from the command line; 0 stood or fell, 3 not decided, 2 refused."""
     parser = argparse.ArgumentParser(prog="loop.py", description="simulate a balancing robot")
     parser.add_argument("--robot", required=True, help="the robot's description (JSON)")
     parser.add_argument("--netlist", required=True, help="KiCad's netlist of its wiring")
@@ -401,7 +497,7 @@ def main(argv: list[str]) -> int:
         return 2
     answer = {**identity, "measured": found, "assumed": robot.assumed, "not_shown": NOT_SHOWN}
     print(json.dumps(answer, indent=2))
-    return 0
+    return 3 if found["outcome"]["value"] == NOT_DECIDED else 0
 
 
 if __name__ == "__main__":
