@@ -7,6 +7,10 @@ a result may have, the refusal of any truth value or judgement's name in one, th
 description a geometry hash is taken over, the conversion of what the kernel measures into SI,
 and the closed-form beam load cases. That nothing in them compares a result with a limit is
 read off their syntax trees. What needs the kernel is the integration test's.
+
+One helper does compare, and says so: the assembly fit check, with the few tolerances it names in
+one table and prints in every report. It is held to the same readings, so no caller can hand it
+another number and none is hidden in a comparison; it advises, and answers no truth value.
 """
 
 from __future__ import annotations
@@ -34,7 +38,9 @@ from physgate.unit_spelling import require_bounded_spelling
 REPO = Path(__file__).resolve().parents[3]
 HELPERS = REPO / "toolenv" / "helpers"
 FILES = (
+    "assembly_fit.py",
     "assembly_record.py",
+    "assembly_solids.py",
     "circuit.py",
     "fastener_table.py",
     "geometry.py",
@@ -996,6 +1002,9 @@ LIMIT_WORDS = (
 )
 ALLOWED_IMPORTS = {
     "__future__",
+    "argparse",
+    "assembly_record",
+    "assembly_solids",
     "collections",
     "dataclasses",
     "datetime",
@@ -1012,6 +1021,7 @@ ALLOWED_IMPORTS = {
     "typing",
     "build123d",
     "fastener_table",
+    "geometry",
     "numpy",
     "skfem",
     "result_file",
