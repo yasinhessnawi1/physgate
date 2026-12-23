@@ -39,6 +39,7 @@ environment's own paths. The result is one directory:
     avrsim/             the AVR simulator rig (``avrsim``), on avr8js installed from its npm lock
     servers/            this repository's own tool servers
     helpers/            this repository's own helpers for the design libraries
+    robotsim/           this repository's simulation of a robot with its compiled firmware
     system-libraries/   on Linux, the display libraries the CAD kernel links, unpacked
     reference/          published CAD models a design is measured against, by their pinned digest
     provisioned.json    what was built, and what the self-check measured
@@ -1733,6 +1734,16 @@ def _avrsim(dest: Path, cache: Path, work: Path) -> None:
     run(npm_ci_argv(dest / "node" / "bin" / "npm", cache), env, cwd=dest / AVRSIM)
 
 
+def _robot_simulation(dest: Path) -> list[str]:
+    """Copy in the robot simulation; it runs on this environment's MuJoCo and simulator."""
+    (dest / "robotsim").mkdir()
+    copied = []
+    for path in sorted((HERE / "robotsim").glob("*.py")):
+        shutil.copyfile(path, dest / "robotsim" / path.name)
+        copied.append(path.name)
+    return copied
+
+
 def _own_servers(dest: Path) -> list[str]:
     (dest / "servers").mkdir()
     copied = []
@@ -1930,6 +1941,7 @@ def _build(dest: Path, cache: Path, uv: str, pins: Mapping[str, object]) -> dict
         _avrsim(dest, cache, work)
         servers = _own_servers(dest)
         helpers = _helpers(dest)
+        robot_simulation = _robot_simulation(dest)
         system = _system_libraries(dest, pins, cache, work)
         reference = _reference_models(dest, pins, cache, work)
         session_file(dest)
@@ -1945,6 +1957,7 @@ def _build(dest: Path, cache: Path, uv: str, pins: Mapping[str, object]) -> dict
             "node_archive_sha256": node_digest,
             "own_servers": servers,
             "helpers": helpers,
+            "robot_simulation": robot_simulation,
             "system_libraries": system,
             "reference_models": reference,
             "licences": DESIGN_LICENCES,

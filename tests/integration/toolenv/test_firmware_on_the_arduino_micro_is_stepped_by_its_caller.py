@@ -255,7 +255,7 @@ def sketch(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _forward_then_back() -> list[dict[str, Any]]:
     """120 ms at rest, then 5 counts a millisecond up to 500, and back down to 200."""
     counts = [0] * 120 + [5 * k for k in range(101)] + [500 - 5 * k for k in range(61)] + [200] * 20
-    motion = {"accel_g": [-0.25, 0, 0.9], "gyro_dps": [0, 40, 0]}
+    motion: dict[str, Any] = {"accel_g": [-0.25, 0, 0.9], "gyro_dps": [0, 40, 0]}
     return [_inputs(left=n, **motion) for n in counts]
 
 

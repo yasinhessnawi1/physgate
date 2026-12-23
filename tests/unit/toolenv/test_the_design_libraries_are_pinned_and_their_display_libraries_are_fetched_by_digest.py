@@ -621,3 +621,14 @@ def test_the_helpers_are_copied_into_the_environment_byte_for_byte(tmp_path: Pat
     assert sorted(p.name for p in (dest / "helpers").iterdir()) == own
     for name in own:
         assert (dest / "helpers" / name).read_bytes() == (TOOLENV / "helpers" / name).read_bytes()
+
+
+def test_the_robot_simulation_is_copied_into_the_environment_byte_for_byte(tmp_path: Path) -> None:
+    provision = _provision()
+    dest = tmp_path / "env"
+    dest.mkdir()
+    copied = provision._robot_simulation(dest)
+    assert copied == ["body.py", "loop.py", "machine.py", "quantities.py", "wiring.py"]
+    assert sorted(p.name for p in (dest / "robotsim").iterdir()) == copied
+    for name in copied:
+        assert (dest / "robotsim" / name).read_bytes() == (TOOLENV / "robotsim" / name).read_bytes()

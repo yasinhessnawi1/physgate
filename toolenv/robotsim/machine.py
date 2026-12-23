@@ -1,0 +1,209 @@
+"""The robot's body in motion: MuJoCo stepped a millisecond at a time under its motors.
+
+A motor is its winding's resistance, its torque constant and its back-EMF: the driver holds its
+winding at the pack's voltage, the other way round, or shorted, for its share of the
+millisecond, and the current is that share's average (the winding's inductance smooths it and
+is not modelled). The pack sags by its own resistance times what it is asked for.
+
+It imports nothing of the harness.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+from collections.abc import Mapping
+from typing import Any
+
+import mujoco
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from body import (  # noqa: E402 - the line above finds it
+    COUNTERCLOCKWISE,
+    GRAVITY,
+    SIDES,
+    STEP_S,
+    SUBSTEPS,
+    Robot,
+    model_xml,
+)
+from quantities import RobotError  # noqa: E402
+
+#: A push's force lasts this long: short beside the fall, long beside a step.
+PUSH_S = 0.002
+
+
+def currents(
+    robot: Robot, driven: Mapping[str, float], closed: Mapping[str, float], rates: Any
+) -> tuple[Any, float]:
+    """Each motor's average current and the pack's voltage under them.
+
+    Args:
+        robot: The robot.
+        driven: By side, the share of the time the pack is across the motor, red positive, less
+            the share it is across it the other way.
+        closed: By side, the share of the time the winding is in a closed circuit at all.
+        rates: Each output shaft's rate, red-positive's own direction positive, left first.
+    """
+    motor, battery = robot.motor, robot.battery
+    resistance = motor.resistance + motor.driver_resistance
+    d = np.array([driven[side] for side in SIDES])
+    c = np.array([closed[side] for side in SIDES])
+    back = c * motor.back_emf_constant * np.asarray(rates)
+    # The pack gives each motor its current for the share d of the time (it takes some back when
+    # the motor drives it), so its voltage and the currents are solved together.
+    open_voltage = battery.voltage - battery.resistance * (
+        battery.logic_current - float(d @ back) / resistance
+    )
+    voltage = open_voltage / (1 + battery.resistance * float(d @ d) / resistance)
+    if voltage <= 0:
+        raise RobotError("the pack's voltage falls to zero under its load")
+    return (d * voltage - back) / resistance, voltage
+
+
+class Machine:
+    """One robot on the floor, held at a tilt until it is let go."""
+
+    def __init__(self, robot: Robot, tilt: float = 0.0) -> None:
+        """Stand the robot on its wheels, tilted forward by ``tilt`` radians, at rest."""
+        self.robot = robot
+        try:
+            self.model = mujoco.MjModel.from_xml_string(model_xml(robot))
+        except ValueError as error:
+            line = str(error).splitlines()[0][:300]
+            raise RobotError(f"MuJoCo refuses the robot: {line}") from None
+        self.data = mujoco.MjData(self.model)
+        joints = [self.model.joint(f"{side} shaft") for side in SIDES]
+        self.shaft_at = [int(j.qposadr[0]) for j in joints]
+        self.shaft_rate = [int(j.dofadr[0]) for j in joints]
+        self.body = self.model.body("body").id
+        self.hulls = {self.model.geom(name).id: name for name, _ in robot.hulls}
+        self.floor = self.model.geom("floor").id
+        turns = robot.motor
+        ccw = np.array([COUNTERCLOCKWISE[side] for side in SIDES])
+        self.motor_sign = ccw * (1 if turns.red_positive_turns == "counterclockwise" else -1)
+        self.count_sign = ccw * (1 if turns.a_leads_b_turning == "counterclockwise" else -1)
+        self.pack_voltage = robot.battery.voltage
+        self.current = np.zeros(2)
+        self._force: tuple[float, float] | None = None
+        self.stand(tilt)
+
+    def stand(self, tilt: float) -> None:
+        """Put the robot upright on the floor at ``tilt``, at rest, its shafts at zero."""
+        data = self.data
+        mujoco.mj_resetData(self.model, data)
+        data.qpos[2] = self.robot.wheel_radius - self._sinkage()
+        data.qpos[3:7] = [math.cos(tilt / 2), 0, math.sin(tilt / 2), 0]
+        mujoco.mj_forward(self.model, data)
+
+    def _sinkage(self) -> float:
+        """How far the upright robot's weight presses its wheels into the floor's softness.
+
+        Let go at the exact height, it would fall that far first and its sensor read a jolt.
+        """
+        data = self.data
+        low, high = 0.0, 0.1 * self.robot.wheel_radius
+        for _ in range(40):
+            middle = (low + high) / 2
+            data.qpos[2] = self.robot.wheel_radius - middle
+            mujoco.mj_forward(self.model, data)
+            if data.qacc[2] < 0:
+                low = middle
+            else:
+                high = middle
+        return high
+
+    # ---- what the sensors are given -----------------------------------------------------------
+
+    def imu(self) -> tuple[list[float], list[float]]:
+        """The specific force in g and the rate in deg/s, on the inertial sensor's own axes."""
+        robot = self.robot
+        accel = self.data.sensor("accel").data + robot.imu_accel_zero
+        gyro = self.data.sensor("gyro").data + robot.imu_gyro_zero
+        return (accel / GRAVITY).tolist(), np.degrees(gyro).tolist()
+
+    def imu_held(self) -> tuple[list[float], list[float]]:
+        """The same for a robot held still in a hand: gravity alone."""
+        robot = self.robot
+        frame = self.data.site("imu").xmat.reshape(3, 3)
+        accel = frame.T @ np.array([0, 0, GRAVITY]) + robot.imu_accel_zero
+        return (accel / GRAVITY).tolist(), np.degrees(robot.imu_gyro_zero).tolist()
+
+    def counts(self) -> dict[str, int]:
+        """Each encoder's count, up while its channel A leads."""
+        per_radian = self.robot.motor.counts_per_turn / (2 * math.pi)
+        return {
+            side: math.floor(sign * float(self.data.qpos[at]) * per_radian)
+            for side, sign, at in zip(SIDES, self.count_sign, self.shaft_at, strict=True)
+        }
+
+    # ---- what the robot does ------------------------------------------------------------------
+
+    def tilt(self) -> float:
+        """The body's tilt from upright, forward positive, in radians."""
+        up = self.data.xmat[self.body].reshape(3, 3)
+        return math.atan2(up[0, 2], up[2, 2])
+
+    def tilt_rate(self) -> float:
+        """The body's rate about its own y axis."""
+        return float(self.data.qvel[4])
+
+    def heading(self) -> float:
+        """Which way the robot faces from above, left positive, in radians."""
+        frame = self.data.xmat[self.body].reshape(3, 3)
+        return math.atan2(frame[1, 0], frame[0, 0])
+
+    def energy(self) -> float:
+        """Kinetic and potential energy together, in joules."""
+        return float(self.data.energy[0] + self.data.energy[1])
+
+    def touching(self) -> list[str]:
+        """The body's shapes that touch the floor."""
+        found = set()
+        for contact in self.data.contact[: self.data.ncon]:
+            pair = {int(contact.geom1), int(contact.geom2)}
+            if self.floor in pair and contact.dist <= 0:
+                found |= {self.hulls[g] for g in pair if g in self.hulls}
+        return sorted(found)
+
+    # ---- moving it ----------------------------------------------------------------------------
+
+    def push(self, tilt_rate: float) -> None:
+        """Push the body forward at its centre of mass, over the next ``PUSH_S`` seconds.
+
+        The push is the horizontal impulse that would change the tilt rate of the upright robot,
+        rolling without slip, by ``tilt_rate`` in rad/s. The wheels are left to answer it.
+        """
+        matrix, height = self.robot.pendulum()
+        per_newton_second = np.linalg.solve(matrix, [self.robot.wheel_radius, height])[1]
+        self._force = (tilt_rate / per_newton_second / PUSH_S, self.data.time + PUSH_S)
+
+    def spin_body(self, tilt_rate: float) -> None:
+        """Change the body's tilt rate alone; the wheels keep their rate over the ground."""
+        self.data.qvel[4] += tilt_rate
+        for at in self.shaft_rate:
+            self.data.qvel[at] -= tilt_rate
+        mujoco.mj_forward(self.model, self.data)
+
+    def advance(self, driven: Mapping[str, float], closed: Mapping[str, float]) -> None:
+        """Move on by one millisecond with the motors driven so (:func:`currents`)."""
+        model, data = self.model, self.data
+        for _ in range(SUBSTEPS):
+            rates = self.motor_sign * data.qvel[self.shaft_rate]
+            self.current, self.pack_voltage = currents(self.robot, driven, closed, rates)
+            data.qfrc_applied[self.shaft_rate] = (
+                self.motor_sign * self.robot.motor.torque_constant * self.current
+            )
+            data.xfrc_applied[self.body] = 0
+            if self._force is not None:
+                if data.time < self._force[1] - STEP_S / 2:
+                    facing = self.heading()
+                    data.xfrc_applied[self.body, 0] = self._force[0] * math.cos(facing)
+                    data.xfrc_applied[self.body, 1] = self._force[0] * math.sin(facing)
+                else:
+                    self._force = None
+            mujoco.mj_step(model, data)
+        mujoco.mj_forward(model, data)
