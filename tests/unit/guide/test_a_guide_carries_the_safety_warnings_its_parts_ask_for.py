@@ -33,8 +33,8 @@ from ui_guide_rig import (
 from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
-from physgate.build.guide.schema import Safety, SafetyCategory
-from physgate.build.guide.warnings import _Asked, faults, warned
+from physgate.build.guide.schema import Drawn, Figure, Safety, SafetyCategory
+from physgate.build.guide.warnings import WIRING, _Asked, _fuse, faults, required, warned
 
 Data = dict[str, Any]
 Edit = Callable[[Data], None]
@@ -114,6 +114,21 @@ def test_each_danger_is_warned_of_where_it_is_met() -> None:
         # The first thing done with power is the first list of the programs.
         "program.load": {"first_power_up"},
     }
+
+
+def test_the_rating_of_a_fuse_is_not_said_to_be_its_holder_s() -> None:
+    rated = Safety(category="fuse", rating=Figure(value=1.5, unit="A"))
+    assert _fuse("Fuse", rated).startswith("Fit Fuse with the rating the design states, 1.5 A")
+    held = _fuse("Fuse holder", rated, holder=True)
+    assert held.startswith("The fuse that goes into Fuse holder is one of 1.5 A")
+    data = new_guide_data()
+    guide, _ = guide_of(json.dumps(data).encode())
+    fuse = next(one for one in guide.parts if one.safety and one.safety.category == "fuse")
+    holder = fuse.model_copy(update={"drawn": Drawn.model_construct(name="fuse_holder")})
+    parts = tuple(holder if one is fuse else one for one in guide.parts)
+    asked = required(guide.model_copy(update={"parts": parts}))
+    said = [one.text for one in asked[WIRING] if one.rule == "fuse"]
+    assert [one.startswith("The fuse that goes into") for one in said] == [True]
 
 
 def test_sharp_parts_of_one_place_are_warned_of_together() -> None:

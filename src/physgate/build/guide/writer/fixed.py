@@ -458,8 +458,15 @@ def tests(guide: Guide) -> DoList | None:
                 "Find plus and minus of the battery",
                 f"{LAST} {_loose(battery)}Put the black lead of the multimeter in the "
                 "socket COM and the red one in the socket marked V, never in one marked A. "
-                "Set it to direct voltage. Hold the red tip on the plus end of the battery and "
-                "the black tip on its minus end. The tips must not touch each other.",
+                "Set it to direct voltage. "
+                + (
+                    "The ends of the battery are the two metal contacts in its plug: plus is the "
+                    "one its red wire goes to, and minus the one of its black wire. "
+                    if plug
+                    else ""
+                )
+                + "Hold the red tip on the plus end of the battery and the black tip on its minus "
+                "end. The tips must not touch each other.",
                 right=_shows_volts(battery),
                 warning="A minus sign means that plus and minus are the other way round than you "
                 "thought. Mark the ends before you go on.",

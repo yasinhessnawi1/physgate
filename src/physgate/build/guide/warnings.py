@@ -84,9 +84,15 @@ def _unplugged(name: str) -> str:
     )
 
 
-def _fuse(name: str, safety: Safety) -> str:
+def _fuse(name: str, safety: Safety, *, holder: bool = False) -> str:
     if safety.rating is None:
         return f"Never bridge {name}, and never run the build without it."
+    if holder:
+        # The figure is the fuse's: a holder has a rating of its own, which is another one.
+        return (
+            f"The fuse that goes into {name} is one of {safety.rating.value:g} "
+            f"{safety.rating.unit}, as the design states, and no higher. Never bridge it."
+        )
     return (
         f"Fit {name} with the rating the design states, {safety.rating.value:g} "
         f"{safety.rating.unit}, and no higher. Never bridge it."
@@ -226,6 +232,7 @@ def _judge(
     wiring: tuple[Place, ...],
     first: tuple[Place, ...],
     powered: bool,
+    holder: bool = False,
 ) -> None:
     """Ask for what the table says of one part or shopping line."""
     category = safety.category
@@ -234,7 +241,7 @@ def _judge(
     if category in _BATTERIES:
         asked.at((*steps, *wiring), "battery_unplugged", _unplugged(name))
     if category == "fuse":
-        asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety))
+        asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety, holder=holder))
     if category == "polarised_capacitor":
         asked.at((*steps, *wiring), "polarity", _polarity(name, safety))
     if category == "motor" and powered:
@@ -288,6 +295,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             wiring=wiring,
             first=first,
             powered=powered,
+            holder=part.drawn is not None and part.drawn.name == "fuse_holder",
         )
     for item in guide.shopping:
         here: Place = ("shopping", item.id)
