@@ -81,6 +81,7 @@ def test_a_net_s_name_states_a_voltage_only_in_the_form_a_power_net_is_named() -
 def test_a_pin_s_name_is_given_without_what_kicad_adds() -> None:
     assert label_of("VIN_1", "1") == "VIN"
     assert label_of("Pin_1", "1") is None
+    assert label_of("Pin_1_1", "1") is None
     assert label_of(None, "1") is None
     assert colour_of("GND_BLACK") == "black_wire"
     assert colour_of("RED_OR_BLACK") is None

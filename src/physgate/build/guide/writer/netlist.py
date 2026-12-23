@@ -84,7 +84,7 @@ def label_of(function: str | None, pin: str) -> str | None:
     name = function.removesuffix(f"_{pin}")
     name = re.sub(r"_?\([^()]*\)$", "", name)
     # A connector's generic symbol names each pin by its number alone.
-    return None if name in ("", pin, "Pin") else name
+    return None if name in ("", pin, "Pin", f"Pin_{pin}") else name
 
 
 def colour_of(label: str | None) -> WireColour | None:
