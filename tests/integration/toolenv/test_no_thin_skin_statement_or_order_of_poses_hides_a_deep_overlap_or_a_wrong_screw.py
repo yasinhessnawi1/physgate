@@ -168,11 +168,11 @@ def _two_walls(open_at: float) -> dict[str, Any]:
     return _screwed(16, 7, {"up": _lid(9, cuts=cuts), "low": _tapped(8)}, seat=9)
 
 
-def _nutted(size: str, hole: float, length: float = 10) -> dict[str, Any]:
-    """A screw and its nut through two plates 3 mm thick."""
-    nut = {"standard": "ISO 4032", "at": mm(6), "flat": None}
+def _nutted(size: str, hole: float, length: float = 10, air: float = 0) -> dict[str, Any]:
+    """A screw and its nut through two plates 3 mm thick, with ``air`` between the plates."""
+    nut = {"standard": "ISO 4032", "at": mm(6 + air), "flat": None}
     fastener = screw("s1", size, length, None, seat=mm([0, 0, 3]), through=["up", "low"], nut=nut)
-    return _case({"up": _lid(hole=hole), "low": _lid(hole=hole, z=-3)}, fasteners=[fastener])
+    return _case({"up": _lid(hole=hole), "low": _lid(hole=hole, z=-3 - air)}, fasteners=[fastener])
 
 
 HELD = {"kind": "held", "a": "s1", "b": "up", "reason": "glue"}
@@ -334,6 +334,8 @@ CASES: dict[str, Any] = {
     "good_screw": _screwed(8, 5),
     "m2_in_m3": _nutted("M2", 3.4),
     "m3_in_m3": _nutted("M3", 3.4),
+    # The screw alone joins the two: its head is on the one and its nut on the other.
+    "plates_apart_on_one_screw": _nutted("M3", 3.4, air=1),
     "hole_at_the_coarse_size": _nutted("M3", 3.6),
     "hole_past_the_coarse_size": _nutted("M3", 3.8),
     "too_long": _screwed(30, 6),
@@ -559,6 +561,7 @@ def _notes(told: dict[str, Any]) -> list[str]:
         "gears_half_beside",
         "good_screw",
         "m3_in_m3",
+        "plates_apart_on_one_screw",
         "hole_at_the_coarse_size",
         "a_little_long",
         "enough_in_steel",
