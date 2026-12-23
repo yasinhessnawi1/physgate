@@ -494,6 +494,8 @@ def test_a_thread_that_is_shorter_than_stated_or_not_there_is_found(
 def test_a_tapped_hole_off_the_screw_s_axis_is_found(told: dict[str, dict[str, Any]]) -> None:
     off = _hole_finding(told["hole_off_the_middle"], "off")
     assert off["numbers"]["off"] == {"value": pytest.approx(0.08, abs=1e-6), "unit": "mm"}
+    # Its wall lies in the screw by more than the thread covers, so that is said too.
+    assert _checks(told["hole_off_the_middle"]) == ["clash", "hole"]
 
 
 def test_a_clearance_hole_smaller_than_the_table_s_finest_is_a_note(

@@ -115,6 +115,7 @@ def test_notes_stand_in_groups_in_the_order_a_reader_needs_them(fit: ModuleType)
         "Overlaps too small to be a clash (2):",
         "Other notes (1):",
     ]
+    assert [text.count(group) for group in groups] == [1] * len(groups)
     assert sorted(groups, key=text.index) == groups
     # A note that is alone of its kind keeps its own sentence.
     assert all(note["text"] in text for note in EVERY_KIND)
