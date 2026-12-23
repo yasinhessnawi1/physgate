@@ -106,6 +106,7 @@ from physgate.build.guide.writer.work import Work, WorkError
 # -- what comes out ------------------------------------------------------------------------------
 
 Kind = Literal["recorded", "adjusted", "not_recorded", "refused"]
+GapKind = Literal["not_recorded", "conflict", "unreadable"]
 
 
 class Outcome(_Held):
@@ -354,7 +355,7 @@ class _Resolver:
 
     # -- small helps
 
-    def say(self, about: str, text: str, kind: Literal["conflict", "unreadable"]) -> None:
+    def say(self, about: str, text: str, kind: GapKind) -> None:
         self.out.gaps.append(Gap(kind=kind, about=about, text=text))
 
     def lost(self, part: str, count: int, kind: Kind, why: str) -> None:
@@ -708,6 +709,7 @@ class _Resolver:
                 part, entry = self.known(one)
             except PlaceError as exc:
                 self.say(one.id, str(exc), "conflict")
+                self.lost(one.id, one.count, "refused", str(exc))
                 continue
             if one.at is None:
                 self.out.parts.append(part)
@@ -743,6 +745,47 @@ class _Resolver:
             if missing:
                 self.lost(one.id, missing, "not_recorded", "no record gives these a position")
         self.stand(things)
+
+    def unnamed(self) -> None:
+        """List what the run buys, and the solids it has, that no reference names."""
+        named = {one.part for one in self.given.bought if isinstance(one.part, str)}
+        ids = {one.id for one in self.out.parts}
+        for fact in self.collected.shopping:
+            if fact.part_number in named or fact.material_of:
+                continue
+            seen = shown(fact, self.work)
+            if seen.supply is not None:
+                continue
+            if fact.count is None:
+                self.say(
+                    fact.part_number,
+                    "it is on the run's list, and no record says how many the build takes",
+                    "not_recorded",
+                )
+                continue
+            name = "part_" + re.sub(r"[^a-z0-9]+", "_", fact.part_number.lower()).strip("_")[:50]
+            while name in ids:
+                name += "_x"
+            ids.add(name)
+            count = fact.count.value
+            self.out.parts.append(
+                Part(
+                    source=seen.source, id=name, name=seen.name, role=seen.role,
+                    count=Count(value=count, unit="piece"), drawn=seen.drawn, shape=seen.shape,
+                    safety=_safety(seen.safety),
+                )
+            )  # fmt: skip
+            self.lost(name, count, "not_recorded", "no reference says where the run has it")
+        for number, solid in enumerate(self.solids):
+            if number not in self.taken:
+                box = bounds_of(p for t in solid for p in t)
+                x, y, z = middle_of(box)
+                self.say(
+                    str(self.given.assembly),
+                    f"nothing says what the solid {number} is: {_mm(sides_of(box))}, "
+                    f"its middle at {x:.1f}, {y:.1f}, {z:.1f} mm",
+                    "not_recorded",
+                )
 
     def spots(self, one: Bought) -> list[_Spot]:
         """Each recorded middle of a part, with its size and its solid where there is one."""
@@ -1165,4 +1208,5 @@ def resolve(work: Work, collected: Collected, references: References) -> Resolve
     one = _Resolver(work, collected, references)
     one.pieces()
     one.bought()
+    one.unnamed()
     return one.finish()

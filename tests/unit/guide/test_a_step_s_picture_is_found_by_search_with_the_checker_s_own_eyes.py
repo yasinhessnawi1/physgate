@@ -52,10 +52,11 @@ def test_a_part_comes_in_the_one_way_that_is_free() -> None:
     assert free
     assert start[2] >= 18
     assert start[:2] == (0, 0)
-    roof = _box((30, 30, 2), (0, 0, 41))
-    _, free = way_in("block", {**WELL, "roof": roof, "block": BLOCK})
-    # It may still come in from halfway up, and no further.
+    roof = _box((30, 30, 2), (0, 0, 29))
+    start, free = way_in("block", {**WELL, "roof": roof, "block": BLOCK})
+    # It may still come in from under the roof, and no further.
     assert free
+    assert 18 <= start[2] <= 20
     low = _box((30, 30, 2), (0, 0, 12))
     _, free = way_in("block", {**WELL, "roof": low, "block": BLOCK})
     assert not free
@@ -110,6 +111,30 @@ def test_a_camera_nothing_can_be_seen_from_is_said_to_be_none() -> None:
     assert not good
 
 
+def test_a_part_that_arrives_and_is_not_there_afterwards_is_a_fault() -> None:
+    move = Move(instances=("block",), start=position((0, 0, 30)))
+    shown = {"block": BLOCK}
+    camera, good = camera_of("step", [move], shown, {"block": "block"})
+    assert good
+    coming = {"block": BLOCK.moved(move.start.value)}
+    faults = view_faults("step", camera, {"ghost": ["ghost"]}, shown, coming)
+    assert faults == ["ghost arrives outside the picture of the step step"]
+
+
+def test_the_shorter_free_way_is_taken_before_one_that_runs_through_a_part() -> None:
+    # Up is shut close by, and only +x is open.
+    roof, floor = _box((60, 60, 2), (0, 0, 12)), _box((60, 60, 2), (0, 0, -1))
+    walls = {
+        "left": _box((2, 60, 12), (-10, 0, 5.5)),
+        "back": _box((60, 2, 12), (0, 10, 5.5)),
+        "front": _box((60, 2, 12), (0, -10, 5.5)),
+    }
+    start, free = way_in("block", {"roof": roof, "floor": floor, **walls, "block": BLOCK})
+    assert free
+    assert start[0] > 0
+    assert start[1:] == (0, 0)
+
+
 def test_parts_pulled_apart_share_no_room_and_stay_by_what_they_sit_on() -> None:
     plate = _box((60, 40, 4), (0, 0, -2))
     solids = {
@@ -155,7 +180,19 @@ def test_a_wire_goes_round_what_stands_in_its_way() -> None:
 def test_a_wire_out_of_a_closed_box_has_no_way() -> None:
     lid = _box((30, 30, 2), (0, 0, 41))
     room = Room([*WELL.values(), lid])
-    assert cable_between(room, End((0, 0, 10), (0, 0, 1)), End((60, 0, 10), (1, 0, 0))) is None
+    assert cable_between(room, End((0, 0, 10), (0, 0, 1)), End((30, 0, 10), (1, 0, 0))) is None
+
+
+def test_a_wire_does_not_pass_the_thin_wall_of_a_shaft_too_narrow_for_the_search() -> None:
+    shaft = [
+        _box((8, 8, 1), (0, 0, -10)), _box((8, 8, 1), (0, 0, 10)),
+        _box((1, 8, 20), (3.5, 0, 0)), _box((1, 8, 20), (-3.5, 0, 0)),
+        _box((8, 1, 20), (0, 3.5, 0)), _box((8, 1, 20), (0, -3.5, 0)),
+    ]  # fmt: skip
+    shut, far = End((0, 0, -3), (0, 0, 1)), End((16, 0, 0), (1, 0, 0))
+    assert cable_between(Room(shaft), shut, far) is None
+    # Open on that side, the same wire has a way.
+    assert cable_between(Room([*shaft[:2], *shaft[3:]]), shut, far) is not None
 
 
 def test_the_check_of_room_still_counts_all_there_is_when_it_may_stop_early() -> None:

@@ -42,7 +42,7 @@ from physgate.build.guide.writer.references import (
     Poses,
     References,
 )
-from physgate.build.guide.writer.spaces import turn
+from physgate.build.guide.writer.spaces import space_of, turn
 from physgate.build.models3d.glb import read_glb
 
 SIZES = "modules/mechanical/sizes.py"
@@ -205,7 +205,7 @@ def test_a_list_the_file_changes_later_is_not_read() -> None:
 
 def test_a_made_piece_is_drawn_from_its_own_file_and_carries_its_safety() -> None:
     found = _resolved()
-    (part,) = found.parts
+    (part,) = [one for one in found.parts if one.id == "plate"]
     assert part.file is not None
     read_glb(found.models[part.file])
     assert glb_mesh(found.models[part.file]).bounds == bounds_of(p for t in PLATE for p in t)
@@ -249,7 +249,7 @@ def test_a_part_that_needs_more_than_3_mm_is_listed_and_never_said_to_hang(
     found = _resolved(wide, [_at("foam")], plate=ring(10, 1.7, 9 if not z else 4))
     assert [one.part for one in found.instances] == ["plate"]
     assert _kinds(found, "block") == [("refused", 1)]
-    (left,) = found.unplaced
+    (left,) = [one for one in found.unplaced if one.part == "block"]
     assert (left.part, left.count.value) == ("block", 1)
     assert why in left.why
 
@@ -281,6 +281,43 @@ def test_a_count_the_rows_do_not_bear_out_places_none() -> None:
     found = _resolved('foam,0,0,3,"[6, 8, 2]"\n', [_at("foam", count=2)])
     assert _kinds(found, "block") == [("not_recorded", 2)]
     assert any("not 2 parts" in one.text for one in found.gaps)
+
+
+def _counted(number: str, count: int) -> dict[str, bytes]:
+    offer = rig.offer(number, "Thing to buy", ratings=rig.rated(quantity_needed=(count, "1")))
+    return {".physgate/find/mechanical.thing.json": rig.record("mechanical.thing", offer)}
+
+
+def test_a_reference_to_a_part_nobody_lists_is_refused_and_counted() -> None:
+    found = _resolved(bought=[Bought(id="wrong", part="NOT-LISTED", count=4)])
+    assert _kinds(found, "wrong") == [("refused", 4)]
+    assert any("NOT-LISTED" in one.text for one in found.gaps)
+
+
+def test_a_listed_part_no_reference_names_is_never_left_out() -> None:
+    found = _resolved(files=_counted("THING-9", 3))
+    (lost,) = [one for one in found.outcomes if one.part == "part_thing_9"]
+    assert (lost.kind, lost.count) == ("not_recorded", 3)
+    assert ("part_thing_9", 3) in [(one.part, one.count.value) for one in found.unplaced]
+    named = Bought(id="thing", part="THING-9", count=3)
+    found = _resolved(bought=[named], files=_counted("THING-9", 3))
+    left = [(one.part, one.count.value) for one in found.unplaced]
+    assert ("thing", 3) in left
+    # Named once, it is listed once.
+    assert "part_thing_9" not in [one.id for one in found.parts]
+
+
+def test_a_listed_part_without_a_count_is_an_open_point_and_no_count_is_made_up() -> None:
+    found = _resolved()
+    assert "part_screw_3" not in [one.id for one in found.parts]
+    assert any(one.about == "SCREW-3" and "how many" in one.text for one in found.gaps)
+
+
+def test_a_solid_of_the_assembly_nobody_names_is_an_open_point() -> None:
+    extra = ring(4, 1, 3, (40, 0, 0))
+    found = _resolved(files={ALL: stl([*PLATE, *extra])}, assembly=ALL)
+    (gap,) = [one for one in found.gaps if one.about == ALL]
+    assert "8 × 8 × 3 mm" in gap.text
 
 
 # -- screws and nuts -----------------------------------------------------------------------------
@@ -353,6 +390,30 @@ def test_a_part_slides_until_its_screw_holes_lie_on_the_piece_s(
     assert found.instances[1].position.value == pytest.approx((4.75, -2.5, 5.2))
     # The holes say which way round it goes.
     assert found.instances[1].unsure is None
+
+
+@pytest.mark.parametrize(("z", "sure"), [(12.2, True), (15.2, False)])
+def test_a_spacer_may_stand_between_a_part_and_the_holes_that_say_which_way_round_it_goes(
+    monkeypatch: pytest.MonkeyPatch, z: float, *, sure: bool
+) -> None:
+    known = catalogue.CATALOGUE["pololu", "1402"]
+    part = _known_as(monkeypatch, known.model_copy(update={"mounts": known.mounts[:1]}))
+    post = Bought(id="block", part=BLOCK, count=1, at=InRows(of="sized", named="post"))
+    # The post stands on the plate, beside the hole, and holds the part up.
+    tall = z - 3.2 - 2
+    spots = f'part,4.75,-2.5,{z},"[20, 10.2, 6.4]"\npost,8,-4,{2 + tall / 2},"[6, 8, {tall}]"\n'
+    sizes = f"W = 6.0\nL = 8.0\nH = {tall}\n".encode()
+    found = _resolved(spots, [part, post], files={SIZES: sizes})
+    (one,) = [one for one in found.instances if one.part == "part"]
+    assert (one.unsure is None) is sure
+
+
+def test_a_shaft_s_middle_is_that_of_its_round_and_not_of_its_flat() -> None:
+    entry = next(e for e in catalogue.CATALOGUE.values() if e.drawing == "shaft_with_flat")
+    sizes = {"radius": 1.5, "length": 45.0, "across_flat": 2.5}
+    middle, size = catalogue.body_of(entry, space_of("shaft_with_flat", sizes))
+    assert (middle[0], middle[1]) == pytest.approx((0, 0))
+    assert size == pytest.approx((3, 3, 45), abs=0.01)
 
 
 def test_a_rubber_ring_is_drawn_stretched_into_its_groove_with_as_much_rubber(
