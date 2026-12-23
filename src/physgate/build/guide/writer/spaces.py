@@ -22,6 +22,7 @@ from physgate.build.guide.schema import (
     Sides,
     Solid,
 )
+from physgate.build.guide.solids import plus
 
 Sizes = Mapping[str, float]
 At = tuple[float, float, float]
@@ -146,6 +147,30 @@ def _balboa(_: Sizes) -> tuple[Solid, ...]:
         box((66.5, 18.6, 1.57), (1.25, -45.3, 0.785)),
         box((60, 58, 6.1), (0, 20, 4.62)),
         box((55, 14, 6.1), (0, -44, 4.62)),
+    )
+
+
+def _balboa_kit(s: Sizes) -> tuple[Solid, ...]:
+    """The kit without wheels: x along its axle, y up when it balances, z out of its board."""
+    board = (
+        one.model_copy(update={"centre": position(plus(one.centre.value, (0.0, 3.8, 0.0)))})
+        for one in _balboa(s)
+    )
+    sides = (
+        solid
+        for x in (1, -1)
+        for solid in (
+            box((10, 47.3, 10), (x * 36, 23.85, -9.7)),
+            box((10, 6.8, 14), (x * 36, -44.4, -10)),
+            box((12.2, 27.9, 37.4), (x * 37.1, -19.85, -4.3)),
+            bar(1.5, 10.3, (x * 48.35, -19.86, -9.68), "x"),
+        )
+    )
+    return (
+        box((62, 95.5, 18.8), (0, -0.25, -9.4)),
+        box((59.6, 101, 2.2), (0, 4.7, -19.9)),
+        *sides,
+        *board,
     )
 
 
@@ -322,6 +347,7 @@ def _xt60_plug(_: Sizes) -> tuple[Solid, ...]:
 SPACES: Mapping[Drawing, Callable[[Sizes], tuple[Solid, ...]]] = {
     "arduino_micro": _arduino,
     "balboa_board": _balboa,
+    "balboa_kit": _balboa_kit,
     "camera_module_3": _camera,
     "capacitor": _capacitor,
     "cartridge_fuse": _fuse,

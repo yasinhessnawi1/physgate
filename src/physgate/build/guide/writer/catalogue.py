@@ -117,6 +117,29 @@ class Mount(_Held):
     way: At
 
 
+class Mates(_Held):
+    """What the pieces made for a part are joined to: its screw holes, its shaft and two faces.
+
+    All in the part's own frame, where its maker's drawing or model has them. They place the part
+    where a run records its neighbours and not itself (:mod:`.mates`).
+    """
+
+    #: The digest of the maker's model they were measured on: a run that names it means this part.
+    model: str
+    page: Page
+    #: The one way the holes and the shaft go.
+    way: At
+    holes: Annotated[tuple[At, ...], Field(min_length=1)]
+    #: The least and the most a hole measures across whose screw goes into them.
+    least: float
+    most: float
+    #: A point the shaft's axis goes through, and its radius.
+    shaft: At
+    shaft_radius: float
+    #: How far along its way each of the two faces lies.
+    faces: tuple[float, float]
+
+
 class Entry(_Held):
     """One known part."""
 
@@ -134,6 +157,8 @@ class Entry(_Held):
     #: The same where the first of its shapes is the part, and the rest are its leads.
     leads: bool = False
     mounts: tuple[Mount, ...] = ()
+    #: What says where it stands when the run does not.
+    mates: Mates | None = None
     #: Where its own wires or its plug leave it, and which way.
     leaves: Mount | None = None
     #: What is printed at a pin, by the name the schematic gives the pin.
@@ -235,6 +260,11 @@ _XT60_PLUG = Entry(name="XT60 plug", category="none", drawing="xt60_plug", page=
 _BALBOA = Page(
     title="Balboa 32U4 control board, dimensions",
     url="https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
+    sheet=True,
+)
+_KIT = Page(
+    title="Balboa 32U4 balancing robot kit, dimensions",
+    url="https://www.pololu.com/file/0J1283/balboa-32u4-balancing-robot-kit-dimensions.pdf",
     sheet=True,
 )
 _GEARMOTOR = Entry(
@@ -444,10 +474,23 @@ CATALOGUE: Mapping[tuple[str, str], Entry] = {
         page=_BALBOA,
     ),
     ("pololu", "3575"): Entry(
-        name="Balboa balancing robot kit (its board is shown)",
+        name="Balboa 32U4 balancing robot kit",
         category="none",
-        drawing="balboa_board",
-        page=_BALBOA,
+        drawing="balboa_kit",
+        page=_KIT,
+        # Read off the maker's model: six holes in each side rail along the axle, an output shaft
+        # out of each side, and the rails' outer faces.
+        mates=Mates(
+            model="9208f9d329b3955eb317685ea1291f30b9ce10dbd82388ea1d5f1bad9b6726e1",
+            page=_KIT,
+            way=_X,
+            holes=tuple((0.0, y, -9.7) for y in (5.0, 12.5, 20.0, 27.5, 35.0, 42.5)),
+            least=2.9,
+            most=3.6,
+            shaft=(0.0, -19.86, -9.68),
+            shaft_radius=1.5,
+            faces=(-41.0, 41.0),
+        ),
     ),
     ("pololu", "1402"): Entry(
         name="Snap-action switch with a 16.7 mm lever",

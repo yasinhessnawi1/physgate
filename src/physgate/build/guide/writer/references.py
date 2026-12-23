@@ -102,6 +102,14 @@ class Described(_Held):
         return safety.worst(one for one in held if one is not None) or self.category
 
 
+class Quote(_Held):
+    """Words of the run, by the line they start on: shown as they stand, and only if they do."""
+
+    file: str
+    line: Annotated[int, Field(ge=1)]
+    text: Annotated[str, Field(min_length=12, max_length=300)]
+
+
 class Bought(_Held):
     """A bought part or a fastener: which one, and where the run says it stands.
 
@@ -113,6 +121,9 @@ class Bought(_Held):
     #: Its part number on the shopping list, or what it is.
     part: str | Described
     at: Annotated[InRows | InAssembly, Field(discriminator="kind")] | None = None
+    #: Where the run itself says that the part goes on more than one way round. Without it, a part
+    #: whose neighbours let it stand in two ways has no place.
+    either: Quote | None = None
 
 
 class References(_Held):
@@ -138,6 +149,28 @@ class References(_Held):
 
 class PlaceError(ValueError):
     """A reference does not hold: why, in words a reader can act on."""
+
+
+def quoted(work: Work, quote: Quote) -> str:
+    """The words of ``quote``, once they are found where it says.
+
+    Raises:
+        PlaceError: the file does not say them on that line.
+    """
+    try:
+        lines = work.read(quote.file).decode("utf-8").splitlines()
+    except (WorkError, UnicodeDecodeError):
+        msg = f"{quote.file} is no text of the run"
+        raise PlaceError(msg) from None
+    # A sentence may go over the end of a line.
+    said = " ".join(" ".join(lines[quote.line - 1 : quote.line + 4]).split())
+    wanted = " ".join(quote.text.split())
+    first = " ".join(" ".join(lines[quote.line - 1 : quote.line]).split())
+    at = said.find(wanted)
+    if not 0 <= at < max(len(first), 1):
+        msg = f"line {quote.line} of {quote.file} does not say: {quote.text}"
+        raise PlaceError(msg)
+    return wanted
 
 
 # -- reading a list ------------------------------------------------------------------------------

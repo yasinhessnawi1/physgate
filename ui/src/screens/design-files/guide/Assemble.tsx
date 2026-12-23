@@ -45,7 +45,10 @@ function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
   ]
     .map((one) => one.source)
     .filter(
-      (one) => one.kind === "arranged_after_the_run" || one.kind === "adjusted_after_the_run",
+      (one) =>
+        one.kind === "arranged_after_the_run" ||
+        one.kind === "adjusted_after_the_run" ||
+        one.kind === "fitted_after_the_run",
     );
 }
 
@@ -56,6 +59,7 @@ function sitting(guide: Guide, step: AssemblyStep, part: string): readonly strin
     .filter((one) => one.part === part && comes.has(one.id))
     .flatMap(({ source, unsure }) => [
       ...(source.kind === "adjusted_after_the_run" ? [COPY.adjusted(source.axis, source.by)] : []),
+      ...(source.kind === "fitted_after_the_run" ? [COPY.fitted(source.residual)] : []),
       ...(unsure === null ? [] : [unsure]),
     ]);
   return [...new Set(said)];

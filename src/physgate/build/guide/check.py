@@ -57,6 +57,7 @@ from physgate.build.guide.schema import (
     AdjustedAfter,
     Arrow,
     Camera,
+    FittedAfter,
     FromRun,
     Guide,
     Part,
@@ -149,7 +150,7 @@ def _twice(ids: Iterable[str]) -> list[str]:
 
 def run_files(held: object) -> set[str]:
     """Every file of the run that something in ``held`` says it comes from."""
-    if isinstance(held, FromRun | AdjustedAfter):
+    if isinstance(held, FromRun | AdjustedAfter | FittedAfter):
         return {held.file}
     if isinstance(held, BaseModel):
         return set().union(*(run_files(getattr(held, name)) for name in type(held).model_fields))
@@ -227,6 +228,9 @@ def names(guide: Guide) -> list[str]:
         kind = parts.get(instance.part)
         if kind is not None and kind.file is None and not kind.shape:
             found.append(f"{instance.id} is placed, and the guide records no size of {kind.id}")
+        if isinstance(instance.source, FittedAfter):
+            for name in instance.source.to:
+                known(name, instances - {instance.id}, "placed part", f"the fit of {instance.id}")
     for left in guide.unplaced:
         known(left.part, parts, "part", "the list of parts with no position")
         if left.step is not None:

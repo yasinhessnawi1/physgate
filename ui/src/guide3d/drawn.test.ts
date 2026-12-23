@@ -144,6 +144,8 @@ describe("the drawn parts", () => {
   // Each as its maker's own drawing or sheet has it, over all, in millimetres.
   it.each([
     ["balboa_board", 69.1, 109.2, 8],
+    // From one shaft's end to the other; its board is the tallest of it without the wheels.
+    ["balboa_kit", 107, 109.2, null],
     ["camera_module_3", 25, 23.9, 11.3],
     ["lever_switch", 20, 17.1, 6.4],
     ["micro_gearmotor", 12, 10, 40.6],

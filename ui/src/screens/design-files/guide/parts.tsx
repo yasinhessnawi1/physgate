@@ -207,6 +207,8 @@ function sourceKey(source: Source): string {
   if (source.kind === "run_log") return `log ${String(source.line)}`;
   if (source.kind === "adjusted_after_the_run")
     return `adjusted ${source.file} ${source.axis} ${String(source.by)}`;
+  if (source.kind === "fitted_after_the_run")
+    return `fitted ${source.file} ${String(source.residual)}`;
   return source.kind === "maker" ? `maker ${source.url}` : source.kind;
 }
 
@@ -235,6 +237,10 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
             ) : one.kind === "adjusted_after_the_run" ? (
               <>
                 {COPY.adjusted(one.axis, one.by)}: <span className="mono">{one.file}</span>
+              </>
+            ) : one.kind === "fitted_after_the_run" ? (
+              <>
+                {COPY.fitted(one.residual)}: <span className="mono">{one.file}</span>
               </>
             ) : (
               COPY.written

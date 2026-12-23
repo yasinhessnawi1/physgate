@@ -637,6 +637,32 @@ function balboa(kit: Kit): void {
   kit.print("Balboa 32U4", 22, 3.6, [-4, 1, 1.62]);
 }
 
+/**
+ * That robot without its wheels, as its maker sells it to be built: x along its axle, y up when it
+ * balances, z out of its board. Its rails with their holes, its battery tray, both gearboxes.
+ */
+function balboaKit(kit: Kit): void {
+  const board = new Kit();
+  balboa(board);
+  for (const { geometry, finish, print } of board.done())
+    if (print === null) kit.add(finish, geometry, [0, 3.8, 0]);
+  kit.box("darkPlastic", [62, 95.5, 18.8], [0, -0.25, -9.5]);
+  kit.box("plastic", [59.6, 101, 2.2], [0, 4.7, -19.9]);
+  for (const y of [-34, -17, 0, 17, 34]) kit.box("darkPlastic", [44, 1.4, 0.8], [0, y, -21.2]);
+  const holes = [5, 12.5, 20, 27.5, 35, 42.5].map((y) => ({ x: 0, y: y - 23.85, r: 1.6 }));
+  for (const side of [1, -1]) {
+    kit.plate("plastic", rounded(10, 47.3, 1), 10, [side * 36 - 5, 23.85, -9.7], {
+      holes,
+      turn: [0, Math.PI / 2, 0],
+    });
+    kit.box("plastic", [10, 6.8, 14], [side * 36, -44.4, -10]);
+    kit.box("darkPlastic", [12.2, 27.9, 37.4], [side * 37.1, -19.85, -4.3]);
+    kit.bar("plastic", 6, 0.8, [side * 43, -19.86, -9.68], "x");
+    kit.bar("steel", 1.5, 10.5, [side * 48.25, -19.86, -9.68], "x");
+    kit.bar("steel", 5, 14, [side * 24, -19.86, 7], "x");
+  }
+}
+
 /** The small gearmotor: its shaft towards z, its front plate's face at 0. */
 function microGearmotor(kit: Kit): void {
   const flat3 = Math.acos(1 / 1.5);
@@ -790,6 +816,7 @@ function phHeader(kit: Kit): void {
 const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => void>> = {
   arduino_micro: arduinoMicro,
   balboa_board: balboa,
+  balboa_kit: balboaKit,
   camera_module_3: camera,
   capacitor,
   cartridge_fuse: (kit, sizes) => {

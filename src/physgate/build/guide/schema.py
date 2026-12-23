@@ -79,6 +79,7 @@ Degrees = Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)]
 Drawing = Literal[
     "arduino_micro",
     "balboa_board",
+    "balboa_kit",
     "camera_module_3",
     "capacitor",
     "cartridge_fuse",
@@ -339,6 +340,30 @@ class AdjustedAfter(_Held):
     by: Moved
 
 
+#: How far a part may be from meeting the ones that say where it stands, in millimetres.
+MOST_RESIDUAL_MM = 1.0
+
+
+class Residual(_Held):
+    """How far, at most, a part is from meeting what it was fitted to."""
+
+    value: Annotated[Finite, Field(ge=0, le=MOST_RESIDUAL_MM)]
+    unit: Literal["mm"]
+
+
+class FittedAfter(_Held):
+    """A place found after the run, by code: the run has its neighbours in theirs and not it.
+
+    The neighbours' holes and faces meet the part's own there, and nowhere else.
+    """
+
+    kind: Literal["fitted_after_the_run"]
+    #: The run's file that gives the neighbours their places.
+    file: RunFile
+    to: Annotated[tuple[Id, ...], Field(min_length=1, max_length=50)]
+    residual: Residual
+
+
 class LineNumber(_Held):
     """A line of a file, counted from 1."""
 
@@ -360,7 +385,7 @@ PlaceSource = Annotated[
 ]
 #: Where a part in its place comes from.
 InstanceSource = Annotated[
-    FromRun | FromMaker | WrittenAfter | ArrangedAfter | AdjustedAfter,
+    FromRun | FromMaker | WrittenAfter | ArrangedAfter | AdjustedAfter | FittedAfter,
     Field(discriminator="kind"),
 ]
 
@@ -1076,6 +1101,8 @@ def _newer(held: object) -> set[str]:
         return {"part arranged after the run"}
     if isinstance(held, AdjustedAfter):
         return {"part moved after the run"}
+    if isinstance(held, FittedAfter):
+        return {"part fitted after the run"}
     if not isinstance(held, BaseModel):
         return set()
     if isinstance(held, Part | Unplaced | Given) and held.count is None:

@@ -16,6 +16,7 @@ export type Vec3 = readonly [number, number, number];
 export const DRAWINGS = [
   "arduino_micro",
   "balboa_board",
+  "balboa_kit",
   "camera_module_3",
   "capacitor",
   "cartridge_fuse",
@@ -139,6 +140,13 @@ export type Source =
       readonly axis: "x" | "y" | "z";
       /** Which way and how far it was moved along the axis, in millimetres. */
       readonly by: number;
+    }
+  | {
+      /** A place found from the parts it is joined to, which the run does place. */
+      readonly kind: "fitted_after_the_run";
+      readonly file: string;
+      /** How far at most it is from meeting them, in millimetres. */
+      readonly residual: number;
     }
   | { readonly kind: "run_log"; readonly line: number };
 
@@ -479,6 +487,7 @@ function source(value: unknown): Source {
       "written_after_the_run_by_an_ai",
       "arranged_after_the_run",
       "adjusted_after_the_run",
+      "fitted_after_the_run",
       "run_log",
     ] as const,
     "where an entry comes from",
@@ -496,6 +505,12 @@ function source(value: unknown): Source {
       file: text(held.file, "a file of the run"),
       axis: oneOf(held.axis, ["x", "y", "z"] as const, "the axis a part was moved along"),
       by: measure(held.by, "mm", "how far a part was moved"),
+    };
+  if (kind === "fitted_after_the_run")
+    return {
+      kind,
+      file: text(held.file, "a file of the run"),
+      residual: measure(held.residual, "mm", "how far a part is from what it is fitted to"),
     };
   if (kind === "run_log") return { kind, line: measure(held.line, "line", "a line of the log") };
   return { kind };

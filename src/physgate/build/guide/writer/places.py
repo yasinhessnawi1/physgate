@@ -34,12 +34,14 @@ from physgate.build.guide.schema import (
     Drawing,
     Figure,
     Fit,
+    FittedAfter,
     FromRun,
     Instance,
     InstanceSource,
     Moved,
     Part,
     Polarity,
+    Residual,
     Safety,
     Unplaced,
     Volume,
@@ -69,6 +71,7 @@ from physgate.build.guide.writer.catalogue import (
     CATALOGUE,
     Entry,
     InRun,
+    Mates,
     Mount,
     SizeError,
     body_of,
@@ -76,6 +79,7 @@ from physgate.build.guide.writer.catalogue import (
     shown,
 )
 from physgate.build.guide.writer.facts import Collected, Gap, Judged, MadePiece, _Held
+from physgate.build.guide.writer.mates import Stand, stands
 from physgate.build.guide.writer.meshes import (
     Hole,
     cross,
@@ -99,6 +103,7 @@ from physgate.build.guide.writer.references import (
     References,
     Row,
     held,
+    quoted,
     rows_of,
     three,
 )
@@ -107,7 +112,7 @@ from physgate.build.guide.writer.work import Work, WorkError
 
 # -- what comes out ------------------------------------------------------------------------------
 
-Kind = Literal["recorded", "adjusted", "not_recorded", "refused"]
+Kind = Literal["recorded", "adjusted", "fitted", "not_recorded", "refused"]
 GapKind = Literal["not_recorded", "conflict", "unreadable"]
 
 
@@ -224,7 +229,9 @@ FITS: Mapping[frozenset[Drawing | None], tuple[float, str]] = {
     frozenset({"shaft_with_flat", "miter_gear_20"}): (6.0, _ON_SHAFT),
     frozenset({"shaft_with_flat", "shaft_collar"}): (6.0, _ON_SHAFT),
     frozenset({"shaft_with_flat", "push_on_ring"}): (6.0, _ON_SHAFT),
+    frozenset({"balboa_kit", "miter_gear_20"}): (6.0, _ON_SHAFT),
     # None is a piece the run made.
+    frozenset({"balboa_kit", None}): (6.0, _ON_SHAFT),
     frozenset({"shaft_with_flat", None}): (6.0, _ON_SHAFT),
 }  # fmt: skip
 
@@ -350,6 +357,8 @@ class _Resolver:
         self.made = {one.name: one for one in collected.made}
         self.triangles: dict[str, list[Triangle]] = {}
         self.holes: list[Hole] = []
+        #: The same by the placed piece they are in.
+        self.holes_of: dict[str, list[Hole]] = {}
         #: Each solid of the assembly's file, and those that are a made piece's.
         self.solids: list[list[Triangle]] = []
         self.taken: set[int] = set()
@@ -359,6 +368,8 @@ class _Resolver:
         self.source: dict[str, str] = {}
         self.unsure: dict[str, str | None] = {}
         self.moved: dict[str, tuple[int, float]] = {}
+        #: Where a part stands by what it is joined to, and the placed pieces it was joined to.
+        self.fitted: dict[str, tuple[Stand, tuple[str, ...]]] = {}
         self.part_of: dict[str, str] = {}
         self.nuts: list[Vec] = []
         self.numbers: Counter[str] = Counter()
@@ -498,7 +509,10 @@ class _Resolver:
                 if how is None:
                     self.unsure[name] = UNCONFIRMED
                     self.say(label, "nothing else the run has confirms its pose", "not_recorded")
-                self.holes += [one.placed(way, spot) for one in holes_of(self.surface(piece))]
+                self.holes_of[name] = [
+                    one.placed(way, spot) for one in holes_of(self.surface(piece))
+                ]
+                self.holes += self.holes_of[name]
                 self.out.outcomes.append(
                     Outcome(
                         part=piece.name, instance=name, count=1, kind="recorded",
@@ -732,6 +746,7 @@ class _Resolver:
 
     def bought(self) -> None:
         things: list[_Thing] = []
+        fits: list[tuple[Bought, Part, Mates | None]] = []
         # A nut says on which side of its hole the screw's head is, so nuts are read first.
         ordered = sorted(
             enumerate(self.given.bought),
@@ -760,7 +775,7 @@ class _Resolver:
                 self.lost(one.id, count, "refused", against)
                 continue
             if one.at is None:
-                self.lost(one.id, count, "not_recorded", "no record gives it a position")
+                fits.append((one, part, None if entry is None else entry.mates))
                 continue
             try:
                 with held():
@@ -792,6 +807,53 @@ class _Resolver:
             if missing > 0:
                 self.lost(one.id, missing, "not_recorded", "no record gives these a position")
         self.stand(things)
+        # A place that is found gives way to one that is recorded, so these come last.
+        for one, part, mates in fits:
+            why, count = "no record gives it a position", self.counted[one.id]
+            if mates is not None and count == 1:
+                try:
+                    with held():
+                        self.fit(one, part, mates)
+                    continue
+                except (PlaceError, WorkError, MeshError) as exc:
+                    why = f"{why}, and {exc}"
+            self.lost(one.id, count, "not_recorded", why)
+
+    def fit(self, one: Bought, part: Part, mates: Mates) -> None:
+        """Place a part the run placed only the neighbours of, where they all meet it.
+
+        Raises:
+            PlaceError: they meet it nowhere, in more than one way, or only inside another part.
+        """
+        if part.drawn is None:
+            msg = "no record gives its size"
+            raise PlaceError(msg)
+        drawing, shape = part.drawn.name, Shapes(part.shape)
+        ways = stands(mates, self.holes_of, SQUARE_TURNS)
+        if not ways:
+            msg = "the pieces made for it do not meet its holes, shaft and faces in any one place"
+            raise PlaceError(msg)
+        clear = [
+            (way, solid)
+            for way in ways
+            for solid in [Placed.put(shape, way.turn, way.at)]
+            if not self.shares(solid, drawing)
+        ]
+        if not clear:
+            msg = "where the pieces made for it meet it, it would stand inside another part"
+            raise PlaceError(msg)
+        open_ = None
+        if len(clear) > 1:
+            if one.either is None:
+                msg = (
+                    f"the pieces made for it meet it in {len(clear)} ways, and no record says which"
+                )
+                raise PlaceError(msg)
+            open_ = f"The design says of it: {quoted(self.work, one.either)}"[:190]
+        way, solid = clear[0]
+        name = self.put(one.id, solid, drawing, self.source[way.to[0]])
+        self.fitted[name] = way, way.to
+        self.unsure[name] = open_
 
     def unnamed(self) -> None:
         """List what the run buys, and the solids it has, that no reference names."""
@@ -876,6 +938,24 @@ class _Resolver:
         except (PlaceError, WorkError):
             return None
 
+    def by_model(self, number: str) -> int | None:
+        """How many rows of the run's tables name the maker's model of a part, by its digest."""
+        entry = next((e for (_, known), e in CATALOGUE.items() if known == number), None)
+        if entry is None or entry.mates is None:
+            return None
+        digest = entry.mates.model
+        rows = 0
+        for name in self.work.names:
+            if name.startswith("modules/") and name.endswith((".tsv", ".csv")):
+                try:
+                    text = self.work.read(name).decode("utf-8")
+                except (WorkError, UnicodeDecodeError):
+                    continue
+                here = sum(digest in line for line in text.splitlines())
+                # The same model may be named by more than one table.
+                rows = max(rows, here)
+        return rows or None
+
     def count(self) -> None:
         """Count every bought part from the run's records, and refuse what goes against them.
 
@@ -885,6 +965,8 @@ class _Resolver:
         of_it: dict[str, list[Bought]] = defaultdict(list)
         for one in self.given.bought:
             self.counted[one.id] = self.there(one)
+            if one.at is None and isinstance(one.part, str):
+                self.counted[one.id] = self.by_model(one.part)
             if isinstance(one.part, str):
                 of_it[one.part].append(one)
         for number, those in of_it.items():
@@ -1198,6 +1280,12 @@ class _Resolver:
                     kind="adjusted_after_the_run", file=self.source[name], axis=along,
                     by=Moved(value=by, unit="mm"),
                 )  # fmt: skip
+            if name in self.fitted:
+                stand, to = self.fitted[name]
+                source = FittedAfter(
+                    kind="fitted_after_the_run", file=self.source[name], to=to,
+                    residual=Residual(value=round(stand.residual, 2), unit="mm"),
+                )  # fmt: skip
             out.instances.append(
                 Instance(
                     source=source, id=name, part=part, position=position(solid.at),
@@ -1207,6 +1295,13 @@ class _Resolver:
             )  # fmt: skip
             if self.drawing[name] is not None:
                 moved = self.moved.get(name)
+                if name in self.fitted:
+                    stand, to = self.fitted[name]
+                    why = f"its fit to {', '.join(to)}, {stand.residual:.2f} mm off at most"
+                    out.outcomes.append(
+                        Outcome(part=part, instance=name, count=1, kind="fitted", why=why)
+                    )
+                    continue
                 out.outcomes.append(
                     Outcome(
                         part=part, instance=name, count=1,
