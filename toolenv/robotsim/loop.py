@@ -27,9 +27,7 @@ import hashlib
 import json
 import math
 import os
-import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -39,20 +37,18 @@ import mujoco
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from body import SIDES, Robot, read_robot  # noqa: E402 - the line above finds it
-from machine import Machine  # noqa: E402
+from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line above finds it
+from body import SIDES, Robot, read_robot  # noqa: E402
+from machine import Machine, PackError  # noqa: E402
 from quantities import MAX_BYTES, RobotError  # noqa: E402
 from wiring import read_wiring  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-AVRSIM = os.path.join(os.path.dirname(HERE), "avrsim", "bin", "avrsim")
 MAX_SECONDS = 600.0
 #: How long at the end "at the end" is.
 LAST_S = 1.0
 #: A robot leaning more than this in its last second is not called standing. Our own figure.
 UPRIGHT_DEG = 10.0
 STOOD, FELL, NOT_DECIDED = "stood", "fell", "not decided"
-ANSWER_S = 60.0
 CLOCK_HZ = 16e6
 #: Held level, a firmware may have nothing to command, so a driver it has kept awake this long
 #: is let go too; not one tied awake, which says nothing of the firmware.
@@ -84,68 +80,6 @@ class Push:
     at_s: float
     tilt_rate: float
     tilt_only: bool = False
-
-
-class Firmware:
-    """The compiled firmware on the simulated board, stepped through its two pipes."""
-
-    def __init__(self, elf: str, setup: dict[str, Any], avrsim: str = AVRSIM) -> None:
-        """Start the simulator on ``elf`` with ``setup`` (its setup.js)."""
-        self._folder = tempfile.TemporaryDirectory(prefix="robotsim-")
-        path = os.path.join(self._folder.name, "setup.json")
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(setup, file)
-        with open(os.path.join(self._folder.name, "stderr"), "wb") as errors:
-            self._process = subprocess.Popen(
-                [avrsim, "step", "--elf", os.path.abspath(elf), "--setup", path],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, cwd="/",
-                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-            )  # fmt: skip
-        self.header = self._answer("header")
-
-    def _answer(self, kind: str) -> dict[str, Any]:
-        assert self._process.stdout is not None
-        line = self._process.stdout.readline()
-        if not line.endswith(b"\n"):
-            self._process.wait(timeout=ANSWER_S)
-            with open(os.path.join(self._folder.name, "stderr"), "rb") as file:
-                said = file.read(2000).decode("utf-8", "replace").strip()
-            self.close()
-            raise RobotError(f"the simulated board stopped: {said or 'it said nothing'}")
-        found = json.loads(line)
-        if not isinstance(found, dict) or found.get("type") != kind:
-            raise RobotError(f"the simulated board answered no {kind}")
-        return found
-
-    def step(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        """One millisecond on ``inputs``."""
-        assert self._process.stdin is not None
-        # A board that has stopped says why on its own; the broken pipe says less.
-        with contextlib.suppress(BrokenPipeError):
-            self._process.stdin.write(json.dumps(inputs).encode("ascii") + b"\n")
-            self._process.stdin.flush()
-        return self._answer("step")
-
-    def finish(self) -> dict[str, Any]:
-        """End the run; what it can stand behind."""
-        assert self._process.stdin is not None
-        with contextlib.suppress(BrokenPipeError):
-            self._process.stdin.close()
-        found = self._answer("end")
-        self._process.wait(timeout=ANSWER_S)
-        self.close()
-        return found
-
-    def close(self) -> None:
-        """Stop the simulator, if it still runs."""
-        if self._process.poll() is None:
-            self._process.kill()
-            self._process.wait(timeout=ANSWER_S)
-        for pipe in (self._process.stdin, self._process.stdout):
-            if pipe is not None:
-                with contextlib.suppress(BrokenPipeError):
-                    pipe.close()
-        self._folder.cleanup()
 
 
 def board_setup(
@@ -254,6 +188,7 @@ def simulate(
     watch: tuple[tuple[str, str], ...] = (),
     record: Callable[[dict[str, Any]], None] = lambda row: None,
     avrsim: str = AVRSIM,
+    answer_s: float = ANSWER_S,
 ) -> dict[str, Any]:
     """Run the robot with its firmware for ``seconds`` of board time from power-on.
 
@@ -267,6 +202,7 @@ def simulate(
         watch: Variables of the firmware to record: (symbol, type).
         record: Called with each millisecond's row.
         avrsim: The simulator's launcher.
+        answer_s: How long the simulator may take over one answer.
 
     Returns:
         The measurements, each with its unit.
@@ -283,9 +219,11 @@ def simulate(
     asleep_again: int | None = None
     peak = 0.0
     most_current, least_pack = 0.0, robot.battery.voltage
-    firmware = Firmware(elf, setup, avrsim)
+    board: Board | None = None
+    end: dict[str, Any] | None = None
     started = time.perf_counter()
     try:
+        board = Board(elf, setup, avrsim, answer_s)
         for step in range(seen.steps):
             released = seen.released
             if released is not None:
@@ -296,10 +234,9 @@ def simulate(
             volts = dict(steady)
             if "pack" in setup["analog"]:
                 volts["pack"] = min(5.5, machine.pack_voltage * wiring["pack_share"])
-            answer = firmware.step(
+            answer = board.step(
                 {"accel_g": accel, "gyro_dps": gyro, "counts": machine.counts(), "analog_v": volts}
             )
-            seen.done = step + 1
             shares = [answer["driver"][channel] for channel in ("a", "b")]
             seen.awake = any(s["standby"] < 1 for s in shares)
             awake_ms = awake_ms + 1 if seen.awake and setup["driver"]["stby"] != "high" else 0
@@ -327,6 +264,7 @@ def simulate(
                     seen.fell = (step, touching)
                 most_current = max(most_current, *map(abs, machine.current))
                 least_pack = min(least_pack, machine.pack_voltage)
+            seen.done = step + 1
             record(_row(step, released is not None, machine, answer))
             if answer["evidence_end"] is not None:
                 seen.ended = (
@@ -334,9 +272,14 @@ def simulate(
                     f"{answer['evidence_end'].get('cause')}"
                 )
                 break
-        end = firmware.finish()
+        end = board.finish()
+    except BoardError as error:
+        seen.ended = seen.ended or str(error)
+    except PackError as error:
+        seen.ended = str(error)
     finally:
-        firmware.close()
+        if board is not None:
+            board.close()
     wall = time.perf_counter() - started
     let_go = seen.released is not None
 
@@ -348,9 +291,14 @@ def simulate(
     return {
         "outcome": outcome(seen),
         "chip_resets": [
-            {"cause": reset.get("cause"), "after_power_on": _seconds(reset["cycle"] / CLOCK_HZ)}
+            {
+                "cause": reset.get("cause"),
+                "after_power_on": _seconds(reset.get("cycle", 0) / CLOCK_HZ),
+            }
             for reset in end["resets"][1:]
-        ],
+        ]
+        if end
+        else None,
         "firmware_self_check": {
             "watched": check[0] if check else None,
             "first_failed_after_power_on": (
@@ -379,7 +327,7 @@ def simulate(
         "least_pack_voltage": {"value": least_pack, "unit": "V"} if let_go else None,
         "simulated_time": _seconds(seen.done / 1000),
         "wall_time": _seconds(wall),
-        "board": {**{k: v for k, v in firmware.header.items() if k != "type"}, "end": end},
+        "board": {**(board.header if board else {}), "end": end},
     }
 
 

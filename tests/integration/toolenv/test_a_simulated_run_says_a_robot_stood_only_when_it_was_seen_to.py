@@ -6,11 +6,12 @@ two nothing but the board's answers decides what the run can say of it.
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
 import pytest
-from robot_fixture import write_robot
+from robot_fixture import ROBOT, assumed, write_robot
 from robotsim_rig import play
 
 pytestmark = pytest.mark.integration
@@ -84,3 +85,37 @@ def test_what_lies_in_the_check_s_memory_before_the_firmware_clears_it_is_no_fai
     value, _, found = _outcome(tmp_path, changes)
     assert value == "stood"
     assert found["firmware_self_check"]["first_failed_after_power_on"] is None
+
+
+@pytest.mark.parametrize(
+    ("how", "why"),
+    [
+        ("hang", "gave no answer in 2 s"),
+        ("endless", "a line longer than"),
+        ("garbage", "not JSON"),
+        ("no driver", "no shares of the driver's channel a"),
+        ("nan", "no shares of the driver's channel a"),
+        ("die", "it broke"),
+    ],
+)
+@pytest.mark.parametrize("when", ["at the start", "on the way"])
+def test_a_board_that_stops_answering_ends_the_run_undecided_with_the_reason(
+    tmp_path: Path, how: str, why: str, when: str
+) -> None:
+    changes = [(1300, {"misbehaves": how})] if when == "on the way" else []
+    plan = {} if changes else {"header": how}
+    found, rows, _ = play(tmp_path, write_robot(tmp_path), changes, "seconds=2, answer_s=2", **plan)
+    assert found["outcome"]["value"] == "not decided"
+    if when == "on the way":
+        assert why in found["outcome"]["reason"] and len(rows) == 1300
+        assert "cut short at 1.300 s of 2.000 s" in found["outcome"]["reason"]
+    else:
+        assert "cut short at 0.000 s" in found["outcome"]["reason"] and rows == []
+
+
+def test_a_pack_pulled_to_nothing_ends_the_run_undecided(tmp_path: Path) -> None:
+    robot = copy.deepcopy(ROBOT)
+    robot["battery"]["resistance"] = assumed(200.0, "ohm", 0, 500)
+    found, _, _ = play(tmp_path, write_robot(tmp_path, robot), [], "seconds=2")
+    assert found["outcome"]["value"] == "not decided"
+    assert "falls to zero" in found["outcome"]["reason"]

@@ -36,6 +36,10 @@ from quantities import RobotError  # noqa: E402
 PUSH_S = 0.002
 
 
+class PackError(Exception):
+    """The pack cannot give what the motors and the electronics ask of it."""
+
+
 def currents(
     robot: Robot, driven: Mapping[str, float], closed: Mapping[str, float], rates: Any
 ) -> tuple[Any, float]:
@@ -60,7 +64,7 @@ def currents(
     )
     voltage = open_voltage / (1 + battery.resistance * float(d @ d) / resistance)
     if voltage <= 0:
-        raise RobotError("the pack's voltage falls to zero under its load")
+        raise PackError("the pack's voltage falls to zero under its load")
     return (d * voltage - back) / resistance, voltage
 
 
