@@ -73,6 +73,7 @@ import fastener_table  # noqa: E402
 import geometry  # noqa: E402
 from assembly_numbers import (  # noqa: E402
     HOLD_MM,
+    LINES_DRAWN,
     LISTED_MM,
     LOOKS,
     MEASUREMENTS,
@@ -90,6 +91,7 @@ from assembly_solids import (  # noqa: E402
     KernelRefusedError,
     Motion,
     NotReachedError,
+    Work,
     asked,
     least_and_most,
 )
@@ -167,7 +169,8 @@ class Fit:
         """Build every body of ``record``, reading its files from ``root``."""
         self.record = record
         self.motion = Motion(record.joints)
-        self.relations = Relations(record, self.motion)
+        self.work = Work(MEASUREMENTS, LOOKS, LINES_DRAWN)
+        self.relations = Relations(record, self.motion, self.work)
         self.findings: list[Finding] = []
         self.notes: list[Finding] = []
         self.pairs: list[Pair] = []
@@ -177,8 +180,6 @@ class Fit:
             fastener.id: {*fastener.through, fastener.into} - {None}
             for fastener in record.fasteners
         }
-        self.steps = 0
-        self._looks = 0
         self._shapes: dict[Exact, Any] = {}
         self._placed: dict[tuple[Any, ...], Any] = {}
         self._bounds: dict[tuple[Any, ...], solids.Bounds] = {}
@@ -195,6 +196,10 @@ class Fit:
             self.bodies += (
                 self._try((fastener.id,), "be built", solids.fastener_bodies, fastener) or []
             )
+        self._order = {body.id: index for index, body in enumerate(self.bodies)}
+        self._owned: dict[str, list[Body]] = {}
+        for body in self.bodies:
+            self._owned.setdefault(body.owner, []).append(body)
 
     def _try(self, about: tuple[str, ...], what: str, call: Callable[..., Any], *given: Any) -> Any:  # noqa: ANN401 - whatever the call takes
         """What ``call`` answers, or None and a finding that says why there is nothing."""
@@ -204,18 +209,6 @@ class Fit:
             text = f"{' and '.join(about)} could not {what}, so nothing about it is decided: "
             self.findings.append(Finding(NOT_DECIDED, about, f"{text}{refused}."))
             return None
-
-    def _step(self) -> None:
-        """Count one solid placed or one pair measured, and stop where the bound is reached."""
-        if self.steps >= MEASUREMENTS:
-            raise NotReachedError(f"{MEASUREMENTS:g} measurements")
-        self.steps += 1
-
-    def _look(self) -> None:
-        """Count one pair looked at, and stop where the bound is reached."""
-        if self._looks >= LOOKS:
-            raise NotReachedError(f"{LOOKS:g} looks at a pair")
-        self._looks += 1
 
     # ---- files ------------------------------------------------------------------------------
 
@@ -281,7 +274,7 @@ class Fit:
         """The body's outer solid where ``pose`` puts it."""
         key = (body.id, self.motion.between(body.moves_with, None, pose))
         if key not in self._placed:
-            self._step()
+            self.work.measure()
             self._placed[key] = self.motion.shape(body.outer, body.moves_with, pose)
         return self._placed[key]
 
@@ -298,13 +291,15 @@ class Fit:
             for pose in self.record.poses:
                 if self._try((body.id,), "be placed", self.bounds, body, pose) is None:
                     self.bodies.remove(body)
+                    self._owned[body.owner].remove(body)
                     break
 
     def measure(self, a: Body, b: Body, pose: Pose) -> Pair:
         """What ``a`` and ``b`` measure in ``pose``, and in every pose that places them alike."""
         key = (a.id, b.id, self.motion.between(a.moves_with, b.moves_with, pose))
         if key not in self._measured:
-            self._step()
+            self.work.measure()
+            self.work.look(len(self.record.poses))
             alike = [
                 other.id
                 for other in self.record.poses
@@ -322,7 +317,7 @@ class Fit:
         both = solids.shared(one, other) if apart == 0 else None
         volume = solids.volume_of(both)
         cover = self.relations.cover(a, b, pose, alike, both)
-        left, covered_by = solids.thick(cover.left), " and ".join(cover.by)
+        left, covered_by = solids.thick(cover.left, self.work), " and ".join(cover.by)
         said = left if not cover.unsure else cover.left
         if solids.volume_of(said) <= SHARED_MM3:
             gap = 0.0 if volume > 0 else solids.distance(one, other)
@@ -331,7 +326,9 @@ class Fit:
             pair = Pair(a, b, result, alike, gap, volume, covered_by=covered_by)
             over = solids.volume_of(cover.left)
             if over > SHARED_MM3 or left is not None:
-                thick = max(solids.thickness(solid) for solid in solids.solids_of(cover.left))
+                thick = max(
+                    solids.thickness(solid, self.work) for solid in solids.solids_of(cover.left)
+                )
                 pair.skin = (over, thick)
             return pair
         left = said
@@ -379,6 +376,16 @@ class Fit:
         named = self._named.get(body.owner, set())
         return [other for other in self._others(body) if not named or other.owner in named]
 
+    def _in_order(self, one: Body, other: Body) -> tuple[Body, Body]:
+        """Two bodies as the record lists them, so that a pair has one name."""
+        return (one, other) if self._order[one.id] < self._order[other.id] else (other, one)
+
+    def _between(self, a: str, b: str, pose: Pose) -> list[Pair]:
+        """What every body of the entry ``a`` measures to every one of ``b`` in ``pose``."""
+        ones, others = self._owned.get(a, []), self._owned.get(b, [])
+        self.work.look(len(ones) * len(others))
+        return [self.measure(*self._in_order(one, other), pose) for one in ones for other in others]
+
     def _others(self, body: Body) -> list[Body]:
         return [other for other in self.bodies if other.owner != body.owner]
 
@@ -389,7 +396,7 @@ class Fit:
                 for b in self.bodies[index + 1 :]:
                     if a.owner == b.owner:
                         continue
-                    self._look()
+                    self.work.look()
                     if solids.box_gap(self.bounds(a, pose), self.bounds(b, pose)) <= LISTED_MM:
                         self.measure(a, b, pose)
 
@@ -501,12 +508,10 @@ class Fit:
 
         Beside it, the pairs on the way that could not be measured: one of them may be nearer.
         """
-        own = self.bounds(body, pose)
+        own, others = self.bounds(body, pose), self._rests_on(body)
+        self.work.look(len(self.bodies))
         apart = sorted(
-            (
-                (solids.box_gap(own, self.bounds(other, pose)), other)
-                for other in self._rests_on(body)
-            ),
+            ((solids.box_gap(own, self.bounds(other, pose)), other) for other in others),
             key=lambda found: found[0],
         )
         best: Pair | None = None
@@ -514,7 +519,7 @@ class Fit:
         for least, other in apart:
             if least >= nearest:
                 break
-            a, b = sorted((body, other), key=self.bodies.index)
+            a, b = self._in_order(body, other)
             pair = self.measure(a, b, pose)
             if pair.gap is None:
                 missed.append(pair)
@@ -530,18 +535,20 @@ class Fit:
             self._try((body.id,), "be read solid by solid", self._islands, body)
 
     def _islands(self, body: Body) -> None:
-        groups = solids.pieces_of(body.outer)
+        groups = solids.pieces_of(body.outer, self.work)
         if not groups[1:]:
             return
         for index, group in enumerate(groups, start=1):
             alone: list[tuple[float, str, str]] = []
             for pose in self.record.poses:
+                self.work.measure()
                 shape = self.motion.shape(group, body.moves_with, pose)
                 own, near, name = solids.bounds(shape), math.inf, ""
+                self.work.look(len(self.bodies))
                 for other in self._others(body):
                     if solids.box_gap(own, self.bounds(other, pose)) >= near:
                         continue
-                    self._step()
+                    self.work.measure()
                     gap = solids.distance(shape, self.placed(other, pose))
                     near, name = min((near, name), (gap, other.id))
                     if near <= TOUCHING_MM:
@@ -567,7 +574,7 @@ class Fit:
         """
         found = []
         for body in self.bodies:
-            own = {other.part for other in self.bodies if other.owner == body.owner}
+            own = {other.part for other in self._owned[body.owner]}
             if body.part == solids.SHANK and own & {solids.HEAD, solids.NUT}:
                 continue
             washer = {solids.HEAD: solids.HEAD_WASHER, solids.NUT: solids.NUT_WASHER}.get(body.part)
@@ -614,23 +621,22 @@ class Fit:
         group is the design, and of equal ones the one with the entry the record lists first.
         """
         whole = {piece.id: piece.part_of or piece.id for piece in self.record.pieces}
-        order = {body.id: index for index, body in enumerate(self.bodies)}
-        holds = [{one.a, one.b} for one in self.record.relations if one.kind == "held"]
+        order = self._order
+        holds = [one for one in self.record.relations if one.kind == "held"]
         loose: dict[tuple[str, tuple[str, ...]], list[tuple[float, str, str]]] = {}
         for pose in self.record.poses:
-            for index, a in enumerate(self.bodies):
-                for b in self.bodies[index + 1 :]:
-                    if {a.owner, b.owner} in holds:
-                        self.measure(a, b, pose)
+            for hold in holds:
+                self._between(hold.a, hold.b, pose)
             groups, open_ = self._joined(whole, pose)
             groups.sort(key=lambda one: (-len({b.owner for b in one}), order[one[0].id]))
             for group in groups[1:]:
                 owners = tuple(dict.fromkeys(body.owner for body in group))
                 if not owners[1:]:
                     continue
-                rest = [body for body in self.bodies if all(body is not own for own in group)]
+                inside = {body.id for body in group}
+                rest = [body for body in self.bodies if body.id not in inside]
                 gap, name = self._apart(group, rest, pose)
-                doubt = {body.id for body in group} & open_
+                doubt = inside & open_
                 check = NOT_DECIDED if doubt else FLOATING
                 loose.setdefault((check, owners), []).append((gap, pose.id, name))
         for (check, owners), found in loose.items():
@@ -656,7 +662,8 @@ class Fit:
                 links[names[0]].add(name)
                 links[name].add(names[0])
         doubtful: set[str] = set()
-        for pair in list(self._measured.values()):
+        self.work.look(len(self._measured) + len(self.bodies))
+        for pair in self._measured.values():
             if pose.id not in pair.poses:
                 continue
             rough = TOUCHING_MM + pair.a.bigger + pair.b.bigger
@@ -679,11 +686,14 @@ class Fit:
                 more = links[name] - seen
                 seen |= more
                 waiting += sorted(more)
-            groups.append([by_id[name] for name in sorted(found, key=list(by_id).index)])
+            groups.append(
+                [by_id[name] for name in sorted(found, key=lambda name: self._order[name])]
+            )
         return groups, doubtful
 
     def _apart(self, group: Sequence[Body], rest: Sequence[Body], pose: Pose) -> tuple[float, str]:
         """How far ``group`` is from the nearest of ``rest``, and which that is."""
+        self.work.look(len(group) * len(rest))
         apart = sorted(
             (solids.box_gap(self.bounds(own, pose), self.bounds(other, pose)), i, j)
             for i, own in enumerate(group)
@@ -693,7 +703,7 @@ class Fit:
         for least, i, j in apart:
             if least >= near:
                 break
-            a, b = sorted((group[i], rest[j]), key=self.bodies.index)
+            a, b = self._in_order(group[i], rest[j])
             gap = self.measure(a, b, pose).gap
             near, name = min((near, name), (math.inf if gap is None else gap, rest[j].id))
         return near, name
@@ -701,13 +711,12 @@ class Fit:
     def _held(self, body: Body, pose: Pose) -> str:
         """The stated relation that holds ``body`` where ``pose`` puts it, or no text."""
         for name in self.relations.holders(body.owner):
-            for other in self.bodies:
-                if other.owner == name:
-                    a, b = sorted((body, other), key=self.bodies.index)
-                    gap = self.measure(a, b, pose).gap
-                    found = "" if gap is None else self.relations.holds(body, other, gap, pose.id)
-                    if found:
-                        return found
+            for other in self._owned.get(name, []):
+                self.work.look()
+                gap = self.measure(*self._in_order(body, other), pose).gap
+                found = "" if gap is None else self.relations.holds(body, other, gap, pose.id)
+                if found:
+                    return found
         return ""
 
     def _float(self, body: Body, check: str, name: str, found: Sequence[tuple[float, str]]) -> None:
@@ -751,13 +760,7 @@ class Fit:
                 continue
             missed, nearer = [], []
             for pose in self.record.poses:
-                pairs = [
-                    self.measure(*sorted((a, b), key=self.bodies.index), pose)
-                    for a in self.bodies
-                    if a.owner == relation.a
-                    for b in self.bodies
-                    if b.owner == relation.b
-                ]
+                pairs = self._between(relation.a, relation.b, pose)
                 known = [pair for pair in pairs if pair.gap is not None]
                 if known and len(known) == len(pairs):
                     nearer.append((pose.id, known))
@@ -799,7 +802,6 @@ class Fit:
         """Every screw's nut and holes."""
         for fastener in self.record.fasteners:
             self.relations.nut(fastener)
-            self._step()
             what = "be held to its holes"
             self._try((fastener.id,), what, self.relations.holes, fastener, self.bodies)
             why = fastener_table.unlisted(fastener.standard, fastener.size, fastener.length)

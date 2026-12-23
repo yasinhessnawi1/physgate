@@ -187,7 +187,7 @@ def test_a_screw_that_ends_far_past_its_nut_is_said_with_how_far(
     given["fasteners"][0] |= {"length": {"value": length, "unit": "mm"}, "washers": []}
     given["fasteners"][0]["nut"]["at"]["value"] = 5.2
     record = fit.assembly_record.parse(json.dumps(given))
-    relations = fit.Relations(record, fit.Motion(record.joints))
+    relations = fit.Relations(record, fit.Motion(record.joints), fit.Work(0, 0, 0))
     relations.nut(record.fasteners[0])
     found = [*relations.findings, *relations.notes]
     # An M2 nut 1.6 mm high at 5.2: five turns of its thread are 2 mm, ten are 4 mm.

@@ -98,6 +98,7 @@ TOLERANCES: Mapping[str, Mapping[str, Any]] = {
         10_000, "1", "the check places and measures no more solids than this, and says so"
     ),
     "looks": _entry(20_000_000, "1", "nor looks at more pairs to see whether they are near"),
+    "lines": _entry(100_000, "1", "nor draws more lines, circles and balls through the solids"),
 }
 
 SHARED_MM3: float = TOLERANCES["shared_volume"]["value"]
@@ -131,3 +132,4 @@ LINES: int = TOLERANCES["thread_lines"]["value"]
 WAYS: int = TOLERANCES["ways_across"]["value"]
 MEASUREMENTS: int = TOLERANCES["measurements"]["value"]
 LOOKS: int = TOLERANCES["looks"]["value"]
+LINES_DRAWN: int = TOLERANCES["lines"]["value"]

@@ -85,6 +85,7 @@ from assembly_solids import (  # noqa: E402
     Finding,
     KernelRefusedError,
     Motion,
+    Work,
     angle,
     dot,
     minus,
@@ -106,6 +107,8 @@ SAID = {
 }
 #: What is said of a gear where it lies within its roots: a hub.
 NARROWER = "narrower"
+#: The most circles that are drawn through one gear at one level to count its teeth.
+CIRCLES = len(("inner", "roots", "middle", "tips", "past"))
 COVERING = ("thread", "press_fit", "crush", "gear_mesh", "other_gears")
 #: How many times a depth that no statement covers is halved to find it.
 HALVINGS = 16
@@ -151,10 +154,14 @@ def name_of(relation: Relation) -> str:
 class Relations:
     """The relations of one record, and what became of each as its pairs were measured."""
 
-    def __init__(self, record: Record, motion: Motion) -> None:
-        """Keep ``record``'s relations; nothing is measured yet."""
+    def __init__(self, record: Record, motion: Motion, work: Work) -> None:
+        """Keep ``record``'s relations; nothing is measured yet. ``work`` counts what will be."""
         self.record = record
         self.motion = motion
+        self.work = work
+        self._between: dict[frozenset[str], list[Relation]] = {}
+        for relation in record.relations:
+            self._between.setdefault(frozenset((relation.a, relation.b)), []).append(relation)
         self.findings: list[Finding] = []
         self.notes: list[Finding] = []
         self.covered: list[dict[str, Any]] = []
@@ -229,9 +236,10 @@ class Relations:
                 continue
             if other.owner in (*fastener.through, fastener.into):
                 cover.undrawn = f"{other.id} is an envelope, which has no holes drawn"
-        for relation in self.record.relations:
-            if relation.kind not in COVERING or {relation.a, relation.b} != {a.owner, b.owner}:
+        for relation in self._of(a, b):
+            if relation.kind not in COVERING:
                 continue
+            self.work.measure()
             first, second = (a, b) if relation.a == a.owner else (b, a)
             before, measured = solids.volume_of(cover.left), {}
             if relation.kind == "thread":
@@ -256,6 +264,10 @@ class Relations:
                 self._covers(relation, (a.id, b.id), poses, amount, measured)
         return cover
 
+    def _of(self, a: Body, b: Body) -> list[Relation]:
+        """The relations stated between the entries of ``a`` and ``b``."""
+        return self._between.get(frozenset((a.owner, b.owner)), [])
+
     def _axis(self, point: Vec, axis: Vec, name: str | None, pose: Pose) -> tuple[Vec, Vec]:
         """A point and a direction that move with ``name``, where ``pose`` puts them."""
         start = self.motion.point(point, name, pose)
@@ -278,13 +290,14 @@ class Relations:
         at = solids.along(seat, axis)
         stretches = _stretches(both, seat, axis)
         low, high = stretches[0][0] - 1, stretches[-1][1] + 1
-        lines = solids.chords(both, at, thread.diameter / 2 - SKIN_MM, low, high)
+        lines = solids.chords(both, at, thread.diameter / 2 - SKIN_MM, low, high, self.work)
         # A line that meets nothing, along a groove or past an edge, says nothing of the length.
         least, most = min((line for line in lines if line > 0), default=0.0), max(lines)
         # In a round wall the thread starts sooner on one side: what it starts sooner by is its own.
         left = stated + math.fsum(end - start for start, end in stretches) - least
         for start, end in stretches:
             if left > 0:
+                self.work.measure()
                 zone = at * solids.ring(
                     outer, inner, start - SKIN_MM, min(end, start + left) + SKIN_MM
                 )
@@ -348,6 +361,7 @@ class Relations:
         found: dict[str, tuple[float, float]] = {}
         long, tight = math.inf, 0.0
         for solid in solids.solids_of(both):
+            self.work.measure()
             faces = [(float(face.radius), face.axis_of_rotation) for face in _cylinders(solid)]
             if not faces:
                 text = f"The {name_of(relation)} covers a round fit, and what they share is not"
@@ -425,6 +439,7 @@ class Relations:
 
         def under(depth: float) -> Any:  # noqa: ANN401 - the kernel's
             """What of the overlap lies deeper than ``depth`` under the soft piece's own face."""
+            self.work.measure()
             return solids.common(both, foam.moved(Location(Vector(*way) * depth)))
 
         deeper = under(stated + SIZE_MM)
@@ -475,12 +490,14 @@ class Relations:
         """
         worst: tuple[float, float] | None = None
         for solid in solids.solids_of(foam):
+            self.work.measure()
             shared = solids.common(solid, both)
             if shared is None:
                 continue
             wide = min(_length(solid, across) for across in solids.ways_across(way))
             for face in shared.faces():
                 for place, _ in solids.places_on(face):
+                    self.work.line()
                     for low, high in solids.stretches_on(solid, place, way):
                         if low - SIZE_MM <= 0 <= high + SIZE_MM:
                             found = (-low, min(high - low, wide))
@@ -533,6 +550,7 @@ class Relations:
         """
         key = (id(relation), self.motion.between(a.moves_with, b.moves_with, pose))
         if key not in self._teeth:
+            self.work.measure()
             self._teeth[key] = self._held_to(relation, a, b, pose)
         return key, self._teeth[key]
 
@@ -560,7 +578,7 @@ class Relations:
             said = []
             for side, own, shape, centre in sides:
                 level = plus(centre, along, (start + end) / 2 - dot(centre, along))
-                said.append((own, _not_those_teeth(shape, level, along, relation, side)))
+                said.append((own, self._not_those_teeth(shape, level, along, relation, side)))
             if NARROWER in [why for _, why in said]:
                 # A hub beside the other gear: it lies within its own roots and meets nothing.
                 continue
@@ -580,6 +598,47 @@ class Relations:
             )
         return Teeth(shared=together, narrow=min(end - start for start, end in spans))
 
+    def _not_those_teeth(
+        self,
+        shape: Any,  # noqa: ANN401 - the kernel's
+        level: Vec,
+        axis: Vec,
+        relation: Relation,
+        side: str,
+    ) -> str:
+        """Why ``shape`` at ``level`` is not the stated gear, or no text where it is.
+
+        :data:`NARROWER` is a hub, which lies within the stated gear's roots.
+        """
+        self.work.line(CIRCLES)
+        module, teeth = relation.numbers["module"], relation.counts[f"teeth_{side}"]
+        pitch = module * teeth / 2
+        tips, reach = pitch + module * TOOTH_TIP, pitch - module * TOOTH_TIP
+        deep = max(reach - LENGTH_MM, pitch - module * TOOTH_ROOT)
+        inner, part = solids.arcs(shape, level, axis, deep)
+        if inner == 0:
+            return NARROWER
+        if part >= 1 - SIZE_MM:
+            across, wide = solids.arcs(shape, level, axis, pitch)
+            if across and wide >= 1 - SIZE_MM:
+                return "has no teeth drawn"
+            return f"has no gaps between its teeth down to {reach:.2f} mm from its axis"
+        for radius, where in ((deep, "roots"), (pitch, "middle"), (tips - LENGTH_MM, "tips")):
+            there, _ = solids.arcs(shape, level, axis, radius)
+            if there != teeth:
+                return (
+                    f"has {there} teeth at their {where}, {radius:.2f} mm from its axis, where the "
+                    f"record states {teeth} of module {module:g}"
+                )
+        past = _corner(relation, side) + LENGTH_MM
+        beyond, part = solids.arcs(shape, level, axis, past)
+        if beyond >= teeth or part >= 1 - SIZE_MM:
+            return (
+                f"has tips that reach further than {tips:.2f} mm from its axis, where the record's "
+                f"module of {module:g} and {teeth} teeth end"
+            )
+        return ""
+
     # ---- what is asked once, after every pair ---------------------------------------------------
 
     def holds(self, body: Body, other: Body, gap: float, pose: str) -> str:
@@ -588,8 +647,8 @@ class Relations:
         One that is stated and too short, or that reaches further than what is not drawn could
         bridge, or for a screw than one turn of its thread, is a finding, and holds nothing.
         """
-        for relation in self.record.relations:
-            if relation.kind != "held" or {relation.a, relation.b} != {body.owner, other.owner}:
+        for relation in self._of(body, other):
+            if relation.kind != "held":
                 continue
             self._need(relation)
             if gap <= min(relation.numbers["gap"], self._reach(relation)) + SIZE_MM:
@@ -602,8 +661,8 @@ class Relations:
 
     def reaches(self, a: Body, b: Body, gap: float) -> str:
         """The stated hold that holds ``a`` and ``b`` at ``gap`` from each other, or no text."""
-        for relation in self.record.relations:
-            if relation.kind == "held" and {relation.a, relation.b} == {a.owner, b.owner}:
+        for relation in self._of(a, b):
+            if relation.kind == "held":
                 most = min(relation.numbers["gap"], self._reach(relation))
                 return name_of(relation) if gap <= most + SIZE_MM else ""
         return ""
@@ -664,6 +723,7 @@ class Relations:
             a, b = by_id[relation.a], by_id[relation.b]
             found: dict[tuple[Any, ...], list[str]] = {}
             for pose in self.record.poses:
+                self.work.look()
                 key, _ = self._meshing(relation, a, b, pose)
                 found.setdefault(key, []).append(pose.id)
             for key, poses in found.items():
@@ -706,11 +766,13 @@ class Relations:
                 continue
             ways: dict[tuple[Any, ...], list[Pose]] = {}
             for pose in self.record.poses:
+                self.work.look()
                 way = self.motion.between(fastener.moves_with, body.moves_with, pose)
                 ways.setdefault(way, []).append(pose)
             for poses in ways.values():
                 # Where it is the same in every pose, no pose is named.
                 self._when = [pose.id for pose in poses] if len(ways) > len([poses]) else []
+                self.work.measure()
                 self._in_hole(fastener, body, shank, poses[0])
             self._when = []
 
@@ -977,37 +1039,6 @@ def _steps(shapes: Sequence[Any], axis: Vec, low: float, high: float) -> list[tu
         for start, end in zip(ordered[:-1], ordered[1:], strict=True)
         if end - start > LENGTH_MM
     ]
-
-
-def _not_those_teeth(shape: Any, level: Vec, axis: Vec, relation: Relation, side: str) -> str:  # noqa: ANN401 - the kernel's
-    """Why ``shape`` at ``level`` is not the stated gear; :data:`NARROWER` is a hub, no text it."""
-    module, teeth = relation.numbers["module"], relation.counts[f"teeth_{side}"]
-    pitch = module * teeth / 2
-    tips, reach = pitch + module * TOOTH_TIP, pitch - module * TOOTH_TIP
-    deep = max(reach - LENGTH_MM, pitch - module * TOOTH_ROOT)
-    inner, part = solids.arcs(shape, level, axis, deep)
-    if inner == 0:
-        return NARROWER
-    if part >= 1 - SIZE_MM:
-        across, wide = solids.arcs(shape, level, axis, pitch)
-        if across and wide >= 1 - SIZE_MM:
-            return "has no teeth drawn"
-        return f"has no gaps between its teeth down to {reach:.2f} mm from its axis"
-    for radius, where in ((deep, "roots"), (pitch, "middle"), (tips - LENGTH_MM, "tips")):
-        there, _ = solids.arcs(shape, level, axis, radius)
-        if there != teeth:
-            return (
-                f"has {there} teeth at their {where}, {radius:.2f} mm from its axis, where the "
-                f"record states {teeth} of module {module:g}"
-            )
-    past = _corner(relation, side) + LENGTH_MM
-    beyond, part = solids.arcs(shape, level, axis, past)
-    if beyond >= teeth or part >= 1 - SIZE_MM:
-        return (
-            f"has tips that reach further than {tips:.2f} mm from its axis, where the record's "
-            f"module of {module:g} and {teeth} teeth end"
-        )
-    return ""
 
 
 def _about(shape: Any, centre: Vec, axis: Vec) -> list[float]:  # noqa: ANN401 - the kernel's

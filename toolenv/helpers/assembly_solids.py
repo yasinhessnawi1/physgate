@@ -96,6 +96,50 @@ class NotReachedError(Exception):
     """The check has done as much as its bound lets it."""
 
 
+class Work:
+    """How much a check has done of what it may: counted where it is done, before it is done.
+
+    What takes the kernel long is a measurement: a solid placed, two of them intersected, cut or
+    measured between, with the few cuts that one question about them takes. A line, a circle or a
+    ball through a solid takes it less, and to look at a pair of bodies, or at a pair in a pose,
+    takes no kernel at all.
+    """
+
+    def __init__(self, measurements: float, looks: float, lines: float) -> None:
+        """Nothing is done yet, and no more may be than the three limits."""
+        self._most = {"measurements": measurements, "looks at a pair": looks, "lines": lines}
+        self.done = dict.fromkeys(self._most, 0)
+
+    def _count(self, what: str, times: int) -> None:
+        if self.done[what] + times > self._most[what]:
+            raise NotReachedError(f"{self._most[what]:g} {what}")
+        self.done[what] += times
+
+    def measure(self, times: int = 1) -> None:
+        """Count what the kernel is about to place or measure.
+
+        Raises:
+            NotReachedError: that is more than the limit.
+        """
+        self._count("measurements", times)
+
+    def look(self, times: int = 1) -> None:
+        """Count the pairs, or the poses of one, that are about to be looked at.
+
+        Raises:
+            NotReachedError: that is more than the limit.
+        """
+        self._count("looks at a pair", times)
+
+    def line(self, times: int = 1) -> None:
+        """Count the lines, circles or balls about to be laid through a solid.
+
+        Raises:
+            NotReachedError: that is more than the limit.
+        """
+        self._count("lines", times)
+
+
 def asked[T](call: Callable[..., T], *given: Any) -> T:  # noqa: ANN401 - whatever the call takes
     """What ``call`` answers, where the kernel may fail anywhere in it.
 
@@ -449,7 +493,7 @@ def shared(a: Any, b: Any) -> Any:  # noqa: ANN401 - two shapes of the kernel's
     return found
 
 
-def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
+def thick(shape: Any, work: Work) -> Any:  # noqa: ANN401 - what the kernel answered
     """The solids of ``shape`` that are no mere skin, as one shape; None where there is none.
 
     A solid is a skin only where it is thin at its thickest place (:func:`thickness`): a mean would
@@ -460,11 +504,11 @@ def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
     """
     from build123d import Compound
 
-    found = [solid for solid in solids_of(shape) if thickness(solid) > THIN_MM]
+    found = [solid for solid in solids_of(shape) if thickness(solid, work) > THIN_MM]
     return Compound(found) if found else None
 
 
-def thickness(solid: Any) -> float:  # noqa: ANN401 - the kernel's
+def thickness(solid: Any, work: Work) -> float:  # noqa: ANN401 - the kernel's
     """How thick ``solid`` is where it is thickest: the widest ball that fits in it.
 
     The mean, twice the volume over the surface, is never more than that, so a solid whose mean is
@@ -479,16 +523,17 @@ def thickness(solid: Any) -> float:  # noqa: ANN401 - the kernel's
     mean = 2 * volume_of(solid) / float(solid.area)
     if mean > THIN_MM:
         return mean
-    return asked(_widest_ball, solid, mean)
+    return asked(_widest_ball, solid, mean, work)
 
 
-def _widest_ball(solid: Any, mean: float) -> float:  # noqa: ANN401 - the kernel's
+def _widest_ball(solid: Any, mean: float, work: Work) -> float:  # noqa: ANN401 - the kernel's
     from build123d import Compound, Vertex
 
     faces = sorted(solid.faces(), key=lambda face: float(face.area))
     walls, widest, looked = Compound(faces), mean, 0
     for face in faces:
         for place, inwards in places_on(face):
+            work.line()
             looked += 1
             if looked > PLACES:
                 why = f"their overlap has more than {PLACES:g} places to look at"
@@ -539,7 +584,7 @@ def _quarters(a: Vec, b: Vec, c: Vec) -> list[tuple[Vec, Vec, Vec]]:
     return [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
 
 
-def pieces_of(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
+def pieces_of(shape: Any, work: Work) -> list[Any]:  # noqa: ANN401 - the kernel's
     """The solids of ``shape``, those that meet joined into one shape each.
 
     Raises:
@@ -552,11 +597,10 @@ def pieces_of(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
     while left:
         group = [left.pop()]
         for solid, box in group:
-            near = [
-                other
-                for other in left
-                if box_gap(box, other[1]) <= SIZE_MM and distance(solid, other[0]) <= SIZE_MM
-            ]
+            work.look(len(left))
+            near = [other for other in left if box_gap(box, other[1]) <= SIZE_MM]
+            work.measure(len(near))
+            near = [other for other in near if distance(solid, other[0]) <= SIZE_MM]
             left = [other for other in left if not any(other is one for one in near)]
             group += near
         groups.append([solid for solid, _ in group])
@@ -619,7 +663,14 @@ def _square_to(axis: Vec) -> Vec:
     return plus((x, y, z), axis, -axis[least])
 
 
-def chords(shape: Any, at: Any, radius: float, start: float, end: float) -> list[float]:  # noqa: ANN401 - the kernel's
+def chords(
+    shape: Any,  # noqa: ANN401 - the kernel's
+    at: Any,  # noqa: ANN401 - the kernel's
+    radius: float,
+    start: float,
+    end: float,
+    work: Work,
+) -> list[float]:
     """How much of ``shape`` lies on each of :data:`LINES` lines along z of ``at``, around it.
 
     Raises:
@@ -627,6 +678,7 @@ def chords(shape: Any, at: Any, radius: float, start: float, end: float) -> list
     """
     from build123d import Edge
 
+    work.line(LINES)
     found = []
     for index in range(LINES):
         turn = 2 * math.pi * index / LINES
