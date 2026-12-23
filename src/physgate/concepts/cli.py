@@ -168,9 +168,9 @@ def _roots(params: Mapping[str, Any]) -> list[str]:
     return found
 
 
-def _calls(folder: Path) -> list[Path]:
-    """The calls' folders of the set in ``folder``: real folders, named as a call's is."""
-    calls = folder / ALTERNATIVES_DIR
+def _calls(folder: Path, named: str) -> list[Path]:
+    """The calls' folders in the folder ``named`` in ``folder``: real, and named as a call's is."""
+    calls = folder / named
     if folder.is_symlink() or calls.is_symlink() or not calls.is_dir():
         return []
     return [
@@ -225,7 +225,7 @@ def _remove_in(call: Path) -> None:
         remove_debug_logs(call)
 
 
-def remove_own(folder: Path) -> int:
+def remove_own(folder: Path, calls_dir: str = ALTERNATIVES_DIR) -> int:
     """Remove what the calls of the set this command made left of the credential; never raises.
 
     For the command's own end, whichever way it ends. Returns how many calls' folders could
@@ -233,7 +233,7 @@ def remove_own(folder: Path) -> int:
     """
     failed = 0
     try:
-        calls = _calls(folder)
+        calls = _calls(folder, calls_dir)
     except OSError:
         return 1
     for call in calls:
@@ -244,14 +244,19 @@ def remove_own(folder: Path) -> int:
     return failed
 
 
-def remove_left_secrets(folder: Path) -> int:
+def remove_left_secrets(
+    folder: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR
+) -> int:
     """Remove what a set killed outright left of its calls' credential in ``folder``.
+
+    ``own`` is what such a folder holds and ``calls_dir`` the calls' folder in it: a set's by
+    default, and the guide writer's work folder's where its command asks.
 
     A kill runs none of the removals a command's end runs. Nothing is touched unless all of
     this holds, so that no folder but a set's, and no set being made, loses a file:
 
     - ``folder`` is a real folder that holds the calls' folder and nothing a set does not write
-      (:data:`OWN`): a run's folder, a raw trial's and a decomposition's each hold a record of
+      (``own``): a run's folder, a raw trial's and a decomposition's each hold a record of
       their own and are left whole;
     - this process takes the folder's lock for itself alone, without waiting: a command making
       the set holds it shared for as long as it runs (the lock a run's commands hold on a run's
@@ -268,7 +273,7 @@ def remove_left_secrets(folder: Path) -> int:
     if folder.is_symlink() or not folder.is_dir():
         return 0
     held = set(os.listdir(folder))
-    if ALTERNATIVES_DIR not in held or not held <= OWN:
+    if calls_dir not in held or not held <= own:
         return 0
     try:
         lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -280,7 +285,7 @@ def remove_left_secrets(folder: Path) -> int:
         except OSError:
             return 0
         failed = 0
-        for call in _calls(folder):
+        for call in _calls(folder, calls_dir):
             if not _left_in(call):
                 continue
             if not _no_call_runs(call):
@@ -295,7 +300,7 @@ def remove_left_secrets(folder: Path) -> int:
         os.close(lock)
 
 
-def sweep(root: Path) -> int:
+def sweep(root: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR) -> int:
     """Remove what killed sets left of the credential in every set's folder directly in ``root``.
 
     Each folder is judged on its own (:func:`remove_left_secrets`); a link is not followed. A
@@ -309,20 +314,23 @@ def sweep(root: Path) -> int:
             inside = sorted(e.path for e in entries if e.is_dir(follow_symlinks=False))
     except FileNotFoundError:
         return 0
-    return sum(remove_left_secrets(Path(one)) for one in inside)
+    return sum(remove_left_secrets(Path(one), own, calls_dir) for one in inside)
 
 
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
 
 
 @contextlib.contextmanager
-def removing_on_stop(folder: Path) -> Iterator[None]:
+def removing_on_stop(
+    folder: Path, calls_dir: str = ALTERNATIVES_DIR, also: Callable[[], None] | None = None
+) -> Iterator[None]:
     """Inside, a stop signal removes the set's calls' credential files before anything else.
 
     Entered inside the harness's own handling of the same signals, which ends the process and
     never returns: so the removal here runs first, and then what the signal had before is
     called. It covers what that handling does not hold: a call's own debug log. Installed from
     the main thread only; a signal left ignored stays so; each is put back on the way out.
+    ``also`` is what the caller has to say before the process ends, after the removal.
     """
     if threading.current_thread() is not threading.main_thread():
         yield
@@ -330,7 +338,10 @@ def removing_on_stop(folder: Path) -> Iterator[None]:
     before: dict[int, _Handler] = {}
 
     def on_stop(signum: int, frame: FrameType | None) -> None:
-        remove_own(folder)
+        remove_own(folder, calls_dir)
+        if also is not None:
+            with contextlib.suppress(Exception):
+                also()
         was = before.get(signum)
         if callable(was):
             was(signum, frame)

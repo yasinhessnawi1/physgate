@@ -120,6 +120,8 @@ class Section:
     schema: str
     #: Why the answer is refused; empty where it holds.
     judge: Callable[[object], tuple[str, ...]]
+    #: The most tries at it, where that is fewer than the guide allows each section.
+    tries: int | None = None
 
 
 @dataclass(frozen=True)
@@ -230,7 +232,8 @@ class Writer:
         """
         prompt = section.prompt
         why: tuple[str, ...] = ("no call was made for it",)
-        for attempt in range(1, self.limits.tries_per_section.value + 1):
+        tries = self.limits.tries_per_section.value
+        for attempt in range(1, min(tries, section.tries or tries) + 1):
             if self.stopped_on is None and (over := self._over()) is not None:
                 self._stop(over)
             if self.stopped_on is not None:
