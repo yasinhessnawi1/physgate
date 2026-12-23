@@ -38,6 +38,7 @@ from physgate.build.guide.writer.facts import (
 from physgate.build.guide.writer.work import Work, WorkError
 from physgate.orchestrator.find import FIND_DIR, FindRecordError, parse
 
+NOT_COUNTED = "the run does not record how many are needed"
 #: What a find record calls how many are needed, among its ratings.
 QUANTITIES = ("quantity_needed", "quantity")
 #: The most of one part a build takes, as the guide's own layout counts.
@@ -175,7 +176,7 @@ def _count(
     if said:
         text = f"the run says {' and '.join(str(one) for one in sorted(said))} of it are needed"
         return None, Gap(kind="conflict", about=number, text=text, places=places)
-    text = "the run does not record how many are needed"
+    text = NOT_COUNTED
     return None, Gap(kind="not_recorded", about=number, text=text, places=places)
 
 
@@ -241,7 +242,12 @@ def _disagree(
 
     What is needed of it is no rating: each record says it of its own use.
     """
-    said = {n: held for n, held in ratings.items() if len(held) > 1 and n not in QUANTITIES}
+    apart = len({one.node for one in offers}) > 1
+    said = {
+        name: held
+        for name, held in ratings.items()
+        if len(held) > 1 and name not in QUANTITIES and not (apart and name.endswith("_needed"))
+    }
     if judged.over and not any(set(judged.over) <= set(held) for held in said.values()):
         said["the rating its warning needs"] = judged.over
     places = tuple(one.place for one in offers)

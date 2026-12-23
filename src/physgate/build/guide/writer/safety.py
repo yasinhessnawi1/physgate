@@ -97,6 +97,7 @@ _SUPPLY = _words(
     "power supply",
     "power supplies",
     "bench supply",
+    "supply (?:board|brick|module|unit)",
     "power module",
     "charger",
     "charging",

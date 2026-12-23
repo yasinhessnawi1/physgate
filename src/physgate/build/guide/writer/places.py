@@ -265,6 +265,10 @@ SLIDE_FINE_MM = 0.05
 
 PARALLEL = math.cos(math.radians(5))
 NO_COUNT = "the run does not record how many of it the build takes"
+ONE_OF_SEVERAL = (
+    "its record offers it beside another part, and does not say whether it takes that one's place "
+    "or goes with it"
+)
 TWO_WAYS = "holes in two directions go through its recorded middle, and no record says which"
 UNCONFIRMED = "One list of the design gives its place, and nothing else confirms it."
 WHICH_WAY = "The design does not record which way round it goes."
@@ -602,7 +606,7 @@ class _Resolver:
         part = Part(
             source=seen.source, id=one.id, name=seen.name, role=seen.role,
             count=_count(self.counted[one.id]), drawn=seen.drawn, shape=seen.shape,
-            safety=_safety(seen.safety),
+            safety=safety_of(seen.safety),
         )  # fmt: skip
         return part, seen.entry
 
@@ -896,11 +900,12 @@ class _Resolver:
                     "not_recorded",
                 )
                 continue
+            if fact.count is None and fact.standing == "other":
+                # One of several offers: a guide that listed it would say that it is needed.
+                self.say(fact.part_number, ONE_OF_SEVERAL, "not_recorded")
+                continue
             if fact.count is None:
                 self.say(fact.part_number, NO_COUNT, "not_recorded")
-                if fact.standing == "other":
-                    # One of several offers: a guide that listed it would say that it is needed.
-                    continue
             name = "part_" + re.sub(r"[^a-z0-9]+", "_", fact.part_number.lower()).strip("_")[:50]
             while name in ids:
                 name += "_x"
@@ -911,7 +916,7 @@ class _Resolver:
                 Part(
                     source=seen.source, id=name, name=seen.name, role=seen.role,
                     count=_count(count), drawn=seen.drawn, shape=seen.shape,
-                    safety=_safety(seen.safety),
+                    safety=safety_of(seen.safety),
                 )
             )  # fmt: skip
             self.lost(name, count, "not_recorded", "no reference says where the run has it")
@@ -1468,7 +1473,8 @@ def _drawing_of(one: Bought, collected: Collected) -> Drawing | None:
     return next((e.drawing for (_, n), e in CATALOGUE.items() if n == one.part), None)
 
 
-def _safety(found: Judged) -> Safety | None:
+def safety_of(found: Judged) -> Safety | None:
+    """What a part was judged to be, as the guide states it."""
     if found.category is None:
         return None
     said = found.rating

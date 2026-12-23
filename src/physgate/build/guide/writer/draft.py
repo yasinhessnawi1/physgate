@@ -1,0 +1,776 @@
+"""The guide without an author: everything of it that code can say from a run's own records.
+
+What the parts are and where they stand, what to get, to print and to cut, how the wires go, what
+the design leaves open: all of it follows from what was collected and resolved, and no model is
+asked. What is left for one is the order of the steps and the words round them.
+
+A part that only the wiring list names is a part all the same. It is listed, it is on the
+shopping list, and its warnings are asked for, so mains in a netlist ends the building steps as
+surely as mains in a find record does. A part with a danger in how it is powered that the wiring
+list leaves out is named as such: a list that covers two switches is not the wiring of a robot.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from itertools import cycle
+from typing import get_args
+
+from pydantic import ValidationError
+
+from physgate.build.guide.schema import (
+    Bytes,
+    Count,
+    Drawing,
+    FromLog,
+    FromRun,
+    Given,
+    Guide,
+    LineNumber,
+    Listed,
+    MakeItem,
+    OpenPoint,
+    Part,
+    PowerNet,
+    Price,
+    PrintItem,
+    Rail,
+    Safety,
+    SafetyCategory,
+    Shop,
+    ShoppingItem,
+    Supply,
+    Unplaced,
+    Volts,
+    Wire,
+    WireColour,
+    WiringStep,
+    WrittenAfter,
+)
+from physgate.build.guide.warnings import GRAVEST, dangerous
+from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
+from physgate.build.guide.writer.facts import (
+    Collected,
+    Gap,
+    MadePiece,
+    ShoppingFact,
+    WiredJudged,
+    WiredNet,
+    WiredPart,
+    WiredPin,
+)
+from physgate.build.guide.writer.netlist import returns
+from physgate.build.guide.writer.places import Resolved, safety_of
+from physgate.build.guide.writer.shopping import NOT_COUNTED
+from physgate.build.guide.writer.work import Work
+
+AFTER = WrittenAfter(kind="written_after_the_run_by_an_ai")
+WIRED_ONLY = "Only the design's wiring list names it, and no record gives it a position."
+_CURRENCIES = frozenset(get_args(Price.model_fields["unit"].annotation))
+#: What takes or gives power, and is dangerous to connect by a guess.
+_POWERED: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery", "motor", "supply"})
+_ELECTRIC: frozenset[Drawing] = frozenset(
+    {
+        "arduino_micro",
+        "balboa_board",
+        "balboa_kit",
+        "camera_module_3",
+        "capacitor",
+        "cartridge_fuse",
+        "gearmotor_25d",
+        "lever_switch",
+        "lipo_2s_xt60",
+        "micro_gearmotor",
+        "mpu6050_board",
+        "ph_header_3",
+        "pigtail_fuse",
+        "resistor",
+        "round_cell",
+        "sharp_ir_sensor",
+        "slide_switch_board",
+        "tb6612_carrier",
+        "xt60_plug",
+        "xt60_socket",
+    }
+)
+#: The colours of the wires nothing gives a colour, in turn; black and red are kept for power.
+_IN_TURN: tuple[WireColour, ...] = (
+    "blue_wire", "yellow_wire", "green_wire", "white_wire", "purple_wire", "grey_wire",
+)  # fmt: skip
+_POWER_GROUP: frozenset[SafetyCategory] = frozenset(
+    {"battery", "fuse", "lithium_battery", "mains", "supply"}
+)
+#: How much of a component's own words a shopping line has when it is that component.
+_SAME_WORDS = 0.75
+_LEAST_WORDS = 3
+
+
+@dataclass(frozen=True)
+class Draft:
+    """The guide without its steps and texts, and the bytes of the files it names."""
+
+    guide: Guide
+    files: Mapping[str, bytes]
+
+
+def _name_id(text: str, taken: set[str]) -> str:
+    name = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:50] or "x"
+    name = name if name[0].isalpha() else f"n_{name}"
+    while name in taken:
+        name += "_x"
+    taken.add(name)
+    return name
+
+
+def _sentence(text: str) -> str:
+    return (text[:1].upper() + text[1:]).rstrip(".") + "."
+
+
+def _several(names: Sequence[str], most: int) -> str:
+    """``names`` in words, ``most`` of them and the number of the rest."""
+    held = list(dict.fromkeys(names))
+    more = len(held) - most
+    return ", ".join(held[:most]) + (f" and {more} more" if more > 0 else "")
+
+
+def _words(text: str) -> set[str]:
+    return {one.strip(".") for one in re.findall(r"[a-z0-9.]+", text.lower())} - {""}
+
+
+def _same(component: WiredPart, fact: ShoppingFact) -> bool:
+    """Whether a component the netlist gives no number is what a shopping line describes."""
+    said = _words(component.value or "")
+    held = _words(" ".join((fact.part_number, *(one.part for one in fact.offers))))
+    return len(said) >= _LEAST_WORDS and len(said & held) >= _SAME_WORDS * len(said)
+
+
+def _graver(one: SafetyCategory | None, other: SafetyCategory | None) -> bool:
+    """Whether ``one`` asks for more care than ``other``; nobody's judgement asks for some."""
+    if one is None:
+        return other is not None and other == "none"
+    return GRAVEST.index(one) < GRAVEST.index(other or "none")
+
+
+class _Drafter:
+    def __init__(self, work: Work, collected: Collected, resolved: Resolved) -> None:
+        self.work, self.collected, self.resolved = work, collected, resolved
+        self.parts: list[Part] = list(resolved.parts)
+        self.unplaced = list(resolved.unplaced)
+        self.taken = {one.id for one in self.parts}
+        self.facts = {one.part_number: one for one in collected.shopping}
+        self.wired = [one for wiring in collected.wiring for one in wiring.parts]
+        self.judged = {(one.place.file, one.ref): one for one in collected.components}
+        #: The guide's part that each component of the wiring is, in the order they are listed.
+        self.part_of: dict[str, str] = {}
+        #: Every part the wiring list has a word of.
+        self.joined: set[str] = set()
+        self.entries: dict[str, Entry | None] = {}
+        self.points: list[OpenPoint] = []
+        self.files: dict[str, tuple[bytes, str]] = {
+            name: (data, "The part's shape, for the picture")
+            for name, data in resolved.models.items()
+        }
+        self.join()
+
+    # -- the wiring's components
+
+    def join(self) -> None:
+        """Say which part each component is, and list those nothing else does."""
+        of_number: dict[str, list[str]] = defaultdict(list)
+        for part, number in self.resolved.numbers.items():
+            of_number[number].append(part)
+        alone: dict[tuple[str, SafetyCategory | None], list[WiredPart]] = defaultdict(list)
+        for one in self.wired:
+            judged = self.judged[one.place.file, one.ref]
+            fact = self.facts.get(judged.part_number or "")
+            if fact is None:
+                same = [f for f in self.facts.values() if _same(one, f)]
+                fact = same[0] if len(same) == 1 else None
+            if fact is not None:
+                makers = [entry_of(by, fact.part_number) for by in fact.makers]
+                self.entries[one.ref] = next((e for e in makers if e is not None), None)
+            parts = [] if fact is None else of_number[fact.part_number]
+            if parts:
+                # Where two parts have one number, nothing says which of them the wiring means:
+                # the first stands for its picture only, and no cable is drawn to it.
+                self.part_of[one.ref] = parts[0]
+                self.joined.update(parts)
+            if fact is None or _graver(judged.safety.category, fact.safety.category):
+                if judged.safety.category == "none":
+                    continue
+                alone[one.value or one.ref, judged.safety.category].append(one)
+        for (value, _), components in alone.items():
+            self.alone(value, components)
+        names = {one.id: one.name for one in self.parts}
+        for number, parts in list(of_number.items()):
+            refs = [ref for ref, part in self.part_of.items() if part in parts]
+            if len(refs) > 1 and len(parts) > 1:
+                text = (
+                    f"The wiring calls them {_several(refs, 6)}, and the places of the design call "
+                    "them something else. The guide cannot say which is which."
+                )
+                file = self.facts[number].offers[0].place.file
+                source = FromRun(kind="run", file=file)
+                title = names[parts[0]]
+                self.points.append(OpenPoint(title=title, text=text, source=source))
+
+    def alone(self, value: str, components: list[WiredPart]) -> None:
+        """List a part that only the wiring names: its danger is no smaller for it."""
+        refs = [one.ref for one in components]
+        first = components[0]
+        source = FromRun(kind="run", file=first.place.file)
+        name = _name_id(f"wired_{first.ref}", self.taken)
+        count = Count(value=len(components), unit="piece")
+        part = Part(
+            source=source, id=name, name=f"{value[:150]} ({_several(refs, 6)})", role="bought",
+            count=count, safety=safety_of(self.judged[first.place.file, first.ref].safety),
+        )  # fmt: skip
+        self.parts.append(part)
+        self.part_of.update({ref: name for ref in refs if ref not in self.part_of})
+        self.joined.add(name)
+        self.unplaced.append(Unplaced(source=source, part=name, count=count, why=WIRED_ONLY))
+
+    # -- the open points
+
+    def named(self, about: str) -> str:
+        """What a gap is about, in the words the guide uses for it."""
+        number = {number: part for part, number in self.resolved.numbers.items()}
+        names = {one.id: one.name for one in self.parts}
+        found = names.get(about) or names.get(number.get(about, ""))
+        if found is None and about in self.facts:
+            found = f"{shown(self.facts[about], self.work).name} ({about})"
+        wired = [one for one in self.wired if one.ref == about]
+        if found is None and wired:
+            found = self.component(wired[0])
+        if found is None and re.fullmatch(r"[a-z]+\.[a-z0-9_]+", about):
+            # A find record is named after what it was made for.
+            found = about.partition(".")[2].replace("_", " ").capitalize()
+        return found or about
+
+    def file_of(self, gap: Gap) -> str:
+        """The run's file a gap is read from."""
+        if gap.places:
+            return gap.places[0].file
+        number = self.resolved.numbers.get(gap.about, gap.about)
+        if number in self.facts:
+            return self.facts[number].offers[0].place.file
+        part = next((one for one in self.parts if one.id == gap.about), None)
+        if part is not None and isinstance(part.source, FromRun):
+            return part.source.file
+        if gap.about in self.work.names:
+            return gap.about
+        made = [one.place.file for one in self.collected.made]
+        wired = [one.place.file for one in self.collected.wiring]
+        return next(iter((*made, *wired, *sorted(self.work.names))))
+
+    def open_points(self) -> tuple[OpenPoint, ...]:
+        """What the design leaves open: its log's points, then each gap, alike ones together."""
+        found = [
+            OpenPoint(
+                title=one.title[:200],
+                text=one.text[:1200],
+                source=FromLog(
+                    kind="run_log",
+                    line=LineNumber(
+                        value=1 if one.place.line is None else one.place.line.value, unit="line"
+                    ),
+                ),
+            )
+            for one in self.collected.open_points
+        ]
+        placed = {one.part for one in self.resolved.instances}
+        alike: dict[tuple[str, str], list[Gap]] = defaultdict(list)
+        for gap in (*self.collected.gaps, *self.resolved.gaps):
+            if gap.text == NOT_COUNTED:
+                # The parts' own counts are known by now, and those that are not are said there.
+                continue
+            if gap.about in placed and gap.kind == "not_recorded":
+                continue
+            alike[gap.kind, gap.text].append(gap)
+        for (_, text), gaps in alike.items():
+            names = [self.named(one.about) for one in gaps]
+            found.append(
+                OpenPoint(
+                    title=_several(names, 3)[:200],
+                    text=f"{_sentence(text)[:800]} This is about: {_several(names, 12)[:380]}.",
+                    source=FromRun(kind="run", file=self.file_of(gaps[0])),
+                )
+            )
+        found += self.points
+        return tuple(found[:100])
+
+    # -- what to get
+
+    def shopping(self) -> tuple[ShoppingItem, ...]:
+        """One line for each thing to get, whichever parts of the build it is."""
+        lines: list[ShoppingItem] = []
+        ids: set[str] = set()
+        gives: dict[str, list[Part]] = defaultdict(list)
+        for part in self.parts:
+            if part.role in ("bought", "fastener"):
+                # Without a number, the same name and picture is the same thing to get.
+                alike = f"\0{part.name}{part.drawn}"
+                gives[self.resolved.numbers.get(part.id, alike)].append(part)
+        beside: dict[str, list[ShoppingFact]] = defaultdict(list)
+        for fact in self.facts.values():
+            if fact.part_number not in gives and self.supply(fact) is None:
+                for offer in fact.offers:
+                    beside[offer.place.file].append(fact)
+        for number, parts in gives.items():
+            known = self.facts.get(number)
+            lines.append(
+                self.described(parts, ids)
+                if known is None
+                else self.line(known, parts, beside, ids)
+            )
+        for fact in self.facts.values():
+            supply = self.supply(fact)
+            if supply is not None:
+                lines.append(self.material(fact, supply, ids))
+        return (*lines, *self.tools(ids))
+
+    def supply(self, fact: ShoppingFact) -> Supply | None:
+        """What a line is a picture of where it is no part with a place."""
+        # Only filament is a material of pieces to this reader: see ``shopping_of``.
+        return shown(fact, self.work).supply or ("filament" if fact.material_of else None)
+
+    def described(self, parts: list[Part], ids: set[str]) -> ShoppingItem:
+        """A line for a part that no find record is about."""
+        part = parts[0]
+        return ShoppingItem(
+            source=part.source,
+            id=_name_id(f"get_{part.id}", ids),
+            group=_group(part),
+            name=part.name,
+            why="The design uses it, and none of its shopping records names one to buy.",
+            gives=tuple(Given(part=one.id, count=one.count) for one in parts),
+            safety=part.safety,
+        )
+
+    def line(
+        self,
+        fact: ShoppingFact,
+        parts: list[Part],
+        beside: Mapping[str, list[ShoppingFact]],
+        ids: set[str],
+    ) -> ShoppingItem:
+        """A line for one part number, with every part of the build it is."""
+        offer = fact.offers[0]
+        others = [
+            f"{shown(one, self.work).name} ({one.part_number})"
+            for file in dict.fromkeys(one.place.file for one in fact.offers)
+            for one in beside.get(file, ())
+        ]
+        more = (
+            f" Its record also offers {_several(others, 4)}, and does not say which was chosen."
+            if others
+            else ""
+        )
+        return ShoppingItem(
+            source=FromRun(kind="run", file=offer.place.file),
+            id=_name_id(f"get_{fact.part_number}", ids),
+            group=_group(parts[0]),
+            name=f"{parts[0].name} ({fact.part_number})"[:200],
+            why=f"The design's record of it says: {offer.part}"[:1200],
+            note=_when(fact) + more[:900],
+            price=_price(fact),
+            price_each=True,
+            shops=_shops(fact),
+            gives=tuple(Given(part=one.id, count=one.count) for one in parts),
+            safety=parts[0].safety,
+        )
+
+    def material(self, fact: ShoppingFact, supply: Supply, ids: set[str]) -> ShoppingItem:
+        """A line for something the pieces are made of, or that is used up."""
+        offer = fact.offers[0]
+        pieces = [one.replace("_", " ") for one in fact.material_of]
+        use = f" It is for: {_several(pieces, 12)}." if pieces else ""
+        other = " It is one of the materials its record offers." if fact.standing == "other" else ""
+        return ShoppingItem(
+            source=FromRun(kind="run", file=offer.place.file),
+            id=_name_id(f"get_{fact.part_number}", ids),
+            group="Material",
+            name=f"{shown(fact, self.work).name} ({fact.part_number})"[:200],
+            why=f"The design's record of it says: {offer.part}"[:1000] + use,
+            note=_when(fact) + other,
+            price=_price(fact),
+            shops=_shops(fact),
+            supplies=(supply,),
+            safety=safety_of(fact.safety),
+        )
+
+    def tools(self, ids: set[str]) -> list[ShoppingItem]:
+        """The tools the work asks for, from what the work is."""
+        roles = {one.role for one in self.parts}
+        kinds = {one.safety.category for one in self.parts if one.safety is not None}
+        wanted: list[tuple[bool, str, str, tuple[Supply, ...]]] = [
+            (
+                bool(self.collected.wiring),
+                "Multimeter",
+                "To check that nothing is joined that should not be, before any power.",
+                ("multimeter",),
+            ),
+            (
+                bool(self.collected.wiring),
+                "Soldering iron and solder",
+                "The design does not record how its wires are joined, so some may be soldered.",
+                ("soldering_iron", "solder"),
+            ),
+            (bool(self.collected.wiring), "Wire in several colours", "For the wiring.",
+             ("wire_spools",)),
+            ("fastener" in roles, "Hex keys", "For the screws.", ("hex_keys",)),
+            ("printed" in roles, "3D printer", "For the printed parts.", ("printer",)),
+            (
+                "lithium_battery" in kinds,
+                "Charger for lithium batteries, and a fire-safe bag",
+                "To charge and store the battery. The charger must be made for its type and its "
+                "number of cells.",
+                ("battery_charger", "battery_bag"),
+            ),
+        ]  # fmt: skip
+        return [
+            ShoppingItem(
+                source=AFTER, id=_name_id(f"tool_{name}", ids), group="Tools", name=name, why=why,
+                lab=True, supplies=supplies, safety=Safety(category="none"),
+            )
+            for asked, name, why, supplies in wanted
+            if asked
+        ]  # fmt: skip
+
+    # -- what to make
+
+    def made(self) -> tuple[tuple[PrintItem, ...], tuple[MakeItem, ...]]:
+        """The files to print and to cut, each the run's own bytes."""
+        prints: list[PrintItem] = []
+        making: list[MakeItem] = []
+        pieces = {one.name: one for one in self.collected.made}
+        for part in self.parts:
+            piece = pieces.get(part.id)
+            if piece is None or part.role not in ("printed", "made") or part.count is None:
+                continue
+            suffix, folder = (".stl", "print") if part.role == "printed" else (".step", "making")
+            export = next((one for one in piece.exports if one.file.endswith(suffix)), None)
+            if export is None:
+                continue
+            file = f"{folder}/{part.id}{suffix}"
+            what = "to print" if part.role == "printed" else "to cut and bend it by"
+            self.files[file] = self.work.read(export.file), f"{part.name}, {what}"
+            source = FromRun(kind="run", file=export.file)
+            if part.role == "printed":
+                text = (
+                    "Print it from this file, at its own size. The file has it as the design draws "
+                    "it, which may not be how it lies best on the printer."
+                )
+                prints.append(
+                    PrintItem(source=source, part=part.id, count=part.count, text=text, file=file)
+                )
+                continue
+            making.append(
+                MakeItem(
+                    source=source, part=part.id, count=part.count, material=_material(piece),
+                    text=_how(piece), file=file,
+                )
+            )  # fmt: skip
+        return tuple(prints), tuple(making)
+
+    # -- the wires
+
+    def pin(self, pin: WiredPin, component: WiredPart) -> str:
+        """What a builder finds at a pin."""
+        judged = self.judged[component.place.file, component.ref].safety
+        if judged.plus is not None or judged.minus is not None:
+            net = self.net_of(pin)
+            if net in (judged.plus, judged.minus):
+                return "plus leg" if net == judged.plus else "minus leg"
+        name = printed(self.entries.get(component.ref), pin.pin, pin.label)
+        if name == pin.pin and (component.symbol or "").startswith("Device:"):
+            return f"leg {pin.pin}"
+        return name[:200]
+
+    def net_of(self, pin: WiredPin) -> str | None:
+        for wiring in self.collected.wiring:
+            for net in wiring.nets:
+                if any((one.ref, one.pin) == (pin.ref, pin.pin) for one in net.pins):
+                    return net.name
+        return None
+
+    def wiring(self) -> tuple[tuple[Rail, ...], tuple[WiringStep, ...]]:
+        """Every wire of the design: the pairs first, then what shares a joint, batteries last."""
+        parts = {one.ref: one for one in self.wired}
+        rails: dict[str, WireColour] = {}
+        wires: dict[tuple[str, str | None], list[Wire]] = defaultdict(list)
+        files: dict[tuple[str, str | None], str] = {}
+        turn: Iterator[WireColour] = cycle(_IN_TURN)
+        for wiring in self.collected.wiring:
+            for net in wiring.nets:
+                if net.form == "open":
+                    continue
+                own = [one.colour for one in net.pins if one.colour is not None]
+                usual = self.colour(net)
+                shared = next(turn) if usual is None else usual
+                if net.form == "wire":
+                    a, b = net.pins
+                    pair = (a.ref, b.ref)
+                    if (b.ref, a.ref) in wires:
+                        a, b, pair = b, a, (b.ref, a.ref)
+                    colour = own[0] if own else shared
+                    start, end = self.pin(a, parts[a.ref]), self.pin(b, parts[b.ref])
+                    wires[pair].append(Wire(start=start, end=end, colour=colour))
+                    files[pair] = wiring.place.file
+                    continue
+                name = net.name[:200]
+                rails[name] = shared
+                for pin in net.pins:
+                    to = (pin.ref, None)
+                    colour = shared if pin.colour is None else pin.colour
+                    start = self.pin(pin, parts[pin.ref])
+                    wires[to].append(Wire(start=start, end=name, colour=colour))
+                    files[to] = wiring.place.file
+        ids: set[str] = set()
+        steps: list[tuple[int, WiringStep]] = []
+        for (left, right), held in wires.items():
+            live = [
+                self.judged[parts[ref].place.file, ref].safety.category
+                in ("battery", "lithium_battery", "supply")
+                for ref in (left, right)
+                if ref is not None
+            ]
+            where = "the shared joints" if right is None else self.component(parts[right])
+            title = f"{self.component(parts[left])} to {where}"
+            steps.append(
+                (
+                    2 if any(live) else 0 if right is not None else 1,
+                    WiringStep(
+                        source=FromRun(kind="run", file=files[left, right]),
+                        id=_name_id(f"wire_{left}_{right or 'joints'}", ids),
+                        title=title[:200],
+                        left=self.component(parts[left]),
+                        right=where[:1].upper() + where[1:],
+                        left_part=self.part_of.get(left),
+                        right_part=None if right is None else self.part_of.get(right),
+                        wires=tuple(held[:100]),
+                    ),
+                )
+            )
+        steps.sort(key=lambda one: one[0])
+        return tuple(Rail(name=n, colour=c) for n, c in rails.items()), tuple(s for _, s in steps)
+
+    def component(self, one: WiredPart) -> str:
+        names = {part.id: part.name for part in self.parts}
+        name = names.get(self.part_of.get(one.ref, "")) or one.value or one.ref
+        return (name if one.ref in name else f"{name[:150]} ({one.ref})")[:200]
+
+    def power_nets(self) -> tuple[PowerNet, ...]:
+        """The nets that feed something, a battery's own among them, each with its return."""
+        found: list[PowerNet] = []
+        for wiring in self.collected.wiring:
+            back = [one for one in wiring.nets if returns(one.name)]
+            for net in wiring.nets:
+                gives = self.source_on(net)
+                if returns(net.name) or net.form == "open" or not (net.feeds or gives):
+                    continue
+                on = {one.ref for one in net.pins}
+                near = max(
+                    back, key=lambda one: len(on & {pin.ref for pin in one.pins}), default=None
+                )
+                source = FromRun(kind="run", file=wiring.place.file)
+                if near is None:
+                    text = (
+                        f"The wiring list names no net that power returns by from {net.name}, so "
+                        "the guide cannot say what to check it against."
+                    )
+                    self.points.append(OpenPoint(title=net.name[:200], text=text, source=source))
+                    continue
+                volts = net.volts or (None if gives is None else gives.safety.rating)
+                figure = None
+                if volts is not None and volts.unit == "V" and volts.value > 0:
+                    figure = Volts(value=float(volts.value), unit="V")
+                found.append(
+                    PowerNet(source=source, name=net.name, returns=near.name, volts=figure)
+                )
+        names = Counter(one.name for one in found)
+        return tuple(one for one in found if names[one.name] == 1)
+
+    def colour(self, net: WiredNet) -> WireColour | None:
+        """The colour a net's own part in the build gives it: black back, red and orange out."""
+        if returns(net.name):
+            return "black_wire"
+        if net.volts is not None:
+            return "orange_wire"
+        return "red_wire" if net.feeds or self.source_on(net) is not None else None
+
+    def source_on(self, net: WiredNet) -> WiredJudged | None:
+        """The battery or supply whose plus pole is on ``net``."""
+        for pin in net.pins:
+            judged = self.judged[pin.place.file, pin.ref]
+            if (pin.label or "").startswith("+") and judged.safety.category in (
+                "battery", "lithium_battery", "supply",
+            ):  # fmt: skip
+                return judged
+        return None
+
+    def wiring_covers(self) -> tuple[tuple[str, ...], str | None]:
+        """The powered parts the wiring list leaves out, and a note on what it has and has not."""
+        electric = [
+            one
+            for one in self.parts
+            if one.id not in self.joined
+            and (
+                (one.drawn is not None and one.drawn.name in _ELECTRIC)
+                or (one.safety is not None and one.safety.category in _POWERED)
+            )
+        ]
+        unwired = tuple(
+            one.id for one in electric if one.safety is not None and one.safety.category in _POWERED
+        )
+        left = _several([one.name for one in electric], 12)
+        if not self.wired:
+            if not electric:
+                return unwired, None
+            return (
+                unwired,
+                f"The design has no wiring list. It does not say how to connect: {left}.",
+            )
+        if not electric:
+            return unwired, None
+        has = Counter((one.value or one.ref) for one in self.wired)
+        names = [name if n == 1 else f"{name} ({n} of them)" for name, n in has.items()]
+        return unwired, (
+            f"The design's wiring list covers only these: {_several(names, 12)[:500]}. It does not "
+            f"say how to connect: {left[:500]}. Do not guess at those connections."
+        )
+
+    # -- the whole
+
+    def draft(self) -> Draft:
+        rails, wiring = self.wiring()
+        nets = self.power_nets()
+        prints, making = self.made()
+        unwired, note = self.wiring_covers()
+        shopping = self.shopping()
+        points = self.open_points()
+        run = self.collected.status
+        if run.state != "unfinished":
+            state = "finished_with_open_points" if points else "finished"
+            run = run.model_copy(update={"state": state})
+        listed = tuple(
+            Listed(
+                file=name, sha256=hashlib.sha256(data).hexdigest(),
+                size=Bytes(value=len(data), unit="byte"), what=what[:200],
+            )
+            for name, (data, what) in sorted(self.files.items())
+        )  # fmt: skip
+        guide = Guide(
+            kind="build_guide",
+            schema=2,
+            title="Build guide",
+            summary="What the run designed: its parts, what to get, and how it is wired.",
+            run=run,
+            open_points=points,
+            facts=(),
+            notes=(),
+            changes=(),
+            files=listed,
+            parts=tuple(self.parts),
+            instances=tuple(self.resolved.instances),
+            unplaced=tuple(self.unplaced),
+            fits=tuple(self.resolved.fits),
+            cables=(),
+            assembly=(),
+            shopping=shopping,
+            print_settings=(),
+            prints=prints,
+            making=making,
+            wiring_note=note,
+            power_nets=nets,
+            unwired=unwired,
+            rails=rails,
+            wiring=wiring,
+            program=(),
+            tests=(),
+            troubles=(),
+        )
+        guide = without_wiring(guide) if dangerous(guide) else guide
+        return Draft(guide, {name: data for name, (data, _) in self.files.items()})
+
+
+def without_wiring(guide: Guide) -> Guide:
+    """``guide`` with nothing in it that leads a person to connect or to power it."""
+    return guide.model_copy(
+        update={
+            "rails": (), "wiring": (), "wiring_checks": None, "wiring_note": None,
+            "program": (), "tests": (),
+        }
+    )  # fmt: skip
+
+
+def without_steps(guide: Guide) -> Guide:
+    """``guide`` as one that has no assembly to show: its parts, and none in its place."""
+    return guide.model_copy(
+        update={
+            "instances": (), "unplaced": (), "fits": (), "cables": (), "assembly": (),
+            "front": None,
+        }
+    )  # fmt: skip
+
+
+def _group(part: Part) -> str:
+    if part.safety is not None and part.safety.category in _POWER_GROUP:
+        return "Power"
+    if part.role == "fastener":
+        return "Screws and small parts"
+    if part.drawn is not None and part.drawn.name in _ELECTRIC:
+        return "Electronics"
+    if part.safety is not None and part.safety.category in ("motor", "polarised_capacitor"):
+        return "Electronics"
+    return "Mechanical parts"
+
+
+def _price(fact: ShoppingFact) -> Price | None:
+    said = fact.offers[0].price
+    if said is None or said.unit not in _CURRENCIES:
+        return None
+    try:
+        return Price.model_validate({"value": float(said.value), "unit": said.unit})
+    except ValidationError:
+        return None
+
+
+def _when(fact: ShoppingFact) -> str:
+    offer = fact.offers[0]
+    return f"Price and stock as the run read them on {offer.read_on[:40]}. Not checked since."
+
+
+def _shops(fact: ShoppingFact) -> tuple[Shop, ...]:
+    page = fact.offers[0].page
+    try:
+        if page is not None:
+            return (Shop(name=page.split("/")[2].removeprefix("www.")[:200], url=page),)
+    except (ValidationError, IndexError):
+        pass
+    return tuple(Shop(name=one[:200]) for one in fact.makers if one.strip())
+
+
+def _material(piece: MadePiece) -> str | None:
+    for one in piece.quotes:
+        found = re.search(r"\S+(?: aluminium| steel| brass)? sheet(?: [\d.]+ mm)?", one.part)
+        if found is not None:
+            return found[0][:200]
+    return None
+
+
+def _how(piece: MadePiece) -> str:
+    if not piece.quotes:
+        return "Cut and bend it to this file. The design does not record how it is to be made."
+    return f"Have it made to this file. The design's record of it says: {piece.quotes[0].part}"[
+        :1200
+    ]
+
+
+def draft(work: Work, collected: Collected, resolved: Resolved) -> Draft:
+    """The guide of a run without its steps and texts: what its records say, and what they lack."""
+    return _Drafter(work, collected, resolved).draft()
