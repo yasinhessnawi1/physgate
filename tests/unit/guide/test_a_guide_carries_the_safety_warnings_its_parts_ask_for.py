@@ -34,7 +34,7 @@ from ui_guide_rig import (
 from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
-from physgate.build.guide.schema import Drawn, Figure, Part, Safety, SafetyCategory
+from physgate.build.guide.schema import Drawn, Figure, Guide, Part, Safety, SafetyCategory
 from physgate.build.guide.warnings import WIRING, _Asked, _fuse, faults, required, warned
 
 Data = dict[str, Any]
@@ -57,6 +57,8 @@ def _holders(guide: Data) -> Iterator[tuple[str, list[Data]]]:
     """Every place of a guide that holds rule warnings, by a name of its own."""
     yield "guide", guide["rule_warnings"]
     yield "wiring", guide["wiring_rule_warnings"]
+    if guide["wiring_checks"] is not None:
+        yield "wiring_checks", guide["wiring_checks"]["rule_warnings"]
     for kind in ("assembly", "shopping", "program", "tests"):
         for one in guide[kind]:
             yield f"{kind}.{one['id']}", one["rule_warnings"]
@@ -100,7 +102,8 @@ def test_a_new_guide_does_not_escape_the_table_by_calling_itself_old(tmp_path: P
 
 def test_each_danger_is_warned_of_where_it_is_met() -> None:
     assert _said(warned_data(new_guide_data())) == {
-        "wiring": {"battery_unplugged", "fuse", "polarity", "power_check", "solder"},
+        "wiring": {"battery_unplugged", "fuse", "polarity", "solder"},
+        "wiring_checks": {"power_check"},
         "assembly.bracket_on": {
             "lithium_battery",
             "battery_unplugged",
@@ -125,6 +128,20 @@ def test_which_leg_goes_where_is_said_where_the_legs_are_joined() -> None:
         place for place, held in required(guide).items() if "polarity" in {o.rule for o in held}
     ]
     assert where == [WIRING]
+
+
+def test_what_to_measure_first_is_said_beside_the_checks_and_not_before_the_pictures() -> None:
+    guide, reasons = guide_of(json.dumps(new_guide_data()).encode())
+    assert guide is not None, reasons
+    assert guide.wiring_checks is not None
+
+    def where(held: Guide) -> list[tuple[str, str]]:
+        return [
+            at for at, them in required(held).items() if "power_check" in {o.rule for o in them}
+        ]
+
+    assert where(guide) == [("list", guide.wiring_checks.id)]
+    assert where(guide.model_copy(update={"wiring_checks": None})) == [WIRING]
 
 
 def test_a_fuse_and_its_holder_are_warned_of_once_in_a_step() -> None:
@@ -186,7 +203,7 @@ def test_sharp_parts_of_one_place_are_warned_of_together() -> None:
 
 def test_a_warning_says_the_design_s_own_figures() -> None:
     held = dict(_holders(warned_data(new_guide_data())))
-    said = {one["rule"]: one["text"] for one in held["wiring"]}
+    said = {one["rule"]: one["text"] for one in (*held["wiring"], *held["wiring_checks"])}
     assert "2 A" in said["fuse"]
     assert "Never bridge it" in said["fuse"]
     assert "plus leg goes to “+5V” and the minus leg to “GND”" in said["polarity"]

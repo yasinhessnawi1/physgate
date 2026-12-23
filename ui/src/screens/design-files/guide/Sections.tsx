@@ -273,6 +273,12 @@ function Line({ item }: { readonly item: ShoppingItem }) {
     ],
     [item, guide],
   );
+  // Of one thing by its name, all that the build takes of it: a row may give several kinds.
+  const alike = new Set(item.gives.map((part) => guide.parts.get(part)?.name ?? part)).size === 1;
+  const needed =
+    alike && !item.counts.includes(null)
+      ? item.counts.reduce<number>((sum, one) => sum + (one ?? 0), 0)
+      : null;
   return (
     <li className="pg-guide-item" data-done={ticks.has(`get.${item.id}`)}>
       <Tick id={`get.${item.id}`} label={COPY.got(item.name)} />
@@ -287,6 +293,7 @@ function Line({ item }: { readonly item: ShoppingItem }) {
       </span>
       <div className="pg-guide-item-words">
         <strong>{item.name}</strong> {item.lab && <span className="pg-guide-lab">{COPY.lab}</span>}
+        {needed !== null && <p className="pg-guide-needed">{COPY.needed(needed)}</p>}
         <p>{item.why}</p>
         {item.note !== null && <p className="pg-guide-note">{item.note}</p>}
         <Safety of={item.ruleWarnings} />

@@ -330,7 +330,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
                 if one not in fused or not _is_drawn(part, "fuse_holder")
             ),
             lists=lists,
-            wiring=wiring,
+            wiring=() if fused and _is_drawn(part, "fuse_holder") else wiring,
             first=first,
             powered=powered,
             told=told,
@@ -353,8 +353,10 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
                 powered=powered,
                 told=told,
             )
+    # Beside the checks that go with it, where the guide has any.
+    measured = wiring if guide.wiring_checks is None else (("list", guide.wiring_checks.id),)
     for net in guide.power_nets if powered else ():
-        asked.at(wiring, "power_check", _power_check(net))
+        asked.at(measured, "power_check", _power_check(net))
     # Wires whose joints the design does not record may well be soldered.
     if guide.wiring and guide.joints != "plugged":
         asked.at(wiring, "solder", SOLDER)

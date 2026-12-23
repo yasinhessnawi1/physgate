@@ -176,6 +176,7 @@ Supply = Literal[
     "solder",
     "soldering_iron",
     "spanner",
+    "tape",
     "wire_spools",
 ]
 #: The colours a wire may have.

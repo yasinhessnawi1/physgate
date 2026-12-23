@@ -330,3 +330,33 @@ def test_pins_of_one_name_are_told_together_and_a_part_s_own_wire_needs_no_other
         f"both pins “GND” to {end} with a black wire each; the red wire to {end}; "
         f"“A” to {end} with a red wire"
     )
+
+
+# -- what to get ---------------------------------------------------------------------------------
+
+
+def test_what_a_step_works_with_is_on_the_shopping_list(guide: Guide) -> None:
+    first = guide.assembly[0]
+    tools = ("Hex key 2.5 mm", "Spanner 5.5 mm", "Double-sided foam tape", "Contact adhesive")
+    guide = guide.model_copy(
+        update={"assembly": (first.model_copy(update={"tools": tools}), *guide.assembly[1:])}
+    )
+    said = {one.name: (one.why, one.supplies) for one in fixed.to_get(guide)}
+    assert said["Spanners"] == ("To hold the nuts: 5.5 mm.", ("spanner",))
+    assert said["Double-sided foam tape"] == ("For step 1 of Assemble.", ("tape",))
+    assert said["Contact adhesive"] == ("For step 1 of Assemble.", ("contact_glue",))
+    assert "Heat-shrink tube or insulating tape" in said
+    keys = guide.shopping[0].model_copy(update={"name": fixed.HEX_KEYS})
+    listed = fixed.to_get(guide.model_copy(update={"shopping": (keys,)}))
+    assert [one.why for one in listed if one.name == fixed.HEX_KEYS] == ["For the screws: 2.5 mm."]
+    # What is on the list already is not put there twice.
+    again = guide.model_copy(update={"shopping": fixed.to_get(guide)})
+    assert fixed.to_get(again) == fixed.to_get(guide)
+
+
+def test_a_strap_that_no_list_has_is_an_open_point() -> None:
+    def titles(said: str) -> list[str]:
+        return [title for title, *_ in cart._building(said).held.open]
+
+    assert "No strap to buy" in titles(cart.SAID)
+    assert "No strap to buy" not in titles(cart.SAID.replace("; the pack by its strap", ""))

@@ -72,10 +72,7 @@ function sitting(guide: Guide, step: AssemblyStep, kinds: readonly string[]): re
   const comes = new Set(step.arrivals.flatMap((move) => move.instances));
   const said = guide.instances
     .filter((one) => kinds.includes(one.part) && comes.has(one.id))
-    .flatMap(({ unsure, hangs }) => [
-      ...(unsure === null ? [] : [unsure]),
-      ...(hangs === null ? [] : [COPY.hangs(hangs)]),
-    ]);
+    .flatMap(({ unsure }) => (unsure === null ? [] : [unsure]));
   return [...new Set(said)];
 }
 
@@ -89,8 +86,13 @@ function drawing(
     COPY.about(guide.parts.get(part)?.name ?? part, said);
   const comes = new Set(step.arrivals.flatMap((move) => move.instances));
   return [
-    ...guide.instances.flatMap((one) =>
-      comes.has(one.id) && one.sized !== null ? [named(one.part, one.sized)] : [],
+    ...new Set(
+      guide.instances
+        .filter((one) => comes.has(one.id))
+        .flatMap((one) => [
+          ...(one.sized === null ? [] : [named(one.part, one.sized)]),
+          ...(one.hangs === null ? [] : [named(one.part, COPY.hangs(one.hangs))]),
+        ]),
     ),
     ...left.map((one) => named(one.part, one.why)),
   ];

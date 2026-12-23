@@ -305,13 +305,17 @@ def kept_from_squeezing(rows: Sequence[TableRow], what: str) -> bool:
     )
 
 
-def strapped(rows: Sequence[TableRow]) -> bool:
-    """Whether a table says that a strap holds the battery."""
-    return any(
-        _BY_STRAP.fullmatch(clause.strip())
-        for row in rows
-        for cell in row.cells
-        for clause in cell.split(";")
+def strapped(rows: Sequence[TableRow]) -> str | None:
+    """The file whose table says that a strap holds the battery; none where no table does."""
+    return next(
+        (
+            row.file
+            for row in rows
+            for cell in row.cells
+            for clause in cell.split(";")
+            if _BY_STRAP.fullmatch(clause.strip())
+        ),
+        None,
     )
 
 

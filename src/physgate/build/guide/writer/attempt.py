@@ -161,6 +161,7 @@ def finished_by_code(guide: Guide) -> Guide:
             "tests": () if tests is None else (tests,),
             "troubles": fixed.troubles(guide),
             "notes": fixed.notes(guide),
+            "shopping": fixed.to_get(guide),
         }
     )
     if not guide.assembly or guide.assembly[-1].link is not None or guide.assembly[-1].stops:

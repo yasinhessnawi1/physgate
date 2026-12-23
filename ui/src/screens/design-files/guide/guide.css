@@ -290,6 +290,10 @@
   color: var(--color-text-2);
 }
 
+.pg-guide-needed {
+  font-weight: 600;
+}
+
 .pg-guide-notes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -423,7 +427,7 @@
   color: var(--color-surface);
 }
 
-.pg-guide-parts {
+.pg-guide .pg-guide-parts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: var(--space-2) var(--space-5);

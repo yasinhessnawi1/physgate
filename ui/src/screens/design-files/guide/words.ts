@@ -132,6 +132,7 @@ export const GUIDE_COPY = {
     "The tools and supplies are drawn as examples of their kind. Yours may look different.",
   toTop: "Back to top",
   each: "each",
+  needed: (count: number) => `The build takes ${String(count)}.`,
   got: (name: string) => `Got it: ${name}`,
   print: "Print the parts",
   printed_: (name: string) => `Printed: ${name}`,

@@ -44,7 +44,9 @@ from physgate.build.guide.schema import (
     Guide,
     Note,
     Part,
+    Safety,
     SafetyCategory,
+    ShoppingItem,
     Shown,
     ShownPart,
     ShownSupply,
@@ -70,7 +72,7 @@ from physgate.build.guide.writer.actions import (
     Told,
     sticking,
 )
-from physgate.build.guide.writer.joints import Held, screws_said
+from physgate.build.guide.writer.joints import Held, is_strap, screws_said
 from physgate.build.guide.writer.said import (
     SHARED,
     begun,
@@ -131,6 +133,10 @@ NO_MOVES = (
     "This guide ends before the robot moves by itself, such as the first balancing or driving: "
     "the design gives no steps for that."
 )
+
+
+#: The line of the shopping list that has the keys for every screw.
+HEX_KEYS = "Hex keys"
 
 
 def _is(part: Part, kinds: frozenset[SafetyCategory]) -> bool:
@@ -361,7 +367,7 @@ def _battery_in(
     if not held.strapped:
         return lines, []
     lines.append(f"Close the strap over {them}, so that it cannot slide.")
-    if any(re.search(r"\bstrap\b", one.name, re.IGNORECASE) for one in parts.values()):
+    if any(map(is_strap, parts.values())):
         return lines, []
     return lines, [
         f"The design holds {them} with a strap, and lists no strap to buy. {ASK} which one fits."
@@ -828,6 +834,58 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
         )
         steps.add("Take the cable out again", "Disconnect the USB cable before you go on.")
     return DoList(id="program_1", title="Put the program on the board", steps=tuple(steps.held))
+
+
+def to_get(guide: Guide) -> tuple[ShoppingItem, ...]:
+    """The shopping list with what the work itself asks for: known once every step is written."""
+    asked: dict[str, list[str]] = {}
+    for at, step in enumerate(guide.assembly):
+        for tool in step.tools:
+            kind, _, size = tool.partition(" ")
+            name = {"Hex": HEX_KEYS, "Spanner": "Spanners"}.get(kind)
+            asked.setdefault(name or tool, []).append(
+                f"step {at + 1}" if name is None else size.removeprefix("key ")
+            )
+    items = [
+        one.model_copy(update={"why": f"For the screws: {several(sorted(set(asked[one.name])))}."})
+        if one.name == HEX_KEYS and one.name in asked
+        else one
+        for one in guide.shopping
+    ]
+    wanted: list[tuple[str, str, Supply]] = []
+    for name, where in asked.items():
+        if name == HEX_KEYS:
+            continue
+        if name == "Spanners":
+            wanted.append((name, f"To hold the nuts: {several(sorted(set(where)))}.", "spanner"))
+            continue
+        why = f"For {several(list(dict.fromkeys(where)))} of Assemble."
+        wanted.append((name, why, "tape" if name.endswith("tape") else "contact_glue"))
+    if guide.wiring and guide.joints != "plugged":
+        wanted.append(
+            ("Heat-shrink tube or insulating tape", "To cover the wires\u2019 joints.", "tape")
+        )
+    if any(
+        isinstance(shown, ShownSupply) and shown.supply == "micro_usb_cable"
+        for held in guide.program for step in held.steps for shown in step.shows
+    ):  # fmt: skip
+        wanted.append(
+            (
+                "USB cable for the board",
+                "To send the program to the board. It must carry data: some cables only charge.",
+                "micro_usb_cable",
+            )
+        )
+    have = {one.name for one in items}
+    items += [
+        ShoppingItem(
+            source=BY_CODE, id=f"work_{at + 1}", group="Tools", name=name, why=why, lab=True,
+            supplies=(supply,), safety=Safety(category="none"),
+        )
+        for at, (name, why, supply) in enumerate(wanted)
+        if name not in have
+    ]  # fmt: skip
+    return tuple(items)
 
 
 def unknown(guide: Guide) -> tuple[str, ...]:

@@ -583,6 +583,28 @@ describe("the pictures", () => {
     ]);
   });
 
+  // The second row gives two different things, and the third none.
+  it.each([
+    ["counted", 2, "The build takes 6."],
+    ["not counted", null, null],
+  ])("says how many of one thing the build takes where it was %s", async (_, second, said) => {
+    const guide = structuredClone(served);
+    // Three screws of three kinds that a reader sees as one.
+    for (const part of guide.guide.parts)
+      if (["screw", "washer", "nut"].includes(part.id)) part.name = "Screw M3";
+    const { gives } = guide.guide.shopping[0] as unknown as { gives: { count: unknown }[] };
+    Object.assign(gives[1] ?? {}, {
+      count: second === null ? null : { value: second, unit: "piece" },
+    });
+    answers[`${BASE}/build-guide`] = [200, guide];
+    await open("&section=get");
+    expect(
+      [...box.querySelectorAll(".pg-guide-item")].map(
+        (row) => row.querySelector(".pg-guide-needed")?.textContent ?? null,
+      ),
+    ).toEqual([said, null, null]);
+  });
+
   it("shows a part and a tool of one name as two pictures", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const named = JSON.parse(
@@ -926,8 +948,11 @@ describe("a guide of the second version", () => {
     expect(step?.rule_warnings.length).toBeGreaterThan(0);
     expect(warnings()).toEqual(step?.rule_warnings.map((one) => `Safety. ${one.text}`));
     await show(served2, "wire");
+    // What to measure first stands with the checks under the pictures.
     expect(warnings()).toEqual(
-      served2.guide.wiring_rule_warnings.map((one) => `Safety. ${one.text}`),
+      [...served2.guide.wiring_rule_warnings, ...served2.guide.wiring_checks.rule_warnings].map(
+        (one) => `Safety. ${one.text}`,
+      ),
     );
     await show(served2, "get");
     expect(warnings()).toContainEqual(expect.stringContaining("is a lithium battery"));
@@ -1046,6 +1071,18 @@ describe("a guide of the second version", () => {
     expect(text()).toContain("step 1 floats");
   });
 
+  it.each([
+    ["the last step", false, 0, true],
+    ["a last step that stops", true, 0, false],
+    ["a step before it", false, -1, false],
+  ])("shows the way on to the next page or none at %s", async (_, stops, before, shown) => {
+    const guide = structuredClone(served2);
+    Object.assign(guide.guide.assembly.at(-1) ?? {}, { stops });
+    await show(guide, `assemble&step=${String(guide.guide.assembly.length + before)}`);
+    expect(text()).toContain("Parts for this step");
+    expect(box.querySelector(".pg-guide-onward") !== null).toBe(shown);
+  });
+
   it("says which part has no way in, what hangs, and what no wire of the design reaches", async () => {
     const guide = structuredClone(served2);
     const step = guide.guide.assembly[3] as unknown as { blocked: string[] };
@@ -1055,6 +1092,8 @@ describe("a guide of the second version", () => {
     (guide.guide as unknown as { unwired: string[] }).unwired = ["motor"];
     await show(guide, "assemble&step=4");
     expect(text()).toContain("No straight way in was found for: Bracket.");
+    // What is only to be known of the drawing stands with where it comes from.
+    expect(box.querySelector(".pg-guide-parts")?.textContent).not.toContain("It touches nothing");
     expect(text()).toContain("It touches nothing in the picture. It hangs in its wires.");
     await show(guide, "wire");
     expect(

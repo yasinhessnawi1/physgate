@@ -112,6 +112,7 @@ export const SUPPLIES = [
   "solder",
   "soldering_iron",
   "spanner",
+  "tape",
   "wire_spools",
 ] as const;
 export type Supply = (typeof SUPPLIES)[number];
@@ -351,6 +352,8 @@ export interface ShoppingItem extends Sourced {
   readonly shops: readonly { readonly name: string; readonly url: string | null }[];
   readonly lab: boolean;
   readonly gives: readonly string[];
+  /** How many the build takes of each of those, in their order; null where nobody counted it. */
+  readonly counts: readonly (number | null)[];
   /** The tools and supplies in it, which are no parts of the build. */
   readonly supplies: readonly Supply[];
   readonly ruleWarnings: RuleWarnings;
@@ -949,6 +952,10 @@ function guideOf(answer: Json): Guide {
             text(object(given, "what a line gives").part, "a part"),
           ),
         ),
+        counts: list(one.gives, "what a line gives").map((given) => {
+          const { count } = object(given, "what a line gives");
+          return count === null ? null : measure(count, "piece", "how many a line gives");
+        }),
         supplies: list(one.supplies, "a line's tools and supplies").map((v) =>
           oneOf(v, SUPPLIES, "a tool or a supply"),
         ),

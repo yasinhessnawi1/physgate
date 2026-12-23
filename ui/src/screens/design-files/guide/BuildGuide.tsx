@@ -140,7 +140,10 @@ export function BuildGuide({
   const listed = SECTIONS.filter((one) => one.id === section || isListed(guide, one.id));
   const at = listed.findIndex((one) => one.id === section);
   const here = listed[at];
-  const next = listed[at + 1];
+  // Between two steps the way on is the next step, and a step that stops has none beside it.
+  const step = section === "assemble" ? guide.assembly[index] : undefined;
+  const goesOn = step === undefined || (index === guide.assembly.length - 1 && !step.stops);
+  const next = goesOn ? listed[at + 1] : undefined;
   return (
     <WorldContext value={world}>
       <TicksContext value={ticks}>

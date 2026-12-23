@@ -448,6 +448,23 @@ function wireSpools(kit: Kit): void {
   kit.wire("wireRed", [[-48, -4, 42], [-66, -12, 34], [-74, -20, 12], [-62, -36, 3], [-40, -42, 3]], 2.2); // prettier-ignore
 }
 
+/** A roll of tape, its loose end hanging down in front. */
+function tape(kit: Kit): void {
+  kit.plate("nylonPale", disc(46), 24, [0, 12, 46], {
+    holes: [{ x: 0, y: 0, r: 27 }],
+    turn: UPRIGHT,
+    curve: 48,
+    bevel: 0.6,
+  });
+  kit.plate("wireOrange", disc(27.5), 25, [0, 12.5, 46], {
+    holes: [{ x: 0, y: 0, r: 24 }],
+    turn: UPRIGHT,
+    curve: 48,
+  });
+  kit.box("nylonPale", [2, 24, 44], [45.4, 0, 24]);
+  kit.box("nylonPale", [38, 24, 1.6], [64, 0, 1]);
+}
+
 /** A stack of two flat sheets, one turned a little on the other. */
 function metalSheet(kit: Kit): void {
   kit.plate("aluminium", rounded(120, 72, 1), 1.5);
@@ -480,6 +497,7 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   solder,
   soldering_iron: solderingIron,
   spanner,
+  tape,
   wire_spools: wireSpools,
 };
 
@@ -506,6 +524,7 @@ export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   solder: [0.8, -1, 0.4],
   soldering_iron: [0.25, -1, 0.5],
   spanner: FLAT,
+  tape: [0.8, -1, 0.5],
   wire_spools: [0.45, -1, 0.35],
 };
 

@@ -1107,7 +1107,12 @@
     "wiring_checks": {
       "id": "meter",
       "intro": null,
-      "rule_warnings": [],
+      "rule_warnings": [
+        {
+          "rule": "power_check",
+          "text": "Before any power is connected, check with a multimeter that “+5V” and “GND” are not joined. If it beeps, find the fault first. Once it is powered, the multimeter should show about 5 V between them. If it does not, disconnect the power."
+        }
+      ],
       "steps": [
         {
           "file": null,
@@ -1161,10 +1166,6 @@
         "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to “+5V” and the minus leg to “GND”."
       },
       {
-        "rule": "power_check",
-        "text": "Before any power is connected, check with a multimeter that “+5V” and “GND” are not joined. If it beeps, find the fault first. Once it is powered, the multimeter should show about 5 V between them. If it does not, disconnect the power."
-      },
-      {
         "rule": "solder",
         "text": "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
       }
@@ -1180,6 +1181,6 @@
     }
   },
   "progress": null,
-  "sha256": "95d3b5186717aac80c60d8476a1720c271e5518400bcef573a70e8a4ac68807a",
+  "sha256": "79d886e5aebda38cc6b2d279e51a68d3db1031b188c575b04c06dac11c95c6b4",
   "state": "shown"
 }

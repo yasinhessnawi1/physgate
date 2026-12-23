@@ -63,7 +63,7 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     WiredPin,
 )
-from physgate.build.guide.writer.fixed import ONE_CELL_V
+from physgate.build.guide.writer.fixed import HEX_KEYS, ONE_CELL_V
 from physgate.build.guide.writer.names import (
     disagrees,
     is_plain,
@@ -478,7 +478,7 @@ class _Drafter:
             ),
             (bool(self.collected.wiring), "Wire in several colours", "For the wiring.",
              ("wire_spools",)),
-            ("fastener" in roles, "Hex keys", "For the screws.", ("hex_keys",)),
+            ("fastener" in roles, HEX_KEYS, "For the screws.", ("hex_keys",)),
             ("printed" in roles, "3D printer", "For the printed parts.", ("printer",)),
             (
                 "lithium_battery" in kinds,

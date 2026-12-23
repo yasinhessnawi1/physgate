@@ -319,6 +319,15 @@ def _with_slots(parts: Iterable[Part], rows: Sequence[TableRow]) -> tuple[str | 
     return strap, leads
 
 
+NO_STRAP = "No strap to buy"
+NO_STRAP_TEXT = "The design\u2019s own table holds the battery by a strap, and no list has one."
+
+
+def is_strap(part: Part) -> bool:
+    """Whether a part is a strap, by its name."""
+    return re.search(r"\bstrap\b", part.name, re.IGNORECASE) is not None
+
+
 def _names_of(part: Part, resolved: Resolved) -> list[str]:
     """What a table of the run may call a part: its name, its id, and its row in the run's list."""
     row = [resolved.rows[part.id][1]] if part.id in resolved.rows else []
@@ -367,10 +376,13 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
         listed[piece][alike] = replace(one, count=one.count + more)
     them = {piece: tuple(alike.values()) for piece, alike in listed.items()}
     strap, leads = _with_slots(resolved.parts, rows)
+    strap_in = strapped(rows)
+    # The one thing a reader has to get that no list of the design has.
+    no_strap = strap_in is not None and not any(map(is_strap, resolved.parts))
     lacks = {one.lacks for one in joints if one.lacks is not None}
     return Held(
         keeps=frozenset(one for one in lacks if kept_from_squeezing(rows, one)),
-        strapped=strapped(rows), slots=strap, leads=leads,
+        strapped=strap_in is not None, slots=strap, leads=leads,
         inside=frozenset(
             one.id
             for one in resolved.parts
@@ -379,7 +391,10 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
         joints=tuple(joints), loose=loose, glue=glue, small=small,
         both_ends=round_both_ends(rows), listed=them,
         kinds={one.id: one.part for one in resolved.instances},
-        open=_open(joints, loose, them, of, parts, resolved),
+        open=(
+            *_open(joints, loose, them, of, parts, resolved),
+            *([(NO_STRAP, NO_STRAP_TEXT, strap_in)] if no_strap and strap_in else []),
+        ),
     )  # fmt: skip
 
 
