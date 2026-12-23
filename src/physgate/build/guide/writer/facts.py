@@ -123,7 +123,8 @@ class Offer(_Held):
 
     node: str
     part: str
-    price: Figure
+    #: None where the record gives a price that is none.
+    price: Figure | None
     availability: str
     #: Where the session says it read the facts, in its own words.
     said_source: str

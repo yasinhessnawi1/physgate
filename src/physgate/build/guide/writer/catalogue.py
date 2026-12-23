@@ -571,6 +571,10 @@ def entry_of(maker: str, number: str) -> Entry | None:
     )
 
 
+#: The largest size the guide's own layout holds.
+MOST_SIZE_MM = 5000.0
+
+
 class SizeError(ValueError):
     """The run at hand does not say a size: which, and why."""
 
@@ -622,8 +626,9 @@ def size_of(
             value = size.value or 0
         case _:
             value = size.value or 0
-    if value * size.times <= 0:
-        msg = "a size is more than nothing"
+    # Compared before it is multiplied: a whole number may be too long to be made a decimal one.
+    if not -MOST_SIZE_MM <= value <= MOST_SIZE_MM or not 0 < value * size.times <= MOST_SIZE_MM:
+        msg = f"it gives a size that is not between 0 and {MOST_SIZE_MM:g} mm"
         raise SizeError(msg)
     return round(value * size.times, 4)
 
@@ -648,6 +653,10 @@ def drawn_of(
         msg = "it is a supply, which has no size"
         raise SizeError(msg)
     found = {name: size_of(one, work, text, ratings) for name, one in entry.sizes.items()}
+    lacks = sorted(set(DRAWN_SIZES.get(entry.drawing, ())) - set(found))
+    if lacks:
+        msg = f"no size is given for its {', '.join(lacks)}"
+        raise SizeError(msg)
     try:
         shape = space_of(entry.drawing, found)
         drawn = Drawn(
@@ -656,7 +665,7 @@ def drawn_of(
             datasheet=None if entry.page is None or not entry.page.sheet else entry.page.source(),
             resistance=_ohm(ratings or {}) if entry.drawing == "resistor" else None,
         )
-    except (ValueError, ZeroDivisionError) as exc:
+    except (ValueError, ArithmeticError, LookupError) as exc:
         if isinstance(exc, SizeError):
             raise
         msg = "its sizes do not go together"

@@ -94,9 +94,11 @@ from physgate.build.guide.writer.references import (
     Column,
     Described,
     InAssembly,
+    InRows,
     PlaceError,
     References,
     Row,
+    held,
     rows_of,
     three,
 )
@@ -114,7 +116,8 @@ class Outcome(_Held):
 
     part: str
     instance: str | None
-    count: int
+    #: None where the run does not record how many there are.
+    count: int | None
     kind: Kind
     why: str
 
@@ -135,10 +138,10 @@ class Resolved:
     solids: dict[str, Placed] = field(default_factory=dict)
 
     def counts(self) -> dict[Kind, int]:
-        """How many parts came out in each way."""
+        """How many parts came out in each way; one that nobody counted is one."""
         found: Counter[Kind] = Counter()
         for one in self.outcomes:
-            found[one.kind] += one.count
+            found[one.kind] += 1 if one.count is None else one.count
         return dict(found)
 
 
@@ -245,9 +248,14 @@ SLIDE_STEP_MM = 0.25
 SLIDE_FINE_MM = 0.05
 
 PARALLEL = math.cos(math.radians(5))
+NO_COUNT = "the run does not record how many of it the build takes"
 TWO_WAYS = "holes in two directions go through its recorded middle, and no record says which"
+UNCONFIRMED = "One list of the design gives its place, and nothing else confirms it."
 WHICH_WAY = "The design does not record which way round it goes."
 _SEVERAL = re.compile(r"\((\d+)\)|\b(\d+)\s*(?:x|×)\s", re.IGNORECASE)
+
+
+_ZERO: Vec = (0.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -345,6 +353,8 @@ class _Resolver:
         #: Each solid of the assembly's file, and those that are a made piece's.
         self.solids: list[list[Triangle]] = []
         self.taken: set[int] = set()
+        #: Why the assembly's file gives no solids, where it was named and gives none.
+        self.unread: str | None = None
         self.drawing: dict[str, Drawing | None] = {}
         self.source: dict[str, str] = {}
         self.unsure: dict[str, str | None] = {}
@@ -352,16 +362,24 @@ class _Resolver:
         self.part_of: dict[str, str] = {}
         self.nuts: list[Vec] = []
         self.numbers: Counter[str] = Counter()
+        #: How many of each bought part the run records; none where it does not.
+        self.counted: dict[str, int | None] = {}
+        #: Why a reference is refused, where its count goes against the run's record.
+        self.against: dict[str, str] = {}
 
     # -- small helps
 
     def say(self, about: str, text: str, kind: GapKind) -> None:
         self.out.gaps.append(Gap(kind=kind, about=about, text=text))
 
-    def lost(self, part: str, count: int, kind: Kind, why: str) -> None:
+    def lost(self, part: str, count: int | None, kind: Kind, why: str) -> None:
         self.out.outcomes.append(Outcome(part=part, instance=None, count=count, kind=kind, why=why))
 
     def put(self, part: str, solid: Placed, drawing: Drawing | None, source: str) -> str:
+        with held():
+            # A part may still slide, and stands in the guide's space wherever it ends.
+            position([v + math.copysign(MOST_ADJUSTED_MM, v) for v in solid.at])
+            turn(angles_of(solid.turn))
         self.numbers[part] += 1
         name = f"{part}_{self.numbers[part]}"
         self.out.solids[name] = solid
@@ -404,6 +422,9 @@ class _Resolver:
         ]  # fmt: skip
         volume, middle = mass_of(there)
         box = bounds_of(p for t in there for p in t)
+        if self.unread is not None:
+            msg = f"the file that would confirm its pose cannot be read: {self.unread}"
+            raise PlaceError(msg)
         if self.solids:
             for number, one in enumerate(self.solids):
                 if number in self.taken:
@@ -420,7 +441,10 @@ class _Resolver:
             msg = "the assembly's file does not have it there"
             raise PlaceError(msg)
         if self.given.weighed is not None:
-            listed = self.given.centres[self.given.weighed]
+            listed = self.given.centres.get(self.given.weighed)
+            if listed is None:
+                msg = f"there is no list {self.given.weighed} to hold its pose to"
+                raise PlaceError(msg)
             for row in rows_of(self.work, listed):
                 if row.cells.get(listed.label) == label:
                     if math.dist(three(row, listed.centre, "centre"), middle) > SAME_PLACE_MM:
@@ -432,9 +456,14 @@ class _Resolver:
     def pieces(self) -> None:
         if self.given.assembly is not None:
             try:
-                self.solids = solids_in(triangles_of(self.work.read(self.given.assembly)))
-            except (MeshError, WorkError) as exc:
-                self.say(self.given.assembly, str(exc), "unreadable")
+                with held():
+                    self.solids = solids_in(triangles_of(self.work.read(self.given.assembly)))
+                if not self.solids:
+                    self.unread = "it has no solid in it"
+            except (MeshError, WorkError, PlaceError) as exc:
+                self.unread = str(exc)
+            if self.unread is not None:
+                self.say(self.given.assembly, self.unread, "unreadable")
         placed: Counter[str] = Counter()
         for listed in self.given.poses:
             try:
@@ -452,19 +481,23 @@ class _Resolver:
                     # A row of something else: the whole assembly's, say.
                     continue
                 try:
-                    at = three(row, listed.position, "position") if listed.position else (0.0,) * 3
-                    by = (0.0,) * 3 if listed.turn is None else three(row, (listed.turn,), "turn")
-                    way = rotation(turn(by))
-                    spot = (at[0], at[1], at[2])
-                    how = self.held_to(row.cells.get(listed.label), piece, way, spot)
-                    solid = Placed.put(Mesh(self.surface(piece)), way, spot)
-                except PlaceError as exc:
+                    with held():
+                        at = three(row, listed.position, "position") if listed.position else _ZERO
+                        by = _ZERO if listed.turn is None else three(row, (listed.turn,), "turn")
+                        way = rotation(turn(by))
+                        spot = (at[0], at[1], at[2])
+                        how = self.held_to(row.cells.get(listed.label), piece, way, spot)
+                        solid = Placed.put(Mesh(self.surface(piece)), way, spot)
+                    name = self.put(piece.name, solid, None, row.file)
+                except (PlaceError, WorkError) as exc:
                     self.say(label, str(exc), "conflict")
                     self.lost(piece.name, 1, "refused", str(exc))
                     placed[piece.name] += 1
                     continue
                 placed[piece.name] += 1
-                name = self.put(piece.name, solid, None, row.file)
+                if how is None:
+                    self.unsure[name] = UNCONFIRMED
+                    self.say(label, "nothing else the run has confirms its pose", "not_recorded")
                 self.holes += [one.placed(way, spot) for one in holes_of(self.surface(piece))]
                 self.out.outcomes.append(
                     Outcome(
@@ -529,7 +562,7 @@ class _Resolver:
                 drawn, shape = None, ()
             part = Part(
                 source=source, id=one.id, name=given.name, role=given.role,
-                count=Count(value=one.count, unit="piece"), drawn=drawn, shape=shape,
+                count=_count(self.counted[one.id]), drawn=drawn, shape=shape,
                 safety=Safety(category=given.judged),
             )  # fmt: skip
             return part, entry
@@ -545,7 +578,7 @@ class _Resolver:
             self.say(one.id, seen.lacks, "unreadable")
         part = Part(
             source=seen.source, id=one.id, name=seen.name, role=seen.role,
-            count=Count(value=one.count, unit="piece"), drawn=seen.drawn, shape=seen.shape,
+            count=_count(self.counted[one.id]), drawn=seen.drawn, shape=seen.shape,
             safety=_safety(seen.safety),
         )  # fmt: skip
         return part, seen.entry
@@ -705,33 +738,47 @@ class _Resolver:
             key=lambda one: 0 if _drawing_of(one[1], self.collected) in NUTS else 1,
         )
         for order, one in ordered:
+            against, count = self.against.get(one.id), self.counted[one.id]
+            if against is not None:
+                self.say(one.id, against, "conflict")
+                if count == 0:
+                    continue
             try:
-                part, entry = self.known(one)
-            except PlaceError as exc:
+                if one.id in self.made:
+                    msg = f"{one.id} is the name of a piece the run made"
+                    raise PlaceError(msg)  # noqa: TRY301
+                with held():
+                    part, entry = self.known(one)
+            except (PlaceError, WorkError) as exc:
                 self.say(one.id, str(exc), "conflict")
-                self.lost(one.id, one.count, "refused", str(exc))
+                self.lost(one.id, count, "refused", str(exc))
+                continue
+            self.out.parts.append(part)
+            if count is None:
+                self.say(one.id, NO_COUNT, "not_recorded")
+            if against is not None:
+                self.lost(one.id, count, "refused", against)
                 continue
             if one.at is None:
-                self.out.parts.append(part)
-                self.lost(one.id, one.count, "not_recorded", "no record gives it a position")
+                self.lost(one.id, count, "not_recorded", "no record gives it a position")
                 continue
             try:
-                spots = self.spots(one)
+                with held():
+                    spots = self.spots(one)
             except (PlaceError, WorkError, MeshError) as exc:
-                self.out.parts.append(part)
                 self.say(one.id, str(exc), "conflict")
-                self.lost(one.id, one.count, "not_recorded", str(exc))
+                self.lost(one.id, count, "not_recorded", str(exc))
                 continue
             tyre = part.drawn is not None and part.drawn.name == "o_ring"
-            self.out.parts.append(part)
             for spot in spots:
                 try:
-                    if tyre:
-                        (part, ways), open_ = self.stretched(part, spot), None
-                        self.out.parts[-1] = part
-                    else:
-                        ways, open_ = self.ways_of(part, entry, spot)
-                except PlaceError as exc:
+                    with held():
+                        if tyre:
+                            (part, ways), open_ = self.stretched(part, spot), None
+                            self.out.parts[-1] = part
+                        else:
+                            ways, open_ = self.ways_of(part, entry, spot)
+                except (PlaceError, WorkError) as exc:
                     self.lost(one.id, 1, "not_recorded", str(exc))
                     continue
                 if part.drawn is None:
@@ -741,15 +788,20 @@ class _Resolver:
                 things.append(
                     _Thing(one.id, part.drawn.name, part.shape, ways, spot.source, open_, order)
                 )
-            missing = one.count - len(spots)
-            if missing:
+            missing = (count or 0) - len(spots)
+            if missing > 0:
                 self.lost(one.id, missing, "not_recorded", "no record gives these a position")
         self.stand(things)
 
     def unnamed(self) -> None:
         """List what the run buys, and the solids it has, that no reference names."""
-        named = {one.part for one in self.given.bought if isinstance(one.part, str)}
         ids = {one.id for one in self.out.parts}
+        # A reference that was refused lists nothing, and its part is listed here.
+        named = {
+            one.part
+            for one in self.given.bought
+            if isinstance(one.part, str) and one.id in ids - set(self.made)
+        }
         used = {
             offer.place.file: fact.part_number
             for fact in self.collected.shopping
@@ -762,13 +814,6 @@ class _Resolver:
             seen = shown(fact, self.work)
             if seen.supply is not None:
                 continue
-            if fact.count is None:
-                self.say(
-                    fact.part_number,
-                    "it is on the run's list, and no record says how many the build takes",
-                    "not_recorded",
-                )
-                continue
             beside = [used[one.place.file] for one in fact.offers if one.place.file in used]
             if beside and fact.standing != "wired":
                 self.say(
@@ -778,15 +823,20 @@ class _Resolver:
                     "not_recorded",
                 )
                 continue
+            if fact.count is None:
+                self.say(fact.part_number, NO_COUNT, "not_recorded")
+                if fact.standing == "other":
+                    # One of several offers: a guide that listed it would say that it is needed.
+                    continue
             name = "part_" + re.sub(r"[^a-z0-9]+", "_", fact.part_number.lower()).strip("_")[:50]
             while name in ids:
                 name += "_x"
             ids.add(name)
-            count = fact.count.value
+            count = None if fact.count is None else fact.count.value
             self.out.parts.append(
                 Part(
                     source=seen.source, id=name, name=seen.name, role=seen.role,
-                    count=Count(value=count, unit="piece"), drawn=seen.drawn, shape=seen.shape,
+                    count=_count(count), drawn=seen.drawn, shape=seen.shape,
                     safety=_safety(seen.safety),
                 )
             )  # fmt: skip
@@ -802,16 +852,77 @@ class _Resolver:
                     "not_recorded",
                 )
 
+    def named(self, at: InRows) -> list[Row]:
+        """The rows a reference names; at least one."""
+        listed = self.given.centres.get(at.of)
+        if listed is None:
+            msg = f"there is no list {at.of}"
+            raise PlaceError(msg)
+        rows = [r for r in rows_of(self.work, listed) if r.cells.get(listed.label) == at.named]
+        if not rows:
+            msg = f"{listed.file} has no row named {at.named}"
+            raise PlaceError(msg)
+        return rows
+
+    def there(self, one: Bought) -> int | None:
+        """How many parts the run's own list or file has where ``one`` says; none where nowhere."""
+        if one.at is None:
+            return None
+        if isinstance(one.at, InAssembly):
+            return len({n for n in one.at.numbers if 0 <= n < len(self.solids)}) or None
+        try:
+            with held():
+                return len(self.named(one.at)) * _several(one.at.named)
+        except (PlaceError, WorkError):
+            return None
+
+    def count(self) -> None:
+        """Count every bought part from the run's records, and refuse what goes against them.
+
+        A part number may stand in several references, a kind of screw in each place it holds.
+        Together they are held to the number the run says it needs.
+        """
+        of_it: dict[str, list[Bought]] = defaultdict(list)
+        for one in self.given.bought:
+            self.counted[one.id] = self.there(one)
+            if isinstance(one.part, str):
+                of_it[one.part].append(one)
+        for number, those in of_it.items():
+            fact = next((f for f in self.collected.shopping if f.part_number == number), None)
+            if fact is None or fact.count is None:
+                continue
+            want = fact.count.value
+            blank = [one for one in those if self.counted[one.id] is None]
+            has = sum(self.counted[one.id] or 0 for one in those)
+            if len(blank) == 1 and has < want:
+                self.counted[blank[0].id] = want - has
+            elif blank or has > want:
+                # Taking either number would be a guess: nothing of it is placed, and all listed.
+                for one in those:
+                    self.against[one.id] = (
+                        f"the run records {want} of {number}, and its references name {has}"
+                        + (f" and {len(blank)} of them no place" if blank else "")
+                    )
+                    self.counted[one.id] = 0
+                self.counted[those[0].id] = want
+            elif has < want:
+                self.say(
+                    those[0].id,
+                    f"the run records {want} of {number}, and its references name {has}",
+                    "conflict",
+                )
+                self.counted[those[0].id] = want - has + (self.counted[those[0].id] or 0)
+
     def spots(self, one: Bought) -> list[_Spot]:
         """Each recorded middle of a part, with its size and its solid where there is one."""
         if isinstance(one.at, InAssembly):
             if self.given.assembly is None or not self.solids:
                 msg = "there is no file of the assembly to find it in"
                 raise PlaceError(msg)
-            if len(set(one.at.numbers)) != one.count:
-                msg = f"{len(set(one.at.numbers))} solids are named for {one.count} parts"
-                raise PlaceError(msg)
             found: list[_Spot] = []
+            if len(set(one.at.numbers)) != len(one.at.numbers):
+                msg = "a solid is named twice for it"
+                raise PlaceError(msg)
             for number in one.at.numbers:
                 if not 0 <= number < len(self.solids) or number in self.taken:
                     msg = f"the solid {number} is not there, or is another part's"
@@ -828,28 +939,18 @@ class _Resolver:
         if listed is None:
             msg = f"there is no list {one.at.of}"
             raise PlaceError(msg)
-        rows = [
-            row for row in rows_of(self.work, listed) if row.cells.get(listed.label) == one.at.named
-        ]
-        if len(rows) * one.at.each != one.count:
-            msg = (
-                f"{listed.file} has {len(rows)} rows named {one.at.named}, for {one.at.each} each: "
-                f"not {one.count} parts"
-            )
-            raise PlaceError(msg)
-        said = _SEVERAL.search(one.at.named)
-        several = 1 if said is None else int(said[1] or said[2])
-        if one.at.each > 1 or several > 1:
+        rows = self.named(one.at)
+        if _several(one.at.named) > 1:
             msg = "one recorded point stands for several of them, and not for each one's place"
             raise PlaceError(msg)
-        held: list[_Spot] = []
+        spots: list[_Spot] = []
         for row in rows:
             size: Vec | None = None
             if listed.size is not None and isinstance(row.cells.get(listed.size), tuple):
                 size = three(row, (listed.size,), "size")
             middle = three(row, listed.centre, "centre")
-            held.append(_Spot(middle, size, None, row.file, listed.mass))
-        return held
+            spots.append(_Spot(middle, size, None, row.file, listed.mass))
+        return spots
 
     def groove(self, middle: Vec, way: Matrix, most: float) -> float | None:
         """How far from ``middle`` the pieces reach all the way round, square to ``way``."""
@@ -937,7 +1038,11 @@ class _Resolver:
                         self.lost(one.part, 1, "not_recorded", TWO_WAYS)
                         continue
                 way = left[0]
-            name = self.put(one.part, solids[way], one.drawing, one.source)
+            try:
+                name = self.put(one.part, solids[way], one.drawing, one.source)
+            except PlaceError as exc:
+                self.lost(one.part, 1, "refused", str(exc))
+                continue
             self.unsure[name] = open_
             moved = one.ways[way].moved
             if moved is not None:
@@ -1112,9 +1217,12 @@ class _Resolver:
                 )  # fmt: skip
         self.shared()
         without: dict[tuple[str, str], int] = Counter()
+        uncounted: set[str] = set()
         for one in out.outcomes:
             if one.instance is None:
-                without[one.part, one.why] += one.count
+                without[one.part, one.why] += one.count or 0
+                if one.count is None:
+                    uncounted.add(one.part)
         listed = {one.id for one in out.parts}
         whys: dict[str, list[str]] = defaultdict(list)
         lost: Counter[str] = Counter()
@@ -1127,8 +1235,8 @@ class _Resolver:
             out.unplaced.append(
                 Unplaced(
                     source=next(one.source for one in out.parts if one.id == part),
-                    part=part, count=Count(value=count, unit="piece"),
-                    why=(text[0].upper() + text[1:])[:290].rstrip(".") + ".",
+                    part=part, count=None if part in uncounted else _count(count),
+                    why=(text[0].upper() + text[1:])[:190].rstrip(".") + ".",
                 )
             )  # fmt: skip
         return out
@@ -1157,6 +1265,16 @@ class _Resolver:
                     reason=why[pair],
                 )
             )
+
+
+def _count(value: int | None) -> Count | None:
+    return None if value is None else Count(value=value, unit="piece")
+
+
+def _several(named: str) -> int:
+    """How many parts one row stands for by its own name: "shims (2)", "2 x shim"."""
+    said = _SEVERAL.search(named)
+    return 1 if said is None else int(said[1] or said[2])
 
 
 def _fit(one: Drawing | None, other: Drawing | None) -> tuple[float, str] | None:
@@ -1222,6 +1340,7 @@ def resolve(work: Work, collected: Collected, references: References) -> Resolve
     """Every part of the run at the place its record gives, or on the list of those without."""
     one = _Resolver(work, collected, references)
     one.pieces()
+    one.count()
     one.bought()
     one.unnamed()
     return one.finish()

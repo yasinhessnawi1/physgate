@@ -402,7 +402,8 @@ def rating_of(
         return None, ()
     common = frozenset.intersection(*sources)
     if len(common) == 1:
-        return Figure(value=next(iter(common)), unit=unit), ()
+        (value,) = common
+        return (Figure(value=value, unit=unit) if value > 0 else None), ()
     if common:
         return None, ()
     return None, tuple(Figure(value=one, unit=unit) for one in sorted(frozenset.union(*sources)))

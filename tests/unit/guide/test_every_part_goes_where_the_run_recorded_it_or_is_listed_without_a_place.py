@@ -16,7 +16,7 @@ from typing import Any
 import guide_writer_rig as rig
 import pytest
 
-from physgate.build.guide.schema import AdjustedAfter, Drawing, FromRun, SafetyCategory
+from physgate.build.guide.schema import AdjustedAfter, Count, Drawing, FromRun, SafetyCategory
 from physgate.build.guide.solids import (
     MeshError,
     Triangle,
@@ -157,11 +157,15 @@ def _resolved(
     return resolve(work, collect(work, b""), found)
 
 
-def _at(named: str, of: str = "sized", count: int = 1, each: int = 1) -> Bought:
-    return Bought(id="block", part=BLOCK, count=count, at=InRows(of=of, named=named, each=each))
+def pieces(count: int) -> Count:
+    return Count(value=count, unit="piece")
 
 
-def _kinds(found: Resolved, part: str) -> list[tuple[str, int]]:
+def _at(named: str, of: str = "sized") -> Bought:
+    return Bought(id="block", part=BLOCK, at=InRows(of=of, named=named))
+
+
+def _kinds(found: Resolved, part: str) -> list[tuple[str, int | None]]:
     return [(one.kind, one.count) for one in found.outcomes if one.part == part]
 
 
@@ -187,6 +191,24 @@ def test_a_pose_the_assembly_s_own_file_contradicts_is_not_drawn(at: Vec) -> Non
     assert found.instances == []
     assert _kinds(found, "plate") == [("refused", 1)]
     assert found.unplaced[0].part == "plate"
+
+
+@pytest.mark.parametrize("data", [None, b"", b"solid nothing\nendsolid nothing\n", b"\x00" * 90])
+def test_a_pose_whose_assembly_file_cannot_be_read_is_not_recorded(data: bytes | None) -> None:
+    found = _resolved(assembly=ALL, files={} if data is None else {ALL: data})
+    assert found.instances == []
+    assert _kinds(found, "plate") == [("refused", 1)]
+    assert "cannot be read" in found.unplaced[0].why
+    assert any(one.about == ALL and one.kind == "unreadable" for one in found.gaps)
+
+
+def test_a_pose_nothing_else_confirms_says_so_at_the_part_and_as_an_open_point() -> None:
+    found = _resolved()
+    assert found.instances[0].unsure is not None
+    assert "nothing else confirms it" in found.instances[0].unsure
+    assert any("nothing else the run has confirms" in one.text for one in found.gaps)
+    held = _resolved("left plate,0,0,0,", weighed="mass")
+    assert held.instances[0].unsure is None
 
 
 def test_a_pose_is_held_to_the_piece_s_recorded_centre_of_mass() -> None:
@@ -260,27 +282,32 @@ def test_a_size_that_is_not_the_part_s_places_nothing() -> None:
     assert "is not this part's" in found.unplaced[0].why
 
 
-def test_a_part_without_a_record_is_listed_and_not_drawn() -> None:
-    found = _resolved(bought=[Bought(id="block", part=BLOCK, count=3)])
-    assert _kinds(found, "block") == [("not_recorded", 3)]
-    assert found.unplaced[0].count.value == 3
+def test_a_part_nobody_counted_is_listed_without_a_count_and_said() -> None:
+    found = _resolved(bought=[Bought(id="block", part=BLOCK)])
+    assert _kinds(found, "block") == [("not_recorded", None)]
+    (part,) = [one for one in found.parts if one.id == "block"]
+    assert part.count is None
+    (left,) = [one for one in found.unplaced if one.part == "block"]
+    assert left.count is None
+    assert any("does not record how many" in g.text for g in found.gaps if g.about == "block")
     assert len(found.instances) == 1
 
 
-@pytest.mark.parametrize(
-    ("named", "each", "count"), [("shims (2)", 2, 2), ("shims (2)", 1, 1), ("shims", 2, 2)]
-)
-def test_a_row_that_stands_for_several_gives_none_of_them_a_place(
-    named: str, each: int, count: int
-) -> None:
-    found = _resolved(f"{named},0,0,3,\n", [_at(named, "spots", count, each)])
+def test_the_reader_has_no_word_for_how_many() -> None:
+    assert "count" not in Bought.model_fields
+    assert set(InRows.model_fields) == {"kind", "of", "named"}
+
+
+@pytest.mark.parametrize(("named", "count"), [("shims (2)", 2), ("2 x shim", 2), ("6 × shim", 6)])
+def test_a_row_that_stands_for_several_gives_none_of_them_a_place(named: str, count: int) -> None:
+    found = _resolved(f"{named},0,0,3,\n", [_at(named, "spots")])
     assert _kinds(found, "block") == [("not_recorded", count)]
 
 
-def test_a_count_the_rows_do_not_bear_out_places_none() -> None:
-    found = _resolved('foam,0,0,3,"[6, 8, 2]"\n', [_at("foam", count=2)])
-    assert _kinds(found, "block") == [("not_recorded", 2)]
-    assert any("not 2 parts" in one.text for one in found.gaps)
+def test_a_row_that_is_not_there_places_nothing() -> None:
+    found = _resolved(bought=[_at("foam")])
+    assert _kinds(found, "block") == [("not_recorded", None)]
+    assert any("no row named foam" in one.text for one in found.gaps)
 
 
 def _counted(number: str, count: int) -> dict[str, bytes]:
@@ -289,27 +316,86 @@ def _counted(number: str, count: int) -> dict[str, bytes]:
 
 
 def test_a_reference_to_a_part_nobody_lists_is_refused_and_counted() -> None:
-    found = _resolved(bought=[Bought(id="wrong", part="NOT-LISTED", count=4)])
-    assert _kinds(found, "wrong") == [("refused", 4)]
+    found = _resolved(bought=[Bought(id="wrong", part="NOT-LISTED")])
+    assert _kinds(found, "wrong") == [("refused", None)]
     assert any("NOT-LISTED" in one.text for one in found.gaps)
+
+
+def _left(found: Resolved) -> dict[str, int | None]:
+    return {one.part: None if one.count is None else one.count.value for one in found.unplaced}
 
 
 def test_a_listed_part_no_reference_names_is_never_left_out() -> None:
     found = _resolved(files=_counted("THING-9", 3))
     (lost,) = [one for one in found.outcomes if one.part == "part_thing_9"]
     assert (lost.kind, lost.count) == ("not_recorded", 3)
-    assert ("part_thing_9", 3) in [(one.part, one.count.value) for one in found.unplaced]
-    named = Bought(id="thing", part="THING-9", count=3)
-    found = _resolved(bought=[named], files=_counted("THING-9", 3))
-    left = [(one.part, one.count.value) for one in found.unplaced]
-    assert ("thing", 3) in left
-    # Named once, it is listed once.
+    assert _left(found)["part_thing_9"] == 3
+    found = _resolved(bought=[Bought(id="thing", part="THING-9")], files=_counted("THING-9", 3))
+    # Its count is the record's, and named once, it is listed once.
+    assert _left(found)["thing"] == 3
     assert "part_thing_9" not in [one.id for one in found.parts]
 
 
-def test_a_listed_part_without_a_count_is_an_open_point_and_no_count_is_made_up() -> None:
+def test_a_part_whose_reference_is_refused_is_still_listed() -> None:
+    one = Bought(id="plate", part="THING-9")
+    found = _resolved(bought=[one], files=_counted("THING-9", 3))
+    assert any("a piece the run made" in gap.text for gap in found.gaps)
+    assert _left(found)["part_thing_9"] == 3
+
+
+def _spots(rows: int, *others: str) -> Resolved:
+    """Four of a thing the record counts, with ``rows`` rows for one use and more for others."""
+    said = "".join(f"thing a,{40 * i},0,3,\n" for i in range(rows))
+    said += "".join(f"{name},0,40,3,\n" for name in others)
+    bought = [Bought(id="thing_a", part="THING-9", at=InRows(of="spots", named="thing a"))]
+    bought += [
+        Bought(id=f"thing_{i}", part="THING-9", at=InRows(of="spots", named=name))
+        for i, name in enumerate(others)
+    ]
+    return _resolved(said, bought, files=_counted("THING-9", 4))
+
+
+def test_references_that_go_together_with_the_record_are_counted_as_it_says() -> None:
+    found = _spots(3, "thing b")
+    assert not [one for one in found.outcomes if one.kind == "refused"]
+    assert not [one for one in found.gaps if "references name" in one.text]
+    counts = {one.id: one.count for one in found.parts}
+    assert (counts["thing_a"], counts["thing_0"]) == (pieces(3), pieces(1))
+
+
+def test_more_rows_than_the_record_counts_are_refused_and_the_record_s_count_is_listed() -> None:
+    found = _spots(4, "thing b")
+    assert [one.instance for one in found.outcomes if one.part.startswith("thing")] == [None]
+    assert _kinds(found, "thing_a") == [("refused", 4)]
+    assert _left(found)["thing_a"] == 4
+    assert "thing_0" not in [one.id for one in found.parts]
+    assert any("records 4 of THING-9, and its references name 5" in g.text for g in found.gaps)
+
+
+def test_fewer_rows_than_the_record_counts_leave_the_rest_without_a_place_and_said() -> None:
+    found = _spots(2, "thing b")
+    counts = {one.id: one.count for one in found.parts}
+    assert (counts["thing_a"], counts["thing_0"]) == (pieces(3), pieces(1))
+    assert any("records 4 of THING-9, and its references name 3" in g.text for g in found.gaps)
+
+
+def test_a_reference_without_a_place_gets_what_the_record_leaves() -> None:
+    rows = "thing a,0,0,3,\nthing a,40,0,3,\n"
+    placed = Bought(id="thing_a", part="THING-9", at=InRows(of="spots", named="thing a"))
+    rest = Bought(id="rest", part="THING-9")
+    found = _resolved(rows, [placed, rest], files=_counted("THING-9", 4))
+    assert _left(found)["rest"] == 2
+    found = _resolved(rows, [placed, rest, rest.model_copy(update={"id": "more"})],
+                      files=_counted("THING-9", 4))  # fmt: skip
+    assert _left(found)["thing_a"] == 4
+    assert any("2 of them no place" in one.text for one in found.gaps)
+
+
+def test_a_listed_part_without_a_count_says_so_and_no_count_is_made_up() -> None:
     found = _resolved()
-    assert "part_screw_3" not in [one.id for one in found.parts]
+    (part,) = [one for one in found.parts if one.id == "part_screw_3"]
+    assert part.count is None
+    assert _left(found)["part_screw_3"] is None
     assert any(one.about == "SCREW-3" and "how many" in one.text for one in found.gaps)
 
 
@@ -317,8 +403,8 @@ def test_another_offer_of_a_part_that_is_used_is_an_open_point_and_not_counted_t
     needed = rig.rated(quantity_needed=(3, "1"))
     offers = [rig.offer(number, "Thing to buy", ratings=needed) for number in ("ONE-1", "TWO-2")]
     files = {".physgate/find/mechanical.thing.json": rig.record("mechanical.thing", *offers)}
-    found = _resolved(bought=[Bought(id="thing", part="ONE-1", count=3)], files=files)
-    assert sum(one.count for one in found.outcomes if "thing" in one.part) == 3
+    found = _resolved(bought=[Bought(id="thing", part="ONE-1")], files=files)
+    assert sum(one.count or 0 for one in found.outcomes if "thing" in one.part) == 3
     assert "part_two_2" not in [one.id for one in found.parts]
     assert any(one.about == "TWO-2" and "ONE-1" in one.text for one in found.gaps)
 
@@ -332,8 +418,8 @@ def test_a_solid_of_the_assembly_nobody_names_is_an_open_point() -> None:
 
 # -- screws and nuts -----------------------------------------------------------------------------
 
-SCREW = Bought(id="screw", part="SCREW-3", count=1, at=InRows(of="spots", named="screw"))
-NUT = Bought(id="nut", part="NUT-3", count=1, at=InRows(of="spots", named="nut"))
+SCREW = Bought(id="screw", part="SCREW-3", at=InRows(of="spots", named="screw"))
+NUT = Bought(id="nut", part="NUT-3", at=InRows(of="spots", named="nut"))
 
 
 @pytest.fixture
@@ -385,7 +471,7 @@ def test_two_holes_that_cross_at_a_screw_decide_nothing() -> None:
 
 def _known_as(monkeypatch: pytest.MonkeyPatch, entry: Entry) -> Bought:
     monkeypatch.setattr(catalogue, "CATALOGUE", {("example", "SCREW-3"): entry})
-    return Bought(id="part", part="SCREW-3", count=1, at=InRows(of="sized", named="part"))
+    return Bought(id="part", part="SCREW-3", at=InRows(of="sized", named="part"))
 
 
 def test_a_part_slides_until_its_screw_holes_lie_on_the_piece_s(
@@ -408,7 +494,7 @@ def test_a_spacer_may_stand_between_a_part_and_the_holes_that_say_which_way_roun
 ) -> None:
     known = catalogue.CATALOGUE["pololu", "1402"]
     part = _known_as(monkeypatch, known.model_copy(update={"mounts": known.mounts[:1]}))
-    post = Bought(id="block", part=BLOCK, count=1, at=InRows(of="sized", named="post"))
+    post = Bought(id="block", part=BLOCK, at=InRows(of="sized", named="post"))
     # The post stands on the plate, beside the hole, and holds the part up.
     tall = z - 3.2 - 2
     spots = f'part,4.75,-2.5,{z},"[20, 10.2, 6.4]"\npost,8,-4,{2 + tall / 2},"[6, 8, {tall}]"\n'
@@ -470,13 +556,13 @@ def test_a_part_is_found_in_the_assembly_s_file_by_its_number_and_no_solid_is_us
     cube = BLOCK.model_copy(update={"sizes": {**BLOCK.sizes, "length": _constant("W")}})
 
     def named(*numbers: int) -> Resolved:
-        one = Bought(id="block", part=cube, count=len(numbers), at=InAssembly(numbers=numbers))
+        one = Bought(id="block", part=cube, at=InAssembly(numbers=numbers))
         return _resolved(bought=[one], assembly=ALL, files={ALL: whole})
 
     found = named(1)
     assert found.solids["block_1"].bounds == ((-3.0, -3.0, 2.0), (3.0, 3.0, 4.0))
-    for wrong in ((0,), (2,), (-1,)):
-        assert _kinds(named(*wrong), "block") == [("not_recorded", 1)]
+    for wrong, count in (((0,), 1), ((2,), None), ((-1,), None), ((1, 1), 1)):
+        assert _kinds(named(*wrong), "block") == [("not_recorded", count)]
 
 
 def test_a_hole_is_found_with_its_axis_and_a_pin_is_none() -> None:
@@ -505,7 +591,7 @@ def test_the_model_file_holds_the_same_triangles() -> None:
 
 def test_what_stands_apart_is_placed_only_where_a_part_without_a_place_holds_it() -> None:
     both = "[('a', 'plate', (0, 0, 0), (0, 0, 0)), ('b', 'plate', (0, 0, 50), (0, 0, 0))]"
-    kit = Bought(id="kit", part=BLOCK, count=1)
+    kit = Bought(id="kit", part=BLOCK)
     foam = 'foam,0,0,3,"[6, 8, 2]"\n'
     at = _at("foam")
     alone = _resolved(foam, [at], placed=both)
@@ -536,6 +622,94 @@ def test_angles_give_back_the_turn_they_were_made_from() -> None:
     assert len(SQUARE_TURNS) == 24
     for m in (*SQUARE_TURNS, rotation(turn((10, 20, 30))), rotation(turn((170, -80, -100)))):
         assert rotation(turn(angles_of(m))) == tuple(pytest.approx(row, abs=1e-6) for row in m)
+
+
+# -- values no guide can hold --------------------------------------------------------------------
+
+LONG = "9" * 400
+TERMS = "+".join(["1"] * 3000)
+
+
+@pytest.mark.parametrize(
+    "placed",
+    [
+        "[('p', 'plate', (0, 0, 0), (0, 0, 361.0))]",
+        "[('p', 'plate', (0, 0, 5000.5), (0, 0, 0))]",
+        "[('p', 'plate', (0, 0, 4999.0), (0, 0, 0))]",
+        "[('p', 'plate', (0, 0, 1e999), (0, 0, 0))]",
+        f"[('p', 'plate', (0, 0, {LONG}), (0, 0, 0))]",
+        f"[('p', 'plate', (0, 0, {TERMS}), (0, 0, 0))]",
+        f"[('p', 'plate', (0, 0, -{LONG}), (0, 0, {LONG}))]",
+        "[('p', 'plate', (0, 0), (0, 0, 0))]",
+    ],
+)
+def test_a_pose_no_guide_can_hold_is_a_gap_with_its_reason(placed: str) -> None:
+    found = _resolved(placed=placed)
+    assert found.instances == []
+    assert [one.part for one in found.unplaced if one.part == "plate"] == ["plate"]
+    assert [one for one in found.gaps if one.about in ("p", WHERE)]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "foam,0,0,6000,",
+        "foam,1e999,0,3,",
+        f"foam,{LONG},0,3,",
+        'foam,0,0,3,"[1e300, 8, 2]"',
+        f'foam,0,0,3,"[{LONG}, 8, 2]"',
+        'foam,0,0,3,"[-6, 8, 2]"',
+        'foam,0,0,3,"[NaN, 8, 2]"',
+    ],
+)
+def test_a_place_no_guide_can_hold_is_a_gap_with_its_reason(row: str) -> None:
+    found = _resolved(f"{row}\n", [_at("foam")])
+    assert "block_1" not in [one.id for one in found.instances]
+    (left,) = [one for one in found.unplaced if one.part == "block"]
+    assert left.why
+
+
+@pytest.mark.parametrize("size", ["0", "-3", "1e300", "1e999", LONG, TERMS, "'wide'"])
+def test_a_size_no_guide_can_hold_leaves_the_part_without_a_picture(size: str) -> None:
+    text = f"W = {size}\nL = 8.0\nH = 2.0\n".encode()
+    found = _resolved("foam,0,0,3,\n", [_at("foam", "spots")], files={SIZES: text})
+    (part,) = [one for one in found.parts if one.id == "block"]
+    assert part.drawn is None
+    assert [one for one in found.gaps if one.about == "block"]
+
+
+def test_a_part_described_without_its_sizes_is_a_gap_and_has_no_picture() -> None:
+    bare = Bought(id="block", part=BLOCK.model_copy(update={"sizes": {}}))
+    found = _resolved(bought=[bare])
+    (part,) = [one for one in found.parts if one.id == "block"]
+    assert part.drawn is None
+    assert any(one.about == "block" and "size" in one.text for one in found.gaps)
+
+
+def test_a_list_to_hold_poses_to_that_is_not_there_is_a_gap() -> None:
+    found = _resolved(weighed="elsewhere")
+    assert found.instances == []
+    assert any("no list elsewhere" in one.text for one in found.gaps)
+
+
+@pytest.mark.parametrize("count", [0, -1, 2.5, 10_001, 1e300, int(LONG)])
+def test_a_quantity_no_build_takes_is_a_gap_and_no_count(count: float) -> None:
+    offer = rig.offer("THING-9", "Thing", ratings=rig.rated(quantity_needed=(count, "1")))
+    files = {".physgate/find/mechanical.thing.json": rig.record("mechanical.thing", offer)}
+    found = _resolved(bought=[Bought(id="thing", part="THING-9")], files=files)
+    assert _left(found).get("thing", "none") is None
+
+
+@pytest.mark.parametrize("value", [1e300, 1e999, int(LONG), -5, 0])
+@pytest.mark.parametrize("name", ["input_voltage", "length", "rated_current", "resistance"])
+def test_a_rating_no_guide_can_hold_never_stops_the_rest(name: str, value: float) -> None:
+    unit = {"length": "mm", "rated_current": "A", "resistance": "ohm"}.get(name, "V")
+    offer = rig.offer("THING-9", "Fuse", ratings=rig.rated(**{name: (value, unit)}))
+    files = {".physgate/find/mechanical.thing.json": rig.record("mechanical.thing", offer)}
+    found = _resolved(files=files)
+    (part,) = [one for one in found.parts if one.id == "part_thing_9"]
+    assert part.safety is not None
+    assert part.safety.rating is None
 
 
 # -- the reader's word ---------------------------------------------------------------------------
@@ -570,9 +744,7 @@ def test_a_reader_may_raise_the_kind_of_a_part_and_never_lower_it(
 def test_the_kind_a_part_is_judged_to_be_is_the_one_the_guide_carries() -> None:
     pack = BLOCK.model_copy(update={"name": "3S 2200 mAh pack"})
     (part,) = [
-        one
-        for one in _resolved(bought=[Bought(id="pack", part=pack, count=1)]).parts
-        if one.id == "pack"
+        one for one in _resolved(bought=[Bought(id="pack", part=pack)]).parts if one.id == "pack"
     ]
     assert part.safety is not None
     assert part.safety.category == "lithium_battery"

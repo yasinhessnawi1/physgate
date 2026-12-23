@@ -38,7 +38,11 @@ from physgate.build.guide.writer.work import Work, WorkError
 from physgate.orchestrator.find import FIND_DIR, FindRecordError, parse
 
 #: What a find record calls how many are needed, among its ratings.
-QUANTITY = "quantity_needed"
+QUANTITIES = ("quantity_needed", "quantity")
+#: The most of one part a build takes, as the guide's own layout counts.
+MOST_PIECES = 10_000
+#: The largest figure a record's rating or price is taken for one.
+MOST_FIGURE = 1e12
 _NUMBER = re.compile(rb'(?<!\\)"part_number"\s*:\s*("(?:[^"\\]|\\.)*")?')
 _PAGE = re.compile(r"(?:https://)?((?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s,;)]+)", re.IGNORECASE)
 _FILAMENT = re.compile(r"\bfilament\b", re.IGNORECASE)
@@ -72,6 +76,10 @@ def _lines(data: bytes, numbers: list[str]) -> list[int | None] | None:
     return [data.count(b"\n", 0, one.start()) + 1 for one in found]
 
 
+def _is_figure(value: float) -> bool:
+    return -MOST_FIGURE <= value <= MOST_FIGURE
+
+
 def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]], tuple[Gap, ...]]:
     """Each record's candidates as (part number, maker, offer), by its file; and what fails."""
     held: dict[str, tuple[tuple[str, str, Offer], ...]] = {}
@@ -95,6 +103,13 @@ def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]]
             text = "the find record is read, and the line of each part number in it cannot be told"
             gaps.append(Gap(kind="unreadable", about=name, text=text, places=work.places(name)))
             lines = [None] * len(record.candidates)
+        for one in record.candidates:
+            wild = [said for said, v in one.ratings.items() if not _is_figure(v.value)]
+            wild += [] if _is_figure(one.price.value) else ["the price"]
+            if wild:
+                text = f"its record gives a figure that is none for {', '.join(wild)}"
+                places = work.places(name)
+                gaps.append(Gap(kind="unreadable", about=one.part_number, text=text, places=places))
         held[name] = tuple(
             (
                 one.part_number,
@@ -102,12 +117,18 @@ def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]]
                 Offer(
                     node=record.node,
                     part=one.part,
-                    price=Figure(value=one.price.value, unit=one.price.currency),
+                    price=Figure(value=one.price.value, unit=one.price.currency)
+                    if _is_figure(one.price.value)
+                    else None,
                     availability=one.availability,
                     said_source=one.source,
                     page=_page(one.source),
                     read_on=one.read_on.isoformat(),
-                    ratings={k: Figure(value=v.value, unit=v.unit) for k, v in one.ratings.items()},
+                    ratings={
+                        k: Figure(value=v.value, unit=v.unit)
+                        for k, v in one.ratings.items()
+                        if _is_figure(v.value)
+                    },
                     place=work.place(name, line),
                 ),
             )
@@ -132,13 +153,18 @@ def _pieces_named(node: str, made: Iterable[MadePiece]) -> list[str]:
     return [one.name for one in made if node.rpartition(".")[2] == one.name]
 
 
+def _counted(offer: Offer) -> list[str]:
+    """The names by which an offer says how many are needed."""
+    return [one for one in QUANTITIES if one in offer.ratings]
+
+
 def _count(
     number: str, offers: tuple[Offer, ...], refs: tuple[str, ...]
 ) -> tuple[Pieces | None, Gap | None]:
     """How many are needed, where the wiring or a record says, and where the two disagree."""
     places: tuple[Place, ...] = tuple(one.place for one in offers)
-    figures = {one.ratings[QUANTITY].value for one in offers if QUANTITY in one.ratings}
-    wrong = sorted(one for one in figures if one < 0 or not float(one).is_integer())
+    figures = {one.ratings[name].value for one in offers for name in _counted(one)}
+    wrong = sorted(one for one in figures if not 1 <= one <= MOST_PIECES or one != int(one))
     if wrong:
         text = f"the run says {' and '.join(map(str, wrong))} of it are needed, which is no count"
         return None, Gap(kind="unreadable", about=number, text=text, places=places)
@@ -156,7 +182,7 @@ def _unsaid(candidates: tuple[tuple[str, str, Offer], ...], *, wired: bool) -> G
     """That a record of several candidates does not say which of them, or whether all, are meant."""
     if wired or len(candidates) == 1:
         return None
-    counted = [number for number, _, offer in candidates if QUANTITY in offer.ratings]
+    counted = [number for number, _, offer in candidates if _counted(offer)]
     text = (
         f"its record counts {' and '.join(counted)} and does not say if one replaces the other"
         if len(counted) > 1
@@ -198,7 +224,7 @@ def _disagree(
 
     What is needed of it is no rating: each record says it of its own use.
     """
-    said = {n: held for n, held in stated.items() if len(held) > 1 and not n.endswith("_needed")}
+    said = {n: held for n, held in stated.items() if len(held) > 1 and n not in QUANTITIES}
     if judged.over and not any(set(judged.over) <= set(held) for held in said.values()):
         said["the rating its warning needs"] = judged.over
     places = tuple(one.place for one in offers)
@@ -280,7 +306,7 @@ def shopping_of(
         for at, (number, maker, offer) in enumerate(candidates):
             key = (number, maker)
             held.setdefault(key, []).append(offer)
-            counted = QUANTITY in offer.ratings
+            counted = bool(_counted(offer))
             standing.setdefault(key, set()).add(
                 "wired"
                 if number in wired

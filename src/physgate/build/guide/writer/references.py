@@ -9,12 +9,12 @@ from __future__ import annotations
 import csv
 import io
 import json
-import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from physgate.build.guide.schema import Drawing, SafetyCategory
 from physgate.build.guide.solids import Vec
@@ -66,8 +66,6 @@ class InRows(_Held):
     kind: Literal["rows"] = "rows"
     of: str
     named: str
-    #: How many parts one row stands for.
-    each: Annotated[int, Field(ge=1)] = 1
 
 
 class InAssembly(_Held):
@@ -105,12 +103,15 @@ class Described(_Held):
 
 
 class Bought(_Held):
-    """A bought part or a fastener: which one, how many the build takes, and where they stand."""
+    """A bought part or a fastener: which one, and where the run says it stands.
+
+    How many there are is no word of the reader's. It is counted from the run's own records, and
+    a reference that does not go together with them is refused.
+    """
 
     id: Name
     #: Its part number on the shopping list, or what it is.
     part: str | Described
-    count: Annotated[int, Field(ge=1)]
     at: Annotated[InRows | InAssembly, Field(discriminator="kind")] | None = None
 
 
@@ -126,6 +127,13 @@ class References(_Held):
     bought: tuple[Bought, ...] = ()
     #: Which part without a position holds which: made pieces and parts by id, to that part's id.
     held_by: dict[str, Name] = {}
+
+    @model_validator(mode="after")
+    def _one_of_each(self) -> References:
+        if len({one.id for one in self.bought}) != len(self.bought):
+            msg = "each bought part has an id of its own"
+            raise ValueError(msg)
+        return self
 
 
 class PlaceError(ValueError):
@@ -201,10 +209,39 @@ def rows_of(work: Work, listed: Listed) -> list[Row]:
     return rows
 
 
-def _number(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+#: The largest number each kind of three may hold, as the guide's own layout takes it.
+_MOST: Mapping[str, float] = {"position": 5000, "centre": 5000, "size": 5000, "turn": 360}
+
+
+@contextmanager
+def held() -> Iterator[None]:
+    """The one gate for what is read of a run: what no guide can hold does not hold.
+
+    A run's file may state any number. One that is too large, or that breaks a rule of the
+    guide's layout, is a reference that does not hold, with its reason, and never a crash.
+
+    Raises:
+        PlaceError: something in it does not hold.
+    """
+    try:
+        yield
+    except (PlaceError, WorkError):
+        raise
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        at = ".".join(str(one) for one in error["loc"])
+        msg = f"the run states a value no guide can hold: {at}: {error['msg']}"
+        raise PlaceError(msg) from None
+    except (ArithmeticError, RecursionError, LookupError, ValueError) as exc:
+        msg = f"the run states a value no guide can hold ({type(exc).__name__}: {exc})"
+        raise PlaceError(msg[:300]) from None
+
+
+def _number(value: object, most: float) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    # Compared as it is: a whole number may be too long to be made a decimal one.
+    return float(value) if -most <= value <= most else None
 
 
 def three(row: Row, columns: Sequence[Column], what: str) -> Vec:
@@ -213,12 +250,16 @@ def three(row: Row, columns: Sequence[Column], what: str) -> Vec:
     Raises:
         PlaceError: it gives no such numbers.
     """
-    held: object = tuple(row.cells.get(one) for one in columns)
+    found: object = tuple(row.cells.get(one) for one in columns)
     if len(columns) == 1:
-        held = row.cells.get(columns[0])
-    numbers = [_number(one) for one in held] if isinstance(held, tuple) else []
+        found = row.cells.get(columns[0])
+    most = _MOST[what]
+    numbers = [_number(one, most) for one in found] if isinstance(found, tuple) else []
+    if what == "size" and any(one is not None and one <= 0 for one in numbers):
+        msg = f"line {row.line} of {row.file} gives a size that is none"
+        raise PlaceError(msg)
     if len(numbers) != 3 or None in numbers:
-        msg = f"line {row.line} of {row.file} gives no {what} of three numbers"
+        msg = f"line {row.line} of {row.file} gives no {what} of three numbers up to {most:g}"
         raise PlaceError(msg)
     x, y, z = (0.0 if one is None else one for one in numbers)
     return x, y, z
