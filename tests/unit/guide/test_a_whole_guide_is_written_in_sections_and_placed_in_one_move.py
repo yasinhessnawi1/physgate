@@ -56,7 +56,7 @@ from physgate.build.guide.writer.attempt import (
 from physgate.build.guide.writer.call import Writer, limits, open_work
 from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.record import read_cost
-from physgate.build.guide.writer.sections import About, schema_of
+from physgate.build.guide.writer.sections import About, Building, Telling, schema_of
 from physgate.collaborator import call as one_turn
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
@@ -197,6 +197,25 @@ def test_steps_whose_order_holds_keep_the_actions_that_hold_and_say_the_rest_pla
     assert second.title == "Put the foam block in place"
     assert second.text == ("Put the foam block in its place, as the picture shows.",)
     assert len(writer.made) == 5
+
+
+@pytest.mark.parametrize(
+    ("judge", "section"), [(Building, "assembly"), (Telling, "texts")], ids=("assembly", "texts")
+)
+def test_a_rule_that_breaks_on_an_answer_refuses_its_section_and_ends_no_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, judge: type, section: str
+) -> None:
+    def breaks(*_: object) -> None:
+        raise TypeError("unhashable type")
+
+    monkeypatch.setattr(judge, "judge", breaks)
+    monkeypatch.setattr(judge, "plain", breaks)
+    good = _good()
+    script = [one for name in good for one in [good[name]] * (3 if name == section else 1)]
+    made, _, writer, _ = _attempt(tmp_path, *script)
+    assert [(one.section, one.why) for one in made.failed] == [(section, (LEFT_OUT[section],))]
+    refused = [one.refusals for one in writer.made if one.state == "refused"]
+    assert refused == [("the program's rules failed on this answer (TypeError)",)] * 3
 
 
 def test_steps_in_no_order_that_holds_are_left_out_and_said(tmp_path: Path) -> None:
@@ -646,6 +665,20 @@ def test_a_file_git_cannot_read_now_ends_the_guide_and_is_no_gap_of_the_run(
     assert "git cannot read the file" in capsys.readouterr().err
     assert _status(run_dir).state == "failed"
     assert not (run_dir / "build_guide" / GUIDE_FILE).exists()
+
+
+def test_whatever_breaks_the_writer_the_page_says_that_it_broke(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = whole.plant(tmp_path)
+
+    def breaks(*_: object) -> None:
+        raise TypeError("unhashable type")
+
+    monkeypatch.setattr(attempt_module, "finished_by_code", breaks)
+    with pytest.raises(TypeError):
+        _write(tmp_path, run_dir, *_good().values())
+    assert _status(run_dir).failed[0].why == (cli.BROKE,)
 
 
 def test_an_unfinished_run_needs_no_credential_and_a_finished_one_is_refused_without(

@@ -364,7 +364,8 @@ def _written(
         last = ends("failed", Failed(section="guide", why=(NOT_PASSED,)))
         print(json.dumps({"error": "the guide does not pass", "reasons": exc.reasons}),
               file=sys.stderr)  # fmt: skip
-    except (OrchestratorError, PlacingError, ReportError, OSError):
+    except Exception:
+        # Whatever broke it, the page says so: only a signal leaves it at "stopped".
         last = ends("failed", Failed(section="guide", why=(BROKE,)))
         raise
     finally:

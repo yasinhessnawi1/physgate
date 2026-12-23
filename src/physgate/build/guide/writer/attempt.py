@@ -22,7 +22,7 @@ import io
 import re
 import zipfile
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from physgate.build.guide.folder import GUIDE_FILE, load
@@ -45,6 +45,7 @@ from physgate.build.guide.writer.sections import (
     schema_of,
 )
 from physgate.build.guide.writer.work import Sources, Work
+from physgate.orchestrator.exceptions import OrchestratorError
 
 PROGRAM = "program/firmware.zip"
 #: What of a program's folder is the program, and not the tools or the results round it.
@@ -93,7 +94,36 @@ class StoppedError(Exception):
     """The guide was ended by what no other section can go on after."""
 
 
+#: What ends the whole guide wherever it is raised: a bound, a call, or the computer itself.
+_ENDS = (StoppedError, OrchestratorError, OSError)
+
+
 Tell = Callable[[Stage], None]
+Judge = Callable[[object], tuple[str, ...]]
+
+
+def _refusing(judge: Judge) -> Judge:
+    """``judge`` as one that refuses the answer it fails on: the fault then costs one try."""
+
+    def judged(answer: object) -> tuple[str, ...]:
+        try:
+            return judge(answer)
+        except _ENDS:
+            raise
+        except Exception as exc:  # noqa: BLE001  # Any fault of a rule is a refusal, and is named.
+            return (f"the program's rules failed on this answer ({type(exc).__name__})",)
+
+    return judged
+
+
+def _or_none[T](make: Callable[[], T | None]) -> T | None:
+    """What ``make`` gives, or nothing where it fails: its section is then said to be missing."""
+    try:
+        return make()
+    except _ENDS:
+        raise
+    except Exception:  # noqa: BLE001  # The same: a section ends as refused, never the writer.
+        return None
 
 
 def program_of(work: Work) -> bytes | None:
@@ -163,7 +193,7 @@ class _Attempt:
         """
         if self.writer is None:
             return Written(None, (NOT_ASKED,), None)
-        written = self.writer.write(section)
+        written = self.writer.write(replace(section, judge=_refusing(section.judge)))
         if written.stopped_on in ("usage_limit", "canary_seen"):
             raise StoppedError(written.stopped_on)
         return written
@@ -232,7 +262,7 @@ class _Attempt:
                 judge=building.judge,
             )
         )
-        guide = building.guide if asked.answer is not None else building.plain()
+        guide = building.guide if asked.answer is not None else _or_none(building.plain)
         if guide is None:
             self.missing("assembly", asked, "assembly")
             return without_steps(held.guide), held.files
@@ -251,7 +281,7 @@ class _Attempt:
                 judge=judge.judge,
             )
         )
-        told = judge.written if asked.answer is not None else judge.plain()
+        told = judge.written if asked.answer is not None else _or_none(judge.plain)
         if told is None:
             self.missing("texts", asked, "texts")
             return guide
