@@ -25,6 +25,14 @@ class WorkError(ValueError):
     """The run's committed work, or one file of it, cannot be read: why, in words."""
 
 
+class WorkGoneError(OSError):
+    """git, which listed a file, cannot read it now: the computer's fault, and no gap of the run.
+
+    Not a :class:`WorkError`, so nothing that takes a file for absent goes on without it: a guide
+    would then be written, and said to be whole, from the files that happened to be readable.
+    """
+
+
 class Work:
     """The files of one commit: their names, and the bytes of each when they are asked for."""
 
@@ -41,6 +49,7 @@ class Work:
 
         Raises:
             WorkError: the commit has no such file, or it is too large.
+            WorkGoneError: git cannot read a file it listed.
         """
         if name in self._held:
             return self._held[name]
@@ -94,7 +103,7 @@ def committed(repo: Path, commit: str) -> Work:
             return git_blob(repo, f"{commit}:{name}")
         except (GitError, OSError) as exc:
             msg = f"git cannot read the file {name} of the run's commit"
-            raise WorkError(msg) from exc
+            raise WorkGoneError(msg) from exc
 
     return Work(commit, sizes, read)
 

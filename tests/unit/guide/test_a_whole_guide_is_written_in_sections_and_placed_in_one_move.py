@@ -36,6 +36,7 @@ from physgate.build.guide.progress import (
 from physgate.build.guide.schema import Guide
 from physgate.build.guide.writer import attempt as attempt_module
 from physgate.build.guide.writer import cli, folder_in
+from physgate.build.guide.writer import work as work_module
 from physgate.build.guide.writer.attempt import (
     PROGRAM,
     GuideRefusedError,
@@ -378,6 +379,24 @@ def test_a_folder_that_cannot_be_moved_in_puts_the_old_one_back(
     assert _write(tmp_path, run_dir, *_good().values(), again="-2")[0] == 2
     assert (run_dir / "build_guide" / GUIDE_FILE).read_bytes() == was
     assert _status(run_dir).state == "failed"
+
+
+def test_a_file_git_cannot_read_now_ends_the_guide_and_is_no_gap_of_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    real = work_module.git_blob
+
+    def fails(repo: Path, name: str) -> bytes:
+        if name.endswith(whole.NOTES):
+            raise BlockingIOError(35, "fork failed")
+        return real(repo, name)
+
+    monkeypatch.setattr(work_module, "git_blob", fails)
+    assert _write(tmp_path, run_dir, *_good().values())[0] == 2
+    assert "git cannot read the file" in capsys.readouterr().err
+    assert _status(run_dir).state == "failed"
+    assert not (run_dir / "build_guide" / GUIDE_FILE).exists()
 
 
 def test_an_unfinished_run_needs_no_credential_and_a_finished_one_is_refused_without(
