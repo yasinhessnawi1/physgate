@@ -291,6 +291,13 @@ def test_a_size_that_is_not_the_part_s_places_nothing() -> None:
     assert "is not this part's" in found.unplaced[0].why
 
 
+def test_another_size_than_the_run_gives_is_a_note_on_the_picture_and_nothing_open() -> None:
+    found = _resolved('foam,0,0,3,"[8.5, 8, 2]"\n', [_at("foam")])
+    (one,) = [one for one in found.instances if one.part == "block"]
+    assert one.unsure is None or "size" not in one.unsure
+    assert one.sized == "The design gives its size as 8.5 × 8 × 2 mm; this part is 6 × 8 × 2 mm."
+
+
 def test_a_part_nobody_counted_is_listed_without_a_count_and_said() -> None:
     found = _resolved(bought=[Bought(id="block", part=BLOCK)])
     assert _kinds(found, "block") == [("not_recorded", None)]

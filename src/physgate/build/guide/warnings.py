@@ -256,13 +256,18 @@ def _judge(
     if category == "fuse":
         asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety, holder=holder))
     if category == "polarised_capacitor":
-        asked.at((*steps, *wiring), "polarity", _polarity(name, safety))
+        # A step lays it aside and joins neither leg.
+        asked.at(wiring, "polarity", _polarity(name, safety))
     if category == "motor" and powered:
         asked.at(first, "first_power_up", FIRST_POWER_UP)
     if category == "cut_metal":
         asked.cut((*lists, *steps), name)
     if category in RATED and safety.rating is None:
         asked.at((*lists, *steps, *wiring), "rating_missing", _rating_missing(name))
+
+
+def _is_drawn(part: Part, name: str) -> bool:
+    return part.drawn is not None and part.drawn.name == name
 
 
 def gives_power(part: Part) -> bool:
@@ -298,6 +303,10 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
     # Power comes first from the computer's cable, and then from the battery: each has its list.
     first = tuple(("list", one.id) for one in (*guide.program[:1], *guide.tests[:1]))
     told = connects(guide)
+    # A fuse and the holder it goes into are one thing to warn of in the step that brings both.
+    fused = {
+        place for one in guide.parts if _is_drawn(one, "cartridge_fuse") for place in steps[one.id]
+    }
     category = {one.id: one.safety.category for one in guide.parts if one.safety is not None}
     for part in guide.parts:
         lists: tuple[Place, ...] = tuple(
@@ -315,13 +324,17 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             asked,
             part.name,
             part.safety,
-            steps=tuple(steps[part.id]),
+            steps=tuple(
+                one
+                for one in steps[part.id]
+                if one not in fused or not _is_drawn(part, "fuse_holder")
+            ),
             lists=lists,
             wiring=wiring,
             first=first,
             powered=powered,
             told=told,
-            holder=part.drawn is not None and part.drawn.name == "fuse_holder",
+            holder=_is_drawn(part, "fuse_holder"),
         )
     for item in guide.shopping:
         here: Place = ("shopping", item.id)

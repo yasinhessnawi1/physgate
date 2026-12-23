@@ -59,7 +59,7 @@ from physgate.build.guide.writer.finish import finished
 from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together
 from physgate.build.guide.writer.meshes import middle_of
-from physgate.build.guide.writer.places import Resolved, resolve, stands_on
+from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, stands_on
 from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
 from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.said import is_power, the
@@ -451,7 +451,7 @@ class Building:
         ready: dict[str, int] = {}
         missed: dict[str, int] = {}
         for at, step in enumerate(ordered.given.steps):
-            coming = {name: part_of[name] for name in ordered.brings[at]}
+            coming = {name: part_of[name] for name in self._onto_first(ordered, at)}
             bench = Bench(parts, self.resolved.solids, coming, there, self.held, made)
             hold: list[Action | Making] = []
             before = len(refused)
@@ -513,7 +513,7 @@ class Building:
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
             remarks = list(words.remarks)
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
-                remarks.append(fixed.lacking(name, missed.get(name)))
+                remarks.append(fixed.lacking(name, missed.get(name), keeps=name in self.held.keeps))
                 missed.setdefault(name, at + 1)
             if at == 0 and self.washers is not None:
                 remarks.insert(0, self.washers)
@@ -551,6 +551,40 @@ class Building:
             )
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
+
+    def _onto_first(self, ordered: _Ordered, at: int) -> list[str]:
+        """The parts step ``at`` brings, each after those that its actions put it onto or into."""
+        names = list(ordered.brings[at])
+        part_of = {one.id: one.part for one in self.resolved.instances}
+
+        def ones(name: str) -> set[str]:
+            return {one for one in names if name in (one, part_of[one])}
+
+        onto: dict[str, set[str]] = {}
+        for action in ordered.given.steps[at].actions:
+            if action.do == "fasten":
+                continue
+            for one in ones(action.part):
+                for name in action.to:
+                    onto.setdefault(one, set()).update(ones(name) - {one})
+        found: list[str] = []
+        while names:
+            # Two that each go onto the other keep the order they were given in.
+            one = next((one for one in names if not onto.get(one, set()) & set(names)), names[0])
+            names.remove(one)
+            found.append(one)
+        return found
+
+    def settled(self) -> set[str]:
+        """The placed parts whose way round the text of their step says, though no list does."""
+        kinds = {one.id: one.part for one in self.resolved.instances}
+        set_in = {joint.screw for joint in self.held.joints if joint.form == "set"}
+        return {
+            one.id
+            for one in self.draft.guide.instances
+            if one.unsure == WHICH_WAY
+            and (one.id in set_in or kinds[one.id] in self.held.inside & set(self.held.glue))
+        }
 
     def _never_named(self, ordered: _Ordered, told: Mapping[str, int]) -> dict[str, int]:
         """The step of each part without a place that the answer names in none.
@@ -607,8 +641,13 @@ class Building:
             for title, text, file in self.held.open
         )
         points = (*open_, *self.draft.guide.open_points)[:MOST_POINTS]
+        settled = self.settled()
         return self.draft.guide.model_copy(
             update={
+                "instances": tuple(
+                    one.model_copy(update={"unsure": None}) if one.id in settled else one
+                    for one in self.draft.guide.instances
+                ),
                 "assembly": tuple(steps),
                 "front": ordered.given.front,
                 "unplaced": unplaced,

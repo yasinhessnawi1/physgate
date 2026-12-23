@@ -67,6 +67,8 @@ class TableRow:
     file: str
     line: int
     cells: tuple[str, ...]
+    #: The first row of its table, which names the columns.
+    head: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -89,12 +91,15 @@ def rows_in(sources: Sources) -> tuple[TableRow, ...]:
         if not (name.startswith("modules/") and name.endswith(_TABLES)):
             continue
         apart = {".md": "|", ".tsv": "\t", ".csv": ","}[name[name.rindex(".") :]]
+        head: tuple[str, ...] | None = None
         for at, line in enumerate(sources.lines(name)):
             if apart not in line or (apart == "|" and not line.lstrip().startswith("|")):
+                head = None
                 continue
             cells = tuple(one.strip() for one in line.strip().strip("|").split(apart))
             if not all(re.fullmatch(r":?-*:?", one) for one in cells):
-                found.append(TableRow(name, at + 1, cells))
+                head = head or cells
+                found.append(TableRow(name, at + 1, cells, head))
     return tuple(found)
 
 
@@ -241,3 +246,92 @@ def piece_of(label: str, ids: Mapping[str, str]) -> str | None:
         if any(said == one or said.endswith(f" {one}") for one in (_plain(part), _plain(name)))
     ]
     return max(met, key=len) if met else None
+
+
+_REACH = re.compile(
+    r"\bReach = (\d+(?:\.\d+)?) mm length\b.* into the hole, against (\d+(?:\.\d+)?) mm\b"
+)
+_ONLY_MM = re.compile(r"(\d+(?:\.\d+)?) mm")
+_IS_A_GAP = re.compile(r"\b(?:distance|gap|clearance)\b", re.IGNORECASE)
+_BY_STRAP = re.compile(r"^(?:the )?(?:pack|battery) by (?:its|a|the) strap$", re.IGNORECASE)
+_STRAP_SLOTS = re.compile(r"\bstrap slots? (?:per|in (?:each|the)) (?:long |short |side )?walls?\b")
+_LEAD_SLOT = re.compile(r"\blead slot in the [+-]?[xy] end wall\b")
+_INSIDE = re.compile(r"\btaller edge (?:inboard|inwards?)\b", re.IGNORECASE)
+
+
+def deep_behind(rows: Sequence[TableRow], length: str) -> float | None:
+    """How deep the hole behind a screw of this length is, where the tables say one depth."""
+    found = {
+        float(said[2])
+        for row in rows
+        for cell in row.cells
+        if (said := _REACH.search(cell)) is not None
+        and float(said[1]) == float(length)
+        and not _NOT_SO.search(cell)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def gap_between(rows: Sequence[TableRow], one: str, other: str) -> float | None:
+    """The gap in mm a table of gaps gives between two parts, by the names a reader has."""
+    first, second = _plain(one), _plain(other)
+
+    def meant(said: str, name: str) -> bool:
+        return said == name or said.startswith(f"{name} ")
+
+    found: set[float] = set()
+    for row in rows:
+        a, to, b = row.cells[0].partition(" to ")
+        ends = _plain(a), _plain(b)
+        if not to or not (
+            (meant(ends[0], first) and meant(ends[1], second))
+            or (meant(ends[0], second) and meant(ends[1], first))
+        ):
+            continue
+        for title, cell in zip(row.head, row.cells, strict=False):
+            said = _ONLY_MM.fullmatch(cell)
+            if said is not None and _IS_A_GAP.search(title):
+                found.add(float(said[1]))
+    return found.pop() if len(found) == 1 else None
+
+
+def kept_from_squeezing(rows: Sequence[TableRow], what: str) -> bool:
+    """Whether a row about a ``what`` says that by design the screw does not clamp the plastic."""
+    return any(
+        "unclamped by design" in cell and not _NOT_SO.search(cell)
+        for row in rows
+        if any(re.search(rf"\b{re.escape(what)}s?\b", one, re.IGNORECASE) for one in row.cells)
+        for cell in row.cells
+    )
+
+
+def strapped(rows: Sequence[TableRow]) -> bool:
+    """Whether a table says that a strap holds the battery."""
+    return any(
+        _BY_STRAP.fullmatch(clause.strip())
+        for row in rows
+        for cell in row.cells
+        for clause in cell.split(";")
+    )
+
+
+def slots_of(rows: Sequence[TableRow], name: str) -> tuple[bool, bool]:
+    """Whether a table gives the part ``name`` slots for a strap, and one for wires."""
+    cells = [
+        cell
+        for row in rows
+        if _names(row.cells[0], [name])
+        for cell in row.cells[1:]
+        if not _NOT_SO.search(cell)
+    ]
+    return any(map(_STRAP_SLOTS.search, cells)), any(map(_LEAD_SLOT.search, cells))
+
+
+def taller_inside(rows: Sequence[TableRow], names: Sequence[str]) -> bool:
+    """Whether a table says that the taller edge of these parts points to the middle."""
+    return any(
+        _INSIDE.search(cell) and not _NOT_SO.search(cell)
+        for row in rows
+        if any(_names(one, names) for one in row.cells)
+        for cell in row.cells
+    )

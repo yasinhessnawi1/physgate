@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import product
 from typing import Literal
@@ -26,12 +26,18 @@ from physgate.build.guide.writer.tables import (
     Listed,
     TableRow,
     also_fitted,
+    deep_behind,
+    gap_between,
     glued_with,
+    kept_from_squeezing,
     listed_joints,
     piece_of,
     round_both_ends,
     rows_in,
     size_said,
+    slots_of,
+    strapped,
+    taller_inside,
     turned_back,
 )
 from physgate.build.guide.writer.work import Sources
@@ -44,6 +50,8 @@ _MOST_ROUND = 5
 #: The least stretch of a line inside a part that counts as meeting it.
 _LEAST_MM = 0.3
 _ON_AXIS_MM = 0.6
+#: How far a gap in a table may be from the one between two parts in their places.
+_SAME_GAP_MM = 0.1
 #: What a screw's own thread turns into, where that is metal.
 _METAL = frozenset({"gearmotor_25d", "hex_standoff", "shaft_collar"})
 
@@ -71,6 +79,10 @@ class Joint:
     back: int | None = None
     #: A sleeve or the like that the run's list has in it and no part of the guide is.
     lacks: str | None = None
+    #: How deep the hole is that its screw turns into, in mm.
+    deep: float | None = None
+    #: The gap in mm that what it holds leaves to another part, and that part.
+    gap: tuple[str, float] | None = None
     #: Whether the end of the screw stands out of its nut.
     past: bool = False
 
@@ -97,6 +109,14 @@ class Held:
     listed: Mapping[str, tuple[Listed, ...]] = field(default_factory=dict)
     #: The part each placed one is, by the placed one's id.
     kinds: Mapping[str, str] = field(default_factory=dict)
+    #: What the design lists nowhere, and has so that a screw does not squeeze the plastic.
+    keeps: frozenset[str] = frozenset()
+    #: Whether a strap holds the battery, and the parts with slots for it and for its wires.
+    strapped: bool = False
+    slots: str | None = None
+    leads: str | None = None
+    #: The parts whose taller edge points to the middle of the build.
+    inside: frozenset[str] = frozenset()
     #: What of this the design leaves open: a title, a text and the file it is about.
     open: tuple[tuple[str, str, str], ...] = ()
 
@@ -239,6 +259,72 @@ def _placed(resolved: Resolved, of: Mapping[str, Part], rows: Sequence[TableRow]
     return found
 
 
+def _apart(one: Placed, other: Placed, across: int) -> float | None:
+    """How far two parts lie from each other along the one way in which they do not overlap.
+
+    None where there is no such way, or where it is ``across``.
+    """
+    between = [
+        max(one.bounds[0][i] - other.bounds[1][i], other.bounds[0][i] - one.bounds[1][i])
+        for i in range(3)
+    ]
+    ways = [i for i in range(3) if between[i] > 0]
+    return between[ways[0]] if len(ways) == 1 and ways[0] != across else None
+
+
+def _measured(
+    joints: Sequence[Joint],
+    of: Mapping[str, Part],
+    solids: Mapping[str, Placed],
+    rows: Sequence[TableRow],
+) -> list[Joint]:
+    """``joints`` with the depth and the gap that the run's tables give for them.
+
+    A table gives a depth by the length of the screw alone, so it is taken only where every screw
+    that turns into metal is of one size. A gap is taken only where the places of the parts have
+    it too: a table may give one that no slide on the shaft can set.
+    """
+    metal = {size_said(of[one.screw].name) for one in joints if one.form == "metal"}
+    size = metal.pop() if len(metal) == 1 else None
+    deep = None if size is None else deep_behind(rows, size[1])
+    found: list[Joint] = []
+    for one in joints:
+        if one.form == "metal":
+            found.append(replace(one, deep=deep))
+            continue
+        if one.form != "set":
+            found.append(one)
+            continue
+        slid = one.holds[0]
+        along = [abs(v) for v in _axis(solids[one.screw])]
+        across = along.index(max(along))
+        beside: list[tuple[float, str]] = []
+        for other, part in of.items():
+            if _is_small(part) or other in one.holds:
+                continue
+            gap = gap_between(rows, short_name(of[slid]), short_name(part))
+            drawn = _apart(solids[slid], solids[other], across)
+            if gap is not None and drawn is not None and abs(gap - drawn) <= _SAME_GAP_MM:
+                beside.append((gap, other))
+        near = min(beside, default=None)
+        found.append(one if near is None else replace(one, gap=(near[1], near[0])))
+    return found
+
+
+def _with_slots(parts: Iterable[Part], rows: Sequence[TableRow]) -> tuple[str | None, str | None]:
+    """The one part with slots for a strap, and the one with a slot for wires."""
+    slots = {one.id: slots_of(rows, short_name(one)) for one in parts if one.role != "fastener"}
+    found = [[one for one, held in slots.items() if held[n]] for n in (0, 1)]
+    strap, leads = (held[0] if len(held) == 1 else None for held in found)
+    return strap, leads
+
+
+def _names_of(part: Part, resolved: Resolved) -> list[str]:
+    """What a table of the run may call a part: its name, its id, and its row in the run's list."""
+    row = [resolved.rows[part.id][1]] if part.id in resolved.rows else []
+    return [short_name(part), part.id.replace("_", " "), *row]
+
+
 def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] = ()) -> Held:
     """How the build of ``resolved`` is held together, by its places and the run's own tables.
 
@@ -247,7 +333,7 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     rows = rows_in(sources)
     parts = {one.id: one for one in resolved.parts}
     of = {one.id: parts[one.part] for one in resolved.instances}
-    joints = _placed(resolved, of, rows)
+    joints = _measured(_placed(resolved, of, rows), of, resolved.solids, rows)
     taken = {one for joint in joints for one in joint.fasteners}
     loose = tuple(one for one, part in of.items() if _is_small(part) and one not in taken)
     labels = {one.label for one in joints}
@@ -263,8 +349,7 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
         kept = is_power(part) and drawing_of(part) != "slide_switch_board"
         if part.role == "fastener" or kept or part.id in joined:
             continue
-        names = [short_name(part), part.id.replace("_", " ")]
-        names += [resolved.rows[part.id][1]] if part.id in resolved.rows else []
+        names = _names_of(part, resolved)
         names += ["electronics"] if part.id in boards and part.role == "bought" else []
         by = glued_with(rows, names)
         if by is not None:
@@ -281,7 +366,16 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
         more = 0 if before is None else before.count
         listed[piece][alike] = replace(one, count=one.count + more)
     them = {piece: tuple(alike.values()) for piece, alike in listed.items()}
+    strap, leads = _with_slots(resolved.parts, rows)
+    lacks = {one.lacks for one in joints if one.lacks is not None}
     return Held(
+        keeps=frozenset(one for one in lacks if kept_from_squeezing(rows, one)),
+        strapped=strapped(rows), slots=strap, leads=leads,
+        inside=frozenset(
+            one.id
+            for one in resolved.parts
+            if drawing_of(one) == "foam_pad" and taller_inside(rows, _names_of(one, resolved))
+        ),
         joints=tuple(joints), loose=loose, glue=glue, small=small,
         both_ends=round_both_ends(rows), listed=them,
         kinds={one.id: one.part for one in resolved.instances},

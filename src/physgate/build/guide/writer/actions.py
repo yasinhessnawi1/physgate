@@ -23,7 +23,7 @@ from pydantic import Field
 from physgate.build.guide.check import TOUCH_MM
 from physgate.build.guide.schema import Id, Part
 from physgate.build.guide.solids import Bounds, Placed, shared_box, touches
-from physgate.build.guide.stops import drawing_of
+from physgate.build.guide.stops import drawing_of, is_washer
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.joints import Form, Held, Joint
 from physgate.build.guide.writer.meshes import sides_of
@@ -38,9 +38,13 @@ Verb = Literal[
 _INTO_MM = 0.5
 #: How finely a part is cut to see how far it reaches: this many lines each way.
 _CUTS = 6
+#: And into how many slices, to find the short stretch where one part is a ring round another.
+_SLICES = 12
 #: In how many directions one part is looked for round another, and the share that may miss it.
 _AROUND = 8
 _ODD_ONES = 0.1
+#: How many times as many slices must have one part round the other as the other way round.
+_CLEARLY = 3
 
 
 class Action(_Held):
@@ -65,6 +69,8 @@ class Told:
     stops: bool = False
     #: The parts between those a joint is said to hold together: they go in before the rest.
     between: frozenset[str] = frozenset()
+    #: What those go into, where the design's shapes show it.
+    into: frozenset[str] = frozenset()
     #: What has to be done before anything else of the step.
     before: str | None = None
     #: Whether some of it, as the washers of a joint, is in no picture.
@@ -76,6 +82,8 @@ class Told:
     #: Whether it does no more than put parts in their place: a part that is stuck on is told of
     #: with its glue instead.
     puts: bool = False
+    #: Whether neither of its parts is known to go round the other.
+    mutual: bool = False
 
 
 class ActionError(ValueError):
@@ -171,7 +179,8 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
             "Look at the shaft. If it has a flat side, the hole for the set screw must face it.",
             "Put each set screw into its hole in the side of {first}. It has no head: the end with "
             "the hole for the key stays outside.",
-            f"Turn it with {{key}} until its end presses on the shaft, and then {_TIGHT}",
+            "Turn the set screw with {key} until its end presses on the shaft, and then "
+            f"{_TIGHT}",
         ),
         "What you have fastened does not slide on its shaft when you pull it lightly",
     ),
@@ -182,19 +191,31 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
 }
 
 
-def sticking(by: str, them: str, placed: Sequence[str], *, many: bool) -> tuple[str, ...]:
-    """How parts are stuck on with ``by``, glue or tape: ``placed`` says where each goes."""
-    it = "them" if many else "it"
+def sticking(
+    by: str, them: str, placed: Sequence[tuple[str, bool]], *, turned: Sequence[str] = ()
+) -> tuple[str, ...]:
+    """How parts are stuck on with ``by``, glue or tape: ``placed`` says where each goes.
+
+    With each place comes whether several parts go there. ``turned`` says which way round they go,
+    and is told before they go on.
+    """
+    it = "them" if len(placed) > 1 or any(many for _, many in placed) else "it"
     if by.endswith("tape"):
         return (
             f"Stick {by} on {them}, on the side that goes against the robot.",
             "Peel off the backing of the tape.",
-            *(f"{one}, as the picture shows, and press {it} down for a moment." for one in placed),
+            *turned,
+            *(
+                f"{one}, as the picture shows, and press {'them' if many else 'it'} down for a "
+                "moment."
+                for one, many in placed
+            ),
         )
     return (
         "Read what the maker of the glue says: where it goes, and how long it needs to dry.",
         f"Put {by} on {them}, as its maker says.",
-        *(f"{one}, as the picture shows." for one in placed),
+        *turned,
+        *(f"{one}, as the picture shows." for one, _ in placed),
         f"Let nothing pull on {it} until the glue is dry.",
     )
 
@@ -366,7 +387,8 @@ class Bench:
         if box is None:
             return None
         ways = {_wider(a, b, box, axis) for axis in range(3)} - {None}
-        return ways.pop() if len(ways) == 1 else None
+        # Where one is a ring round the other on a short stretch only, each slice is asked alone.
+        return ways.pop() if len(ways) == 1 else _ringed(a, b, box) if not ways else None
 
     def stuck_by(self, action: Action) -> str:
         """What the design's tables say the part is stuck on with.
@@ -382,39 +404,52 @@ class Bench:
         return by
 
 
-def _section(solid: Placed, box: Bounds, axis: int, across: int) -> tuple[float, float] | None:
-    """How far a part reaches along ``across`` in the stretch of ``box`` along ``axis``."""
+def _section(
+    solid: Placed, cuts: Sequence[float], lines: int | None, axis: int, across: int
+) -> tuple[float, float] | None:
+    """How far a part reaches along ``across`` at the ``cuts`` along ``axis``.
+
+    It is looked for on so many ``lines``, and on one in each millimetre where none are given.
+    """
     third = 3 - axis - across
     low, high = solid.bounds
+    lines = lines or max(_CUTS, math.ceil(high[third] - low[third]))
     ends: list[float] = []
-    for n in range(_CUTS):
-        for m in range(_CUTS):
+    for at in cuts:
+        for m in range(lines):
             start = [0.0, 0.0, 0.0]
-            start[axis] = box[0][axis] + (box[1][axis] - box[0][axis]) * (n + 0.5) / _CUTS
-            start[third] = low[third] + (high[third] - low[third]) * (m + 0.5) / _CUTS
+            start[axis] = at
+            start[third] = low[third] + (high[third] - low[third]) * (m + 0.5) / lines
             way = tuple(1.0 if one == across else 0.0 for one in range(3))
             spans = solid.spans((start[0], start[1], start[2]), (way[0], way[1], way[2]))
             ends += [at for span in spans for at in span]
     return (min(ends), max(ends)) if ends else None
 
 
-def _wider(a: Placed, b: Placed, box: Bounds, axis: int) -> bool | None:
-    """Whether ``a`` lies all round ``b`` across ``axis`` where both are, or ``b`` round ``a``.
+def _slices(box: Bounds, axis: int, many: int) -> list[float]:
+    low, high = box[0][axis], box[1][axis]
+    return [low + (high - low) * (n + 0.5) / many for n in range(many)]
 
-    Seen from the middle of the thinner one, the other is then the last thing met on every side.
+
+def _votes(
+    a: Placed, b: Placed, cuts: Sequence[float], axis: int, lines: int | None = None
+) -> tuple[int, int]:
+    """On how many sides ``a`` is the outer one across ``axis``, and on how many ``b`` is.
+
+    Seen from the middle of the thinner one, the outer one is the last thing met on a side.
     """
     sides = [one for one in range(3) if one != axis]
-    sections = [[_section(one, box, axis, across) for across in sides] for one in (a, b)]
+    sections = [[_section(one, cuts, lines, axis, across) for across in sides] for one in (a, b)]
     wide = [[one for one in held if one is not None] for held in sections]
     if any(len(held) < len(sides) for held in wide):
-        return None
+        return 0, 0
     thin = min(wide, key=lambda held: math.prod(high - low for low, high in held))
     middle = [0.0, 0.0, 0.0]
     for across, (low, high) in zip(sides, thin, strict=True):
         middle[across] = (low + high) / 2
     met = [0, 0]
-    for n in range(_CUTS):
-        middle[axis] = box[0][axis] + (box[1][axis] - box[0][axis]) * (n + 0.5) / _CUTS
+    for at in cuts:
+        middle[axis] = at
         start = middle[0], middle[1], middle[2]
         for turn in range(_AROUND):
             way = [0.0, 0.0, 0.0]
@@ -426,9 +461,29 @@ def _wider(a: Placed, b: Placed, box: Bounds, axis: int) -> bool | None:
             ]
             if max(ends) > 0:
                 met[ends[1] > ends[0]] += 1
-    if not any(met) or min(met) > _ODD_ONES * sum(met):
+    return met[0], met[1]
+
+
+def _wider(a: Placed, b: Placed, box: Bounds, axis: int) -> bool | None:
+    """Whether ``a`` lies all round ``b`` across ``axis`` where both are, or ``b`` round ``a``."""
+    ours, theirs = _votes(a, b, _slices(box, axis, _CUTS), axis, _CUTS)
+    if not ours + theirs or min(ours, theirs) > _ODD_ONES * (ours + theirs):
         return None
-    return met[0] > met[1]
+    return ours > theirs
+
+
+def _ringed(a: Placed, b: Placed, box: Bounds) -> bool | None:
+    """Whether ``a`` is all round ``b`` in the slices of ``box`` where one is, or ``b`` round ``a``.
+
+    A part that only lies beside another is met on some sides and not on others, and has no vote.
+    None where neither is, or where each is often enough: a slice at the edge of a part may have
+    no more than a sliver of it, which anything goes round.
+    """
+    votes = [_votes(a, b, [at], axis) for axis in range(3) for at in _slices(box, axis, _SLICES)]
+    ours, theirs = (sum(one[n] == _AROUND for one in votes) for n in (0, 1))
+    if ours == theirs or min(ours, theirs) * _CLEARLY > max(ours, theirs):
+        return None
+    return ours > theirs
 
 
 #: What of the design's shapes each action asks for.
@@ -487,7 +542,8 @@ def alike(joints: Sequence[Joint], bench: Bench) -> list[Making]:
     for one in joints:
         names = tuple(short_name(bench.parts[bench.kind(held)]) for held in one.holds)
         screws = tuple(short_name(bench.parts[bench.kind(held)]) for held in one.fasteners)
-        key = names, screws, one.form, one.back, one.lacks, one.past, one.label
+        gap = None if one.gap is None else (bench.kind(one.gap[0]), one.gap[1])
+        key = names, screws, one.form, one.back, one.lacks, one.past, one.label, one.deep, gap
         groups.setdefault(key, []).append(one)
     return [Making(tuple(held)) for held in groups.values()]
 
@@ -547,6 +603,32 @@ def _sized(part: Part, parts: Iterable[Part]) -> str:
     return f"{name} ({rest})"
 
 
+def _with_gap(
+    how: tuple[str, ...], gap: tuple[str, float], slid: Sequence[str], bench: Bench
+) -> tuple[str, ...]:
+    """How a part is set on its shaft, with the gap to what is beside it set before it is tight."""
+    beside, wide = gap
+    one, other = (f"{in_sentence(bench.parts[bench.kind(name)])}" for name in (slid[0], beside))
+    other = f"the {other}{' beside it' if len(slid) > 1 else ''}"
+    one = f"{'each' if len(slid) > 1 else 'the'} {one}"
+    lines = [f"Leave a gap of {wide:g} mm between {one} and {other}."]
+    after = []
+    if any(is_washer(part) and _height(part) == wide for part in bench.parts.values()):
+        # The washers of the build are all in its joints by now, so none may be left over.
+        lines.append(
+            f"To measure it, hold something flat that is {wide:g} mm thick between them, such as a "
+            f"spare washer, and push {one} against it."
+        )
+        after = ["Take out what you measured with: nothing may be left in the gap."]
+    return (*how[:-1], *lines, how[-1], *after)
+
+
+def _height(part: Part) -> float | None:
+    """How thick a washer is, by its name; none where that does not say it."""
+    said = re.search(r"\bheight (\d+(?:\.\d+)?) mm\b", part.name)
+    return None if said is None else float(said[1])
+
+
 def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
     """How the joints of ``making`` are made, in the guide's own words.
 
@@ -584,6 +666,14 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         )
         right = "The nuts are on and squeeze nothing"
     washers, remarks, before = _washers(making, bench)
+    if first.deep is not None:
+        remarks = (
+            *remarks,
+            "Use no longer screws here, even if they fit: the design records that the hole behind "
+            f"them is {first.deep:g} mm deep.",
+        )
+    if first.gap is not None:
+        how = _with_gap(how, first.gap, heads, bench)
     turned = {
         "nut" if drawing_of(part) in NUTS else "key": tool_for(part)
         for part in (bench.parts[bench.kind(one)] for one in first.fasteners)
@@ -607,6 +697,12 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         tuple(dict.fromkeys(tools)),
         between=frozenset(one for held in joints for one in held.holds[1:-1])
         if first.form == "set"
+        else frozenset(),
+        into=frozenset(heads)
+        if first.form == "set"
+        and all(
+            bench.goes_round(one.holds[0], name) for one in joints for name in one.holds[1:-1]
+        )
         else frozenset(),
         before=before, unseen=bool(washers or remarks), remarks=remarks, lacks=first.lacks,
     )  # fmt: skip
@@ -643,8 +739,21 @@ def in_words(actions: Sequence[Action | Making], bench: Bench) -> list[Told]:
             to=bench.counted(first.to) if first.to else "",
         )
         about = frozenset(part for one, *_ in each for part in one.parts)
+        if any(one.mutual for one, *_ in each):
+            names = [*(part for _, part, _ in each), *first.to]
+            said.append(replace(_mutual(bench.counted(names)), parts=about, tools=each[0][0].tools))
+            continue
         said.append(replace(each[0][0], title=title, lines=_lines(title, how), parts=about))
     return said
+
+
+def _mutual(them: str) -> Told:
+    """That parts go into each other, in words that are true whichever is the outer one."""
+    title = f"Put {them} together"
+    return Told(
+        title, _lines(title, _GENTLY), "They sit together as the picture shows.", frozenset(),
+        mutual=True,
+    )  # fmt: skip
 
 
 def _lines(title: str, how: Sequence[str]) -> tuple[str, ...]:
@@ -703,8 +812,12 @@ def told(action: Action, bench: Bench) -> Told:
             f"{', '.join(action.to)}"
         )
         raise ActionError(msg)
+    about = frozenset(one for held in ones.values() for one in held)
     if action.do in _ROUND:
-        _right_way_round(action, bench, ours, [one for name in action.to for one in ones[name]])
+        theirs = [one for name in action.to for one in ones[name]]
+        known = _right_way_round(action, bench, ours, theirs)
+        if not known and action.do != "stretch_round":
+            return replace(_mutual(bench.counted(names)), parts=about)
     form, how, right = _SAID[action.do]
     to = bench.counted(action.to) if action.to else ""
     title = form.format(part=bench.counted([action.part]), to=to)
@@ -713,8 +826,7 @@ def told(action: Action, bench: Bench) -> Told:
     if action.do == "stick":
         by, them = bench.stuck_by(action), bench.counted([action.part])
         there = f"Put {them} against {to}"
-        lines, tools = sticking(by, them, [there], many=len(ours) > 1), (begun(by),)
-    about = frozenset(one for held in ones.values() for one in held)
+        lines, tools = sticking(by, them, [(there, len(ours) > 1)]), (begun(by),)
     return Told(title, lines, right, about, tools, puts=action.do in _PUTS)
 
 
@@ -724,19 +836,26 @@ _ROUND: Mapping[Verb, bool] = {"push_onto": True, "slide_into": False, "stretch_
 
 def _right_way_round(
     action: Action, bench: Bench, ours: Sequence[str], theirs: Sequence[str]
-) -> None:
+) -> bool:
     """Hold that what is pushed onto something goes round it, and what is slid in does not.
+
+    Returns:
+        Whether the design's shapes show it so, for each pair that touches.
 
     Raises:
         ActionError: the design's shapes show it the other way round.
     """
+    known = True
     for one in ours:
         for other in theirs:
             if not bench.touch(one, other):
                 continue
-            if bench.goes_round(one, other) is (not _ROUND[action.do]):
+            is_round = bench.goes_round(one, other)
+            known = known and is_round is not None
+            if is_round is (not _ROUND[action.do]):
                 msg = (
                     f"in the design's shapes {one} goes "
                     f"{'into' if _ROUND[action.do] else 'round'} {other}, not the other way"
                 )
                 raise ActionError(msg)
+    return known

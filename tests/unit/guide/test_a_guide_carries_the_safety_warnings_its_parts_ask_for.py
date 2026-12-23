@@ -34,7 +34,7 @@ from ui_guide_rig import (
 from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
-from physgate.build.guide.schema import Drawn, Figure, Safety, SafetyCategory
+from physgate.build.guide.schema import Drawn, Figure, Part, Safety, SafetyCategory
 from physgate.build.guide.warnings import WIRING, _Asked, _fuse, faults, required, warned
 
 Data = dict[str, Any]
@@ -105,7 +105,6 @@ def test_each_danger_is_warned_of_where_it_is_met() -> None:
             "lithium_battery",
             "battery_unplugged",
             "fuse",
-            "polarity",
             "sharp_metal",
         },
         "making.bracket": {"sharp_metal"},
@@ -116,6 +115,42 @@ def test_each_danger_is_warned_of_where_it_is_met() -> None:
         "program.load": {"first_power_up"},
         "tests.try": {"first_power_up"},
     }
+
+
+def test_which_leg_goes_where_is_said_where_the_legs_are_joined() -> None:
+    """A step lays the capacitor aside, and joins none of its legs."""
+    guide, reasons = guide_of(json.dumps(new_guide_data()).encode())
+    assert guide is not None, reasons
+    where = [
+        place for place, held in required(guide).items() if "polarity" in {o.rule for o in held}
+    ]
+    assert where == [WIRING]
+
+
+def test_a_fuse_and_its_holder_are_warned_of_once_in_a_step() -> None:
+    guide, reasons = guide_of(json.dumps(new_guide_data()).encode())
+    assert guide is not None, reasons
+    fuse = next(one for one in guide.parts if one.safety and one.safety.category == "fuse")
+    drawn = [
+        fuse.model_copy(update={"id": name, "drawn": only(Drawn, name=name)})
+        for name in ("cartridge_fuse", "fuse_holder")
+    ]
+    left = next(one for one in guide.unplaced if one.part == fuse.id)
+
+    def said(*parts: Part) -> list[str]:
+        held = guide.model_copy(
+            update={
+                "parts": (*(one for one in guide.parts if one is not fuse), *parts),
+                "unplaced": tuple(left.model_copy(update={"part": one.id}) for one in parts),
+                "shopping": (),
+            }
+        )
+        at = ("step", left.step or "")
+        return [one.text for one in required(held)[at] if one.rule == "fuse"]
+
+    assert [one.startswith("Fit ") for one in said(*drawn)] == [True]
+    # A holder alone still says what goes into it.
+    assert [one.startswith("The fuse that goes into") for one in said(drawn[1])] == [True]
 
 
 def test_the_rating_of_a_fuse_is_not_said_to_be_its_holder_s() -> None:

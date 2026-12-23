@@ -78,6 +78,46 @@ def test_the_parts_of_a_step_come_in_by_kind_and_say_which_are_blocked() -> None
     assert all(one.start.value[2] > 0 for one in moves)
 
 
+def test_a_part_another_of_its_step_would_shut_out_comes_first() -> None:
+    """Whether a way in is free is asked of the best order, and not of the one that was given."""
+    well = {**WELL, "roof": _box((26, 26, 2), (0, 0, 29))}
+    solids = {**well, "block": BLOCK, "lid": _box((26, 26, 2), (0, 0, 12))}
+    kinds = {"block": "block", "lid": "lid"}
+    before = {one: well[one] for one in WELL}
+    moves, blocked = moves_in(["lid", "block"], before, solids, kinds)
+    assert blocked == ()
+    assert [one.instances for one in moves] == [("block",), ("lid",)]
+    # An order that serves is kept, and what no order frees is still said to be shut out.
+    moves, _ = moves_in(["block", "lid"], before, solids, kinds)
+    assert [one.instances for one in moves] == [("block",), ("lid",)]
+    shut = {**before, "low": _box((30, 30, 2), (0, 0, 12))}
+    _, blocked = moves_in(["block"], shut, {**solids, **shut}, kinds)
+    assert blocked == ("block",)
+
+
+def test_a_nut_that_comes_off_its_screw_and_out_beside_it_is_not_shut_out() -> None:
+    """There is room under it for its screw's end, though not for a long straight way."""
+    build = {
+        "deck": _box((60, 60, 4), (0, 0, 2)),
+        "screw": Placed.put(Shapes([bar(1.5, 14, (0, 0, -3))]), IDENTITY, (0, 0, 0)),
+        "nut": Placed.put(Shapes([bar(3, 4, (0, 0, -2), bore=3.3)]), IDENTITY, (0, 0, 0)),
+        "floor": _box((60, 60, 2), (0, 0, -19)),
+    }
+
+    start, free = way_in("nut", build)
+    assert free
+    assert start[:2] == (0, 0)
+    assert -14 <= start[2] <= -8, "past the end of the screw, and not into the floor"
+    walls = {
+        name: Placed.put(Shapes([box(size, at)]), IDENTITY, (0, 0, 0))
+        for name, size, at in (
+            ("left", (4, 60, 18), (-8, 0, -9)), ("right", (4, 60, 18), (8, 0, -9)),
+            ("back", (12, 4, 18), (0, 8, -9)), ("front", (12, 4, 18), (0, -8, -9)),
+        )
+    }  # fmt: skip
+    assert not way_in("nut", {**build, **walls})[1], "nothing gets it out from there"
+
+
 def _seen(camera: Camera, move: Move, shown: dict[str, Placed]) -> list[str]:
     coming = {**shown, "block": shown["block"].moved(move.start.value)}
     return view_faults("step", camera, {"block": ["block"]}, shown, coming)

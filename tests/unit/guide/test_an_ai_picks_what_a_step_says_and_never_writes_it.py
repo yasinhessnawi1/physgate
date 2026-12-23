@@ -466,6 +466,54 @@ def test_what_is_done_alike_is_said_in_one_sentence_of_all_it_is_true_of() -> No
     assert len(in_words([foot, foot], bench)) == 1
 
 
+def _through(big: float, hole: float) -> dict[str, Placed]:
+    """A motor whose neck goes through a hole in a mount, and is wider than the hole behind it."""
+    plate = [
+        Box(kind="box", size=Sides(value=size, unit="mm"), centre=Position(value=at, unit="mm"))
+        for size, at in (
+            ((40.0, 20 - hole, 4.0), (0.0, 10 + hole / 2, 0.0)),
+            ((40.0, 20 - hole, 4.0), (0.0, -10 - hole / 2, 0.0)),
+            ((20 - hole, 2 * hole, 4.0), (10 + hole / 2, 0.0, 0.0)),
+            ((20 - hole, 2 * hole, 4.0), (-10 - hole / 2, 0.0, 0.0)),
+            # The foot of the mount, beside the motor: it goes round nothing.
+            ((40.0, 4.0, 20.0), (0.0, 18.0, -10.0)),
+        )
+    ]
+    motor = [
+        Box(kind="box", size=Sides(value=size, unit="mm"), centre=Position(value=at, unit="mm"))
+        for size, at in (((big, big, 30.0), (0.0, 0.0, -17.0)), ((6.0, 6.0, 20.0), (0.0, 0.0, 0.0)))
+    ]
+    put = {"block": plate, "plate": motor}
+    return {name: Placed.put(Shapes(held), rotation(None), (0, 0, 0)) for name, held in put.items()}
+
+
+def test_the_part_with_the_hole_goes_onto_the_one_that_comes_through_it() -> None:
+    solids = _through(30.0, 4.0)
+    bench = Bench(PARTS, solids, {"block": "block", "plate": "plate"}, {}, HELD)
+    assert bench.goes_round("block", "plate") is True
+    assert bench.goes_round("plate", "block") is False
+    onto = Action(do="push_onto", part="block", to=("plate",))
+    assert told(onto, bench).title == "Push the block onto the plate"
+    with pytest.raises(ActionError, match="goes into"):
+        told(onto.model_copy(update={"part": "plate", "to": ("block",)}), bench)
+
+
+def test_two_parts_neither_of_which_goes_round_the_other_are_put_together() -> None:
+    """Each word that names one of them as the outer one could be untrue."""
+    solids = {"block": _box((10, 10, 10), (0, 0, 0)), "plate": _box((10, 10, 10), (5, 5, 5))}
+    parts = PARTS | {"far": PARTS["far"]}
+    solids["far"] = _box((10, 10, 10), (10, 10, 10))
+    bench = Bench(parts, solids, {one: one for one in ("block", "far", "plate")}, {}, HELD)
+    assert bench.goes_round("block", "plate") is None
+    for do in ("push_onto", "slide_into"):
+        first, second = (Action(do=do, part=one, to=("plate",)) for one in ("block", "far"))
+        said = told(first, bench)
+        assert said.title == "Put the block and the plate together"
+        assert "onto" not in " ".join((*said.lines, said.right_when))
+        (both,) = in_words([first, second], bench)
+        assert both.title == "Put the block, the far and the plate together"
+
+
 def test_what_has_no_place_stops_the_reader_and_a_washer_does_not() -> None:
     washer = _part("washer", "washer", role="fastener", name="Washer, height 0.5 mm")
     small = fixed.step_words(PARTS, {}, (), [washer], Held())

@@ -340,6 +340,19 @@ def test_a_joint_never_made_or_an_order_that_cannot_be_is_sent_back(
     assert any(why in one for one in _judged(steps)[1]), _judged(steps)[1]
 
 
+def test_what_something_goes_onto_comes_before_it_in_the_picture() -> None:
+    steps = _good()
+    steps[1:3] = [
+        _step("hub", "deck", do=(_act("set_on", "deck", "motor"), _act("fasten", "deck", "motor"),
+              _act("push_onto", "hub", "motor"), _act("fasten", "hub", "motor"))),
+    ]  # fmt: skip
+    steps[0] = _step("hub", "motor", do=(_act("push_onto", "hub", "motor"),))
+    steps[1] = _step("deck", do=(_act("set_on", "deck", "motor"), _act("fasten", "deck", "motor")))
+    done = _judged(steps)[0]
+    first = done[0].arrivals[0].instances
+    assert first.index("motor_1") < first.index("hub_1")
+
+
 def test_joints_no_answer_makes_are_made_by_the_program_as_soon_as_they_can_be() -> None:
     bare = [_step(*one["brings"]) for one in _good()]
     _, why, building = _judged(bare)
@@ -409,9 +422,9 @@ def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyP
     steps, _, _ = _judged(_good(), rows=rows)
     said = [" ".join(one.remarks) for one in steps if "sleeve" in " ".join(one.remarks)]
     assert len(said) == 2  # noqa: PLR2004
-    assert "the design lists none to buy or to make" in said[0]
+    assert "The design lists none to buy or to make" in said[0]
     assert "The sleeve is missing here too: see step 2." in said[1]
-    assert "the design lists none" not in said[1]
+    assert "The design lists none" not in said[1]
 
 
 def _wired_guide(*pairs: tuple[str, str], stops: bool = False) -> Any:  # noqa: ANN401

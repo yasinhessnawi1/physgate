@@ -77,8 +77,13 @@ def _ways(solid: Placed) -> list[Vec]:
 
 
 def way_in(name: str, there: Mapping[str, Placed], allowed: Allowed = _none) -> tuple[Vec, bool]:
-    """Where ``name`` comes in from, as an offset from its place, and whether the way is free."""
+    """Where ``name`` comes in from, as an offset from its place, and whether the way is free.
+
+    A short way is free too where the part can be brought to its start from the side: a nut goes
+    in under a deck, and then up onto its screw.
+    """
     solid = there[name]
+    short: Vec | None = None
     others = {other: one for other, one in there.items() if other != name}
     best: tuple[float, float, int, Vec] | None = None
     for order, way in enumerate(_ways(solid)):
@@ -100,6 +105,10 @@ def way_in(name: str, there: Mapping[str, Placed], allowed: Allowed = _none) -> 
             found = (0.0, free - most_far, order, _long(way, free))
         else:
             found = (round(into, 1), 0.0, order, _long(way, most_far))
+            if short is None and free > 0:
+                start = _long(way, free)
+                if _leaves(solid.moved(start), name, way, others, allowed):
+                    short = start
         if best is None or (found[0], -found[1], order) < (best[0], -best[1], best[2]):
             best = found
         if free == most_far:
@@ -107,7 +116,29 @@ def way_in(name: str, there: Mapping[str, Placed], allowed: Allowed = _none) -> 
     if best is None:
         msg = "a part has no way to come in"
         raise ValueError(msg)
+    if best[0] > 0 and short is not None:
+        return short, True
     return best[3], best[0] == 0
+
+
+def _leaves(
+    here: Placed, name: str, way: Vec, others: Mapping[str, Placed], allowed: Allowed
+) -> bool:
+    """Whether a part that stands clear of its place can be taken out to one side from there."""
+    sides = [_long(axis, sign) for axis in AXES for sign in (1.0, -1.0)]
+    for side in sides:
+        if abs(dot(side, way)) > 0.001:  # noqa: PLR2004
+            continue
+        size = sum(abs(one) * wide for one, wide in zip(side, sides_of(here.bounds), strict=True))
+        far = max(LEAST_START_MM, size + 15)
+        steps = [here.moved(_long(side, far * i / ON_THE_WAY)) for i in range(1, ON_THE_WAY + 1)]
+        if all(
+            overlap(moved, one) <= allowed(name, other)
+            for moved in steps
+            for other, one in others.items()
+        ):
+            return True
+    return False
 
 
 def moves_in(
@@ -117,7 +148,33 @@ def moves_in(
     kinds: Mapping[str, str],
     allowed: Allowed = _none,
 ) -> tuple[tuple[Move, ...], tuple[str, ...]]:
-    """How the parts of one step come in, in their order, and which have no free way in."""
+    """How the parts of one step come in, and which have no free way in.
+
+    They come in their order. Where that shuts one of them out, those that are shut out come
+    first, as long as fewer are then: a mount that closes over a motor comes after it.
+    """
+    best = _in_order(order, before, solids, kinds, allowed)
+    tried = list(order)
+    for _ in order:
+        shut = best[1]
+        turned = sorted(tried, key=lambda one: one not in shut)
+        if not shut or turned == tried:
+            break
+        found = _in_order(turned, before, solids, kinds, allowed)
+        if len(found[1]) >= len(shut):
+            break
+        best, tried = found, turned
+    return best
+
+
+def _in_order(
+    order: Sequence[str],
+    before: Mapping[str, Placed],
+    solids: Mapping[str, Placed],
+    kinds: Mapping[str, str],
+    allowed: Allowed,
+) -> tuple[tuple[Move, ...], tuple[str, ...]]:
+    """How the parts come in, in just this order, and which have no free way in."""
     there = dict(before)
     held: list[tuple[str, tuple[float, float, float], list[str]]] = []
     blocked: list[str] = []

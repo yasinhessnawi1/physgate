@@ -280,9 +280,12 @@ ONE_OF_SEVERAL = (
 )
 SEVERAL = "one recorded point stands for several of them, and not for each one's place"
 TWO_WAYS = "holes in two directions go through its recorded middle, and no record says which"
-UNCONFIRMED = "One list of the design gives its place, and nothing else confirms it."
+UNCONFIRMED = (
+    "One list of the design gives its place, and nothing else confirms it. Compare it with the "
+    "parts round it before you fasten it."
+)
 WHICH_WAY = (
-    "The design does not record which way round it goes. The picture shows one way as an example."
+    "This guide could not read which way round it goes. The picture shows one way as an example."
 )
 EITHER_WAY = "The design says that it goes on either way round."
 #: What stands on the page for a word of the reader's own in a reason.
@@ -327,7 +330,8 @@ class _Thing:
     shape: tuple[Space, ...]
     ways: tuple[_Way, ...]
     source: str
-    unsure: str | None
+    #: That the run gives it another size than it has.
+    sized: str | None
     order: int
 
 
@@ -398,6 +402,7 @@ class _Resolver:
         self.drawing: dict[str, Drawing | None] = {}
         self.source: dict[str, str] = {}
         self.unsure: dict[str, str | None] = {}
+        self.sized: dict[str, str | None] = {}
         self.moved: dict[str, tuple[int, float]] = {}
         #: Where a part stands by what it is joined to, and the placed pieces it was joined to.
         self.fitted: dict[str, tuple[Stand, tuple[str, ...]]] = {}
@@ -736,7 +741,7 @@ class _Resolver:
     def ways_of(
         self, part: Part, entry: Entry | None, spot: _Spot
     ) -> tuple[tuple[_Way, ...], str | None]:
-        """Every way the part may lie by what the run records, and what stays open."""
+        """Every way the part may lie by what the run records, and any other size it gives."""
         middle, size, solid = spot.middle, spot.size, spot.solid
         if part.drawn is None:
             msg = "no record gives its size"
@@ -746,7 +751,7 @@ class _Resolver:
         if spot.mass:
             own = _weighed(part.shape)
         mounts = () if entry is None else entry.mounts
-        open_: str | None = None
+        sized: str | None = None
         if size is not None:
             off = {
                 m: max(abs(a - b) for a, b in zip(_box_sides(m, sides), size, strict=True))
@@ -759,7 +764,7 @@ class _Resolver:
             most = SAME_SIZE_MM if least <= SAME_SIZE_MM else least + 0.01
             ways = tuple(_about(m, middle, own) for m, d in off.items() if d <= most)
             if least > SAME_SIZE_MM:
-                open_ = f"The design gives its size as {_mm(size)}; this part is {_mm(sides)}."
+                sized = f"The design gives its size as {_mm(size)}; this part is {_mm(sides)}."
         elif mounts:
             ways = tuple(
                 way
@@ -780,7 +785,7 @@ class _Resolver:
             most_met = max(met.values())
             onto = [] if most_met == len(mounts) else self.onto(mounts, ways)
             ways = tuple(onto) or tuple(way for way in ways if met[way] == most_met)
-        return _same_look(drawing, sides, ways), open_
+        return _same_look(drawing, sides, ways), sized
 
     def bought(self) -> None:
         things: list[_Thing] = []
@@ -838,10 +843,10 @@ class _Resolver:
                 try:
                     with held():
                         if tyre:
-                            (part, ways), open_ = self.stretched(part, spot), None
+                            (part, ways), sized = self.stretched(part, spot), None
                             self.out.parts[-1] = part
                         else:
-                            ways, open_ = self.ways_of(part, entry, spot)
+                            ways, sized = self.ways_of(part, entry, spot)
                 except (PlaceError, WorkError) as exc:
                     self.lost(one.id, 1, "not_recorded", str(exc))
                     continue
@@ -850,7 +855,7 @@ class _Resolver:
                 if part.drawn.name in NUTS:
                     self.nuts.append(spot.middle)
                 things.append(
-                    _Thing(one.id, part.drawn.name, part.shape, ways, spot.source, open_, order)
+                    _Thing(one.id, part.drawn.name, part.shape, ways, spot.source, sized, order)
                 )
             missing = (count or 0) - len(spots)
             if missing > 0:
@@ -1195,11 +1200,11 @@ class _Resolver:
         for one in sorted(things, key=lambda t: (len(t.ways), t.order)):
             shape = Shapes(one.shape)
             solids = [Placed.put(shape, way.turn, way.at) for way in one.ways]
-            way, open_ = 0, one.unsure
+            way, open_ = 0, None
             if len(solids) > 1:
                 left = self.fitting(one, solids)
                 if len(left) > 1:
-                    open_ = open_ or WHICH_WAY
+                    open_ = WHICH_WAY
                     ends = [_end(one.ways[i].turn) for i in left]
                     if one.drawing in ROUND and any(
                         abs(dot(end, ends[0])) < PARALLEL for end in ends
@@ -1212,7 +1217,7 @@ class _Resolver:
             except PlaceError as exc:
                 self.lost(one.part, 1, "refused", str(exc))
                 continue
-            self.unsure[name] = open_
+            self.unsure[name], self.sized[name] = open_, one.sized
             moved = one.ways[way].moved
             if moved is not None:
                 self.moved[name] = moved
@@ -1380,7 +1385,7 @@ class _Resolver:
                 Instance(
                     source=source, id=name, part=part, position=position(solid.at),
                     rotation=turn(angles_of(solid.turn)), hangs=hanging.get(name),
-                    unsure=self.unsure.get(name),
+                    unsure=self.unsure.get(name), sized=self.sized.get(name),
                 )
             )  # fmt: skip
             if self.drawing[name] is not None:

@@ -205,10 +205,6 @@
           {
             "rule": "fuse",
             "text": "Fit Fuse with the rating the design states, 2 A, and no higher. Never bridge it."
-          },
-          {
-            "rule": "polarity",
-            "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to “+5V” and the minus leg to “GND”."
           }
         ],
         "source": {
@@ -1735,6 +1731,6 @@
     }
   },
   "progress": null,
-  "sha256": "aac9b578449e7cf1a452b7d5f4d2af6d2b93366694c1efeee21146c744982b84",
+  "sha256": "a69e32dc2e550a87e2c5a9c6f8b6d4a59d17b24f1ee2add9901c78a5ee5a3b86",
   "state": "shown"
 }
