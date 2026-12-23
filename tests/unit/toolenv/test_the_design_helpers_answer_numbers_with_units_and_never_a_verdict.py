@@ -1085,8 +1085,10 @@ NAMED_NUMBERS = {
     "assembly_record.py": {
         "AXES",
         "LEAST_MM",
+        "MAX_CHAIN",
         "MAX_ENTRIES",
         "MAX_RECORD_BYTES",
+        "MAX_WASHERS",
         "SQUARE",
     },
     "circuit.py": {"MAX_FINDINGS", "MAX_REPORT_BYTES"},

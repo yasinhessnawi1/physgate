@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import os
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -341,21 +341,21 @@ class Motion:
 
     def __init__(self, joints: Sequence[Joint]) -> None:
         """Keep ``joints`` by name; each one's parent is listed before it."""
-        self._joints: Mapping[str, Joint] = {joint.id: joint for joint in joints}
+        self._chains: dict[str | None, list[Joint]] = {None: []}
+        for joint in joints:
+            self._chains[joint.id] = [joint, *self._chains[joint.parent]]
+        self._apart: dict[tuple[str | None, str | None], list[str]] = {}
 
     def chain(self, name: str | None) -> list[Joint]:
         """The joints that move what moves with ``name``, the nearest first."""
-        found = []
-        while name is not None:
-            found.append(self._joints[name])
-            name = self._joints[name].parent
-        return found
+        return self._chains[name]
 
     def between(self, a: str | None, b: str | None, pose: Pose) -> tuple[tuple[str, float], ...]:
         """The joint values that set how ``a``'s things lie to ``b``'s: equal ones, equal places."""
-        one = {joint.id for joint in self.chain(a)}
-        other = {joint.id for joint in self.chain(b)}
-        return tuple((name, pose.joints.get(name, 0.0)) for name in sorted(one ^ other))
+        if (a, b) not in self._apart:
+            one, other = ({joint.id for joint in self.chain(name)} for name in (a, b))
+            self._apart[a, b] = sorted(one ^ other)
+        return tuple((name, pose.joints.get(name, 0.0)) for name in self._apart[a, b])
 
     def shape(self, shape: Any, name: str | None, pose: Pose) -> Any:  # noqa: ANN401 - the kernel's
         """``shape``, which moves with ``name``, where ``pose`` puts it."""
@@ -532,14 +532,14 @@ def _widest_ball(solid: Any, mean: float, work: Work) -> float:  # noqa: ANN401 
     faces = sorted(solid.faces(), key=lambda face: float(face.area))
     walls, widest, looked = Compound(faces), mean, 0
     for face in faces:
-        for place, inwards in places_on(face):
-            work.line()
+        for place, inwards in places_on(face, work):
             looked += 1
             if looked > PLACES:
                 why = f"their overlap has more than {PLACES:g} places to look at"
                 raise KernelRefusedError(f"{why}, so how thick it is cannot be told")
             radius = THIN_MM
             while 2 * radius > widest:
+                work.line()
                 middle = Vertex(*plus(place, inwards, radius))
                 room, _, wall = middle.distance_to_with_closest_points(walls)
                 if room >= radius - NOISE_MM:
@@ -554,15 +554,22 @@ def _widest_ball(solid: Any, mean: float, work: Work) -> float:  # noqa: ANN401 
     return widest
 
 
-def places_on(face: Any) -> list[tuple[Vec, Vec]]:  # noqa: ANN401 - the kernel's
-    """Places all over ``face``, each with the direction from it into the solid."""
+def places_on(face: Any, work: Work) -> list[tuple[Vec, Vec]]:  # noqa: ANN401 - the kernel's
+    """Places all over ``face``, each with the direction from it into the solid.
+
+    Raises:
+        KernelRefusedError: it would take more places than the limit.
+    """
     from build123d import Vertex
 
     points, triangles = face.tessellate(0.1, 0.5)
+    if len(triangles) > PLACES:
+        raise KernelRefusedError(f"one face of their overlap has more than {PLACES:g} places")
     corners = [(float(point.X), float(point.Y), float(point.Z)) for point in points]
     shapes = [(corners[i], corners[j], corners[k]) for i, j, k in triangles]
     while shapes and len(shapes) < PLACES_ON_A_FACE:
         shapes = [part for shape in shapes for part in _quarters(*shape)]
+    work.line(len(shapes))
     found = []
     for a, b, c in shapes:
         middle = plus((0.0, 0.0, 0.0), plus(plus(a, b), c), 1 / AXES)

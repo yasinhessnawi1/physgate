@@ -496,7 +496,7 @@ class Relations:
                 continue
             wide = min(_length(solid, across) for across in solids.ways_across(way))
             for face in shared.faces():
-                for place, _ in solids.places_on(face):
+                for place, _ in solids.places_on(face, self.work):
                     self.work.line()
                     for low, high in solids.stretches_on(solid, place, way):
                         if low - SIZE_MM <= 0 <= high + SIZE_MM:

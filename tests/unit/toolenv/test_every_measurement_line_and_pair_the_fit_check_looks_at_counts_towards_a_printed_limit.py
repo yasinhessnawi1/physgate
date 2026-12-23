@@ -338,7 +338,7 @@ def _asked(check: Any, solids: Any, place: str) -> Any:
         ("_between", "LOOKS", 0),
         ("measure_near", "LOOKS", 0),
         ("_islands", "MEASUREMENTS", 0),
-        ("_islands", "MEASUREMENTS", 1),
+        ("_islands", "MEASUREMENTS", 2),
         ("_islands", "LOOKS", 0),
         ("_joined", "LOOKS", 0),
         ("_held", "LOOKS", 0),
@@ -466,3 +466,111 @@ def test_each_limit_on_the_work_is_in_the_printed_table(fit: ModuleType) -> None
         "looks": fit.LOOKS,
         "lines": fit.LINES_DRAWN,
     }
+
+
+@pytest.mark.parametrize(
+    ("most", "state", "code"), [(MOST, "checked", 0), (1, "checked in part", 0)]
+)
+def test_the_program_writes_its_whole_report_whether_or_not_a_limit_is_reached(
+    fit: ModuleType,
+    built: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    most: int,
+    state: str,
+    code: int,
+) -> None:
+    _pairs(fit, monkeypatch)
+    monkeypatch.setattr(fit, "MEASUREMENTS", most)
+    monkeypatch.setattr(fit.geometry, "library_versions", dict)
+    given = record(pieces=[piece("one", box(9, 9, 9)), piece("two", box(9, 9, 9))])
+    (tmp_path / "modules" / "integration").mkdir(parents=True)
+    (tmp_path / fit.assembly_record.PLACE).write_text(json.dumps(given), encoding="utf-8")
+    out = tmp_path / "fit.json"
+    assert fit.main([str(tmp_path), "--out", str(out)]) == code
+    report, text = json.loads(out.read_text(encoding="utf-8")), capsys.readouterr().out
+    assert report["state"] == state and "findings" in report
+    assert 0 < report["measured"]["value"] <= most
+    stopped = [one for one in report["findings"] if one["about"] == ["the check"]]
+    assert len(stopped) == len(report["not_reached"][:1])
+    assert ("Not finished. Not reached: " in text) == (state == "checked in part")
+
+
+def test_a_chain_of_joints_is_worked_out_once_and_not_at_every_look(
+    fit: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    joints = [TURN | {"id": f"j{i}", "parent": f"j{i - 1}" if i else None} for i in range(9)]
+    poses = [{"id": "home", "joints": {"j4": deg(5), "j8": deg(3)}}]
+    read = fit.assembly_record.parse(
+        json.dumps(record(joints=joints, poses=poses, pieces=[piece("one", box(9, 9, 9))]))
+    )
+    motion, (pose,) = fit.Motion(read.joints), read.poses
+    first = motion.between("j8", "j2", pose)
+    assert first == (("j3", 0.0), ("j4", 5.0), ("j5", 0.0), ("j6", 0.0), ("j7", 0.0), ("j8", 3.0))
+    assert [joint.id for joint in motion.chain("j2")] == ["j2", "j1", "j0"]
+
+    def again(*_: Any) -> Any:
+        raise AssertionError("the chain is walked again")
+
+    monkeypatch.setattr(fit.Motion, "chain", again)
+    assert motion.between("j8", "j2", pose) == first
+
+
+def test_a_chain_or_a_stack_of_washers_longer_than_any_design_s_is_refused(
+    fit: ModuleType,
+) -> None:
+    refused = sys.modules["result_file"].HelperRefusedError
+
+    def chain(many: int) -> str:
+        joints = [TURN | {"id": f"j{i}", "parent": f"j{i - 1}" if i else None} for i in range(many)]
+        return json.dumps(record(joints=joints, pieces=[piece("one", box(9, 9, 9))]))
+
+    def washers(many: int) -> str:
+        washer = {"standard": "ISO 7089", "under": "head"}
+        fastener = screw("s", "M3", 30, "one", washers=[washer] * many)
+        return json.dumps(record(pieces=[piece("one", box(9, 9, 9))], fasteners=[fastener]))
+
+    read = fit.assembly_record
+    assert len(read.parse(chain(read.MAX_CHAIN)).joints) == read.MAX_CHAIN
+    with pytest.raises(refused, match="chain"):
+        read.parse(chain(read.MAX_CHAIN + 1))
+    assert len(read.parse(washers(read.MAX_WASHERS)).fasteners[0].washers) == read.MAX_WASHERS
+    with pytest.raises(refused, match="washers"):
+        read.parse(washers(read.MAX_WASHERS + 1))
+
+
+def test_pairs_of_one_entry_s_own_parts_are_counted_too(
+    fit: ModuleType, built: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = built(pieces=[piece("one", box(9, 9, 9))])
+    check.bodies = check.bodies * 20
+    with pytest.raises(fit.NotReachedError, match="looks"):
+        check.measure_near()
+
+
+@pytest.mark.parametrize("many", [30, 200])
+def test_the_places_on_a_face_are_counted_or_refused_before_any_is_looked_up(
+    fit: ModuleType, monkeypatch: pytest.MonkeyPatch, many: int
+) -> None:
+    projected = Counted((0.0, POINT, POINT))
+
+    class Vertex:
+        def __init__(self, *_: Any) -> None:
+            self.distance_to_with_closest_points = projected
+
+    class Point:
+        X = Y = Z = 0.0
+
+    class Face:
+        def tessellate(self, *_: Any) -> Any:
+            return [Point()] * 3, [(0, 1, 2)] * many
+
+    kernel = ModuleType("build123d")
+    kernel.Vertex = Vertex  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "build123d", kernel)
+    monkeypatch.setattr(fit.solids, "PLACES", 100)
+    refused = fit.NotReachedError if many <= 100 else fit.KernelRefusedError
+    with pytest.raises(refused):
+        fit.solids.places_on(Face(), fit.Work(0, 0, 20 if many <= 100 else 10**6))
+    assert projected.calls == 0

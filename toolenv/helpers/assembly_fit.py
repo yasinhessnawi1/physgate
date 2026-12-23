@@ -393,10 +393,10 @@ class Fit:
         """Measure every pair that may lie within the listed distance, in every pose."""
         for pose in self.record.poses:
             for index, a in enumerate(self.bodies):
+                self.work.look(len(self.bodies) - index)
                 for b in self.bodies[index + 1 :]:
                     if a.owner == b.owner:
                         continue
-                    self.work.look()
                     if solids.box_gap(self.bounds(a, pose), self.bounds(b, pose)) <= LISTED_MM:
                         self.measure(a, b, pose)
 
@@ -1034,7 +1034,7 @@ def check(
         "results": {
             name: quantity(results[name], "1") for name in (CLASH, TOUCHING, GAP, NOT_DECIDED)
         },
-        "measured": quantity(fit.steps, "1"),
+        "measured": quantity(fit.work.done["measurements"], "1"),
         "smallest_gap": _smallest(record, fit.pairs),
         "parts_list": "compared" if parts_list is not None else "not given, so not compared",
         "findings": [_finding_entry(finding) for finding in findings],

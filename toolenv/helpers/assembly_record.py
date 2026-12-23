@@ -71,6 +71,9 @@ PLACE = "modules/integration/assembly.json"
 MAX_RECORD_BYTES = 4 << 20
 #: The most entries any list of a record may hold.
 MAX_ENTRIES = 2000
+#: The most joints in one chain, and the most washers of one screw: far more than a design has.
+MAX_CHAIN = 50
+MAX_WASHERS = 10
 #: The furthest anything is from the origin, or the most it measures, in mm.
 REACH_MM = 5000.0
 #: The most a joint or a piece is turned, in deg.
@@ -505,6 +508,8 @@ def _fastener(
     if len({*through, into}) != len(through) + 1:
         raise HelperRefusedError(f"{where} names one piece twice in through and into")
     size = _text(found["size"], f"{where} size")
+    if len(_list(found["washers"], f"{where} washers")) > MAX_WASHERS:
+        raise HelperRefusedError(f"{where} has more than {MAX_WASHERS} washers")
     washers = tuple(
         _washer(one, nut, f"{where} washer") for one in _list(found["washers"], f"{where} washers")
     )
@@ -693,11 +698,15 @@ def parse(text: str) -> Record:
         raise HelperRefusedError(f"the record's format is {given.get('format')!r}, not {FORMAT!r}")
     whole = _fields(given, names, "the assembly record")
     joints: dict[str, Joint] = {}
+    moved_by: dict[str | None, int] = {None: 0}
     listed = {name: _list(whole[name], name) for name in names[1:]}
     for index, one in enumerate(listed["joints"]):
         joint = _joint(one, tuple(joints), _named(one, "joint", index))
         once([*joints, joint.id], "joint")
         joints[joint.id] = joint
+        moved_by[joint.id] = moved_by[joint.parent] + 1
+        if moved_by[joint.id] > MAX_CHAIN:
+            raise HelperRefusedError(f"joint {joint.id} ends a chain of more than {MAX_CHAIN}")
     poses = tuple(
         _pose(one, joints, _named(one, "pose", index)) for index, one in enumerate(listed["poses"])
     )
