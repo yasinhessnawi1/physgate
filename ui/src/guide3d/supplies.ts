@@ -448,6 +448,12 @@ function wireSpools(kit: Kit): void {
   kit.wire("wireRed", [[-48, -4, 42], [-66, -12, 34], [-74, -20, 12], [-62, -36, 3], [-40, -42, 3]], 2.2); // prettier-ignore
 }
 
+/** A stack of two flat sheets, one turned a little on the other. */
+function metalSheet(kit: Kit): void {
+  kit.plate("aluminium", rounded(120, 72, 1), 1.5);
+  kit.plate("aluminium", rounded(120, 72, 1), 1.5, [4, 3, 1.8], { turn: [0, 0, 0.09] });
+}
+
 const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   battery_bag: batteryBag,
   battery_charger: batteryCharger,
@@ -457,6 +463,7 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   fuses,
   hex_keys: hexKeys,
   laptop,
+  metal_sheet: metalSheet,
   micro_usb_cable: microUsbCable,
   multimeter: (kit) => {
     multimeter(kit, "off");
@@ -488,6 +495,7 @@ export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   fuses: [0.4, -0.8, 1],
   hex_keys: FLAT,
   laptop: [0.45, -1, 0.7],
+  metal_sheet: [0.35, -0.9, 0.9],
   micro_usb_cable: [0.1, -0.7, 1.1],
   multimeter: METER,
   multimeter_beep: METER,

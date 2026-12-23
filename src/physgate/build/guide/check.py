@@ -332,6 +332,28 @@ def _drawn_ends(part: Part) -> Ends:
         case "plain_cylinder":
             wide = 2 * s["radius"]
             return {**across(0, wide), **across(1, wide), (2, 0): 0.0, (2, 1): s["height"]}
+        case "cartridge_fuse" | "pigtail_fuse":
+            wide = 2 * s["radius"]
+            return {**across(0, wide), **across(1, s["length"]), **across(2, wide)}
+        case "fuse_clip":
+            low = {(2, 0): 0.0, (2, 1): s["height"]}
+            return {**across(0, s["width"]), **across(1, s["length"]), **low}
+        case "hex_standoff":
+            return {**across(1, s["across_flats"]), (2, 0): 0.0, (2, 1): s["length"]}
+        case "miter_gear_20":
+            wide = 2 * s["outer_radius"]
+            return {**across(0, wide), **across(1, wide), (2, 0): 0.0, (2, 1): s["length"]}
+        case "round_cell":
+            wide = 2 * s["radius"]
+            return {**across(0, wide), **across(1, wide), (2, 0): 0.0, (2, 1): s["length"]}
+        case "shaft_with_flat":
+            return {
+                **across(0, 2 * s["radius"]),
+                (1, 0): -s["radius"],
+                (1, 1): min(s["across_flat"] - s["radius"], s["radius"]),
+                (2, 0): 0.0,
+                (2, 1): s["length"],
+            }
         case "fuse_holder":
             return {**across(0, 2 * s["radius"]), **across(1, s["length"])}
         case "header_socket":
@@ -350,7 +372,7 @@ def _drawn_ends(part: Part) -> Ends:
             return {**across(0, wide), **across(1, wide), **across(2, 2 * s["section_radius"])}
         case "pin_strip":
             return across(1, s["length"])
-        case "screw_button" | "screw_set" | "screw_socket":
+        case "screw_button" | "screw_set" | "screw_socket" | "screw_socket_m2":
             return {(2, 0): -s["length"]}
         case "strap":
             return {
@@ -359,7 +381,7 @@ def _drawn_ends(part: Part) -> Ends:
                 (2, 0): s["thick"] - s["drop"],
                 (2, 1): s["thick"],
             }
-        case "washer":
+        case "push_on_ring" | "shaft_collar" | "washer":
             return {**across(0, s["outer"]), **across(1, s["outer"]), **across(2, s["height"])}
         case _:
             return {}
@@ -384,7 +406,7 @@ def _pictures(guide: Guide) -> list[str]:
         hole = {
             "washer": s.get("inner", 0) / 2,
             "o_ring": s.get("ring_radius", 0) - s.get("section_radius", 0),
-        }.get(part.drawn.name)
+        }.get(part.drawn.name, s["bore"] / 2 if "bore" in s else None)
         if hole is not None and (
             hole <= 0
             or solid.spans((max(hole - DRAWN_MM, 0.0), 0.0, 0.0), AXES[2])

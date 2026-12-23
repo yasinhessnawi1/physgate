@@ -44,9 +44,13 @@ WIRING: Place = ("wiring", "")
 #: What some pictures and roles are, whatever a guide says of them.
 PICTURED: Mapping[Drawing, SafetyCategory] = {
     "capacitor": "polarised_capacitor",
+    "cartridge_fuse": "fuse",
     "fuse_holder": "fuse",
     "gearmotor_25d": "motor",
     "lipo_2s_xt60": "lithium_battery",
+    "micro_gearmotor": "motor",
+    "pigtail_fuse": "fuse",
+    "round_cell": "battery",
 }
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 _POWERED: frozenset[SafetyCategory] = _BATTERIES | {"supply"}
@@ -328,6 +332,8 @@ def faults(guide: Guide) -> list[str]:
         drawn = None if part.drawn is None else PICTURED.get(part.drawn.name)
         true = "cut_metal" if part.role == "made" else drawn
         said = None if part.safety is None else part.safety.category
+        if true == "battery" and said == "lithium_battery":
+            continue  # a round cell may be one, and that is the stronger warning
         if true is not None and said != true:
             found.append(f"the part {part.id} is {true}, and its safety category says {said}")
     judged = {one.safety.category for one in guide.parts if one.safety is not None}

@@ -258,7 +258,8 @@ def _drawn(wired: Iterable[WiredPart]) -> set[SafetyCategory]:
     return found
 
 
-def _worst(held: Iterable[SafetyCategory]) -> SafetyCategory | None:
+def worst(held: Iterable[SafetyCategory]) -> SafetyCategory | None:
+    """The one of ``held`` with the gravest warning; none of none."""
     return min(held, key=_WORST.index, default=None)
 
 
@@ -277,8 +278,8 @@ def judge(
     """
     names = [one for part in wired for one in (part.value, part.description) if one is not None]
     known = [(one, by_words(one)) for one in (text, *also, *names)]
-    said = _worst(kind for _, kind in known if kind is not None)
-    drawn = _worst(_drawn(wired))
+    said = worst(kind for _, kind in known if kind is not None)
+    drawn = worst(_drawn(wired))
     if said is None and re.search("[A-Za-z]", number) and _LITHIUM.search(plain(number)):
         said, known = "lithium_battery", [*known, (number, "lithium_battery")]
     category = said
