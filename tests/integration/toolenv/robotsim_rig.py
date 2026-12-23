@@ -29,7 +29,7 @@ def python() -> str:
 def ask(script: str, *arguments: str | Path) -> Any:
     """Run ``script`` after the prelude; ``sys.argv[2:]`` are its arguments; its JSON print."""
     done = subprocess.run(
-        [python(), "-I", "-c", PRELUDE + script, str(environment() / "robotsim"),
+        [python(), "-B", "-I", "-c", PRELUDE + script, str(environment() / "robotsim"),
          *map(str, arguments)],
         cwd="/", env=EMPTY, capture_output=True, text=True, timeout=300, check=False,
     )  # fmt: skip
@@ -40,6 +40,6 @@ def ask(script: str, *arguments: str | Path) -> Any:
 def loop(*arguments: str | Path) -> subprocess.CompletedProcess[str]:
     """Run the simulation's command line."""
     return subprocess.run(
-        [python(), "-I", str(environment() / "robotsim" / "loop.py"), *map(str, arguments)],
+        [python(), "-B", "-I", str(environment() / "robotsim" / "loop.py"), *map(str, arguments)],
         cwd="/", env=EMPTY, capture_output=True, text=True, timeout=900, check=False,
     )  # fmt: skip

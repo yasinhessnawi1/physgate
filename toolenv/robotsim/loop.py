@@ -9,7 +9,7 @@ of a second through its standby pin, and is let go there.
 
 Run on the tool environment's interpreter::
 
-    python -I loop.py --robot robot.json --netlist wiring.net --elf firmware.elf \
+    python -B -I loop.py --robot robot.json --netlist wiring.net --elf firmware.elf \
         --seconds 10 --tilt-deg 2 --push 3,1.05 --trace run.jsonl
 
 It prints one JSON object: what was measured in the simulation, each number with its unit, what
