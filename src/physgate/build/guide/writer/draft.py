@@ -388,14 +388,14 @@ class _Drafter:
         """A line for something the pieces are made of, or that is used up."""
         offer = fact.offers[0]
         pieces = [one.replace("_", " ") for one in fact.material_of]
-        use = f" It is for: {_several(pieces, 12)}." if pieces else ""
+        use = f". It is for: {_several(pieces, 12)}." if pieces else "."
         other = " It is one of the materials its record offers." if fact.standing == "other" else ""
         return ShoppingItem(
             source=FromRun(kind="run", file=offer.place.file),
             id=_name_id(f"get_{fact.part_number}", ids),
             group="Material",
             name=f"{shown(fact, self.work).name} ({fact.part_number})"[:200],
-            why=f"The design's record of it says: {offer.part}"[:1000] + use,
+            why=f"The design's record of it says: {offer.part}"[:1000].rstrip(" .") + use,
             note=_when(fact) + other,
             price=_price(fact),
             shops=_shops(fact),

@@ -47,7 +47,7 @@ def short_name(part: Part) -> str:
 
 def _low(name: str) -> str:
     """``name`` as it stands inside a sentence."""
-    first = name.partition(" ")[0]
+    first = name.partition(" ")[0].rstrip(",")
     if first in _PROPER or re.fullmatch(r"[A-Z][a-z-]+", first) is None:
         return name
     return name[0].lower() + name[1:]

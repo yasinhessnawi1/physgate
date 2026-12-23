@@ -80,8 +80,9 @@ STOP_AT_ONCE = (
     "until it is cold, and then look for the fault."
 )
 KEEP_PLUG = (
-    "The battery's wires end in a plug, and that plug goes into the XT60 socket. Never cut "
-    "it off, and join nothing to the battery's own wires."
+    "The battery's wires end in a plug, and that plug goes into the XT60 socket: the "
+    "two together make the joints of this picture. Never cut the plug off, and join nothing to "
+    "the battery's own wires."
 )
 BATTERY_FIRE = (
     "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: get "
@@ -234,6 +235,11 @@ def _wires(step: WiringStep) -> str:
 
 def wiring_words(guide: Guide, step: WiringStep) -> str:
     """What stands beside one picture of the wiring."""
+    drawn = {one.id: one.drawn.name for one in guide.parts if one.drawn is not None}
+    ends = {drawn.get(one) for one in (step.left_part, step.right_part) if one is not None}
+    if "lipo_2s_xt60" in ends and _live(guide, step) and _plugged(guide):
+        # The wires of this picture are the battery's own, so nothing is said of joining them.
+        return f"{NOT_YET if guide.assembly else NEVER_YET} {KEEP_PLUG}"
     if len(step.wires) > MOST_WIRES:
         said = (
             f"On the left is {side(step.left)}, on the right {side(step.right)}. "
@@ -247,8 +253,6 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
         )
     if _live(guide, step):
         said = f"{NOT_YET if guide.assembly else NEVER_YET} {said}"
-        if _plugged(guide):
-            said += f" {KEEP_PLUG}"
     return said[:1200]
 
 
@@ -271,10 +275,14 @@ def checks(guide: Guide) -> DoList | None:
             "no neighbour, and the wire does not move.",
             warning="Solder only while nothing has power, and never on a battery itself.",
         )
+    fuses = [one for one in guide.parts if one.safety is not None and one.safety.category == "fuse"]
     for part in guide.parts:
         if part.safety is None:
             continue
         name = the([(part, 1)])
+        if part.safety.category == "fuse" and _pictured(part, "fuse_holder") and len(fuses) > 1:
+            # The fuse in it is looked at by its own name.
+            continue
         if part.safety.category == "polarised_capacitor" and part.safety.polarity is not None:
             legs = part.safety.polarity
             steps.add(

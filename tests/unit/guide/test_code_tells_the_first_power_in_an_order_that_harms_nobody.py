@@ -150,4 +150,25 @@ def test_a_battery_with_a_plug_is_plugged_in_and_its_wires_are_never_cut(guide: 
         assert ("the two metal contacts in its plug" in finds) is wanted
         live = [fixed.wiring_words(one, w) for w in one.wiring if fixed._live(one, w)]
         assert live
-        assert all(("Never cut it off" in text) is wanted for text in live)
+        assert all(("Never cut the plug off" in text) is wanted for text in live)
+        assert all(("Join " in text) is not wanted for text in live), "two orders that clash"
+
+
+def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(
+    guide: Guide,
+) -> None:
+    rated = Safety(category="fuse", rating=Figure(value=1.5, unit="A"))
+    holder, fuse = (
+        guide.parts[0].model_copy(update={
+            "id": name, "name": name.replace("_", " ").capitalize(), "safety": rated,
+            "drawn": Drawn.model_construct(name=name, sizes={}),
+        })
+        for name in ("fuse_holder", "cartridge_fuse")
+    )  # fmt: skip
+    for parts, wanted in (([holder, fuse], ["cartridge fuse"]), ([holder], ["fuse holder"])):
+        checks = fixed.checks(
+            guide.model_copy(update={"parts": tuple(parts), "wiring": guide.wiring})
+        )
+        assert checks is not None
+        looked = [one.title for one in checks.steps if "fuse" in one.title.lower()]
+        assert looked == [f"Look at the {one}" for one in wanted]

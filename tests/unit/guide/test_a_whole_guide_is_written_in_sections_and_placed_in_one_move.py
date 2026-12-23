@@ -224,6 +224,19 @@ def test_a_reference_the_run_does_not_bear_out_goes_back_and_the_run_s_own_fault
     assert [one.id for one in made.guide.instances] == ["plate_1", "block_1"]
 
 
+def test_another_refusal_than_the_one_before_goes_back_as_well(tmp_path: Path) -> None:
+    good = _good()
+    first, second = whole.places(), whole.places()
+    first["bought"][0]["at"]["named"] = "wheel"
+    del second["bought"][1]
+    script = (Say(answer=first), Say(answer=second), *good.values())
+    made, _, writer, _ = _attempt(tmp_path, *script)
+    assert [state for name, state in _sections(writer) if name == "places"] == [
+        "refused", "refused", "accepted",
+    ]  # fmt: skip
+    assert made.failed == ()
+
+
 def test_the_same_refusal_twice_is_the_run_s_own_and_stands_as_an_open_point(
     tmp_path: Path,
 ) -> None:

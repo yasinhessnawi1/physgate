@@ -12,6 +12,7 @@ MD, TSV, PY, H = (
     "modules/mechanical/notes.md", "modules/mechanical/list.tsv", "modules/mechanical/sizes.py",
     "modules/firmware/src/config.h",
 )  # fmt: skip
+TWICE = "modules/mechanical/twice.tsv"
 NOTES = """# Joints
 The plate is 4 mm thick.
 | Joint | Gap mm | Torque (Nm) | Size | Supply V |
@@ -22,10 +23,12 @@ The plate is 4 mm thick.
 | Tray | 3 | 0.2 | 4 | 5 |
 | J1 | 3 | 0.2 | 4 | 5 |
 | Fuse out | 3 | 0.2 | 4 | 5 |
+| Lid | 2 cm | 0.2 | 4 | 5 |
 """
 FILES: dict[str, bytes | None] = {
     MD: NOTES.encode(),
     TSV: b"part\theight_mm\tmass_g\tn\nWheel\t12.5\t40\t6\n",
+    TWICE: b"part\theight_mm\theight_mm\nWheel\t12.5\t9\n",
     PY: b"WHEEL_RADIUS_MM = 35.0\nWHEELS = 2\nTEETH_N = 20\nLEAVE_FUSE_OUT_MM = 3\n"
     b"FRAME_LENGTH_MM = 3\nFRAME_LENGTH_MM = 4\nPACK_V = 7.4\n",
     H: b"#define ARM_LENGTH_MM 80\nconstexpr float kTILT_ANGLE_DEG = 25.0f; // stop\n"
@@ -64,6 +67,7 @@ def test_a_figure_is_the_one_the_run_has_under_that_name(
         ((MD, 5, "Motor mount", "Size"), "gives the unit"),
         ((MD, 5, "Motor mount", "Supply V"), "not in plain words"),
         ((MD, 6, "Frame", "Gap mm"), "the unit there, V"),
+        ((MD, 11, "Lid", "Gap mm"), "not the one of its name"),
         ((MD, 6, "Frame", "Torque (Nm)"), "is not one figure"),
         ((MD, 7, "Tray", "Gap mm"), "more than one row"),
         ((MD, 5, "Frame", "Gap mm"), "is no row Frame"),
@@ -73,6 +77,7 @@ def test_a_figure_is_the_one_the_run_has_under_that_name(
         ((MD, 10, "Fuse out", "Gap mm"), "not in plain words"),
         ((MD, 99, "Frame", "Gap mm"), "no line 99"),
         (("modules/none.md", 1, "Frame", "Gap mm"), "no line 1"),
+        ((TWICE, 2, "Wheel", "height_mm"), "with a column height_mm"),
         ((TSV, 1, "part", "height_mm"), "head of the table"),
         ((PY, 2, "WHEELS", None), "gives the unit"),
         ((PY, 3, "TEETH_N", None), "not in plain words"),
@@ -81,6 +86,7 @@ def test_a_figure_is_the_one_the_run_has_under_that_name(
         ((PY, 5, "FRAME_LENGTH_MM", None), "does not state"),
         ((PY, 7, "PACK_V", None), "not in plain words"),
         ((H, 3, "BASE_WIDTH_MM", None), "does not state"),
+        ((H, 2, "ARM_LENGTH_MM", None), "does not state"),
     ],
 )
 def test_a_line_that_does_not_hold_the_figure_under_that_name_is_refused(
