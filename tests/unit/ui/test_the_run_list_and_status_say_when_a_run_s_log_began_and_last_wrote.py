@@ -19,6 +19,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from ui_rig import context_over, fake_ui, run_config, serving, snapshot, write_run
 
 from physgate.orchestrator.events import (
@@ -186,3 +187,15 @@ def test_no_bound_is_sent_where_a_stage_with_none_of_its_own_may_be_running(
     for name in ("at-the-gate", "with-lines"):
         assert "silence_bound_s" in found[name], name
         assert found[name]["silence_bound_s"] is None, name
+
+
+@pytest.mark.parametrize("asked", ["status", "events", "tokens"])
+def test_a_run_without_a_log_yet_is_told_as_that_and_not_as_a_fault_of_the_server(
+    tmp_path: Path, asked: str
+) -> None:
+    root = _world(tmp_path)
+    (root / "no-lines" / "events.jsonl").unlink(missing_ok=True)
+    with serving(context_over(root, ui_root=fake_ui(tmp_path / "checkout"))) as server:
+        code, _, body = server.request("GET", f"/api/runs/0/no-lines/{asked}")
+    assert code == 404
+    assert json.loads(body)["error"] == "the run has no event log"
