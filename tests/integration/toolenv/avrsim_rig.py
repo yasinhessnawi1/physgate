@@ -16,9 +16,10 @@ from typing import Any
 
 import pytest
 
+#: The project of one build; the board is the only thing a test chooses.
 INI = """[env:balboa]
 platform = platformio/atmelavr@5.3.0
-board = a-star32U4
+board = {board}
 framework = arduino
 """
 DEAD_PROXY = "http://127.0.0.1:9"
@@ -37,15 +38,15 @@ def avrsim(env: Path) -> Path:
     return env / "avrsim" / "bin" / "avrsim"
 
 
-def build(env: Path, where: Path, main: str) -> Path:
-    """Build ``main`` for the Balboa offline; the ELF."""
+def build(env: Path, where: Path, main: str, board: str = "a-star32U4") -> Path:
+    """Build ``main`` offline, for the Balboa unless another ``board`` is named; the ELF."""
     core = where / "pio-core"
     core.mkdir(parents=True)
     for name in ("platforms", "packages", "lib"):
         (core / name).symlink_to(env / "platformio" / name)
     sketch = where / "sketch"
     (sketch / "src").mkdir(parents=True)
-    (sketch / "platformio.ini").write_text(INI, encoding="utf-8")
+    (sketch / "platformio.ini").write_text(INI.format(board=board), encoding="utf-8")
     (sketch / "src" / "main.cpp").write_text(main, encoding="utf-8")
     (where / "home").mkdir()
     env_vars = {

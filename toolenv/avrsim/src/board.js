@@ -129,6 +129,11 @@ export class Balboa32U4 {
     };
   }
 
+  /** When the gyroscope sample last read became ready, in seconds; null before any. */
+  get lastGyroReady() {
+    return this.lsm6.lastGyroReady;
+  }
+
   now() {
     return seconds(this.chip.cpu.cycles);
   }

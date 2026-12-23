@@ -191,11 +191,16 @@ const TWI = {
 // the references AVCC (REFS1:0 = 01) and the internal 2.56 V (11). MUX5 (ADCSRB bit 5) selects
 // ADC8..ADC13, the temperature sensor and the high-gain pairs, none of which has a value here;
 // avr8js reads MUX5 from bit 3, the ATmega2560's place, so the mask below drops it.
-const ADC_CHANNELS = {
-  6: { type: ADCMuxInputType.SingleEnded, channel: 6 },
+// Another board names its own single-ended channels (the `analogChannels` option).
+const BATTERY_CHANNELS = [6];
+const ADC_SOURCES = {
   0x1e: { type: ADCMuxInputType.Constant, voltage: 1.1 },
   0x1f: { type: ADCMuxInputType.Constant, voltage: 0 },
 };
+const adcChannels = (channels) => ({
+  ...Object.fromEntries(channels.map((channel) => [channel, { type: ADCMuxInputType.SingleEnded, channel }])),
+  ...ADC_SOURCES,
+});
 /** The ADC clock range for the full 10 bits (datasheet "ADC Clock Source"): 50 to 200 kHz. */
 const ADC_CLOCK_HZ = Object.freeze({ min: 50_000, max: 200_000 });
 const ADC = {
@@ -208,7 +213,6 @@ const ADC = {
   adcInterrupt: VECTORS.ADC,
   numChannels: 8,
   muxInputMask: 0x1f,
-  muxChannels: ADC_CHANNELS,
   adcReferences: [
     ADCReference.AREF,
     ADCReference.AVCC,
@@ -654,7 +658,7 @@ export class ATmega32U4 {
    * @param {Uint16Array} program the flash image, in words
    * @param {{cycles?: number, mcusr?: number, sram?: Uint8Array, eeprom: EEPROMMemoryBackend,
    *   sof?: boolean, bus: object, onTransfer?: Function, onUnmodelled?: Function,
-   *   onEvidenceEnd?: Function, watchdogHz?: number}} options
+   *   onEvidenceEnd?: Function, watchdogHz?: number, analogChannels?: number[]}} options
    */
   constructor(program, options) {
     // avr8js wraps its program counter modulo the length of the program it is given, so a flash
@@ -682,7 +686,8 @@ export class ATmega32U4 {
     this.usart1 = new AVRUSART(cpu, USART1, FREQUENCY_HZ);
     this.twi = new TimedTWI(cpu, options.bus, options.onTransfer ?? (() => {}));
     cpu.data[REG.TWAR] = 0xfe; // address 0x7F, general call off, at reset
-    this.adc = new AVRADC(cpu, ADC);
+    this.adcInputs = adcChannels(options.analogChannels ?? BATTERY_CHANNELS);
+    this.adc = new AVRADC(cpu, { ...ADC, muxChannels: this.adcInputs });
     if ('now' in options.eeprom) options.eeprom.now = () => cpu.cycles;
     this.eeprom = new AVREEPROM(cpu, options.eeprom, EEPROM);
     this.watchdog = new Watchdog(this);
@@ -758,7 +763,7 @@ export class ATmega32U4 {
         const refs = cpu.data[REG.ADMUX] >> 6;
         let why = null;
         if (!(value & 0x80)) why = 'a conversion started with the ADC disabled, which the part does not start';
-        else if (!(mux in ADC_CHANNELS)) why = 'an input nothing models: no pin or source of the board is attached to it';
+        else if (!(mux in this.adcInputs)) why = 'an input nothing models: no pin or source of the board is attached to it';
         else if (refs !== 1 && refs !== 3) why = 'a reference that is not AVCC or the internal 2.56 V';
         if (why) {
           report('adc_input');
