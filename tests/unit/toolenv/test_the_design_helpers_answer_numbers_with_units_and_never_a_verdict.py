@@ -7,6 +7,14 @@ a result may have, the refusal of any truth value or judgement's name in one, th
 description a geometry hash is taken over, the conversion of what the kernel measures into SI,
 and the closed-form beam load cases. That nothing in them compares a result with a limit is
 read off their syntax trees. What needs the kernel is the integration test's.
+
+One helper breaks that rule, and it is not worked round here: the assembly fit check
+(``assembly_*.py``) compares, and answers "clash", "touching" or "not decided", which are verdicts
+under other names. A list of every pair's numbers is one nobody reads, so it is an exception, for
+advice a person reads and no gate takes. What it is held to instead is that every number such a
+word turns on is in the one table of ``assembly_numbers.py``, which every report prints, and that no
+caller can hand it another. The readings below see a number written into a comparison and one
+that hides behind a name.
 """
 
 from __future__ import annotations
@@ -33,7 +41,18 @@ from physgate.unit_spelling import require_bounded_spelling
 
 REPO = Path(__file__).resolve().parents[3]
 HELPERS = REPO / "toolenv" / "helpers"
-FILES = ("circuit.py", "geometry.py", "result_file.py", "structure.py")
+FILES = (
+    "assembly_fit.py",
+    "assembly_numbers.py",
+    "assembly_record.py",
+    "assembly_relations.py",
+    "assembly_solids.py",
+    "circuit.py",
+    "fastener_table.py",
+    "geometry.py",
+    "result_file.py",
+    "structure.py",
+)
 
 
 def _raised(call: Callable[[], object]) -> BaseException | None:
@@ -989,7 +1008,13 @@ LIMIT_WORDS = (
 )
 ALLOWED_IMPORTS = {
     "__future__",
+    "argparse",
+    "assembly_numbers",
+    "assembly_record",
+    "assembly_relations",
+    "assembly_solids",
     "collections",
+    "dataclasses",
     "datetime",
     "hashlib",
     "importlib",
@@ -1001,8 +1026,11 @@ ALLOWED_IMPORTS = {
     "subprocess",
     "sys",
     "tempfile",
+    "time",
     "typing",
     "build123d",
+    "fastener_table",
+    "geometry",
     "numpy",
     "skfem",
     "result_file",
@@ -1049,6 +1077,78 @@ def _compared_with_a_number(tree: ast.AST) -> list[str]:
                 ):
                     found.append(ast.unparse(node))
     return found
+
+
+#: The names each helper compares with that stand for a number written into it. In the assembly fit
+#: check they are the bounds on what is read at all, past which a record is refused in words that
+#: give the number; what decides a finding has no place here. How often a long check says that it is
+#: still at it decides nothing either. The others' are shapes and caps.
+NAMED_NUMBERS = {
+    "assembly_record.py": {
+        "AXES",
+        "LEAST_MM",
+        "MAX_CHAIN",
+        "MAX_ENTRIES",
+        "MAX_RECORD_BYTES",
+        "MAX_WASHERS",
+        "SQUARE",
+    },
+    "assembly_solids.py": {"TELL_EVERY_S"},
+    "circuit.py": {"MAX_FINDINGS", "MAX_REPORT_BYTES"},
+    "geometry.py": {"AXES"},
+    "result_file.py": {"MAX_DEPTH", "MAX_RESULT_BYTES", "SCHEMA"},
+    "structure.py": {"INCOMPRESSIBLE", "PART_NAME_CHARS", "UNKNOWNS_CAP"},
+}
+
+
+def _named_numbers(tree: ast.Module) -> set[str]:
+    """The module's own names for a number that stand in a comparison, or in what it calls."""
+    named = {}
+    for node in tree.body:
+        target = node.targets[0] if isinstance(node, ast.Assign) else None
+        if isinstance(node, ast.AnnAssign):
+            target = node.target
+        if isinstance(target, ast.Name) and isinstance(node, (ast.Assign, ast.AnnAssign)):
+            named[target.id] = node.value
+    numbers: set[str] = set()
+    grown = True
+    while grown:
+        # A name for a number may itself be worked out from another.
+        found = {
+            name
+            for name, value in named.items()
+            if isinstance(value, (ast.Constant, ast.UnaryOp, ast.BinOp, ast.Call, ast.Name))
+            and not any(isinstance(i, (ast.Dict, ast.Lambda)) for i in ast.walk(value))
+            and any(
+                (
+                    isinstance(inner, ast.Constant)
+                    and isinstance(inner.value, (int, float))
+                    and not isinstance(inner.value, bool)
+                )
+                or (isinstance(inner, ast.Name) and inner.id in numbers)
+                for inner in ast.walk(value)
+            )
+        }
+        grown, numbers = found != numbers, found
+    return {
+        inner.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Compare)
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.Name) and inner.id in numbers
+    }
+
+
+def _whole_numbers_answered(tree: ast.AST) -> list[str]:
+    """Comparisons made into a number, which is a truth value in another spelling."""
+    return [
+        ast.unparse(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in ("int", "float", "bool")
+        and any(isinstance(given, (ast.Compare, ast.BoolOp)) for given in node.args)
+    ]
 
 
 def _truth_values_outside_a_call_s_options(tree: ast.AST) -> list[str]:
@@ -1102,7 +1202,7 @@ def _judgement_words_as_text(tree: ast.AST, words: frozenset[str]) -> list[str]:
     return found
 
 
-def _trees() -> dict[str, ast.AST]:
+def _trees() -> dict[str, ast.Module]:
     found = sorted(path.name for path in HELPERS.glob("*.py"))
     assert found == sorted(FILES), "a helper was added or removed; this test names each one"
     return {name: ast.parse((HELPERS / name).read_text(encoding="utf-8")) for name in found}
@@ -1126,6 +1226,33 @@ def test_no_helper_function_takes_a_limit() -> None:
 def test_no_helper_compares_anything_with_a_number_written_into_it() -> None:
     for name, tree in _trees().items():
         assert _compared_with_a_number(tree) == [], name
+
+
+def test_every_number_a_helper_compares_with_by_name_is_known_and_none_decides_a_finding() -> None:
+    for name, tree in _trees().items():
+        assert _named_numbers(tree) == NAMED_NUMBERS.get(name, set()), name
+
+
+def test_no_helper_answers_a_comparison_as_a_number() -> None:
+    for name, tree in _trees().items():
+        assert _whole_numbers_answered(tree) == [], name
+
+
+def test_the_fit_check_takes_every_number_it_decides_with_from_the_one_printed_table() -> None:
+    trees = _trees()
+    held = {
+        node.target.id
+        for node in trees["assembly_numbers.py"].body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    }
+    taken = {
+        alias.name
+        for name in ("assembly_fit.py", "assembly_relations.py", "assembly_solids.py")
+        for node in ast.walk(trees[name])
+        if isinstance(node, ast.ImportFrom) and node.module == "assembly_numbers"
+        for alias in node.names
+    }
+    assert len(taken) >= 15 and taken <= held | {"TOLERANCES"}
 
 
 def test_no_helper_holds_a_truth_value_or_answers_one() -> None:
@@ -1154,6 +1281,12 @@ def test_no_helper_writes_a_judgement_s_name_but_in_the_list_that_refuses_them(
         ("if 0.2 <= clearance: pass", "number"),
         ("x = volume == -1", "number"),
         ("x = [v for v in values if v < 1e-3]", "number"),
+        ("CLOSE = 0.05\nif gap <= CLOSE: pass", "named"),
+        ("CLOSE = 0.05\nif gap <= wanted + 2 * CLOSE: pass", "named"),
+        ("import math\nALONG = math.cos(math.radians(5))\nx = turn < ALONG", "named"),
+        ("CLOSE = 0.05\nNEAR = CLOSE\nx = gap < NEAR", "named"),
+        ("CLOSE: float = 0.05\nx = gap < CLOSE", "named"),
+        ("def inward(face): return int(face < 0)", "answered"),
         ("result = {'within': True}", "truth"),
         ("def fits(a, b) -> bool: ...", "truth"),
         ("def fits(a, b):\n    return False", "truth"),
@@ -1169,6 +1302,8 @@ def test_each_reading_of_a_syntax_tree_sees_what_it_is_for(source: str, reader: 
     found = {
         "limit": _limit_parameters(tree),
         "number": _compared_with_a_number(tree),
+        "named": sorted(_named_numbers(tree)),
+        "answered": _whole_numbers_answered(tree),
         "truth": _truth_values_outside_a_call_s_options(tree),
         "word": _judgement_words_as_text(tree, words),
     }
