@@ -561,9 +561,11 @@
     ],
     "power_nets": [
       {
+        "at": null,
         "current": "dc",
         "name": "+5V",
         "returns": "GND",
+        "returns_at": null,
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
@@ -627,6 +629,7 @@
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Press the arrow.",
             "title": "Upload",
             "warning": null
@@ -977,7 +980,12 @@
       {
         "id": "try",
         "intro": null,
-        "rule_warnings": [],
+        "rule_warnings": [
+          {
+            "rule": "first_power_up",
+            "text": "The first time it has power, hold it so that its wheels and moving parts touch nothing, and keep a hand near the switch. Keep fingers, hair and cables away from what turns."
+          }
+        ],
         "steps": [
           {
             "file": null,
@@ -993,6 +1001,7 @@
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Wave at the sensor.",
             "title": "Wave",
             "warning": null
@@ -1026,6 +1035,7 @@
           "file": "modules/wiring/stand.kicad_sch",
           "kind": "run"
         },
+        "stops": false,
         "text": null,
         "title": "Sensor power",
         "warning": null,
@@ -1039,6 +1049,28 @@
             "colour": "white_wire",
             "end": "GND",
             "start": "Minus"
+          }
+        ]
+      },
+      {
+        "id": "battery",
+        "left": "LiPo battery",
+        "left_part": "battery",
+        "right": "Plug",
+        "right_part": "plug",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "stops": true,
+        "text": "Do not make this joint yet.",
+        "title": "The battery, last of all",
+        "warning": null,
+        "wires": [
+          {
+            "colour": "red_wire",
+            "end": "Plus",
+            "start": "Plus"
           }
         ]
       }
@@ -1062,8 +1094,23 @@
           "source": {
             "kind": "written_after_the_run_by_an_ai"
           },
+          "stops": false,
           "text": "Touch the tips.",
           "title": "Beep",
+          "warning": null
+        },
+        {
+          "file": null,
+          "id": "wait",
+          "key": null,
+          "right_when": null,
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_an_ai"
+          },
+          "stops": true,
+          "text": "Test says when.",
+          "title": "Leave the battery unplugged",
           "warning": null
         }
       ],
@@ -1082,11 +1129,11 @@
       },
       {
         "rule": "polarity",
-        "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to +5V and the minus leg to GND."
+        "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to “+5V” and the minus leg to “GND”."
       },
       {
         "rule": "power_check",
-        "text": "Before any power is connected, check with a multimeter that +5V and GND are not joined. If it beeps, find the fault first. Once it is powered, the multimeter should show about 5 V between them. If it does not, disconnect the power."
+        "text": "Before any power is connected, check with a multimeter that “+5V” and “GND” are not joined. If it beeps, find the fault first. Once it is powered, the multimeter should show about 5 V between them. If it does not, disconnect the power."
       },
       {
         "rule": "solder",
@@ -1104,6 +1151,6 @@
     }
   },
   "progress": null,
-  "sha256": "6bb30e941e50c8ebe45810f86d1217be009c4ec2af2c68860b56bae2db55d6ad",
+  "sha256": "b2d0b38d134786b9ee497a76bc849fad9a9933b3c38504f3ac1ad9ff33b554ee",
   "state": "shown"
 }

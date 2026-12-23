@@ -13,6 +13,7 @@ from collections.abc import Iterable, Sequence
 from physgate.build.guide.schema import Guide
 from physgate.build.guide.solids import Bounds, MeshError, bounds_of
 from physgate.build.guide.writer.facts import Collected
+from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.meshes import (
     middle_of,
     sides_of,
@@ -90,7 +91,11 @@ its pieces that are left, or one piece by its own id. List them in the order the
 - After the first step's first part, each part must touch something that is there when it is put on.
 - Follow the design's own assembly order where it records one. Think of what each tool must reach: \
 what a later part would cover goes on first.
-- A step is one sitting: two to eight kinds of part. Screws come with what they hold.
+- A step is one sitting: two to eight kinds of part.
+- Which screw, nut and washer holds which parts is not yours to say: the program reads it from \
+the design's places and shapes, and brings them with the joint. Leave them out of `brings`.
+- What gives the build its power, a battery or a supply, comes last, in a step of its own. Only a \
+strap, a lid or the like, which lies on it, may come with it or after it.
 - A part that lies on another comes after it. Begin with what stands on the table.
 - A part without a place may be named in the step it belongs to: the program then says there that \
 the design does not record where it goes. A part that such a part holds comes in the same step or \
@@ -104,29 +109,27 @@ out, so name what really lies on, under or in what:
   - {"do": "lay_down", "part": P}: P lies on the table, and touches nothing that is there already.
   - {"do": "set_on", "part": P, "to": [T]}: P lies on the top of T. "hold_under": P lies under T.
   - {"do": "put_against", "part": P, "to": [T]}: P touches T, in any other way.
-  - {"do": "slide_into" or "push_onto", "part": P, "to": [T]}: P goes into T, or T into P, such as \
-a wheel pushed onto a shaft.
+  - {"do": "slide_into", "part": P, "to": [T]}: P goes into T.
+  - {"do": "push_onto", "part": P, "to": [T]}: P goes round T, such as a wheel onto a shaft.
   - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through T and out at both ends.
   - {"do": "stretch_round", "part": P, "to": [T]}: P is a rubber ring round T.
   - {"do": "set_teeth", "part": P}: P is two gears whose teeth meet.
-  - {"do": "fasten", "part": P, "to": [T, ...], "using": [S, ...]}: the screws, nuts, washers and \
-spacers S hold P to T.
-  - {"do": "stick", "part": P, "to": [T], "said_at": {"file": F, "line": N}}: line N of the file F \
-says that P is glued or taped.
-- An action is about at least one part that its step brings, and about no part that comes later or \
-has no place. Name a part that several steps bring by the ids of its pieces.
+  - {"do": "fasten", "part": P, "to": [T, ...]}: the joints between P and T are made now. The \
+program knows their screws. Each joint of the design is made in some step, after all its parts are \
+there and after they are set, slid or pushed together.
+  - {"do": "stick", "part": P, "to": [T]}: a table of the design says that P is glued or taped.
+- An action is about a part `part` that its own step brings, except for fasten, and about no part \
+that comes later or has no place. Name a part that several steps bring by the ids of its pieces.
 - A part that no action is about is put in its place "as the picture shows": the program says so. \
 Leave an action out rather than guess at one.
 - Parts marked "program only" are in no action. Name them in `brings` like all others, and the \
 program says what to do with them.
 
 Two steps of another guide, as an example:
-{"brings": ["motor_mount", "gearmotor", "screw_face"], "actions": [{"do": "push_onto", "part": \
-"motor_mount", "to": ["gearmotor"]}, {"do": "fasten", "part": "motor_mount", "to": ["gearmotor"], \
-"using": ["screw_face"]}]}
-{"brings": ["frame", "screw_mount", "nut_mount"], "actions": [{"do": "set_on", "part": "frame", \
-"to": ["motor_mount"]}, {"do": "fasten", "part": "frame", "to": ["motor_mount"], "using": \
-["screw_mount", "nut_mount"]}]}
+{"brings": ["motor_mount", "gearmotor"], "actions": [{"do": "push_onto", "part": "motor_mount", \
+"to": ["gearmotor"]}, {"do": "fasten", "part": "motor_mount", "to": ["gearmotor"]}]}
+{"brings": ["frame"], "actions": [{"do": "set_on", "part": "frame", "to": ["motor_mount"]}, \
+{"do": "fasten", "part": "frame", "to": ["motor_mount"]}]}
 """
 
 TEXTS = """\
@@ -186,7 +189,7 @@ def sources_for(section: str, work: Work, sources: Sources, most: int = MAX_SOUR
         shown.append(text)
     if left:
         shown.append(f"\nNot shown, for their size, and not to be cited: {', '.join(left)}.\n")
-    return DATA + "".join(shown)
+    return "".join(shown)
 
 
 def _json(what: str, rows: Iterable[object]) -> str:
@@ -241,7 +244,7 @@ def places(work: Work, collected: Collected, sources: Sources) -> str:
             for one in collected.made
         ),
     )
-    return TASK + PLACES + facts + _assemblies(work) + sources_for("places", work, sources)
+    return TASK + PLACES + DATA + facts + _assemblies(work) + sources_for("places", work, sources)
 
 
 def _parts(guide: Guide) -> str:
@@ -259,7 +262,16 @@ def _parts(guide: Guide) -> str:
     )
 
 
-def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources) -> str:
+def _joints(held: Held) -> str:
+    """What the design fastens to what, so that each joint finds its step."""
+    holds = dict.fromkeys(one.holds for one in held.joints)
+    said = _json(
+        "The joints of the design, each by the pieces it holds together:", map(list, holds)
+    )
+    return said + _json("What its tables say is glued or taped:", sorted(held.glue))
+
+
+def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources, held: Held) -> str:
     """What the writer of the steps is sent."""
     placed = _json(
         "The pieces with a place, with the middle and the size of the box round each (z is up):",
@@ -272,7 +284,16 @@ def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources) -> 
         "The parts the design gives no place:",
         ({"part": one.part, "why": one.why} for one in guide.unplaced),
     )
-    return TASK + ASSEMBLY + _parts(guide) + placed + left + sources_for("assembly", work, sources)
+    return (
+        TASK
+        + ASSEMBLY
+        + DATA
+        + _joints(held)
+        + _parts(guide)
+        + placed
+        + left
+        + sources_for("assembly", work, sources)
+    )
 
 
 def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str:
@@ -287,5 +308,5 @@ def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str
             }
         ],
     )
-    task = TASK + (ABOUT if dangerous else TEXTS) + _wording()
+    task = TASK + (ABOUT if dangerous else TEXTS) + _wording() + DATA
     return task + _parts(guide) + facts + sources_for("texts", work, sources)

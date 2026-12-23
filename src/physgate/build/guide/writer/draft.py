@@ -63,8 +63,16 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     WiredPin,
 )
+from physgate.build.guide.writer.names import (
+    disagrees,
+    is_plain,
+    labelled,
+    noun_of,
+    open_name,
+)
 from physgate.build.guide.writer.netlist import returns
 from physgate.build.guide.writer.places import Resolved, safety_of
+from physgate.build.guide.writer.said import SHARED, pin_said, short_name, side
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Work
 
@@ -175,6 +183,49 @@ class _Drafter:
             for name, data in resolved.models.items()
         }
         self.join()
+        self.name()
+
+    def name(self) -> None:
+        """Give each part that only the run names a name a sentence can hold."""
+        known = {
+            one
+            for one, number in self.resolved.numbers.items()
+            if number in self.facts and shown(self.facts[number], self.work).entry is not None
+        }
+        wired: dict[str, list[WiredPart]] = defaultdict(list)
+        for one in self.wired:
+            if one.ref in self.part_of:
+                wired[self.part_of[one.ref]].append(one)
+        for at, part in enumerate(self.parts):
+            if part.id.startswith("wired_"):
+                continue
+            said = [part.name] if part.id not in known else []
+            # A wiring list may call a known part something that its record does not bear out.
+            said += [one.value for one in wired[part.id] if one.value is not None]
+            noun = part.name.partition(",")[0] if part.id in known else self.noun(part)
+            for name in dict.fromkeys(said):
+                found = open_name(noun, name, disagrees(name, part.safety))
+                if found is not None:
+                    source = part.source if isinstance(part.source, FromRun) else None
+                    file = wired[part.id][0].place.file if wired[part.id] else None
+                    where = source or FromRun(kind="run", file=file or self.file_of_any())
+                    self.points.append(OpenPoint(title=found[0], text=found[1], source=where))
+            # The sizes behind a described part's name are the guide's own.
+            own = part.id not in self.resolved.numbers and part.role in ("bought", "fastener")
+            head, _, rest = part.name.partition(", ") if own else (part.name, "", "")
+            if part.id in known or is_plain(head, part.safety):
+                continue
+            named = labelled(self.noun(part), head) + (f", {rest}" if rest else "")
+            self.parts[at] = part.model_copy(update={"name": named[:200]})
+
+    @staticmethod
+    def noun(part: Part) -> str:
+        """The guide's own word for a part."""
+        return noun_of(part.name, part.safety, part.role)
+
+    def file_of_any(self) -> str:
+        """A file of the run, for a point that is read from no one file."""
+        return next(iter(sorted(self.work.names)))
 
     # -- the wiring's components
 
@@ -225,10 +276,14 @@ class _Drafter:
         source = FromRun(kind="run", file=first.place.file)
         name = _name_id(f"wired_{first.ref}", self.taken)
         count = Count(value=len(components), unit="piece")
+        judged = safety_of(self.judged[first.place.file, first.ref].safety)
         part = Part(
-            source=source, id=name, name=f"{value[:150]} ({_several(refs, 6)})", role="bought",
-            count=count, safety=safety_of(self.judged[first.place.file, first.ref].safety),
+            source=source, id=name, name=self.called(value, refs, judged), role="bought",
+            count=count, safety=judged,
         )  # fmt: skip
+        found = open_name(short_name(part), value, disagrees(value, judged))
+        if found is not None:
+            self.points.append(OpenPoint(title=found[0], text=found[1], source=source))
         self.parts.append(part)
         self.part_of.update({ref: name for ref in refs if ref not in self.part_of})
         self.joined.add(name)
@@ -539,7 +594,7 @@ class _Drafter:
                 for ref in (left, right)
                 if ref is not None
             ]
-            where = "the shared joints" if right is None else self.component(parts[right])
+            where = SHARED if right is None else self.component(parts[right])
             title = f"{self.component(parts[left])} to {where}"
             steps.append(
                 (
@@ -553,15 +608,33 @@ class _Drafter:
                         left_part=self.part_of.get(left),
                         right_part=None if right is None else self.part_of.get(right),
                         wires=tuple(held[:100]),
+                        stops=any(live),
                     ),
                 )
             )
         steps.sort(key=lambda one: one[0])
         return tuple(Rail(name=n, colour=c) for n, c in rails.items()), tuple(s for _, s in steps)
 
+    def safety(self, one: WiredPart) -> Safety | None:
+        """What a component of the wiring was judged to be."""
+        return safety_of(self.judged[one.place.file, one.ref].safety)
+
+    @staticmethod
+    def called(value: str, refs: Sequence[str], safety: Safety | None) -> str:
+        """A component by its value in the wiring list: a label, where that is no plain name."""
+        where = _several(refs, 6)
+        if value in refs:
+            # The list has no name for it, or one that no page can print.
+            return f"{noun_of('', safety)} ({where})"
+        if is_plain(value, safety):
+            return f"{value[:150]} ({where})"
+        return labelled(noun_of(value, safety), value, where)[:200]
+
     def component(self, one: WiredPart) -> str:
         names = {part.id: part.name for part in self.parts}
-        name = names.get(self.part_of.get(one.ref, "")) or one.value or one.ref
+        name = names.get(self.part_of.get(one.ref, ""))
+        if name is None:
+            return self.called(one.value or one.ref, [one.ref], self.safety(one))
         return (name if one.ref in name else f"{name[:150]} ({one.ref})")[:200]
 
     def power_nets(self) -> tuple[PowerNet, ...]:
@@ -590,10 +663,26 @@ class _Drafter:
                 if volts is not None and volts.unit == "V" and volts.value > 0:
                     figure = Volts(value=float(volts.value), unit="V")
                 found.append(
-                    PowerNet(source=source, name=net.name, returns=near.name, volts=figure)
-                )
+                    PowerNet(
+                        source=source, name=net.name, returns=near.name, volts=figure,
+                        at=self.probe(net), returns_at=self.probe(near),
+                    )
+                )  # fmt: skip
         names = Counter(one.name for one in found)
         return tuple(one for one in found if names[one.name] == 1)
+
+    def probe(self, net: WiredNet) -> str | None:
+        """Where a tip of the meter finds a net: a pin of it, best not one of a battery."""
+        parts = {(one.place.file, one.ref): one for one in self.wired}
+
+        def rank(pin: WiredPin) -> tuple[bool, bool]:
+            judged = self.judged[pin.place.file, pin.ref].safety.category
+            return judged in _POWER_GROUP - {"fuse"}, pin.ref not in self.part_of
+
+        for pin in sorted(net.pins, key=rank):
+            one = parts[pin.place.file, pin.ref]
+            return f"{pin_said(self.pin(pin, one))} of {side(self.component(one))}"[:200]
+        return None
 
     def colour(self, net: WiredNet) -> WireColour | None:
         """The colour a net's own part in the build gives it: black back, red and orange out."""

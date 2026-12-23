@@ -81,7 +81,7 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
-from physgate.build.guide.warnings import dangerous, faults
+from physgate.build.guide.warnings import dangerous, faults, gives_power
 from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The guides written in the first version of the layout, before it had safety rules, by their
@@ -496,6 +496,18 @@ def _steps(guide: Guide) -> list[str]:
     return found
 
 
+def _stops(guide: Guide) -> list[str]:
+    """That a joint which gives power says not yet, so that nobody is asked to tick it off."""
+    if guide.schema_ == FIRST_SCHEMA:
+        return []
+    live = {one.id for one in guide.parts if gives_power(one)}
+    return [
+        f"the wiring step {one.id} joins a source of power, and does not say that it waits"
+        for one in guide.wiring
+        if not one.stops and live & {one.left_part, one.right_part}
+    ]
+
+
 def _counts(guide: Guide) -> list[str]:
     """Rule 4."""
     found: list[str] = []
@@ -887,7 +899,7 @@ def check(guide: Guide, files: Mapping[str, bytes], sha256: str) -> Checked:
     else:
         reasons += faults(guide)
         ran.append("safety: every warning that follows from the parts, word for word")
-    reasons += _files(guide, files) + _steps(guide) + _counts(guide)
+    reasons += _files(guide, files) + _steps(guide) + _stops(guide) + _counts(guide)
     ran += [
         f"files: {len(guide.files)} held to their sha256",
         f"steps: {len(guide.instances)} placed parts, each arriving once",

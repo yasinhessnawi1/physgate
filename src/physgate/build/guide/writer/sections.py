@@ -15,13 +15,14 @@ stand, and the rest of the step says only which parts to put where. Nothing here
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from physgate.build.guide.check import Checked, check, touching
+from physgate.build.guide.check import TOUCH_MM, Checked, check, touching
 from physgate.build.guide.schema import (
     Angle,
     AssemblyStep,
@@ -33,26 +34,44 @@ from physgate.build.guide.schema import (
     Id,
     Line,
     Move,
+    OpenPoint,
     Setting,
     Text,
 )
+from physgate.build.guide.solids import touches
+from physgate.build.guide.warnings import gives_power
 from physgate.build.guide.writer import fixed
-from physgate.build.guide.writer.actions import Action, ActionError, Bench, in_words, together, told
+from physgate.build.guide.writer.actions import (
+    Action,
+    ActionError,
+    Bench,
+    Making,
+    alike,
+    in_words,
+    lacking,
+    together,
+    told,
+)
 from physgate.build.guide.writer.catalogue import shown
 from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
 from physgate.build.guide.writer.finish import finished
 from physgate.build.guide.writer.fixed import BY_CODE
+from physgate.build.guide.writer.joints import Held, Joint, held_together
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import Resolved, resolve, stands_on
 from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
 from physgate.build.guide.writer.references import References
+from physgate.build.guide.writer.said import is_power, the
 from physgate.build.guide.writer.spaces import length, position
+from physgate.build.guide.writer.tables import forward_of
 from physgate.build.guide.writer.words import unlisted
 from physgate.build.guide.writer.work import Sources, Work
 
 #: The most reasons sent back at once.
 MOST_REASONS = 40
+#: And the most open points a guide lists.
+MOST_POINTS = 100
 _NO_NAME = ("title", "description", "$id", "$comment")
 NO_SHA256 = "0" * 64
 
@@ -62,7 +81,7 @@ class Step(_Held):
 
     #: The parts the step brings, in the order they go on: a part's id for all of it that is
     #: left, or one placed part's own id. A part without a place may be named too: the step then
-    #: tells of it.
+    #: tells of it. Screws, nuts and washers come with the joint they are for, named or not.
     brings: Annotated[tuple[Id, ...], Field(max_length=200)]
     actions: Annotated[tuple[Action, ...], Field(max_length=8)] = ()
 
@@ -188,6 +207,33 @@ class Building:
     #: The last answer whose order holds and one of whose actions does not, for :meth:`plain`.
     _acted_ill: _Ordered | None = None
 
+    @cached_property
+    def held(self) -> Held:
+        """How the design holds its parts together."""
+        return held_together(self.resolved, self.sources, self.boards)
+
+    @cached_property
+    def forward(self) -> str | None:
+        """The way the design's own frame faces, where its files state one: "x forward"."""
+        return forward_of(self.sources)
+
+    @cached_property
+    def washers(self) -> bool:
+        """Whether the build has washers that no picture shows."""
+        parts = {one.id: one for one in self.draft.guide.parts}
+        left = [parts[one.part] for one in self.draft.guide.unplaced]
+        return any(one.role == "fastener" and fixed.is_washer(one) for one in left)
+
+    @cached_property
+    def boards(self) -> frozenset[str]:
+        """The parts the wiring joins."""
+        return frozenset(
+            side
+            for one in self.draft.guide.wiring
+            for side in (one.left_part, one.right_part)
+            if side is not None
+        )
+
     def brings(self, steps: Sequence[Step]) -> tuple[list[list[str]], dict[str, int], list[str]]:
         """The placed parts of each step, the step of each unplaced one, and what does not hold."""
         part_of = {one.id: one.part for one in self.resolved.instances}
@@ -198,11 +244,17 @@ class Building:
         why: list[str] = []
         # A placed part named alone goes with its own step, whichever step names its kind.
         alone = {name for step in steps for name in step.brings if name in part_of}
+        # What fastens a joint comes with it, in whatever step that is made.
+        with_joint = {name for joint in self.held.joints for name in joint.fasteners}
+        by_code = {part_of[name] for name in with_joint} | set(self.held.small)
+        part_of = {name: part for name, part in part_of.items() if name not in with_joint}
         for at, step in enumerate(steps):
             names: list[str] = []
             for one in step.brings:
                 here = [one] if one in part_of else []
                 here = here or [n for n, part in part_of.items() if part == one and n not in alone]
+                if not here and one in with_joint | by_code:
+                    continue
                 if not here and one not in left_out:
                     held = one in part_of.values()
                     what = "is brought already" if held else "is no part of the guide"
@@ -229,24 +281,37 @@ class Building:
         ordered = _Ordered(given, brings, told)
         reasons += self.out_of_order(ordered)
         reasons += self._front(given.front)
-        steps, refused = self.steps(ordered)
+        try:
+            ordered, steps, refused, _ = self.steps(ordered)
+        except fixed.TooMuchError as exc:
+            return (*reasons, f"a step {exc}: split it into two or more")[-MOST_REASONS:]
         if not reasons and refused:
-            self._acted_ill = ordered
+            self._acted_ill = _Ordered(given, brings, told)
         reasons += refused
         if reasons:
             return tuple(reasons[:MOST_REASONS])
-        guide, why = self.held(ordered, steps)
+        guide, why = self.pictured(ordered, steps)
         self.guide = guide if not why else self.guide
         return why
 
     def plain(self) -> Guide | None:
-        """The guide of the last answer whose order holds, with those of its actions that hold."""
+        """The guide of the last answer whose order holds, with those of its actions that hold.
+
+        A joint the answer never makes is made by the program, as soon as its parts are there.
+        """
         if self._acted_ill is None:
             return None
-        guide, why = self.held(self._acted_ill, self.steps(self._acted_ill)[0])
+        try:
+            never = self.steps(self._acted_ill)[3]
+            ordered, steps, _, left = self.steps(self._acted_ill, itself=never)
+        except fixed.TooMuchError:
+            return None
+        if left:
+            return None
+        guide, why = self.pictured(ordered, steps)
         return None if why else guide
 
-    def held(
+    def pictured(
         self, ordered: _Ordered, steps: Sequence[AssemblyStep]
     ) -> tuple[Guide, tuple[str, ...]]:
         """The guide with these steps and their pictures, and why it does not pass."""
@@ -265,6 +330,8 @@ class Building:
         solids = self.resolved.solids
         if front.at not in solids:
             return [f"the front is at {front.at}, which is no placed part"]
+        if self.forward is not None and front.forward != self.forward:
+            return [f"the design's own files say that {self.forward} is forward"]
         axis, sign = "xy".index(front.forward[1]), 1 if front.forward[0] == "+" else -1
         low = min(one.bounds[0][axis] for one in solids.values())
         high = max(one.bounds[1][axis] for one in solids.values())
@@ -298,6 +365,7 @@ class Building:
                     f"step {at + 1} brings {name}, which stands on {', '.join(under[:3])}: "
                     "bring that first"
                 )
+        found += self._power_before_last(ordered, when)
         for name, at in when.items():
             by = self.resolved.held_by.get(part_of[name])
             if by is not None and ordered.told.get(by, len(ordered.brings)) > at:
@@ -307,46 +375,173 @@ class Building:
                 )
         return found
 
-    def steps(self, ordered: _Ordered) -> tuple[tuple[AssemblyStep, ...], list[str]]:
-        """The steps as the page has them, and why an action of the answer is not among them."""
+    def _power_before_last(self, ordered: _Ordered, when: Mapping[str, int]) -> list[str]:
+        """What comes with a source of power or after it: only what covers or holds it may.
+
+        Someone who turns metal keys beside a battery can join its ends, and a board that is set
+        down beside it can too.
+        """
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
-        when: dict[str, int] = dict(ordered.told)
+        sources = {name for name in when if gives_power(parts[part_of[name]])}
+        first: dict[str, int] = {name: when[name] for name in sources}
+        first |= {
+            one: at for one, at in ordered.told.items() if one in parts and gives_power(parts[one])
+        }
+        found: list[str] = []
+        for source, at in first.items():
+            late = [
+                name
+                for name, then in when.items()
+                if then >= at
+                and name not in sources
+                and (
+                    part_of[name] in self.boards
+                    or is_power(parts[part_of[name]])
+                    or source not in sources
+                    or not self._keeps(name, source)
+                )
+            ]
+            if late:
+                found.append(
+                    f"step {at + 1} brings {source}, a source of power, and {', '.join(late[:3])} "
+                    "come with it or after it: bring it last, in a step of its own"
+                )
+        return found
+
+    def _keeps(self, name: str, source: str) -> bool:
+        """Whether a part lies against a source of power, or over it, as a strap or a lid does."""
+        one, other = self.resolved.solids[name], self.resolved.solids[source]
+        if touches(one, other, TOUCH_MM):
+            return True
+        (low, high), (under, top) = one.bounds, other.bounds
+        over = all(low[i] < top[i] and high[i] > under[i] for i in (0, 1))
+        return over and low[2] >= top[2] - TOUCH_MM
+
+    def steps(
+        self, ordered: _Ordered, itself: Collection[str] = ()
+    ) -> tuple[_Ordered, tuple[AssemblyStep, ...], list[str], list[str]]:
+        """The steps as the page has them, and why an action of the answer is not among them.
+
+        First the order, with what each step fastens brought by it; last the screws of the joints
+        that no step makes. ``itself`` are screws whose joints the program makes unasked.
+        """
+        parts = {one.id: one for one in self.draft.guide.parts}
+        part_of = {one.id: one.part for one in self.resolved.instances}
+        told_at = {one: at for one, at in ordered.told.items() if one not in self.held.small}
+        when: dict[str, int] = {}
         there: dict[str, str] = {}
+        made: set[str] = set()
         done: list[AssemblyStep] = []
         refused: list[str] = []
+        brings: list[list[str]] = []
+        ready: dict[str, int] = {}
+        missed: set[str] = set()
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in ordered.brings[at]}
-            for part in coming.values():
-                when.setdefault(part, at)
-            bench = Bench(parts, self.resolved.solids, coming, there, self.sources)
-            hold: list[Action] = []
+            bench = Bench(parts, self.resolved.solids, coming, there, self.held, made)
+            hold: list[Action | Making] = []
             before = len(refused)
-            named = {name for one in step.actions for name in (one.part, *one.to, *one.using)}
+            named = {name for one in step.actions for name in (one.part, *one.to)}
+
+            def make(
+                joints: Sequence[Joint],
+                bench: Bench = bench,
+                hold: list[Action | Making] = hold,
+                made: set[str] = made,
+            ) -> None:
+                hold += alike(joints, bench)
+                made |= {one.screw for one in joints}
+
             for n, action in enumerate(step.actions):
                 try:
-                    hold += together(action, told(action, bench), bench, named)
+                    said = told(action, bench)
+                    if action.do == "fasten":
+                        make(bench.joints_of(action))
+                        continue
+                    ours = bench.ones(action.part)
+                    if any(bench.fastened(ours, bench.ones(name)) for name in action.to):
+                        msg = f"{action.part} is fastened there before it is put in its place"
+                        raise ActionError(msg)  # noqa: TRY301
+                    hold += together(action, said, bench, named)
                 except ActionError as exc:
                     refused.append(f"step {at + 1}, action {n + 1}: {exc}")
+            # What holds a part of the power is in no answer's hands.
+            make(
+                [
+                    one
+                    for one in bench.ready()
+                    if one.screw in itself or any(is_power(parts[part_of[h]]) for h in one.holds)
+                ]
+            )
+            for one in bench.ready():
+                ready.setdefault(one.screw, at)
             did = in_words(hold, bench)
-            left = [parts[one] for one, n in ordered.told.items() if n == at]
-            words = fixed.step_words(parts, coming, did, left)
+            labels = {
+                joint.label for one in hold if isinstance(one, Making) for joint in one.joints
+            }
+            told_at.update(
+                {one: at for one, (label, _) in self.held.small.items() if label in labels}
+            )
+            fasteners = [
+                name
+                for one in hold
+                if isinstance(one, Making)
+                for joint in one.joints
+                for name in joint.fasteners
+            ]
+            coming = {**coming, **{name: part_of[name] for name in fasteners}}
+            left = [
+                parts[one] for one, n in told_at.items() if n == at and one not in self.held.small
+            ]
+            for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
+                when.setdefault(part, at)
+            words = fixed.step_words(parts, coming, did, left, self.held)
+            text = words.text
+            table = fixed.on_the_table(self.draft.guide, coming)
+            if table is not None:
+                text = fixed.within((table, *text))
+            for name in {one.lacks for one in self.held.joints if one.lacks}:
+                # Said in full once: the same words on every card are read on none.
+                if any(lacking(name) in line for line in text):
+                    if name in missed:
+                        text = tuple(
+                            one.replace(lacking(name), lacking(name, again=True)) for one in text
+                        )
+                    missed.add(name)
+            if at == 0 and self.washers:
+                text = fixed.within((fixed.WASHERS, *text))
+            front = ordered.given.front
+            if front is not None and front.at in coming and front.forward == self.forward:
+                named_so = the([(parts[coming[front.at]], None)])
+                text = fixed.within((*text, fixed.FRONT.format(part=named_so)))
             done.append(
                 AssemblyStep(
-                    source=AFTER if did and len(refused) == before else BY_CODE,
+                    source=AFTER if step.actions and len(refused) == before else BY_CODE,
                     id=f"step_{at + 1}",
                     title=words.title,
-                    text=words.text,
+                    text=text,
                     tools=words.tools,
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
                     if coming
                     else (),
                     camera=_ANY_CAMERA,
+                    stops=words.stops,
                 )
             )
             there = {**there, **coming}
-        return self.linked(done, when), refused
+            brings.append(list(coming))
+        never = [one for one in self.held.joints if one.screw not in made]
+        for one in never:
+            holds = " and ".join(one.holds)
+            at = ready.get(one.screw, len(brings) - 1) + 1
+            refused.append(
+                f"no step fastens {holds}, which {one.screw} holds together: add a fasten to step "
+                f"{at} or to a later one"
+            )
+        ordered = replace(ordered, brings=brings, told=told_at)
+        return ordered, self.linked(done, when), refused, [one.screw for one in never]
 
     def linked(
         self, steps: Sequence[AssemblyStep], there: Mapping[str, int]
@@ -354,13 +549,7 @@ class Building:
         """The steps with the way on to the wiring, once every part it joins is there."""
         if not self.draft.guide.wiring:
             return tuple(steps)
-        joined = {
-            side
-            for one in self.draft.guide.wiring
-            for side in (one.left_part, one.right_part)
-            if side is not None
-        }
-        at = max((there[one] for one in joined if one in there), default=len(steps) - 1)
+        at = max((there[one] for one in self.boards if one in there), default=len(steps) - 1)
         return tuple(
             one.model_copy(update={"link": "wire"}) if n == at else one
             for n, one in enumerate(steps)
@@ -374,8 +563,18 @@ class Building:
             else one
             for one in self.draft.guide.unplaced
         )
+        open_ = tuple(
+            OpenPoint(title=title[:200], text=text[:1200], source=FromRun(kind="run", file=file))
+            for title, text, file in self.held.open
+        )
+        points = (*open_, *self.draft.guide.open_points)[:MOST_POINTS]
         return self.draft.guide.model_copy(
-            update={"assembly": tuple(steps), "front": ordered.given.front, "unplaced": unplaced}
+            update={
+                "assembly": tuple(steps),
+                "front": ordered.given.front,
+                "unplaced": unplaced,
+                "open_points": points,
+            }
         )
 
 

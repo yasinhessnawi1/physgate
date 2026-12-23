@@ -30,6 +30,7 @@ rating, or which leg is plus, the power-up is not told at all, and the guide say
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -50,22 +51,43 @@ from physgate.build.guide.schema import (
     WiringStep,
     WrittenByCode,
 )
-from physgate.build.guide.warnings import dangerous
-from physgate.build.guide.writer.actions import AS_SHOWN, Told
-from physgate.build.guide.writer.said import is_power, several, short_name, side, the
+from physgate.build.guide.warnings import dangerous, gives_power
+from physgate.build.guide.writer.actions import (
+    AS_FAR_AS_SHOWN,
+    AS_SHOWN,
+    STUCK,
+    Told,
+    way_of_sticking,
+)
+from physgate.build.guide.writer.joints import Held, drawing_of, screws_said
+from physgate.build.guide.writer.said import (
+    SHARED,
+    begun,
+    is_power,
+    pin_said,
+    quoted,
+    several,
+    short_name,
+    side,
+    the,
+)
+from physgate.build.guide.writer.tables import Listed
 
 BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
 _BATTERY: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
-_LIVE: frozenset[SafetyCategory] = _BATTERY | {"supply"}
 #: The most wires of one picture that are said in words beside it.
 MOST_WIRES = 8
+#: No more than this is the voltage of one cell that is not of lithium.
+ONE_CELL_V = 1.6
+#: The longest text the page takes in one piece.
+MOST_TEXT = 1200
 NOT_YET = (
     "Do not make this joint yet. It is what gives the robot its power, so it is the last one of "
     "all: the first power-up, under Test, says when."
 )
 NEVER_YET = (
     "Do not make this joint. It is what gives the robot its power, and this guide does not have "
-    "the steps that must come first."
+    "the steps that must come first. The picture is here only so that you know what it shows."
 )
 LAST = (
     "Do not connect the battery until the robot is fully assembled and every check of the wiring "
@@ -78,6 +100,9 @@ LAST_POWER = (
 STOP_AT_ONCE = (
     "If anything gets hot, smells, smokes or sparks, disconnect the power at once. Leave it alone "
     "until it is cold, and then look for the fault."
+)
+NEVER_CONNECTED = (
+    "Do not connect {what}: this guide does not have the steps that must come before it."
 )
 KEEP_PLUG = (
     "The battery's wires end in a plug, and that plug goes into the XT60 socket: the "
@@ -109,14 +134,14 @@ class _Steps:
 
     def add(
         self, title: str, text: str, *, right: str | None = None, warning: str | None = None,
-        shows: tuple[Shown, ...] = (), file: str | None = None,
+        shows: tuple[Shown, ...] = (), file: str | None = None, stops: bool = False,
     ) -> None:  # fmt: skip
         """One more thing to do."""
         name = f"{self.prefix}_step_{len(self.held) + 1}"
         self.held.append(
             DoStep(
                 source=BY_CODE, id=name, title=title[:200], text=text[:1200], right_when=right,
-                warning=warning, shows=shows, file=file,
+                warning=warning, shows=shows, file=file, stops=stops,
             )
         )  # fmt: skip
 
@@ -132,6 +157,19 @@ class StepWords:
     text: tuple[str, ...]
     right_when: str
     tools: tuple[str, ...]
+    #: Whether the reader is to ask someone before going on.
+    stops: bool
+
+
+#: What a design leaves out of a joint, for someone who has the parts in hand.
+_NOT_SHOWN = "The pictures do not show {them}, because the design records no place for {them}."
+#: Said once, before the first step.
+WASHERS = (
+    "The pictures show no washers. Where the design's tables say where they lie, the step says it. "
+    "Otherwise, a washer usually lies under the head of a screw, or under a nut."
+)
+#: Said in the step that brings the part at the front, where the design says which way that is.
+FRONT = "The side with {part} is the front. Mark it with a piece of tape."
 
 
 def _put(placed: str, many: bool) -> str:
@@ -140,11 +178,22 @@ def _put(placed: str, many: bool) -> str:
     return f"Put {placed} in its place, as the picture shows."
 
 
+def _listed(part: Part, one: Listed) -> str:
+    """The fasteners a table lists for a part that comes in a step, with no place for them."""
+    count = None if part.count is None else part.count.value
+    return (
+        f"The design holds {the([(part, count)])} with {screws_said(one)}. "
+        f"{_NOT_SHOWN.format(them='them')} Ask someone who knows the design which holes they go "
+        "in, before you go on."
+    )
+
+
 def step_words(
     parts: Mapping[str, Part],
     coming: Mapping[str, str],
     did: Sequence[Told],
     left_out: Sequence[Part],
+    held: Held,
 ) -> StepWords:
     """The words of a step that brings ``coming``, its placed parts each with its kind.
 
@@ -156,57 +205,181 @@ def step_words(
         return [(parts[kind], n) for kind, n in Counter(kinds).items()]
 
     about = {one for told in did for one in told.parts}
-    rest = counted(k for one, k in coming.items() if one not in about and not is_power(parts[k]))
-    live = counted(kind for kind in coming.values() if _is(parts[kind], _LIVE))
-    others = counted(
-        kind for kind in coming.values() if is_power(parts[kind]) and not _is(parts[kind], _LIVE)
+    acted = {one for told in did if not told.between for one in told.parts}
+    first = Counter(
+        coming[one] for told in did for one in told.between if one in coming and one not in acted
     )
-    text = [one.text for one in did]
-    if rest:
-        text.append(_put(the(rest), sum(n for _, n in rest) > 1))
-    if others:
-        text.append(
-            f"{_put(the(others), sum(n for _, n in others) > 1)} Connect nothing yet: the wires "
-            "come later in this guide."
+    rest = {one: k for one, k in coming.items() if one not in about and not is_power(parts[k])}
+    loose = counted(kind for one, kind in rest.items() if one in held.loose)
+    glued: dict[str, list[tuple[Part, int]]] = {}
+    for part, n in counted(k for one, k in coming.items() if held.glue.get(k) and k in parts):
+        stuck_on = any(
+            told.title.startswith("Stick") and one in told.parts
+            for told in did
+            for one, kind in coming.items()
+            if kind == part.id
         )
+        if not stuck_on:
+            glued.setdefault(held.glue[part.id], []).append((part, n))
+    put = counted(kind for one, kind in rest.items() if one not in held.loose)
+    live = counted(kind for kind in coming.values() if gives_power(parts[kind]))
+    others = [
+        (part, n)
+        for part, n in counted(
+            kind for one, kind in coming.items() if is_power(parts[kind]) and one not in about
+        )
+        if not gives_power(part)
+    ]
+    stops = any(one.stops for one in did)
+    text = [one.text for one in did]
+    if first:
+        text.insert(
+            0, f"Put {the((parts[kind], n) for kind, n in first.items())} in first, as the picture "
+            "shows: the parts after this cover it.",
+        )  # fmt: skip
+    text[:0] = dict.fromkeys(told.before for told in did if told.before is not None)
+    if put:
+        text.append(_put(the(put), sum(n for _, n in put) > 1))
+    right = [one.right_when for one in did]
+    tools = [tool for one in did for tool in one.tools]
+    for by, them in glued.items():
+        text.append(f"Stick {the(them)} down with {by}. {way_of_sticking(by)}")
+        right.append(STUCK)
+        tools.append(begun(by))
+    if loose:
+        stops = True
+        text.append(
+            f"The design gives {the(loose)} a place, and does not show what they hold. Ask "
+            "someone who knows the design before you go on."
+        )
+    if others:
+        many = sum(n for _, n in others) > 1
+        text.append(
+            f"{_put(the(others), many)} Connect nothing to {'them' if many else 'it'} yet: those "
+            "wires come later in this guide."
+        )
+    for kind in dict.fromkeys(coming.values()):
+        for one in held.listed.get(kind, ()):
+            stops = True
+            text.append(_listed(parts[kind], one))
     if live:
         text.append(
             f"{_put(the(live), sum(n for _, n in live) > 1)} Leave it unplugged, and let no metal "
             "touch its ends."
         )
-    small = [one for one in left_out if one.role == "fastener"]
-    left_out = [one for one in left_out if one.role != "fastener"]
+    # Washers are spoken of once, before the first step, and listed screws with what they hold.
+    said = {f"M{one.thread} \u00d7 {size}" for kind in coming.values()
+            for one in held.listed.get(kind, ()) for size in one.lengths}  # fmt: skip
+    small = [
+        one
+        for one in left_out
+        if one.role == "fastener"
+        and not is_washer(one)
+        and not any(size in one.name for size in said)
+    ]
+    big = [one for one in left_out if one.role != "fastener"]
     if small:
+        stops = True
         names = the((one, None if one.count is None else one.count.value) for one in small)
-        usual = " A washer usually lies under the head of a screw, or under a nut."
         text.append(
-            f"The pictures do not show {names}, because the design does not record where each "
-            f"goes.{usual if any('washer' in one.name.lower() for one in small) else ''} If you "
-            "cannot tell, ask someone who knows the design."
+            f"The pictures do not show {names}, because the design does not record what they hold. "
+            "Ask someone who knows the design before you go on."
         )
-    if left_out:
-        names = the((one, None if one.count is None else one.count.value) for one in left_out)
-        more = " Connect nothing of this yet." if any(is_power(one) for one in left_out) else ""
+    if big:
+        stops = True
+        names = the((one, None if one.count is None else one.count.value) for one in big)
+        more = " Connect nothing of this yet." if any(is_power(one) for one in big) else ""
         text.append(
             f"The design does not record the place of {names}.{more} Ask someone who knows the "
             "design before you go on."
         )
-    main = [one for one in (*rest, *others, *live) if one[0].role != "fastener"]
+    main = [one for one in (*put, *others, *live) if one[0].role != "fastener"]
     if did:
         title = did[0].title
-    elif main or rest:
-        title = f"Put {the((main or rest)[:3])} in place"
+    elif main or put:
+        title = f"Put {_some(main or put)} in place"
     elif left_out:
-        title = f"Ask where to put {the((one, None) for one in left_out[:3])}"
+        title = f"Ask where to put {_some([(one, None) for one in left_out])}"
     else:
         title = "Compare it with the picture"
-    right = list(dict.fromkeys([*([AS_SHOWN] if coming else []), *(one.right_when for one in did)]))
+    if coming:
+        all_shown = not left_out and not any(held.listed.get(kind) for kind in coming.values())
+        right.insert(0, AS_SHOWN if all_shown else AS_FAR_AS_SHOWN)
+    right = list(dict.fromkeys(filter(None, right)))
     return StepWords(
         title=title[:200],
-        text=tuple(one[:1200] for one in text[:8])
+        text=within(text)
         or ("This step brings no new part. Hold what you have beside the picture.",),
         right_when=" ".join(right) or "You know where each of them goes.",
-        tools=tuple(dict.fromkeys(tool for one in did for tool in one.tools)),
+        tools=tuple(dict.fromkeys(tools)),
+        stops=stops,
+    )
+
+
+def on_the_table(guide: Guide, coming: Mapping[str, str]) -> str | None:
+    """That the wires between parts of one step are joined before the parts are fixed.
+
+    ``coming`` is the step's placed parts, each with its kind. Only a picture both of whose ends
+    are all here, and neither gives power or is a motor, whose wires lead out of the step.
+    """
+    here = Counter(coming.values())
+    parts = {
+        one.id: one
+        for one in guide.parts
+        if one.id in here
+        and one.count is not None
+        and one.count.value == here[one.id]
+        and not is_power(one)
+        and not (one.safety is not None and one.safety.category == "motor")
+    }
+    pictures = [
+        (at + 1, step.left_part, step.right_part)
+        for at, step in enumerate(guide.wiring)
+        if step.left_part in parts and step.right_part in parts and not step.stops
+    ]
+    if not pictures:
+        return None
+    ends = the(
+        (parts[one], None)
+        for one in dict.fromkeys(side for _, *sides in pictures for side in sides if side)
+    )
+    many = len(pictures) > 1
+    numbers = several([str(at) for at, *_ in pictures])
+    return (
+        f"Do this first, on the table, where you reach it best: join {ends} to each other, as "
+        f"{'pictures' if many else 'picture'} {numbers} of the wiring {'show' if many else 'shows'}"
+        ". Make each wire long enough to reach once the parts are in their places."
+    )
+
+
+def _some(parts: Sequence[tuple[Part, int | None]], most: int = 3) -> str:
+    """The first few parts by name, each with all there are of it."""
+    names = list(dict.fromkeys(short_name(part) for part, _ in parts))[:most]
+    return the(one for one in parts if short_name(one[0]) in names)
+
+
+class TooMuchError(ValueError):
+    """A step says more than its card has room for."""
+
+
+def within(text: Sequence[str], most: int = 8) -> tuple[str, ...]:
+    """``text`` in as many pieces as a step has room for: the last ones share one, none is lost.
+
+    Raises:
+        TooMuchError: it does not fit even so.
+    """
+    held = [*text[: most - 1], " ".join(text[most - 1 :])] if len(text) > most else list(text)
+    if any(len(one) > MOST_TEXT for one in held):
+        msg = "does too much for one card"
+        raise TooMuchError(msg)
+    return tuple(held)
+
+
+def is_washer(part: Part) -> bool:
+    """Whether a part is a washer or a shim."""
+    return (
+        drawing_of(part) == "washer"
+        or re.search(r"\b(?:washer|shim)s?\b", part.name, re.I) is not None
     )
 
 
@@ -216,7 +389,8 @@ def step_words(
 def _live(guide: Guide, step: WiringStep) -> bool:
     parts = {one.id: one for one in guide.parts}
     sides = [parts[one] for one in (step.left_part, step.right_part) if one is not None]
-    return any(_is(one, _LIVE) for one in sides)
+    # A step may already say it of an end that the parts list does not hold.
+    return step.stops or any(gives_power(one) for one in sides)
 
 
 def _plugged(guide: Guide) -> bool:
@@ -225,9 +399,27 @@ def _plugged(guide: Guide) -> bool:
     return {"lipo_2s_xt60", "xt60_socket"} <= drawn
 
 
+def power_is_told(guide: Guide) -> bool:
+    """Whether the guide will say when the power is connected: nothing before may promise more."""
+    return bool(guide.assembly and guide.wiring) and not unknown(guide) and not dangerous(guide)
+
+
+def _end(step: WiringStep, name: str) -> str:
+    """The far end of a wire: a pin, or a joint that several wires share."""
+    if step.right.lower() == SHARED:
+        return f"the shared joint {quoted(name)}"
+    return pin_said(name)
+
+
+def _net_at(name: str, at: str | None) -> str:
+    """A net where a tip of the meter finds it."""
+    return quoted(name) if at is None else f"{at}, on the line {quoted(name)}"
+
+
 def _wires(step: WiringStep) -> str:
     return "; ".join(
-        f"{one.start} to {one.end} with {'an' if one.colour[0] in 'aeiou' else 'a'} "
+        f"{pin_said(one.start)} to {_end(step, one.end)} with "
+        f"{'an' if one.colour[0] in 'aeiou' else 'a'} "
         f"{one.colour.replace('_', ' ')}"
         for one in step.wires[:MOST_WIRES]
     )
@@ -237,23 +429,21 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     """What stands beside one picture of the wiring."""
     drawn = {one.id: one.drawn.name for one in guide.parts if one.drawn is not None}
     ends = {drawn.get(one) for one in (step.left_part, step.right_part) if one is not None}
-    if "lipo_2s_xt60" in ends and _live(guide, step) and _plugged(guide):
+    live, told = _live(guide, step), power_is_told(guide)
+    if "lipo_2s_xt60" in ends and live and _plugged(guide):
         # The wires of this picture are the battery's own, so nothing is said of joining them.
-        return f"{NOT_YET if guide.assembly else NEVER_YET} {KEEP_PLUG}"
+        return f"{NOT_YET if told else NEVER_YET} {KEEP_PLUG}"
+    said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
+    if live and not told:
+        return f"{NEVER_YET} {said}"[:1200]
+    if live:
+        return f"{NOT_YET} {said} What goes together then: {_wires(step)}."[:1200]
     if len(step.wires) > MOST_WIRES:
-        said = (
-            f"On the left is {side(step.left)}, on the right {side(step.right)}. "
-            "Join each pin on the left to the one beside it on the right, with a wire in the "
-            "colour between them, one at a time."
-        )
-    else:
-        said = (
-            f"On the left is {side(step.left)}, on the right {side(step.right)}. "
-            f"Join {_wires(step)}."
-        )
-    if _live(guide, step):
-        said = f"{NOT_YET if guide.assembly else NEVER_YET} {said}"
-    return said[:1200]
+        return (
+            f"{said} Join each pin on the left to the one beside it on the right, with a wire in "
+            "the colour between them, one at a time."
+        )[:1200]
+    return f"{said} Join {_wires(step)}."[:1200]
 
 
 def checks(guide: Guide) -> DoList | None:
@@ -287,7 +477,8 @@ def checks(guide: Guide) -> DoList | None:
             legs = part.safety.polarity
             steps.add(
                 f"Look at the legs of {name}",
-                f"The plus leg goes to {legs.plus}, and the minus leg to {legs.minus}. The marks "
+                f"The plus leg goes to {quoted(legs.plus)}, and the minus leg to "
+                f"{quoted(legs.minus)}. The marks "
                 "on the part itself tell which leg is which: read what its maker says of them.",
                 shows=_shows([part.id]),
             )
@@ -302,23 +493,26 @@ def checks(guide: Guide) -> DoList | None:
             )
     for net in guide.power_nets:
         steps.add(
-            f"Listen for a short between {net.name} and {net.returns}",
+            f"Listen for a short between {quoted(net.name)} and {quoted(net.returns)}",
             "Nothing has power yet. Set the multimeter to the sound it makes when its two tips "
             "touch. Its black lead goes in the socket COM and the red one in the socket marked V. "
-            f"Touch the tips together once to hear the sound. Then hold one tip on {net.name} and "
-            f"the other on {net.returns}.",
+            f"Touch the tips together once to hear the sound. Then hold one tip on "
+            f"{_net_at(net.name, net.at)}, and the other on "
+            f"{_net_at(net.returns, net.returns_at)}.",
             right="The multimeter is silent. A short sound that stops by itself is a capacitor "
             "filling up, and is right too.",
             warning="If it goes on sounding, stop. Something is joined that must not be: find it "
             "first.",
             shows=_shows([], "multimeter_beep"),
         )
-    then = " The section Test says when and how." if guide.assembly else ""
-    live = [one for one in guide.parts if _is(one, _LIVE)]
-    if any(_is(one, _BATTERY) for one in live):
-        steps.add("Leave the battery unplugged", f"{LAST}{then}")
+    live = [one for one in guide.parts if gives_power(one)]
+    battery = any(_is(one, _BATTERY) for one in live)
+    title = "Leave the battery unplugged" if battery else "Leave the power off"
+    if power_is_told(guide):
+        text = f"{LAST if battery else LAST_POWER} The section Test says when and how."
     else:
-        steps.add("Leave the power off", f"{LAST_POWER}{then}")
+        text = NEVER_CONNECTED.format(what="the battery" if battery else "any power")
+    steps.add(title, text, stops=True)
     return DoList(id="wiring_checks", title="Before any power", steps=tuple(steps.held))
 
 
@@ -329,7 +523,10 @@ def with_wiring(guide: Guide) -> Guide:
     return guide.model_copy(
         update={
             "wiring": tuple(
-                one.model_copy(update={"text": wiring_words(guide, one)}) for one in guide.wiring
+                one.model_copy(
+                    update={"text": wiring_words(guide, one), "stops": _live(guide, one)}
+                )
+                for one in guide.wiring
             ),
             "wiring_checks": checks(guide),
         }
@@ -361,6 +558,16 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
             "Ask how it is sent",
             "The settings of this program name their own way to reach the board. Ask someone who "
             "knows the design before you connect the board to anything.",
+            stops=True,
+        )
+    elif unknown(guide):
+        # The cable gives the board power too.
+        steps.add(
+            "Stop here: do not connect the board",
+            "The computer's cable gives the board power, and the design leaves out something about "
+            "its power: the section Test says what. Do not connect the board until someone who "
+            "knows the design has said it.",
+            stops=True,
         )
     else:
         steps.add(
@@ -399,7 +606,7 @@ def unknown(guide: Guide) -> tuple[str, ...]:
     ]
     if legs:
         found.append(f"which leg goes where on these: {several(legs)}")
-    if any(_is(one, _LIVE) for one in guide.parts) and not guide.power_nets:
+    if any(gives_power(one) for one in guide.parts) and not guide.power_nets:
         found.append("which lines of the wiring carry the power")
     return tuple(found)
 
@@ -424,6 +631,13 @@ def _shows_volts(batteries: Sequence[Part]) -> str:
     volts = {one.value for one in rated if one is not None and one.unit == "V"}
     if len(volts) != 1:
         return "The multimeter shows a voltage, with no minus sign."
+    alone = len(batteries) == 1 and batteries[0].count is not None and batteries[0].count.value == 1
+    if not alone or min(volts) <= ONE_CELL_V:
+        return (
+            f"Each battery by itself shows about {volts.pop():g} V, or somewhat more when it is "
+            "newly charged. Those that sit one after another in a holder add up, so the whole "
+            "holder shows that many times more. There is no minus sign."
+        )
     return (
         f"The multimeter shows about {volts.pop():g} V, or somewhat more when the battery is newly "
         "charged, with no minus sign."
@@ -435,7 +649,7 @@ def tests(guide: Guide) -> DoList | None:
     if dangerous(guide) or not guide.assembly:
         return None
     steps = _Steps("test_1")
-    live = [one for one in guide.parts if _is(one, _LIVE)]
+    live = [one for one in guide.parts if gives_power(one)]
     moves = any(_is(one, frozenset({"motor"})) for one in guide.parts)
     if moves:
         steps.add(
@@ -452,6 +666,7 @@ def tests(guide: Guide) -> DoList | None:
             f"The design does not say {'; nor '.join(lacks)}. Do not connect any power until "
             "someone who knows the design has said it.",
             shows=_shows([one.id for one in live][:3]),
+            stops=True,
         )
     elif live and guide.wiring:
         battery = [one for one in live if _is(one, _BATTERY)]
@@ -530,7 +745,8 @@ def tests(guide: Guide) -> DoList | None:
         volts = [one for one in guide.power_nets if one.volts is not None]
         if volts:
             said = "; ".join(
-                f"between {one.name} and {one.returns} about {one.volts.value:g} V"
+                f"between {_net_at(one.name, one.at)}, and {_net_at(one.returns, one.returns_at)}: "
+                f"about {one.volts.value:g} V"
                 for one in volts
                 if one.volts is not None
             )

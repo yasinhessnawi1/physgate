@@ -1,0 +1,243 @@
+"""What the run's own tables say of how its parts are held: fasteners, glue, and what is left loose.
+
+Only a row of a table is read, and only for what stands in a cell of its own. A sentence of a
+report may say that a thing is not so, or was so in an earlier design; no instruction comes from
+one. A row that says no, may or cannot says nothing here either.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+
+from physgate.build.guide.writer.work import Sources
+
+_TABLES = (".md", ".tsv", ".csv")
+#: A cell that says one of these of a thing says that it is not so, or not settled.
+_NOT_SO = re.compile(
+    r"\b(?:no|not|never|nor|neither|cannot|without|instead|unless|may|might|could|or|if|avoid"
+    r"|rather)\b|n['\u2019]t\b",
+    re.IGNORECASE,
+)
+_BEGINS = (
+    r"^(?:(?:glued|bonded|stuck|fixed|held|taped)\s+)?(?:(?:down|on)\s+)?(?:(?:with|by)\s+)?"
+    r"(?:an?\s+)?"
+)
+#: What a part is stuck on with, by how a cell about it begins; the first that fits is meant.
+_GLUES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(_BEGINS + pattern + r"\b", re.IGNORECASE), said)
+    for pattern, said in (
+        (
+            r"contact (?:adhesive|glue) for polyethylene foam",
+            "contact adhesive for polyethylene foam",
+        ),
+        (r"contact (?:adhesive|glue)", "contact adhesive"),
+        (r"epoxy", "epoxy glue"),
+        (r"(?:cyanoacrylate|super ?glue)", "cyanoacrylate glue"),
+        (r"double-sided foam tape", "double-sided foam tape"),
+        (r"foam tape", "double-sided foam tape"),
+        (r"double-sided tape", "double-sided tape"),
+        (r"(?:glue|adhesive)(?! gun)", "glue"),
+    )
+)
+_ANY_GLUE = re.compile(
+    r"\b(?:glue[ds]?|adhesive|epoxy|bonded|cyanoacrylate|tape[ds]?)\b", re.IGNORECASE
+)
+#: A nut that the design leaves a little loose, and by how much.
+_BACK_OFF = re.compile(
+    r"\bback(?:ed|s)?\s+(?:it\s+)?off\s+(?:by\s+)?(\d{1,3})\s*(?:deg|\u00b0)", re.IGNORECASE
+)
+#: A thread and a length, however a run writes them: "M3x16", "M3 ISO 4762 A2-70 x 10".
+_THREAD = re.compile(r"\bM(\d+(?:\.\d+)?)(?![\d.])")
+_LONG = re.compile(r"(?<![\d.])\s?[x\u00d7]\s?(\d+(?:\.\d+)?)(?![\d.])")
+_TIGHT = re.compile(r"\bM(\d+(?:\.\d+)?)\s?[x\u00d7]\s?(\d+(?:\.\d+)?)(?![\d.])")
+_BOTH_ENDS = re.compile(
+    r"\bunder (?:the|each|its|every) head and (?:(?:the|each|its|every) )?(?:lock ?)?nut\b"
+    r"|\bone at each end\b",
+    re.IGNORECASE,
+)
+_FIT = re.compile(r"\b(sleeve|bushing|insert)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class TableRow:
+    """One row of a table of the run."""
+
+    file: str
+    line: int
+    cells: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A joint a table lists, whose fasteners have no place: how many of which, and of what."""
+
+    label: str
+    count: int
+    #: The thread, and each length the row gives.
+    thread: str
+    lengths: tuple[str, ...]
+    nut: bool
+    row: TableRow
+
+
+def rows_in(sources: Sources) -> tuple[TableRow, ...]:
+    """Every row of every table in the run's modules."""
+    found: list[TableRow] = []
+    for name in sources.work.names:
+        if not (name.startswith("modules/") and name.endswith(_TABLES)):
+            continue
+        apart = {".md": "|", ".tsv": "\t", ".csv": ","}[name[name.rindex(".") :]]
+        for at, line in enumerate(sources.lines(name)):
+            if apart not in line or (apart == "|" and not line.lstrip().startswith("|")):
+                continue
+            cells = tuple(one.strip() for one in line.strip().strip("|").split(apart))
+            if not all(re.fullmatch(r":?-*:?", one) for one in cells):
+                found.append(TableRow(name, at + 1, cells))
+    return tuple(found)
+
+
+_FORWARD = re.compile(r"(?<![\w])([+-]?)([xy])(?:-axis| axis)?(?: is| points)? forwards?\b", re.I)
+
+
+def forward_of(sources: Sources) -> str | None:
+    """Which way is forward in the design's own frame; none where it is not said, or said twice."""
+    found = {
+        (sign or "+") + axis.lower()
+        for name in sources.work.names
+        if name.startswith("modules/") and name.endswith(".md")
+        for line in sources.lines(name)
+        for sign, axis in _FORWARD.findall(line)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def _plain(text: str) -> str:
+    """``text`` in small letters, each word without the s of several."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return " ".join(
+        one[:-1] if len(one) > 3 and one.endswith("s") and not one.endswith("ss") else one  # noqa: PLR2004
+        for one in words
+    )
+
+
+def _names(cell: str, names: Iterable[str]) -> bool:
+    """Whether one of the things a cell lists is one of ``names``."""
+    for item in re.split(r",| and ", cell.partition("(")[0]):
+        said = _plain(item)
+        if not said:
+            continue
+        for name in map(_plain, names):
+            if said == name or (" " in said and name.startswith(f"{said} ")):
+                return True
+    return False
+
+
+def glued_with(rows: Sequence[TableRow], names: Sequence[str]) -> tuple[str, TableRow] | None:
+    """What a table says the part of these ``names`` is stuck on with; none where two disagree."""
+    found: dict[str, TableRow] = {}
+    for row in rows:
+        items = [n for n, cell in enumerate(row.cells) if _names(cell, names)]
+        if not items:
+            continue
+        for n, cell in enumerate(row.cells):
+            if n in items:
+                continue
+            clauses = [one.strip() for one in cell.split(";")]
+            for clause in clauses:
+                if not _ANY_GLUE.search(clause):
+                    continue
+                if _NOT_SO.search(clause):
+                    # The table itself says that it is not stuck, or not settled.
+                    return None
+                by = next((said for pattern, said in _GLUES if pattern.search(clause)), None)
+                if by is not None:
+                    found.setdefault(by, row)
+    return next(iter(found.items())) if len(found) == 1 else None
+
+
+def _about(row: TableRow, joint: str) -> bool:
+    return any(_plain(joint) in _plain(cell) for cell in row.cells)
+
+
+def turned_back(rows: Sequence[TableRow], joint: str) -> tuple[int, TableRow] | None:
+    """How far, in degrees, the design turns the nuts of ``joint`` back once they touch."""
+    found: dict[int, TableRow] = {}
+    for row in rows:
+        if not joint or not _about(row, joint):
+            continue
+        for cell in row.cells:
+            for clause in re.split(r"[;:]", cell):
+                said = _BACK_OFF.search(clause)
+                if said is not None and not _NOT_SO.search(clause):
+                    found.setdefault(int(said[1]), row)
+    return next(iter(found.items())) if len(found) == 1 else None
+
+
+def also_fitted(rows: Sequence[TableRow], file: str, joint: str) -> tuple[str, TableRow] | None:
+    """A sleeve, a bushing or an insert that the list with the joint's screws puts there too."""
+    for row in rows:
+        if row.file != file:
+            continue
+        for cell in row.cells:
+            what, _, where = cell.partition(", ")
+            said = _FIT.search(what)
+            if said is not None and where == joint:
+                return said[1].lower(), row
+    return None
+
+
+def round_both_ends(rows: Sequence[TableRow]) -> bool:
+    """Whether a table says that a screw's washers lie at both its ends: at its head and its nut."""
+    return any(
+        _BOTH_ENDS.search(cell)
+        and any(re.search(r"\b(?:washer|shim)s?\b", other, re.IGNORECASE) for other in row.cells)
+        for row in rows
+        for cell in row.cells
+        if not _NOT_SO.search(cell)
+    )
+
+
+def size_said(name: str) -> tuple[str, str] | None:
+    """The one thread and length a name gives, as "M3x16" does."""
+    found = set(_TIGHT.findall(name))
+    return found.pop() if len(found) == 1 else None
+
+
+def listed_joints(rows: Sequence[TableRow]) -> tuple[Listed, ...]:
+    """The joints a table lists by a row of its own: a name, "fasteners", how many and which."""
+    found: list[Listed] = []
+    for row in rows:
+        at = next(
+            (n for n, one in enumerate(row.cells) if one.lower() in ("fasteners", "screws")), None
+        )
+        if at is None or at == 0:
+            continue
+        counts = [int(one) for one in row.cells[at + 1 :] if re.fullmatch(r"\d{1,3}", one)]
+        text = next((one for one in row.cells[at + 1 :] if _THREAD.search(one)), "")
+        head = re.split(r";|:| into ", text)[0]
+        threads = set(_THREAD.findall(head))
+        if not counts or len(threads) != 1:
+            continue
+        lengths = tuple(dict.fromkeys(_LONG.findall(head)))
+        if not lengths:
+            continue
+        found.append(
+            Listed(
+                label=row.cells[0], count=counts[0], thread=threads.pop(), lengths=lengths,
+                nut=re.search(r"\bnut\b", text) is not None, row=row,
+            )
+        )  # fmt: skip
+    return tuple(found)
+
+
+def piece_of(label: str, ids: Mapping[str, str]) -> str | None:
+    """The part a joint's label names last: "J1_pan_plate" is about the pan plate."""
+    said = _plain(label.replace("_", " "))
+    met = [
+        part
+        for part, name in ids.items()
+        if any(said == one or said.endswith(f" {one}") for one in (_plain(part), _plain(name)))
+    ]
+    return max(met, key=len) if met else None

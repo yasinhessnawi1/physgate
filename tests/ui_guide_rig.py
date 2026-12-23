@@ -552,6 +552,30 @@ def new_guide_data() -> dict[str, Any]:
             "arrivals": [{"instances": ["bracket"], "start": at(0, 0, 40)}],
             "camera": held["assembly"][0]["camera"],
             "source": AFTER,
+            "stops": True,
+        }
+    )
+    held["wiring"].append(
+        {
+            "id": "battery",
+            "title": "The battery, last of all",
+            "left": "LiPo battery",
+            "right": "Plug",
+            "left_part": "battery",
+            "right_part": "plug",
+            "wires": [{"start": "Plus", "end": "Plus", "colour": "red_wire"}],
+            "text": "Do not make this joint yet.",
+            "source": run_file("modules/wiring/stand.kicad_sch"),
+            "stops": True,
+        }
+    )
+    held["wiring_checks"]["steps"].append(
+        {
+            "id": "wait",
+            "title": "Leave the battery unplugged",
+            "text": "Test says when.",
+            "source": AFTER,
+            "stops": True,
         }
     )
     (moved,) = [one for one in held["instances"] if one["id"] == "nut_left"]

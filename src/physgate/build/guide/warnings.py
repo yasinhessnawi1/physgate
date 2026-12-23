@@ -24,6 +24,7 @@ from physgate.build.guide.schema import (
     RATED,
     Drawing,
     Guide,
+    Part,
     PowerNet,
     RuleName,
     RuleWarning,
@@ -77,7 +78,12 @@ def _lithium(name: str) -> str:
     )
 
 
-def _unplugged(name: str) -> str:
+def _unplugged(name: str, *, told: bool) -> str:
+    if not told:
+        return (
+            f"Leave {name} unplugged. This guide does not have the steps that must come before it "
+            "is connected."
+        )
     return (
         f"Leave {name} unplugged until the first power-up step. Do not build or wire anything "
         "while it is connected."
@@ -99,6 +105,11 @@ def _fuse(name: str, safety: Safety, *, holder: bool = False) -> str:
     )
 
 
+def _net(name: str, at: str | None) -> str:
+    """A net as a label, with a pin where it is found."""
+    return f"\u201c{name}\u201d" + ("" if at is None else f" (at {at})")
+
+
 def _polarity(name: str, safety: Safety) -> str:
     start = f"{name} has a plus leg and a minus leg, and can burst when it is turned round."
     if safety.polarity is None:
@@ -107,15 +118,16 @@ def _polarity(name: str, safety: Safety) -> str:
             "that is known."
         )
     return (
-        f"{start} The plus leg goes to {safety.polarity.plus} and the minus leg to "
-        f"{safety.polarity.minus}."
+        f"{start} The plus leg goes to {_net(safety.polarity.plus, None)} and the minus leg to "
+        f"{_net(safety.polarity.minus, None)}."
     )
 
 
 def _power_check(net: PowerNet) -> str:
     check = (
-        f"Before any power is connected, check with a multimeter that {net.name} and "
-        f"{net.returns} are not joined. If it beeps, find the fault first."
+        f"Before any power is connected, check with a multimeter that {_net(net.name, net.at)} "
+        f"and {_net(net.returns, net.returns_at)} are not joined. If it beeps, find the fault "
+        "first."
     )
     if net.volts is None:
         return f"{check} The design does not record which voltage to expect between them."
@@ -232,6 +244,7 @@ def _judge(
     wiring: tuple[Place, ...],
     first: tuple[Place, ...],
     powered: bool,
+    told: bool,
     holder: bool = False,
 ) -> None:
     """Ask for what the table says of one part or shopping line."""
@@ -239,7 +252,7 @@ def _judge(
     if category == "lithium_battery":
         asked.at((*lists, *steps), "lithium_battery", _lithium(name))
     if category in _BATTERIES:
-        asked.at((*steps, *wiring), "battery_unplugged", _unplugged(name))
+        asked.at((*steps, *wiring), "battery_unplugged", _unplugged(name, told=told))
     if category == "fuse":
         asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety, holder=holder))
     if category == "polarised_capacitor":
@@ -250,6 +263,16 @@ def _judge(
         asked.cut((*lists, *steps), name)
     if category in RATED and safety.rating is None:
         asked.at((*lists, *steps, *wiring), "rating_missing", _rating_missing(name))
+
+
+def gives_power(part: Part) -> bool:
+    """Whether power comes from the part: a battery, or a supply."""
+    return part.safety is not None and part.safety.category in _POWERED
+
+
+def connects(guide: Guide) -> bool:
+    """Whether a test of the guide says when the power is connected, and none says to stop."""
+    return bool(guide.tests) and not any(step.stops for held in guide.tests for step in held.steps)
 
 
 def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
@@ -272,7 +295,9 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
         if left.step is not None:
             comes(left.part, left.step)
     wiring = (WIRING,) if guide.wiring else ()
-    first = tuple(("list", one.id) for one in (*guide.program, *guide.tests)[:1])
+    # Power comes first from the computer's cable, and then from the battery: each has its list.
+    first = tuple(("list", one.id) for one in (*guide.program[:1], *guide.tests[:1]))
+    told = connects(guide)
     category = {one.id: one.safety.category for one in guide.parts if one.safety is not None}
     for part in guide.parts:
         lists: tuple[Place, ...] = tuple(
@@ -295,6 +320,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             wiring=wiring,
             first=first,
             powered=powered,
+            told=told,
             holder=part.drawn is not None and part.drawn.name == "fuse_holder",
         )
     for item in guide.shopping:
@@ -312,6 +338,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
                 wiring=wiring,
                 first=first,
                 powered=powered,
+                told=told,
             )
     for net in guide.power_nets if powered else ():
         asked.at(wiring, "power_check", _power_check(net))

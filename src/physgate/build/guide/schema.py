@@ -729,6 +729,8 @@ class AssemblyStep(_Sourced):
     #: Parts of this step with no straight way in past the parts that are there: the search of the
     #: guide's own code found none, and the reader is told so.
     blocked: Annotated[tuple[Id, ...], Field(max_length=1000)] = ()
+    #: Whether it says to stop, to wait or to ask someone: it is then nothing to mark as done.
+    stops: bool = False
     camera: Camera
 
 
@@ -756,6 +758,8 @@ class WiringStep(_Sourced):
     wires: Annotated[tuple[Wire, ...], Field(min_length=1, max_length=100)]
     text: Text | None = None
     warning: Text | None = None
+    #: Whether it says to stop, to wait or to ask someone: it is then nothing to mark as done.
+    stops: bool = False
 
 
 class Rail(_Held):
@@ -778,6 +782,9 @@ class PowerNet(_Sourced):
     name: Line
     returns: Line
     volts: Volts | None = None
+    #: A pin of each where a tip of the meter finds it: no picture need name a net.
+    at: Line | None = None
+    returns_at: Line | None = None
     current: Literal["ac", "dc"] | None = None
 
 
@@ -857,6 +864,8 @@ class DoStep(_Sourced):
     file: GuideFile | None = None
     #: What it is about, in pictures.
     shows: Annotated[tuple[Shown, ...], Field(max_length=4)] = ()
+    #: Whether it says to stop, to wait or to ask someone: it is then nothing to mark as done.
+    stops: bool = False
 
 
 class DoList(_Held):
@@ -1129,6 +1138,7 @@ _ADDED = frozenset(
         "rule_warnings",
         "run",
         "safety",
+        "stops",
         "unplaced",
         "unsure",
         "unwired",

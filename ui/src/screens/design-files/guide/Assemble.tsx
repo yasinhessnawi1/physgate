@@ -209,7 +209,7 @@ export function Assemble({ index }: { readonly index: number }) {
           </p>
         )}
         <RightWhen>{step.rightWhen}</RightWhen>
-        <Tick id={`assemble.${step.id}`}>{COPY.done}</Tick>
+        {!step.stops && <Tick id={`assemble.${step.id}`}>{COPY.done}</Tick>}
         <section aria-label={COPY.parts}>
           <h3>{COPY.parts}</h3>
           <ul className="pg-guide-parts">

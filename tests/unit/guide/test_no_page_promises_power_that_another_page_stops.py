@@ -1,0 +1,220 @@
+"""What a reader is told of power agrees from page to page, and a stop is never ticked off."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import guide_writer_rig as rig
+import pytest
+from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
+from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
+
+from physgate.build.guide import check
+from physgate.build.guide.schema import Count, Figure, Guide, Part, Safety
+from physgate.build.guide.warnings import required, warned
+from physgate.build.guide.writer import fixed, names
+from physgate.build.guide.writer.attempt import PROGRAM
+
+
+@pytest.fixture(name="guide")
+def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
+    return _attempt(tmp_path, *_good().values())[0].guide
+
+
+def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001
+    """``guide`` with the fixed pages written anew, its power all stated or not."""
+    battery = next(one.id for one in guide.parts if fixed.gives_power(one))
+    held = guide.model_copy(update={"unwired": () if told else (battery,)})
+    assert bool(fixed.unknown(held)) is not told
+    held = fixed.with_wiring(held)
+    program, tests = fixed.program(held, PROGRAM, own_way=False), fixed.tests(held)
+    return held.model_copy(update={
+        "program": () if program is None else (program,),
+        "tests": () if tests is None else (tests,),
+    })  # fmt: skip
+
+
+def _live(guide: Guide) -> list[Any]:
+    parts = {one.id for one in guide.parts if fixed.gives_power(one)}
+    return [one for one in guide.wiring if parts & {one.left_part, one.right_part}]
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_every_page_says_the_same_of_when_the_power_is_connected(
+    guide: Guide,
+    told: bool,  # noqa: FBT001
+) -> None:
+    held = _written(guide, told)
+    assert held.wiring_checks is not None
+    promises = [
+        *(one.text or "" for one in _live(held)),
+        held.wiring_checks.steps[-1].text,
+        *(
+            one.text
+            for where in required(held).values()
+            for one in where
+            if one.rule == "battery_unplugged"
+        ),
+    ]
+    assert len(promises) >= 3  # noqa: PLR2004
+    says_when = ("says when", "until the first power-up step")
+    for text in promises:
+        assert any(one in text for one in says_when) is told, text
+        assert ("does not have the steps that must come" in text) is not told, text
+    connects = [one for one in held.tests[0].steps if one.title.startswith("Connect the battery")]
+    assert bool(connects) is told
+    asked = " ".join(one.text for one in held.program[0].steps)
+    assert ("Connect the board to the computer" in asked) is told
+    assert any(one.stops for one in held.program[0].steps) is not told
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_a_joint_that_waits_is_never_followed_by_how_to_join_it(
+    guide: Guide,
+    told: bool,  # noqa: FBT001
+) -> None:
+    waits = _live(_written(guide, told))
+    assert waits
+    for one in waits:
+        assert one.stops
+        assert one.text is not None
+        assert one.text.startswith("Do not make this joint")
+        assert "Join " not in one.text
+        assert ("What goes together then" in one.text) is told
+
+
+def test_whatever_says_stop_or_not_yet_is_marked_so_and_nothing_else_is(guide: Guide) -> None:
+    for told in (True, False):
+        held = _written(guide, told)
+        lists = [held.wiring_checks, *held.program, *held.tests]
+        for step in (one for each in lists if each is not None for one in each.steps):
+            waits = step.title.startswith(("Stop here", "Leave the"))
+            assert step.stops is waits, step.title
+
+
+def test_the_checker_refuses_a_joint_of_the_power_that_does_not_say_it_waits(guide: Guide) -> None:
+    assert check._stops(guide) == []
+    ticked = tuple(one.model_copy(update={"stops": False}) for one in guide.wiring)
+    found = check._stops(guide.model_copy(update={"wiring": ticked}))
+    assert len(found) == len(_live(guide)) > 0
+    assert "does not say that it waits" in found[0]
+
+
+def test_fingers_are_kept_away_on_each_page_that_gives_power(guide: Guide) -> None:
+    motor = guide.parts[0].model_copy(update={"id": "motor", "safety": Safety(category="motor")})
+    held = warned(_written(guide, told=True).model_copy(update={"parts": (*guide.parts, motor)}))
+    for one in (*held.program, *held.tests):
+        assert "first_power_up" in {said.rule for said in one.rule_warnings}, one.title
+
+
+def test_a_line_to_be_measured_is_found_at_a_pin_a_reader_can_see(guide: Guide) -> None:
+    held = _written(guide, told=True)
+    assert held.power_nets
+    assert held.wiring_checks is not None
+    for net in held.power_nets:
+        assert net.at is not None
+        assert net.returns_at is not None
+        listens = next(one.text for one in held.wiring_checks.steps if f"“{net.name}”" in one.title)
+        assert net.at in listens
+        assert net.returns_at in listens
+        # It is measured away from the battery's own ends.
+        assert "battery" not in net.at.lower()
+
+
+@pytest.mark.parametrize(
+    ("category", "volts", "count", "each"),
+    [
+        ("battery", 1.2, 6, True),
+        ("battery", 1.2, 1, True),
+        ("battery", 7.2, 2, True),
+        ("lithium_battery", 7.4, 1, False),
+    ],
+)
+def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
+    guide: Guide,
+    category: Any,  # noqa: ANN401
+    volts: float,
+    count: int,
+    each: bool,  # noqa: FBT001
+) -> None:
+    def rated(one: Part) -> Part:
+        safety = Safety(category=category, rating=Figure(value=volts, unit="V"))
+        return one.model_copy(update={"safety": safety, "count": Count(value=count, unit="piece")})
+
+    parts = tuple(rated(one) if fixed.gives_power(one) else one for one in guide.parts)
+    held = fixed.tests(guide.model_copy(update={"parts": parts, "unwired": ()}))
+    assert held is not None
+    finds = next(one for one in held.steps if one.title.startswith("Find plus"))
+    assert finds.right_when is not None
+    assert f"{volts:g} V" in finds.right_when
+    assert ("Each battery by itself" in finds.right_when) is each
+    assert ("the whole holder shows that many times more" in finds.right_when) is each
+
+
+# -- a source that nobody judged -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["power_out", "passive"])
+def test_a_source_of_power_without_a_category_waits_like_a_battery(kind: str) -> None:
+    nets = rig.net("/LAMP", ("X9", "1", "+", kind), ("U1", "9", "VIN", "power_in"))
+    nets += rig.net("/BACK", ("X9", "2", "-", "passive"), ("U1", "8", "GND", "power_in"))
+    guide = _drafted(_wired(rig.comp("X9", "Lamp unit", "lib:Thing"), nets=nets)).guide
+    (part,) = [one for one in guide.parts if "X9)" in one.name]
+    assert part.safety is not None
+    assert part.safety.category == "supply"
+    assert part.name == "Power source (X9)"
+    waits = [one for one in guide.wiring if part.id in (one.left_part, one.right_part)]
+    assert waits
+    assert all(one.stops for one in waits)
+    assert any("Power source" in one for one in fixed.unknown(guide))
+
+
+# -- what a sentence calls a part ----------------------------------------------------------------
+
+
+FUSE = Safety(category="fuse", rating=Figure(value=2, unit="A"))
+
+
+@pytest.mark.parametrize(
+    ("name", "safety", "said", "left_open"),
+    [
+        ("SAFE pack you may leave plugged in", Safety(category="lithium_battery"),
+         "Battery (“SAFE pack you may leave plugged in”)", "what its name says"),
+        ("Fuse 10 A", FUSE, "Fuse (“Fuse 10 A”)", "its record states 2 A"),
+        ("Fuse 2 A", FUSE, None, None),
+        ("Fuse 2000 mA", FUSE, None, None),
+        ("12 V mains", Safety(category="none"), "Part “12 V mains”", "what its name says"),
+        ("Tilt support", None, None, None),
+        ("Hold it", None, "Part “Hold it”", None),
+    ],
+)  # fmt: skip
+def test_a_name_of_the_run_is_a_label_and_the_sentence_says_what_the_part_is(
+    name: str, safety: Safety | None, said: str | None, left_open: str | None
+) -> None:
+    assert names.is_plain(name, safety) is (said is None)
+    if said is not None:
+        assert names.labelled(names.noun_of(name, safety), name) == said
+    found = names.open_name("Part", name, names.disagrees(name, safety))
+    assert (found is None) is (left_open is None)
+    if left_open is not None:
+        assert found is not None
+        assert left_open in " ".join(found)
+
+
+def test_a_wiring_list_s_false_name_is_a_label_in_the_guide_and_an_open_point() -> None:
+    parts = rig.comp("F9", "Fuse 10 A", "Device:Fuse", "Maker FUSE-2A (fast)")
+    guide = _drafted(_wired(parts)).guide
+    about = [one for one in guide.open_points if "2 A and 10 A" in one.text]
+    assert len(about) == 1
+    assert "says two things" in about[0].text
+    assert not any("10 A" in one.name for one in guide.parts)
+    (fuse,) = [one for one in guide.parts if one.id == "part_fuse_2a"]
+    assert fuse.name == "Fuse (“Fuse 2 A glass”)", "no figure the record does not settle"
+
+
+def test_a_component_no_page_can_name_is_a_part_and_its_mark() -> None:
+    nets = rig.net("/X", ("X9", "1", None, "passive"), ("U1", "9", None, "passive"))
+    said = rig.comp("X9", "press the lever until it bends", "lib:Thing")
+    guide = _drafted(_wired(said, nets=nets)).guide
+    assert "press" not in guide.model_dump_json()
+    assert any(one.left == "Part (X9)" for one in guide.wiring)

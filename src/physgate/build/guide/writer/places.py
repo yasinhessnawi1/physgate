@@ -118,6 +118,7 @@ from physgate.build.guide.writer.references import (
 )
 from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
+from physgate.build.guide.writer.tables import size_said
 from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
@@ -154,6 +155,8 @@ class Resolved:
     models: dict[str, bytes] = field(default_factory=dict)
     #: Every placed part's solid, by the instance.
     solids: dict[str, Placed] = field(default_factory=dict)
+    #: The file and the name of the row that places a part, by the part's id.
+    rows: dict[str, tuple[str, str]] = field(default_factory=dict)
     #: The part without a place that holds a placed one, by the placed part's id.
     held_by: dict[str, str] = field(default_factory=dict)
 
@@ -803,9 +806,15 @@ class _Resolver:
                 self.say(one.id, str(exc), "conflict")
                 self.lost(one.id, count, "refused", str(exc))
                 continue
+            if against is None:
+                against = _other_size(one, part)
+                if against is not None:
+                    self.say(one.id, against, "conflict")
             self.out.parts.append(part)
             if isinstance(one.part, str):
                 self.out.numbers[one.id] = one.part
+            if isinstance(one.at, InRows) and one.at.of in self.given.centres:
+                self.out.rows[one.id] = self.given.centres[one.at.of].file, one.at.named
             if count is None:
                 self.say(one.id, NO_COUNT, "not_recorded")
             if against is not None:
@@ -1575,6 +1584,16 @@ def _like(shape: tuple[Space, ...], ways: tuple[_Way, ...], solid: Mesh) -> tupl
     there = Placed.put(solid, IDENTITY, (0.0, 0.0, 0.0))
     fills = [overlap(Placed.put(Shapes(shape), way.turn, way.at), there) for way in ways]
     return tuple(w for w, fill in zip(ways, fills, strict=True) if fill >= 0.97 * max(fills))
+
+
+def _other_size(one: Bought, part: Part) -> str | None:
+    """Why a screw is not the one its row names: the row gives another thread or length."""
+    if not isinstance(one.at, InRows) or part.drawn is None or part.drawn.name not in SCREWS:
+        return None
+    said, own = size_said(one.at.named.partition(",")[0]), size_said(part.name)
+    if said is None or own is None or tuple(map(float, said)) == tuple(map(float, own)):
+        return None
+    return f"its row says M{said[0]} x {said[1]}, and it is M{own[0]} x {own[1]}"
 
 
 def _drawing_of(one: Bought, collected: Collected) -> Drawing | None:

@@ -257,7 +257,9 @@ class _Attempt:
         asked = self.ask(
             Section(
                 name="assembly",
-                prompt=prompts.assembly(self.work, held.guide, building.resolved, self.sources),
+                prompt=prompts.assembly(
+                    self.work, held.guide, building.resolved, self.sources, building.held
+                ),
                 schema=schema_of(Assembly),
                 judge=building.judge,
             )

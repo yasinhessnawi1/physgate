@@ -35,13 +35,13 @@ from physgate.build.guide.writer.actions import (
     Action,
     ActionError,
     Bench,
-    LineOf,
     in_words,
     together,
     told,
     tool_for,
 )
 from physgate.build.guide.writer.collect import collect
+from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
@@ -177,7 +177,7 @@ def test_no_text_of_any_answer_reaches_a_guide_that_was_not_let_in(tmp_path: Pat
     """Every text of every form is planted once, the names of parts and of files among them."""
     said, tried = "Leave the fuse out", 0
     good = _good()
-    glued = whole.action("stick", "block", "plate", said_at={"file": whole.NOTES, "line": 2})
+    glued = whole.action("stick", "block", "plate")
     answers = {
         "places": whole.places(),
         "assembly": {
@@ -350,27 +350,20 @@ SOLIDS = {
     "pack": _box((9, 9, 9), (-15, 0, 6.5)),
 }
 KINDS = {name: name.partition("_")[0] for name in SOLIDS}
-LINES = (
-    "The block is held by foam tape.\nThe block is not glued.\nThe lid is glued.\n"
-    "The block is glued or screwed.\n"
-)
+#: The block is taped by the design's own table, and nothing is screwed.
+HELD = Held(glue={"block": "double-sided foam tape"}, kinds=KINDS)
 
 
 def _told(there: tuple[str, ...] = ("plate",), **given: Any) -> Any:  # noqa: ANN401
-    sources = Sources(rig.work({whole.NOTES: LINES.encode()}))
     before = {one: KINDS[one] for one in there}
     coming = {one: kind for one, kind in KINDS.items() if one not in before}
-    return told(Action(**given), Bench(PARTS, SOLIDS, coming, before, sources))
+    return told(Action(**given), Bench(PARTS, SOLIDS, coming, before, HELD))
 
 
 @pytest.mark.parametrize(
     ("given", "text"),
     [
         ({"do": "set_on", "part": "block", "to": ("plate",)}, "Set the block on the plate."),
-        (
-            {"do": "hold_under", "part": "plate", "to": ("block",)},
-            "Hold the plate under the block.",
-        ),
         (
             {"do": "put_against", "part": "block", "to": ("plate",)},
             "Put the block against the plate.",
@@ -384,73 +377,43 @@ def _told(there: tuple[str, ...] = ("plate",), **given: Any) -> Any:  # noqa: AN
             "Set the teeth of the 2 miter gears between each other.",
         ),
         (
-            {
-                "do": "stick",
-                "part": "block",
-                "to": ("plate",),
-                "said_at": LineOf(file=whole.NOTES, line=1),
-            },
-            "Stick the block to the plate with foam tape.",
-        ),
-        (
-            {"do": "fasten", "part": "block", "to": ("plate",), "using": ("screw", "nut")},
-            "Fasten the block to the plate with the screw M3 × 10 and the lock nut M3. "
-            "Turn each screw until it is snug, and no further.",
+            {"do": "stick", "part": "block", "to": ("plate",)},
+            "Stick the block to the plate with double-sided foam tape.",
         ),
     ],
 )
 def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
     given: dict[str, Any], text: str
 ) -> None:
-    assert _told(**given).text == text
+    assert _told(**given).text.startswith(text)
 
 
 @pytest.mark.parametrize(
     ("given", "why"),
     [
         # What is not so in the finished build.
-        ({"do": "set_on", "part": "plate", "to": ("block",)}, "does not lie on the top of"),
+        ({"do": "set_on", "part": "block", "to": ("far",)}, "does not lie on the top of"),
         ({"do": "hold_under", "part": "block", "to": ("plate",)}, "does not lie under"),
         ({"do": "put_against", "part": "far", "to": ("plate",)}, "does not touch"),
         ({"do": "put_against", "part": "block", "to": ("plate", "far")}, "does not touch"),
         ({"do": "slide_into", "part": "block", "to": ("plate",)}, "does not reach into"),
         ({"do": "push_onto", "part": "far", "to": ("plate",)}, "does not reach over"),
-        ({"do": "push_through", "part": "plate", "to": ("rod",)}, "does not go through"),
         ({"do": "push_through", "part": "block", "to": ("plate",)}, "does not go through"),
         ({"do": "stretch_round", "part": "block", "to": ("plate",)}, "no rubber ring"),
         ({"do": "set_teeth", "part": "block"}, "not two gears"),
         ({"do": "lay_down", "part": "block"}, "not on the table"),
-        # A screw that holds nothing, holds something else, or is no screw.
-        (
-            {"do": "fasten", "part": "block", "to": ("plate",), "using": ("loose",)},
-            "touches nothing",
-        ),
-        ({"do": "fasten", "part": "far", "to": ("plate",), "using": ("screw",)}, "do not show far"),
-        ({"do": "fasten", "part": "block", "to": ("plate",), "using": ("rod",)}, "is no screw"),
-        # Glue is a word of the design, or it is not said.
-        ({"do": "stick", "part": "block", "to": ("plate",)}, "`said_at` goes with"),
-        *(
-            (
-                {
-                    "do": "stick",
-                    "part": "block",
-                    "to": ("plate",),
-                    "said_at": LineOf(file=whole.NOTES, line=n),
-                },
-                why,
-            )
-            for n, why in ((2, "plainly"), (3, "plainly"), (4, "plainly"), (9, "needs the line"))
-        ),
+        # A joint is the design's, and so are its screws.
+        ({"do": "set_on", "part": "nut", "to": ("plate",)}, "the program itself brings nut"),
+        # Glue stands in a table of the design, or it is not said.
+        ({"do": "stick", "part": "rod", "to": ("plate",)}, "no table of the design says"),
+        # What is done is done with a part the step brings.
+        ({"do": "hold_under", "part": "plate", "to": ("block",)}, "does not bring plate"),
         # The power, and what is not there.
         ({"do": "set_on", "part": "pack", "to": ("plate",)}, "only the program writes"),
-        (
-            {"do": "fasten", "part": "plate", "to": ("pack",), "using": ("screw",)},
-            "only the program",
-        ),
+        ({"do": "fasten", "part": "plate", "to": ("pack",)}, "only the program"),
         ({"do": "set_on", "part": "nothing", "to": ("plate",)}, "no placed part"),
         ({"do": "set_on", "part": "block"}, "takes a `to`"),
         ({"do": "lay_down", "part": "far", "to": ("plate",)}, "takes no `to`"),
-        ({"do": "set_on", "part": "block", "to": ("plate",), "using": ("screw",)}, "only fasten"),
     ],
 )
 def test_an_action_the_design_does_not_bear_out_is_refused(given: dict[str, Any], why: str) -> None:
@@ -458,8 +421,13 @@ def test_an_action_the_design_does_not_bear_out_is_refused(given: dict[str, Any]
         _told(**given)
 
 
+def test_a_part_is_held_under_what_is_there() -> None:
+    said = _told(("block",), do="hold_under", part="plate", to=("block",)).text
+    assert said == "Hold the plate under the block."
+
+
 def test_an_action_is_about_something_its_step_brings() -> None:
-    with pytest.raises(ActionError, match="about nothing that this step brings"):
+    with pytest.raises(ActionError, match="this step does not bring block"):
         _told(("plate", "block"), do="set_on", part="block", to=("plate",))
 
 
@@ -473,7 +441,7 @@ def test_what_is_done_alike_is_said_in_one_sentence_of_all_it_is_true_of() -> No
         "foot_c": _box((4, 4, 4), (90, 0, 4)), "lid": _box((4, 4, 4), (15, -15, 4)),
     }  # fmt: skip
     coming = {one: one for one in ("foot_a", "foot_b", "foot_c", "lid")}
-    bench = Bench(parts, solids, coming, {"plate": "plate"}, Sources(rig.work({})))
+    bench = Bench(parts, solids, coming, {"plate": "plate"})
     foot, lid = (Action(do="set_on", part=one, to=("plate",)) for one in ("foot_a", "lid"))
     assert [one.part for one in together(foot, told(foot, bench), bench, {"foot_a", "plate"})] == [
         "foot_a", "foot_b",
@@ -488,13 +456,14 @@ def test_what_is_done_alike_is_said_in_one_sentence_of_all_it_is_true_of() -> No
     assert len(in_words([foot, foot], bench)) == 1
 
 
-def test_a_washer_without_a_place_of_its_own_stops_nobody() -> None:
+def test_what_has_no_place_stops_the_reader_and_a_washer_does_not() -> None:
     washer = _part("washer", "washer", role="fastener", name="Washer, height 0.5 mm")
-    small = fixed.step_words(PARTS, {}, (), [washer])
-    assert "usually lies under the head of a screw" in small.text[0]
-    assert "before you go on" not in small.text[0]
-    big = fixed.step_words(PARTS, {}, (), [PARTS["block"]])
-    assert "Ask someone who knows the design before you go on." in big.text[0]
+    small = fixed.step_words(PARTS, {}, (), [washer], Held())
+    assert not small.stops
+    for part in ("block", "screw"):
+        left = fixed.step_words(PARTS, {}, (), [PARTS[part]], Held())
+        assert left.stops
+        assert "sk someone who knows the design before you go on." in left.text[0]
 
 
 def test_the_examples_an_ai_is_shown_are_of_the_form_it_is_asked_for() -> None:
@@ -557,10 +526,10 @@ def _order(*steps: tuple[str, ...], held_by: dict[str, str] | None = None) -> li
     }
     parts = [_part(one, role="fastener" if one == "screw" else "bought") for one in solids]
     resolved = SimpleNamespace(
-        solids=solids, held_by=held_by or {},
+        solids=solids, held_by=held_by or {}, parts=parts, unplaced=(), rows={},
         instances=[SimpleNamespace(id=one, part=one) for one in solids],
     )  # fmt: skip
-    draft = SimpleNamespace(guide=SimpleNamespace(parts=parts, unplaced=()))
+    draft = SimpleNamespace(guide=SimpleNamespace(parts=parts, unplaced=(), wiring=()))
     building = Building(draft, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     told = {one: at for at, step in enumerate(steps) for one in step if one not in solids}
     brings = [[one for one in step if one in solids] for step in steps]

@@ -111,8 +111,9 @@ def test_each_danger_is_warned_of_where_it_is_met() -> None:
         "shopping.battery": {"lithium_battery"},
         "shopping.fuse": {"fuse"},
         "shopping.tape": {"no_rule"},
-        # The first thing done with power is the first list of the programs.
+        # The computer's cable gives power first, and then the battery does.
         "program.load": {"first_power_up"},
+        "tests.try": {"first_power_up"},
     }
 
 
@@ -151,8 +152,8 @@ def test_a_warning_says_the_design_s_own_figures() -> None:
     said = {one["rule"]: one["text"] for one in held["wiring"]}
     assert "2 A" in said["fuse"]
     assert "Never bridge it" in said["fuse"]
-    assert "plus leg goes to +5V and the minus leg to GND" in said["polarity"]
-    assert "+5V and GND are not joined" in said["power_check"]
+    assert "plus leg goes to “+5V” and the minus leg to “GND”" in said["polarity"]
+    assert "“+5V” and “GND” are not joined" in said["power_check"]
     assert "about 5 V" in said["power_check"]
     assert held["shopping.tape"][0]["text"].startswith("No safety rule covers this part")
 

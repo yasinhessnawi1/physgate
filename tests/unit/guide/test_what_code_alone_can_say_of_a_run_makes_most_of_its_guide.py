@@ -53,7 +53,7 @@ def test_a_danger_that_only_the_wiring_names_is_listed_bought_and_warned_of(
     value: str, symbol: str, category: str
 ) -> None:
     guide = _drafted(_wired(rig.comp("X9", value, symbol))).guide
-    name, said = _part(guide, "(X9)")
+    name, said = _part(guide, "X9)")
     assert said == category
     (left,) = [one for one in guide.unplaced if one.part == name]
     assert ONLY_WIRED in left.why
@@ -85,7 +85,7 @@ def test_mains_that_only_the_wiring_names_ends_every_step_that_powers_or_joins()
 def test_two_alike_that_only_the_wiring_names_are_one_line_of_two() -> None:
     changed = _wired(*(rig.comp(ref, "Gearmotor 6 V", "Motor:Motor_DC") for ref in ("M1", "M2")))
     guide = _drafted(changed).guide
-    name, _ = _part(guide, "(M1, M2)")
+    name, _ = _part(guide, "M1, M2)")
     (line,) = [one for one in guide.shopping if any(g.part == name for g in one.gives)]
     assert line.gives[0].count is not None
     assert line.gives[0].count.value == 2
@@ -102,7 +102,7 @@ def test_a_component_without_a_number_is_the_shopping_line_its_words_describe() 
     offer = rig.offer("MOT-1", "Small gearmotor 6 V, 100:1, with a long shaft")
     changed = _wired(rig.comp("M1", "Gearmotor 6 V 100:1 small", "Motor:Motor_DC"))
     guide = _drafted(changed | {find: rig.record("electrical.motor", offer)}).guide
-    assert not any("(M1)" in one.name for one in guide.parts)
+    assert not any("M1)" in one.name for one in guide.parts)
 
 
 # -- what the wiring leaves out ------------------------------------------------------------------

@@ -17,6 +17,7 @@ import listing from "../../api/served/design-files-listing.json";
 import type { EngineLoader, Show } from "../../guide3d/engine";
 import DesignScreen from "./DesignScreen";
 import { partsOf, staysInView } from "./guide/Assemble";
+import { ticksOf } from "./guide/Sections";
 import { buildSays, sectionOf, stepIndex } from "./guide/words";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -517,6 +518,24 @@ describe("the ticks", () => {
     root = null;
     await open("&section=get");
     expect(text()).toContain("2 things left to get");
+  });
+
+  it("stand on no card that says stop, not yet or ask, and count none of them", async () => {
+    answers[`${BASE}/build-guide`] = [200, served2];
+    const boxes = () => box.querySelectorAll('input[type="checkbox"]').length;
+    await open("&section=assemble&step=3");
+    expect(boxes()).toBe(1);
+    await open("&section=assemble&step=4");
+    expect(boxes()).toBe(0);
+    await open("&section=wire");
+    expect(text()).toContain("The battery, last of all");
+    expect(text()).toContain("Leave the battery unplugged");
+    // The guide has two pictures and two checks, and one of each waits.
+    expect(boxes()).toBe(2);
+    const guide = guideAnswer(structuredClone(served2));
+    if (guide.state !== "shown") throw new Error("the guide is not shown");
+    expect(ticksOf(guide.guide, "wire")).toEqual(["wire.power", "do.beep"]);
+    expect(ticksOf(guide.guide, "assemble")).toHaveLength(3);
   });
 });
 

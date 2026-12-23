@@ -252,6 +252,8 @@ export interface AssemblyStep extends Sourced {
   /** The placed parts of this step with no straight way in past those that are there. */
   readonly blocked: readonly string[];
   readonly camera: GuideCamera;
+  /** The step says stop, not yet or ask: nothing of it is done, so nothing ticks it off. */
+  readonly stops: boolean;
 }
 
 export interface GuideWire {
@@ -269,6 +271,7 @@ export interface WiringStep extends Sourced {
   readonly rightPart: string | null;
   readonly wires: readonly GuideWire[];
   readonly text: string | null;
+  readonly stops: boolean;
   readonly warning: string | null;
 }
 
@@ -318,6 +321,7 @@ export interface DoStep extends Sourced {
   readonly rightWhen: string | null;
   readonly warning: string | null;
   readonly key: string | null;
+  readonly stops: boolean;
   readonly file: GuideFile | null;
   readonly shows: readonly Shown[];
 }
@@ -712,6 +716,7 @@ function assembly(raw: unknown): AssemblyStep {
     arrivals: list(held.arrivals, "a step's arrivals").map(move),
     moves: list(held.moves, "a step's moves").map(move),
     aside: list(held.aside, "the parts laid aside").map((v) => text(v, "a placed part")),
+    stops: flag(held.stops, "whether a step stops"),
     blocked: list(held.blocked, "the parts with no way in").map((v) => text(v, "a placed part")),
     camera: {
       target: triple(camera.target, "mm", "a camera's target"),
@@ -741,6 +746,7 @@ function wiring(raw: unknown): WiringStep {
       };
     }),
     text: maybe(held.text, "a wiring step's text"),
+    stops: flag(held.stops, "whether a wiring step stops"),
     warning: maybe(held.warning, "a wiring step's warning"),
     source: source(held.source),
   };
@@ -798,6 +804,7 @@ function guideOf(answer: Json): Guide {
           rightWhen: maybe(step.right_when, "when a step is right"),
           warning: maybe(step.warning, "a step's warning"),
           key: maybe(step.key, "what is typed"),
+          stops: flag(step.stops, "whether a step stops"),
           file: step.file === null ? null : fileOf(step.file),
           shows: list(step.shows, "a step's pictures").map((rawShown) => {
             const shown = shownIn(rawShown);

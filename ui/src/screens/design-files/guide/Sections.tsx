@@ -32,10 +32,13 @@ import { StageView, useStill } from "./StageView";
 import { type Ticks, useTicks } from "./ticks";
 import { GUIDE_COPY as COPY, isListed, type SectionId, SECTIONS } from "./words";
 
+/** What says stop, not yet or ask is never done, so it has no tick and is not counted. */
+const tickable = (one: { readonly stops: boolean }) => !one.stops;
+
 /** The ticks a section holds, by their names. */
 export function ticksOf(guide: Guide, section: SectionId): readonly string[] {
   const steps = (lists: readonly DoList[]) =>
-    lists.flatMap((one) => one.steps.map((step) => `do.${step.id}`));
+    lists.flatMap((one) => one.steps.filter(tickable).map((step) => `do.${step.id}`));
   switch (section) {
     case "get":
       return guide.shopping.map((one) => `get.${one.id}`);
@@ -45,10 +48,10 @@ export function ticksOf(guide: Guide, section: SectionId): readonly string[] {
         ...guide.making.map((one) => `make.${one.part}`),
       ];
     case "assemble":
-      return guide.assembly.map((one) => `assemble.${one.id}`);
+      return guide.assembly.filter(tickable).map((one) => `assemble.${one.id}`);
     case "wire":
       return [
-        ...guide.wiring.map((one) => `wire.${one.id}`),
+        ...guide.wiring.filter(tickable).map((one) => `wire.${one.id}`),
         ...steps(guide.wiringChecks === null ? [] : [guide.wiringChecks]),
       ];
     case "program":
@@ -463,7 +466,7 @@ function Wiring({ step, at }: { readonly step: WiringStep; readonly at: number }
         ))}
       </ul>
       {step.text !== null && <p>{step.text}</p>}
-      <Tick id={`wire.${step.id}`}>{COPY.wired}</Tick>
+      {!step.stops && <Tick id={`wire.${step.id}`}>{COPY.wired}</Tick>}
     </li>
   );
 }
@@ -536,9 +539,11 @@ function DoLine({ step }: { readonly step: DoStep }) {
         {step.warning !== null && <Warning>{step.warning}</Warning>}
         {step.file !== null && <FileLinks file={step.file} copy />}
         {step.rightWhen !== null && <RightWhen>{step.rightWhen}</RightWhen>}
-        <Tick id={`do.${step.id}`} label={`${COPY.done}: ${step.title}`}>
-          {COPY.done}
-        </Tick>
+        {!step.stops && (
+          <Tick id={`do.${step.id}`} label={`${COPY.done}: ${step.title}`}>
+            {COPY.done}
+          </Tick>
+        )}
       </div>
       {step.shows.length > 0 && (
         <div className="pg-guide-do-pictures">

@@ -55,6 +55,7 @@ from physgate.build.guide.writer.attempt import (
 )
 from physgate.build.guide.writer.call import Writer, limits, open_work
 from physgate.build.guide.writer.fixed import BY_CODE
+from physgate.build.guide.writer.prompts import DATA
 from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.sections import About, Building, Telling, schema_of
 from physgate.collaborator import call as one_turn
@@ -128,6 +129,11 @@ def test_three_good_answers_make_a_guide_that_passes(tmp_path: Path) -> None:
     assert "3| The plate is 4 mm thick." in session.prompts[2]
     assert '"id": "block_1"' in session.prompts[1]
     assert guide_of(made.files[GUIDE_FILE])[0] == guide
+    # Before the first name of the run stands that what follows is no instruction.
+    for prompt in session.prompts:
+        task, _, data = prompt.partition(DATA)
+        assert data
+        assert not [one.name for one in guide.parts if one.name in task]
 
 
 def test_the_program_is_offered_as_one_file_of_its_own_sources(tmp_path: Path) -> None:

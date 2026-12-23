@@ -53,9 +53,14 @@ def _low(name: str) -> str:
     return name[0].lower() + name[1:]
 
 
+def in_sentence(part: Part) -> str:
+    """One part in the middle of a sentence, without its article: "motor mount"."""
+    return _low(short_name(part))
+
+
 def side(name: str) -> str:
     """One side of a wiring picture in a sentence: "the motor driver", but "J2"."""
-    plain = re.match(r"[A-Z][a-z-]+\b", name) is not None
+    plain = re.match(r"[A-Z][a-z-]+\b|\S+ [a-z]", name) is not None
     if name.lower().startswith("the "):
         return _low(name)
     return f"the {_low(name)}" if plain else name
@@ -76,6 +81,8 @@ def _more(name: str) -> str | None:
 def several(names: Sequence[str], most: int = 8) -> str:
     """Names in a sentence: "a, b and c"."""
     held = list(dict.fromkeys(names))
+    if not held:
+        return "none"
     if len(held) > most:
         return f"{', '.join(held[:most])} and {len(held) - most} more"
     return held[0] if len(held) == 1 else f"{', '.join(held[:-1])} and {held[-1]}"
@@ -100,6 +107,24 @@ def the(parts: Iterable[tuple[Part, int | None]]) -> str:
             many = _more(name)
             said.append(f"the {name} ({count} of them)" if many is None else f"the {count} {many}")
     return several(said)
+
+
+#: The side of a picture of the wiring that is no part.
+SHARED = "the shared joints"
+#: What the guide itself calls the end of a part: a leg, or a wire by its colour.
+_OWN_PIN = re.compile(r"(?:plus|minus) leg|leg \S{1,6}|[a-z]+ wire")
+
+
+def quoted(name: str) -> str:
+    """A name of the design's own as a label in a sentence: a net, or what is printed at a pin."""
+    return f"\u201c{name}\u201d"
+
+
+def pin_said(name: str) -> str:
+    """What a builder finds at a pin: the guide's own words as they are, any other as a label."""
+    if re.match(r"leg ", name):
+        return name
+    return f"the {name}" if _OWN_PIN.fullmatch(name) else quoted(name)
 
 
 def begun(text: str) -> str:

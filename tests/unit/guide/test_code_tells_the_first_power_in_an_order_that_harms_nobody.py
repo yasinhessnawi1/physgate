@@ -151,7 +151,8 @@ def test_a_battery_with_a_plug_is_plugged_in_and_its_wires_are_never_cut(guide: 
         live = [fixed.wiring_words(one, w) for w in one.wiring if fixed._live(one, w)]
         assert live
         assert all(("Never cut the plug off" in text) is wanted for text in live)
-        assert all(("Join " in text) is not wanted for text in live), "two orders that clash"
+        assert not any("Join " in text for text in live), "two orders that clash"
+        assert all(("What goes together then" in text) is not wanted for text in live)
 
 
 def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(

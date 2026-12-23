@@ -50,6 +50,7 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Plate on the table",
         "tools": [],
@@ -100,6 +101,7 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Screws in",
         "tools": ["Hex key 2.5 mm"],
@@ -143,6 +145,7 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Sensor on the plate",
         "tools": [],
@@ -762,6 +765,7 @@
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Press the arrow.",
             "title": "Upload",
             "warning": null
@@ -925,6 +929,7 @@
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Wave at the sensor.",
             "title": "Wave",
             "warning": null
@@ -958,6 +963,7 @@
           "file": "modules/wiring/stand.kicad_sch",
           "kind": "run"
         },
+        "stops": false,
         "text": null,
         "title": "Sensor power",
         "warning": null,
@@ -994,6 +1000,7 @@
           "source": {
             "kind": "written_after_the_run_by_an_ai"
           },
+          "stops": false,
           "text": "Touch the tips.",
           "title": "Beep",
           "warning": null
