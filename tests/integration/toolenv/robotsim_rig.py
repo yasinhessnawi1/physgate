@@ -55,7 +55,7 @@ def say(record):
     sys.stdout.write(json.dumps(record) + "\n")
     sys.stdout.flush()
 def misbehave(how):
-    if how == "hang": time.sleep(600)
+    if how == "hang": time.sleep(20)
     if how == "garbage": print("no json", flush=True)
     if how == "no driver":
         say({{"type": "step", "resets": 0, "evidence_end": None, "imu_reads": 0}})

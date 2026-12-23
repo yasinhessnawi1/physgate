@@ -61,6 +61,9 @@ NOT_SHOWN = (
     "which way a motor turns on red positive, which encoder channel leads and how the inertial "
     "sensor is mounted, where the design does not say: a run holds for the setting it names only, "
     "and a bench check settles it",
+    "commands over USB and what needs one: driving, turning, stopping at an obstacle",
+    "the noise of the sensors, and vibration",
+    "whether the parts and pads survive a fall, and what they do as they give",
     "uneven or soft floors, and the flex of the frame, tyres and gears",
     "the motors' inductance and heating; the driver's current limit and thermal shutdown",
     "the pack's discharge: its voltage sags with current and does not fall with time",
