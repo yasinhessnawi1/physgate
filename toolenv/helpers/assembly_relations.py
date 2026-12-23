@@ -19,7 +19,8 @@ more; what is left over is a clash like any other:
 - **gear mesh**: the space inside both gears' tip circles. Tips, roots and the distance between the
   centres follow from the stated module and numbers of teeth (ISO 53's basic rack) and are held to
   the solids: circles about each gear's axis must cross as many teeth as stated, at the tips, at the
-  pitch circle and at the depth the other gear's tips reach. Where the solids are other gears than
+  pitch circle and at the depth the other gear's tips reach, and the teeth must take half of the
+  pitch circle, and no more than that at their tips. Where the solids are other gears than
   that, or have no teeth, whether they clash is not decided; where they are those gears at another
   distance, it is a clash. Where a tooth stands beside the other's tooth is not looked at;
 - **other gears** (crossing axes, shifted teeth): covers nothing and leaves the pair not decided;
@@ -76,6 +77,8 @@ from assembly_numbers import (  # noqa: E402
     STICK_OUT,
     STICK_OUT_MOST,
     TOOTH_ROOT,
+    TOOTH_SHARE,
+    TOOTH_SHARE_OFF,
     TOOTH_TIP,
     WAYS,
     WHOLE,
@@ -634,11 +637,21 @@ class Relations:
                 return "has no teeth drawn"
             return f"has no gaps between its teeth down to {reach:.2f} mm from its axis"
         for radius, where in ((deep, "roots"), (pitch, "middle"), (tips - LENGTH_MM, "tips")):
-            there, _ = solids.arcs(shape, level, axis, radius)
+            there, share = solids.arcs(shape, level, axis, radius)
             if there != teeth:
                 return (
                     f"has {there} teeth at their {where}, {radius:.2f} mm from its axis, where the "
                     f"record states {teeth} of module {module:g}"
+                )
+            if where == "middle" and abs(share - TOOTH_SHARE) > TOOTH_SHARE_OFF:
+                return (
+                    f"has teeth that take {share:.0%} of their pitch circle, where the standard's "
+                    f"take {TOOTH_SHARE:.0%}"
+                )
+            if where == "tips" and share > TOOTH_SHARE + TOOTH_SHARE_OFF:
+                return (
+                    f"has teeth that take {share:.0%} of the circle at their tips, where they "
+                    f"should take no more than {TOOTH_SHARE:.0%}"
                 )
         past = _corner(relation, side) + LENGTH_MM
         beyond, part = solids.arcs(shape, level, axis, past)

@@ -85,6 +85,12 @@ TOLERANCES: Mapping[str, Mapping[str, Any]] = {
     # The basic rack of ISO 53: tips one module outside the pitch circle, roots 1.25 inside it.
     "tooth_tip": _entry(1.0, "1", "a tooth's tip lies this many modules outside the pitch circle"),
     "tooth_root": _entry(1.25, "1", "and its root this many modules inside it"),
+    # Half of the pitch is tooth and half is gap. Real pairs are cut a little thin, for play: at
+    # module 1, two gears each at the lower end have 0.19 mm of it.
+    "tooth_share": _entry(0.5, "1", "teeth take this part of the pitch circle"),
+    "tooth_share_off": _entry(
+        0.03, "1", "a gear whose teeth take more or less of it by over this is not decided"
+    ),
     "least_teeth": _entry(6, "1", "a gear with fewer teeth is not taken for one"),
     "volume_noise": _entry(
         1e-6,
@@ -128,6 +134,8 @@ WHOLE: float = TOLERANCES["round_whole"]["value"]
 PARALLEL_DEG: float = TOLERANCES["parallel"]["value"]
 TOOTH_TIP: float = TOLERANCES["tooth_tip"]["value"]
 TOOTH_ROOT: float = TOLERANCES["tooth_root"]["value"]
+TOOTH_SHARE: float = TOLERANCES["tooth_share"]["value"]
+TOOTH_SHARE_OFF: float = TOLERANCES["tooth_share_off"]["value"]
 LEAST_TEETH: int = TOLERANCES["least_teeth"]["value"]
 AGREEMENT: float = TOLERANCES["volume_noise"]["value"]
 AGREEMENT_MM3: float = TOLERANCES["volume_noise_least"]["value"]

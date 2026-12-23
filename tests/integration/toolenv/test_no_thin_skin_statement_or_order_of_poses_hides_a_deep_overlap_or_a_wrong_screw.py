@@ -317,6 +317,14 @@ CASES: dict[str, Any] = {
     "teeth_too_long": _gears(a=_gear(tip=1.6)),
     "teeth_in_a_ring": _gears(a=_gear() | {"plus": [_rod(26, 6, holes=[_hole(21.99)])]}),
     "gears_apart": _gears(20.4),
+    # The stated number of teeth on the stated circles, each drawn too wide or too thin.
+    "teeth_a_little_wide": _gears(a=_gear(wide=0.55), b=_gear(wide=0.55, phase=9)),
+    "teeth_too_wide": _gears(a=_gear(wide=0.65), b=_gear(wide=0.65, phase=9)),
+    "teeth_far_too_wide": _gears(a=_gear(wide=0.8), b=_gear(wide=0.8, phase=9)),
+    "one_gear_s_teeth_too_wide": _gears(b=_gear(wide=0.65, phase=9)),
+    "teeth_too_thin": _gears(a=_gear(wide=0.42)),
+    "teeth_wide_at_their_tips": _gears(a=_gear(wide_tip=0.75), b=_gear(phase=9)),
+    "gears_with_play": _gears(a=_gear(wide=0.48), b=_gear(wide=0.48, phase=9)),
     "few_teeth": _gears(teeth_a=count(4), teeth_b=count(36)),
     "bevel": _case(
         {"ga": _rod(20, 8), "gb": _rod(20, 8, (12, 0, 0), lies=[0, 90, 0])},
@@ -527,6 +535,7 @@ def _notes(told: dict[str, Any]) -> list[str]:
         "press_as_tight_as_made",
         "gears_flat",
         "gears_round",
+        "gears_with_play",
         "gears_half_beside",
         "good_screw",
         "m3_in_m3",
@@ -686,6 +695,12 @@ def test_a_press_fit_no_one_makes_covers_nothing(told: Told, name: str, words: s
         ("gears_with_shallow_roots", "no gaps"),
         ("gears_shifted", "teeth"),
         ("gear_beside_a_disc", "no teeth drawn"),
+        ("teeth_a_little_wide", "take 55% of their pitch circle"),
+        ("teeth_too_wide", "take 65% of their pitch circle"),
+        ("teeth_far_too_wide", "take 80% of their pitch circle"),
+        ("one_gear_s_teeth_too_wide", "gb has teeth that take 65% of their pitch circle"),
+        ("teeth_too_thin", "take 42% of their pitch circle"),
+        ("teeth_wide_at_their_tips", "of the circle at their tips"),
         ("few_teeth", "too few"),
         ("bevel", "crossing axes"),
     ],
@@ -715,8 +730,12 @@ def test_gears_that_miss_each_other_along_their_axis_or_stand_apart_are_found(to
     assert hub["numbers"]["together"]["value"] == pytest.approx(8)
 
 
-def test_the_report_says_that_tooth_phase_is_not_checked(told: Told) -> None:
-    assert "Tooth phase" in told["gears_flat"]["text"]
+@pytest.mark.parametrize(
+    "words",
+    ["Tooth phase", "The form of each tooth", "Which of two parts is the soft one", "in a slot"],
+)
+def test_the_report_says_what_is_taken_at_the_record_s_word(told: Told, words: str) -> None:
+    assert words in told["gears_flat"]["text"].split("Not covered")[1]
 
 
 # ---- screws ----

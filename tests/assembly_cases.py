@@ -32,8 +32,13 @@ def toothed(gear, length):
     shape = Cylinder(root, length)
     for index in range(teeth):
         turn = Rot(0, 0, 360 * index / teeth + gear.get("phase", 0))
-        box = Box(tips - root + 0.4, math.pi * module / 2, length)
+        wide = math.pi * module * gear.get("wide", 0.5)
+        box = Box(tips - root + 0.4, wide, length)
         shape += turn * Pos((tips + root) / 2 - 0.2, 0, 0) * box
+        if "wide_tip" in gear:
+            # The outer half of the tooth alone is drawn wider.
+            box = Box(module / 2, math.pi * module * gear["wide_tip"], length)
+            shape += turn * Pos(tips - module / 4, 0, 0) * box
     return shape & Cylinder(tips, length) if gear.get("round") else shape
 
 

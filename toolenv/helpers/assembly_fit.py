@@ -72,6 +72,7 @@ import assembly_solids as solids  # noqa: E402
 import fastener_table  # noqa: E402
 import geometry  # noqa: E402
 from assembly_numbers import (  # noqa: E402
+    CRUSHED,
     HOLD_MM,
     LINES_DRAWN,
     LISTED_MM,
@@ -121,6 +122,12 @@ NOT_COVERED = (
     "Tooth phase: where the teeth of two gears stand to each other. A tooth that stands on a tooth "
     "and not in the gap beside it is not told. Gears whose axes cross, or whose teeth are shifted "
     "or not drawn, are not decided at all.",
+    "The form of each tooth. A gear is held to its number of teeth, its circles, and how much of "
+    "the pitch circle and of the tip circle all its teeth take together.",
+    "Which of two parts is the soft one in a stated crush: that is taken at the record's word. "
+    f"Where the hard one is named by mistake, an overlap of up to {CRUSHED:.0%} of its thickness "
+    "is let pass.",
+    "A screw at another place in a slot. It is checked at the one place the record gives it.",
     f"What bridges a stated hold. It is taken at the record's word up to {HOLD_MM:g} mm.",
     "Whether what touches is also fastened: pieces that only rest on each other count as held.",
     "What a part is made of. A thread's material is taken at the record's word.",
