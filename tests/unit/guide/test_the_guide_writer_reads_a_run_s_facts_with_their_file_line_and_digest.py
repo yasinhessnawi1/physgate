@@ -16,7 +16,7 @@ import pytest
 
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.facts import Collected, Figure, Place, ShoppingFact, WiredJudged
-from physgate.build.guide.writer.literals import NOT_STATED, Literals
+from physgate.build.guide.writer.literals import NOT_STATED, Literals, Stated
 from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import colour_of, label_of, volts_of, wiring_of
 from physgate.build.guide.writer.safety import by_words, judge
@@ -485,48 +485,91 @@ def test_lists_that_name_each_other_are_read_to_a_limit() -> None:
     assert Literals("\n".join(lines).encode(), "wide.py").value("a11") is not None
 
 
+_ROWS = "P = [('a', 1), ('b', 2)]\nN = 3\n"
+
+
 @pytest.mark.parametrize(
     "after",
     [
         "P[0] = 9",
         "P.append(2)",
-        "P[0].append(2)",
         "del P[0]",
         "P[1] += 1",
-        "from m import *",
+        "P += [2]",
+        "P[:] = []",
+        "for P[0] in (1, 2):\n    pass",
         "Q = P\nQ.append(2)",
+        "Q = P[:]",
         "Q = [P]\nQ[0].append(2)",
-        "Q = []\nQ.append(P)\nQ[0].append(2)",
         "Q = {}\nQ['a'] = P\nQ['a'].append(2)",
-        "(P if P else [])[0].append(2)",
-        "[row.append(2) for row in P]",
-        "for a, b in zip(P, P):\n    a.append(2)",
+        "(P if N else [])[0].append(2)",
+        "(Q := P).append(2)",
+        "add = P.append\nadd(2)",
+        "add = getattr(P, 'append')",
         "import json\njson.other(rows=P)",
-        "for row in P:\n    row.append(2)",
-        "def f(held):\n    held.append(2)\nf(P)",
-        "def f():\n    P.append(2)",
         "import random\nrandom.shuffle(P)",
+        "import operator\noperator.setitem(P, 0, 1)",
+        "def f(held):\n    held.append(2)\nf(P)",
+        "def f(held=P):\n    held.append(2)\nf()",
+        "def f():\n    P.append(2)",
+        "def f():\n    return P\nf().append(2)",
+        "def f():\n    yield P",
+        "f = lambda: P\nf().append(2)",
+        "class A:\n    rows = P\nA.rows.append(2)",
+        "list(map(change, [P]))",
+        "list(map(P.append, [2]))",
+        "def len(held):\n    held.append(2)\nlen(P)",
+        "def f(len):\n    len(P)",
+        "import other\nother.rows = P",
+        "import sys\nsys.modules[__name__].P.append(2)",
+        "import sys as s\ns.modules[__name__].P.append(2)",
+        "from sys import modules\nmodules[__name__].P.append(2)",
+        "import sys\ngetattr(sys, 'modules')[__name__].P.append(2)",
+        "import sys\nsys._getframe().f_globals['P'].append(2)",
+        "import importlib\nimportlib.import_module('p').P.append(2)",
+        "import p\np.P.append(2)",
+        "from . import p\np.P.append(2)",
+        "import __main__\n__main__.P.append(2)",
+        "exec('P.append(2)')",
+        "eval('P.append(2)')",
+        "run = exec\nrun('P.append(2)')",
+        "import builtins\nbuiltins.exec('P.append(2)')",
         "globals()['P'] = 3",
+        "vars()['P'] = 3",
+        "f.__globals__['P'].append(2)",
+        "from m import *",
         "try:\n    pass\nexcept OSError as P:\n    pass",
         "match 3:\n    case P:\n        pass",
     ],
 )
-def test_a_value_the_file_may_change_later_is_not_readable(after: str) -> None:
-    said = Literals(f"P = [[1], 1]\nROWS = [('a', P)]\n{after}\n".encode(), "p.py")
+def test_a_list_with_any_use_that_may_change_it_is_not_readable(after: str) -> None:
+    said = Literals(f"{_ROWS}{after}\n".encode(), "p.py")
     assert said.value("P") is None
     assert said.rows("P") == ()
     assert said.changed("P")
-    assert [one.value for one in said.rows("ROWS")] in ([("a", NOT_STATED)], [])
 
 
-def test_a_value_that_is_only_read_stays_readable() -> None:
-    text = (
-        "from m import *\nP = [(1, 2)]\nN = 3\n"
-        "print(len(P))\nOTHER = [a for a, _ in P]\nOTHER.append(N)\n"
-        "def f():\n    held = sorted(P)\n    held.append(P[0])\n    return held\n"
-    )
-    said = Literals(text.encode(), "p.py")
-    assert [one.value for one in said.rows("P")] == [(1, 2)]
+@pytest.mark.parametrize("held", ["[[1], 2]", "[([1], 2)]", "{'a': [1]}", "[*OTHER]", "{**OTHER}"])
+def test_a_list_that_holds_another_one_is_not_readable(held: str) -> None:
+    # Whoever is handed an entry could change it, so no use of the outer list proves anything.
+    said = Literals(f"OTHER = []\nP = {held}\n".encode(), "p.py")
+    assert said.changed("P") or said.rows("P") == (Stated(NOT_STATED, 2),)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "print(len(P))",
+        "for name, _ in P:\n    print(name)",
+        "OTHER = [a for a, _ in P]\nOTHER.append(N)",
+        "def f():\n    held = sorted(P)\n    held.append(P[0])\n    return held",
+        "ANY = ('a', 1) in P",
+        "import sys\nprint(sys.argv)",
+    ],
+)
+def test_a_list_that_is_only_read_stays_readable(after: str) -> None:
+    said = Literals(f"{_ROWS}{after}\n".encode(), "p.py")
+    assert [one.value for one in said.rows("P")] == [("a", 1), ("b", 2)]
     assert not said.changed("P")
     held = said.value("N")
     assert held is not None
