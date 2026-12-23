@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import html
 import json
 import re
 import subprocess
@@ -135,7 +136,12 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
         if any(r["measured"]["outcome"]["value"] != "stood" for r in runs[2 * i : 2 * i + 2])
     }
     named = page[page.index("Each number changed alone") :].split("<table")[0]
-    assert {e["what"] for e in found["assumed_numbers"] if f"{e['what']}</b>" in named} == felled
+    called = ask("import report; out(report.NAMES)")
+    assert {
+        e["what"]
+        for e in found["assumed_numbers"]
+        if f"<b>{html.escape(called.get(e['what'], e['what']))}</b>" in named
+    } == felled
     assert ("is far enough off" in page) is bool(felled)
 
 

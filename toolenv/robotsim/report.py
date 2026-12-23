@@ -49,6 +49,24 @@ BENCH = {
         "to its back? Are the parts on the board's upper side?",
     ),
 }
+#: An assumed number in plain words; one without an entry keeps the name it has in the files.
+NAMES = {
+    **{f"imu.accel_zero.{k}": f"error of the acceleration sensor at rest, {k.upper()} axis"
+       for k in "xyz"},
+    **{f"imu.gyro_zero.{k}": f"error of the turning-rate sensor at rest, {k.upper()} axis"
+       for k in "xyz"},
+    "wheels.friction": "grip of the wheels on the floor",
+    "wheels.rolling_resistance": "rolling resistance of the wheels",
+    "contacts.friction": "grip of the body on the floor",
+    "contacts.stiffness_time": "softness of a contact (its time to settle)",
+    "motor.driver_resistance": "resistance of the motor driver",
+    "motor.rotor_inertia": "inertia of the motor's rotor",
+    "motor.friction_torque": "friction in the motor and its gears",
+    "motor.gear_play": "play in the gears",
+    "battery.resistance": "resistance of the battery and its leads",
+}  # fmt: skip
+UNITS = {"1": "", "deg": "degrees", "deg/s": "degrees/s", "m/s**2": "m/s\u00b2",
+         "N*m": "N\u00b7m", "kg*m**2": "kg\u00b7m\u00b2"}  # fmt: skip
 STOOD, FELL = "stood", "fell"
 _PLOT = (330, 150)
 _MARGIN = (44, 8, 10, 22)  # left, right, top, bottom
@@ -75,11 +93,21 @@ def _number(value: float, digits: int = 3) -> str:
     return f"{float(text):g}" if abs(value) >= 1e-3 or value == 0 else text
 
 
+def _with_unit(value: float, unit: str) -> str:
+    return f"{_number(value)} {UNITS.get(unit, unit)}".strip()
+
+
+def called(entry: dict[str, Any], *, unit: bool = False) -> str:
+    """An assumed number's name in plain words, escaped, with its unit where asked."""
+    name = NAMES.get(entry["what"], entry["what"])
+    shown = UNITS.get(entry["unit"], entry["unit"])
+    return escape(f"{name} ({shown})" if unit and shown else name)
+
+
 def _quantity(found: dict[str, Any] | None) -> str:
     if found is None or found["value"] is None:
         return "-"
-    unit = {"1": "", "deg": "degrees"}.get(found["unit"], found["unit"])
-    return f"{_number(found['value'])} {unit}".strip()
+    return _with_unit(found["value"], found["unit"])
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:
@@ -368,13 +396,18 @@ def _bench(report: dict[str, Any]) -> str:
             else ""
         )
         items.append(f"{_tag('b', escape(title))} {escape(how)}{only}")
+    if any(entry["what"].startswith("imu.gyro_zero") for entry in _felled_by(report)):
+        items.append(
+            f"{_tag('b', 'What does the sensor read at rest?')} Lay the robot still and read its "
+            "turning rates. Each should be near 0 degrees/s. The robot fell when one was far "
+            "enough off; the short answer says at which values."
+        )
     return (
         _tag("h2", "Check these on the bench first")
         + _tag("ol", *(_tag("li", item) for item in items))
         + _tag(
             "p",
-            "The three answers belong together: the robot stands only in the "
-            "combinations listed above.",
+            "The answers belong together: the robot stood only in the combinations listed above.",
         )  # fmt: skip
     )
 
@@ -501,17 +534,27 @@ def _alone(report: dict[str, Any]) -> list[tuple[dict[str, Any], list[tuple[floa
     ]
 
 
-def _felled(report: dict[str, Any]) -> list[str]:
+def _felled_by(report: dict[str, Any]) -> list[dict[str, Any]]:
     """The assumed numbers that alone, somewhere in their range, end the robot's standing."""
     return [
-        f"{_tag('b', escape(entry['what']))} (stood at "
+        entry
+        for entry, runs in _alone(report)
+        if any(r["measured"]["outcome"]["value"] != STOOD for _, r in runs)
+    ]
+
+
+def _felled(report: dict[str, Any]) -> list[str]:
+    """Those numbers in words, with the values the robot stood and did not stand at."""
+    return [
+        f"{_tag('b', called(entry))} (stood at "
         + (", ".join(_number(v) for v, r in runs if r["measured"]["outcome"]["value"] == STOOD)
            or "none")
         + "; not at "
         + ", ".join(_number(v) for v, r in runs if r["measured"]["outcome"]["value"] != STOOD)
-        + f" {escape(entry['unit'])})"
+        + escape(f" {UNITS.get(entry['unit'], entry['unit'])}".rstrip())
+        + ")"
         for entry, runs in _alone(report)
-        if any(r["measured"]["outcome"]["value"] != STOOD for _, r in runs)
+        if entry in _felled_by(report)
     ]  # fmt: skip
 
 
@@ -527,22 +570,25 @@ def _sweeps(report: dict[str, Any]) -> str:
     ]  # fmt: skip
     if sweeps["grid"]:
         (down, across) = sweeps["grid_of"]
-        units = {entry["what"]: entry["unit"] for entry in report["assumed_numbers"]}
+        numbers = {entry["what"]: entry for entry in report["assumed_numbers"]}
+        units = {what: entry["unit"] for what, entry in numbers.items()}
         cells = {
             (r["setting"][down["what"]], r["setting"][across["what"]]): r for r in sweeps["grid"]
         }
 
         rows = [
-            [f"{_number(d)} {escape(units[down['what']])}",
+            [escape(_with_unit(d, units[down["what"]])),
              *(_cell(cells[(d, a)]) for a in across["values"])]
             for d in down["values"]
         ]  # fmt: skip
-        head = [f"{escape(down['what'])} (down), {escape(across['what'])} (across)"]
-        head += [f"{_number(a)} {escape(units[across['what']])}" for a in across["values"]]
+        head = [
+            f"{called(numbers[down['what']])} (down), {called(numbers[across['what']])} (across)"
+        ]
+        head += [escape(_with_unit(a, units[across["what"]])) for a in across["values"]]
         out += [_tag("p", "Both at once, with the largest tilt it reached:"), _table(head, rows)]
     if sweeps["alone"]:
         rows = [
-            [f"{escape(entry['what'])} ({escape(entry['unit'])})",
+            [called(entry, unit=True),
              *(_cell(r, f"{_number(value)}: ") for value, r in runs)]
             for entry, runs in _alone(report)
         ]  # fmt: skip
@@ -576,7 +622,7 @@ def _sweeps(report: dict[str, Any]) -> str:
                 [_what_happened(r), *(_number(r["setting"][what]) for what in whats)]
                 for r in others
             ]
-            head = ["What happened", *(f"{escape(e['what'])} ({escape(e['unit'])})"
+            head = ["What happened", *(called(e, unit=True)
                                        for e in report["assumed_numbers"])]  # fmt: skip
             words = f"The {len(others)} draws that did not stand, with their values"
             out.append(_tag("details", _tag("summary", words), _table(head, rows)))
@@ -585,12 +631,14 @@ def _sweeps(report: dict[str, Any]) -> str:
 
 def _assumed(report: dict[str, Any]) -> str:
     rows = [
-        [escape(c["what"]), escape(report["shown_setting"][c["what"]]),
+        [f"{escape(SHORT.get(c['what'], c['what']))}<br>{_tag('code', escape(c['what']))}",
+         escape(report["shown_setting"][c["what"]]),
          "; ".join(map(escape, c["options"])), escape(c["why"])]
         for c in report["choices"]
     ]  # fmt: skip
     rows += [
-        [escape(e["what"]), f"{_number(e['value'])} {escape(e['unit'])}",
+        [f"{called(e)}<br>{_tag('code', escape(e['what']))}",
+         escape(_with_unit(e["value"], e["unit"])),
          f"{_number(e['range'][0])} to {_number(e['range'][1])}", escape(e["why"])]
         for e in report["assumed_numbers"]
     ]  # fmt: skip
