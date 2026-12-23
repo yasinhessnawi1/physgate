@@ -54,6 +54,14 @@ _DIRECTIONS = {
     "forward": (1, 0, 0), "back": (-1, 0, 0), "left": (0, 1, 0), "right": (0, -1, 0),
     "up": (0, 0, 1), "down": (0, 0, -1),
 }  # fmt: skip
+#: How a sensor board may sit: where its X arrow and its component side (Z) point. Y follows,
+#: the chip's axes being right-handed.
+MOUNTINGS = tuple(
+    f"x {x}, z {z}"
+    for x in _DIRECTIONS
+    for z in _DIRECTIONS
+    if not np.dot(_DIRECTIONS[x], _DIRECTIONS[z])
+)
 _TURNS = ("clockwise", "counterclockwise")
 _COLUMNS = ("item", "mass_kg", "x_mm", "y_mm", "z_mm", "group")
 _MAX_PARTS = 1000
@@ -190,6 +198,12 @@ def _parts(path: str, left_out: list[str]) -> list[tuple[str, float, Any, str]]:
     return found
 
 
+def mounted(words: str) -> Any:
+    """The sensor's x, y and z axes on the robot's own, from one of ``MOUNTINGS``."""
+    x, z = (np.array(_DIRECTIONS[part.split()[1]], dtype=float) for part in words.split(", "))
+    return np.array([x, np.cross(z, x), z])
+
+
 def _symbol(reader: Reader, given: Any, where: str) -> tuple[str, str] | None:
     """A variable of the firmware as (symbol, type), or None where the design says it has none."""
     text = reader.text(given, where)
@@ -212,7 +226,7 @@ def _together(items: list[tuple[float, Any, Any]]) -> tuple[float, Any, Any]:
     return mass, centre, inertia
 
 
-def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
+def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Robot:
     """The robot described at ``path``, with assumed values replaced by ``overrides``."""
     reader = Reader(overrides)
     raw = fields(
@@ -273,14 +287,20 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
         raise RobotError("meshes is not a list of files")
     meshes = [beside(path, name, f"meshes[{i}]") for i, name in enumerate(names)]
 
-    imu = fields(raw["imu"], "imu", ("place", "x", "y", "z"), ("accel_zero", "gyro_zero"))
-    axes = np.array(
-        [_DIRECTIONS[reader.choice(imu[a], f"imu.{a}", tuple(_DIRECTIONS))] for a in "xyz"],
-        dtype=float,
-    )
-    if not np.allclose(np.cross(axes[0], axes[1]), axes[2]):
-        raise RobotError("imu.x, y and z are not the axes of a right-handed chip")
-    still = [0.0, 0.0, 0.0]
+    imu = fields(raw["imu"], "imu", ("place", "mounting"), ("accel_zero", "gyro_zero"))
+    axes = mounted(reader.choice(imu["mounting"], "imu.mounting", MOUNTINGS))
+
+    def zero(name: str, dimension: str) -> Any:
+        """The sensor's reading at rest on each of its axes; none where nothing is said."""
+        given = fields(imu.get(name, {}), f"imu.{name}", (), ("x", "y", "z"))
+        return np.array(
+            [
+                reader.number(given[a], f"imu.{name}.{a}", dimension, low=-math.inf)
+                if a in given
+                else 0.0
+                for a in "xyz"
+            ]
+        )
 
     motor = fields(
         raw["motor"],
@@ -311,16 +331,8 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
         meshes=meshes,
         imu_place=np.array(reader.numbers(imu["place"], "imu.place", "length", (3,))),
         imu_axes=axes,
-        imu_accel_zero=np.array(
-            reader.numbers(imu["accel_zero"], "imu.accel_zero", "acceleration", (3,))
-            if "accel_zero" in imu
-            else still
-        ),
-        imu_gyro_zero=np.array(
-            reader.numbers(imu["gyro_zero"], "imu.gyro_zero", "angular rate", (3,))
-            if "gyro_zero" in imu
-            else still
-        ),
+        imu_accel_zero=zero("accel_zero", "acceleration"),
+        imu_gyro_zero=zero("gyro_zero", "angular rate"),
         wheel_friction=number(given["friction"], "wheels.friction", "number"),
         rolling_resistance=number(
             given["rolling_resistance"], "wheels.rolling_resistance", "number"

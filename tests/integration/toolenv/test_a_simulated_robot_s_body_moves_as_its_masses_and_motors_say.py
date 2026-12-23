@@ -69,7 +69,7 @@ out({"mass": robot.mass, "centre": robot.body_centre.tolist(), "pitch": robot.bo
     # Every value nobody stated is listed, and nothing the design states is.
     assert set(found["assumed"]) == {
         "wheels.friction", "wheels.rolling_resistance", "contacts.friction",
-        "contacts.stiffness_time", "imu.x", "imu.y", "imu.z", "motor.rotor_inertia",
+        "contacts.stiffness_time", "imu.mounting", "motor.rotor_inertia",
         "motor.friction_torque", "motor.gear_play", "motor.red_positive_turns",
         "motor.a_leads_b_turning", "battery.resistance",
     }  # fmt: skip
@@ -285,8 +285,8 @@ def test_each_motor_turns_its_wheel_the_way_its_side_and_its_leads_say(tmp_path:
         DRIVE,
         _robot(
             tmp_path / "b",
-            motor__red_positive_turns=way("clockwise"),
-            motor__a_leads_b_turning=way("clockwise"),
+            motor__red_positive_turns=way("clockwise", "counterclockwise"),
+            motor__a_leads_b_turning=way("clockwise", "counterclockwise"),
         ),
         "[0.3, 0.3]",
     )
@@ -316,12 +316,13 @@ out({"held": held, "turning": machine.imu()[1]})
     # The same sensor turned a quarter to the left, with a zero level of its own.
     turned = _robot(
         tmp_path / "b",
-        imu__x=way("left"),
-        imu__y=way("back"),
-        imu__gyro_zero=stated([0, 0, 3], "deg/s"),
-        imu__accel_zero=stated([G / 10, 0, 0], "m/s**2"),
+        imu__gyro_zero={"z": assumed(0, "deg/s", -20, 20)},
+        imu__accel_zero={"x": assumed(0, "m/s**2", -1, 1)},
     )
-    found = ask(script, turned)
+    set_so = (
+        """{"imu.mounting": "x left, z up", "imu.gyro_zero.z": 3.0, "imu.accel_zero.x": 0.980665}"""
+    )
+    found = ask(script.replace("sys.argv[2])", f"sys.argv[2], {set_so})"), turned)
     assert found["held"][0] == pytest.approx([0.1, math.sin(tilt), math.cos(tilt)], abs=1e-9)
     assert found["turning"] == pytest.approx([math.degrees(0.5), 0, 3], abs=1e-6)
 
@@ -378,8 +379,8 @@ else:
         ({"contacts__hulls": {}}, "contacts.hulls"),
         ({"contacts__hulls": {"flat": stated([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], "mm")}},
          "is not a solid"),
-        ({"imu__x": way("up")}, "right-handed"),
-        ({"imu__x": way("north")}, "imu.x.value is not one of"),
+        ({"imu__mounting": way("x up, z down", "x up, z left")}, "imu.mounting.options holds"),
+        ({"imu__mounting": way("x north, z up", "x up, z left")}, "imu.mounting.options holds"),
         ({"own__sail": {"box": stated([1, 1, 1], "mm")}}, "sail, not in the parts list"),
         ({"parts__leave_out": ["mast"]}, "no mast to leave out"),
         ({"parts__file": "../parts.tsv"}, "beside the description"),

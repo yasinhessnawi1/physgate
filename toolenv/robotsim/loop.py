@@ -58,8 +58,8 @@ NEVER_LET_GO = (
 )
 NOT_SHOWN = (
     "which way a motor turns on red positive, which encoder channel leads and how the inertial "
-    "sensor is mounted, where the design does not say: a run holds for the assumed way only, and "
-    "a bench check settles it",
+    "sensor is mounted, where the design does not say: a run holds for the setting it names only, "
+    "and a bench check settles it",
     "uneven or soft floors, and the flex of the frame, tyres and gears",
     "the rotor's spin added to the body's own (the cross term of its inertia through the gear)",
     "the motors' inductance and heating; the driver's current limit and thermal shutdown",
@@ -421,9 +421,12 @@ def _pair(text: str) -> tuple[float, float]:
     return at, rate
 
 
-def _setting(text: str) -> tuple[str, float]:
-    name, value = text.rsplit("=", 1)
-    return name, float(value)
+def _setting(text: str) -> tuple[str, float | str]:
+    name, value = text.split("=", 1)
+    try:
+        return name, float(value)
+    except ValueError:
+        return name, value
 
 
 def _symbol(text: str) -> tuple[str, str]:
@@ -449,7 +452,8 @@ def main(argv: list[str]) -> int:
     )  # fmt: skip
     parser.add_argument(
         "--assume", type=_setting, action="append", default=[], metavar="NAME=VALUE",
-        help="an assumed number's other value, in its own unit and range",
+        help="an assumed number's other value, in its own unit and range, or another of an "
+        "assumed way's options",
     )  # fmt: skip
     parser.add_argument(
         "--watch", type=_symbol, action="append", default=[], metavar="SYMBOL:TYPE",

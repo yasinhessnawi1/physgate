@@ -2,8 +2,10 @@
 
 A quantity is ``{"value": ..., "unit": ..., "source": "..."}`` when the design states it, or
 ``{"value": ..., "unit": ..., "assumed": true, "range": [low, high], "why": "..."}`` when nobody
-does. There is no third kind: a value with neither is refused, so an assumption can never pass
-for a measurement, and every assumed number carries the range it is to be swept over.
+does. Which way a part turns or sits is a word in place of a number, and an assumed one carries
+``options``, the settings it may have, in place of a range. There is no third kind: a value with
+neither is refused, so an assumption can never pass for a measurement, and every assumed one
+says what it is to be swept over. A list of numbers cannot be swept and so cannot be assumed.
 
 It imports nothing of the harness.
 """
@@ -99,10 +101,11 @@ def fields(
 class Reader:
     """Reads the quantities of one description and keeps a list of what was assumed."""
 
-    def __init__(self, overrides: dict[str, float] | None = None) -> None:
-        """Read with ``overrides``: new values for assumed numbers, by their place in it.
+    def __init__(self, overrides: dict[str, float | str] | None = None) -> None:
+        """Read with ``overrides``: other values for what is assumed, by its place in it.
 
-        Each must lie in the range the description gives, in the description's own unit.
+        A number must lie in the range the description gives, in the description's own unit; a
+        word must be one of its options.
         """
         self.overrides = dict(overrides or {})
         self.assumed: list[dict[str, Any]] = []
@@ -114,7 +117,7 @@ class Reader:
         if stated:
             if not isinstance(given["source"], str) or not given["source"].strip():
                 raise RobotError(f"{where}.source is empty")
-            for name in ("range", "why"):
+            for name in ("range", "options", "why"):
                 if name in given:
                     raise RobotError(f"{where}.{name} belongs to an assumed value only")
             return
@@ -141,6 +144,8 @@ class Reader:
                 raise RobotError(f"{where}.range is not [low, high]")
             if where in self.overrides:
                 value = self.overrides.pop(where)
+                if not is_number(value):
+                    raise RobotError(f"{where} is {value}, not a number")
             if not ends[0] <= value <= ends[1]:
                 raise RobotError(f"{where} is {value}, outside its range {ends}")
             self.assumed.append(
@@ -161,7 +166,9 @@ class Reader:
 
     def numbers(self, given: Any, where: str, dimension: str, shape: tuple[int, ...]) -> Any:
         """A list of numbers of ``shape`` in SI; a 0 in ``shape`` is any length."""
-        fields(given, where, ("value", "unit"), ("source", "assumed", "why"))
+        fields(given, where, ("value", "unit"), ("source", "assumed", "range", "why"))
+        if "assumed" in given:
+            raise RobotError(f"{where} is assumed, and a list cannot be swept: state it")
         scale = self._unit(given, where, dimension)
         self._origin(given, where, numeric=False)
 
@@ -174,19 +181,37 @@ class Reader:
                 raise RobotError(f"{where}.value has the wrong shape")
             return [read(inner, left[1:]) for inner in value]
 
-        if "assumed" in given:
-            self._note(given, where)
         return read(given["value"], shape)
 
     def choice(self, given: Any, where: str, allowed: tuple[str, ...]) -> str:
-        """One of a few words, stated or assumed; an assumed one can be the other way."""
-        fields(given, where, ("value",), ("source", "assumed", "why"))
+        """One of the words in ``allowed``, stated, or assumed with the settings it may have."""
+        fields(given, where, ("value",), ("source", "assumed", "options", "why"))
         self._origin(given, where, numeric=False)
         value = given["value"]
-        if value not in allowed:
-            raise RobotError(f"{where}.value is not one of {', '.join(allowed)}")
         if "assumed" in given:
-            self._note(given, where)
+            options = given.get("options")
+            if not isinstance(options, list):
+                raise RobotError(f"{where} is assumed and gives no options to run")
+            for option in options:
+                if option not in allowed:
+                    raise RobotError(f"{where}.options holds {option}, not one of {_few(allowed)}")
+            if len(options) < 2 or len(set(options)) != len(options):
+                raise RobotError(f"{where}.options are not two settings at least, each once")
+            if value not in options:
+                raise RobotError(f"{where}.value is not one of its options")
+            if where in self.overrides:
+                value = self.overrides.pop(where)
+                if value not in options:
+                    raise RobotError(
+                        f"{where} is {value}, not one of its options: {'; '.join(options)}"
+                    )
+            self.assumed.append(
+                {"what": where, "value": value, "options": options, "why": given["why"]}
+            )
+        elif where in self.overrides:
+            raise RobotError(f"{where} is stated by the design and is not swept")
+        if value not in allowed:
+            raise RobotError(f"{where}.value is not one of {_few(allowed)}")
         return str(value)
 
     def text(self, given: Any, where: str) -> str:
@@ -196,12 +221,6 @@ class Reader:
         if not isinstance(given["value"], str) or not given["value"].strip():
             raise RobotError(f"{where}.value is empty")
         return str(given["value"])
-
-    def _note(self, given: dict[str, Any], where: str) -> None:
-        entry = {"what": where, "value": given["value"], "why": given["why"]}
-        if "unit" in given:
-            entry["unit"] = given["unit"]
-        self.assumed.append(entry)
 
     def _unit(self, given: dict[str, Any], where: str, dimension: str) -> float:
         unit = given["unit"]
@@ -213,6 +232,10 @@ class Reader:
         """Refuse an override that named nothing assumed in the description."""
         if self.overrides:
             raise RobotError(f"nothing assumed is called {', '.join(sorted(self.overrides))}")
+
+
+def _few(words: tuple[str, ...]) -> str:
+    return "; ".join(words)
 
 
 def beside(path: str, name: Any, where: str) -> str:

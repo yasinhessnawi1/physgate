@@ -16,7 +16,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from robot_fixture import NETS, ROBOT, VALUES, netlist, swapped, write_robot
+from robot_fixture import NETS, ROBOT, VALUES, netlist, swapped, way, write_robot
 
 ROBOTSIM = Path(__file__).resolve().parents[3] / "toolenv" / "robotsim"
 MOTORS = {"M1": "left", "M2": "right"}
@@ -182,6 +182,51 @@ def test_a_number_without_a_unit_or_an_origin_is_refused(
 ) -> None:
     with pytest.raises(quantities.RobotError, match=said):
         quantities.Reader().number(given, "wheels.radius", "length")
+
+
+TURNS = ("clockwise", "counterclockwise")
+
+
+def test_an_assumed_way_is_listed_with_its_settings_and_can_be_set_to_another(
+    quantities: ModuleType,
+) -> None:
+    given = way("clockwise", "counterclockwise")
+    reader = quantities.Reader({"motor.turns": "counterclockwise"})
+    assert reader.choice(given, "motor.turns", TURNS) == "counterclockwise"
+    assert reader.assumed == [
+        {"what": "motor.turns", "value": "counterclockwise", "options": list(TURNS),
+         "why": "a test"}
+    ]  # fmt: skip
+    reader.finish()
+
+
+@pytest.mark.parametrize(
+    ("given", "override", "said"),
+    [
+        ({"value": "clockwise", "assumed": True, "why": "a"}, None, "no options to run"),
+        (way("clockwise"), None, "two settings at least"),
+        (way("clockwise", "clockwise"), None, "two settings at least"),
+        (way("clockwise", "sideways"), None, "options holds sideways"),
+        ({**way("clockwise", "counterclockwise"), "value": "still"}, None, "is not one of"),
+        ({**way("clockwise", "counterclockwise"), "options": 2}, None, "no options to run"),
+        ({"value": "clockwise", "source": "a", "options": list(TURNS)}, None, "belongs to an"),
+        (way("clockwise", "counterclockwise"), "still", "is still, not one of its options"),
+        (way("clockwise", "counterclockwise"), 1.0, "is 1.0, not one of its options"),
+        ({"value": "clockwise", "source": "a"}, "counterclockwise", "stated by the design"),
+    ],
+)
+def test_an_assumed_way_without_settings_to_run_is_refused(
+    quantities: ModuleType, given: object, override: object, said: str
+) -> None:
+    reader = quantities.Reader({} if override is None else {"motor.turns": override})
+    with pytest.raises(quantities.RobotError, match=said):
+        reader.choice(given, "motor.turns", TURNS)
+
+
+def test_an_assumed_list_is_refused_for_it_cannot_be_swept(quantities: ModuleType) -> None:
+    given = {"value": [1, 2, 3], "unit": "mm", "assumed": True, "why": "a"}
+    with pytest.raises(quantities.RobotError, match="a list cannot be swept"):
+        quantities.Reader().numbers(given, "imu.place", "length", (3,))
 
 
 def test_a_stated_number_is_not_swept_and_a_sweep_of_nothing_is_refused(

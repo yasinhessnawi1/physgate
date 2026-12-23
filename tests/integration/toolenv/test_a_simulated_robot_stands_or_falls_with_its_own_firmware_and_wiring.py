@@ -111,6 +111,28 @@ def test_with_the_encoders_leads_exchanged_the_firmware_counts_backwards_and_it_
     )
 
 
+@pytest.mark.parametrize(
+    ("setting", "stands"),
+    [
+        ("motor.red_positive_turns=clockwise", False),
+        ("motor.a_leads_b_turning=clockwise", False),
+        ("imu.mounting=x back, z up", False),
+    ],
+)
+def test_the_way_a_part_turns_or_sits_can_be_set_from_outside_and_decides_the_run(
+    sketch: Path, tmp_path: Path, setting: str, stands: bool
+) -> None:
+    description, drawing = write_robot(tmp_path)
+    done = loop("--robot", description, "--netlist", drawing, "--elf", sketch, "--seconds", "2.5",
+                "--tilt-deg", "1", "--assume", setting)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    found = json.loads(done.stdout)
+    assert (found["measured"]["outcome"]["value"] == "stood") is stands
+    name, value = setting.split("=")
+    entry = next(entry for entry in found["assumed"] if entry["what"] == name)
+    assert entry["value"] == value and value in entry["options"]
+
+
 def test_the_same_run_twice_gives_the_same_trace(
     standing: tuple[dict[str, Any], list[dict[str, Any]]], sketch: Path, tmp_path: Path
 ) -> None:
@@ -169,7 +191,12 @@ def test_the_answer_is_labelled_and_lists_what_it_assumed(
                           "assumed", "not_shown"}  # fmt: skip
     assert found["label"] == "simulated" and found["mujoco"] == "3.17.0"
     names = {entry["what"] for entry in found["assumed"]}
-    assert {"motor.gear_play", "battery.resistance", "motor.red_positive_turns", "imu.x"} <= names
+    assert {
+        "motor.gear_play",
+        "battery.resistance",
+        "motor.red_positive_turns",
+        "imu.mounting",
+    } <= names
     assert any("bench check" in line for line in found["not_shown"])
     measured = dict(found["measured"])
     board = measured.pop("board")
@@ -182,6 +209,8 @@ def test_the_answer_is_labelled_and_lists_what_it_assumed(
     [
         (("--assume", "motor.gear_play=9"), "outside its range"),
         (("--assume", "motor.resistance=5"), "stated by the design"),
+        (("--assume", "motor.red_positive_turns=sideways"), "is sideways, not one of its options"),
+        (("--assume", "motor.gear_play=much"), "motor.gear_play is much, not a number"),
         (("--watch", "nothing:int8"), "nothing is not a variable in the ELF"),
         (("--seconds", "0"), "a run lasts more than 0"),
         (("--push", "3.2,1"), "falls after the end"),

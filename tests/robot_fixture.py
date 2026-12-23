@@ -22,8 +22,8 @@ def assumed(value: float, unit: str, low: float, high: float) -> dict[str, Any]:
     return {"value": value, "unit": unit, "assumed": True, "range": [low, high], "why": "a test"}
 
 
-def way(value: str) -> dict[str, Any]:
-    return {"value": value, "assumed": True, "why": "a test"}
+def way(value: str, *others: str) -> dict[str, Any]:
+    return {"value": value, "assumed": True, "options": [value, *others], "why": "a test"}
 
 
 PARTS = """item\tmass_kg\tx_mm\ty_mm\tz_mm\tgroup
@@ -65,9 +65,7 @@ ROBOT: dict[str, Any] = {
     },
     "imu": {
         "place": stated([0, 0, 100], "mm"),
-        "x": way("forward"),
-        "y": way("left"),
-        "z": way("up"),
+        "mounting": way("x forward, z up", "x back, z up", "x left, z up"),
     },
     "motor": {
         "torque_constant": stated(0.25, "N*m/A"),
@@ -79,8 +77,8 @@ ROBOT: dict[str, Any] = {
         "counts_per_turn": stated(1632, "1"),
         "friction_torque": assumed(0.0, "N*m", 0, 0.08),
         "gear_play": assumed(0.0, "deg", 0, 3),
-        "red_positive_turns": way("counterclockwise"),
-        "a_leads_b_turning": way("counterclockwise"),
+        "red_positive_turns": way("counterclockwise", "clockwise"),
+        "a_leads_b_turning": way("counterclockwise", "clockwise"),
     },
     "motors": {
         "M1": {"value": "left", "source": "the test's own robot"},
