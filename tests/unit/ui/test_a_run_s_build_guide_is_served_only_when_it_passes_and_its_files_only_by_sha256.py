@@ -106,6 +106,18 @@ def test_a_guide_being_written_is_told_from_no_guide_and_from_a_writer_long_gone
     assert gone["progress"]["failed"] == [{"section": "guide", "why": [GONE]}]
 
 
+def test_no_folder_of_the_computer_a_guide_was_written_on_is_served(
+    world: dict[str, Path],
+) -> None:
+    why = "git cannot read /Users/somebody/runs/one, ~/keep/it, or (/tmp/x/y): see modules/a.py"
+    told = _told(world, state="failed", failed=[{"section": "guide", "why": [why]}])
+    (said,) = told["progress"]["failed"][0]["why"]
+    assert "somebody" not in said
+    assert "/keep" not in said
+    assert "/tmp" not in said
+    assert said.endswith("see modules/a.py")
+
+
 def test_the_guide_before_is_still_shown_while_the_next_one_waits(world: dict[str, Path]) -> None:
     plant_guide(world["run"])
     found = _told(world, state="waiting", resets="18:00 UTC")

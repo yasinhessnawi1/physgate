@@ -9,6 +9,7 @@ export const GUIDE_COPY = {
   writing: {
     writing: "The build guide is being written",
     failed: "The build guide is not whole",
+    kept: "The new build guide was not put in place",
     waiting: "The build guide waits for the usage limit",
   },
   stage: {
@@ -16,7 +17,7 @@ export const GUIDE_COPY = {
     places: "Now: finding where the design puts each part.",
     assembly: "Now: the assembly steps.",
     wiring: "Now: the words of the wiring.",
-    texts: "Now: the programs, the tests and the rest.",
+    texts: "Now: what the robot is and what may go wrong.",
     checking: "Now: checking the whole guide.",
   },
   since: (started: string, minutes: number) =>
@@ -29,11 +30,12 @@ export const GUIDE_COPY = {
   section: {
     assembly: "Assembly steps",
     wiring: "Words of the wiring",
-    texts: "Programs, tests and the rest",
+    texts: "What it is and what may go wrong",
     guide: "The whole guide",
   },
   restShown: "What did pass the checks is shown below.",
   beforeShown: "Until then, the guide below is the one from before.",
+  oldShown: "The guide below is the one from before. Nothing of this attempt is in it.",
   missing: "This part of the guide is missing. Nothing written for it passed the checks:",
   from: (commit: string) => `Written from commit ${commit.slice(0, 12)} of the design.`,
   nothing: {
@@ -83,6 +85,8 @@ export const GUIDE_COPY = {
   fromRun: "This run",
   fromLog: (line: number) => `This run's event log, line ${String(line)}`,
   written: "Written after the run by an AI",
+  byCode: "Written after the run by this program, from the design's own tables",
+  byFitCheck: "Found after the run by a separate check of how the parts fit",
   arranged: "Arranged after the run: the design gives it no position",
   adjusted: (axis: string, by: number) =>
     `Adjusted after the run: moved ${String(Math.round(Math.abs(by) * 100) / 100)} mm along ${by < 0 ? "−" : "+"}${axis}`,
@@ -93,6 +97,9 @@ export const GUIDE_COPY = {
   noPosition: "Position not recorded in the design",
   noAssembly: "This guide has no assembly steps.",
   openPoints: "Open points in this design",
+  foundAfter: "Open points found after the run, by a separate check of the fit",
+  foundHere: (title: string, text: string) =>
+    `Open point, found after the run by a separate check of the fit. ${title}. ${text}`,
   runEnd: {
     finished: "The run finished.",
     finished_with_open_points: "The run finished, and leaves open points in the design.",
@@ -171,9 +178,9 @@ export function isListed(guide: Guide, section: SectionId): boolean {
     case "wire":
       return guide.wiring.length + guide.unwired.length > 0 || guide.wiringNote !== null;
     case "program":
-      return guide.program.length > 0 || texts;
+      return guide.program.length > 0;
     case "test":
-      return guide.tests.length > 0 || texts;
+      return guide.tests.length > 0;
     case "fix":
       return guide.troubles.length > 0 || texts;
   }

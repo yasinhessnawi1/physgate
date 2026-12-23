@@ -187,6 +187,19 @@ export function Overview() {
           </ul>
         </section>
       )}
+      {guide.foundAfter.length > 0 && (
+        <section aria-label={COPY.foundAfter}>
+          <h3>{COPY.foundAfter}</h3>
+          <ul className="pg-guide-notes">
+            {guide.foundAfter.map((one) => (
+              <li key={one.title}>
+                <h4>{one.title}</h4>
+                <p>{one.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {guide.unplaced.length > 0 && (
         <section aria-label={COPY.noPosition}>
           <h3>{COPY.noPosition}</h3>
@@ -230,6 +243,7 @@ export function Overview() {
         of={[
           ...guide.facts,
           ...guide.openPoints,
+          ...guide.foundAfter,
           ...guide.unplaced,
           ...guide.notes,
           ...guide.changes,

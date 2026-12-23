@@ -513,6 +513,15 @@ def new_guide_data() -> dict[str, Any]:
             "source": {"kind": "run_log", "line": {"value": 12, "unit": "line"}},
         }
     ]
+    held["found_after"] = [
+        {
+            "title": "The head of a screw cuts into a plate",
+            "text": "Both take up the same space.",
+            "source": {"kind": "found_after_the_run_by_a_fit_check"},
+            "step": held["assembly"][1]["id"],
+        }
+    ]
+    held["troubles"][0]["source"] = {"kind": "written_after_the_run_by_code"}
     held["files"] += [
         {
             "file": name,
@@ -610,6 +619,7 @@ def unfinished_guide_data() -> dict[str, Any]:
     for name in ("instances", "assembly", "cables", "unplaced", "fits", "facts"):
         held[name] = []
     del held["front"]
+    held["found_after"][0]["step"] = None
     held["tests"][0]["steps"][0]["shows"].pop()
     for one in (*held["making"], *held["power_nets"]):
         one["source"] = AFTER

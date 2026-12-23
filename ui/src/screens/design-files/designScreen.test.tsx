@@ -219,6 +219,7 @@ describe("how the writing stands", () => {
     limit: { value: 3600, unit: "s" },
     commit: null,
     failed: [],
+    kept: false,
     resets: null,
     ...more,
   });
@@ -268,6 +269,34 @@ describe("how the writing stands", () => {
     expect(standing()).toContain("a person starts the writer again at the terminal");
     expect(standing()).toContain("What did pass the checks is shown below.");
     expect(box.querySelectorAll(".pg-guide-item").length).toBeGreaterThan(0);
+  });
+
+  it("says that the guide below is the one from before, where the attempt is not in it", async () => {
+    answers[`${BASE}/build-guide`] = [
+      200,
+      {
+        ...served,
+        progress: progress({
+          state: "failed",
+          kept: true,
+          failed: [{ section: "guide", why: ["The writer was stopped."] }],
+        }),
+      },
+    ];
+    await open("&section=get");
+    expect(standing()).toContain("The new build guide was not put in place");
+    expect(standing()).toContain("The guide below is the one from before.");
+    expect(standing()).not.toContain("What did pass the checks is shown below.");
+  });
+
+  it.each([
+    ["failed", "alert"],
+    ["waiting", "status"],
+    ["writing", "status"],
+  ])("tells a screen reader that the guide is %s", async (state, role) => {
+    answers[`${BASE}/build-guide`] = [200, { state: "none", progress: progress({ state }) }];
+    await open();
+    expect(box.querySelector(".pg-guide-standing")?.getAttribute("role")).toBe(role);
   });
 
   it("says when a guide that waits for the usage limit can go on", async () => {
@@ -880,6 +909,21 @@ describe("a guide of the second version", () => {
     expect(text()).toContain("This run's event log, line 12");
   });
 
+  it("names what a check found after the run, apart from the run's own points and at its step", async () => {
+    await show(served2, "overview");
+    const found = box.querySelector(
+      'section[aria-label="Open points found after the run, by a separate check of the fit"]',
+    );
+    expect(found?.textContent).toContain("The head of a screw cuts into a plate");
+    const own = box.querySelector('section[aria-label="Open points in this design"]');
+    expect(own?.textContent).not.toContain("The head of a screw cuts into a plate");
+    expect(text()).toContain("Found after the run by a separate check of how the parts fit");
+    await show(served2, "assemble&step=2");
+    expect(text()).toContain("Open point, found after the run by a separate check of the fit.");
+    await show(served2, "assemble&step=1");
+    expect(text()).not.toContain("Open point, found after the run");
+  });
+
   it("shows a run that did not finish as that, with its wiring and no assembly", async () => {
     await show(unfinished, "overview");
     expect(text()).toContain("This run did not finish, so the design is not complete.");
@@ -903,6 +947,7 @@ describe("a guide of the second version", () => {
       guide: { assembly: unknown[]; instances: unknown[]; missing: unknown[]; unplaced: unknown[] };
     };
     Object.assign(guide.guide, {
+      found_after: [],
       assembly: [],
       unplaced: [],
       missing: [{ section: "assembly", why: ["step 1 floats"] }],

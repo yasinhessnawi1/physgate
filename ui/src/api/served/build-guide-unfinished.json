@@ -68,6 +68,16 @@
       }
     ],
     "fits": [],
+    "found_after": [
+      {
+        "source": {
+          "kind": "found_after_the_run_by_a_fit_check"
+        },
+        "step": null,
+        "text": "Both take up the same space.",
+        "title": "The head of a screw cuts into a plate"
+      }
+    ],
     "front": null,
     "instances": [],
     "joints": "soldered",
@@ -170,11 +180,7 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                -5.0
-              ]
+              "value": [0.0, 0.0, -5.0]
             },
             "kind": "cylinder",
             "length": {
@@ -191,11 +197,7 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                1.5
-              ]
+              "value": [0.0, 0.0, 1.5]
             },
             "kind": "cylinder",
             "length": {
@@ -255,11 +257,7 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                0.0
-              ]
+              "value": [0.0, 0.0, 0.0]
             },
             "kind": "cylinder",
             "length": {
@@ -315,11 +313,7 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                0.0
-              ]
+              "value": [0.0, 0.0, 0.0]
             },
             "kind": "cylinder",
             "length": {
@@ -354,19 +348,11 @@
           "file": "sensor.step",
           "position": {
             "unit": "mm",
-            "value": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "value": [0.0, 0.0, 0.0]
           },
           "rotation": {
             "unit": "deg",
-            "value": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "value": [0.0, 0.0, 0.0]
           },
           "source": {
             "kind": "maker",
@@ -386,21 +372,13 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                3.0
-              ]
+              "value": [0.0, 0.0, 3.0]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [
-                16.0,
-                12.0,
-                6.0
-              ]
+              "value": [16.0, 12.0, 6.0]
             }
           }
         ],
@@ -435,21 +413,13 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [
-                0.0,
-                0.0,
-                0.0
-              ]
+              "value": [0.0, 0.0, 0.0]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [
-                6.0,
-                6.0,
-                6.0
-              ]
+              "value": [6.0, 6.0, 6.0]
             }
           }
         ],
@@ -688,9 +658,7 @@
         }
       ],
       "state": "unfinished",
-      "why": [
-        "The module stand was never merged."
-      ]
+      "why": ["The module stand was never merged."]
     },
     "schema": 2,
     "shopping": [
@@ -804,10 +772,7 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "supplies": [
-          "multimeter",
-          "hex_keys"
-        ],
+        "supplies": ["multimeter", "hex_keys"],
         "why": "To check the wires."
       },
       {
@@ -1044,7 +1009,7 @@
         "reason": "No power",
         "see": "Nothing happens",
         "source": {
-          "kind": "written_after_the_run_by_an_ai"
+          "kind": "written_after_the_run_by_code"
         }
       }
     ],
@@ -1139,6 +1104,6 @@
     }
   },
   "progress": null,
-  "sha256": "388310a21e0af49dc021dbccee0c8e9170a17415b8cbaaeb98a449c5b57f5898",
+  "sha256": "6bb30e941e50c8ebe45810f86d1217be009c4ec2af2c68860b56bae2db55d6ad",
   "state": "shown"
 }

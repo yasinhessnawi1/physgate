@@ -133,6 +133,8 @@ export type Source =
   | { readonly kind: "run"; readonly file: string }
   | { readonly kind: "maker"; readonly title: string; readonly url: string }
   | { readonly kind: "written_after_the_run_by_an_ai" }
+  | { readonly kind: "written_after_the_run_by_code" }
+  | { readonly kind: "found_after_the_run_by_a_fit_check" }
   | { readonly kind: "arranged_after_the_run" }
   | {
       readonly kind: "adjusted_after_the_run";
@@ -382,6 +384,8 @@ export interface Guide {
   readonly missing: ReadonlyMap<GuideSection, readonly string[]>;
   /** What the run's own records leave open in the design. */
   readonly openPoints: readonly GuideNote[];
+  /** What a separate check found after the run, each with the step it is about where known. */
+  readonly foundAfter: readonly (GuideNote & { readonly step: string | null })[];
   readonly ruleWarnings: RuleWarnings;
   readonly facts: readonly (Sourced & { readonly label: string; readonly value: Quantity })[];
   readonly notes: readonly GuideNote[];
@@ -444,6 +448,8 @@ export interface GuideProgress {
     readonly section: GuideSection | "guide";
     readonly why: readonly string[];
   }[];
+  /** Whether the guide that is there is the one from before, and not of this writing. */
+  readonly kept: boolean;
   /** When the usage limit ends, as the limit's own message says it. */
   readonly resets: string | null;
 }
@@ -523,6 +529,8 @@ function source(value: unknown): Source {
       "run",
       "maker",
       "written_after_the_run_by_an_ai",
+      "written_after_the_run_by_code",
+      "found_after_the_run_by_a_fit_check",
       "arranged_after_the_run",
       "adjusted_after_the_run",
       "fitted_after_the_run",
@@ -856,6 +864,12 @@ function guideOf(answer: Json): Guide {
       }),
     ),
     openPoints: list(held.open_points, "the design's open points").map(note),
+    foundAfter: list(held.found_after, "what was found after the run").map((raw) => {
+      const step = maybe(object(raw, "what was found after the run").step, "the step it is about");
+      if (step !== null && !stepIds.has(step))
+        throw new ShapeError("the step of what was found after the run in the guide's steps");
+      return { ...note(raw), step };
+    }),
     ruleWarnings: ruled(held.rule_warnings),
     facts: list(held.facts, "the guide's facts").map((raw) => {
       const one = object(raw, "a fact");
@@ -1022,6 +1036,7 @@ function progressOf(raw: unknown): GuideProgress | null {
         why: list(one.why, "why it failed").map((v) => text(v, "why it failed")),
       };
     }),
+    kept: flag(held.kept, "whether the guide from before was kept"),
     resets: maybe(held.resets, "when the usage limit ends"),
   };
 }

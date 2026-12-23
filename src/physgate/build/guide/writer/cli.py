@@ -307,6 +307,9 @@ def _written(
     fit: FitReport | None,
 ) -> int:
     """Write it, telling the run's guide folder how it stands from the first moment to the last."""
+    # What stands there from before: until this attempt is placed, the page says that it does,
+    # also where the writer was killed and can say nothing more.
+    before = standing(run_dir)
     now = Progress(
         schema_version=1,
         kind="guide_progress",
@@ -315,19 +318,14 @@ def _written(
         started=stamp(now_utc()),
         limit=TimeLimit(value=args.time_s, unit="s"),
         commit=work.commit,
+        kept=before is not None,
     )
 
     def at(stage: Stage) -> None:
         tell(run_dir, now.model_copy(update={"stage": stage}))
 
-    # What stands there from before, while an attempt that did not better it is told of.
-    before = standing(run_dir)
-
     def ends(state: str, *failed: Failed, resets: str | None = None) -> Progress:
-        said = {
-            "state": state, "stage": None, "failed": failed, "resets": resets,
-            "kept": before is not None,
-        }  # fmt: skip
+        said = {"state": state, "stage": None, "failed": failed, "resets": resets}
         return now.model_copy(update=said)
 
     # Whatever ends the command, the page is not left saying that a guide is being written.

@@ -9,13 +9,15 @@ import { GUIDE_COPY as COPY } from "./words";
  */
 export function Standing({ of, shown }: { readonly of: GuideProgress; readonly shown: boolean }) {
   if (of.state === "ready") return null;
-  const title = COPY.writing[of.state];
+  // What failed may stand over the guide from before: then nothing below is of this attempt.
+  const old = shown && of.kept;
+  const title = COPY.writing[of.state === "failed" && old ? "kept" : of.state];
   return (
     <section
       className="pg-card pg-panel pg-guide-standing"
       aria-label={title}
       data-state={of.state}
-      role={of.state === "writing" ? "status" : undefined}
+      role={of.state === "failed" ? "alert" : "status"}
     >
       <h2 className="pg-panel-title">
         <Icon name={of.state === "failed" ? "octagon-x" : "clock"} size={18} /> {title}
@@ -47,7 +49,9 @@ export function Standing({ of, shown }: { readonly of: GuideProgress; readonly s
           <p>{COPY.again}</p>
         </>
       )}
-      {shown && <p>{of.state === "failed" ? COPY.restShown : COPY.beforeShown}</p>}
+      {shown && (
+        <p>{of.state !== "failed" ? COPY.beforeShown : of.kept ? COPY.oldShown : COPY.restShown}</p>
+      )}
     </section>
   );
 }

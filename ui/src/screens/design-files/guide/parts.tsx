@@ -276,6 +276,10 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
               <>
                 {COPY.fitted(one.residual)}: <span className="mono">{one.file}</span>
               </>
+            ) : one.kind === "written_after_the_run_by_code" ? (
+              COPY.byCode
+            ) : one.kind === "found_after_the_run_by_a_fit_check" ? (
+              COPY.byFitCheck
             ) : (
               COPY.written
             )}

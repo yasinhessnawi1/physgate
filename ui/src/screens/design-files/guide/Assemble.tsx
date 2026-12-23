@@ -135,6 +135,7 @@ export function Assemble({ index }: { readonly index: number }) {
     step.blocked.map((id) => guide.parts.get(kindOf.get(id) ?? "")?.name ?? id),
   );
   const missing = guide.unplaced.filter((one) => one.step === step.id);
+  const found = guide.foundAfter.filter((one) => one.step === step.id);
   return (
     <div className="pg-guide-assembly">
       <div className="pg-guide-left" ref={view} data-follows={follows}>
@@ -190,6 +191,9 @@ export function Assemble({ index }: { readonly index: number }) {
         </header>
         <Safety of={step.ruleWarnings} />
         {step.warning !== null && <Warning>{step.warning}</Warning>}
+        {found.map((one) => (
+          <Warning key={one.title}>{COPY.foundHere(one.title, one.text)}</Warning>
+        ))}
         {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
         <ol className="pg-guide-do">
           {step.text.map((line) => (
@@ -255,6 +259,7 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
+            ...found.map((one) => one.source),
             ...arrangedIn(guide, step),
             ...missing.map((one) => one.source),
             ...partsOf(guide, step).flatMap(([id]) => guide.parts.get(id)?.source ?? []),
