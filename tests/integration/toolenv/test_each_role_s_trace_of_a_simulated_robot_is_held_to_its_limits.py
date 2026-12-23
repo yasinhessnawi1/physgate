@@ -132,6 +132,18 @@ def test_traces_that_leave_their_limits_together_are_listed_in_the_roles_order(
     assert first == [SIGNALS, "electrical", "control", "mechanical"]
 
 
+def test_a_blow_of_a_millisecond_is_in_the_drawn_series_at_its_height(tmp_path: Path) -> None:
+    description, _ = write_robot(tmp_path)
+    blow = (
+        'row["floor_force"] = 140.0 if ms == 1504 else 0.0; row["pack"] -= ms == 1505; '
+        'row["current"] = [-2.5 if ms == 1506 else 0.1, 0.0]'
+    )
+    series = ask(FEED + "out(traces.series)", description, json.dumps(LIMITS), blow, "{}")
+    assert max(series["floor_force"]) == 140 and min(series["current_left"]) == -2.5
+    assert min(series["pack"]) == pytest.approx(max(series["pack"]) - 1)
+    assert series["floor_force"].count(140) == 1, "and in one point only"
+
+
 SWINGS = "s = math.sin((ms - 1100) / 80)\n"
 
 

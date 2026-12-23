@@ -502,7 +502,7 @@ def simulate_case(
                 told["as_the_design_wants"], came_out
             )
             if told["flips_with"]:
-                told["why"] = "it depends on a choice of the model that nothing settles"
+                told["why"] = "it depends on something that nobody has measured or settled"
 
         best = max(firmwares, key=lambda name: len(through(name, shown, usual)))
         stands = bool(through(best, shown, usual))

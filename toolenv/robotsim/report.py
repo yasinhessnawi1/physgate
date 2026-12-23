@@ -89,6 +89,11 @@ MEASURE = "Measure it on the real part."
 FIRST_NOT_COVERED = ("supply dips", "missed encoder counts", "the robot as built")
 UNITS = {"1": "", "deg": "degrees", "deg/s": "degrees/s", "m/s**2": "m/s\u00b2",
          "N*m": "N\u00b7m", "kg*m**2": "kg\u00b7m\u00b2"}  # fmt: skip
+#: What a tick in the details lacks against one on the first page.
+_ONCE = (
+    "Each is a single run with the usual value for all else that nobody has settled, so a tick "
+    "here is less sure than one in the table above."
+)
 STOOD, FELL = "stood", "fell"
 _PLOT = (330, 150)
 #: Slower than this, in m/s, a robot is told to have come to rest: 6 cm in a minute.
@@ -223,7 +228,7 @@ def _why(run: dict[str, Any]) -> str:
     if run["flips_with"]:
         ways = "; ".join(escape(_otherwise(what)) for what in run["flips_with"])
         return (
-            "The answer changes with a choice of the simulation that nothing settles, so it is "
+            "The answer changes with something that nobody has measured or settled, so it is "
             f"open. It came out otherwise with: {ways}."
         )
     if run["why"] is None or run["why"] == run["measured"]["outcome"]["reason"]:
@@ -248,7 +253,7 @@ def _left(check: dict[str, Any]) -> str:
         numbers = f" ({how} {_quantity(check['worst'])}, limit {_quantity(check['limit'])})"
     made = ", as the scenario made it" if check["made_to"] else ""
     if not check.get("in_every_way", True):
-        made = ", but not with every choice of the simulation"
+        made = ", but not in every way it was modelled"
     return (
         f"{escape(check['what'])}{numbers} after "
         f"{_quantity(check['left_its_limit_after_let_go'])}{made}"
@@ -260,7 +265,7 @@ def _pointer(run: dict[str, Any]) -> str:
     left = [check for check in run["left"] if not check["made_to"]]
     if not left:
         only = "; ".join(map(escape, run.get("left_only_otherwise", [])))
-        return f"But with other choices of the simulation, out of limits: {only}." if only else ""
+        return f"But modelled otherwise, out of limits: {only}." if only else ""
     if run["as_the_design_wants"]:
         return f"But: {'; '.join(map(_left, left))}."
     first = run["look_first_at"]
@@ -454,6 +459,12 @@ def _short_answer(report: dict[str, Any]) -> str:
     out = ["Does it balance?" + _list(_verdicts(report))]
     fine = sorted(report["sweeps"]["fine"], key=lambda one: "gyro_zero" not in one["what"])
     out += [_spoils(report, one) for one in fine]
+    if fine:
+        out.append(
+            "These fine values are from one scenario only, "
+            f"&#8220;{escape(_swept(report, 'fine_scenario'))}&#8221;, each number changed alone, "
+            "with the robot put together in the one way shown below."
+        )
     if len(report["settings"]) > 1:
         out.append(
             f"Nobody has written down which of the {len(report['settings'])} ways is the real "
@@ -476,9 +487,7 @@ def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
     do = next((words for name, words in DO.items() if one["what"].startswith(name)), MEASURE)
     return (
         f"It goes wrong if the {_tag('b', called(entry))} is too far off. Fine is {escape(fine)}. "
-        f"It could be anything from {escape(could)}, and nobody has measured it. {do} "
-        f"(Tried in one scenario only, &#8220;{escape(_swept(report, 'fine_scenario'))}&#8221;, "
-        "with the robot put together in the one way shown below.)"
+        f"It could be anything from {escape(could)}, and nobody has measured it. {do}"
     )
 
 
@@ -639,7 +648,7 @@ def _again(run: dict[str, Any]) -> str:
     same = "the same answer each time" if not run["flips_with"] else "not the same answer each time"
     return _tag(
         "p",
-        f"Run {_plural(len(others), 'more time')} with one choice of the simulation made "
+        f"Run {_plural(len(others), 'more time')} with one unsettled thing taken "
         f"otherwise ({'; '.join(escape(_otherwise(o['what'])) for o in others)}): {same}.",
     )
 
@@ -680,7 +689,7 @@ def _faults(report: dict[str, Any]) -> str:
     return (
         _tag("p", f"The {escape(report['tested_further'])} firmware ran the scenario "
                f"&#8220;{escape(_fault_scene(report))}&#8221; again with one part at a time broken "
-               f"on purpose. {told}")
+               f"on purpose. {told} {_ONCE}")
         + _table(["Broken on purpose", "The report says", "What happened", "Where it points"],
                  rows)
     )  # fmt: skip
@@ -739,7 +748,7 @@ def _sweeps(report: dict[str, Any]) -> str:
         _tag("p", f"One run, &#8220;{escape(_swept(report))}&#8221;, again with other values "
              "for what nobody has measured. It ran with the "
              f"{escape(report['tested_further'])} firmware, put together in the one way shown, and "
-             "says nothing of the other scenarios or ways."),
+             f"says nothing of the other scenarios or ways. {_ONCE}"),
     ]  # fmt: skip
     if sweeps["grid"]:
         (down, across) = sweeps["grid_of"]
@@ -882,7 +891,7 @@ def page(report: dict[str, Any]) -> str:
         _tag("h2", "What happened in each scenario"),
         _tag("p", "Built this way: " + escape(_setting(report["shown_setting"])) + "."),
         _tag("p", "A tick means that the whole run went as the design wants, and that it still "
-             "did when the simulation's own unsure choices were made otherwise. &#8220;Look first "
+             "did when what nobody has settled was taken otherwise. &#8220;Look first "
              "at&#8221; is a hint and no proof of whose fault it is."),
         _overview(report),
         _tag("h2", "Details"),

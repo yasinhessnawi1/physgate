@@ -283,7 +283,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
     assert "Fine is between -2.5 and 1.5 degrees/s." in first
     assert "could be anything from -20 to 20 degrees/s" in first
     assert "must measure the error each time it is switched on" in first
-    assert "Tried in one scenario only" in first
+    assert first.count("from one scenario only") == 1
     assert "What does the sensor read at rest?" in told
     assert "What does the sensor read at rest?" not in report[1]
 
@@ -311,8 +311,8 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     assert "; and 2 more, in the details." in six, "what is left out is told"
     assert six.split("<h2>Details</h2>")[1].count("(reached 140 N, limit 50 N)") == 4
     assert six.count("away and came to rest") == 2, "in the table and in the details"
-    assert "after 2 s, but not with every choice of the simulation." in four
-    assert "But with other choices of the simulation, out of limits: the floor&#x27;s force" in five
+    assert "after 2 s, but not in every way it was modelled." in four
+    assert "But modelled otherwise, out of limits: the floor&#x27;s force" in five
     told = "the floor&#x27;s force on the body (reached 140 N, limit 50 N) after 2 s"
     table = [page.split("What happened in each scenario")[1] for page in (one, two)]
     assert f"But: {told}" in table[0] and "as the design wants" in table[0]

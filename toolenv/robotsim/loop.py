@@ -72,7 +72,7 @@ NOT_SHOWN = {
     "how the inertial sensor is mounted, where the design does not say: a run holds for the "
     "setting it names only, and a bench check settles it",
     "the robot as built": "whether it weighs what the parts list says, with its weight where the "
-    "list puts it: weigh it",
+    "list puts it, beyond the numbers this report names as unmeasured: weigh it",
     "commands": "commands over USB and what needs one: driving, turning, stopping at an obstacle",
     "sensor noise": "the noise of the sensors, and vibration",
     "breakage": "whether the parts and pads survive a fall, and what they do as they give",

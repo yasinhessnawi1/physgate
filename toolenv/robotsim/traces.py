@@ -251,6 +251,8 @@ class Traces:
                          "pack", "floor_force", "count_left", "count_right", "rolled_left",
                          "rolled_right", "motors_on")
         }  # fmt: skip
+        # The furthest these went since the last point kept: a blow is over within milliseconds.
+        self._furthest: dict[str, float] = {}
         self._from: dict[str, Any] | None = None
         self._start = 0
         self._second: deque[list[float]] = deque(maxlen=1000)
@@ -297,8 +299,16 @@ class Traces:
         self._sensor(at, row)
         self._power(at, row)
         self._body(at, row)
+        now_at = {f"current_{s}": c for s, c in zip(SIDES, row["current"], strict=True)}
+        now_at |= {"floor_force": row["floor_force"], "pack": row["pack"]}
+        for name, value in now_at.items():
+            known = self._furthest.setdefault(name, value)
+            # The pack's worst is its least, the others' how far they are from none.
+            if value < known if name == "pack" else abs(value) > abs(known):
+                self._furthest[name] = value
         if (at - 1) % EVERY_MS == 0:
             self._keep(at, row, counts)
+            self._furthest = {}
 
     def _power(self, at: int, row: dict[str, Any]) -> None:
         # Over the last second, a time before the robot was let go counting as no current.
@@ -375,14 +385,12 @@ class Traces:
             "tilt": row["tilt"],
             "moved": math.hypot(row["x"], row["y"]),
             "turned": row["turned"],
-            "pack": row["pack"],
-            "floor_force": row["floor_force"],
+            **self._furthest,
             "motors_on": any(
                 share["standby"] + share["off"] < 1 for share in row["driver"].values()
             ),
         }
-        for at_side, side in enumerate(SIDES):
-            kept[f"current_{side}"] = row["current"][at_side]
+        for side in SIDES:
             kept[f"rolled_{side}"] = row["rolled"][side] - self._from["rolled"][side]
             kept[f"count_{side}"] = (
                 counts[side] - self._from["counts"][side] if side in counts else None
