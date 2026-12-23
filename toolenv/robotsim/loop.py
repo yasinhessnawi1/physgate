@@ -4,7 +4,8 @@ The firmware runs instruction by instruction on the simulated chip (``avrsim ste
 moves in MuJoCo (:mod:`machine`). Each millisecond the chip is given what the inertial sensor,
 the encoders and the pack's divider read, and the robot is given what the motor driver did with
 the pins the netlist says it is on. The robot is held still at its starting tilt, as in a hand,
-until the firmware first has the driver hold or drive a motor, and is let go there.
+until the firmware first has the driver hold or drive a motor, or has kept it awake for a tenth
+of a second through its standby pin, and is let go there.
 
 Run on the tool environment's interpreter::
 
@@ -48,6 +49,13 @@ MAX_SECONDS = 600.0
 #: How long at the end "at the end" is.
 LAST_S = 1.0
 ANSWER_S = 60.0
+#: Held level, a firmware may have nothing to command, so a driver it has kept awake this long
+#: is let go too; not one tied awake, which says nothing of the firmware.
+AWAKE_MS = 100
+NEVER_LET_GO = (
+    "the firmware never drove or held a motor, so the robot was held throughout and nothing of "
+    "its motion was measured"
+)
 NOT_SHOWN = (
     "which way a motor turns on red positive, which encoder channel leads and how the inertial "
     "sensor is mounted, where the design does not say: a run holds for the assumed way only, and "
@@ -202,6 +210,7 @@ def simulate(
     waiting = sorted(pushes, key=lambda push: push.at_s)
     steps = round(seconds * 1000)
     released: int | None = None
+    awake_ms = 0
     asleep_again: int | None = None
     fell: tuple[int, list[str]] | None = None
     peak = 0.0
@@ -224,8 +233,9 @@ def simulate(
             )
             shares = [answer["driver"][channel] for channel in ("a", "b")]
             awake = any(s["standby"] < 1 for s in shares)
-            # A driver whose standby pin is tied high is awake, and does nothing, from the start.
-            if released is None and any(s["standby"] + s["off"] < 1 for s in shares):
+            awake_ms = awake_ms + 1 if awake and setup["driver"]["stby"] != "high" else 0
+            acts = any(s["standby"] + s["off"] < 1 for s in shares)
+            if released is None and (acts or awake_ms >= AWAKE_MS):
                 released = step
             if released is not None:
                 machine.advance(*driven_and_closed(answer["driver"], wiring))
@@ -249,16 +259,19 @@ def simulate(
         firmware.close()
     wall = time.perf_counter() - started
 
+    let_go = released is not None
+
     def since(step: int | None) -> dict[str, Any] | None:
         if step is None or released is None:
             return None
         return {"value": (step - released) / 1000, "unit": "s"}
 
     return {
+        **({} if let_go else {"note": NEVER_LET_GO}),
         "let_go_after_power_on": (
             None if released is None else {"value": released / 1000, "unit": "s"}
         ),
-        "largest_tilt": {"value": math.degrees(peak), "unit": "deg"},
+        "largest_tilt": {"value": math.degrees(peak), "unit": "deg"} if let_go else None,
         "tilt_in_the_last_second": (
             None
             if len(last) < LAST_S * 1000
@@ -268,10 +281,10 @@ def simulate(
             None if fell is None else {**(since(fell[0]) or {}), "shapes": fell[1]}
         ),
         "driver_first_put_to_sleep": since(asleep_again),
-        "travelled": {"value": float(machine.data.qpos[0]), "unit": "m"},
-        "turned": {"value": math.degrees(machine.heading()), "unit": "deg"},
-        "largest_motor_current": {"value": most_current, "unit": "A"},
-        "least_pack_voltage": {"value": least_pack, "unit": "V"},
+        "travelled": {"value": float(machine.data.qpos[0]), "unit": "m"} if let_go else None,
+        "turned": {"value": math.degrees(machine.heading()), "unit": "deg"} if let_go else None,
+        "largest_motor_current": {"value": most_current, "unit": "A"} if let_go else None,
+        "least_pack_voltage": {"value": least_pack, "unit": "V"} if let_go else None,
         "simulated_time": {"value": end["steps"] / 1000, "unit": "s"},
         "wall_time": {"value": wall, "unit": "s"},
         "board": {**{k: v for k, v in firmware.header.items() if k != "type"}, "end": end},

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from avr_program import RETI, elf, program, store
 from avrsim_rig import build, environment
 from robot_fixture import NETS, ROBOT, SKETCH, swapped, write_robot
 from robotsim_rig import loop
@@ -112,6 +113,34 @@ def test_the_same_run_twice_gives_the_same_trace(
 ) -> None:
     _, rows = _run(tmp_path, sketch)
     assert rows == standing[1]
+
+
+def test_a_firmware_that_wakes_its_driver_and_commands_nothing_does_not_hold_the_robot_up(
+    tmp_path: Path,
+) -> None:
+    # Held dead level, a firmware at rest has nothing to correct: waiting for it to act would
+    # keep the robot in the hand for good, and read as a robot that stands.
+    wakes = tmp_path / "wakes.elf"
+    wakes.write_bytes(elf(program([*store(0x30, 0x20), *store(0x31, 0x20)], [], RETI), {}))
+    nets = copy.deepcopy(NETS)
+    nets["+5V"] = [node for node in nets["+5V"] if node[1] != "STBY"]
+    nets["/STBY"] = [("U1", "20", "A2_(D20_PF5_ADC5)_20"), ("U2", "STBY", "STBY_STBY")]
+    found = _measure(tmp_path / "wired", wakes, nets)
+    # The board's 66 ms start, then a tenth of a second awake.
+    assert found["let_go_after_power_on"]["value"] == pytest.approx(0.166, abs=0.003)
+    # On a drawing that ties the driver awake, awake says nothing: this firmware never acts.
+    found = _measure(tmp_path / "tied", wakes, None)
+    assert found["let_go_after_power_on"] is found["largest_tilt"] is found["travelled"] is None
+    assert "never drove or held a motor" in found["note"]
+
+
+def _measure(where: Path, image: Path, nets: Any) -> dict[str, Any]:
+    description, drawing = write_robot(where, nets=nets)
+    done = loop("--robot", description, "--netlist", drawing, "--elf", image, "--seconds", "0.4")
+    assert done.returncode == 0, done.stderr
+    measured = json.loads(done.stdout)["measured"]
+    assert isinstance(measured, dict)
+    return measured
 
 
 def _loose_numbers(found: object) -> list[object]:
