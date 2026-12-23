@@ -12,8 +12,9 @@ the gap is said.
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import PurePosixPath
 from typing import Literal
 
@@ -21,11 +22,13 @@ from physgate.build.guide.writer import safety
 from physgate.build.guide.writer.facts import (
     Figure,
     Gap,
+    Judged,
     MadePiece,
     Offer,
     Pieces,
     Place,
     ShoppingFact,
+    WiredJudged,
     WiredNet,
     WiredPart,
     Wiring,
@@ -36,7 +39,7 @@ from physgate.orchestrator.find import FIND_DIR, FindRecordError, parse
 
 #: What a find record calls how many are needed, among its ratings.
 QUANTITY = "quantity_needed"
-_NUMBER = re.compile(rb'(?<!\\)"part_number"\s*:')
+_NUMBER = re.compile(rb'(?<!\\)"part_number"\s*:\s*("(?:[^"\\]|\\.)*")?')
 _PAGE = re.compile(r"(?:https://)?((?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s,;)]+)", re.IGNORECASE)
 _FILAMENT = re.compile(r"\bfilament\b", re.IGNORECASE)
 _IN_MODULE = 4
@@ -61,6 +64,14 @@ def _page(said: str) -> str | None:
     return None if found is None else f"https://{found[1]}"
 
 
+def _lines(data: bytes, numbers: list[str]) -> list[int | None] | None:
+    """The line of each part number in a find record; none where they are not all found once."""
+    found = list(_NUMBER.finditer(data))
+    if [one[1] for one in found] != [json.dumps(number).encode() for number in numbers]:
+        return None
+    return [data.count(b"\n", 0, one.start()) + 1 for one in found]
+
+
 def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]], tuple[Gap, ...]]:
     """Each record's candidates as (part number, maker, offer), by its file; and what fails."""
     held: dict[str, tuple[tuple[str, str, Offer], ...]] = {}
@@ -79,7 +90,11 @@ def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]]
                 )
             )
             continue
-        lines = [data.count(b"\n", 0, one.start()) + 1 for one in _NUMBER.finditer(data)]
+        lines = _lines(data, [one.part_number for one in record.candidates])
+        if lines is None:
+            text = "the find record is read, and the line of each part number in it cannot be told"
+            gaps.append(Gap(kind="unreadable", about=name, text=text, places=work.places(name)))
+            lines = [None] * len(record.candidates)
         held[name] = tuple(
             (
                 one.part_number,
@@ -121,15 +136,15 @@ def _count(
     number: str, offers: tuple[Offer, ...], refs: tuple[str, ...]
 ) -> tuple[Pieces | None, Gap | None]:
     """How many are needed, where the wiring or a record says, and where the two disagree."""
-    stated = {
-        int(one.ratings[QUANTITY].value)
-        for one in offers
-        if QUANTITY in one.ratings and float(one.ratings[QUANTITY].value).is_integer()
-    }
-    said = stated | ({len(refs)} if refs else set())
+    places: tuple[Place, ...] = tuple(one.place for one in offers)
+    figures = {one.ratings[QUANTITY].value for one in offers if QUANTITY in one.ratings}
+    wrong = sorted(one for one in figures if one < 0 or not float(one).is_integer())
+    if wrong:
+        text = f"the run says {' and '.join(map(str, wrong))} of it are needed, which is no count"
+        return None, Gap(kind="unreadable", about=number, text=text, places=places)
+    said = {int(one) for one in figures} | ({len(refs)} if refs else set())
     if len(said) == 1:
         return pieces(said.pop()), None
-    places: tuple[Place, ...] = tuple(one.place for one in offers)
     if said:
         text = f"the run says {' and '.join(str(one) for one in sorted(said))} of it are needed"
         return None, Gap(kind="conflict", about=number, text=text, places=places)
@@ -151,10 +166,81 @@ def _unsaid(candidates: tuple[tuple[str, str, Offer], ...], *, wired: bool) -> G
     return Gap(kind="not_recorded", about=candidates[0][2].node, text=text, places=places)
 
 
+def _stated(offers: tuple[Offer, ...]) -> dict[str, tuple[Figure, ...]]:
+    """What the records state of a part, by the rating's name: each figure that differs."""
+    held: dict[str, tuple[Figure, ...]] = {}
+    for offer in offers:
+        for name, one in offer.ratings.items():
+            if one not in held.get(name, ()):
+                held[name] = (*held.get(name, ()), one)
+    return held
+
+
+def _disagree(
+    number: str,
+    offers: tuple[Offer, ...],
+    stated: Mapping[str, tuple[Figure, ...]],
+    judged: Judged,
+) -> tuple[Gap, ...]:
+    """The ratings its records state in two ways: none of them is taken.
+
+    What is needed of it is no rating: each record says it of its own use.
+    """
+    said = {n: held for n, held in stated.items() if len(held) > 1 and not n.endswith("_needed")}
+    _, over = safety.rating_of(judged.category, stated)
+    if over and not any(set(over) <= set(held) for held in said.values()):
+        said["the rating its warning needs"] = over
+    return tuple(
+        Gap(
+            kind="conflict",
+            about=number,
+            text=f"the run says two things of {name}: "
+            + " and ".join(
+                f"{one.value:g} {one.unit}"
+                for one in sorted(held, key=lambda one: (one.unit, one.value))
+            ),
+            places=tuple(one.place for one in offers),
+        )
+        for name, held in said.items()
+    )
+
+
+def _judged(
+    of_it: tuple[WiredPart, ...], nets: tuple[WiredNet, ...], offers: tuple[Offer, ...], number: str
+) -> Judged:
+    """What a thing to buy is, from every record that names it and every place it is wired."""
+    said = tuple(dict.fromkeys(one.part for one in offers))
+    return safety.judge(said[0], _stated(offers), of_it, nets, said[1:], number)
+
+
+def components_of(
+    parts: tuple[WiredPart, ...],
+    nets: tuple[WiredNet, ...],
+    wired_as: Mapping[str, str],
+    held: Mapping[tuple[str, str], list[Offer]],
+) -> tuple[WiredJudged, ...]:
+    """Every component of the wiring, judged from its record where it has one, and its own words."""
+    found: list[WiredJudged] = []
+    for part in parts:
+        number = wired_as.get(part.ref)
+        offers = tuple(one for (of, _), them in held.items() if of == number for one in them)
+        judged = (
+            _judged((part,), nets, offers, number)
+            if number is not None and offers
+            else safety.judge(
+                part.value or part.ref, {}, (part,), nets, number=part.part_number or ""
+            )
+        )
+        found.append(WiredJudged(ref=part.ref, part_number=number, safety=judged, place=part.place))
+    return tuple(found)
+
+
 def shopping_of(
     work: Work, wiring: tuple[Wiring, ...], made: tuple[MadePiece, ...]
-) -> tuple[tuple[ShoppingFact, ...], tuple[MadePiece, ...], tuple[Gap, ...]]:
-    """What to buy; the made pieces with their quotes; and what the run does not say of either."""
+) -> tuple[
+    tuple[ShoppingFact, ...], tuple[WiredJudged, ...], tuple[MadePiece, ...], tuple[Gap, ...]
+]:
+    """What to buy; what is wired; the made pieces with their quotes; and what is not said."""
     records, unread = offers_of(work)
     gaps = list(unread)
     parts: tuple[WiredPart, ...] = tuple(one for each in wiring for one in each.parts)
@@ -221,9 +307,8 @@ def shopping_of(
         count, gap = _count(number, offers, refs)
         if gap is not None and rank != "other":
             gaps.append(gap)
-        ratings: dict[str, Figure] = {}
-        for offer in offers:
-            ratings = {**offer.ratings, **ratings}
+        judged = _judged(of_it, nets, offers, number)
+        gaps += _disagree(number, offers, _stated(offers), judged)
         shopping.append(
             ShoppingFact(
                 part_number=number,
@@ -233,7 +318,7 @@ def shopping_of(
                 refs=refs,
                 material_of=tuple(sorted(material.get(key, ()))),
                 offers=offers,
-                safety=safety.judge(offers[0].part, ratings, of_it, nets),
+                safety=judged,
             )
         )
     after: list[MadePiece] = []
@@ -261,4 +346,5 @@ def shopping_of(
                     places=(piece.place,),
                 )
             )
-    return tuple(shopping), tuple(after), tuple(gaps)
+    components = components_of(parts, nets, wired_as, held)
+    return tuple(shopping), components, tuple(after), tuple(gaps)

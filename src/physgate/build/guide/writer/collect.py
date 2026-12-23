@@ -38,7 +38,7 @@ def collect(work: Work, log: bytes) -> Collected:
     end = ended(log, work.commit)
     wiring, unwired = _wiring(work)
     made, unmade = pieces_of(work)
-    shopping, made, unsaid = shopping_of(work, wiring, made)
+    shopping, components, made, unsaid = shopping_of(work, wiring, made)
     gaps = [*end.gaps, *unwired, *unmade, *unsaid]
     if not made:
         text = "the run has no made piece with a file and a measured shape"
@@ -56,6 +56,7 @@ def collect(work: Work, log: bytes) -> Collected:
         log=end.log,
         open_points=end.open_points,
         wiring=wiring,
+        components=components,
         shopping=shopping,
         made=made,
         placed=placed,

@@ -146,6 +146,16 @@ class Judged(_Held):
     why: str
 
 
+class WiredJudged(_Held):
+    """One component of the wiring, judged whether or not a find record names it."""
+
+    ref: str
+    #: The part number of its find record; none where no record names it.
+    part_number: str | None
+    safety: Judged
+    place: Place
+
+
 class ShoppingFact(_Held):
     """One part number of one maker, however many find records name it."""
 
@@ -201,6 +211,8 @@ class Collected(_Held):
     #: What the log leaves open in the design: a title, a sentence and its line.
     open_points: tuple[OpenPointFact, ...]
     wiring: tuple[Wiring, ...]
+    #: Every component of the wiring as the table of warnings sees it.
+    components: tuple[WiredJudged, ...]
     shopping: tuple[ShoppingFact, ...]
     made: tuple[MadePiece, ...]
     placed: tuple[PlacedRow, ...]

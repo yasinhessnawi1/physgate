@@ -15,7 +15,7 @@ import guide_writer_rig as rig
 import pytest
 
 from physgate.build.guide.writer.collect import collect
-from physgate.build.guide.writer.facts import Collected, Figure, Place, ShoppingFact
+from physgate.build.guide.writer.facts import Collected, Figure, Place, ShoppingFact, WiredJudged
 from physgate.build.guide.writer.literals import NOT_STATED, Literals
 from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import colour_of, label_of, volts_of, wiring_of
@@ -262,6 +262,29 @@ def test_the_parts_of_the_run_get_the_category_their_warning_is_chosen_by() -> N
         ("PLA filament for the battery tray", "none"),
         ("Fuse clip for 5 mm fuses", "none"),
         ("Glow discharge tube", None),
+        ("Li-Polymer battery pack", "lithium_battery"),
+        ("Li\u2011Po pack", "lithium_battery"),
+        ("Li\u00a0Ion pack", "lithium_battery"),
+        ("INR18650-30Q cell", "lithium_battery"),
+        ("Coin cell CR2032", "lithium_battery"),
+        ("Resistor 218650 ohm", "none"),
+        ("Hi-Link HLK-PM01 AC-DC power module", "mains"),
+        ("Bench supply, input 100\u2013240 V", "mains"),
+        ("230V power supply module", "mains"),
+        ("Power supply 12 V DC, input 100-240V AC", "mains"),
+        ("12 V 5 A DC power supply", "supply"),
+        ("DC-DC converter module, 24 V to 5 V", "supply"),
+        ("Fuse 2 A slow, 230 V", "fuse"),
+        ("Motor 230 rpm", "motor"),
+        ("Charging module, for one lithium cell", "supply"),
+        ("Protection module, for one lithium cell", "lithium_battery"),
+        ("Display module, 230 V mains input", "mains"),
+        ("Glow discharge tube, 230 V", "mains"),
+        ("Camera module", "none"),
+        ("Tantalum capacitor 100 V", "polarised_capacitor"),
+        ("115 VAC lamp", "mains"),
+        ("Chip resistor CR1206 10k", "none"),
+        ("Load cell 5 kg", "none"),
     ],
 )
 def test_a_part_s_own_words_give_its_category_or_none_at_all(
@@ -274,7 +297,138 @@ def test_the_symbol_is_believed_before_harmless_words_and_never_makes_a_danger_h
     parts = {one.ref: one for one in wiring_of(rig.work(), rig.NETLIST).parts}
     assert judge("Plain board", {}, (parts["F1"],)).category == "fuse"
     assert judge("Lithium pack", {}, (parts["BT1"],)).category == "lithium_battery"
-    assert judge("Glow plug battery", {}, (parts["R1"],)).category == "battery"
+    assert judge("Glow plug battery, NiMH", {}, (parts["R1"],)).category == "battery"
+
+
+@pytest.mark.parametrize(
+    ("text", "also", "category"),
+    [
+        ("Battery pack 2S 2200 mAh", (), "lithium_battery"),
+        ("Battery pack, 2S LiPo", (), "lithium_battery"),
+        ("Battery pack", ("2S Li-ion 7.4 V",), "lithium_battery"),
+        ("Battery pack, 5 x AA NiMH", (), "battery"),
+        ("Battery pack", ("NiMH 6 V",), "battery"),
+        ("NiMH battery pack", ("LiPo 7.4 V",), "lithium_battery"),
+        ("Battery pack, nickel plated contacts", (), "lithium_battery"),
+    ],
+)
+def test_a_battery_is_lithium_unless_its_whole_record_says_what_else_it_is(
+    text: str, also: tuple[str, ...], category: str
+) -> None:
+    judged = judge(text, {}, also=also)
+    assert judged.category == category
+    said = any(word in " ".join((text, *also)) for word in ("Li", "NiMH"))
+    assert ("chemistry is not recorded" in judged.why) == (not said)
+
+
+def test_a_lithium_cell_is_known_by_its_part_number_alone() -> None:
+    assert judge("Rechargeable, 3.6 V", {}, number="INR18650-30Q").category == "lithium_battery"
+    assert judge("Glow tube", {}, number="21700").category is None
+
+
+def _component(facts: Collected, ref: str) -> WiredJudged:
+    (found,) = [one for one in facts.components if one.ref == ref]
+    return found
+
+
+def test_every_wired_component_is_judged_with_or_without_a_find_record() -> None:
+    bare = rig.LAMP.replace(
+        "  )\n  (nets\n",
+        rig.comp("BT2", "INR18650 cell", "lamp:Cell")
+        + rig.comp("PS1", "HLK-PM01", "Converter_ACDC:HLK-PM01")
+        + rig.comp("X1", "thing", "lamp:Thing")
+        + "  )\n  (nets\n",
+    )
+    work = rig.work({rig.NETLIST: bare.encode()})
+    facts = _facts(work)
+    assert [one.ref for one in facts.components] == [
+        "BT1",
+        "F1",
+        "C1",
+        "U1",
+        "R1",
+        "BT2",
+        "PS1",
+        "X1",
+    ]
+    said = {one.ref: one.safety.category for one in facts.components}
+    assert said["BT2"] == "lithium_battery"
+    assert said["PS1"] == "mains"
+    assert said["X1"] is None
+    pack = _component(facts, "BT1")
+    assert (pack.part_number, pack.safety.rating) == ("PACK-7V4", Figure(value=7.4, unit="V"))
+    assert '(ref "BT2")' in _line(work, _component(facts, "BT2").place)
+
+
+def test_a_component_s_polarity_is_its_own() -> None:
+    cap = _component(_facts(rig.work()), "C1").safety
+    assert (cap.category, cap.plus, cap.minus) == ("polarised_capacitor", "+5V", "GND")
+
+
+@pytest.mark.parametrize("name", ["electrical.also", "electrical.zz"])
+def test_a_rating_two_records_disagree_on_is_a_conflict_and_no_rating(name: str) -> None:
+    again = rig.record(
+        name, rig.offer("FUSE-2A", "Fuse 2 A", ratings=rig.rated(rated_current=(3, "A")))
+    )
+    facts = _facts(rig.work({f".physgate/find/{name}.json": again}))
+    assert _buy(facts, "FUSE-2A").safety.rating is None
+    assert _component(facts, "F1").safety.rating is None
+    (gap,) = [one for one in facts.gaps if one.about == "FUSE-2A"]
+    assert gap.kind == "conflict"
+    assert "rated_current" in gap.text
+    assert "2 A and 3 A" in gap.text
+    assert len(gap.places) == 2
+
+
+def test_a_record_that_calls_a_fuse_s_current_two_things_gives_no_rating() -> None:
+    ratings = rig.rated(rated_current=(2, "A"), current_rating=(4, "A"))
+    one = rig.record("electrical.fuse", rig.offer("FUSE-2A", "Fuse 2 A", ratings=ratings))
+    facts = _facts(rig.work({".physgate/find/electrical.fuse.json": one}))
+    assert _buy(facts, "FUSE-2A").safety.rating is None
+    assert [g.kind for g in facts.gaps if g.about == "FUSE-2A"] == ["conflict"]
+
+
+def test_a_rating_of_another_unit_is_not_the_warning_s() -> None:
+    ratings = {"rated_current": (Figure(value=800, unit="mA"),)}
+    assert judge("Fuse 800 mA", ratings).rating is None
+
+
+def test_a_fuse_holder_s_current_is_never_the_fuse_s() -> None:
+    held = judge("Inline fuse holder 5x20", {"rated_current": (Figure(value=10, unit="A"),)})
+    assert (held.category, held.rating) == ("fuse", None)
+    assert "holder" in held.why
+
+
+def test_a_key_written_with_an_escape_is_a_gap_and_its_part_is_kept() -> None:
+    name = ".physgate/find/electrical.pack.json"
+    data = rig.files()[name].replace(b'"part_number"', b'"part_\\u006eumber"', 1)
+    facts = _facts(rig.work({name: data}))
+    assert _buy(facts, "PACK-7V4").safety.category == "lithium_battery"
+    assert _buy(facts, "PACK-7V4").offers[0].place.line is None
+    (gap,) = [one for one in facts.gaps if one.about == name]
+    assert gap.kind == "unreadable"
+
+
+def test_a_rating_named_as_the_part_number_does_not_move_its_line() -> None:
+    name = ".physgate/find/electrical.fuse.json"
+    ratings = rig.rated(part_number=(7, "1"), rated_current=(2, "A"))
+    one = rig.record("electrical.fuse", rig.offer("FUSE-2A", "Fuse 2 A", ratings=ratings))
+    facts = _facts(rig.work({name: one}))
+    assert _buy(facts, "FUSE-2A").offers[0].place.line is None
+    assert [g.kind for g in facts.gaps if g.about == name] == ["unreadable"]
+
+
+@pytest.mark.parametrize("count", [-1, 2.5])
+def test_a_count_that_is_none_is_a_gap(count: float) -> None:
+    name = "modules/mechanical/find/mechanical.screw.json"
+    one = rig.record(
+        "mechanical.screw",
+        rig.offer("SCREW-M3", "Cap screw", ratings=rig.rated(quantity_needed=(count, "1"))),
+    )
+    facts = _facts(rig.work({name: one}))
+    assert _buy(facts, "SCREW-M3").count is None
+    (gap,) = [g for g in facts.gaps if g.about == "SCREW-M3"]
+    assert f"{count}" in gap.text
 
 
 # -- reading the work ----------------------------------------------------------------------------
@@ -329,6 +483,55 @@ def test_lists_that_name_each_other_are_read_to_a_limit() -> None:
     lines = ["a0 = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]"]
     lines += [f"a{n} = [{', '.join([f'a{n - 1}'] * 10)}]" for n in range(1, 12)]
     assert Literals("\n".join(lines).encode(), "wide.py").value("a11") is not None
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "P[0] = 9",
+        "P.append(2)",
+        "P[0].append(2)",
+        "del P[0]",
+        "P[1] += 1",
+        "from m import *",
+        "Q = P\nQ.append(2)",
+        "Q = [P]\nQ[0].append(2)",
+        "Q = []\nQ.append(P)\nQ[0].append(2)",
+        "Q = {}\nQ['a'] = P\nQ['a'].append(2)",
+        "(P if P else [])[0].append(2)",
+        "[row.append(2) for row in P]",
+        "for a, b in zip(P, P):\n    a.append(2)",
+        "import json\njson.other(rows=P)",
+        "for row in P:\n    row.append(2)",
+        "def f(held):\n    held.append(2)\nf(P)",
+        "def f():\n    P.append(2)",
+        "import random\nrandom.shuffle(P)",
+        "globals()['P'] = 3",
+        "try:\n    pass\nexcept OSError as P:\n    pass",
+        "match 3:\n    case P:\n        pass",
+    ],
+)
+def test_a_value_the_file_may_change_later_is_not_readable(after: str) -> None:
+    said = Literals(f"P = [[1], 1]\nROWS = [('a', P)]\n{after}\n".encode(), "p.py")
+    assert said.value("P") is None
+    assert said.rows("P") == ()
+    assert said.changed("P")
+    assert [one.value for one in said.rows("ROWS")] in ([("a", NOT_STATED)], [])
+
+
+def test_a_value_that_is_only_read_stays_readable() -> None:
+    text = (
+        "from m import *\nP = [(1, 2)]\nN = 3\n"
+        "print(len(P))\nOTHER = [a for a, _ in P]\nOTHER.append(N)\n"
+        "def f():\n    held = sorted(P)\n    held.append(P[0])\n    return held\n"
+    )
+    said = Literals(text.encode(), "p.py")
+    assert [one.value for one in said.rows("P")] == [(1, 2)]
+    assert not said.changed("P")
+    held = said.value("N")
+    assert held is not None
+    assert held.value == 3
+    assert not said.changed("NOT_THERE")
 
 
 def test_a_file_that_is_no_python_is_refused() -> None:
