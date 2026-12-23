@@ -620,14 +620,13 @@ class Fit:
         A single entry that touches nothing is found by itself (:meth:`floating`). The largest
         group is the design, and of equal ones the one with the entry the record lists first.
         """
-        whole = {piece.id: piece.part_of or piece.id for piece in self.record.pieces}
         order = self._order
         holds = [one for one in self.record.relations if one.kind == "held"]
         loose: dict[tuple[str, tuple[str, ...]], list[tuple[float, str, str]]] = {}
         for pose in self.record.poses:
             for hold in holds:
                 self._between(hold.a, hold.b, pose)
-            groups, open_ = self._joined(whole, pose)
+            groups, open_ = self._joined(pose)
             groups.sort(key=lambda one: (-len({b.owner for b in one}), order[one[0].id]))
             for group in groups[1:]:
                 owners = tuple(dict.fromkeys(body.owner for body in group))
@@ -651,16 +650,17 @@ class Fit:
             numbers = {"gap": quantity(round(gap, 4), "mm")}
             self.findings.append(Finding(check, owners, text, poses, numbers))
 
-    def _joined(self, whole: Mapping[str, str], pose: Pose) -> tuple[list[list[Body]], set[str]]:
-        """The bodies in groups that hold together in ``pose``, and those a doubtful pair names."""
+    def _joined(self, pose: Pose) -> tuple[list[list[Body]], set[str]]:
+        """The bodies in groups that hold together in ``pose``, and those a doubtful pair names.
+
+        A screw's own head, shank and nut are one. The pieces of one item are not: that they
+        belong to it says nothing of what holds them, so they too must touch or be held.
+        """
         links: dict[str, set[str]] = {body.id: set() for body in self.bodies}
-        owned: dict[str, list[str]] = {}
-        for body in self.bodies:
-            owned.setdefault(whole.get(body.owner, body.owner), []).append(body.id)
-        for names in owned.values():
-            for name in names:
-                links[names[0]].add(name)
-                links[name].add(names[0])
+        for own in self._owned.values():
+            for body in own:
+                links[own[0].id].add(body.id)
+                links[body.id].add(own[0].id)
         doubtful: set[str] = set()
         self.work.look(len(self._measured) + len(self.bodies))
         for pair in self._measured.values():

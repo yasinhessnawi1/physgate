@@ -325,7 +325,7 @@ def _asked(check: Any, solids: Any, place: str) -> Any:
         "_between": lambda: check._between("a0", "a1", pose),
         "measure_near": check.measure_near,
         "_islands": lambda: check._islands(a),
-        "_joined": lambda: check._joined({}, pose),
+        "_joined": lambda: check._joined(pose),
         "_held": lambda: check._held(a, pose),
         "holes": lambda: relations.holes(check.record.fasteners[0], check.bodies),
         "gears": lambda: relations.gears(check.bodies),

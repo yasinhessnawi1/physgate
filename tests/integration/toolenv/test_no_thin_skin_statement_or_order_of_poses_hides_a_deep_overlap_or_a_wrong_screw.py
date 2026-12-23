@@ -414,6 +414,16 @@ CASES: dict[str, Any] = {
         piece("c", box(5, 5, 5, 0.5), (7, 0, 5.2)),
     ),
     "far_group": _far_group(480),
+    # A part of the boss's own item, half a metre from it, with a lid of another item on it.
+    "far_part_of_one_item": _case(
+        {
+            "base": _block((20, 20, 5)),
+            "boss": _block((5, 5, 5), (0, 0, 5)),
+            "cap": _block((2, 2, 2), (0, 0, 8.5)),
+            "far": _block((5, 5, 5), (500, 0, 0)),
+            "lid": _block((5, 5, 5), (500, 0, 5)),
+        }
+    ),
     "near_group": _far_group(0),
     "group_held": _far_group(1.5),
     # What five changes to the check once left unseen.
@@ -480,6 +490,7 @@ CASES: dict[str, Any] = {
 CASES["group_held"]["record"]["relations"] = [
     HELD | {"a": "c", "b": "base", "gap": mm(1.5), "not_from_run": []}
 ]
+CASES["far_part_of_one_item"]["record"]["pieces"][3] |= {"item": "boss", "part_of": "boss"}
 CASES["good_screw"]["record"]["pieces"][0]["not_from_run"] = ["its hole was drilled by hand"]
 CASES["many_poses"]["record"]["poses"] = [
     {"id": f"p{index}", "joints": {}, "not_from_run": []} for index in range(2000)
@@ -787,6 +798,11 @@ def test_a_group_that_touches_nothing_else_is_found_with_how_far_it_is(told: Tol
     loose = _one(told["far_group"], "floating")
     assert loose["about"] == ["c", "d"] and "480.00 mm" in loose["text"]
     assert "base" in loose["text"]
+
+
+def test_a_far_part_of_an_item_is_not_held_by_the_rest_of_that_item(told: Told) -> None:
+    loose = _one(told["far_part_of_one_item"], "floating")
+    assert loose["about"] == ["far", "lid"] and "487.50 mm" in loose["text"]
 
 
 def test_every_group_is_found_and_one_that_may_touch_is_not_decided(told: Told) -> None:
