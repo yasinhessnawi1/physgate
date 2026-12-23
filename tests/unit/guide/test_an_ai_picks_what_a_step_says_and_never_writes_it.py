@@ -595,5 +595,5 @@ def test_what_holds_a_part_is_told_of_no_later_than_the_part() -> None:
     assert _order(("table", "clamp"), ("lamp",), held_by=held) == []
     assert _order(("table",), ("lamp", "clamp"), held_by=held) == []
     for steps in ((("table",), ("lamp",), ("clamp",)), (("table",), ("lamp",))):
-        (why,) = _order(*steps, held_by=held)
-        assert "step 2 brings lamp, which clamp holds" in why
+        found = _order(*steps, held_by=held)
+        assert ["step 2 brings lamp, which clamp holds" in one for one in found] == [True]
