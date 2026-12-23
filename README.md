@@ -149,6 +149,8 @@ Each experiment fixed its question and measures before it ran, with a pass mark 
 
 ### ICMRE 2027 paper
 
+The full text is in [`docs/paper`](docs/paper/README.md).
+
 *Gates, Reviewers and Whole Runs: Coding Agents for Mechatronic Design Projects*, by Yasin Hessnawi, Ole Tobias Næss, Linga Reddy Cenkeramaddi and Daniel Hagen. The paper was prepared for submission to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027) and has not been peer reviewed yet.
 
 The paper numbers its experiments E1 to E10. Each one maps to these folders:
@@ -288,10 +290,11 @@ The files under `experiments/` are frozen as they were when they produced their 
 
 physgate is released under the [MIT licence](LICENSE), copyright 2026 Yasin Hessnawi. You may use, change and share it, also commercially, as long as you keep the copyright notice and licence text.
 
-The licence covers the project's own work. These parts come from others and keep their own terms:
+The licence covers the project's own work. The parts below are not under it and keep their own terms:
 
 | Part | Where | Licence |
 | --- | --- | --- |
+| The ICMRE 2027 paper: text, tables and figures | [`docs/paper`](docs/paper/README.md) | All rights stay with its four authors. Ask them before you reuse it |
 | KiCanvas and the works inside it | [`ui/src/vendor/kicanvas`](ui/src/vendor/kicanvas) | MIT, with [its own notices](ui/src/vendor/kicanvas/LICENSE.md) |
 | Lucide icons | [`ui/src/design/icons`](ui/src/design/icons), [`desktop/status/icons`](desktop/status/icons) | [ISC, with parts under MIT](ui/src/design/icons/LICENSE.txt) |
 | Instrument Sans and JetBrains Mono fonts | [`desktop/status/fonts`](desktop/status/fonts), and bundled in the built interface | [SIL Open Font License 1.1](ui/src/design/licences) |
