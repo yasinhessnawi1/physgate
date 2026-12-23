@@ -753,3 +753,24 @@ def test_the_kind_a_part_is_judged_to_be_is_the_one_the_guide_carries() -> None:
 def test_a_way_forward_that_is_none_is_refused() -> None:
     with pytest.raises((PlaceError, KeyError)):
         side_of(((0, 0, 0), (1, 1, 1)), ((0, 0, 0), (1, 1, 1)), "up")
+
+
+@pytest.mark.parametrize(("number", "right"), [("SCREW-5", True), ("SCREW-6", False)])
+def test_a_wrong_number_for_a_look_alike_part_is_refused(number: str, *, right: bool) -> None:
+    offers = {
+        "SCREW-5": rig.offer("SCREW-5", "Socket screw ISO 4762 M3 x 16"),
+        "SCREW-6": rig.offer("SCREW-6", "Socket screw ISO 7380 M3 x 6"),
+    }
+    files = {
+        f".physgate/find/mechanical.screw_{name[-1]}.json": rig.record(
+            f"mechanical.screw_{name[-1]}", one
+        )
+        for name, one in offers.items()
+    }
+    named = "ISO 4762 M3x16, frame to plate"
+    screw = Bought(id="screw", part=number, at=InRows(of="sized", named=named))
+    found = _resolved(f'"{named}",0,0,5,\n', [screw], files=files)
+    said = " ".join(one.text for one in found.gaps if one.about == "screw")
+    assert ("SCREW-5 on the shopping list has more of its name (16, 4762)" in said) is not right
+    assert (_kinds(found, "screw")[0][0] == "refused") is not right
+    assert found.numbers["screw"] == number

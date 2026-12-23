@@ -78,7 +78,13 @@ from physgate.build.guide.writer.catalogue import (
     drawn_of,
     shown,
 )
-from physgate.build.guide.writer.facts import Collected, Gap, Judged, MadePiece, _Held
+from physgate.build.guide.writer.facts import (
+    Collected,
+    Gap,
+    Judged,
+    MadePiece,
+    _Held,
+)
 from physgate.build.guide.writer.mates import Stand, stands
 from physgate.build.guide.writer.meshes import (
     Hole,
@@ -107,6 +113,7 @@ from physgate.build.guide.writer.references import (
     rows_of,
     three,
 )
+from physgate.build.guide.writer.safety import head_of
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
 from physgate.build.guide.writer.work import Work, WorkError
 
@@ -137,6 +144,8 @@ class Resolved:
     fits: list[Fit] = field(default_factory=list)
     outcomes: list[Outcome] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
+    #: The part number of each part that has one, by the part's id.
+    numbers: dict[str, str] = field(default_factory=dict)
     #: The made pieces' model files, by the name the guide gives them.
     models: dict[str, bytes] = field(default_factory=dict)
     #: Every placed part's solid, by the instance.
@@ -769,6 +778,8 @@ class _Resolver:
                 self.lost(one.id, count, "refused", str(exc))
                 continue
             self.out.parts.append(part)
+            if isinstance(one.part, str):
+                self.out.numbers[one.id] = one.part
             if count is None:
                 self.say(one.id, NO_COUNT, "not_recorded")
             if against is not None:
@@ -894,6 +905,7 @@ class _Resolver:
             while name in ids:
                 name += "_x"
             ids.add(name)
+            self.out.numbers[name] = fact.part_number
             count = None if fact.count is None else fact.count.value
             self.out.parts.append(
                 Part(
@@ -938,6 +950,36 @@ class _Resolver:
         except (PlaceError, WorkError):
             return None
 
+    def closer(self, one: Bought) -> str | None:
+        """Why ``one`` is not the part its row names: the shopping list has one that is closer.
+
+        Two screws of one make differ by a digit, and a reader mixes their numbers up. The figures
+        in the row's own name say which it is, up to its first comma: what follows says where.
+        """
+        if not isinstance(one.part, str) or not isinstance(one.at, InRows):
+            return None
+        said = _figures(one.at.named.partition(",")[0])
+        facts = {f.part_number: f for f in self.collected.shopping if not f.material_of}
+        mine = facts.get(one.part)
+        if mine is None:
+            return None
+        beside = {offer.place.file for offer in mine.offers}
+
+        have = said & _figures(" ".join((one.part, *(o.part for o in mine.offers))))
+        for number, fact in facts.items():
+            if beside & {offer.place.file for offer in fact.offers}:
+                # An alternative of the same record is as close as the part itself.
+                continue
+            # Its own name only: what follows it tells which other parts it goes with.
+            shares = said & _figures(" ".join((number, *(head_of(o.part) for o in fact.offers))))
+            if shares > have:
+                more = ", ".join(sorted(shares - have))
+                return (
+                    f"the row {one.at.named} is not {one.part}: {number} on the shopping list has "
+                    f"more of its name ({more})"
+                )
+        return None
+
     def by_model(self, number: str) -> int | None:
         """How many rows of the run's tables name the maker's model of a part, by its digest."""
         entry = next((e for (_, known), e in CATALOGUE.items() if known == number), None)
@@ -969,6 +1011,9 @@ class _Resolver:
                 self.counted[one.id] = self.by_model(one.part)
             if isinstance(one.part, str):
                 of_it[one.part].append(one)
+            closer = self.closer(one)
+            if closer is not None:
+                self.against[one.id] = closer
         for number, those in of_it.items():
             fact = next((f for f in self.collected.shopping if f.part_number == number), None)
             if fact is None or fact.count is None:
@@ -1360,6 +1405,12 @@ class _Resolver:
                     reason=why[pair],
                 )
             )
+
+
+def _figures(text: str) -> set[str]:
+    """The numbers in a part's name with the letters before them, M3x16 being M3 and 16."""
+    split = re.sub(r"(?<=\d)\s*[x×]\s*(?=\d)", " ", text.lower())
+    return set(re.findall(r"[a-z]*\d+(?:\.\d+)?", split))
 
 
 def _count(value: int | None) -> Count | None:
