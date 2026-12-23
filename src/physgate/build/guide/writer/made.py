@@ -25,7 +25,7 @@ MAX_ROWS = 5000
 
 
 def _unreadable(work: Work, name: str, why: str) -> Gap:
-    return Gap(kind="unreadable", about=name, text=why, places=(work.place(name),))
+    return Gap(kind="unreadable", about=name, text=why, places=work.places(name))
 
 
 def line_of(data: bytes, words: bytes) -> int | None:
@@ -59,10 +59,16 @@ def pieces_of(work: Work) -> tuple[tuple[MadePiece, ...], tuple[Gap, ...]]:
             at = posixpath.normpath(posixpath.join(posixpath.dirname(name), file))
             if at not in work.names:
                 gaps.append(_unreadable(work, name, f"it names {file}, which was not committed"))
-            elif hashlib.sha256(work.read(at)).hexdigest() != sha256:
-                gaps.append(_unreadable(work, name, f"{file} is not the file it was measured from"))
-            else:
+                continue
+            try:
+                same = hashlib.sha256(work.read(at)).hexdigest() == sha256
+            except WorkError as exc:
+                gaps.append(_unreadable(work, name, str(exc)))
+                continue
+            if same:
                 kept.append(Export(file=at, sha256=sha256))
+            else:
+                gaps.append(_unreadable(work, name, f"{file} is not the file it was measured from"))
         if piece in found:
             gaps.append(_unreadable(work, name, f"a second record is of the piece {piece}"))
             continue

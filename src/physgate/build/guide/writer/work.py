@@ -61,6 +61,13 @@ class Work:
             sha256=hashlib.sha256(self.read(name)).hexdigest(),
         )
 
+    def places(self, name: str) -> tuple[Place, ...]:
+        """Where ``name`` is, for a gap about it: none for a file too large to take a digest of."""
+        try:
+            return (self.place(name),)
+        except WorkError:
+            return ()
+
 
 def committed(repo: Path, commit: str) -> Work:
     """The files of ``commit`` in the repository at ``repo``.

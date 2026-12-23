@@ -96,7 +96,9 @@ def test_a_netlist_that_wires_a_part_it_does_not_list_is_refused() -> None:
 def test_a_netlist_that_cannot_be_read_is_a_gap_and_the_rest_is_still_collected() -> None:
     facts = _facts(rig.work({rig.NETLIST: b"(export (version"}))
     assert facts.wiring == ()
-    assert [one.about for one in facts.gaps if one.kind == "unreadable"][-1:] == [rig.NETLIST]
+    (gap,) = [one for one in facts.gaps if one.about == rig.NETLIST]
+    assert gap.kind == "unreadable"
+    assert [one.file for one in gap.places] == [rig.NETLIST]
     assert facts.shopping
     assert facts.made
 
@@ -208,6 +210,32 @@ def test_a_row_is_placed_by_the_digest_of_the_shape_and_not_by_its_name() -> Non
         ("stand", "stand"),
     ]
     assert "foot_b" in _line(work, rows[1].place)
+
+
+def test_a_made_piece_no_table_places_is_said() -> None:
+    facts = _facts(rig.work(without=["modules/mechanical/where.tsv"]))
+    said = [one.about for one in facts.gaps if "no table of the run places it" in one.text]
+    assert said == ["foot", "stand"]
+    assert not [one for one in _facts(rig.work()).gaps if "no table" in one.text]
+
+
+def test_a_file_too_large_to_read_is_a_gap_and_does_not_stop_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    whole = rig.work()
+    largest = max(len(whole.read(name)) for name in whole.names)
+    monkeypatch.setattr("physgate.build.guide.writer.work.MAX_FILE_BYTES", largest)
+    big = b" " * (largest + 1)
+    names = [
+        rig.NETLIST,
+        ".physgate/find/electrical.cap.json",
+        "modules/mechanical/foot.result.json",
+        "modules/mechanical/exports/stand.step",
+    ]
+    facts = _facts(rig.work(dict.fromkeys(names, big)))
+    said = {one.about for one in facts.gaps if one.kind == "unreadable"}
+    assert said >= {*names[:3], "modules/mechanical/stand.result.json"}
+    assert [(one.name, one.exports) for one in facts.made] == [("stand", ())]
 
 
 # -- safety --------------------------------------------------------------------------------------

@@ -112,6 +112,8 @@ def _open(events: Sequence[Event], place_of: dict[int, Place]) -> list[OpenPoint
     role: dict[str, str] = {}
     review: dict[str, tuple[int, str]] = {}
     signed: dict[str, Place] = {}
+    # Who merged a module is said only where a rule's own line names it.
+    by_rule: set[str] = set()
     for event in events:
         if isinstance(event, SubtaskPlanned):
             role[event.subtask_id] = event.assigned_role
@@ -131,20 +133,24 @@ def _open(events: Sequence[Event], place_of: dict[int, Place]) -> list[OpenPoint
             elif verdict != "pass":
                 found.append(
                     OpenPointFact(
-                        title=f"{name.capitalize()} was merged over a review that rejected it",
+                        title=f"{name.capitalize()} was merged though its last review did not pass",
                         text=(
-                            f"The last review of {name} did not pass it, and a fixed rule merged "
-                            "it when no attempts were left. Its faults may still be in the design."
+                            f"The last review of {name} did not pass it. "
+                            + (
+                                "A fixed rule of the run merged it when no attempts were left. "
+                                if event.subtask_id in by_rule
+                                else ""
+                            )
+                            + "Its faults may still be in the design."
                         ),
                         place=place_of[event.seq],
                     )
                 )
-        elif (
-            isinstance(event, RuleApplied)
-            and event.rule == "sign_off_auto"
-            and event.subtask_id is not None
-        ):
-            signed[role.get(event.subtask_id, event.subtask_id)] = place_of[event.seq]
+        elif isinstance(event, RuleApplied) and event.subtask_id is not None:
+            if event.rule == "merge_unapproved":
+                by_rule.add(event.subtask_id)
+            elif event.rule == "sign_off_auto":
+                signed[role.get(event.subtask_id, event.subtask_id)] = place_of[event.seq]
     found += [
         OpenPointFact(
             title=f"No person approved the values of {name}",

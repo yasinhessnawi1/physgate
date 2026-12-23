@@ -75,7 +75,7 @@ def offers_of(work: Work) -> tuple[dict[str, tuple[tuple[str, str, Offer], ...]]
                     kind="unreadable",
                     about=name,
                     text=f"the find record cannot be read: {exc}",
-                    places=(work.place(name),),
+                    places=work.places(name),
                 )
             )
             continue

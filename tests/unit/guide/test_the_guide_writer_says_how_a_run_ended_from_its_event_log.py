@@ -29,6 +29,13 @@ from physgate.orchestrator.autonomy import decide_open_items  # noqa: E402
 from physgate.orchestrator.dispute import Dispute  # noqa: E402
 from physgate.orchestrator.events import read_events  # noqa: E402
 from physgate.orchestrator.protocols import QuantityRef  # noqa: E402
+from physgate.orchestrator.queue import (  # noqa: E402
+    PersonDecision,
+    ShownItem,
+    read_queue,
+    record_decision,
+    statuses_now,
+)
 from physgate.orchestrator.replay import replay  # noqa: E402
 from physgate.oslayer.probe import Present  # noqa: E402
 
@@ -52,6 +59,8 @@ def _run(tmp_path: Path, **parts: object) -> Rig:
     rig = Rig(tmp_path, dispatcher=FakeDispatcher(trajectories=tmp_path / "sessions"), **parts)  # type: ignore[arg-type]
     loop = rig.open()
     loop.start(plan("s1"))
+    if "config_overrides" in parts:
+        layer(loop)
     loop.run()
     loop.close()
     return rig
@@ -154,10 +163,38 @@ def test_a_module_merged_over_a_review_that_rejected_it_is_an_open_point(tmp_pat
     end = _read(rig)
     assert end.status.state == "finished_with_open_points"
     (point,) = end.open_points
-    assert point.title == "Electrical was merged over a review that rejected it"
+    assert point.title == "Electrical was merged though its last review did not pass"
+    assert "A fixed rule of the run merged it" in point.text
     assert point.place.line is not None
     line = (tmp_path / "events.jsonl").read_text().splitlines()[point.place.line.value - 1]
     assert '"kind":"merged"' in line
+
+
+def test_a_merge_no_rule_line_names_is_not_said_to_be_a_rule_s(tmp_path: Path) -> None:
+    rig = _run(
+        tmp_path,
+        reviewer=FakeReviewer(verdicts=["fail"] * 5),
+        config_overrides={"queue_decisions": "act", "os_layer": PRESENT},
+    )
+    view = read_queue(tmp_path)
+    (item,) = view.open_items()
+    record_decision(
+        tmp_path,
+        item.item_id,
+        person=PersonDecision(verb="approve", note="good enough"),
+        resolved_by="person",
+        shown=ShownItem(
+            item_sha256=view.digests[item.item_id],
+            trajectories=statuses_now(tmp_path, item.item_id),
+        ),
+    )
+    loop = rig.open()
+    layer(loop)
+    loop.resume()
+    loop.close()
+    (point,) = _read(rig).open_points
+    assert point.title == "Electrical was merged though its last review did not pass"
+    assert "rule" not in point.text
 
 
 def test_a_log_that_cannot_be_followed_never_reads_as_finished(tmp_path: Path) -> None:

@@ -26,7 +26,7 @@ def _wiring(work: Work) -> tuple[tuple[Wiring, ...], tuple[Gap, ...]]:
         try:
             held.append(wiring_of(work, name))
         except WorkError as exc:
-            gaps.append(Gap(kind="unreadable", about=name, text=str(exc)))
+            gaps.append(Gap(kind="unreadable", about=name, text=str(exc), places=work.places(name)))
     if not held and not gaps:
         text = "the run has no netlist, so its wiring is not known"
         gaps.append(Gap(kind="not_recorded", about="wiring", text=text))
@@ -43,6 +43,13 @@ def collect(work: Work, log: bytes) -> Collected:
     if not made:
         text = "the run has no made piece with a file and a measured shape"
         gaps.append(Gap(kind="not_recorded", about="made pieces", text=text))
+    placed = placed_of(work, made)
+    for piece in made:
+        if not any(row.piece == piece.name for row in placed):
+            text = "no table of the run places it by its shape, so how many and where is not known"
+            gaps.append(
+                Gap(kind="not_recorded", about=piece.name, text=text, places=(piece.place,))
+            )
     return Collected(
         commit=work.commit,
         status=end.status,
@@ -51,6 +58,6 @@ def collect(work: Work, log: bytes) -> Collected:
         wiring=wiring,
         shopping=shopping,
         made=made,
-        placed=placed_of(work, made),
+        placed=placed,
         gaps=tuple(gaps),
     )
