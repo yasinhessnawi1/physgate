@@ -579,6 +579,17 @@ describe("the pictures", () => {
     said.mockRestore();
   });
 
+  it("shows parts of one name once in a shopping row", async () => {
+    const alike = structuredClone(served);
+    const names = alike.guide.parts as { id: string; name: string }[];
+    for (const one of names) if (one.id === "washer") one.name = "Screw or washer";
+    for (const one of names) if (one.id === "screw") one.name = "Screw or washer";
+    answers[`${BASE}/build-guide`] = [200, alike];
+    await open("&section=get");
+    const [first] = [...box.querySelectorAll(".pg-guide-item")];
+    expect(first?.querySelectorAll("canvas").length).toBe(2);
+  });
+
   it("puts a plain sign in every picture's place where no 3D can be drawn", async () => {
     await open("&section=get", noEngine);
     const rows = [...box.querySelectorAll(".pg-guide-item")];

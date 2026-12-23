@@ -257,13 +257,18 @@ type Filter = "all" | "lab" | "buy";
 
 function Line({ item }: { readonly item: ShoppingItem }) {
   const ticks = useTicks();
-  // Every different thing the line gives has its own picture.
+  const { guide } = useWorld();
+  // Every different thing the line gives has its own picture, and things of one name have one.
   const pictures = useMemo(
     (): readonly Shown[] => [
-      ...item.gives.map((part) => ({ kind: "part", part }) as const),
+      ...[
+        ...new Map(
+          item.gives.map((part) => [guide.parts.get(part)?.name ?? part, part] as const),
+        ).values(),
+      ].map((part) => ({ kind: "part", part }) as const),
       ...item.supplies.map((supply) => ({ kind: "supply", supply }) as const),
     ],
-    [item],
+    [item, guide],
   );
   return (
     <li className="pg-guide-item" data-done={ticks.has(`get.${item.id}`)}>

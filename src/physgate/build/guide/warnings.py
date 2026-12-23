@@ -17,7 +17,7 @@ The table finds the dangers of a kind of part. It cannot see a fault of the desi
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from physgate.build.guide.schema import (
@@ -133,10 +133,19 @@ MAINS = (
 )
 
 
-def _sharp(name: str) -> str:
+#: How many letters of names one warning lists; more of them are counted.
+MOST_NAMED = 500
+
+
+def _sharp(names: Sequence[str]) -> str:
+    *most, last = names
+    said, them = (f"{', '.join(most)} and {last} are", "them") if most else (f"{last} is", "it")
+    if len(said) > MOST_NAMED:
+        said, them = f"{len(names)} of the parts here are", "them"
     return (
-        f"{name} is cut metal with sharp edges and corners. Wear gloves to handle it, and remove "
-        "the burrs with a file. Clamp it before you drill, cut or bend it, and wear eye protection."
+        f"{said} cut metal with sharp edges and corners. Wear gloves to handle {them}, and remove "
+        f"the burrs with a file. Clamp {them} before you drill, cut or bend {them}, and wear eye "
+        "protection."
     )
 
 
@@ -185,6 +194,18 @@ class _Asked:
     """The warnings asked for so far, by their place; one is asked for once in a place."""
 
     held: dict[Place, list[RuleWarning]] = field(default_factory=dict)
+    sharp: dict[Place, list[str]] = field(default_factory=dict)
+
+    def cut(self, places: Iterable[Place], name: str) -> None:
+        """Ask for the warning of sharp metal, said once in a place for all that is sharp there."""
+        for place in tuple(places) or (GUIDE,):
+            names = self.sharp.setdefault(place, [])
+            if name not in names:
+                names.append(name)
+            said = RuleWarning(rule="sharp_metal", text=_sharp(names))
+            held = self.held.setdefault(place, [])
+            at = next((i for i, one in enumerate(held) if one.rule == "sharp_metal"), len(held))
+            held[at : at + 1] = [said]
 
     def at(self, places: Iterable[Place], rule: RuleName, text: str) -> None:
         """Ask for the warning at each of ``places``, or for the whole guide where there is none."""
@@ -219,7 +240,7 @@ def _judge(
     if category == "motor" and powered:
         asked.at(first, "first_power_up", FIRST_POWER_UP)
     if category == "cut_metal":
-        asked.at((*lists, *steps), "sharp_metal", _sharp(name))
+        asked.cut((*lists, *steps), name)
     if category in RATED and safety.rating is None:
         asked.at((*lists, *steps, *wiring), "rating_missing", _rating_missing(name))
 

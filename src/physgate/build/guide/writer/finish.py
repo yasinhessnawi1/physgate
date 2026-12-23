@@ -34,6 +34,8 @@ from physgate.build.guide.writer.views import (
 ON_THE_WAY_MM3 = 10.0
 LEAST_SHARED_MM3 = 1.0
 CABLE_MM = 1.2
+#: Parts that are stretched over what is in their way, so that no straight way in is needed.
+STRETCHES = frozenset({"o_ring"})
 
 
 def with_views(
@@ -56,6 +58,7 @@ def with_views(
     moves: list[tuple[Move, ...]] = []
     for step, names in zip(guide.assembly, brings, strict=True):
         coming, blocked = moves_in(names, there, resolved.solids, kinds, allowed)
+        blocked = tuple(one for one in blocked if drawing[kinds[one]] not in STRETCHES)
         there |= {name: resolved.solids[name] for name in names}
         changed: dict[str, object] = {"arrivals": coming, "blocked": blocked}
         if there:

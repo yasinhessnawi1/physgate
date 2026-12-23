@@ -17,6 +17,8 @@ Where the facts in them come from, each page read in December 2026:
   tips are the other way round: Fluke, "How to Measure DC Voltage with a Digital Multimeter"
 - continuity is tested with no power, and a large capacitor makes one short sound: Adafruit,
   https://learn.adafruit.com/multimeters/continuity
+- the shape of an XT60 plug keeps it from going in the wrong way round: SparkFun,
+  https://www.sparkfun.com/xt60-connectors-male-female-pair.html
 - the gears in a motor can break when its shaft is turned from outside: a reply of the maker
   Pololu, https://forum.pololu.com/t/25d-37d-gearmotors-reverse-mechanical-input/7026
 
@@ -78,7 +80,7 @@ STOP_AT_ONCE = (
     "until it is cold, and then look for the fault."
 )
 KEEP_PLUG = (
-    "The battery's wires end in a yellow plug, and that plug goes into the XT60 socket. Never cut "
+    "The battery's wires end in a plug, and that plug goes into the XT60 socket. Never cut "
     "it off, and join nothing to the battery's own wires."
 )
 BATTERY_FIRE = (
@@ -468,9 +470,9 @@ def tests(guide: Guide) -> DoList | None:
                 "Hold the battery beside what it is to be joined to, and do not join them yet. "
                 f"By {where} of the wiring: {joints}."
                 + (
-                    " The plug and the socket are each marked + and - on their sides. Follow the "
-                    "wire from the + of the socket: it goes where the red wire of the battery "
-                    "has to go."
+                    " Look at how the plug would go in: the plus end you measured must meet the "
+                    "end of the socket whose wire goes where the picture has the red wire of the "
+                    "battery."
                     if plug
                     else ""
                 ),

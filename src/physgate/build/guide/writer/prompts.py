@@ -39,7 +39,8 @@ WORDING = """\
 How to write the title and the summary. They say what the robot is and what it does, and nothing \
 else: not how it is built, powered or used, not how good or safe it is, and no figure, not even \
 as a word. Use only the words in the list below, full stops, commas and hyphens. Each sentence of \
-the summary begins with A, The or It. Any other word is refused, and the list is all there is.
+the summary begins with A, The or It. The word on stands only before a, an, the, its or top, and \
+the title does not begin with stand. Any other word is refused, and the list is all there is.
 
 The words:
 {words}

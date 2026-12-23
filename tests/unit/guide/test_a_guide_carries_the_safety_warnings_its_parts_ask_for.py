@@ -34,7 +34,7 @@ from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
 from physgate.build.guide.schema import Safety, SafetyCategory
-from physgate.build.guide.warnings import faults, warned
+from physgate.build.guide.warnings import _Asked, faults, warned
 
 Data = dict[str, Any]
 Edit = Callable[[Data], None]
@@ -114,6 +114,21 @@ def test_each_danger_is_warned_of_where_it_is_met() -> None:
         # The first thing done with power is the first list of the programs.
         "program.load": {"first_power_up"},
     }
+
+
+def test_sharp_parts_of_one_place_are_warned_of_together() -> None:
+    asked = _Asked()
+    for name in ("Plate", "Shim", "Plate", "Cam"):
+        asked.cut([("step", "one")], name)
+    asked.cut([("step", "two")], "Shaft")
+    (one,), (two,) = asked.held.values()
+    assert one.text.startswith("Plate, Shim and Cam are cut metal")
+    assert "Clamp them before" in one.text
+    assert two.text.startswith("Shaft is cut metal")
+    assert "Clamp it before" in two.text
+    for number in range(100):
+        asked.cut([("step", "two")], f"Bracket number {number}")
+    assert asked.held["step", "two"][0].text.startswith("101 of the parts here are cut metal")
 
 
 def test_a_warning_says_the_design_s_own_figures() -> None:

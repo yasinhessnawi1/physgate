@@ -9,7 +9,7 @@ import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
 
-from physgate.build.guide.schema import Guide, WiringStep
+from physgate.build.guide.schema import Drawn, Guide, WiringStep
 from physgate.build.guide.writer import finish
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import draft
@@ -79,6 +79,11 @@ def test_a_part_with_no_way_in_is_named_in_its_step(
     monkeypatch.setattr(finish, "moves_in", none_free)
     seen, _ = finish.with_views(guide, resolved, (("plate_1",), ("block_1",)))
     assert [one.blocked for one in seen.assembly] == [("plate_1",), ("block_1",)]
+    block = next(one for one in resolved.parts if one.id == "block")
+    ring = block.model_copy(update={"drawn": Drawn.model_construct(name="o_ring", sizes={})})
+    resolved.parts = [ring if one is block else one for one in resolved.parts]
+    seen, _ = finish.with_views(guide, resolved, (("plate_1",), ("block_1",)))
+    assert [one.blocked for one in seen.assembly] == [("plate_1",), ()], "rubber is stretched"
     # Neither is a screw or a nut in its hole, so on the way in they may share next to nothing.
     assert set(shared) == {finish.LEAST_SHARED_MM3}
 
