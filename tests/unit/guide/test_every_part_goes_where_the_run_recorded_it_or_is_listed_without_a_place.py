@@ -306,7 +306,7 @@ def test_a_row_that_stands_for_several_gives_none_of_them_a_place(named: str, co
 
 def test_a_row_that_is_not_there_places_nothing() -> None:
     found = _resolved(bought=[_at("foam")])
-    assert _kinds(found, "block") == [("not_recorded", None)]
+    assert _kinds(found, "block") == [("refused", None)]
     assert any("no row named foam" in one.text for one in found.gaps)
 
 
@@ -562,7 +562,7 @@ def test_a_part_is_found_in_the_assembly_s_file_by_its_number_and_no_solid_is_us
     found = named(1)
     assert found.solids["block_1"].bounds == ((-3.0, -3.0, 2.0), (3.0, 3.0, 4.0))
     for wrong, count in (((0,), 1), ((2,), None), ((-1,), None), ((1, 1), 1)):
-        assert _kinds(named(*wrong), "block") == [("not_recorded", count)]
+        assert _kinds(named(*wrong), "block") == [("refused", count)]
 
 
 def test_a_hole_is_found_with_its_axis_and_a_pin_is_none() -> None:

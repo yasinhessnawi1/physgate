@@ -269,6 +269,7 @@ ONE_OF_SEVERAL = (
     "its record offers it beside another part, and does not say whether it takes that one's place "
     "or goes with it"
 )
+SEVERAL = "one recorded point stands for several of them, and not for each one's place"
 TWO_WAYS = "holes in two directions go through its recorded middle, and no record says which"
 UNCONFIRMED = "One list of the design gives its place, and nothing else confirms it."
 WHICH_WAY = "The design does not record which way round it goes."
@@ -797,7 +798,10 @@ class _Resolver:
                     spots = self.spots(one)
             except (PlaceError, WorkError, MeshError) as exc:
                 self.say(one.id, str(exc), "conflict")
-                self.lost(one.id, count, "not_recorded", str(exc))
+                # What the run itself lumps together is its own gap; a row or a solid that is
+                # not there is a reference that does not hold.
+                kind: Kind = "not_recorded" if str(exc) == SEVERAL else "refused"
+                self.lost(one.id, count, kind, str(exc))
                 continue
             tyre = part.drawn is not None and part.drawn.name == "o_ring"
             for spot in spots:
@@ -1073,8 +1077,7 @@ class _Resolver:
             raise PlaceError(msg)
         rows = self.named(one.at)
         if _several(one.at.named) > 1:
-            msg = "one recorded point stands for several of them, and not for each one's place"
-            raise PlaceError(msg)
+            raise PlaceError(SEVERAL)
         spots: list[_Spot] = []
         for row in rows:
             size: Vec | None = None
@@ -1134,7 +1137,7 @@ class _Resolver:
             if name == but:
                 continue
             shared = overlap(solid, other)
-            fit = _fit(drawing, self.drawing[name])
+            fit = fit_of(drawing, self.drawing[name])
             if shared > (OVERLAP_MM3 if fit is None else fit[0]):
                 found[name] = shared
         return found
@@ -1142,7 +1145,7 @@ class _Resolver:
     def clear(self, solid: Placed, drawing: Drawing | None, but: str) -> bool:
         """Whether it runs into nothing, but for its fits."""
         for name, other in self.out.solids.items():
-            fit = _fit(drawing, self.drawing[name])
+            fit = fit_of(drawing, self.drawing[name])
             most = OVERLAP_MM3 if fit is None else fit[0]
             if name != but and overlap(solid, other, most) > most:
                 return False
@@ -1392,7 +1395,7 @@ class _Resolver:
         why: dict[frozenset[str], str] = {}
         for a, b in combinations(self.out.solids, 2):
             one, other = self.drawing[a], self.drawing[b]
-            fit = _fit(one, other)
+            fit = fit_of(one, other)
             if fit is None:
                 continue
             shared = overlap(self.out.solids[a], self.out.solids[b])
@@ -1428,7 +1431,7 @@ def _several(named: str) -> int:
     return 1 if said is None else int(said[1] or said[2])
 
 
-def _fit(one: Drawing | None, other: Drawing | None) -> tuple[float, str] | None:
+def fit_of(one: Drawing | None, other: Drawing | None) -> tuple[float, str] | None:
     """What two kinds may share on purpose, and why; a made piece has no drawing."""
     return None if one is None and other is None else FITS.get(frozenset({one, other}))
 
