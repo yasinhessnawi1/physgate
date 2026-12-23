@@ -11,6 +11,7 @@ import { Icon } from "../../../design/components/icons/Icon";
 import { notAShortcut } from "../../../shell/shortcuts";
 import {
   madeBy,
+  Nothing,
   PartPicture,
   RightWhen,
   Safety,
@@ -57,10 +58,11 @@ function sitting(guide: Guide, step: AssemblyStep, part: string): readonly strin
   const comes = new Set(step.arrivals.flatMap((move) => move.instances));
   const said = guide.instances
     .filter((one) => one.part === part && comes.has(one.id))
-    .flatMap(({ source, unsure }) => [
+    .flatMap(({ source, unsure, hangs }) => [
       ...(source.kind === "adjusted_after_the_run" ? [COPY.adjusted(source.axis, source.by)] : []),
       ...(source.kind === "fitted_after_the_run" ? [COPY.fitted(source.residual)] : []),
       ...(unsure === null ? [] : [unsure]),
+      ...(hangs === null ? [] : [COPY.hangs(hangs)]),
     ]);
   return [...new Set(said)];
 }
@@ -127,7 +129,11 @@ export function Assemble({ index }: { readonly index: number }) {
       sizes?.disconnect();
     };
   }, [index]);
-  if (step === undefined) return <p className="pg-guide-lead">{COPY.noAssembly}</p>;
+  if (step === undefined) return <Nothing of="assembly">{COPY.noAssembly}</Nothing>;
+  const kindOf = new Map(guide.instances.map((one) => [one.id, one.part]));
+  const blocked = new Set(
+    step.blocked.map((id) => guide.parts.get(kindOf.get(id) ?? "")?.name ?? id),
+  );
   const missing = guide.unplaced.filter((one) => one.step === step.id);
   return (
     <div className="pg-guide-assembly">
@@ -184,6 +190,7 @@ export function Assemble({ index }: { readonly index: number }) {
         </header>
         <Safety of={step.ruleWarnings} />
         {step.warning !== null && <Warning>{step.warning}</Warning>}
+        {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
         <ol className="pg-guide-do">
           {step.text.map((line) => (
             <li key={line}>{line}</li>

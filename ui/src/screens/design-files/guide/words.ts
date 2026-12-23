@@ -5,7 +5,48 @@ export const GUIDE_COPY = {
   tab: "Build guide",
   filesTab: "All files",
   tabs: "Build guide or all files",
-  none: "This run has no build guide.",
+  none: "No guide yet. Once the run has ended, this command writes one:",
+  command:
+    "physgate build-guide write --run-dir <the run's folder> --work-dir <a new folder outside the runs> --tokens <the most tokens it may use> --seed 1",
+  writing: {
+    writing: "The build guide is being written",
+    failed: "The build guide is not whole",
+    waiting: "The build guide waits for the usage limit",
+  },
+  stage: {
+    reading: "Reading the run's files.",
+    places: "Now: finding where the design puts each part.",
+    assembly: "Now: the assembly steps.",
+    wiring: "Now: the words of the wiring.",
+    texts: "Now: the programs, the tests and the rest.",
+    checking: "Now: checking the whole guide.",
+  },
+  since: (started: string, minutes: number) =>
+    `Started ${started.replace("T", " ").replace("Z", " UTC")}. It has at most ${String(minutes)} minutes.`,
+  waitingUntil: (resets: string) =>
+    `The account has used what it may for now. It can go on after: ${resets}.`,
+  waitingUnknown: "The account has used what it may for now. The limit did not say when it ends.",
+  again: "To try again, from the start:",
+  section: {
+    assembly: "Assembly steps",
+    wiring: "Words of the wiring",
+    texts: "Programs, tests and the rest",
+    guide: "The whole guide",
+  },
+  restShown: "What did pass the checks is shown below.",
+  beforeShown: "Until then, the guide below is the one from before.",
+  missing: "This part of the guide is missing. Nothing written for it passed the checks:",
+  from: (commit: string) => `Written from commit ${commit.slice(0, 12)} of the design.`,
+  nothing: {
+    unfinished: "The run did not finish, so there is nothing to say here.",
+    none: "The design gives nothing for this section.",
+  },
+  blocked: (names: readonly string[]) =>
+    `No straight way in was found for: ${names.join(", ")}. In the picture it passes through other parts. Try to tilt it, or loosen what is in its way first.`,
+  hangs: (why: string) => `It touches nothing in the picture. ${why}`,
+  unwired: "Not in the design's wiring list",
+  unwiredBody:
+    "This guide does not show how to connect these parts, because the design does not say.",
   errorTitle: "The build guide could not be read",
   refusedTitle: "The build guide is not shown",
   refusedBody:
@@ -112,6 +153,32 @@ export const SECTIONS = [
   { id: "fix", title: "Fix problems", lead: "When something is wrong" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
+
+/**
+ * Whether a section has something in it, or its absence is worth a word: one nothing passed for.
+ * An empty one is left out of the menu, and its address still opens and says that it is empty.
+ */
+export function isListed(guide: Guide, section: SectionId): boolean {
+  const texts = guide.missing.has("texts") && guide.run?.state !== "unfinished";
+  switch (section) {
+    case "overview":
+      return true;
+    case "get":
+      return guide.shopping.length > 0;
+    case "print":
+      return guide.prints.length + guide.making.length > 0;
+    case "assemble":
+      return guide.assembly.length > 0 || guide.missing.has("assembly");
+    case "wire":
+      return guide.wiring.length + guide.unwired.length > 0 || guide.wiringNote !== null;
+    case "program":
+      return guide.program.length > 0 || texts;
+    case "test":
+      return guide.tests.length > 0 || texts;
+    case "fix":
+      return guide.troubles.length > 0 || texts;
+  }
+}
 
 /** The section an address asks for; the overview for anything else. */
 export function sectionOf(asked: string | null): SectionId {

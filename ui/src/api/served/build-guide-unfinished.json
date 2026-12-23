@@ -94,6 +94,7 @@
       }
     ],
     "making_note": null,
+    "missing": [],
     "notes": [
       {
         "source": {
@@ -169,7 +170,11 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, -5.0]
+              "value": [
+                0.0,
+                0.0,
+                -5.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -186,7 +191,11 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 1.5]
+              "value": [
+                0.0,
+                0.0,
+                1.5
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -246,7 +255,11 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -302,7 +315,11 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -337,11 +354,19 @@
           "file": "sensor.step",
           "position": {
             "unit": "mm",
-            "value": [0.0, 0.0, 0.0]
+            "value": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
           "rotation": {
             "unit": "deg",
-            "value": [0.0, 0.0, 0.0]
+            "value": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
           "source": {
             "kind": "maker",
@@ -361,13 +386,21 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 3.0]
+              "value": [
+                0.0,
+                0.0,
+                3.0
+              ]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [16.0, 12.0, 6.0]
+              "value": [
+                16.0,
+                12.0,
+                6.0
+              ]
             }
           }
         ],
@@ -402,13 +435,21 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [6.0, 6.0, 6.0]
+              "value": [
+                6.0,
+                6.0,
+                6.0
+              ]
             }
           }
         ],
@@ -647,7 +688,9 @@
         }
       ],
       "state": "unfinished",
-      "why": ["The module stand was never merged."]
+      "why": [
+        "The module stand was never merged."
+      ]
     },
     "schema": 2,
     "shopping": [
@@ -761,7 +804,10 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "supplies": ["multimeter", "hex_keys"],
+        "supplies": [
+          "multimeter",
+          "hex_keys"
+        ],
         "why": "To check the wires."
       },
       {
@@ -1003,6 +1049,7 @@
       }
     ],
     "unplaced": [],
+    "unwired": [],
     "wiring": [
       {
         "id": "power",
@@ -1091,6 +1138,7 @@
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "956477d87f87c7f31cd1041a4898eb4c16cfef7ee656ad024017298e83025123",
+  "progress": null,
+  "sha256": "388310a21e0af49dc021dbccee0c8e9170a17415b8cbaaeb98a449c5b57f5898",
   "state": "shown"
 }

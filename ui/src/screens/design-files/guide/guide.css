@@ -947,3 +947,27 @@
     min-width: 24px;
   }
 }
+
+/* -- how the writing stands ------------------------------------------------------------------- */
+.pg-guide-standing {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+
+.pg-guide-standing ul {
+  padding-inline-start: var(--space-5);
+  list-style: disc;
+}
+
+.pg-guide-command {
+  overflow-x: auto;
+  max-width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-label-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

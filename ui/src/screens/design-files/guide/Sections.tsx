@@ -17,6 +17,8 @@ import { wireCss } from "../../../guide3d/materials";
 import {
   figure,
   FileLinks,
+  NoPicture,
+  Nothing,
   PartPicture,
   Picture,
   RightWhen,
@@ -28,7 +30,7 @@ import {
 } from "./parts";
 import { StageView, useStill } from "./StageView";
 import { type Ticks, useTicks } from "./ticks";
-import { GUIDE_COPY as COPY, type SectionId, SECTIONS } from "./words";
+import { GUIDE_COPY as COPY, isListed, type SectionId, SECTIONS } from "./words";
 
 /** The ticks a section holds, by their names. */
 export function ticksOf(guide: Guide, section: SectionId): readonly string[] {
@@ -139,7 +141,12 @@ export function Overview() {
         <div className="pg-guide-intro">
           <h2>{guide.title}</h2>
           <p className="pg-guide-summary">{guide.summary}</p>
-          {guide.run !== null && <Ended run={guide.run} />}
+          {guide.run !== null && (
+            <>
+              <Ended run={guide.run} />
+              <p className="pg-guide-note">{COPY.from(guide.run.commit)}</p>
+            </>
+          )}
           <Safety of={guide.ruleWarnings} />
           <dl className="pg-guide-facts">
             {guide.facts.map((one) => (
@@ -150,18 +157,20 @@ export function Overview() {
             ))}
           </dl>
           <ol className="pg-guide-contents">
-            {SECTIONS.filter((one) => one.id !== "overview").map((one) => {
-              const [done, of] = doneIn(guide, one.id, ticks);
-              return (
-                <li key={one.id}>
-                  <a href={to(one.id)}>
-                    <strong>{one.title}</strong>
-                    <span>{done > 0 ? COPY.progress(done, of) : one.lead}</span>
-                    <Icon name="arrow-right" />
-                  </a>
-                </li>
-              );
-            })}
+            {SECTIONS.filter((one) => one.id !== "overview" && isListed(guide, one.id)).map(
+              (one) => {
+                const [done, of] = doneIn(guide, one.id, ticks);
+                return (
+                  <li key={one.id}>
+                    <a href={to(one.id)}>
+                      <strong>{one.title}</strong>
+                      <span>{done > 0 ? COPY.progress(done, of) : one.lead}</span>
+                      <Icon name="arrow-right" />
+                    </a>
+                  </li>
+                );
+              },
+            )}
           </ol>
         </div>
       </div>
@@ -184,26 +193,26 @@ export function Overview() {
           <ul className="pg-guide-notes">
             {guide.unplaced.map((one) => (
               <li key={one.part}>
-                <h4>
-                  {COPY.times(one.count, guide.parts.get(one.part)?.name ?? one.part)}
-                </h4>
+                <h4>{COPY.times(one.count, guide.parts.get(one.part)?.name ?? one.part)}</h4>
                 <p>{one.why}</p>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <section aria-label={COPY.goodToKnow}>
-        <h3>{COPY.goodToKnow}</h3>
-        <ul className="pg-guide-notes">
-          {guide.notes.map((one) => (
-            <li key={one.title}>
-              <h4>{one.title}</h4>
-              <p>{one.text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {guide.notes.length > 0 && (
+        <section aria-label={COPY.goodToKnow}>
+          <h3>{COPY.goodToKnow}</h3>
+          <ul className="pg-guide-notes">
+            {guide.notes.map((one) => (
+              <li key={one.title}>
+                <h4>{one.title}</h4>
+                <p>{one.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {guide.changes.length > 0 && (
         <details className="pg-details pg-guide-changes">
           <summary>{COPY.changes}</summary>
@@ -252,6 +261,7 @@ function Line({ item }: { readonly item: ShoppingItem }) {
             of={one}
           />
         ))}
+        {pictures.length === 0 && <NoPicture />}
       </span>
       <div className="pg-guide-item-words">
         <strong>{item.name}</strong> {item.lab && <span className="pg-guide-lab">{COPY.lab}</span>}
@@ -468,6 +478,21 @@ export function Wire() {
           <Wiring key={step.id} step={step} at={at} />
         ))}
       </ol>
+      {guide.unwired.length > 0 && (
+        <section aria-label={COPY.unwired}>
+          <h3>{COPY.unwired}</h3>
+          <p className="pg-guide-lead">{COPY.unwiredBody}</p>
+          <ul className="pg-guide-parts">
+            {guide.unwired.map((id) => (
+              <li key={id}>
+                <PartPicture part={id} />
+                <strong>{guide.parts.get(id)?.name ?? id}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {guide.missing.has("wiring") && <Nothing of="wiring" />}
       {guide.wiringChecks !== null && <Do list={guide.wiringChecks} />}
       <Sources
         of={[...guide.wiring, ...(guide.wiringChecks?.steps ?? [])].map((one) => one.source)}
@@ -524,6 +549,7 @@ function Do({ list }: { readonly list: DoList }) {
 }
 
 export function DoLists({ lists }: { readonly lists: readonly DoList[] }) {
+  if (lists.length === 0) return <Nothing of="texts" />;
   return (
     <>
       {lists.map((one) => (
@@ -536,6 +562,7 @@ export function DoLists({ lists }: { readonly lists: readonly DoList[] }) {
 
 export function Fix() {
   const { guide } = useWorld();
+  if (guide.troubles.length === 0) return <Nothing of="texts" />;
   return (
     <>
       <div className="pg-guide-troubles">

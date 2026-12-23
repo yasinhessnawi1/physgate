@@ -3,7 +3,8 @@
 A guide is written after the run into the run's ``build_guide`` folder
 (:mod:`physgate.build.guide`). The first route answers one of three things: the run has none;
 it has one that passed every rule, with the models the screen may draw; or it has one that is
-refused, with the reasons and nothing of the guide. The rules are run here, on the bytes there
+refused, with the reasons and nothing of the guide. Beside each it says how the writing of the
+guide stands, where the writer's record says so. The rules are run here, on the bytes there
 now, so a guide is shown because it passes and never because a record says it did.
 
 **Read only through the allowlist, never through a link.** Every file is built from the run's
@@ -21,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import os
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +35,7 @@ from physgate.build.guide.folder import (
     load,
     taken,
 )
+from physgate.build.guide.progress import MAX_STATUS_BYTES, STATUS_FILE, as_seen, read_progress
 from physgate.ui.downloads import DownloadRefusedError, content_type, download_name, read_once
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, UIError
 from physgate.ui.models3d import GLB_TYPE
@@ -62,6 +65,18 @@ def _reader(context: Context, run_dir: Path) -> Read:
     return read
 
 
+def _progress(read: Read) -> dict[str, object] | None:
+    """How the writing of the guide stands now, or none where no record says so."""
+    try:
+        held = read(STATUS_FILE, MAX_STATUS_BYTES)
+    except GuideFileError:
+        return None
+    progress = None if held is None else read_progress(held)
+    if progress is None:
+        return None
+    return as_seen(progress, datetime.now(UTC)).model_dump(mode="json")
+
+
 def _there(context: Context, run_dir: Path) -> There:
     """Whether a file is in the run's merged work, as the allowlist lets this server see it."""
     work = run_dir.joinpath(*MERGED_WORK)
@@ -78,20 +93,26 @@ def _there(context: Context, run_dir: Path) -> There:
 
 
 def guide(context: Context, params: Mapping[str, str]) -> Response:
-    """The run's guide: none, refused with its reasons, or shown.
+    """The run's guide: none, refused with its reasons, or shown; and how its writing stands.
+
+    The two are apart: a guide that was written before is shown while the next one is written.
 
     Raises:
         NotFoundError: the run is not there.
     """
     run_dir = run_dir_of(context, params)
-    loaded = load(_reader(context, run_dir), _there(context, run_dir))
+    read = _reader(context, run_dir)
+    progress = _progress(read)
+    loaded = load(read, _there(context, run_dir))
     if loaded is None:
-        return json_response({"state": "none"})
+        return json_response({"state": "none", "progress": progress})
     if loaded.guide is None:
-        return json_response({"state": "refused", "reasons": list(loaded.checked.reasons)})
+        reasons = list(loaded.checked.reasons)
+        return json_response({"state": "refused", "reasons": reasons, "progress": progress})
     return json_response(
         {
             "state": "shown",
+            "progress": progress,
             "sha256": loaded.sha256,
             "guide": loaded.guide.model_dump(mode="json", by_alias=True),
             "models": {

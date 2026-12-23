@@ -185,6 +185,8 @@ export interface GuideInstance extends Pose, Sourced {
   readonly apart: Vec3 | null;
   /** What the run leaves open of how it sits. */
   readonly unsure: string | null;
+  /** Why it touches nothing, where it does not. */
+  readonly hangs: string | null;
 }
 
 export interface GuideCable {
@@ -245,6 +247,8 @@ export interface AssemblyStep extends Sourced {
   readonly arrivals: readonly GuideMove[];
   readonly moves: readonly GuideMove[];
   readonly aside: readonly string[];
+  /** The placed parts of this step with no straight way in past those that are there. */
+  readonly blocked: readonly string[];
   readonly camera: GuideCamera;
 }
 
@@ -365,11 +369,17 @@ export interface Trouble extends Sourced {
   readonly fix: string;
 }
 
+/** The sections an AI words. */
+export const GUIDE_SECTIONS = ["assembly", "wiring", "texts"] as const;
+export type GuideSection = (typeof GUIDE_SECTIONS)[number];
+
 export interface Guide {
   readonly sha256: string;
   readonly title: string;
   readonly summary: string;
   readonly run: RunEnd | null;
+  /** The sections nothing the AI wrote passed the checks for, and why. */
+  readonly missing: ReadonlyMap<GuideSection, readonly string[]>;
   /** What the run's own records leave open in the design. */
   readonly openPoints: readonly GuideNote[];
   readonly ruleWarnings: RuleWarnings;
@@ -393,6 +403,8 @@ export interface Guide {
   readonly prints: readonly PrintItem[];
   readonly makingNote: string | null;
   readonly making: readonly MakeItem[];
+  /** The parts that take power and that the design's own wiring list leaves out. */
+  readonly unwired: readonly string[];
   readonly wiringNote: string | null;
   readonly wiringWarning: string | null;
   readonly wiringRuleWarnings: RuleWarnings;
@@ -419,10 +431,36 @@ export function hasPicture({ models }: Pick<Guide, "models">, part: GuidePart): 
   return part.drawn !== null || models.has(part.id);
 }
 
-export type GuideAnswer =
+/** How the writing of the guide stands, by the writer's own record. */
+export interface GuideProgress {
+  readonly state: "writing" | "ready" | "failed" | "waiting";
+  readonly stage: (typeof GUIDE_STAGES)[number] | null;
+  /** When it was started, in UTC. */
+  readonly started: string;
+  /** How long the writer has, in seconds. */
+  readonly limit: number;
+  readonly commit: string | null;
+  readonly failed: readonly {
+    readonly section: GuideSection | "guide";
+    readonly why: readonly string[];
+  }[];
+  /** When the usage limit ends, as the limit's own message says it. */
+  readonly resets: string | null;
+}
+export const GUIDE_STAGES = [
+  "reading",
+  "places",
+  "assembly",
+  "wiring",
+  "texts",
+  "checking",
+] as const;
+
+export type GuideAnswer = { readonly progress: GuideProgress | null } & (
   | { readonly state: "none" }
   | { readonly state: "refused"; readonly reasons: readonly string[] }
-  | { readonly state: "shown"; readonly guide: Guide };
+  | { readonly state: "shown"; readonly guide: Guide }
+);
 
 export function buildGuideRoute(base: string): string {
   return `${base}/build-guide`;
@@ -666,6 +704,7 @@ function assembly(raw: unknown): AssemblyStep {
     arrivals: list(held.arrivals, "a step's arrivals").map(move),
     moves: list(held.moves, "a step's moves").map(move),
     aside: list(held.aside, "the parts laid aside").map((v) => text(v, "a placed part")),
+    blocked: list(held.blocked, "the parts with no way in").map((v) => text(v, "a placed part")),
     camera: {
       target: triple(camera.target, "mm", "a camera's target"),
       azimuth: measure(camera.azimuth, "deg", "a camera's azimuth"),
@@ -780,6 +819,7 @@ function guideOf(answer: Json): Guide {
       ...pose(one, "a placed part"),
       apart: one.apart === null ? null : triple(one.apart, "mm", "a pulled-apart part"),
       unsure: maybe(one.unsure, "what is open of how a part sits"),
+      hangs: maybe(one.hangs, "why a part touches nothing"),
       source: source(one.source),
     };
   });
@@ -797,6 +837,8 @@ function guideOf(answer: Json): Guide {
     for (const one of [...step.arrivals, ...step.moves])
       if (!one.instances.every((id) => placed.has(id)))
         throw new ShapeError("a step whose parts the guide has");
+  if (!steps.every((step) => step.blocked.every((id) => placed.has(id))))
+    throw new ShapeError("a part with no way in the guide has");
   const stepIds = new Set(steps.map((step) => step.id));
   const models = object(answer.models, "the guide's models");
   return {
@@ -804,6 +846,15 @@ function guideOf(answer: Json): Guide {
     title: text(held.title, "the guide's title"),
     summary: text(held.summary, "the guide's summary"),
     run: held.run === null ? null : runEnd(held.run),
+    missing: new Map(
+      list(held.missing, "the sections that are missing").map((raw) => {
+        const one = object(raw, "a section that is missing");
+        return [
+          oneOf(one.section, GUIDE_SECTIONS, "a section that is missing"),
+          list(one.why, "why a section is missing").map((v) => text(v, "why it is missing")),
+        ];
+      }),
+    ),
     openPoints: list(held.open_points, "the design's open points").map(note),
     ruleWarnings: ruled(held.rule_warnings),
     facts: list(held.facts, "the guide's facts").map((raw) => {
@@ -913,6 +964,11 @@ function guideOf(answer: Json): Guide {
         source: source(one.source),
       };
     }),
+    unwired: list(held.unwired, "the parts without wiring").map((v) => {
+      const of = text(v, "a part without wiring");
+      if (!parts.has(of)) throw new ShapeError("a part without wiring the guide has");
+      return of;
+    }),
     wiringNote: maybe(held.wiring_note, "the wiring note"),
     wiringWarning: maybe(held.wiring_warning, "the wiring warning"),
     wiringRuleWarnings: ruled(held.wiring_rule_warnings),
@@ -946,14 +1002,40 @@ function guideOf(answer: Json): Guide {
   };
 }
 
+function progressOf(raw: unknown): GuideProgress | null {
+  if (raw === null) return null;
+  const held = object(raw, "how the writing stands");
+  return {
+    state: oneOf(
+      held.state,
+      ["writing", "ready", "failed", "waiting"] as const,
+      "how the writing stands",
+    ),
+    stage: held.stage === null ? null : oneOf(held.stage, GUIDE_STAGES, "a stage of the writing"),
+    started: text(held.started, "when the writing started"),
+    limit: measure(held.limit, "s", "how long the writing may take"),
+    commit: maybe(held.commit, "the commit a guide is written from"),
+    failed: list(held.failed, "what failed").map((rawFailed) => {
+      const one = object(rawFailed, "a section that failed");
+      return {
+        section: oneOf(one.section, [...GUIDE_SECTIONS, "guide"] as const, "a section"),
+        why: list(one.why, "why it failed").map((v) => text(v, "why it failed")),
+      };
+    }),
+    resets: maybe(held.resets, "when the usage limit ends"),
+  };
+}
+
 export function guideAnswer(value: unknown): GuideAnswer {
   const answer = object(value, "a build guide's answer");
+  const progress = progressOf(answer.progress);
   const state = oneOf(answer.state, ["none", "refused", "shown"] as const, "a build guide's state");
-  if (state === "none") return { state };
+  if (state === "none") return { state, progress };
   if (state === "refused")
     return {
       state,
+      progress,
       reasons: list(answer.reasons, "why a guide is refused").map((v) => text(v, "a reason")),
     };
-  return { state, guide: guideOf(answer) };
+  return { state, progress, guide: guideOf(answer) };
 }

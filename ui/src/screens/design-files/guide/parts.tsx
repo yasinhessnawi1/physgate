@@ -15,6 +15,7 @@ import type {
   Guide,
   GuideFile,
   GuidePart,
+  GuideSection,
   RuleWarnings,
   Shown,
   Source,
@@ -68,6 +69,16 @@ export function figure({ value, unit }: Quantity): string {
   return unit === "%" ? `${valueLabel(value)}%` : `${valueLabel(value)} ${unitSymbol(unit)}`;
 }
 
+/** The sign that stands where nobody drew the thing. */
+export function NoPicture({ className = "pg-guide-picture" }: { readonly className?: string }) {
+  return (
+    <span className={`${className} pg-guide-nopicture`}>
+      <Icon name="package" size={24} />
+      <small>{COPY.noPicture}</small>
+    </span>
+  );
+}
+
 /** A small drawn picture; decoration where its name stands beside it, else it says what it is.
  * Where there is no 3D, a plain sign of its kind stands in its place, so none is left empty. */
 export function Picture({
@@ -92,13 +103,7 @@ export function Picture({
       ? ({ role: "img", "aria-label": buildSays(guide, of) } as const)
       : ({ "aria-hidden": true } as const);
   const part = of.kind === "part" ? guide.parts.get(of.part) : undefined;
-  if (part !== undefined && !hasPicture(guide, part))
-    return (
-      <span className={`${className} pg-guide-nopicture`}>
-        <Icon name="package" size={24} />
-        <small>{COPY.noPicture}</small>
-      </span>
-    );
+  if (part !== undefined && !hasPicture(guide, part)) return <NoPicture className={className} />;
   if (noShop !== null)
     return (
       <span className={`${className} pg-guide-nopicture`} {...said}>
@@ -170,6 +175,35 @@ export function Warning({ children }: { readonly children: ReactNode }) {
       <span>
         <strong>{COPY.warning}.</strong> {children}
       </span>
+    </p>
+  );
+}
+
+/** Why a section is empty: nothing written for it passed, or the design has nothing for it. */
+export function Nothing({
+  of,
+  children,
+}: {
+  readonly of: GuideSection;
+  readonly children?: string;
+}) {
+  const { guide } = useWorld();
+  const why = guide.missing.get(of);
+  if (why !== undefined)
+    return (
+      <section className="pg-guide-ended" aria-label={COPY.missing}>
+        <p>{COPY.missing}</p>
+        <ul>
+          {why.map((one) => (
+            <li key={one}>{one}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  return (
+    <p className="pg-guide-lead">
+      {children ??
+        (guide.run?.state === "unfinished" ? COPY.nothing.unfinished : COPY.nothing.none)}
     </p>
   );
 }

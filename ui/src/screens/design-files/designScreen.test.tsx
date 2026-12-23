@@ -180,15 +180,19 @@ describe("which tab opens", () => {
   });
 
   it("is the files alone, under one line that says so, where the run has no guide", async () => {
-    answers[`${BASE}/build-guide`] = [200, { state: "none" }];
+    answers[`${BASE}/build-guide`] = [200, { state: "none", progress: null }];
     await open();
-    expect(text()).toContain("This run has no build guide.");
+    expect(text()).toContain("No guide yet.");
+    expect(text()).toContain("physgate build-guide write --run-dir");
     expect(box.querySelector('[role="tablist"]')).toBeNull();
     expect(text()).toContain("No design files in this run");
   });
 
   it("says why a guide that failed a rule is not shown, and shows nothing of it", async () => {
-    answers[`${BASE}/build-guide`] = [200, { state: "refused", reasons: ["plug floats"] }];
+    answers[`${BASE}/build-guide`] = [
+      200,
+      { state: "refused", reasons: ["plug floats"], progress: null },
+    ];
     await open();
     expect(text()).toContain("The build guide is not shown");
     expect(text()).toContain("plug floats");
@@ -202,6 +206,77 @@ describe("which tab opens", () => {
     answers[`${BASE}/build-guide`] = [200, changed];
     await open();
     expect(text()).toContain("The build guide could not be read");
+  });
+});
+
+describe("how the writing stands", () => {
+  const progress = (more: object) => ({
+    schema_version: 1,
+    kind: "guide_progress",
+    state: "writing",
+    stage: null,
+    started: "2026-12-23T10:00:00Z",
+    limit: { value: 3600, unit: "s" },
+    commit: null,
+    failed: [],
+    resets: null,
+    ...more,
+  });
+  const standing = () => box.querySelector(".pg-guide-standing")?.textContent ?? "";
+
+  it("says what is done now while a first guide is written, and shows it once it is there", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      answers[`${BASE}/build-guide`] = [
+        200,
+        { state: "none", progress: progress({ stage: "assembly" }) },
+      ];
+      await open();
+      expect(standing()).toContain("The build guide is being written");
+      expect(standing()).toContain("Now: the assembly steps.");
+      expect(standing()).toContain("Started 2026-12-23 10:00:00 UTC. It has at most 60 minutes.");
+      answers[`${BASE}/build-guide`] = [
+        200,
+        { ...served, progress: progress({ state: "ready", commit: "0".repeat(40) }) },
+      ];
+      await act(async () => {
+        vi.advanceTimersByTime(20_000);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      await open();
+      expect(standing()).toBe("");
+      expect(text()).toContain("Build a small stand");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the section that failed, why, and how to try again, over what did pass", async () => {
+    answers[`${BASE}/build-guide`] = [
+      200,
+      {
+        ...served,
+        progress: progress({
+          state: "failed",
+          failed: [{ section: "assembly", why: ["step 2 brings nut, which is brought already"] }],
+        }),
+      },
+    ];
+    await open("&section=get");
+    expect(standing()).toContain("Assembly steps");
+    expect(standing()).toContain("step 2 brings nut, which is brought already");
+    expect(standing()).toContain("physgate build-guide write");
+    expect(standing()).toContain("What did pass the checks is shown below.");
+    expect(box.querySelectorAll(".pg-guide-item").length).toBeGreaterThan(0);
+  });
+
+  it("says when a guide that waits for the usage limit can go on", async () => {
+    answers[`${BASE}/build-guide`] = [
+      200,
+      { state: "none", progress: progress({ state: "waiting", resets: "18:00 UTC" }) },
+    ];
+    await open();
+    expect(standing()).toContain("It can go on after: 18:00 UTC.");
   });
 });
 
@@ -813,11 +888,52 @@ describe("a guide of the second version", () => {
     expect(text()).toContain("wiring: done");
     // No view of an empty build is opened.
     expect(opened).toEqual([]);
+    const menu = [...box.querySelectorAll(".pg-guide-nav a")].map((one) => one.textContent);
+    expect(menu).toContain("Wire");
+    expect(menu).not.toContain("Assemble");
     await show(unfinished, "assemble&step=3");
     expect(text()).toContain("This guide has no assembly steps.");
     expect(opened).toEqual([]);
     await show(unfinished, "wire");
     expect(text()).toContain("Sensor power");
+  });
+
+  it("says why a section is missing, in its own place", async () => {
+    const guide = structuredClone(served2) as unknown as {
+      guide: { assembly: unknown[]; instances: unknown[]; missing: unknown[]; unplaced: unknown[] };
+    };
+    Object.assign(guide.guide, {
+      assembly: [],
+      unplaced: [],
+      missing: [{ section: "assembly", why: ["step 1 floats"] }],
+    });
+    await show(guide, "assemble");
+    expect(text()).toContain("This part of the guide is missing.");
+    expect(text()).toContain("step 1 floats");
+  });
+
+  it("says which part has no way in, what hangs, and what no wire of the design reaches", async () => {
+    const guide = structuredClone(served2);
+    const step = guide.guide.assembly[3] as unknown as { blocked: string[] };
+    step.blocked = ["bracket"];
+    const placed = guide.guide.instances.find((one) => one.id === "bracket");
+    (placed as unknown as { hangs: string }).hangs = "It hangs in its wires.";
+    (guide.guide as unknown as { unwired: string[] }).unwired = ["motor"];
+    await show(guide, "assemble&step=4");
+    expect(text()).toContain("No straight way in was found for: Bracket.");
+    expect(text()).toContain("It touches nothing in the picture. It hangs in its wires.");
+    await show(guide, "wire");
+    expect(
+      box.querySelector('[aria-label="Not in the design\'s wiring list"]')?.textContent,
+    ).toContain("Motor");
+  });
+
+  it("puts a sign where a shopping line gives nothing that can be drawn", async () => {
+    const guide = structuredClone(served2) as unknown as { guide: { shopping: object[] } };
+    Object.assign(guide.guide.shopping[0] ?? {}, { gives: [], supplies: [] });
+    await show(guide, "get");
+    for (const line of box.querySelectorAll(".pg-guide-item-pictures"))
+      expect(line.children.length).toBeGreaterThan(0);
   });
 
   it("says nothing of the kind of a guide of the first version", async () => {

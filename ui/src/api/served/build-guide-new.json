@@ -15,14 +15,21 @@
       {
         "arrivals": [
           {
-            "instances": ["plate"],
+            "instances": [
+              "plate"
+            ],
             "start": {
               "unit": "mm",
-              "value": [0.0, 0.0, 40.0]
+              "value": [
+                0.0,
+                0.0,
+                40.0
+              ]
             }
           }
         ],
         "aside": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -38,7 +45,11 @@
           },
           "target": {
             "unit": "mm",
-            "value": [0.0, 0.0, 2.0]
+            "value": [
+              0.0,
+              0.0,
+              2.0
+            ]
           }
         },
         "id": "plate_down",
@@ -49,7 +60,10 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "text": ["Do this first.", "Then do that."],
+        "text": [
+          "Do this first.",
+          "Then do that."
+        ],
         "title": "Plate on the table",
         "tools": [],
         "warning": null
@@ -57,21 +71,38 @@
       {
         "arrivals": [
           {
-            "instances": ["washer_left", "washer_right", "screw_left", "screw_right"],
+            "instances": [
+              "washer_left",
+              "washer_right",
+              "screw_left",
+              "screw_right"
+            ],
             "start": {
               "unit": "mm",
-              "value": [0.0, 0.0, 30.0]
+              "value": [
+                0.0,
+                0.0,
+                30.0
+              ]
             }
           },
           {
-            "instances": ["nut_left", "nut_right"],
+            "instances": [
+              "nut_left",
+              "nut_right"
+            ],
             "start": {
               "unit": "mm",
-              "value": [0.0, 0.0, -30.0]
+              "value": [
+                0.0,
+                0.0,
+                -30.0
+              ]
             }
           }
         ],
         "aside": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -87,7 +118,11 @@
           },
           "target": {
             "unit": "mm",
-            "value": [0.0, 0.0, 2.0]
+            "value": [
+              0.0,
+              0.0,
+              2.0
+            ]
           }
         },
         "id": "screws_in",
@@ -98,22 +133,35 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "text": ["Do this first.", "Then do that."],
+        "text": [
+          "Do this first.",
+          "Then do that."
+        ],
         "title": "Screws in",
-        "tools": ["Hex key 2.5 mm"],
+        "tools": [
+          "Hex key 2.5 mm"
+        ],
         "warning": "Do not use a longer screw."
       },
       {
         "arrivals": [
           {
-            "instances": ["sensor", "plug"],
+            "instances": [
+              "sensor",
+              "plug"
+            ],
             "start": {
               "unit": "mm",
-              "value": [0.0, 0.0, 40.0]
+              "value": [
+                0.0,
+                0.0,
+                40.0
+              ]
             }
           }
         ],
         "aside": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -129,7 +177,11 @@
           },
           "target": {
             "unit": "mm",
-            "value": [0.0, 0.0, 2.0]
+            "value": [
+              0.0,
+              0.0,
+              2.0
+            ]
           }
         },
         "id": "sensor_on",
@@ -140,7 +192,10 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "text": ["Do this first.", "Then do that."],
+        "text": [
+          "Do this first.",
+          "Then do that."
+        ],
         "title": "Sensor on the plate",
         "tools": [],
         "warning": null
@@ -148,14 +203,21 @@
       {
         "arrivals": [
           {
-            "instances": ["bracket"],
+            "instances": [
+              "bracket"
+            ],
             "start": {
               "unit": "mm",
-              "value": [0.0, 0.0, 40.0]
+              "value": [
+                0.0,
+                0.0,
+                40.0
+              ]
             }
           }
         ],
         "aside": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -171,7 +233,11 @@
           },
           "target": {
             "unit": "mm",
-            "value": [0.0, 0.0, 2.0]
+            "value": [
+              0.0,
+              0.0,
+              2.0
+            ]
           }
         },
         "id": "bracket_on",
@@ -203,7 +269,9 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "text": ["Lay it on."],
+        "text": [
+          "Lay it on."
+        ],
         "title": "Bracket on the sensor",
         "tools": [],
         "warning": null
@@ -217,15 +285,27 @@
         "points": [
           {
             "unit": "mm",
-            "value": [0.0, 6.0, 8.0]
+            "value": [
+              0.0,
+              6.0,
+              8.0
+            ]
           },
           {
             "unit": "mm",
-            "value": [0.0, 20.0, 16.0]
+            "value": [
+              0.0,
+              20.0,
+              16.0
+            ]
           },
           {
             "unit": "mm",
-            "value": [0.0, 27.0, 20.0]
+            "value": [
+              0.0,
+              27.0,
+              20.0
+            ]
           }
         ],
         "source": {
@@ -313,7 +393,10 @@
           "unit": "mm**3",
           "value": 6.0
         },
-        "parts": ["nut", "screw"],
+        "parts": [
+          "nut",
+          "screw"
+        ],
         "reason": "The screw's thread turns into the nut's.",
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -332,11 +415,19 @@
         "part": "plate",
         "position": {
           "unit": "mm",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -351,11 +442,19 @@
         "part": "washer",
         "position": {
           "unit": "mm",
-          "value": [-20.0, 0.0, 4.25]
+          "value": [
+            -20.0,
+            0.0,
+            4.25
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -370,11 +469,19 @@
         "part": "screw",
         "position": {
           "unit": "mm",
-          "value": [-20.0, 0.0, 4.5]
+          "value": [
+            -20.0,
+            0.0,
+            4.5
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -389,11 +496,19 @@
         "part": "nut",
         "position": {
           "unit": "mm",
-          "value": [-20.0, 0.0, -1.2]
+          "value": [
+            -20.0,
+            0.0,
+            -1.2
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "axis": "z",
@@ -413,11 +528,19 @@
         "part": "washer",
         "position": {
           "unit": "mm",
-          "value": [20.0, 0.0, 4.25]
+          "value": [
+            20.0,
+            0.0,
+            4.25
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -432,11 +555,19 @@
         "part": "screw",
         "position": {
           "unit": "mm",
-          "value": [20.0, 0.0, 4.5]
+          "value": [
+            20.0,
+            0.0,
+            4.5
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -451,11 +582,19 @@
         "part": "nut",
         "position": {
           "unit": "mm",
-          "value": [20.0, 0.0, -1.2]
+          "value": [
+            20.0,
+            0.0,
+            -1.2
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -470,11 +609,19 @@
         "part": "sensor",
         "position": {
           "unit": "mm",
-          "value": [0.0, 0.0, 4.0]
+          "value": [
+            0.0,
+            0.0,
+            4.0
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -489,11 +636,19 @@
         "part": "plug",
         "position": {
           "unit": "mm",
-          "value": [0.0, 30.0, 20.0]
+          "value": [
+            0.0,
+            30.0,
+            20.0
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "file": "modules/stand/assembly.py",
@@ -508,11 +663,19 @@
         "part": "bracket",
         "position": {
           "unit": "mm",
-          "value": [0.0, 0.0, 10.0]
+          "value": [
+            0.0,
+            0.0,
+            10.0
+          ]
         },
         "rotation": {
           "unit": "deg",
-          "value": [0.0, 0.0, 0.0]
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
         },
         "source": {
           "kind": "arranged_after_the_run"
@@ -545,6 +708,7 @@
       }
     ],
     "making_note": null,
+    "missing": [],
     "notes": [
       {
         "source": {
@@ -620,7 +784,11 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, -5.0]
+              "value": [
+                0.0,
+                0.0,
+                -5.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -637,7 +805,11 @@
             "bore": null,
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 1.5]
+              "value": [
+                0.0,
+                0.0,
+                1.5
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -697,7 +869,11 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -753,7 +929,11 @@
             },
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "cylinder",
             "length": {
@@ -788,11 +968,19 @@
           "file": "sensor.step",
           "position": {
             "unit": "mm",
-            "value": [0.0, 0.0, 0.0]
+            "value": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
           "rotation": {
             "unit": "deg",
-            "value": [0.0, 0.0, 0.0]
+            "value": [
+              0.0,
+              0.0,
+              0.0
+            ]
           },
           "source": {
             "kind": "maker",
@@ -812,13 +1000,21 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 3.0]
+              "value": [
+                0.0,
+                0.0,
+                3.0
+              ]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [16.0, 12.0, 6.0]
+              "value": [
+                16.0,
+                12.0,
+                6.0
+              ]
             }
           }
         ],
@@ -853,13 +1049,21 @@
           {
             "centre": {
               "unit": "mm",
-              "value": [0.0, 0.0, 0.0]
+              "value": [
+                0.0,
+                0.0,
+                0.0
+              ]
             },
             "kind": "box",
             "rotation": null,
             "size": {
               "unit": "mm",
-              "value": [6.0, 6.0, 6.0]
+              "value": [
+                6.0,
+                6.0,
+                6.0
+              ]
             }
           }
         ],
@@ -1208,7 +1412,10 @@
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
-        "supplies": ["multimeter", "hex_keys"],
+        "supplies": [
+          "multimeter",
+          "hex_keys"
+        ],
         "why": "To check the wires."
       },
       {
@@ -1536,6 +1743,7 @@
         "why": "The design names it and gives it no place."
       }
     ],
+    "unwired": [],
     "wiring": [
       {
         "id": "power",
@@ -1624,6 +1832,7 @@
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "c3b1bf4d94f684591cce1b8d8396c74e49acc702bb2e974e61e0ba7466e7a294",
+  "progress": null,
+  "sha256": "dfb1d77245f0345ef61c4a4005409c24f3ce1f080f69eb6bbf8e8cf666eafc4a",
   "state": "shown"
 }
