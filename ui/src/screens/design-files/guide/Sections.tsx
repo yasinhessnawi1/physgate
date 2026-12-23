@@ -319,6 +319,7 @@ export function Get() {
   const shown = guide.shopping.filter((one) => filter === "all" || (filter === "lab") === one.lab);
   const groups = [...new Set(shown.map((one) => one.group))];
   const [done, of] = doneIn(guide, "get", ticks);
+  if (!isListed(guide, "get")) return <Nothing of="texts" />;
   return (
     <>
       <div className="pg-guide-bar">
@@ -360,6 +361,7 @@ export function Get() {
 
 export function Print() {
   const { guide } = useWorld();
+  if (!isListed(guide, "print")) return <Nothing of="texts" />;
   return (
     <>
       <dl className="pg-guide-facts">
@@ -473,6 +475,7 @@ function Wiring({ step, at }: { readonly step: WiringStep; readonly at: number }
 
 export function Wire() {
   const { guide } = useWorld();
+  if (!isListed(guide, "wire")) return <Nothing of="wiring" />;
   return (
     <>
       {guide.wiringNote !== null && <p className="pg-guide-lead">{guide.wiringNote}</p>}
@@ -537,7 +540,9 @@ function DoLine({ step }: { readonly step: DoStep }) {
         </h4>
         <p>{step.text}</p>
         {step.warning !== null && <Warning>{step.warning}</Warning>}
-        {step.file !== null && <FileLinks file={step.file} copy />}
+        {step.file !== null && (
+          <FileLinks file={step.file} copy={!step.file.file.endsWith(".zip")} />
+        )}
         {step.rightWhen !== null && <RightWhen>{step.rightWhen}</RightWhen>}
         {!step.stops && (
           <Tick id={`do.${step.id}`} label={`${COPY.done}: ${step.title}`}>

@@ -364,6 +364,14 @@
   gap: var(--space-3);
 }
 
+.pg-guide-know {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 72ch;
+  color: var(--color-text-2);
+}
+
 .pg-guide-do > li::before,
 .pg-guide-number {
   display: inline-grid;

@@ -19,6 +19,7 @@ from typing import Any
 import guide_writer_rig as rig
 from ui_rig import run_config
 
+from physgate.build.guide.schema import Guide
 from physgate.build.guide.writer.work import Work
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
@@ -208,3 +209,16 @@ def texts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
         "figures": [fact()],
         **changed,
     }
+
+
+def settled(guide: Guide) -> Guide:
+    """``guide`` as if its design recorded every place: none of its steps has a question."""
+    return guide.model_copy(
+        update={
+            "unplaced": (),
+            "assembly": tuple(
+                one.model_copy(update={"text": ("Do it.",), "remarks": (), "stops": False})
+                for one in guide.assembly
+            ),
+        }
+    )

@@ -95,6 +95,9 @@ export const GUIDE_COPY = {
   safety: "Safety",
   noPicture: "No picture of this part",
   noPosition: "Position not recorded in the design",
+  notPictured: "Not in the picture.",
+  notPlaced: "Not in the picture: the design does not record its place.",
+  about: (name: string, said: string) => `${name}: ${said}`,
   noAssembly: "This guide has no assembly steps.",
   openPoints: "Open points in this design",
   foundAfter: "Open points found after the run, by a separate check of the fit",
@@ -155,7 +158,7 @@ export const SECTIONS = [
   { id: "assemble", title: "Assemble", lead: "Put it together, one step at a time" },
   { id: "wire", title: "Wire", lead: "One picture at a time" },
   { id: "program", title: "Program", lead: "Load the programs" },
-  { id: "test", title: "Test", lead: "Check each part, then let it go" },
+  { id: "test", title: "Test", lead: "The first time it has power, one thing at a time" },
   { id: "fix", title: "Fix problems", lead: "When something is wrong" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];

@@ -45,6 +45,7 @@
         "id": "plate_down",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -96,6 +97,7 @@
         "id": "screws_in",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -140,6 +142,7 @@
         "id": "sensor_on",
         "link": "wire",
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -184,6 +187,7 @@
         "id": "bracket_on",
         "link": null,
         "moves": [],
+        "remarks": ["Its wires hold the capacitor."],
         "right_when": "It lies flat.",
         "rule_warnings": [
           {
@@ -196,7 +200,7 @@
           },
           {
             "rule": "battery_unplugged",
-            "text": "Leave LiPo battery unplugged until the first power-up step. Do not build or wire anything while it is connected."
+            "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
           },
           {
             "rule": "fuse",
@@ -211,7 +215,7 @@
           "kind": "written_after_the_run_by_an_ai"
         },
         "stops": true,
-        "text": ["Lay it on."],
+        "text": ["Lay it on.", "Lay it on."],
         "title": "Bracket on the sensor",
         "tools": [],
         "warning": null
@@ -334,8 +338,9 @@
           "kind": "found_after_the_run_by_a_fit_check"
         },
         "step": "screws_in",
-        "text": "Both take up the same space.",
-        "title": "The head of a screw cuts into a plate"
+        "text": "The screw is thicker than the hole.",
+        "title": "The holes of a plate do not meet its screw",
+        "what": "misfit"
       }
     ],
     "front": {
@@ -356,6 +361,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -375,6 +381,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -394,6 +401,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -413,6 +421,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "axis": "z",
           "by": {
@@ -437,6 +446,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -456,6 +466,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -475,6 +486,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -494,6 +506,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": "The design gives its size as 9 × 9 mm; this part is 10 × 10 mm.",
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -513,6 +526,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -532,6 +546,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "kind": "arranged_after_the_run"
         },
@@ -1093,6 +1108,20 @@
             "text": "Press the arrow.",
             "title": "Upload",
             "warning": null
+          },
+          {
+            "file": null,
+            "id": "program_waits",
+            "key": null,
+            "right_when": null,
+            "shows": [],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "stops": true,
+            "text": "Step 4 of Assemble stops with a question.",
+            "title": "Stop here: connect no power",
+            "warning": null
           }
         ],
         "title": "Load the program",
@@ -1480,6 +1509,20 @@
             "text": "Wave at the sensor.",
             "title": "Wave",
             "warning": null
+          },
+          {
+            "file": null,
+            "id": "tests_waits",
+            "key": null,
+            "right_when": null,
+            "shows": [],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "stops": true,
+            "text": "Step 4 of Assemble stops with a question.",
+            "title": "Stop here: connect no power",
+            "warning": null
           }
         ],
         "title": "Try it",
@@ -1662,7 +1705,7 @@
     "wiring_rule_warnings": [
       {
         "rule": "battery_unplugged",
-        "text": "Leave LiPo battery unplugged until the first power-up step. Do not build or wire anything while it is connected."
+        "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
       },
       {
         "rule": "fuse",
@@ -1692,6 +1735,6 @@
     }
   },
   "progress": null,
-  "sha256": "2798a34ae1dd243bc93f2a10f03fb2cc615c3e2f684f3977b2f9c7f41e9b79dd",
+  "sha256": "aac9b578449e7cf1a452b7d5f4d2af6d2b93366694c1efeee21146c744982b84",
   "state": "shown"
 }

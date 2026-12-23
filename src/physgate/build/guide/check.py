@@ -32,6 +32,11 @@ In order, and each a sentence when it fails:
    word and each in its place (:mod:`.warnings`). One guide was written before parts had a safety
    category. It is known by its bytes (:data:`FIRST_GUIDES`), is not held to this rule, and what
    was run says so; any other guide of the first version is refused.
+10. **Stops.** A joint of a source of power says that it waits. A step of the assembly stops where a
+   part it brings has no recorded place, where a check found two parts in one place or one that
+   nothing holds, and where its own words send the reader to someone first (:mod:`.stops`). A small
+   part that its own wires hold is no such question. While a step stops, no way on stands beside
+   it, and no program and no test leads to power.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -57,6 +62,7 @@ from physgate.build.guide.schema import (
     AdjustedAfter,
     Arrow,
     Camera,
+    DoStep,
     FittedAfter,
     FromRun,
     Guide,
@@ -81,6 +87,7 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
+from physgate.build.guide.stops import is_washer, must_stop, on_wires, questions
 from physgate.build.guide.warnings import dangerous, faults, gives_power
 from physgate.build.models3d.glb import GlbError, read_glb
 
@@ -496,16 +503,49 @@ def _steps(guide: Guide) -> list[str]:
     return found
 
 
+def _gives(guide: Guide, step: DoStep) -> bool:
+    """Whether a thing to do shows what power comes from: the computer's cable, or a source."""
+    live = {one.id for one in guide.parts if gives_power(one)}
+    return any(
+        shown.part in live if isinstance(shown, ShownPart) else shown.supply == "micro_usb_cable"
+        for shown in step.shows
+        if not isinstance(shown, ShownBuild)
+    )
+
+
 def _stops(guide: Guide) -> list[str]:
-    """That a joint which gives power says not yet, so that nobody is asked to tick it off."""
+    """That what must wait says so, and that nothing gives power while a question is open."""
     if guide.schema_ == FIRST_SCHEMA:
         return []
     live = {one.id for one in guide.parts if gives_power(one)}
-    return [
+    found = [
         f"the wiring step {one.id} joins a source of power, and does not say that it waits"
         for one in guide.wiring
         if not one.stops and live & {one.left_part, one.right_part}
     ]
+    for step in guide.assembly:
+        why = must_stop(guide, step)
+        if why and not step.stops:
+            found.append(f"the step {step.id} does not stop, and {why[0]}")
+        if step.stops and step.link is not None:
+            found.append(f"the step {step.id} stops, and has a way on beside it")
+    if guide.assembly:
+        parts, hung = {one.id: one for one in guide.parts}, on_wires(guide)
+        found += [
+            f"{one.part} has no recorded place, and no step says so"
+            for one in guide.unplaced
+            if one.step is None and one.part not in hung and not is_washer(parts[one.part])
+        ]
+    if questions(guide):
+        for held in (*guide.program, *guide.tests):
+            if not held.steps[-1].stops or any(
+                _gives(guide, one) for one in held.steps if not one.stops
+            ):
+                found.append(
+                    f"the list {held.id} leads to power, and a step of the assembly stops with a "
+                    "question"
+                )
+    return found
 
 
 def _counts(guide: Guide) -> list[str]:

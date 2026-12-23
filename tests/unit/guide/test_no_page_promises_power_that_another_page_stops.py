@@ -6,6 +6,7 @@ from typing import Any
 
 import guide_writer_rig as rig
 import pytest
+import whole_run_rig as whole
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
@@ -18,7 +19,7 @@ from physgate.build.guide.writer.attempt import PROGRAM
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
-    return _attempt(tmp_path, *_good().values())[0].guide
+    return whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
 
 
 def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001

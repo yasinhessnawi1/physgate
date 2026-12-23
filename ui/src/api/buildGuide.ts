@@ -187,6 +187,8 @@ export interface GuideInstance extends Pose, Sourced {
   readonly apart: Vec3 | null;
   /** What the run leaves open of how it sits. */
   readonly unsure: string | null;
+  /** That the run gives it another size than it has: about the drawing alone. */
+  readonly sized: string | null;
   /** Why it touches nothing, where it does not. */
   readonly hangs: string | null;
 }
@@ -240,7 +242,10 @@ export interface RunEnd {
 export interface AssemblyStep extends Sourced {
   readonly id: string;
   readonly title: string;
+  /** One thing to do in each, in order. */
   readonly text: readonly string[];
+  /** What to know beside it, and nothing to do. */
+  readonly remarks: readonly string[];
   readonly tools: readonly string[];
   readonly rightWhen: string;
   readonly warning: string | null;
@@ -705,6 +710,7 @@ function assembly(raw: unknown): AssemblyStep {
     id: text(held.id, "a step's id"),
     title: text(held.title, "a step's title"),
     text: list(held.text, "a step's text").map((v) => text(v, "a step's text")),
+    remarks: list(held.remarks, "a step's remarks").map((v) => text(v, "a step's remark")),
     tools: list(held.tools, "a step's tools").map((v) => text(v, "a tool")),
     rightWhen: text(held.right_when, "when a step is right"),
     warning: maybe(held.warning, "a step's warning"),
@@ -834,6 +840,7 @@ function guideOf(answer: Json): Guide {
       ...pose(one, "a placed part"),
       apart: one.apart === null ? null : triple(one.apart, "mm", "a pulled-apart part"),
       unsure: maybe(one.unsure, "what is open of how a part sits"),
+      sized: maybe(one.sized, "the size the run gives a part"),
       hangs: maybe(one.hangs, "why a part touches nothing"),
       source: source(one.source),
     };

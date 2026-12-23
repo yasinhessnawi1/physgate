@@ -163,7 +163,7 @@ def finished_by_code(guide: Guide) -> Guide:
             "notes": fixed.notes(guide),
         }
     )
-    if not guide.assembly or guide.assembly[-1].link is not None:
+    if not guide.assembly or guide.assembly[-1].link is not None or guide.assembly[-1].stops:
         return guide
     then: Literal["program", "test"] | None = (
         "program" if guide.program else "test" if guide.tests else None
@@ -214,7 +214,8 @@ class _Attempt:
             of_this_run(self.fit, [one.name for one in collected.made])
         first = draft(self.work, collected, resolve(self.work, collected, References()))
         if collected.status.state == "unfinished":
-            return self.checked(fixed.with_wiring(without_steps(first.guide)), first.files)
+            guide = self.found(without_steps(first.guide))
+            return self.checked(fixed.with_wiring(guide), first.files)
         if dangerous(first.guide):
             return self.checked(self.told(without_steps(first.guide)), first.files)
         self.tell("places")
@@ -234,7 +235,8 @@ class _Attempt:
             # Where no answer held whole, the best one stands: what it could not place is listed.
             held = draft(self.work, collected, placing.best)
             guide, files = self.assembled(held, Building(held, placing.best, self.sources))
-        guide = self.told(fixed.with_wiring(guide))
+        # What the check found may stop a step, and every page after this asks which steps stop.
+        guide = self.told(fixed.with_wiring(self.found(guide)))
         program = program_of(self.work)
         if program is not None:
             steps = fixed.program(guide, PROGRAM, own_way=sent_its_own_way(program))
@@ -250,6 +252,10 @@ class _Attempt:
             )
             guide = guide.model_copy(update={"files": (*guide.files, listed)})
         return self.checked(guide, files)
+
+    def found(self, guide: Guide) -> Guide:
+        """``guide`` with what a separate check found of the design, where there is one."""
+        return guide if self.fit is None else with_findings(guide, self.fit, self.solids)
 
     def assembled(self, held: Draft, building: Building) -> tuple[Guide, Mapping[str, bytes]]:
         """The draft with its steps, or without any."""
@@ -297,8 +303,6 @@ class _Attempt:
             for one in self.failed
             if one.section != "guide"
         )
-        if self.fit is not None and not dangerous(guide):
-            guide = with_findings(guide, self.fit, self.solids)
         guide = warned(guide.model_copy(update={"missing": missing}))
         # What the run's own files say may name a folder of the computer they were written on.
         guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))

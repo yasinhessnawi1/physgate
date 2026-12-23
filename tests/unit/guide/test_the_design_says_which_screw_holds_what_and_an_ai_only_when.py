@@ -114,8 +114,10 @@ def _building(
         rows={part: (LIST, row) for part, row in named.items()},
         instances=[SimpleNamespace(id=one, part=one[:-2]) for one in solids],
     )  # fmt: skip
-    wiring = tuple(SimpleNamespace(left_part=one, right_part=None) for one in wired)
-    guide = SimpleNamespace(parts=PARTS, unplaced=(), wiring=wiring)
+    wiring = tuple(
+        SimpleNamespace(left_part=one, left=one, right_part=None, wires=()) for one in wired
+    )
+    guide = SimpleNamespace(parts=PARTS, unplaced=(), wiring=wiring, unwired=())
     sources = Sources(rig.work({TABLE: said.encode(), LIST: ROWS.encode()}))
     return Building(SimpleNamespace(guide=guide), resolved, sources)  # type: ignore[arg-type]
 
@@ -280,12 +282,12 @@ def test_the_program_brings_each_screw_with_its_own_joint() -> None:
     steps, why, _ = _judged(_good())
     assert why == []
     text = [" ".join(one.text) for one in steps]
-    assert "Fasten the deck to the motor with the 2 screws M3 × 6." in text[1]
-    assert "Fasten the hub to the motor with the set screw M3 × 9." in text[2]
-    assert "Fasten the lid to the deck with the 2 screws M3 × 16 and the 2 lock nuts M3." in text[3]
-    assert "Turn the nut back" not in text[1]
+    assert "Take the 2 screws M3 × 6. They fasten the deck to the motor." in text[1]
+    assert "Take the set screw M3 × 9. It fastens the hub to the motor." in text[2]
+    assert "Take the 2 screws M3 × 16 and the 2 lock nuts M3." in text[3]
+    assert "nut back" not in text[1]
     assert "back a quarter turn" in text[3]
-    assert "Stick the board down with double-sided foam tape." in text[4]
+    assert "Stick double-sided foam tape on the board" in text[4]
     brought = [set(one.arrivals[0].instances) for one in steps]
     assert brought[1] == {"deck_1", "short_1", "short_2"}
     assert brought[3] == {"lid_1", "long_1", "long_2", "nut_1", "nut_2"}
@@ -346,7 +348,7 @@ def test_joints_no_answer_makes_are_made_by_the_program_as_soon_as_they_can_be()
     never = building.steps(answer)[3]
     _, done, refused, left = building.steps(answer, itself=never)
     assert (refused, left) == ([], [])
-    assert "Fasten the lid to the deck with the 2 screws M3 × 16" in " ".join(done[3].text)
+    assert "They fasten the lid to the deck." in " ".join(done[3].text)
     assert set(done[1].arrivals[0].instances) == {"deck_1", "short_1", "short_2"}
 
 
@@ -377,18 +379,24 @@ def test_washers_go_where_the_tables_say_and_the_ones_between_go_in_first() -> N
     bench = Bench(parts, building.resolved.solids, coming, {}, held, set())
     joints = {one.screw: replace(one, label="a") for one in held.joints}
     metal = made(Making((replace(joints["short_1"], lacks="sleeve"),)), bench)
-    assert metal.before == (
-        "Before the deck goes on, lay one washer (1 mm) round each screw hole of the motor."
-    )
-    assert "Put a second washer (1 mm) under the head of each screw." in metal.text
+    assert metal.before == "Lay one washer round each screw hole of the motor."
+    assert "Put another such washer on each screw, up against its head." in metal.lines
     nut = made(Making((replace(joints["long_1"], lacks=None),)), bench)
     assert nut.before is None
-    assert "Put one washer (1 mm) under the head of each screw, and one under its nut." in nut.text
+    under, over = (
+        nut.lines.index(one)
+        for one in (
+            "Put one washer on each screw, up against its head.",
+            "Put another such washer over the end of each screw that comes out.",
+        )
+    )
+    # One washer goes on before the screw is in its hole, and one after it.
+    assert under < nut.lines.index("Put each screw through its hole, as the picture shows.") < over
     # Where no table says it, the guide says that.
     silent = replace(bench, held=replace(held, both_ends=False))
     unsaid = made(Making((joints["short_1"],)), silent)
     assert unsaid.before is None
-    assert "do not say where in the joint they lie" in unsaid.text
+    assert "do not say where in the joint they lie" in unsaid.remarks[0]
     words = fixed.step_words(parts, {"deck_1": "deck"}, [metal], [], held)
     assert words.text[0] == metal.before
     # A picture without the washers is not said to show the whole step.
@@ -399,10 +407,10 @@ def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyP
     monkeypatch.setitem(globals(), "ROWS", f"{ROWS}sleeve, lid to deck\t0\n")
     rows = {"short": "short screw M3x6, motor plate", "long": "long screw M3x16, lid to deck"}
     steps, _, _ = _judged(_good(), rows=rows)
-    said = [" ".join(one.text) for one in steps if "sleeve" in " ".join(one.text)]
+    said = [" ".join(one.remarks) for one in steps if "sleeve" in " ".join(one.remarks)]
     assert len(said) == 2  # noqa: PLR2004
     assert "the design lists none to buy or to make" in said[0]
-    assert "The sleeve is missing here too." in said[1]
+    assert "The sleeve is missing here too: see step 2." in said[1]
     assert "the design lists none" not in said[1]
 
 
@@ -426,9 +434,10 @@ ALL_HERE = {f"{one}_1": one for one in ("board", "sensor", "eye", "motor", "pack
 def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() -> None:
     guide = _wired_guide(("motor", "board"), ("board", "sensor"), ("sensor", "board"))
     said = fixed.on_the_table(guide, ALL_HERE)
-    assert said is not None
-    assert "join the board and the sensor to each other, as pictures 2 and 3 of the wiring" in said
-    assert "motor" not in said
+    cut, join = said
+    assert "the wires between the board and the sensor" in cut
+    assert join == "Join them as pictures 2 and 3 of the wiring show."
+    assert "motor" not in cut
 
 
 @pytest.mark.parametrize(
@@ -446,13 +455,7 @@ def test_no_wire_is_joined_early_that_leads_out_of_the_step_or_to_power(
     coming: dict[str, str],
     stops: bool,  # noqa: FBT001
 ) -> None:
-    assert fixed.on_the_table(_wired_guide(pair, stops=stops), coming) is None
-
-
-def test_a_step_that_does_too_much_for_one_card_is_sent_back() -> None:
-    assert fixed.within(["a"] * 9)[-1] == "a a"
-    with pytest.raises(fixed.TooMuchError):
-        fixed.within(["a" * 1201])
+    assert fixed.on_the_table(_wired_guide(pair, stops=stops), coming) == ()
 
 
 def test_an_empty_list_is_said_as_none_and_the_rest_of_the_feet_are_counted() -> None:
@@ -462,3 +465,28 @@ def test_an_empty_list_is_said_as_none_and_the_rest_of_the_feet_are_counted() ->
         {f"f_{n}": "foot" if n else "other" for n in range(4)}, [], [], _held())  # fmt: skip
     assert "4 foam feet" in words.title
     assert "4 foam feet" in " ".join(words.text)
+
+
+def test_a_power_switch_is_stuck_on_where_a_table_says_so_and_else_the_step_stops() -> None:
+    """A switch that is pushed has to be held: its wires alone would give way."""
+    switch = _part("board", "bought", "slide_switch_board", name="Power switch")
+    switch = switch.model_copy(update={"safety": only(Safety, category="none")})
+    parts = {"board": switch}
+    bare = fixed.step_words(parts, {"board_1": "board"}, (), [], Held())
+    assert bare.stops
+    assert any("what holds the power switch" in one for one in bare.text)
+    glued = Held(glue={"board": "double-sided foam tape"})
+    told = fixed.step_words(parts, {"board_1": "board"}, (), [], glued)
+    assert not told.stops
+    assert told.text[0].startswith("Stick double-sided foam tape on the power switch")
+
+
+def test_a_table_that_sticks_the_electronics_down_sticks_the_power_switch_too() -> None:
+    kind = only(Drawn, name="slide_switch_board")
+    building = _building(said="| 5 | electronics | foam tape | no tool |\n", wired=("board",))
+    parts = tuple(
+        one.model_copy(update={"drawn": kind}) if one.id == "board" else one for one in PARTS
+    )
+    resolved = SimpleNamespace(**{**vars(building.resolved), "parts": parts})
+    held = held_together(resolved, building.sources, building.boards)  # type: ignore[arg-type]
+    assert held.glue == {"board": "double-sided foam tape"}

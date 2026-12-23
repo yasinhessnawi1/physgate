@@ -79,7 +79,7 @@ def test_a_clash_stands_at_the_step_after_which_both_parts_are_there(
     assert (both.step, alone.step, far.step) == (second, first, None)
     assert both.title == "The head of a block screw cuts into a plate"
     assert "2.50 mm³, at 1 place." in both.text
-    assert "do not force them" in both.text
+    assert "Do not force them" in both.text
     assert all(one.source.kind == "found_after_the_run_by_a_fit_check" for one in (both, far))
     assert "no sentence of its own" not in both.text
 

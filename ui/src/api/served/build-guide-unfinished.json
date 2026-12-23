@@ -74,8 +74,9 @@
           "kind": "found_after_the_run_by_a_fit_check"
         },
         "step": null,
-        "text": "Both take up the same space.",
-        "title": "The head of a screw cuts into a plate"
+        "text": "The screw is thicker than the hole.",
+        "title": "The holes of a plate do not meet its screw",
+        "what": "misfit"
       }
     ],
     "front": null,
@@ -633,6 +634,20 @@
             "text": "Press the arrow.",
             "title": "Upload",
             "warning": null
+          },
+          {
+            "file": null,
+            "id": "program_waits",
+            "key": null,
+            "right_when": null,
+            "shows": [],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "stops": true,
+            "text": "Step 4 of Assemble stops with a question.",
+            "title": "Stop here: connect no power",
+            "warning": null
           }
         ],
         "title": "Load the program",
@@ -1005,6 +1020,20 @@
             "text": "Wave at the sensor.",
             "title": "Wave",
             "warning": null
+          },
+          {
+            "file": null,
+            "id": "tests_waits",
+            "key": null,
+            "right_when": null,
+            "shows": [],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "stops": true,
+            "text": "Step 4 of Assemble stops with a question.",
+            "title": "Stop here: connect no power",
+            "warning": null
           }
         ],
         "title": "Try it",
@@ -1121,7 +1150,7 @@
     "wiring_rule_warnings": [
       {
         "rule": "battery_unplugged",
-        "text": "Leave LiPo battery unplugged until the first power-up step. Do not build or wire anything while it is connected."
+        "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
       },
       {
         "rule": "fuse",
@@ -1151,6 +1180,6 @@
     }
   },
   "progress": null,
-  "sha256": "b2d0b38d134786b9ee497a76bc849fad9a9933b3c38504f3ac1ad9ff33b554ee",
+  "sha256": "95d3b5186717aac80c60d8476a1720c271e5518400bcef573a70e8a4ac68807a",
   "state": "shown"
 }

@@ -656,6 +656,8 @@ class Instance(_Held):
     apart: Position | None = None
     #: What the run leaves open of how it sits: which way round it goes, say.
     unsure: Line | None = None
+    #: That the run gives it another size than it has: about the drawing, and nothing to act on.
+    sized: Line | None = None
 
 
 class Unplaced(_Sourced):
@@ -709,12 +711,19 @@ class Move(_Held):
     start: Position
 
 
+#: The most lines one step has.
+MOST_LINES = 40
+
+
 class AssemblyStep(_Sourced):
     """One step: what arrives and from where, what to do, and when it is right."""
 
     id: Id
     title: Line
-    text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=8)]
+    #: One thing to do in each, in order.
+    text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=MOST_LINES)]
+    #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
+    remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None
@@ -1013,8 +1022,25 @@ class OpenPoint(_Held):
     source: Annotated[FromRun | FromLog, Field(discriminator="kind")]
 
 
+#: What a check after the run can find: two parts in one place, a screw of another size than its
+#: hole, a part that nothing holds or that hangs on its own wires, a screw longer than it needs to
+#: be, gears drawn without teeth, a part it could not look at, and what it could not decide.
+Found = Literal[
+    "clash",
+    "gears",
+    "hangs_on_wires",
+    "held_by_nothing",
+    "long",
+    "misfit",
+    "not_decided",
+    "not_placed",
+]
+
+
 class FoundAfter(_Held):
     """Something a check after the run found in the design, and the step it is about."""
+
+    what: Found
 
     title: Line
     text: Text
@@ -1136,8 +1162,10 @@ _ADDED = frozenset(
         "open_points",
         "power_nets",
         "rule_warnings",
+        "remarks",
         "run",
         "safety",
+        "sized",
         "stops",
         "unplaced",
         "unsure",

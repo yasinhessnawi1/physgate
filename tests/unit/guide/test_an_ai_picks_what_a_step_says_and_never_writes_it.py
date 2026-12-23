@@ -31,6 +31,7 @@ from physgate.build.guide.schema import (
     Sides,
 )
 from physgate.build.guide.solids import Placed, Shapes, rotation
+from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import (
     Action,
@@ -387,14 +388,14 @@ def _told(there: tuple[str, ...] = ("plate",), **given: Any) -> Any:  # noqa: AN
         ),
         (
             {"do": "stick", "part": "block", "to": ("plate",)},
-            "Stick the block to the plate with double-sided foam tape.",
+            "Stick double-sided foam tape on the block, on the side that goes against the robot.",
         ),
     ],
 )
 def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
     given: dict[str, Any], text: str
 ) -> None:
-    assert _told(**given).text.startswith(text)
+    assert " ".join(_told(**given).lines).startswith(text)
 
 
 @pytest.mark.parametrize(
@@ -431,7 +432,7 @@ def test_an_action_the_design_does_not_bear_out_is_refused(given: dict[str, Any]
 
 
 def test_a_part_is_held_under_what_is_there() -> None:
-    said = _told(("block",), do="hold_under", part="plate", to=("block",)).text
+    said = _told(("block",), do="hold_under", part="plate", to=("block",)).lines[0]
     assert said == "Hold the plate under the block."
 
 
@@ -458,7 +459,7 @@ def test_what_is_done_alike_is_said_in_one_sentence_of_all_it_is_true_of() -> No
     assert together(foot, told(foot, bench), bench, {"foot_a", "foot_b"}) == [foot]
     both = [*together(foot, told(foot, bench), bench, set()), lid]
     (said,) = in_words(both, bench)
-    assert said.text == "Set the 2 foam feet and the lid on the plate."
+    assert said.lines == ("Set the 2 foam feet and the lid on the plate.",)
     assert said.parts == {"foot_a", "foot_b", "lid", "plate"}
     against = lid.model_copy(update={"do": "put_against"})
     assert len(in_words([foot, against], bench)) == 2
@@ -472,7 +473,7 @@ def test_what_has_no_place_stops_the_reader_and_a_washer_does_not() -> None:
     for part in ("block", "screw"):
         left = fixed.step_words(PARTS, {}, (), [PARTS[part]], Held())
         assert left.stops
-        assert "sk someone who knows the design before you go on." in left.text[0]
+        assert any(is_question(one) for one in left.text)
 
 
 def test_the_examples_an_ai_is_shown_are_of_the_form_it_is_asked_for() -> None:

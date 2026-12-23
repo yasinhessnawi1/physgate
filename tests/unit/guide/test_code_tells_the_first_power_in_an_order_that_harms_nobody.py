@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+import whole_run_rig as whole
 from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
@@ -17,7 +18,7 @@ from physgate.build.guide.writer.places import with_holders_rated
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
-    return _attempt(tmp_path, *_good().values())[0].guide
+    return whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
 
 
 def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN401
@@ -54,7 +55,9 @@ def test_the_meter_is_plugged_for_volts_before_it_touches_a_battery(guide: Guide
     held = fixed.tests(_with(guide, "lithium_battery"))
     assert held is not None
     first = next(one for one in held.steps if one.title.startswith("Find plus"))
-    assert "never in one marked A" in first.text
+    before = held.steps[held.steps.index(first) - 1]
+    assert "never in one marked A" in before.text
+    assert "direct voltage" in before.text
     assert "about 7.4 V" in (first.right_when or "")
     assert "cells are loose" not in first.text
 

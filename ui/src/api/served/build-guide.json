@@ -45,6 +45,7 @@
         "id": "plate_down",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -96,6 +97,7 @@
         "id": "screws_in",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -140,6 +142,7 @@
         "id": "sensor_on",
         "link": "wire",
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
         "source": {
@@ -264,6 +267,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -283,6 +287,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -302,6 +307,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -321,6 +327,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -340,6 +347,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -359,6 +367,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -378,6 +387,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -397,6 +407,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
@@ -416,6 +427,7 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"

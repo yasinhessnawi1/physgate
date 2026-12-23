@@ -454,6 +454,7 @@ def _all_unplaced(guide: Data) -> None:
             "part": one["id"],
             "count": one["count"],
             "why": "No place is recorded.",
+            "step": guide["assembly"][-1]["id"],
             "source": AFTER,
         }
         for one in guide["parts"]

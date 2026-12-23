@@ -1,0 +1,131 @@
+"""Which steps of a guide stop with a question, and what of the guide waits for the answer.
+
+A robot whose parts are not all fastened, or cut into each other, must not get power: something
+may come off, or a wire may be crushed. So where one step of the assembly stops, no page tells its
+reader to connect anything. The writer asks this module, and the checker asks it again of what was
+written, so a guide that forgot is refused.
+
+A small part that hangs on its own wires is no such question. A resistor needs no place to work: it
+needs its joints covered, and to be kept from what moves. That is so only where the wiring says how
+each of its ends is joined.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+from physgate.build.guide.schema import RATED, AssemblyStep, Drawing, Found, Guide, Part
+
+#: The parts that wires alone may hold: what is soldered or clamped into a line.
+_ON_WIRES: frozenset[Drawing] = frozenset(
+    {"capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor", "xt60_socket"}
+)
+#: What a loose fuse goes into.
+_HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
+#: The ends such a part has.
+_ENDS = 2
+#: What a check found after the run that no person may build past without an answer.
+FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
+#: The words of a question that has to be answered first.
+ASK = "Ask someone who knows the design"
+FIRST = "before you go on"
+
+
+def drawing_of(part: Part) -> str:
+    """The name of a part's picture; empty where it has none."""
+    return "" if part.drawn is None else part.drawn.name
+
+
+def is_washer(part: Part) -> bool:
+    """Whether a part is a washer or a shim."""
+    return (
+        drawing_of(part) == "washer"
+        or re.search(r"\b(?:washer|shim)s?\b", part.name, re.IGNORECASE) is not None
+    )
+
+
+def _joined(guide: Guide) -> dict[str, dict[str, set[str]]]:
+    """The ends of each part that the wiring joins: by the part, and by which one of it."""
+    ends: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    for step in guide.wiring:
+        if step.left_part is not None:
+            ends[step.left_part][step.left] |= {one.start for one in step.wires}
+        if step.right_part is not None:
+            ends[step.right_part][step.right] |= {one.end for one in step.wires}
+    return ends
+
+
+def on_wires(guide: Guide) -> frozenset[str]:
+    """The parts that wires alone may hold here: the wiring says how each end of each is joined."""
+    ends = _joined(guide)
+
+    def known(part: Part) -> bool:
+        safety = part.safety
+        if safety is None or part.id in guide.unwired:
+            return False
+        if safety.category in RATED and safety.rating is None:
+            return False
+        return safety.category != "polarised_capacitor" or safety.polarity is not None
+
+    def whole(part: Part) -> bool:
+        each = ends.get(part.id, {})
+        return (
+            part.count is not None
+            and len(each) == part.count.value
+            and all(len(held) >= _ENDS for held in each.values())
+        )
+
+    def hangs(part: Part) -> bool:
+        # A capacitor of no recorded size has no picture, and is a capacitor all the same.
+        kind = None if part.safety is None else part.safety.category
+        return drawing_of(part) in _ON_WIRES or kind == "polarised_capacitor"
+
+    small = [one for one in guide.parts if hangs(one) and known(one)]
+    found = {one.id for one in small if whole(one)}
+    fuses = [one for one in small if drawing_of(one) == "cartridge_fuse"]
+    holders = [one for one in guide.parts if drawing_of(one) in _HOLDERS]
+    if not holders:
+        # A bare fuse that goes into nothing is nothing a reader can join.
+        found -= {one.id for one in fuses}
+    alone = [one for one in small if drawing_of(one) == "fuse_holder" and one.id not in ends]
+    if len(alone) == len(fuses) == 1 and fuses[0].id in found and alone[0].count == fuses[0].count:
+        # The wiring list knows the fuse, and its wires go to the holder it sits in.
+        found.add(alone[0].id)
+    return frozenset(found)
+
+
+def is_question(line: str) -> bool:
+    """Whether a line sends its reader to someone before the next step."""
+    return ASK in line and FIRST in line
+
+
+def must_stop(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
+    """Why ``step`` has to stop, by what the guide itself holds; empty where it does not."""
+    parts, hung = {one.id: one for one in guide.parts}, on_wires(guide)
+    why = [
+        f"{one.part} has no recorded place"
+        for one in guide.unplaced
+        if one.step == step.id and not is_washer(parts[one.part]) and one.part not in hung
+    ]
+    why += [
+        one.title for one in guide.found_after if one.step == step.id and one.what in FOUND_STOPS
+    ]
+    if any(is_question(line) for line in (*step.text, *step.remarks)):
+        why.append("it tells its reader to ask before going on")
+    return tuple(why)
+
+
+def questions(guide: Guide) -> tuple[str, ...]:
+    """What the assembly leaves to be answered before anything gets power, each as a sentence."""
+    numbers = [str(at + 1) for at, one in enumerate(guide.assembly) if one.stops]
+    found: list[str] = []
+    if len(numbers) == 1:
+        found.append(f"Step {numbers[0]} of Assemble stops with a question.")
+    elif numbers:
+        found.append(
+            f"Steps {', '.join(numbers[:-1])} and {numbers[-1]} of Assemble stop with a question."
+        )
+    if any(one.step is None and one.what in FOUND_STOPS for one in guide.found_after):
+        found.append("A check found a fault in how the parts fit: the page Overview says which.")
+    return tuple(found)

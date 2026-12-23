@@ -710,14 +710,20 @@ describe("a place the run did not say outright", () => {
     answers[`${BASE}/build-guide`] = [200, served2];
     await open("&section=assemble&step=2");
     const rows = [...box.querySelectorAll(".pg-guide-parts li")].map((one) => one.textContent);
-    expect(rows.filter((one) => one.includes("moved 0.4 mm along +z"))).toEqual([
-      expect.stringContaining("Nut M3"),
-    ]);
+    // How the drawing was made is nothing to act on, so it stands with the sources alone.
+    expect(rows.filter((one) => one.includes("moved"))).toEqual([]);
     expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
       "Adjusted after the run: moved 0.4 mm along +z: modules/stand/assembly.py",
     );
     await open("&section=assemble&step=3");
-    expect(text()).toContain("The design does not record which way round it sits.");
+    const row = [...box.querySelectorAll(".pg-guide-parts li")].find((one) =>
+      one.textContent.includes("Sensor"),
+    );
+    expect(row?.textContent).toContain("The design does not record which way round it sits.");
+    expect(row?.textContent).not.toContain("gives its size as");
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
+      "Sensor: The design gives its size as 9 × 9 mm; this part is 10 × 10 mm.",
+    );
   });
 
   it("refuses a part moved along no axis", () => {
@@ -795,6 +801,25 @@ describe("the address", () => {
 
 describe("the reader", () => {
   const copy = () => structuredClone(served) as unknown as { guide: Record<string, never[]> };
+
+  it("shows parts of one name in one row with their count", async () => {
+    const guide = structuredClone(served2) as unknown as {
+      guide: {
+        parts: { id: string }[];
+        instances: { id: string; part: string }[];
+      };
+    };
+    const { parts, instances } = guide.guide;
+    const screw = parts.find((one) => one.id === "screw");
+    parts.push({ ...screw, id: "screw_b" });
+    for (const one of instances) if (one.id === "screw_right") one.part = "screw_b";
+    answers[`${BASE}/build-guide`] = [200, guide];
+    await open("&section=assemble&step=2");
+    const rows = [...box.querySelectorAll(".pg-guide-parts strong")].map((one) => one.textContent);
+    expect(rows.filter((one) => one.includes("Screw"))).toEqual([
+      expect.stringMatching(/^2 × Screw/),
+    ]);
+  });
 
   it("counts a step's parts by kind", () => {
     const answer = guideAnswer(served);
@@ -917,10 +942,44 @@ describe("a guide of the second version", () => {
     expect(text()).toContain("1 × Bracket");
     expect(text()).toContain("Made from metal");
     expect(text()).toContain("1 × LiPo battery");
-    expect(text()).toContain("Position not recorded in the design. The design names it");
+    expect(text()).toContain("Not in the picture: the design does not record its place.");
     expect(text()).toContain("No picture of this part");
     expect(text()).toContain("Arranged after the run");
     expect(pictures).not.toContainEqual({ kind: "part", part: "battery" });
+  });
+
+  it("numbers what is to be done, and puts what is only to be known beside it", async () => {
+    await show(served2, "assemble&step=4");
+    const lines = [...box.querySelectorAll(".pg-guide-do > li")].map((one) => one.textContent);
+    // Two joints of one step may ask for the same thing in the same words.
+    expect(lines).toEqual(["Lay it on.", "Lay it on."]);
+    expect(box.querySelector(".pg-guide-know")?.textContent).toBe("Its wires hold the capacitor.");
+  });
+
+  it.each([true, false])(
+    "offers a way on beside a step only where it does not stop (%s)",
+    async (stops) => {
+      const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
+      Object.assign(guide.guide.assembly[3] ?? {}, { link: "wire", stops });
+      await show(guide, "assemble&step=4");
+      expect(text().includes("Open the wiring")).toBe(!stops);
+    },
+  );
+
+  it("says that a section opened by its address has nothing in it", async () => {
+    const guide = structuredClone(unfinished) as unknown as { guide: object };
+    Object.assign(guide.guide, { prints: [], making: [], print_settings: [], print_note: null });
+    await show(guide, "print");
+    expect(text()).toContain("The run did not finish, so there is nothing to say here.");
+  });
+
+  it.each([".ino", ".zip"])("offers a program to copy only where it is text (%s)", async (end) => {
+    const guide = JSON.parse(
+      JSON.stringify(served2).replaceAll("check.ino", `check${end}`),
+    ) as unknown;
+    await show(guide, "program");
+    expect(text()).toContain("Download");
+    expect(button("Copy the program") !== undefined).toBe(end === ".ino");
   });
 
   it("offers the file of a made part, and a price in pounds", async () => {
@@ -944,9 +1003,9 @@ describe("a guide of the second version", () => {
     const found = box.querySelector(
       'section[aria-label="Open points found after the run, by a separate check of the fit"]',
     );
-    expect(found?.textContent).toContain("The head of a screw cuts into a plate");
+    expect(found?.textContent).toContain("The holes of a plate do not meet its screw");
     const own = box.querySelector('section[aria-label="Open points in this design"]');
-    expect(own?.textContent).not.toContain("The head of a screw cuts into a plate");
+    expect(own?.textContent).not.toContain("The holes of a plate do not meet its screw");
     expect(text()).toContain("Found after the run by a separate check of how the parts fit");
     await show(served2, "assemble&step=2");
     expect(text()).toContain("Open point, found after the run by a separate check of the fit.");

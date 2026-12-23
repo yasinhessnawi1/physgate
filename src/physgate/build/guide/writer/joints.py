@@ -18,6 +18,7 @@ from typing import Literal
 
 from physgate.build.guide.schema import Cylinder, Part
 from physgate.build.guide.solids import Placed, Vec, plus, turned
+from physgate.build.guide.stops import drawing_of
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import NUTS, SCREWS, Resolved
 from physgate.build.guide.writer.said import is_power, short_name
@@ -45,11 +46,6 @@ _LEAST_MM = 0.3
 _ON_AXIS_MM = 0.6
 #: What a screw's own thread turns into, where that is metal.
 _METAL = frozenset({"gearmotor_25d", "hex_standoff", "shaft_collar"})
-
-
-def drawing_of(part: Part) -> str:
-    """The name of a part's picture; empty where it has none."""
-    return "" if part.drawn is None else part.drawn.name
 
 
 def _is_small(part: Part) -> bool:
@@ -263,7 +259,9 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     }
     glue: dict[str, str] = {}
     for part in resolved.parts:
-        if part.role == "fastener" or is_power(part) or part.id in joined:
+        # A battery or a fuse is never glued by this guide; a switch that is pushed has to be held.
+        kept = is_power(part) and drawing_of(part) != "slide_switch_board"
+        if part.role == "fastener" or kept or part.id in joined:
             continue
         names = [short_name(part), part.id.replace("_", " ")]
         names += [resolved.rows[part.id][1]] if part.id in resolved.rows else []

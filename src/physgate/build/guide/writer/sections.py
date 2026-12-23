@@ -39,6 +39,7 @@ from physgate.build.guide.schema import (
     Text,
 )
 from physgate.build.guide.solids import touches
+from physgate.build.guide.stops import drawing_of, is_question, is_washer, on_wires
 from physgate.build.guide.warnings import gives_power
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import (
@@ -48,7 +49,6 @@ from physgate.build.guide.writer.actions import (
     Making,
     alike,
     in_words,
-    lacking,
     together,
     told,
 )
@@ -218,11 +218,23 @@ class Building:
         return forward_of(self.sources)
 
     @cached_property
-    def washers(self) -> bool:
-        """Whether the build has washers that no picture shows."""
+    def washers(self) -> str | None:
+        """What is said first of washers that no picture shows, where the build has some."""
         parts = {one.id: one for one in self.draft.guide.parts}
         left = [parts[one.part] for one in self.draft.guide.unplaced]
-        return any(one.role == "fastener" and fixed.is_washer(one) for one in left)
+        them = [one.id for one in left if one.role == "fastener" and is_washer(one)]
+        if not them:
+            return None
+        told = self.held.both_ends and all(
+            one in self.held.small and self.held.small[one][1] == 2  # noqa: PLR2004
+            for one in them
+        )
+        return fixed.WASHERS if told else fixed.WASHERS_UNSAID
+
+    @cached_property
+    def hung(self) -> frozenset[str]:
+        """The small parts that their wires alone may hold."""
+        return on_wires(self.draft.guide)
 
     @cached_property
     def boards(self) -> frozenset[str]:
@@ -429,6 +441,7 @@ class Building:
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
         told_at = {one: at for one, at in ordered.told.items() if one not in self.held.small}
+        told_at = self._never_named(ordered, told_at) | told_at
         when: dict[str, int] = {}
         there: dict[str, str] = {}
         made: set[str] = set()
@@ -436,7 +449,7 @@ class Building:
         refused: list[str] = []
         brings: list[list[str]] = []
         ready: dict[str, int] = {}
-        missed: set[str] = set()
+        missed: dict[str, int] = {}
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in ordered.brings[at]}
             bench = Bench(parts, self.resolved.solids, coming, there, self.held, made)
@@ -496,31 +509,27 @@ class Building:
             ]
             for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
                 when.setdefault(part, at)
-            words = fixed.step_words(parts, coming, did, left, self.held)
-            text = words.text
-            table = fixed.on_the_table(self.draft.guide, coming)
-            if table is not None:
-                text = fixed.within((table, *text))
-            for name in {one.lacks for one in self.held.joints if one.lacks}:
-                # Said in full once: the same words on every card are read on none.
-                if any(lacking(name) in line for line in text):
-                    if name in missed:
-                        text = tuple(
-                            one.replace(lacking(name), lacking(name, again=True)) for one in text
-                        )
-                    missed.add(name)
-            if at == 0 and self.washers:
-                text = fixed.within((fixed.WASHERS, *text))
+            words = fixed.step_words(parts, coming, did, left, self.held, self.hung)
+            text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
+            remarks = list(words.remarks)
+            for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
+                remarks.append(fixed.lacking(name, missed.get(name)))
+                missed.setdefault(name, at + 1)
+            if at == 0 and self.washers is not None:
+                remarks.insert(0, self.washers)
             front = ordered.given.front
             if front is not None and front.at in coming and front.forward == self.forward:
                 named_so = the([(parts[coming[front.at]], None)])
-                text = fixed.within((*text, fixed.FRONT.format(part=named_so)))
+                # Before a question, if the step ends with one: nobody reads on past a stop.
+                at_end = next((n for n, one in enumerate(text) if is_question(one)), len(text))
+                text.insert(at_end, fixed.FRONT.format(part=named_so))
             done.append(
                 AssemblyStep(
                     source=AFTER if step.actions and len(refused) == before else BY_CODE,
                     id=f"step_{at + 1}",
                     title=words.title,
-                    text=text,
+                    text=fixed.within(text),
+                    remarks=tuple(remarks),
                     tools=words.tools,
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
@@ -543,15 +552,45 @@ class Building:
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
 
+    def _never_named(self, ordered: _Ordered, told: Mapping[str, int]) -> dict[str, int]:
+        """The step of each part without a place that the answer names in none.
+
+        A question that no step asks is one that nobody answers. It is asked in the last step
+        before the power goes in, and a fuse belongs where its holder is told of.
+        """
+        parts = {one.id: one for one in self.draft.guide.parts}
+        part_of = {one.id: one.part for one in self.resolved.instances}
+        live = [
+            at
+            for at, names in enumerate(ordered.brings)
+            if any(gives_power(parts[part_of[name]]) for name in names)
+        ]
+        last = len(ordered.brings) - 1
+        before = max(0, min(live, default=last + 1) - 1)
+        holder = next(
+            (at for one, at in told.items() if drawing_of(parts[one]) == "fuse_holder"), before
+        )
+        found: dict[str, int] = {}
+        for one in self.draft.guide.unplaced:
+            part = parts[one.part]
+            if one.part in told or one.part in self.held.small or is_washer(part):
+                continue
+            loose = drawing_of(part) == "cartridge_fuse"
+            found[one.part] = holder if loose else last if gives_power(part) else before
+        return found
+
     def linked(
         self, steps: Sequence[AssemblyStep], there: Mapping[str, int]
     ) -> tuple[AssemblyStep, ...]:
-        """The steps with the way on to the wiring, once every part it joins is there."""
+        """The steps with the way on to the wiring, once every part it joins is there.
+
+        A step that stops has no way on.
+        """
         if not self.draft.guide.wiring:
             return tuple(steps)
         at = max((there[one] for one in self.boards if one in there), default=len(steps) - 1)
         return tuple(
-            one.model_copy(update={"link": "wire"}) if n == at else one
+            one.model_copy(update={"link": "wire"}) if n == at and not one.stops else one
             for n, one in enumerate(steps)
         )
 

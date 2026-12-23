@@ -515,8 +515,9 @@ def new_guide_data() -> dict[str, Any]:
     ]
     held["found_after"] = [
         {
-            "title": "The head of a screw cuts into a plate",
-            "text": "Both take up the same space.",
+            "what": "misfit",
+            "title": "The holes of a plate do not meet its screw",
+            "text": "The screw is thicker than the hole.",
             "source": {"kind": "found_after_the_run_by_a_fit_check"},
             "step": held["assembly"][1]["id"],
         }
@@ -547,7 +548,8 @@ def new_guide_data() -> dict[str, Any]:
         {
             "id": "bracket_on",
             "title": "Bracket on the sensor",
-            "text": ["Lay it on."],
+            "text": ["Lay it on.", "Lay it on."],
+            "remarks": ["Its wires hold the capacitor."],
             "right_when": "It lies flat.",
             "arrivals": [{"instances": ["bracket"], "start": at(0, 0, 40)}],
             "camera": held["assembly"][0]["camera"],
@@ -578,10 +580,21 @@ def new_guide_data() -> dict[str, Any]:
             "stops": True,
         }
     )
+    for name in ("program", "tests"):
+        held[name][0]["steps"].append(
+            {
+                "id": f"{name}_waits",
+                "title": "Stop here: connect no power",
+                "text": "Step 4 of Assemble stops with a question.",
+                "source": AFTER,
+                "stops": True,
+            }
+        )
     (moved,) = [one for one in held["instances"] if one["id"] == "nut_left"]
     moved["source"] = ADJUSTED
     (sensor,) = [one for one in held["instances"] if one["id"] == "sensor"]
     sensor["unsure"] = "The design does not record which way round it sits."
+    sensor["sized"] = "The design gives its size as 9 × 9 mm; this part is 10 × 10 mm."
     held["unplaced"] = [
         {
             "part": name,

@@ -5,7 +5,7 @@
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { AssemblyStep, Guide, Source } from "../../../api/buildGuide";
+import type { AssemblyStep, Guide, GuidePart, Source } from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
 import { Icon } from "../../../design/components/icons/Icon";
 import { notAShortcut } from "../../../shell/shortcuts";
@@ -53,18 +53,47 @@ function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
     );
 }
 
-/** What is open or was changed in how the step's parts of one kind sit, each said once. */
-function sitting(guide: Guide, step: AssemblyStep, part: string): readonly string[] {
+/** The same by the name a reader sees: two kinds of one name are one row with their count. */
+function rowsOf(guide: Guide, step: AssemblyStep) {
+  const rows = new Map<string, { part: GuidePart; kinds: string[]; count: number }>();
+  for (const [id, n] of partsOf(guide, step)) {
+    const part = guide.parts.get(id);
+    if (part === undefined) continue;
+    const row = rows.get(part.name) ?? { part, kinds: [], count: 0 };
+    row.kinds.push(id);
+    row.count += n;
+    rows.set(part.name, row);
+  }
+  return [...rows.values()];
+}
+
+/** What the design leaves open of how the step's parts of these kinds sit, each said once. */
+function sitting(guide: Guide, step: AssemblyStep, kinds: readonly string[]): readonly string[] {
   const comes = new Set(step.arrivals.flatMap((move) => move.instances));
   const said = guide.instances
-    .filter((one) => one.part === part && comes.has(one.id))
-    .flatMap(({ source, unsure, hangs }) => [
-      ...(source.kind === "adjusted_after_the_run" ? [COPY.adjusted(source.axis, source.by)] : []),
-      ...(source.kind === "fitted_after_the_run" ? [COPY.fitted(source.residual)] : []),
+    .filter((one) => kinds.includes(one.part) && comes.has(one.id))
+    .flatMap(({ unsure, hangs }) => [
       ...(unsure === null ? [] : [unsure]),
       ...(hangs === null ? [] : [COPY.hangs(hangs)]),
     ]);
   return [...new Set(said)];
+}
+
+/** What is only to be known of how the step was drawn, each with the part it is about. */
+function drawing(
+  guide: Guide,
+  step: AssemblyStep,
+  left: readonly { readonly part: string; readonly why: string }[],
+): readonly string[] {
+  const named = (part: string, said: string) =>
+    COPY.about(guide.parts.get(part)?.name ?? part, said);
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  return [
+    ...guide.instances.flatMap((one) =>
+      comes.has(one.id) && one.sized !== null ? [named(one.part, one.sized)] : [],
+    ),
+    ...left.map((one) => named(one.part, one.why)),
+  ];
 }
 
 /** The room kept above and below a view that stays beside its text, in pixels. */
@@ -196,11 +225,18 @@ export function Assemble({ index }: { readonly index: number }) {
         ))}
         {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
         <ol className="pg-guide-do">
-          {step.text.map((line) => (
-            <li key={line}>{line}</li>
+          {step.text.map((line, at) => (
+            <li key={at}>{line}</li>
           ))}
         </ol>
-        {step.link !== null && (
+        {step.remarks.length > 0 && (
+          <div className="pg-guide-know">
+            {step.remarks.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </div>
+        )}
+        {step.link !== null && !step.stops && (
           <p>
             <a className="pg-btn pg-btn-browse" href={to(step.link)}>
               {COPY.open[step.link]}
@@ -213,24 +249,20 @@ export function Assemble({ index }: { readonly index: number }) {
         <section aria-label={COPY.parts}>
           <h3>{COPY.parts}</h3>
           <ul className="pg-guide-parts">
-            {partsOf(guide, step).map(([id, n]) => {
-              const part = guide.parts.get(id);
-              if (part === undefined) return null;
-              return (
-                <li key={id}>
-                  <PartPicture part={id} />
-                  <span>
-                    <strong>
-                      {n} × {part.name}
-                    </strong>
-                    {part.role !== "fastener" && <small>{madeBy(guide, part)}</small>}
-                    {sitting(guide, step, id).map((said) => (
-                      <small key={said}>{said}</small>
-                    ))}
-                  </span>
-                </li>
-              );
-            })}
+            {rowsOf(guide, step).map(({ part, kinds, count }) => (
+              <li key={part.id}>
+                <PartPicture part={part.id} />
+                <span>
+                  <strong>
+                    {count} × {part.name}
+                  </strong>
+                  {part.role !== "fastener" && <small>{madeBy(guide, part)}</small>}
+                  {sitting(guide, step, kinds).map((said) => (
+                    <small key={said}>{said}</small>
+                  ))}
+                </span>
+              </li>
+            ))}
             {missing.map((one) => {
               const part = guide.parts.get(one.part);
               if (part === undefined) return null;
@@ -239,9 +271,7 @@ export function Assemble({ index }: { readonly index: number }) {
                   <PartPicture part={one.part} />
                   <span>
                     <strong>{COPY.times(one.count, part.name)}</strong>
-                    <small>
-                      {COPY.noPosition}. {one.why}
-                    </small>
+                    <small>{part.role === "fastener" ? COPY.notPictured : COPY.notPlaced}</small>
                   </span>
                 </li>
               );
@@ -264,6 +294,7 @@ export function Assemble({ index }: { readonly index: number }) {
             ...missing.map((one) => one.source),
             ...partsOf(guide, step).flatMap(([id]) => guide.parts.get(id)?.source ?? []),
           ]}
+          notes={drawing(guide, step, missing)}
         />
       </article>
     </div>

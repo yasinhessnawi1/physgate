@@ -202,7 +202,7 @@ def test_steps_whose_order_holds_keep_the_actions_that_hold_and_say_the_rest_pla
     )  # fmt: skip
     assert second.source == BY_CODE
     assert second.title == "Put the foam block in place"
-    assert second.text == ("Put the foam block in its place, as the picture shows.",)
+    assert second.text[0] == "Put the foam block in its place, as the picture shows."
     assert len(writer.made) == 5
 
 

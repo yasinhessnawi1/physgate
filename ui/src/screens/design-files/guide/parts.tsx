@@ -246,10 +246,16 @@ function sourceKey(source: Source): string {
   return source.kind === "maker" ? `maker ${source.url}` : source.kind;
 }
 
-/** Where the entries above come from, each place once, folded away. */
-export function Sources({ of }: { readonly of: readonly Source[] }) {
+/** Where the entries above come from, each place once, and what is said of them, folded away. */
+export function Sources({
+  of,
+  notes = [],
+}: {
+  readonly of: readonly Source[];
+  readonly notes?: readonly string[];
+}) {
   const each = [...new Map(of.map((one) => [sourceKey(one), one])).values()];
-  if (each.length === 0) return null;
+  if (each.length + notes.length === 0) return null;
   return (
     <details className="pg-details pg-guide-sources">
       <summary>{COPY.sources}</summary>
@@ -284,6 +290,9 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
               COPY.written
             )}
           </li>
+        ))}
+        {[...new Set(notes)].map((one) => (
+          <li key={one}>{one}</li>
         ))}
       </ul>
     </details>

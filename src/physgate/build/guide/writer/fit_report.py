@@ -20,8 +20,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide
+from physgate.build.guide.schema import Found, FoundAfter, FromFitCheck, Guide
 from physgate.build.guide.solids import Placed, Vec
+from physgate.build.guide.stops import ASK, FIRST, FOUND_STOPS, on_wires
 from physgate.build.guide.writer.said import several
 from physgate.build.guide.writer.words import is_known
 
@@ -36,6 +37,11 @@ _GEARS = frozenset({"bevel", "gear", "gears", "miter", "mitre", "pinion"})
 TRY_IT = (
     "Try these parts together before you fasten them. If they do not go together, stop and ask "
     "someone who knows the design: do not force them."
+)
+
+
+NOT_YET = (
+    f"Stop here. {ASK} whether these parts go together as they are, {FIRST}. Do not force them."
 )
 
 
@@ -223,15 +229,24 @@ class _Where:
                 found.append(name)
         return found
 
-    def called(self, name: str) -> list[str]:
-        """The placed parts that share a telling word with ``name``."""
+    def kinds(self, name: str) -> set[str]:
+        """The parts of the guide that share a telling word with ``name``."""
         words = set(_base(name).split("_")) - _COMMON
-        parts = {
+        return {
             one.id
             for one in self.guide.parts
             if words & set(re.findall(r"[a-z]{3,}", f"{one.id} {one.name}".lower()))
         }
+
+    def called(self, name: str) -> list[str]:
+        """The placed parts that share a telling word with ``name``."""
+        parts = self.kinds(name)
         return [one for one in self.at if self.part_of[one] in parts]
+
+    def hung(self, finding: Finding) -> bool:
+        """Whether the part that touches nothing is one that its own wires hold."""
+        kinds = self.kinds(finding.about[0])
+        return bool(kinds) and kinds <= on_wires(self.guide)
 
     def step(self, findings: list[Finding]) -> str | None:
         """The first step at whose end every part of ``findings`` that is drawn is there."""
@@ -240,6 +255,12 @@ class _Where:
             if isinstance(one, _Clash | _NotDecided) and one.numbers.around is not None:
                 x, y, z = one.numbers.around.value
                 there += self.near((x, y, z))
+        if isinstance(findings[0], _Floating):
+            # A part without a place has its step all the same: the one that tells of it.
+            kinds = self.kinds(findings[0].about[0])
+            told = [one.step for one in self.guide.unplaced if one.part in kinds and one.step]
+            if told:
+                return told[0]
         if not there:
             there = [held for one in findings for name in one.about for held in self.called(name)]
         if not there:
@@ -263,13 +284,28 @@ def _places(count: int) -> str:
     return f"at {count} place{'' if count == 1 else 's'}"
 
 
-def _words(held: list[Finding], *, meant: bool) -> tuple[str, str]:
+def _what(one: Finding, *, hung: bool) -> Found:
+    """What kind of thing was found: the page and the checker go by it, and not by the words."""
+    if _geared(one) and isinstance(one, _Clash | _NotDecided):
+        return "gears"
+    if isinstance(one, _Lacking):
+        return "not_placed"
+    if isinstance(one, _Floating):
+        return "hangs_on_wires" if hung else "held_by_nothing"
+    if isinstance(one, _NotDecided):
+        return "not_decided"
+    if isinstance(one, _Hole):
+        return "long" if isinstance(one.numbers, _LongNumbers) else "misfit"
+    return "clash"
+
+
+def _words(held: list[Finding], what: Found, *, meant: bool) -> tuple[str, str]:
     """The title and the text of findings that are alike."""
     one = held[0]
     # A part's head is what cuts into the other: it is named first.
     names = sorted((_said(name) for name in one.about), key=lambda name: "head" not in name)
     first = names[0][0].upper() + names[0][1:]
-    if _geared(one) and isinstance(one, _Clash | _NotDecided):
+    if what == "gears":
         return (
             "The fit of the gears’ teeth was not checked",
             "The design’s own shapes show these gears without their teeth, so the check cannot "
@@ -284,13 +320,17 @@ def _words(held: list[Finding], *, meant: bool) -> tuple[str, str]:
             "not look at it. For a cable, a strap or a ribbon that is no fault of the design. If "
             "you cannot tell where it goes, ask someone who knows the design.",
         )
-    if isinstance(one, _Floating):
+    if what == "hangs_on_wires":
+        return (
+            f"Only its wires hold {names[0]}",
+            "The design records no place for it. Hold it so that it cannot reach a wheel, a moving "
+            "part or bare metal, and cover every joint of it.",
+        )
+    if what == "held_by_nothing":
         return (
             f"Nothing recorded that holds {names[0]}",
             "In the design’s own shapes it touches nothing, and there is no place recorded that "
-            "holds it. A part that hangs on its leads, on a strap or on a cable looks like this "
-            "too, and is no fault by that. See to it that it cannot swing against a part that "
-            "moves.",
+            f"holds it. Stop here. {ASK} what holds it, {FIRST}.",
         )
     if isinstance(one, _NotDecided):
         return (
@@ -325,11 +365,14 @@ def _words(held: list[Finding], *, meant: bool) -> tuple[str, str]:
             " This guide shows two parts of these names as going into each other, so it "
             "may be how they are drawn and no fault."
         )
-    return f"{first} cuts into {names[1]}", f"{text} {TRY_IT}"
+    return f"{first} cuts into {names[1]}", f"{text} {NOT_YET}"
 
 
 def with_findings(guide: Guide, report: FitReport, solids: dict[str, Placed]) -> Guide:
-    """``guide`` with what the report found, alike findings together."""
+    """``guide`` with what the report found, alike findings together.
+
+    A step that a fault stands at stops, and has no way on beside it.
+    """
     where = _Where(guide, solids)
     alike: dict[tuple[str, ...], list[Finding]] = defaultdict(list)
     for one in report.findings:
@@ -338,8 +381,20 @@ def with_findings(guide: Guide, report: FitReport, solids: dict[str, Placed]) ->
         alike[one.check, numbers, *map(_kind, one.about)].append(one)
     found: list[FoundAfter] = []
     for held in alike.values():
-        title, text = _words(held, meant=where.meant(held))
+        what = _what(held[0], hung=where.hung(held[0]))
+        title, text = _words(held, what, meant=where.meant(held))
         found.append(
-            FoundAfter(title=title[:200], text=text[:1200], source=FOUND, step=where.step(held))
+            FoundAfter(
+                what=what, title=title[:200], text=text[:1200], source=FOUND, step=where.step(held)
+            )
         )
-    return guide.model_copy(update={"found_after": tuple(found)})
+    at = {one.step for one in found if one.what in FOUND_STOPS}
+    return guide.model_copy(
+        update={
+            "found_after": tuple(found),
+            "assembly": tuple(
+                one.model_copy(update={"stops": True, "link": None}) if one.id in at else one
+                for one in guide.assembly
+            ),
+        }
+    )
