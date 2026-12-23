@@ -157,7 +157,8 @@ export interface GuidePart extends Sourced {
   readonly name: string;
   /** ``made`` is cut or bent from metal. */
   readonly role: "printed" | "made" | "bought" | "fastener";
-  readonly count: number;
+  /** Null where the run does not record how many the build takes. */
+  readonly count: number | null;
   readonly drawn: {
     readonly name: Drawing;
     readonly sizes: Readonly<Record<string, number>>;
@@ -206,7 +207,8 @@ export type RuleWarnings = readonly string[];
 /** Parts the run gave no position: how many, why, and the step they belong to. */
 export interface Unplaced extends Sourced {
   readonly part: string;
-  readonly count: number;
+  /** Null where the run does not record how many there are. */
+  readonly count: number | null;
   readonly why: string;
   readonly step: string | null;
 }
@@ -613,7 +615,7 @@ function part(raw: unknown): GuidePart {
     id: text(held.id, "a part's id"),
     name: text(held.name, "a part's name"),
     role: oneOf(held.role, ["printed", "made", "bought", "fastener"] as const, "a part's role"),
-    count: measure(held.count, "piece", "a part's count"),
+    count: held.count === null ? null : measure(held.count, "piece", "a part's count"),
     drawn: pictureOf(held.drawn),
     maker:
       maker === null || page === null
@@ -809,7 +811,7 @@ function guideOf(answer: Json): Guide {
         throw new ShapeError("a part with no position, and a step, the guide has");
       return {
         part: of,
-        count: measure(one.count, "piece", "how many have no position"),
+        count: one.count === null ? null : measure(one.count, "piece", "how many have no position"),
         why: text(one.why, "why a part has no position"),
         step,
         source: source(one.source),

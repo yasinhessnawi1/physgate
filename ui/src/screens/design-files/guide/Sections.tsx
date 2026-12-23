@@ -185,7 +185,7 @@ export function Overview() {
             {guide.unplaced.map((one) => (
               <li key={one.part}>
                 <h4>
-                  {one.count} × {guide.parts.get(one.part)?.name}
+                  {COPY.times(one.count, guide.parts.get(one.part)?.name ?? one.part)}
                 </h4>
                 <p>{one.why}</p>
               </li>

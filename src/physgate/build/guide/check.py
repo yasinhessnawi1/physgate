@@ -476,14 +476,30 @@ def _counts(guide: Guide) -> list[str]:
     """Rule 4."""
     found: list[str] = []
     placed = Counter(one.part for one in guide.instances)
-    unplaced = {one.part: one.count.value for one in guide.unplaced}
+    left_out = {one.part: one.count for one in guide.unplaced}
+    unplaced = {name: count.value for name, count in left_out.items() if count is not None}
     printed = {one.part: one.count.value for one in guide.prints}
     made = {one.part: one.count.value for one in guide.making}
     given: Counter[str] = Counter()
+    unsaid: set[str] = set()
     for item in guide.shopping:
         for gives in item.gives:
-            given[gives.part] += gives.count.value
+            if gives.count is None:
+                unsaid.add(gives.part)
+            else:
+                given[gives.part] += gives.count.value
     for part in guide.parts:
+        if part.count is None:
+            # Nobody knows how many: a number anywhere else would be somebody's guess.
+            if placed[part.id] or given[part.id] or part.id in unplaced:
+                found.append(f"the count of {part.id} is not recorded, and the guide gives one")
+            if assembles(guide) and part.id not in left_out:
+                found.append(f"the count of {part.id} is not recorded, and nothing says so")
+            if part.id not in unsaid:
+                found.append(f"{part.id} is needed, and the shopping list does not have it")
+            continue
+        if part.id in unsaid or left_out.get(part.id, 0) is None:
+            found.append(f"the count of {part.id} is known, and the guide says it is not")
         want = part.count.value
         left = unplaced.get(part.id, 0)
         if assembles(guide) and placed[part.id] + left != want:

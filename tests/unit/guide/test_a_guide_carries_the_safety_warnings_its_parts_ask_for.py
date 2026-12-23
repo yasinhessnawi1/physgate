@@ -203,6 +203,29 @@ def _place_the_unsized(guide: Data) -> None:
     guide["unplaced"].pop()
 
 
+def _uncounted(where: str, *, but: bool = False) -> Edit:
+    """The tape without a count, everywhere but in ``where``; or in ``where`` alone."""
+
+    def edit(guide: Data) -> None:
+        gives = [one for item in guide["shopping"] for one in item["gives"]]
+        held = {
+            "parts": [_one(guide["parts"], "tape")],
+            "unplaced": [one for one in guide["unplaced"] if one["part"] == "tape"],
+            "gives": [one for one in gives if one["part"] == "tape"],
+        }
+        assert all(held.values())
+        for name, those in held.items():
+            for one in those if (name == where) != but else ():
+                one["count"] = None
+
+    return edit
+
+
+def _uncounted_and_unsaid(guide: Data) -> None:
+    _uncounted("nowhere", but=True)(guide)
+    guide["unplaced"] = [one for one in guide["unplaced"] if one["part"] != "tape"]
+
+
 def _nothing_made(guide: Data) -> None:
     guide["making"] = []
 
@@ -228,10 +251,20 @@ REFUSED: dict[str, tuple[Edit, str]] = {
     "a file no workshop opens": (_program_to_cut, "check.ino, which is no drawing"),
     "a missing file to make": (_bracket(file="making/else.step"), "making/else.step"),
     "too many without a place": (_unplaced(count=pieces(2)), "0 are placed and 2 have no pos"),
+    "a count nobody recorded, and one in the list": (_uncounted("gives", but=True), "gives one"),
+    "a count nobody recorded, and some unplaced": (_uncounted("unplaced", but=True), "gives one"),
+    "a count called unknown in the list": (_uncounted("gives"), "tape is known, and the guide"),
+    "a count called unknown of the unplaced": (_uncounted("unplaced"), "tape is known, and the"),
+    "a count nobody recorded, unsaid": (_uncounted_and_unsaid, "nothing says so"),
+    "a made part without a count": (_bracket(count=None), "count"),
     "no place, for a part unknown": (_unplaced(part="glue"), "names the part glue"),
     "no place, in no step": (_unplaced(step="later"), "names the step later"),
     "a place without a size": (_place_the_unsized, "tape is placed, and the guide records no size"),
 }
+
+
+def test_a_count_the_run_does_not_record_is_said_and_passes(tmp_path: Path) -> None:
+    assert _reasons(tmp_path, edit=_uncounted("nowhere", but=True)) == ()
 
 
 @pytest.mark.parametrize("name", REFUSED)

@@ -223,9 +223,7 @@ export function Assemble({ index }: { readonly index: number }) {
                 <li key={`unplaced ${one.part}`}>
                   <PartPicture part={one.part} />
                   <span>
-                    <strong>
-                      {one.count} × {part.name}
-                    </strong>
+                    <strong>{COPY.times(one.count, part.name)}</strong>
                     <small>
                       {COPY.noPosition}. {one.why}
                     </small>

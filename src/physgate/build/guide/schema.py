@@ -577,7 +577,8 @@ class Part(_Sourced):
     name: Line
     #: ``made`` is cut or bent from metal, to a file of the run.
     role: Literal["printed", "made", "bought", "fastener"]
-    count: Count
+    #: None where the run does not record how many the build takes: the guide then says so.
+    count: Count | None
     #: A printed or made part's mesh, a file the guide names.
     file: GuideFile | None = None
     shape: Annotated[tuple[Solid, ...], Field(max_length=64)] = ()
@@ -595,6 +596,9 @@ class Part(_Sourced):
         elif self.file is not None or bool(self.shape) != (self.drawn is not None):
             # Neither, where the run records no size: such a part may be listed and not placed.
             msg = "a bought part names the space it takes and the picture drawn of it"
+            raise ValueError(msg)
+        if self.count is None and self.role in ("printed", "made"):
+            msg = "a part the run made itself has a count"
             raise ValueError(msg)
         return self
 
@@ -619,7 +623,8 @@ class Unplaced(_Sourced):
     """Parts the build needs and the run gave no position: how many, why, and their step."""
 
     part: Id
-    count: Count
+    #: None where the run does not record how many there are.
+    count: Count | None
     why: Line
     step: Id | None = None
 
@@ -831,10 +836,10 @@ class Shop(_Held):
 
 
 class Given(_Held):
-    """How many of a part one shopping line gives."""
+    """How many of a part one shopping line gives; none where the run does not record it."""
 
     part: Id
-    count: Count
+    count: Count | None
 
 
 class ShoppingItem(_Sourced):
@@ -1073,6 +1078,8 @@ def _newer(held: object) -> set[str]:
         return {"part moved after the run"}
     if not isinstance(held, BaseModel):
         return set()
+    if isinstance(held, Part | Unplaced | Given) and held.count is None:
+        return {"count that is not recorded"}
     found = {name for name in _ADDED & held.model_fields_set if getattr(held, name)}
     if isinstance(held, Part) and held.role == "made":
         found.add("made part")

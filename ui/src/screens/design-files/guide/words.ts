@@ -30,6 +30,9 @@ export const GUIDE_COPY = {
   stepOf: (n: number, of: number) => `Step ${String(n)} of ${String(of)}`,
   stepName: (n: number, title: string) => `Step ${String(n)}: ${title}`,
   parts: "Parts for this step",
+  /** How many of a part; the run may not have recorded it. */
+  times: (count: number | null, name: string) =>
+    count === null ? `${name}: count not recorded` : `${String(count)} × ${name}`,
   tools: "Tools",
   rightWhen: "Right when",
   done: "Done",
