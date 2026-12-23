@@ -114,7 +114,7 @@ class Case:
     alone: int = 0
     drawn: int = 0
     seed: int = 0
-    #: The scenario in which the fine values of each number are sought; the swept one if none.
+    #: A second scenario in which a number must be fine too, beside the swept one.
     fine: str | None = None
     #: What a firmware is, in a few words, for the page.
     firmwares: dict[str, str] = field(default_factory=dict)
@@ -543,9 +543,14 @@ def simulate_case(
                     ]
 
                     def is_fine(value: float) -> bool:
-                        one = pool.submit(run, job(best, longer, {**shown, what: value})).result()
-                        tell(f"{what} at {value:g}")
-                        return one["as_the_design_wants"] is True
+                        # Fine is what neither the swept scenario nor the longer one objects to.
+                        for scenario in (swept, longer) if longer is not swept else (swept,):
+                            asked = job(best, scenario, {**shown, what: value})
+                            if pool.submit(run, asked).result()["as_the_design_wants"] is not True:
+                                tell(f"{what} at {value:g}: not fine")
+                                return False
+                        tell(f"{what} at {value:g}: fine")
+                        return True
 
                     # A longer scenario may find what the swept one was too short to show.
                     if not bad and longer is swept:

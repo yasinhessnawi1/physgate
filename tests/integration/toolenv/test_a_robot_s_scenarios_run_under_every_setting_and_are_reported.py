@@ -134,7 +134,7 @@ true_run = json.load(open(sys.argv[3]))
 def run(job):
     good = not any(word in (job.otherwise or "") for word in fails) and not job.faults
     gyro = job.setting.get("motor.gear_play", 0)
-    good = good and gyro <= 1.1
+    good = good and gyro <= (2 if job.scenario.name == "long" else 1.1)
     if job.scenario.name == "long":
         good = good and job.setting.get("motor.friction_torque", 0) <= 0.05
     return {**json.loads(json.dumps(true_run)), "firmware": job.firmware, "setting": job.setting,
@@ -147,7 +147,7 @@ if laid:
     lay = scenarios.Lay(1.0, 0.5, 0.5, 0.5)
     case.scenarios[0] = dataclasses.replace(case.scenarios[0], lay=lay)
 if json.loads(sys.argv[7]):
-    case.scenarios.append(dataclasses.replace(case.scenarios[0], name="long"))
+    case.scenarios.append(dataclasses.replace(case.scenarios[0], name="long", says="Longer"))
     case = dataclasses.replace(case, fine="long")
 found = scenarios.simulate_case(case, {"own": sys.argv[6]}, 1)
 one = found["settings"][0]
@@ -201,9 +201,13 @@ def test_the_fine_values_of_a_number_are_sought_down_to_a_small_gap(
 def test_a_number_that_only_a_longer_run_shows_to_spoil_it_is_found(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
-    fine = {one["what"]: one for one in _scripted(tmp_path, report, [], longer=True)[3]}
+    *_, found, page = _scripted(tmp_path, report, [], longer=True)
+    fine = {one["what"]: one for one in found}
     assert set(fine) == {"motor.gear_play", "motor.friction_torque"}
     assert 0.05 - 0.08 / 2**6 <= fine["motor.friction_torque"]["to"]["value"] <= 0.05
+    assert "from 2 scenarios only" in page and "&#8220;Longer&#8221;" in page
+    # The longer run bears more play than the swept one: what the swept one bears is fine.
+    assert 1.1 - 3 / 2**6 <= fine["motor.gear_play"]["to"]["value"] <= 1.1
 
 
 def test_the_sweep_draws_the_same_numbers_from_the_same_seed(
@@ -283,7 +287,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
     assert "Fine is between -2.5 and 1.5 degrees/s." in first
     assert "could be anything from -20 to 20 degrees/s" in first
     assert "must measure the error each time it is switched on" in first
-    assert first.count("from one scenario only") == 1
+    assert first.count("from 1 scenario only") == 1
     assert "What does the sensor read at rest?" in told
     assert "What does the sensor read at rest?" not in report[1]
 

@@ -460,10 +460,11 @@ def _short_answer(report: dict[str, Any]) -> str:
     fine = sorted(report["sweeps"]["fine"], key=lambda one: "gyro_zero" not in one["what"])
     out += [_spoils(report, one) for one in fine]
     if fine:
+        names = dict.fromkeys(_swept(report, which) for which in ("scenario", "fine_scenario"))
         out.append(
-            "These fine values are from one scenario only, "
-            f"&#8220;{escape(_swept(report, 'fine_scenario'))}&#8221;, each number changed alone, "
-            "with the robot put together in the one way shown below."
+            f"These fine values are from {_plural(len(names), 'scenario')} only, "
+            + " and ".join(f"&#8220;{escape(name)}&#8221;" for name in names)
+            + ", each number changed alone, with the robot put together in the one way shown below."
         )
     if len(report["settings"]) > 1:
         out.append(
@@ -610,7 +611,9 @@ def _scenes(report: dict[str, Any]) -> str:
     out = [
         _tag("p", "These runs are for the way of building it that stood in most runs: "
              + escape(_setting(report["shown_setting"])) + ". Time counts from the moment the "
-             "robot is let go. Each role has its plots; a dashed line is a limit."),
+             "robot is let go. Each role has its plots; a dashed line is a limit. For the "
+             "current and the voltage it holds over a whole second, so a short spike past it is "
+             "allowed. What a hand does to the robot does not count either."),
     ]  # fmt: skip
     for scenario in report["scenarios"]:
         if scenario["not_simulated"] is not None:
