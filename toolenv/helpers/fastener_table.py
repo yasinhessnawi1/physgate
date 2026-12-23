@@ -9,7 +9,13 @@ standard may have, so what is drawn is at least as big as the part: a screw's pl
 knurled one may be 0.14 to 0.27 mm wider), the nut's height and width across flats. ``least_height``
 is the smallest thread height of a nut, which is certainly there. The washers' source prints
 nominal sizes alone, so those are nominal. A screw's ``lengths`` are the shortest and the longest
-its source lists; a longer one can be bought from some makers, and is not in this table.
+its source lists; a longer one can be bought from some makers, so :func:`unlisted` says that a
+length is not listed and refuses none.
+
+Two limits stand beside the sizes. :data:`ENGAGEMENT` is the thread a screw usually needs in a
+material, in diameters: a supplier's rule of thumb, which names no standard, and for plastics, where
+it gives no number, this file's own choice. :data:`TIGHTEST` is the most a press fit of a diameter
+may overlap: the shaft u6 in the hole H7, the heaviest shaft class drawn on here for a force fit.
 
 What was opened, and what was not: ISO 4762, ISO 4032, ISO 4035, ISO 724 and ISO 273 were read in
 the Indian Standards that adopt them unchanged, and ISO 10511 in its publisher's sample. ISO
@@ -29,6 +35,7 @@ import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -118,6 +125,22 @@ SOURCES: Mapping[str, Mapping[str, str]] = {
         "url": "https://law.resource.org/pub/in/bis/S01/is.1821.1987.pdf",
         "accessed": _READ,
         "sha256": "eebaab70b3c59273b886c6449fc331736b5cf63370907c514d459db548c33369",
+    },
+    "iso286": {
+        "title": "ISO 286-2:1988, Limits and fits, tables, as IS 919 (Part 2):1993 (identical)",
+        "where": "Table 29, shafts u, grade 6, the upper deviations; H7 holes begin at zero",
+        "publisher": _BIS,
+        "url": "https://law.resource.org/pub/in/bis/S01/is.919.2.1993.pdf",
+        "accessed": _READ,
+        "sha256": "32d9eb3dc62fcfcee75b6bd83cb84f16e356e0ed8463a47f5452495cae68de56",
+    },
+    "engagement": {
+        "title": "Thread Engagement Chart, Table 1, a supplier's rule of thumb",
+        "where": "the least of each range: steel 1.0, cast iron and brass 1.5, aluminium 2.0",
+        "publisher": "Tameson",
+        "url": "https://tameson.com/pages/thread-engagement-chart",
+        "accessed": _READ,
+        "note": "it names no source of its own, and gives plastics no number but says more",
     },
 }
 
@@ -354,3 +377,88 @@ def thread(size: str) -> Thread:
     if size not in THREADS:
         raise HelperRefusedError(f"{size!r} is not in the table; it holds {', '.join(THREADS)}")
     return THREADS[size]
+
+
+#: The lengths screws are made in, from the first column of ISO 4762's Table A.1, with the 2 mm of
+#: the shortest set screws (ISO 4029).
+LENGTHS = (2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50)
+LENGTHS += (55, 60, 65, 70, 80, 90, 100, 110, 120)
+
+#: What a thread may be cut in. A record that cannot say names the last.
+UNKNOWN = "not known"
+#: The least thread a screw usually needs in each, in diameters. Plastic's is this file's choice:
+#: the most the source asks for in a metal.
+ENGAGEMENT: Mapping[str, float] = {
+    "steel": 1.0,
+    "brass": 1.5,
+    "cast iron": 1.5,
+    "aluminium": 2.0,
+    "plastic": 2.5,
+}
+
+#: The most a press fit may overlap on the diameter, by the largest diameter each row holds for.
+TIGHTEST: Mapping[float, float] = {
+    3: 0.024,
+    6: 0.031,
+    10: 0.037,
+    18: 0.044,
+    24: 0.054,
+    30: 0.061,
+    40: 0.076,
+    50: 0.086,
+    65: 0.106,
+    80: 0.121,
+    100: 0.146,
+    120: 0.166,
+}
+
+
+def unlisted(standard: str, size: str, length: float) -> str:
+    """Why ``length`` is none its source lists for the screw, or no text."""
+    listed = row(standard, size, "screw").lengths
+    if listed is None:
+        return f"the table lists no length of {standard} {size}"
+    if not listed[0] <= length <= listed[1]:
+        return f"the table lists {standard} {size} from {listed[0]:g} to {listed[1]:g} mm"
+    if length not in LENGTHS:
+        near = sorted(LENGTHS, key=lambda one: abs(one - length))[:2]
+        return f"the lengths screws are made in go from {min(near):g} to {max(near):g} mm there"
+    return ""
+
+
+def tightest(diameter: float) -> float:
+    """The most a press fit of ``diameter`` may overlap, on the diameter; 0 past the table."""
+    return next((most for upto, most in TIGHTEST.items() if diameter <= upto), 0.0)
+
+
+def limits() -> list[dict[str, Any]]:
+    """The limits a finding may turn on that come from a source, as every report prints them."""
+    found = [
+        {
+            "limit": f"the widest clearance hole for {size}",
+            "value": one.clearance["coarse"],
+            "unit": UNIT,
+            "source": SOURCES["iso273"]["title"],
+        }
+        for size, one in THREADS.items()
+    ]
+    for material, least in ENGAGEMENT.items():
+        source = SOURCES["engagement"]["title"]
+        found.append(
+            {
+                "limit": f"the least thread in {material}, in diameters of the screw",
+                "value": least,
+                "unit": "1",
+                "source": "this check's own choice" if material == "plastic" else source,
+            }
+        )
+    for upto, most in TIGHTEST.items():
+        found.append(
+            {
+                "limit": f"the tightest press fit up to {upto:g} mm across",
+                "value": most,
+                "unit": UNIT,
+                "source": SOURCES["iso286"]["title"],
+            }
+        )
+    return found

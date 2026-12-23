@@ -72,7 +72,7 @@ def test_every_row_names_a_source_that_says_its_edition_its_place_and_when_it_wa
         else:
             assert re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
     used = {s.source for s in table.STANDARDS.values()} | set(table.THREAD_SOURCES)
-    assert set(table.SOURCES) == used
+    assert set(table.SOURCES) == used | {"iso286", "engagement"}
 
 
 def test_every_screw_has_the_lengths_its_source_lists_and_a_nut_has_none(
@@ -185,3 +185,36 @@ def test_a_set_screw_has_no_head_so_a_washer_under_one_is_refused(table: ModuleT
         reader.parse(json.dumps(given))
     given["fasteners"][0]["washers"] = []
     assert reader.parse(json.dumps(given)).fasteners[0].standard == "ISO 4029"
+
+
+def test_a_length_no_source_lists_is_named_with_the_ones_it_does(table: ModuleType) -> None:
+    for length in (5, 8, 30):
+        assert table.unlisted("ISO 4762", "M3", length) == ""
+    # Sold, and past the source's range; and inside it, and not made.
+    assert "from 5 to 30 mm" in table.unlisted("ISO 4762", "M3", 35)
+    assert "16 to 20 mm" in table.unlisted("ISO 4762", "M3", 17)
+
+
+def test_the_tightest_press_fit_is_the_table_s_for_the_diameter_and_none_past_it(
+    table: ModuleType,
+) -> None:
+    # ISO 286-2, Table 29, u6 upper: above 3 up to and including 6 is 31 um.
+    assert [table.tightest(d) for d in (3, 3.001, 6, 10, 18, 120)] == [
+        0.024,
+        0.031,
+        0.031,
+        0.037,
+        0.044,
+        0.166,
+    ]
+    assert table.tightest(121) == 0
+
+
+def test_every_limit_that_comes_from_a_source_is_listed_with_it(table: ModuleType) -> None:
+    found = {one["limit"]: one for one in table.limits()}
+    assert found["the widest clearance hole for M2"]["value"] == 2.6
+    assert found["the tightest press fit up to 6 mm across"]["value"] == 0.031
+    assert found["the least thread in steel, in diameters of the screw"]["value"] == 1.0
+    assert "own choice" in found["the least thread in plastic, in diameters of the screw"]["source"]
+    assert len(found) == len(table.THREADS) + len(table.ENGAGEMENT) + len(table.TIGHTEST)
+    assert all(one["source"] and one["unit"] in ("mm", "1") for one in found.values())

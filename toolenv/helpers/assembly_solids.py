@@ -34,7 +34,12 @@ from assembly_numbers import (  # noqa: E402
     AGREEMENT,
     AGREEMENT_MM3,
     GROWN,
+    GROWN_MM3,
     LINES,
+    NOISE_MM,
+    PLACES,
+    PLACES_ON_A_FACE,
+    SHARED_MM3,
     SIZE_MM,
     THIN_MM,
     WAYS,
@@ -366,6 +371,14 @@ def _turned(v: Vec, k: Vec, angle: float) -> Vec:
     return plus(plus(kept, cross, math.sin(angle)), k, dot(k, v) * (1 - math.cos(angle)))
 
 
+def least_and_most(found: Sequence[tuple[float, str]], unit: str) -> str:
+    """The least and the most of what was measured in several poses, each with its pose."""
+    least, most = min(found), max(found)
+    if round(least[0], 2) == round(most[0], 2):
+        return f"{least[0]:.2f} {unit}"
+    return f"{least[0]:.2f} {unit} in pose {least[1]} and {most[0]:.2f} {unit} in pose {most[1]}"
+
+
 # ---- measuring ----------------------------------------------------------------------------------
 
 
@@ -426,9 +439,10 @@ def shared(a: Any, b: Any) -> Any:  # noqa: ANN401 - two shapes of the kernel's
     small, large = sorted((a, b), key=volume_of)
     found, whole = common(small, large), volume_of(small)
     taken = whole - volume_of(less(small, large))
-    if found is None and -GROWN * whole <= taken <= 0:
+    if found is None and -min(GROWN * whole, GROWN_MM3) <= taken <= 0:
         return found
-    if abs(taken - volume_of(found)) > max(AGREEMENT_MM3, AGREEMENT * whole):
+    apart = max(AGREEMENT_MM3, min(AGREEMENT * whole, SHARED_MM3))
+    if abs(taken - volume_of(found)) > apart:
         raise KernelRefusedError(
             f"the kernel gives {volume_of(found):.3f} mm3 one way and {taken:.3f} mm3 the other"
         )
@@ -438,9 +452,11 @@ def shared(a: Any, b: Any) -> Any:  # noqa: ANN401 - two shapes of the kernel's
 def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
     """The solids of ``shape`` that are no mere skin, as one shape; None where there is none.
 
-    A skin's thickness is taken as twice its volume over its surface. That is its mean thickness
-    where it is flat or bent, and a third of its width for a ball or a cube, so that what is left
-    out measures a few hundredths of a millimetre at the most.
+    A solid is a skin only where it is thin at its thickest place (:func:`thickness`): a mean would
+    let a wide thin skin hide the one place where something stands deep.
+
+    Raises:
+        KernelRefusedError: the kernel failed, or there are too many places to look at.
     """
     from build123d import Compound
 
@@ -448,9 +464,79 @@ def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
     return Compound(found) if found else None
 
 
-def thickness(shape: Any) -> float:  # noqa: ANN401 - the kernel's
-    """The mean thickness of ``shape``: twice its volume over its surface."""
-    return 2 * volume_of(shape) / float(shape.area)
+def thickness(solid: Any) -> float:  # noqa: ANN401 - the kernel's
+    """How thick ``solid`` is where it is thickest: the widest ball that fits in it.
+
+    The mean, twice the volume over the surface, is never more than that, so a solid whose mean is
+    no skin's is answered by it. For the rest a ball is laid against the inside of the surface, at
+    many places of every face, and made smaller until it fits. Whatever stands deep has faces of its
+    own, or a face that leans, and a ball laid there shows it. No ball is laid that is wider than
+    twice a skin, so a solid that is no skin is answered by some number above one.
+
+    Raises:
+        KernelRefusedError: the kernel failed, or there are too many places to look at.
+    """
+    mean = 2 * volume_of(solid) / float(solid.area)
+    if mean > THIN_MM:
+        return mean
+    return asked(_widest_ball, solid, mean)
+
+
+def _widest_ball(solid: Any, mean: float) -> float:  # noqa: ANN401 - the kernel's
+    from build123d import Compound, Vertex
+
+    faces = sorted(solid.faces(), key=lambda face: float(face.area))
+    walls, widest, looked = Compound(faces), mean, 0
+    for face in faces:
+        for place, inwards in places_on(face):
+            looked += 1
+            if looked > PLACES:
+                why = f"their overlap has more than {PLACES:g} places to look at"
+                raise KernelRefusedError(f"{why}, so how thick it is cannot be told")
+            radius = THIN_MM
+            while 2 * radius > widest:
+                middle = Vertex(*plus(place, inwards, radius))
+                room, _, wall = middle.distance_to_with_closest_points(walls)
+                if room >= radius - NOISE_MM:
+                    widest = 2 * radius
+                    break
+                # The ball through this place and that point of the wall, touching here.
+                way = minus((wall.X, wall.Y, wall.Z), place)
+                into = dot(way, inwards)
+                radius = min(dot(way, way) / (2 * into) if into > 0 else 0.0, radius - NOISE_MM)
+            if widest > THIN_MM:
+                return widest
+    return widest
+
+
+def places_on(face: Any) -> list[tuple[Vec, Vec]]:  # noqa: ANN401 - the kernel's
+    """Places all over ``face``, each with the direction from it into the solid."""
+    from build123d import Vertex
+
+    points, triangles = face.tessellate(0.1, 0.5)
+    corners = [(float(point.X), float(point.Y), float(point.Z)) for point in points]
+    shapes = [(corners[i], corners[j], corners[k]) for i, j, k in triangles]
+    while shapes and len(shapes) < PLACES_ON_A_FACE:
+        shapes = [part for shape in shapes for part in _quarters(*shape)]
+    found = []
+    for a, b, c in shapes:
+        middle = plus((0.0, 0.0, 0.0), plus(plus(a, b), c), 1 / AXES)
+        # The triangles are flat and the face may not be: the place is the one on the face.
+        _, _, near = Vertex(*middle).distance_to_with_closest_points(face)
+        out = face.normal_at(near)
+        found.append(
+            (
+                (float(near.X), float(near.Y), float(near.Z)),
+                (-float(out.X), -float(out.Y), -float(out.Z)),
+            )
+        )
+    return found
+
+
+def _quarters(a: Vec, b: Vec, c: Vec) -> list[tuple[Vec, Vec, Vec]]:
+    """The triangle ``a``, ``b``, ``c`` as four."""
+    ab, bc, ca = (plus(p, minus(q, p), 1 / 2) for p, q in ((a, b), (b, c), (c, a)))
+    return [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
 
 
 def pieces_of(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
@@ -519,6 +605,13 @@ def depth(middle: Vec, across: Sequence[tuple[Vec, float]], radius: float, both:
     return min(found)
 
 
+def ways_across(axis: Vec) -> list[Vec]:
+    """:data:`WAYS` directions square to ``axis``, a half turn between them."""
+    side = _square_to(axis)
+    side = plus((0.0, 0.0, 0.0), side, 1 / math.hypot(*side))
+    return [_turned(side, axis, math.pi * index / WAYS) for index in range(WAYS)]
+
+
 def _square_to(axis: Vec) -> Vec:
     """Some direction square to ``axis``."""
     least = min(range(AXES), key=lambda index: abs(axis[index]))
@@ -538,10 +631,58 @@ def chords(shape: Any, at: Any, radius: float, start: float, end: float) -> list
     for index in range(LINES):
         turn = 2 * math.pi * index / LINES
         x, y = radius * math.cos(turn), radius * math.sin(turn)
-        cut = asked((at * Edge.make_line((x, y, start), (x, y, end))).intersect, shape)
-        edges = [] if cut is None else cut.edges() if hasattr(cut, "edges") else cut
-        found.append(math.fsum(float(edge.length) for edge in edges))
+        parts = _inside(at * Edge.make_line((x, y, start), (x, y, end)), shape)
+        found.append(math.fsum(float(part.length) for part in parts))
     return found
+
+
+def stretches_on(shape: Any, point: Vec, way: Vec) -> list[tuple[float, float]]:  # noqa: ANN401 - the kernel's
+    """Where the line through ``point`` along ``way`` runs inside ``shape``, in mm from the point.
+
+    Raises:
+        KernelRefusedError: the kernel failed.
+    """
+    from build123d import Edge
+
+    low, high = (edge - dot(point, way) for edge in extent(shape, way))
+    line = Edge.make_line(plus(point, way, low - 1), plus(point, way, high + 1))
+    found = []
+    for edge in _inside(line, shape):
+        ends = [minus(_place(edge, at), point) for at in (0, 1)]
+        one, other = (dot(end, way) for end in ends)
+        found.append((min(one, other), max(one, other)))
+    return sorted(found)
+
+
+def arcs(shape: Any, centre: Vec, axis: Vec, radius: float) -> tuple[int, float]:  # noqa: ANN401 - the kernel's
+    """How often a circle about ``axis`` through ``centre`` runs into ``shape``, and how far in it.
+
+    The second number is the part of the whole circle that lies inside: 1 where all of it does.
+
+    Raises:
+        KernelRefusedError: the kernel failed.
+    """
+    from build123d import Edge, Plane
+
+    circle = Edge.make_circle(radius, Plane(origin=centre, z_dir=axis))
+    parts = _inside(circle, shape)
+    inside = math.fsum(float(part.length) for part in parts)
+    # The kernel cuts the circle where it begins, so one arc across that place is given as two.
+    begin = _place(circle, 0)
+    there = [p for p in parts if min(math.dist(_place(p, at), begin) for at in (0, 1)) <= SIZE_MM]
+    return len(parts) - len(there[1:]), inside / (2 * math.pi * radius)
+
+
+def _inside(edge: Any, shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
+    """The parts of ``edge`` that lie inside ``shape``."""
+    cut = asked(edge.intersect, shape)
+    parts = [] if cut is None else cut.edges() if hasattr(cut, "edges") else cut
+    return [part for part in parts if hasattr(part, "length") and float(part.length) > SIZE_MM]
+
+
+def _place(edge: Any, at: float) -> Vec:  # noqa: ANN401 - the kernel's
+    point = edge.position_at(at)
+    return float(point.X), float(point.Y), float(point.Z)
 
 
 Bounds = tuple[Vec, Vec]

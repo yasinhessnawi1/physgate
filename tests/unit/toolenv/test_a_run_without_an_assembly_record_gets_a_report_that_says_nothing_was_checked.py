@@ -136,3 +136,62 @@ def test_a_parts_list_that_does_not_count_in_whole_pieces_is_refused(
     assert fit.read_parts_list(json.dumps(good)) == {"plate": 1}
     with pytest.raises(fit.HelperRefusedError):
         fit.read_parts_list(json.dumps(good | {"items": items}))
+
+
+def test_a_part_with_no_place_is_said_to_have_none_recorded_and_is_not_called_a_fault(
+    fit: ModuleType,
+) -> None:
+    record = fit.assembly_record.parse(json.dumps(full()))
+    (ribbon,) = [
+        one for one in fit.completeness(record, {"camera_ribbon": 1}) if "ribbon" in one.about[0]
+    ]
+    assert "no place recorded" in ribbon.text and "no fault of the design" in ribbon.text
+
+
+def test_a_long_list_of_names_is_cut_with_how_many_more_there_are(fit: ModuleType) -> None:
+    names = [f"p{index}" for index in range(2000)]
+    assert fit.some(names).endswith("p5 and 1994 more")
+    assert fit.some(names[:6]) == "p0, p1, p2, p3, p4, p5"
+    assert len(fit.at_pose(names[:-1], 2000)) < 100
+
+
+def test_the_least_and_the_most_are_each_said_with_their_pose_whatever_the_order(
+    fit: ModuleType,
+) -> None:
+    found = [(0.1, "near"), (1.9, "far"), (0.7, "between")]
+    said = fit.least_and_most(found, "mm")
+    assert said == "0.10 mm in pose near and 1.90 mm in pose far"
+    assert fit.least_and_most(found[::-1], "mm") == said
+    assert fit.least_and_most([(0.1, "b"), (0.101, "a")], "mm") == "0.10 mm"
+
+
+def test_what_the_author_set_is_listed_once_with_every_entry_it_is_about(fit: ModuleType) -> None:
+    given = full()
+    for piece in given["pieces"][:2]:
+        piece["not_from_run"] = ["lowered by 0.45 mm"]
+    given["relations"][0]["not_from_run"] = ["the material"]
+    record = fit.assembly_record.parse(json.dumps(given))
+    assert fit.set_by_author(record) == [
+        {"set": "lowered by 0.45 mm", "for": ["plate", "lid"]},
+        {"set": "the material", "for": ["thread of sw_1 and plate"]},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("length", "check", "out"), [(8, None, 0), (10, "note", 3.2), (16, "hole", 9.2)]
+)
+def test_a_screw_that_ends_far_past_its_nut_is_said_with_how_far(
+    fit: ModuleType, length: float, check: str | None, out: float
+) -> None:
+    given = full()
+    given["fasteners"][0] |= {"length": {"value": length, "unit": "mm"}, "washers": []}
+    given["fasteners"][0]["nut"]["at"]["value"] = 5.2
+    record = fit.assembly_record.parse(json.dumps(given))
+    relations = fit.Relations(record, fit.Motion(record.joints))
+    relations.nut(record.fasteners[0])
+    found = [*relations.findings, *relations.notes]
+    # An M2 nut 1.6 mm high at 5.2: five turns of its thread are 2 mm, ten are 4 mm.
+    assert [one.check for one in found] == ([check] if check else [])
+    if check:
+        assert found[0].numbers["out"]["value"] == pytest.approx(out)
+        assert f"{out:.2f} mm past sw_1 nut" in found[0].text

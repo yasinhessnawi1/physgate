@@ -133,10 +133,11 @@ def _set(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
         (("fasteners", 0, "direction"), [0, 0, 0]),
         (("fasteners", 0, "direction"), [0, -1]),
         (("fasteners", 0, "length", "value"), 0),
-        # ISO 4762 has the M2 screw from 3 to 20 mm long.
+        # Too short to draw; what a screw is not sold in is read, and said by the check.
         (("fasteners", 0, "length", "value"), 1e-9),
-        (("fasteners", 0, "length", "value"), 2.5),
-        (("fasteners", 0, "length", "value"), 25),
+        (("fasteners", 0, "not_from_run"), "the length"),
+        (("pieces", 0, "not_from_run"), [" "]),
+        (("pieces", 0, "not_from_run"), None),
         (("pieces", 1, "shape", "box", "value"), [10, 1e-9, 2]),
         (("pieces", 2, "shape", "cylinder", "diameter", "value"), 1e-300),
         (("pieces", 2, "shape", "cylinder", "length", "value"), 0.001),
@@ -169,7 +170,12 @@ def _set(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
         (("relations", 2, "a"), "sw_1"),
         (("relations", 3, "a"), "sw_1"),
         (("relations", 5, "a"), "sw_1"),
-        (("relations", 5, "root_diameter_a", "value"), 22),
+        (("relations", 0, "material"), "wood"),
+        (("relations", 0, "material"), None),
+        (("relations", 5, "teeth_a", "value"), 0),
+        (("relations", 5, "teeth_a", "value"), 19.5),
+        (("relations", 5, "module", "value"), 0),
+        (("relations", 6, "a"), "sw_1"),
     ],
 )
 def test_a_record_that_says_something_wrong_is_refused(
@@ -186,11 +192,31 @@ def test_a_fastener_that_goes_into_nothing_and_has_no_nut_is_refused(reader: Mod
     assert "nut" in _refused(reader, given)
 
 
-def test_a_screw_s_length_that_its_standard_does_not_list_is_refused_with_the_ones_it_does(
-    reader: ModuleType,
+@pytest.mark.parametrize("length", [2.5, 17, 25, 35, 40])
+def test_a_screw_of_a_length_its_source_does_not_list_is_read_all_the_same(
+    reader: ModuleType, length: float
 ) -> None:
-    said = _refused(reader, _set(("fasteners", 0, "length", "value"), 1e-9))
-    assert "sw_1" in said and "from 3 to 20 mm" in said
+    given = _set(("fasteners", 0, "length", "value"), length)
+    assert reader.parse(json.dumps(given)).fasteners[0].length == length
+
+
+def test_a_standard_with_a_space_about_it_is_read_as_the_standard(reader: ModuleType) -> None:
+    given = full()
+    given["fasteners"][0] |= {"standard": "ISO 4762 ", "size": " M2"}
+    given["fasteners"][0]["nut"]["standard"] = " ISO 4032"
+    given["fasteners"][0]["washers"][0]["standard"] = "ISO 7089  "
+    (fastener,) = reader.parse(json.dumps(given)).fasteners
+    assert (fastener.standard, fastener.size) == ("ISO 4762", "M2")
+    assert (fastener.nut.standard, fastener.washers[0].standard) == ("ISO 4032", "ISO 7089")
+
+
+def test_what_an_entry_s_author_set_is_kept_with_every_kind_of_entry(reader: ModuleType) -> None:
+    given = full()
+    for index, name in enumerate(("joints", "poses", "pieces", "fasteners", "relations")):
+        given[name][0]["not_from_run"] = [f"set {index}"]
+    read = reader.parse(json.dumps(given))
+    kept = [read.joints, read.poses, read.pieces, read.fasteners, read.relations]
+    assert [entries[0].not_from_run for entries in kept] == [(f"set {i}",) for i in range(5)]
 
 
 def test_a_hold_may_name_a_screw_and_covers_no_space(reader: ModuleType) -> None:

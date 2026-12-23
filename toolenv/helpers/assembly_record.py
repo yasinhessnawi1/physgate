@@ -20,17 +20,23 @@ places where two of them are meant to share space or to keep apart. :mod:`assemb
   direction points from the head to the tip. A nut is ``at`` a distance from the seat along that
   direction, where it, or the washers under it, rest; ``flat`` is the direction one of its flats
   faces, or null where that is left open. A standard, a size or a length :mod:`fastener_table`
-  does not hold is refused.
+  does not hold is refused; a length its source does not list is read, and the check says so.
 - **Each place is its own entry.** Pieces of one ``item`` repeat its ``quantity``, the total
   needed, and the entries are counted against it, all but those that are ``part_of`` another.
 - **Relations** name two entries, ``a`` and ``b``: ``thread`` (a fastener, the piece it goes into
-  and the length of ``engagement``), ``press_fit`` (``interference``, on the diameter), ``crush``
+  the length of ``engagement`` and the ``material`` the thread is in, one of
+  :data:`fastener_table.ENGAGEMENT` or "not known"),
+  ``press_fit`` (``interference``, on the diameter), ``crush``
   (``b`` pressed into the soft ``a``: how deep, and the ``direction`` in which it was pressed, from
   the soft face inwards),
   ``held`` (nothing drawn holds them together: the ``gap`` between them), ``gear_mesh`` (the
-  ``axis``, each gear's centre, tip and root diameter, and the ``centre_distance``) and
+  ``module``, each gear's number of teeth and centre, and the ``axis`` both turn about),
+  ``other_gears`` (gears that is not true of: crossing axes, shifted teeth) and
   ``clearance`` (``at_least`` so far apart, in the ``poses`` named). All but a thread and a
   clearance give a ``reason``. :mod:`assembly_relations` says what each covers.
+- **Every entry says what is not the run's own** in ``not_from_run``: a list of texts, one for each
+  thing its author set, moved, cut or took from a maker's sheet; empty where nothing was. The
+  report prints them all, for a finding may be about them and not about the design.
 - **Joints** form chains: each names its parent, or null. A pose gives joints their values; one it
   does not name is at zero.
 
@@ -49,7 +55,7 @@ import os
 import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -128,6 +134,7 @@ class Piece:
     shape: Exact | Envelope
     position: Vec
     rotation: Vec
+    not_from_run: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -163,6 +170,7 @@ class Fastener:
     washers: tuple[Washer, ...]
     step: int
     moves_with: str | None
+    not_from_run: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -174,6 +182,7 @@ class Joint:
     kind: str
     point: Vec
     axis: Vec
+    not_from_run: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -182,14 +191,15 @@ class Pose:
 
     id: str
     joints: Mapping[str, float]
+    not_from_run: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class Relation:
     """Two entries that are meant to share space, to be held apart, or to keep a distance.
 
-    ``numbers`` are in mm, ``points`` and ``directions`` in the assembly's frame, by the names
-    the record gives them.
+    ``numbers`` are in mm, ``counts`` whole, ``points`` and ``directions`` in the assembly's frame,
+    by the names the record gives them.
     """
 
     kind: str
@@ -200,6 +210,9 @@ class Relation:
     directions: Mapping[str, Vec]
     poses: tuple[str, ...]
     reason: str | None
+    counts: Mapping[str, int] = field(default_factory=dict)
+    material: str | None = None
+    not_from_run: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -325,6 +338,13 @@ def _text(given: Any, where: str) -> str:  # noqa: ANN401 - JSON
     return given.strip()
 
 
+def _own(given: Any, where: str) -> tuple[str, ...]:  # noqa: ANN401 - JSON
+    """What of an entry its author set and the run did not."""
+    return tuple(
+        _text(one, f"{where} not_from_run") for one in _list(given, f"{where} not_from_run")
+    )
+
+
 def _one_of(given: Any, known: Sequence[str], where: str) -> str:  # noqa: ANN401 - JSON
     if not isinstance(given, str) or given not in known:
         raise HelperRefusedError(f"{where} is {given!r}, not one of {', '.join(known) or 'none'}")
@@ -389,6 +409,7 @@ PIECE = (
     "shape",
     "position",
     "rotation",
+    "not_from_run",
 )
 
 
@@ -416,6 +437,7 @@ def _piece(given: Any, joints: Sequence[str], where: str) -> Piece:  # noqa: ANN
         rotation=_three(
             _quantity(found["rotation"], "deg", f"{where} rotation"), MAX_TURN, f"{where} rotation"
         ),
+        not_from_run=_own(found["not_from_run"], where),
     )
 
 
@@ -436,6 +458,7 @@ FASTENER = (
     "washers",
     "step",
     "moves_with",
+    "not_from_run",
 )
 
 
@@ -454,17 +477,6 @@ def _washer(given: Any, nut: Nut | None, where: str) -> Washer:  # noqa: ANN401 
     places = ("head",) if nut is None else ("head", "nut")
     under = _one_of(found["under"], places, f"{where} under")
     return Washer(_text(found["standard"], f"{where} standard"), under)
-
-
-def _length(given: Any, row: fastener_table.Row, where: str) -> float:  # noqa: ANN401 - JSON
-    """A screw's length, one of those its standard is made in."""
-    length = _size(given, f"{where} length")
-    if row.lengths is None or not row.lengths[0] <= length <= row.lengths[1]:
-        made = "" if row.lengths is None else f" from {row.lengths[0]:g} to {row.lengths[1]:g} mm"
-        raise HelperRefusedError(
-            f"{where} length is {length:g} mm; the table holds {row.standard} {row.size}{made}"
-        )
-    return length
 
 
 def _known(standard: Any, size: str, kind: str, where: str) -> fastener_table.Row:  # noqa: ANN401 - JSON
@@ -505,9 +517,9 @@ def _fastener(
             raise HelperRefusedError(f"{where} has no head, so no washer lies under one")
     return Fastener(
         id=_id(found["id"], f"{where} id"),
-        standard=found["standard"],
+        standard=row.standard,
         size=size,
-        length=_length(found["length"], row, where),
+        length=_side(found["length"], f"{where} length"),
         seat=_point(found["seat"], f"{where} seat"),
         direction=direction,
         through=through,
@@ -516,12 +528,13 @@ def _fastener(
         washers=washers,
         step=_step(found["step"], f"{where} step"),
         moves_with=_moves_with(found["moves_with"], joints, where),
+        not_from_run=_own(found["not_from_run"], where),
     )
 
 
 def _joint(given: Any, before: Sequence[str], where: str) -> Joint:  # noqa: ANN401 - JSON
     """One joint; its parent is one listed before it, so no chain closes on itself."""
-    found = _fields(given, ("id", "parent", "kind", "point", "axis"), where)
+    found = _fields(given, ("id", "parent", "kind", "point", "axis", "not_from_run"), where)
     parent = found["parent"]
     return Joint(
         id=_id(found["id"], f"{where} id"),
@@ -529,6 +542,7 @@ def _joint(given: Any, before: Sequence[str], where: str) -> Joint:  # noqa: ANN
         kind=_one_of(found["kind"], tuple(JOINT_UNITS), f"{where} kind"),
         point=_point(found["point"], f"{where} point"),
         axis=_direction(found["axis"], f"{where} axis"),
+        not_from_run=_own(found["not_from_run"], where),
     )
 
 
@@ -538,7 +552,7 @@ _REACH = {"deg": MAX_TURN, "mm": REACH_MM}
 
 
 def _pose(given: Any, joints: Mapping[str, Joint], where: str) -> Pose:  # noqa: ANN401 - JSON
-    found = _fields(given, ("id", "joints"), where)
+    found = _fields(given, ("id", "joints", "not_from_run"), where)
     if not isinstance(found["joints"], dict):
         raise HelperRefusedError(f"{where} joints is not an object")
     values = {}
@@ -547,14 +561,15 @@ def _pose(given: Any, joints: Mapping[str, Joint], where: str) -> Pose:  # noqa:
         values[name] = _number(
             _quantity(value, unit, f"{where} {name}"), _REACH[unit], f"{where} {name}"
         )
-    return Pose(_id(found["id"], f"{where} id"), values)
+    return Pose(_id(found["id"], f"{where} id"), values, _own(found["not_from_run"], where))
 
 
 @dataclass(frozen=True)
 class _Layout:
-    """What one kind of relation states: its lengths, its points and its directions."""
+    """What one kind of relation states: its lengths, counts, points and directions."""
 
     numbers: tuple[str, ...] = ()
+    counts: tuple[str, ...] = ()
     points: tuple[str, ...] = ()
     directions: tuple[str, ...] = ()
     #: Fields beside those: a reason for every one but the two whose numbers are the reason.
@@ -565,22 +580,18 @@ class _Layout:
 #: into; a clearance names any two entries, and a hold, which covers no space, may name a fastener
 #: first. Every other kind is between two pieces, so that none can excuse a screw's head.
 RELATIONS = {
-    "thread": _Layout(numbers=("engagement",), more=()),
+    "thread": _Layout(numbers=("engagement",), more=("material",)),
     "clearance": _Layout(numbers=("at_least",), more=("poses",)),
     "press_fit": _Layout(numbers=("interference",)),
     "crush": _Layout(numbers=("depth",), directions=("direction",)),
     "held": _Layout(numbers=("gap",)),
     "gear_mesh": _Layout(
-        numbers=(
-            "tip_diameter_a",
-            "tip_diameter_b",
-            "root_diameter_a",
-            "root_diameter_b",
-            "centre_distance",
-        ),
+        numbers=("module",),
+        counts=("teeth_a", "teeth_b"),
         points=("centre_a", "centre_b"),
         directions=("axis",),
     ),
+    "other_gears": _Layout(),
 }
 
 
@@ -595,7 +606,8 @@ def _relation(
         given.get("kind") if isinstance(given, dict) else None, tuple(RELATIONS), f"{where} kind"
     )
     layout, where = RELATIONS[kind], f"{where} ({kind})"
-    names = ("kind", "a", "b", *layout.numbers, *layout.points, *layout.directions, *layout.more)
+    names = ("kind", "a", "b", "not_from_run", *layout.numbers, *layout.counts)
+    names += (*layout.points, *layout.directions, *layout.more)
     found = _fields(given, names, where)
     either = (*pieces, *fasteners)
     first = {"thread": tuple(fasteners), "clearance": either, "held": either}.get(kind, pieces)
@@ -606,10 +618,10 @@ def _relation(
     if kind == "thread" and fasteners[a].into != b:
         raise HelperRefusedError(f"{where}: {a} does not go into {b}")
     numbers = {name: _size(found[name], f"{where} {name}") for name in layout.numbers}
-    if kind == "gear_mesh":
-        for side in ("a", "b"):
-            if numbers[f"root_diameter_{side}"] >= numbers[f"tip_diameter_{side}"]:
-                raise HelperRefusedError(f"{where}: gear {side}'s root is not inside its tips")
+    material = None
+    if "material" in layout.more:
+        known = (*fastener_table.ENGAGEMENT, fastener_table.UNKNOWN)
+        material = _one_of(found["material"], known, f"{where} material")
     stated: tuple[str, ...] = ()
     if "poses" in layout.more:
         listed = _list(found["poses"], f"{where} poses")
@@ -625,6 +637,9 @@ def _relation(
         directions={name: _direction(found[name], f"{where} {name}") for name in layout.directions},
         poses=stated,
         reason=_text(found["reason"], f"{where} reason") if "reason" in layout.more else None,
+        counts={name: _count(found[name], f"{where} {name}") for name in layout.counts},
+        material=material,
+        not_from_run=_own(found["not_from_run"], where),
     )
 
 

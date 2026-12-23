@@ -51,6 +51,7 @@ def piece(name: str, shape: dict[str, Any], at: tuple[float, ...] = (0, 0, 0), *
         "shape": shape,
         "position": mm(list(at)),
         "rotation": deg([0, 0, 0]),
+        "not_from_run": [],
     } | more
 
 
@@ -77,15 +78,29 @@ def screw(name: str, size: str, length: float, into: str | None, **more: Any) ->
         "washers": [],
         "step": 1,
         "moves_with": None,
+        "not_from_run": [],
     } | more
 
 
 def record(**parts: Any) -> dict[str, Any]:
-    """A record with the given lists, and one pose where no pose is given."""
+    """A record with the given lists, and one pose where no pose is given.
+
+    What a small case need not say is filled in: an entry that names nothing as its author's own
+    has nothing of the kind, and a thread is in steel.
+    """
+    parts = {
+        name: [
+            {"not_from_run": []}
+            | ({"material": "steel"} if one.get("kind") == "thread" else {})
+            | one
+            for one in entries
+        ]
+        for name, entries in parts.items()
+    }
     return {
         "format": "physgate.assembly/1",
         "joints": [],
-        "poses": [{"id": "home", "joints": {}}],
+        "poses": [{"id": "home", "joints": {}, "not_from_run": []}],
         "pieces": [],
         "fasteners": [],
         "relations": [],
@@ -156,13 +171,12 @@ FULL: dict[str, Any] = record(
             "axis": [0, 0, 1],
             "centre_a": mm([0, 0, 0]),
             "centre_b": mm([20, 0, 0]),
-            "tip_diameter_a": mm(22),
-            "tip_diameter_b": mm(22),
-            "root_diameter_a": mm(17.5),
-            "root_diameter_b": mm(17.5),
-            "centre_distance": mm(20),
-            "reason": "module 1, 20 teeth each",
+            "module": mm(1),
+            "teeth_a": count(20),
+            "teeth_b": count(20),
+            "reason": "the pan drive",
         },
+        {"kind": "other_gears", "a": "motor", "b": "lid", "reason": "a bevel pair"},
     ],
 )
 
