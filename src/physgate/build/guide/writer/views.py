@@ -212,20 +212,18 @@ def camera_of(
 # -- pulled apart --------------------------------------------------------------------------------
 
 
-def _clear(a: Bounds, b: Bounds, gap: float) -> bool:
-    return any(a[0][i] >= b[1][i] + gap or b[0][i] >= a[1][i] + gap for i in range(3))
-
-
 def pulled_apart(
     steps: Sequence[Sequence[Move]], solids: Mapping[str, Placed]
 ) -> dict[str, Position]:
     """How far each part goes when the build is pulled apart.
 
-    Each goes with the part it sits on, and from there back the way it came in, until the box
-    round it is clear of every part that came before it.
+    Each goes with the part it sits on, and from there back the way it came in, until it is clear
+    of every part that came before it. The parts themselves are kept apart, and not the boxes
+    round them: under a tall arm there is room, and what is sent past the arm's top is too far
+    away to be seen with the rest.
     """
     gone: dict[str, Vec] = {}
-    boxes: list[Bounds] = []
+    there: list[Placed] = []
     for moves in steps:
         for move in moves:
             way = one_long(move.start.value)
@@ -239,12 +237,12 @@ def pulled_apart(
                 far = 0.0
                 while far < MOST_APART_MM:
                     by = plus(base, way, far)
-                    box = solid.moved(by).bounds
-                    if all(_clear(box, one, APART_MM) for one in boxes):
+                    moved = solid.moved(by)
+                    if not any(_touches(moved, one, APART_MM) for one in there):
                         break
                     far += 5.0
                 gone[name] = by
-                boxes.append(box)
+                there.append(moved)
     return {name: position([round(v, 1) for v in by]) for name, by in gone.items()}
 
 

@@ -593,8 +593,8 @@ def _room(guide: Guide, placed: Mapping[str, Placed]) -> tuple[list[str], int]:
     return found, near
 
 
-def _touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
-    """Rule 6."""
+def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
+    """Rule 6: what floats when it is put on, and what of the finished build is loose."""
     found: list[str] = []
     hangs = {one.id for one in guide.instances if one.hangs is not None}
     there: list[str] = []
@@ -900,7 +900,7 @@ def check(guide: Guide, files: Mapping[str, bytes], sha256: str) -> Checked:
         return Checked((), tuple(ran))
     placed = {one.id: Placed.of(solids[one.part], one) for one in guide.instances}
     room, near = _room(guide, placed)
-    reasons = room + _touching(guide, placed) + _visible(guide, placed)
+    reasons = room + touching(guide, placed) + _visible(guide, placed)
     reasons += _directions(guide, placed)
     ran += [
         f"room: no pair shares over {OVERLAP_MM3:g} mm^3 outside {len(guide.fits)} declared fits "

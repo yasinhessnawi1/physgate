@@ -152,6 +152,25 @@ def test_every_joined_pin_is_in_one_wire_and_the_battery_comes_last() -> None:
     }
 
 
+def test_a_battery_named_first_in_the_wiring_list_is_still_joined_last() -> None:
+    nets = {
+        rig.NETLIST: (
+            '(export (version "E")\n  (components\n'
+            + rig.comp("BT1", "pack", "Device:Battery", "PACK-7V4")
+            + rig.comp("F1", "2 A", "Device:Fuse", "Maker FUSE-2A (fast)")
+            + rig.comp("R1", "10k", "Device:R")
+            + rig.comp("R2", "10k", "Device:R")
+            + "  )\n  (nets\n"
+            + rig.net("/PACK", ("BT1", "1", "+", "passive"), ("F1", "1", None, "passive"))
+            + rig.net("/SENSE", ("R1", "1", None, "passive"), ("R2", "1", None, "passive"))
+            + "  ))\n"
+        ).encode()
+    }
+    first, last = _drafted(nets).guide.wiring
+    assert "(R1)" in first.title
+    assert "(BT1)" in last.title
+
+
 def test_the_battery_s_own_net_is_checked_though_no_pin_on_it_says_it_feeds() -> None:
     nets = {
         one.name: (one.returns, one.volts and one.volts.value)

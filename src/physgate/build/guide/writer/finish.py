@@ -1,0 +1,143 @@
+"""The last of the guide, by code: ways in, cameras, the build pulled apart, cables, warnings.
+
+An author says which parts a step brings, and in which words. Everything that is seen of it is
+found here from the solids, so no angle and no distance is ever an author's.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from physgate.build.guide.schema import (
+    ArrangedAfter,
+    AssemblyStep,
+    Cable,
+    Guide,
+    Length,
+    Move,
+)
+from physgate.build.guide.solids import Placed, plus, turned
+from physgate.build.guide.warnings import warned
+from physgate.build.guide.writer.catalogue import CATALOGUE, Entry
+from physgate.build.guide.writer.meshes import middle_of
+from physgate.build.guide.writer.places import Resolved, fit_of
+from physgate.build.guide.writer.views import (
+    End,
+    Room,
+    cable_between,
+    camera_of,
+    moves_in,
+    pulled_apart,
+)
+
+#: How much more of a declared fit two parts may share on the way in than in their place.
+ON_THE_WAY_MM3 = 10.0
+LEAST_SHARED_MM3 = 1.0
+CABLE_MM = 1.2
+
+
+def with_views(
+    guide: Guide, resolved: Resolved, brings: Sequence[Sequence[str]]
+) -> tuple[Guide, tuple[str, ...]]:
+    """``guide`` with its steps' pictures, and the steps no camera shows whole.
+
+    ``brings`` is the placed parts each step brings, in the order they come in.
+    """
+    kinds = {one.id: one.part for one in resolved.instances}
+    drawing = {one.id: None if one.drawn is None else one.drawn.name for one in resolved.parts}
+
+    def allowed(one: str, other: str) -> float:
+        fit = fit_of(drawing[kinds[one]], drawing[kinds[other]])
+        return LEAST_SHARED_MM3 if fit is None else fit[0] + ON_THE_WAY_MM3
+
+    there: dict[str, Placed] = {}
+    steps: list[AssemblyStep] = []
+    unseen: list[str] = []
+    moves: list[tuple[Move, ...]] = []
+    for step, names in zip(guide.assembly, brings, strict=True):
+        coming, blocked = moves_in(names, there, resolved.solids, kinds, allowed)
+        there |= {name: resolved.solids[name] for name in names}
+        changed: dict[str, object] = {"arrivals": coming, "blocked": blocked}
+        if there:
+            camera, whole = camera_of(step.id, coming, there, kinds)
+            changed["camera"] = camera
+            if not whole:
+                unseen.append(step.id)
+        moves.append(coming)
+        steps.append(step.model_copy(update=changed))
+    apart = pulled_apart(moves, resolved.solids)
+    placed = tuple(one.model_copy(update={"apart": apart.get(one.id)}) for one in guide.instances)
+    return guide.model_copy(update={"assembly": tuple(steps), "instances": placed}), tuple(unseen)
+
+
+def _entry(resolved: Resolved, part: str) -> Entry | None:
+    number = resolved.numbers.get(part)
+    return next((entry for (_, known), entry in CATALOGUE.items() if known == number), None)
+
+
+def _end(name: str, resolved: Resolved, part: str) -> End:
+    """Where a wire leaves a placed part: its own leads, or the middle of its top."""
+    solid, entry = resolved.solids[name], _entry(resolved, part)
+    if entry is not None and entry.leaves is not None:
+        at = plus(turned(solid.turn, entry.leaves.at), solid.at)
+        return End(at, turned(solid.turn, entry.leaves.way))
+    x, y, _ = middle_of(solid.bounds)
+    return End((x, y, solid.bounds[1][2]), (0.0, 0.0, 1.0))
+
+
+def with_cables(guide: Guide, resolved: Resolved) -> Guide:
+    """``guide`` with one cable for each pair the wiring joins and the design places.
+
+    A pair is drawn only where one placed part is each side: of two motors of one kind, nothing
+    tells which the wiring means. A cable no way is found for is left out: it is a picture only.
+    """
+    of_part: dict[str, list[str]] = {}
+    for one in guide.instances:
+        of_part.setdefault(one.part, []).append(one.id)
+    counts = {part: resolved.numbers.get(part) for part in of_part}
+    alone = {
+        part: names[0]
+        for part, names in of_part.items()
+        if len(names) == 1
+        and (counts[part] is None or list(counts.values()).count(counts[part]) == 1)
+    }
+    when = {
+        name: at
+        for at, step in enumerate(guide.assembly)
+        for move in step.arrivals
+        for name in move.instances
+    }
+    pairs = {
+        frozenset((alone[a], alone[b])): (alone[a], alone[b], a, b, one)
+        for one in guide.wiring
+        for a, b in [(one.left_part, one.right_part)]
+        if a is not None and b is not None and a != b and a in alone and b in alone
+    }
+    if not pairs:
+        return guide
+    room = Room(resolved.solids.values())
+    cables: list[Cable] = []
+    for start, end, a, b, step in pairs.values():
+        points = cable_between(room, _end(start, resolved, a), _end(end, resolved, b))
+        if points is None:
+            continue
+        cables.append(
+            Cable(
+                source=ArrangedAfter(kind="arranged_after_the_run"),
+                id=f"cable_{step.id}"[:64],
+                name=step.title,
+                colour=step.wires[0].colour,
+                width=Length(value=CABLE_MM, unit="mm"),
+                points=points,
+                step=guide.assembly[max(when[start], when[end])].id,
+            )
+        )
+    return guide.model_copy(update={"cables": tuple(cables)})
+
+
+def finished(
+    guide: Guide, resolved: Resolved, brings: Sequence[Sequence[str]]
+) -> tuple[Guide, tuple[str, ...]]:
+    """``guide`` with its pictures, its cables and the warnings the table asks of it."""
+    seen, unseen = with_views(guide, resolved, brings)
+    return warned(with_cables(seen, resolved)), unseen

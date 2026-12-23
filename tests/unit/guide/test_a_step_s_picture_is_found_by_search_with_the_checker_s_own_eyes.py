@@ -153,6 +153,20 @@ def test_parts_pulled_apart_share_no_room_and_stay_by_what_they_sit_on() -> None
             assert apart[other].bounds[0][2] >= apart[one].bounds[1][2] + 8
 
 
+def test_a_part_under_a_tall_arm_stays_there_when_the_build_is_pulled_apart() -> None:
+    arm = Placed.put(
+        Shapes([box((60, 40, 4), (0, 0, -2)), box((4, 40, 200), (-28, 0, 100))]),
+        IDENTITY,
+        (0, 0, 0),
+    )
+    solids = {"arm": arm, "shelf": _box((20, 20, 4), (0, 0, 2))}
+    up = position((0, 0, 30))
+    steps = [[Move(instances=(name,), start=up)] for name in solids]
+    apart = pulled_apart(steps, solids)
+    # Past the top of the arm it would go 200 mm, and both would be small in the picture.
+    assert 8 <= apart["shelf"].value[2] <= 15
+
+
 def _through(points: list[Vec], solid: Placed) -> float:
     found = 0.0
     for a, b in zip(points, points[1:], strict=False):
