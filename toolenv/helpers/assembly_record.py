@@ -13,18 +13,20 @@ places where two of them are meant to share space or to keep apart. :mod:`assemb
 - **A piece's shape** is ``exact``, a STEP file of the run named from the run's root, with the
   :func:`geometry.geometry_hash` of the shape or, for a shape that gets none, the file's sha256;
   or it is an ``envelope``, a plain box or cylinder (its axis along z) centred on the piece's own
-  origin, with how far the real part may differ from it.
+  origin, with how far the real part may differ from it. A bought part that one plain body does not
+  follow is several pieces: ``part_of`` names the first of them, and the others are not counted.
 - **A screw is never drawn.** A fastener gives its standard, size, length, seat and direction. The
   seat is the point on its axis where the head, or the washers under it, rest on the part; the
   direction points from the head to the tip. A nut is ``at`` a distance from the seat along that
   direction, where it, or the washers under it, rest; ``flat`` is the direction one of its flats
-  faces, or null where that is left open. A standard or a size :mod:`fastener_table` does not
-  hold is refused.
+  faces, or null where that is left open. A standard, a size or a length :mod:`fastener_table`
+  does not hold is refused.
 - **Each place is its own entry.** Pieces of one ``item`` repeat its ``quantity``, the total
-  needed, and the entries are counted against it.
+  needed, and the entries are counted against it, all but those that are ``part_of`` another.
 - **Relations** name two entries, ``a`` and ``b``: ``thread`` (a fastener, the piece it goes into
   and the length of ``engagement``), ``press_fit`` (``interference``, on the diameter), ``crush``
-  (soft ``a`` pressed into ``b``: the ``depth``, and the ``direction`` it is measured along),
+  (``b`` pressed into the soft ``a``: how deep, and the ``direction`` in which it was pressed, from
+  the soft face inwards),
   ``held`` (nothing drawn holds them together: the ``gap`` between them), ``gear_mesh`` (the
   ``axis``, each gear's centre, tip and root diameter, and the ``centre_distance``) and
   ``clearance`` (``at_least`` so far apart, in the ``poses`` named). All but a thread and a
@@ -67,6 +69,9 @@ MAX_ENTRIES = 2000
 REACH_MM = 5000.0
 #: The most a joint or a piece is turned, in deg.
 MAX_TURN = 360.0
+#: The least side of a shape that is drawn, in mm. The kernel fails on a smaller one, and nothing in
+#: a design is made so small.
+LEAST_MM = 0.01
 #: The components of a point, a rotation and a direction.
 AXES = 3
 #: How far two directions' product may lie from square and still be called square.
@@ -112,6 +117,7 @@ class Piece:
 
     id: str
     item: str
+    part_of: str | None
     name: str
     part_number: str | None
     making: str
@@ -272,6 +278,14 @@ def _size(given: Any, where: str) -> float:  # noqa: ANN401 - JSON
     return value
 
 
+def _side(given: Any, where: str) -> float:  # noqa: ANN401 - JSON
+    """A length that is drawn: one of :data:`LEAST_MM` or more."""
+    value = _mm(given, where)
+    if value < LEAST_MM:
+        raise HelperRefusedError(f"{where} is below {LEAST_MM:g} mm, too small to draw")
+    return value
+
+
 def _three(given: Any, reach: float, where: str) -> Vec:  # noqa: ANN401 - JSON
     if not isinstance(given, list) or len(given) != AXES:
         raise HelperRefusedError(f"{where} is not three numbers")
@@ -352,11 +366,11 @@ def _shape(given: Any, where: str) -> Exact | Envelope:  # noqa: ANN401 - JSON
     uncertainty = _mm(given["uncertainty"], f"{where} uncertainty")
     if form == "cylinder":
         round_ = _fields(given["cylinder"], ("diameter", "length"), f"{where} cylinder")
-        diameter = _size(round_["diameter"], f"{where} diameter")
-        return Envelope(None, diameter, _size(round_["length"], f"{where} length"), uncertainty)
+        diameter = _side(round_["diameter"], f"{where} diameter")
+        return Envelope(None, diameter, _side(round_["length"], f"{where} length"), uncertainty)
     sides = _point(given["box"], f"{where} box")
-    if min(sides) <= 0:
-        raise HelperRefusedError(f"{where} box has a side that is not above zero")
+    if min(sides) < LEAST_MM:
+        raise HelperRefusedError(f"{where} box has a side below {LEAST_MM:g} mm, too small to draw")
     return Envelope(sides, None, None, uncertainty)
 
 
@@ -364,6 +378,7 @@ SHAPES = ("exact", "envelope")
 PIECE = (
     "id",
     "item",
+    "part_of",
     "name",
     "part_number",
     "making",
@@ -388,6 +403,7 @@ def _piece(given: Any, joints: Sequence[str], where: str) -> Piece:  # noqa: ANN
     return Piece(
         id=_id(found["id"], f"{where} id"),
         item=_id(found["item"], f"{where} item"),
+        part_of=_or_null(_id, found["part_of"], f"{where} part_of"),
         name=_text(found["name"], f"{where} name"),
         part_number=_or_null(_text, found["part_number"], f"{where} part_number"),
         making=making,
@@ -440,6 +456,17 @@ def _washer(given: Any, nut: Nut | None, where: str) -> Washer:  # noqa: ANN401 
     return Washer(_text(found["standard"], f"{where} standard"), under)
 
 
+def _length(given: Any, row: fastener_table.Row, where: str) -> float:  # noqa: ANN401 - JSON
+    """A screw's length, one of those its standard is made in."""
+    length = _size(given, f"{where} length")
+    if row.lengths is None or not row.lengths[0] <= length <= row.lengths[1]:
+        made = "" if row.lengths is None else f" from {row.lengths[0]:g} to {row.lengths[1]:g} mm"
+        raise HelperRefusedError(
+            f"{where} length is {length:g} mm; the table holds {row.standard} {row.size}{made}"
+        )
+    return length
+
+
 def _known(standard: Any, size: str, kind: str, where: str) -> fastener_table.Row:  # noqa: ANN401 - JSON
     """The table's row for a part of a fastener; one the table does not hold is refused."""
     try:
@@ -469,18 +496,18 @@ def _fastener(
     washers = tuple(
         _washer(one, nut, f"{where} washer") for one in _list(found["washers"], f"{where} washers")
     )
-    head = _known(found["standard"], size, "screw", where).head
+    row = _known(found["standard"], size, "screw", where)
     if nut is not None:
         _known(nut.standard, size, "nut", where)
     for washer in washers:
         _known(washer.standard, size, "washer", where)
-        if head == "none" and washer.under == "head":
+        if row.head == "none" and washer.under == "head":
             raise HelperRefusedError(f"{where} has no head, so no washer lies under one")
     return Fastener(
         id=_id(found["id"], f"{where} id"),
         standard=found["standard"],
         size=size,
-        length=_size(found["length"], f"{where} length"),
+        length=_length(found["length"], row, where),
         seat=_point(found["seat"], f"{where} seat"),
         direction=direction,
         through=through,
@@ -535,8 +562,8 @@ class _Layout:
 
 
 #: Every kind of relation and what it states. A thread names a fastener and the piece it goes
-#: into; a clearance names any two entries; every other kind is between two pieces, never a
-#: fastener, so that none of them can excuse a screw's head.
+#: into; a clearance names any two entries, and a hold, which covers no space, may name a fastener
+#: first. Every other kind is between two pieces, so that none can excuse a screw's head.
 RELATIONS = {
     "thread": _Layout(numbers=("engagement",), more=()),
     "clearance": _Layout(numbers=("at_least",), more=("poses",)),
@@ -571,7 +598,7 @@ def _relation(
     names = ("kind", "a", "b", *layout.numbers, *layout.points, *layout.directions, *layout.more)
     found = _fields(given, names, where)
     either = (*pieces, *fasteners)
-    first = {"thread": tuple(fasteners), "clearance": either}.get(kind, pieces)
+    first = {"thread": tuple(fasteners), "clearance": either, "held": either}.get(kind, pieces)
     a = _one_of(found["a"], first, f"{where} a")
     b = _one_of(found["b"], either if kind == "clearance" else pieces, f"{where} b")
     if a == b:
@@ -669,6 +696,7 @@ def parse(text: str) -> Record:
     if not pieces:
         raise HelperRefusedError("the record lists no piece")
     own = tuple(piece.id for piece in pieces)
+    _parts(pieces)
     fasteners = tuple(
         _fastener(one, own, tuple(joints), _named(one, "fastener", index))
         for index, one in enumerate(listed["fasteners"])
@@ -683,6 +711,17 @@ def parse(text: str) -> Record:
     return Record(tuple(joints.values()), poses, pieces, fasteners, relations)
 
 
+def _parts(pieces: Sequence[Piece]) -> None:
+    """Refuse a piece that is part of one that is not there, is itself a part, or another item."""
+    whole = {piece.id: piece.item for piece in pieces if piece.part_of is None}
+    for piece in pieces:
+        if piece.part_of is not None and whole.get(piece.part_of) != piece.item:
+            raise HelperRefusedError(
+                f"piece {piece.id} is part_of {piece.part_of}, which is no whole piece of the item "
+                f"{piece.item}"
+            )
+
+
 def read(root: str | os.PathLike[str]) -> Record | NotRecorded:
     """The record of the run whose merged work is at ``root``, or that it has none.
 
@@ -690,7 +729,11 @@ def read(root: str | os.PathLike[str]) -> Record | NotRecorded:
         HelperRefusedError: there is a record and it cannot be read (:func:`parse`), or a link
             stands in its place.
     """
-    path = os.path.join(os.fspath(root), PLACE)
+    path = os.fspath(root)
+    for name in PLACE.split("/"):
+        path = os.path.join(path, name)
+        if os.path.islink(path):
+            raise HelperRefusedError(f"{PLACE} is not this run's own: {name} is a link")
     if not os.path.lexists(path):
         return NotRecorded(f"the run has no {PLACE}")
     return parse(read_text(path, PLACE))

@@ -12,7 +12,7 @@ import re
 from types import ModuleType
 
 import pytest
-from assembly_records import full, helper
+from assembly_records import full, helper, mm
 
 SIZES = ("M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12")
 
@@ -66,9 +66,39 @@ def test_every_row_names_a_source_that_says_its_edition_its_place_and_when_it_wa
         assert re.search(r"\d{4}", source["title"]), row
         assert source["where"] and source["url"].startswith("https://"), row
         assert source["accessed"] == "2026-12-23"
-        assert re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
+        # A page made anew for every reader has no digest that could be checked again.
+        if source["publisher"].startswith("Fasten.it"):
+            assert "sha256" not in source and "read" in source["note"]
+        else:
+            assert re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
     used = {s.source for s in table.STANDARDS.values()} | set(table.THREAD_SOURCES)
     assert set(table.SOURCES) == used
+
+
+def test_every_screw_has_the_lengths_its_source_lists_and_a_nut_has_none(
+    table: ModuleType,
+) -> None:
+    for name, standard in table.STANDARDS.items():
+        for size in standard.rows:
+            lengths = table.row(name, size, standard.kind).lengths
+            if standard.kind != "screw":
+                assert lengths is None
+                continue
+            shortest, longest = lengths
+            assert 0 < shortest < longest, (name, size)
+    assert table.row("ISO 4762", "M3", "screw").lengths == (5, 30)
+    assert table.row("ISO 7380-1", "M3", "screw").lengths == (5, 30)
+    assert table.row("ISO 4029", "M3", "screw").lengths == (3, 16)
+
+
+def test_a_thin_nut_is_in_the_table_with_the_sizes_its_source_prints(table: ModuleType) -> None:
+    thin = table.row("ISO 4035", "M2", "nut")
+    assert thin.sizes == {"across_flats": 4.0, "height": 1.2, "least_height": 0.95}
+    for size in SIZES:
+        assert (
+            table.row("ISO 4035", size, "nut").sizes["height"]
+            < (table.row("ISO 4032", size, "nut").sizes["height"])
+        )
 
 
 def test_the_thread_sizes_agree_with_the_standard_s_own_formulas(table: ModuleType) -> None:
@@ -150,7 +180,7 @@ def test_a_record_naming_a_fastener_the_table_does_not_hold_is_refused(
 def test_a_set_screw_has_no_head_so_a_washer_under_one_is_refused(table: ModuleType) -> None:
     reader = helper("assembly_record")
     given = full()
-    given["fasteners"][0] |= {"standard": "ISO 4029", "nut": None}
+    given["fasteners"][0] |= {"standard": "ISO 4029", "nut": None, "length": mm(10)}
     with pytest.raises(reader.HelperRefusedError, match="no head"):
         reader.parse(json.dumps(given))
     given["fasteners"][0]["washers"] = []

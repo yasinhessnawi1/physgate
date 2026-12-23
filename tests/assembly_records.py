@@ -40,6 +40,7 @@ def piece(name: str, shape: dict[str, Any], at: tuple[float, ...] = (0, 0, 0), *
     return {
         "id": name,
         "item": name,
+        "part_of": None,
         "name": name.replace("_", " "),
         "part_number": None,
         "making": "bought",

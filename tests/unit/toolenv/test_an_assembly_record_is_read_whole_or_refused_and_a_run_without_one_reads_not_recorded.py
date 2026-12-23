@@ -133,6 +133,17 @@ def _set(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
         (("fasteners", 0, "direction"), [0, 0, 0]),
         (("fasteners", 0, "direction"), [0, -1]),
         (("fasteners", 0, "length", "value"), 0),
+        # ISO 4762 has the M2 screw from 3 to 20 mm long.
+        (("fasteners", 0, "length", "value"), 1e-9),
+        (("fasteners", 0, "length", "value"), 2.5),
+        (("fasteners", 0, "length", "value"), 25),
+        (("pieces", 1, "shape", "box", "value"), [10, 1e-9, 2]),
+        (("pieces", 2, "shape", "cylinder", "diameter", "value"), 1e-300),
+        (("pieces", 2, "shape", "cylinder", "length", "value"), 0.001),
+        (("pieces", 1, "part_of"), "nothing"),
+        (("pieces", 1, "part_of"), "lid"),
+        # A body of another piece is counted as that piece, so it names the same item.
+        (("pieces", 1, "part_of"), "plate"),
         (("fasteners", 0, "through"), ["nothing"]),
         (("fasteners", 0, "through"), ["lid", "lid"]),
         (("fasteners", 0, "through"), ["plate"]),
@@ -153,10 +164,10 @@ def _set(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
         (("relations", 1, "poses"), ["upside_down"]),
         (("relations", 1, "b"), "lid"),
         (("relations", 2, "reason"), " "),
-        # A screw's head is part of the screw, so nothing but a thread or a clearance names one.
+        # A screw's head is part of the screw, so nothing that covers an overlap but a thread
+        # names one, and a thread asks about the shank alone.
         (("relations", 2, "a"), "sw_1"),
         (("relations", 3, "a"), "sw_1"),
-        (("relations", 4, "a"), "sw_1"),
         (("relations", 5, "a"), "sw_1"),
         (("relations", 5, "root_diameter_a", "value"), 22),
     ],
@@ -173,6 +184,28 @@ def test_a_fastener_that_goes_into_nothing_and_has_no_nut_is_refused(reader: Mod
     given["fasteners"][0] |= {"into": None, "nut": None}
     given["relations"] = []
     assert "nut" in _refused(reader, given)
+
+
+def test_a_screw_s_length_that_its_standard_does_not_list_is_refused_with_the_ones_it_does(
+    reader: ModuleType,
+) -> None:
+    said = _refused(reader, _set(("fasteners", 0, "length", "value"), 1e-9))
+    assert "sw_1" in said and "from 3 to 20 mm" in said
+
+
+def test_a_hold_may_name_a_screw_and_covers_no_space(reader: ModuleType) -> None:
+    given = _set(("relations", 4, "a"), "sw_1")
+    assert reader.parse(json.dumps(given)).relations[4].a == "sw_1"
+
+
+def test_a_second_body_of_one_piece_names_it_and_a_chain_of_them_is_refused(
+    reader: ModuleType,
+) -> None:
+    given = full()
+    given["pieces"][1] |= {"part_of": "plate", "item": "plate"}
+    assert reader.parse(json.dumps(given)).pieces[1].part_of == "plate"
+    given["pieces"][2] |= {"part_of": "lid", "item": "plate"}
+    assert "motor" in _refused(reader, given)
 
 
 def test_one_relation_stated_twice_is_refused_whichever_way_round(reader: ModuleType) -> None:
@@ -232,3 +265,21 @@ def test_a_record_in_its_place_is_read_and_a_spoilt_one_is_refused_not_missing(
     path.symlink_to(tmp_path / "elsewhere.json")
     with pytest.raises(reader.HelperRefusedError):
         reader.read(tmp_path)
+
+
+@pytest.mark.parametrize("linked", ["modules", "modules/integration", "modules/integration/a.json"])
+@pytest.mark.parametrize("there", [True, False])
+def test_a_record_that_a_link_leads_to_is_refused_wherever_on_the_way_the_link_stands(
+    reader: ModuleType, tmp_path: Path, linked: str, there: bool
+) -> None:
+    linked = linked.replace("a.json", "assembly.json")
+    whole, run = tmp_path / "another_run", tmp_path / "run"
+    if there:
+        target = whole / "modules" / "integration" / "assembly.json"
+        target.parent.mkdir(parents=True)
+        target.write_text(json.dumps(full()), encoding="utf-8")
+        assert len(reader.read(whole).pieces) == 3
+    (run / linked).parent.mkdir(parents=True)
+    (run / linked).symlink_to(whole / linked)
+    with pytest.raises(reader.HelperRefusedError, match="link"):
+        reader.read(run)

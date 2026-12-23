@@ -8,14 +8,16 @@ Every length is in millimetres (:data:`UNIT`). The sizes are the largest a part 
 standard may have, so what is drawn is at least as big as the part: a screw's plain head (a
 knurled one may be 0.14 to 0.27 mm wider), the nut's height and width across flats. ``least_height``
 is the smallest thread height of a nut, which is certainly there. The washers' source prints
-nominal sizes alone, so those are nominal.
+nominal sizes alone, so those are nominal. A screw's ``lengths`` are the shortest and the longest
+its source lists; a longer one can be bought from some makers, and is not in this table.
 
-What was opened, and what was not: ISO 4762, ISO 4032, ISO 724 and ISO 273 were read in the
-Indian Standards that adopt them unchanged, and ISO 10511 in its publisher's sample. ISO 7380-1,
-ISO 7089 and ISO 4029 were read on a distributor's page that reproduces the DIN EN ISO tables, so
-their rows name that page and claim no table number. Later editions exist of some and were not
-read. Each number was read from the page's picture and compared with a second reading: the page's
-own text, the distributor's page, or the standard's formula.
+What was opened, and what was not: ISO 4762, ISO 4032, ISO 4035, ISO 724 and ISO 273 were read in
+the Indian Standards that adopt them unchanged, and ISO 10511 in its publisher's sample. ISO
+7380-1, ISO 7089 and ISO 4029 were read on a distributor's page that reproduces the DIN EN ISO
+tables, so their rows name that page and claim no table number. That page is made anew for every
+reader, so it is named as read on a date, with no digest: none could be checked again. Later
+editions exist of some and were not read. Each number was read from the page's picture and compared
+with a second reading: the page's own text, the distributor's page, or the standard's formula.
 
 This file runs on the tool environment's interpreter, needs the standard library only, and
 imports nothing of the harness.
@@ -26,7 +28,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,13 +39,14 @@ UNIT = "mm"
 
 _READ = "2026-12-23"
 _BIS = "Bureau of Indian Standards, as posted by Public.Resource.Org"
+_MADE_ANEW = "read as a web page on that date; the page is made anew for each reader"
 _PAGE = "Fasten.it, reproducing the table by permission of DIN"
 
 #: Every source, by the name the tables below use.
 SOURCES: Mapping[str, Mapping[str, str]] = {
     "iso4762": {
         "title": "ISO 4762:2004, Hexagon socket head cap screws, as IS 2269:2006 (identical)",
-        "where": "Table 1, rows dk max. (plain heads) and k max.",
+        "where": "Table 1, rows dk max. (plain heads) and k max.; Table A.1, the lengths",
         "publisher": _BIS,
         "url": "https://law.resource.org/pub/in/bis/S01/is.2269.2006.pdf",
         "accessed": _READ,
@@ -56,6 +59,14 @@ SOURCES: Mapping[str, Mapping[str, str]] = {
         "url": "https://law.resource.org/pub/in/bis/S01/is.1364.3.2002.pdf",
         "accessed": _READ,
         "sha256": "cd235ea2ae3078a4094e1b38f3f59a3360a023b0a9fa24df92c5b2e9c02614db",
+    },
+    "iso4035": {
+        "title": "ISO 4035:1999, Hexagon thin nuts, as IS 1364 (Part 4):2003 (identical)",
+        "where": "Table 1, rows s nom. = max., m max. and m min.",
+        "publisher": _BIS,
+        "url": "https://archive.org/download/gov.in.is.1364.4.2003/is.1364.4.2003.pdf",
+        "accessed": _READ,
+        "sha256": "f7df617c480dd001a0f35785961ee8c96ed5a2b3af9faca6cd6157b5679339b5",
     },
     "iso10511": {
         "title": "ISO 10511:1997, Prevailing torque type hexagon thin nuts (non-metallic insert)",
@@ -70,11 +81,11 @@ SOURCES: Mapping[str, Mapping[str, str]] = {
     },
     "iso7380": {
         "title": "DIN EN ISO 7380-1, publication date 11/2011, Hexagon socket button head screws",
-        "where": "the page's table of dimensions, columns dk max and k max",
+        "where": "the page's table of dimensions, columns dk max and k max, and commercial sizes",
         "publisher": _PAGE,
         "url": "https://fasten.it/en/norms/norm/din_en_iso_7380-1",
         "accessed": _READ,
-        "sha256": "3a34d41da5ad4376efd3f1e63d2d8bfb149f56b84f6a09d203be70d76d51b22d",
+        "note": _MADE_ANEW,
     },
     "iso7089": {
         "title": "DIN EN ISO 7089, publication date 11/2000, Plain washers, normal series, grade A",
@@ -82,15 +93,15 @@ SOURCES: Mapping[str, Mapping[str, str]] = {
         "publisher": _PAGE,
         "url": "https://www.fasten.it/en/norms/norm/din_en_iso_7089",
         "accessed": _READ,
-        "sha256": "e1da758480bdc1de067e5d7b7b34fa4ebff40317b8ec443c5d400aea91554417",
+        "note": _MADE_ANEW,
     },
     "iso4029": {
         "title": "DIN EN ISO 4029, publication date 05-2004, Socket set screws with cup point",
-        "where": "the page's table of dimensions, column d thread size: the screw has no head",
+        "where": "the page's tables: thread sizes (the screw has no head), commercial lengths",
         "publisher": _PAGE,
         "url": "https://www.fasten.it/en/norms/norm/din_en_iso_4029",
         "accessed": _READ,
-        "sha256": "2c0d9074c92f118d6694f33654532bc35d47033d219057b3288e9a1e17ddc533",
+        "note": _MADE_ANEW,
     },
     "iso724": {
         "title": "ISO 724:1993, Metric screw threads, as IS 4218 (Part 3):1999 (identical)",
@@ -116,6 +127,7 @@ class Standard:
     """One standard's table: what it is of, its source, its columns and its rows by size.
 
     ``head`` is the form of a screw's head: a plain ``cylinder``, a ``dome``, or ``none``.
+    ``lengths`` are the shortest and the longest screw of each size, and empty for the rest.
     """
 
     kind: str
@@ -123,6 +135,7 @@ class Standard:
     columns: tuple[str, ...]
     rows: Mapping[str, tuple[float, ...]]
     head: str = "none"
+    lengths: Mapping[str, tuple[float, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -134,6 +147,7 @@ class Row:
     head: str
     sizes: Mapping[str, float]
     source: Mapping[str, str]
+    lengths: tuple[float, float] | None = None
 
 
 STANDARDS: Mapping[str, Standard] = {
@@ -154,6 +168,18 @@ STANDARDS: Mapping[str, Standard] = {
             "M12": (18.0, 12.0),
         },
         head="cylinder",
+        lengths={
+            "M1.6": (2.5, 16),
+            "M2": (3, 20),
+            "M2.5": (4, 25),
+            "M3": (5, 30),
+            "M4": (6, 40),
+            "M5": (8, 50),
+            "M6": (10, 60),
+            "M8": (12, 80),
+            "M10": (16, 100),
+            "M12": (20, 120),
+        },
     ),
     "ISO 7380-1": Standard(
         "screw",
@@ -169,12 +195,33 @@ STANDARDS: Mapping[str, Standard] = {
             "M12": (21.0, 6.6),
         },
         head="dome",
+        lengths={
+            "M3": (5, 30),
+            "M4": (6, 50),
+            "M5": (6, 60),
+            "M6": (6, 100),
+            "M8": (10, 100),
+            "M10": (12, 120),
+            "M12": (16, 120),
+        },
     ),
     "ISO 4029": Standard(
         "screw",
         "iso4029",
         (),
         {size: () for size in ("M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12")},
+        lengths={
+            "M1.6": (2, 8),
+            "M2": (2, 10),
+            "M2.5": (2.5, 12),
+            "M3": (3, 16),
+            "M4": (4, 20),
+            "M5": (5, 25),
+            "M6": (6, 30),
+            "M8": (8, 40),
+            "M10": (10, 50),
+            "M12": (12, 60),
+        },
     ),
     "ISO 4032": Standard(
         "nut",
@@ -191,6 +238,23 @@ STANDARDS: Mapping[str, Standard] = {
             "M8": (13.0, 6.8, 6.44),
             "M10": (16.0, 8.4, 8.04),
             "M12": (18.0, 10.8, 10.37),
+        },
+    ),
+    "ISO 4035": Standard(
+        "nut",
+        "iso4035",
+        ("across_flats", "height", "least_height"),
+        {
+            "M1.6": (3.2, 1.0, 0.75),
+            "M2": (4.0, 1.2, 0.95),
+            "M2.5": (5.0, 1.6, 1.35),
+            "M3": (5.5, 1.8, 1.55),
+            "M4": (7.0, 2.2, 1.95),
+            "M5": (8.0, 2.7, 2.45),
+            "M6": (10.0, 3.2, 2.9),
+            "M8": (13.0, 4.0, 3.7),
+            "M10": (16.0, 5.0, 4.7),
+            "M12": (18.0, 6.0, 5.7),
         },
     ),
     "ISO 10511": Standard(
@@ -278,7 +342,7 @@ def row(standard: str, size: str, kind: str) -> Row:
             f"{standard} {size!r} is not in the table; it holds {', '.join(table.rows)}"
         )
     sizes = dict(zip(table.columns, table.rows[size], strict=True))
-    return Row(standard, size, table.head, sizes, SOURCES[table.source])
+    return Row(standard, size, table.head, sizes, SOURCES[table.source], table.lengths.get(size))
 
 
 def thread(size: str) -> Thread:
