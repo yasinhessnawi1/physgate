@@ -108,6 +108,17 @@ def test_the_first_to_leave_its_limit_is_named_and_a_sensor_s_mounting_is_seen(
     assert {check["role"] for check in left} == {"firmware or wiring", "control"}
 
 
+def test_a_count_follows_its_wheel_the_way_the_firmware_counts_it(tmp_path: Path) -> None:
+    # This firmware counts the left wheel up and the right one down as the robot rolls forward.
+    rolls = (
+        "n = ms - 1099; row['rolled'] = {'left': 40.0 + n, 'right': 40.0 + n}; "
+        "row['firmware_says'].update(count_left=3 + n, count_right=5 - n)"
+    )
+    assert _first(tmp_path / "a", rolls) == (None, [])
+    first, _ = _first(tmp_path / "b", rolls.replace("5 - n", "5 + n"))
+    assert "count of the right wheel" in first["what"]
+
+
 def test_a_robot_laid_down_by_hand_is_not_blamed_for_touching_the_floor(tmp_path: Path) -> None:
     first, _ = _first(tmp_path, 'row["touching"] = ["front bumper"]; row["laid"] = True')
     assert first is None
