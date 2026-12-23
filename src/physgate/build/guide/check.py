@@ -160,7 +160,13 @@ def run_files(held: object) -> set[str]:
 
 
 def assembles(guide: Guide) -> bool:
-    """Whether the guide has an assembly to show: its run finished, and nothing in it can kill."""
+    """Whether the guide has an assembly to show.
+
+    Its run finished, nothing in it can kill, and the guide does not say that nobody could write
+    its steps.
+    """
+    if any(one.section == "assembly" for one in guide.missing):
+        return False
     return (guide.run is None or guide.run.state != "unfinished") and not dangerous(guide)
 
 
@@ -172,7 +178,11 @@ def _whole(guide: Guide) -> list[str]:
         "an assembly step": guide.assembly,
     }
     if not assembles(guide):
-        why = "its run did not finish" if not dangerous(guide) else "its build has a danger to life"
+        why = "it says that its steps were not written"
+        if guide.run is not None and guide.run.state == "unfinished":
+            why = "its run did not finish"
+        if dangerous(guide):
+            why = "its build has a danger to life"
         del held["a part"]
         return [f"the guide has {what}, and {why}" for what, there in held.items() if there]
     if guide.unplaced and guide.schema_ != FIRST_SCHEMA:
@@ -204,6 +214,8 @@ def names(guide: Guide) -> list[str]:
         ("printed part's line", [one.part for one in guide.prints]),
         ("made part's line", [one.part for one in guide.making]),
         ("part with no position", [one.part for one in guide.unplaced]),
+        ("part without wiring", list(guide.unwired)),
+        ("section that is missing", [one.section for one in guide.missing]),
         ("power net", [one.name for one in guide.power_nets]),
         ("maker's file", [one.maker.file for one in guide.parts if one.maker is not None]),
     ]
@@ -231,6 +243,8 @@ def names(guide: Guide) -> list[str]:
         if isinstance(instance.source, FittedAfter):
             for name in instance.source.to:
                 known(name, instances - {instance.id}, "placed part", f"the fit of {instance.id}")
+    for name in guide.unwired:
+        known(name, parts, "part", "the list of parts the wiring leaves out")
     for left in guide.unplaced:
         known(left.part, parts, "part", "the list of parts with no position")
         if left.step is not None:
@@ -247,6 +261,9 @@ def names(guide: Guide) -> list[str]:
                 known(name, instances, "placed part", where)
         for name in step.aside:
             known(name, instances, "placed part", where)
+        for name in step.blocked:
+            here = {one for move in step.arrivals for one in move.instances}
+            known(name, here, "part that arrives in it", where)
     for wiring in guide.wiring:
         for side in (wiring.left_part, wiring.right_part):
             if side is not None:

@@ -429,6 +429,7 @@ RuleName = Literal[
     "rating_missing",
     "sharp_metal",
     "solder",
+    "wiring_missing",
 ]
 
 
@@ -712,6 +713,9 @@ class AssemblyStep(_Sourced):
     moves: Annotated[tuple[Move, ...], Field(max_length=100)] = ()
     #: Parts of an earlier step laid aside: placed, and not drawn in this step.
     aside: Annotated[tuple[Id, ...], Field(max_length=1000)] = ()
+    #: Parts of this step with no straight way in past the parts that are there: the search of the
+    #: guide's own code found none, and the reader is told so.
+    blocked: Annotated[tuple[Id, ...], Field(max_length=1000)] = ()
     camera: Camera
 
 
@@ -987,6 +991,13 @@ class OpenPoint(_Held):
     source: Annotated[FromRun | FromLog, Field(discriminator="kind")]
 
 
+class Missing(_Held):
+    """A section the guide should have and does not: no answer for it passed the rules."""
+
+    section: Literal["assembly", "wiring", "texts"]
+    why: Annotated[tuple[Text, ...], Field(min_length=1, max_length=20)]
+
+
 class Listed(_Held):
     """A file the guide names: its bytes, its size and what it is."""
 
@@ -1005,6 +1016,8 @@ class Guide(_Held):
     summary: Text
     #: How the run ended; a guide of the first version does not say.
     run: RunStatus | None = None
+    #: The sections nobody wrote; one without its assembly shows no placed part either.
+    missing: Annotated[tuple[Missing, ...], Field(max_length=3)] = ()
     #: What the run's own records leave open in the design.
     open_points: Annotated[tuple[OpenPoint, ...], Field(max_length=100)] = ()
     #: The warnings about what no step, list or line of the guide holds.
@@ -1038,6 +1051,8 @@ class Guide(_Held):
     wiring_rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
     #: The nets that feed something, each checked with a meter before any power.
     power_nets: Annotated[tuple[PowerNet, ...], Field(max_length=50)] = ()
+    #: The parts with a danger in how they are powered that the design's wiring list leaves out.
+    unwired: Annotated[tuple[Id, ...], Field(max_length=50)] = ()
     #: How the wires are joined; none where the design does not record it.
     joints: Literal["plugged", "soldered"] | None = None
     rails: Annotated[tuple[Rail, ...], Field(max_length=50)]
@@ -1078,9 +1093,11 @@ class Guide(_Held):
 #: version would escape the rules that came with it.
 _ADDED = frozenset(
     {
+        "blocked",
         "joints",
         "making",
         "making_note",
+        "missing",
         "open_points",
         "power_nets",
         "rule_warnings",
@@ -1088,6 +1105,7 @@ _ADDED = frozenset(
         "safety",
         "unplaced",
         "unsure",
+        "unwired",
         "wiring_rule_warnings",
     }
 )

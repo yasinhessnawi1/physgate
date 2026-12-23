@@ -151,6 +151,13 @@ def _no_rule(name: str) -> str:
     return f"No safety rule covers this part: {name}. Read what its maker says about safety first."
 
 
+def _wiring_missing(name: str) -> str:
+    return (
+        f"The design's wiring list does not say how {name} is joined to power. Do not connect it "
+        "until someone who knows the design has said how."
+    )
+
+
 def dangerous(guide: Guide) -> list[str]:
     """What in the guide has mains, or a voltage no guide leads a person to build with."""
     found = [
@@ -246,6 +253,8 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             if any(given.part == part.id for given in item.gives)
         )
         lists += tuple(("making", one.part) for one in guide.making if one.part == part.id)
+        if part.id in guide.unwired:
+            asked.at((*lists, *wiring), "wiring_missing", _wiring_missing(part.name))
         if part.safety is None:
             asked.at(lists or steps[part.id], "no_rule", _no_rule(part.name))
             continue
@@ -349,8 +358,18 @@ def faults(guide: Guide) -> list[str]:
             true = min(said, drawn, key=GRAVEST.index)
         if true is not None and said != true:
             found.append(f"the part {part.id} is {true}, and its safety category says {said}")
-    judged = {one.safety.category for one in guide.parts if one.safety is not None}
-    judged |= {one.safety.category for one in guide.shopping if one.safety is not None}
+    # What the wiring list leaves out has no net on it to check, and carries a warning instead.
+    left_out = set(guide.unwired)
+    judged = {
+        one.safety.category
+        for one in guide.parts
+        if one.safety is not None and one.id not in left_out
+    }
+    judged |= {
+        one.safety.category
+        for one in guide.shopping
+        if one.safety is not None and not {given.part for given in one.gives} & left_out
+    }
     if guide.wiring and judged & _POWERED and not guide.power_nets:
         found.append("the guide has wiring and a battery or supply, and names no net to check")
     if dangerous(guide):
