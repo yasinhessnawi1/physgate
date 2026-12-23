@@ -97,6 +97,7 @@ export class SteppedRig extends Rig {
     this.runTo(end);
     this.steps += 1;
     const answer = { step: this.steps, driver: this.board.takeDriver(), resets: this.resets.length - 1 };
+    answer.imu_reads = this.board.imu.counts.bursts;
     if (this.watched.length) answer.watch = this.watch();
     answer.evidence_end = this.evidenceEnd;
     return answer;

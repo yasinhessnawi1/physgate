@@ -57,7 +57,8 @@ def say(record):
 def misbehave(how):
     if how == "hang": time.sleep(600)
     if how == "garbage": print("no json", flush=True)
-    if how == "no driver": say({{"type": "step", "resets": 0, "evidence_end": None}})
+    if how == "no driver":
+        say({{"type": "step", "resets": 0, "evidence_end": None, "imu_reads": 0}})
     if how == "nan": print('{{"type": "step", "driver": NaN}}', flush=True)
     if how == "endless":
         while True: sys.stdout.write("x" * (1 << 16))
@@ -80,7 +81,7 @@ for line in sys.stdin:
     if now["resets"] > len(resets): resets.append({{"cycle": 16000 * done, "cause": "watchdog"}})
     ended = now["ended"] and {{"cycle": 16000 * done, "cause": now["ended"]}}
     say({{"type": "step", "step": done, "driver": {{c: shares(**now[c]) for c in "ab"}},
-         "resets": now["resets"], "evidence_end": ended,
+         "resets": now["resets"], "evidence_end": ended, "imu_reads": done // 5,
          "watch": {{"failed_checks": 0, "count_left": 0, "count_right": 0, **now["watch"]}}}})
     if ended: break
 kept.close()

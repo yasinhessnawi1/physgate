@@ -158,8 +158,8 @@ def _wrong(step: dict[str, Any], watched: list[str]) -> str | None:
             _number(shares.get(state)) and 0 <= shares[state] <= 1 + 1e-9 for state in _STATES
         ):
             return f"no shares of the driver's channel {channel}"
-    if not isinstance(step.get("resets"), int):
-        return "no count of the resets"
+    if not all(isinstance(step.get(name), int) for name in ("resets", "imu_reads")):
+        return "no count of the resets or of the sensor's readings"
     if "evidence_end" not in step or not isinstance(step["evidence_end"], dict | None):
         return "no word on its evidence"
     seen = step.get("watch", {})

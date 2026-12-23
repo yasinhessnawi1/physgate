@@ -22,6 +22,10 @@ def assumed(value: float, unit: str, low: float, high: float) -> dict[str, Any]:
     return {"value": value, "unit": unit, "assumed": True, "range": [low, high], "why": "a test"}
 
 
+def said(value: str) -> dict[str, Any]:
+    return {"value": value, "source": "the test's own sketch"}
+
+
 def way(value: str, *others: str) -> dict[str, Any]:
     return {"value": value, "assumed": True, "options": [value, *others], "why": "a test"}
 
@@ -91,7 +95,16 @@ ROBOT: dict[str, Any] = {
         "logic_current": stated(0.1, "A"),
     },
     "analog": {"/LIGHT": stated(1.0, "V")},
-    "firmware": {"self_check": {"value": "failed_checks:uint8", "source": "the test's own sketch"}},
+    "firmware": {
+        "self_check": said("failed_checks:uint8"),
+        "mounting": said("x forward, z up"),
+        "drives_forward": {"left": said("IN1 high"), "right": said("IN2 high")},
+        "counts": {
+            "left": {"variable": said("count_left:int32"), "rolling_forward": said("up")},
+            "right": {"variable": said("count_right:int32"), "rolling_forward": said("down")},
+        },
+        "update_period": stated(5, "ms"),
+    },
 }
 
 VALUES = {

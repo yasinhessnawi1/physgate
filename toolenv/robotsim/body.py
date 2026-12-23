@@ -98,6 +98,26 @@ class Battery:
 
 
 @dataclass(frozen=True)
+class FirmwareSays:
+    """What the design says of its firmware, to hold against what the drawing makes of it.
+
+    None of it moves the simulated robot: a sense stated here that the wiring does not bear out
+    is what the firmware's trace shows.
+    """
+
+    #: A variable that is 0 while every self-check passes: (symbol, type).
+    self_check: tuple[str, str] | None
+    #: The sensor's axes on the robot, as the firmware takes them.
+    mounting: Any = None
+    #: By side, 1 where the firmware sets IN1 high to roll that wheel forward, -1 for IN2.
+    drives_forward: dict[str, int] | None = None
+    #: By side, the firmware's own count: symbol, type, and 1 where it takes up as forward.
+    counts: dict[str, tuple[str, str, int]] | None = None
+    #: How often it reads the sensor and sets the motors, in seconds.
+    update_period: float | None = None
+
+
+@dataclass(frozen=True)
 class Robot:
     """The robot's values in SI, ready to simulate."""
 
@@ -125,7 +145,7 @@ class Robot:
     battery: Battery
     motors: dict[str, str]
     analog: dict[str, float]
-    self_check: tuple[str, str] | None
+    firmware: FirmwareSays
     #: Every file the description names, by the name it gives it.
     files: dict[str, str]
     assumed: list[dict[str, Any]] = field(default_factory=list)
@@ -235,6 +255,50 @@ def _symbol(reader: Reader, given: Any, where: str) -> tuple[str, str] | None:
     return symbol, kind
 
 
+def _firmware(reader: Reader, raw: Any) -> FirmwareSays:
+    given = fields(
+        raw, "firmware", ("self_check",), ("mounting", "drives_forward", "counts", "update_period")
+    )
+
+    def stated(value: Any, where: str, allowed: tuple[str, ...]) -> str:
+        if isinstance(value, dict) and "assumed" in value:
+            raise RobotError(f"{where} is what the firmware does: it is stated, not assumed")
+        return reader.choice(value, where, allowed)
+
+    drives = counts = None
+    if "drives_forward" in given:
+        sides = fields(given["drives_forward"], "firmware.drives_forward", SIDES)
+        drives = {
+            side: 1
+            if stated(v, f"firmware.drives_forward.{side}", ("IN1 high", "IN2 high")) == "IN1 high"
+            else -1
+            for side, v in sides.items()
+        }
+    if "counts" in given:
+        counts = {}
+        for side, count in fields(given["counts"], "firmware.counts", SIDES).items():
+            where = f"firmware.counts.{side}"
+            fields(count, where, ("variable", "rolling_forward"))
+            variable = _symbol(reader, count["variable"], f"{where}.variable")
+            if variable is None:
+                raise RobotError(f"{where}.variable names no variable")
+            up = stated(count["rolling_forward"], f"{where}.rolling_forward", ("up", "down"))
+            counts[side] = (*variable, 1 if up == "up" else -1)
+    return FirmwareSays(
+        self_check=_symbol(reader, given["self_check"], "firmware.self_check"),
+        mounting=mounted(stated(given["mounting"], "firmware.mounting", MOUNTINGS))
+        if "mounting" in given
+        else None,
+        drives_forward=drives,
+        counts=counts,
+        update_period=reader.number(
+            given["update_period"], "firmware.update_period", "time", above=True
+        )
+        if "update_period" in given
+        else None,
+    )
+
+
 def _together(items: list[tuple[float, Any, Any]]) -> tuple[float, Any, Any]:
     """Mass, centre of mass, and inertia about it, of (mass, place, own inertia) items."""
     mass = sum(m for m, _, _ in items)
@@ -334,7 +398,6 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
     analog = raw.get("analog", {})
     if not isinstance(analog, dict):
         raise RobotError("analog is not an object")
-    firmware = fields(raw["firmware"], "firmware", ("self_check",))
     number = reader.number
     robot = Robot(
         name=raw["name"],
@@ -397,7 +460,7 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
         ),
         motors={ref: reader.choice(side, f"motors.{ref}", SIDES) for ref, side in sides.items()},
         analog={net: number(v, f"analog.{net}", "voltage") for net, v in analog.items()},
-        self_check=_symbol(reader, firmware["self_check"], "firmware.self_check"),
+        firmware=_firmware(reader, raw["firmware"]),
         files={listed["file"]: parts_file, **dict(zip(names, meshes, strict=True))},
         assumed=reader.assumed,
     )

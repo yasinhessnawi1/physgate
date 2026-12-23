@@ -14,6 +14,7 @@ import math
 import os
 import sys
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import mujoco
@@ -34,6 +35,10 @@ from quantities import RobotError  # noqa: E402
 
 #: A push's force lasts this long: short beside the fall, long beside a step.
 PUSH_S = 0.002
+#: A hand on the robot: how stiffly it turns the body to the tilt it wants (N m/rad), how it
+#: steadies the turning (N m s/rad), and how it keeps the robot in its place (N s/m). Stiff
+#: beside the robot's own weight and motors, soft beside a millisecond. Our own figures.
+HAND = (30.0, 0.5, 40.0)
 
 
 class PackError(Exception):
@@ -93,6 +98,7 @@ class Machine:
         self.pack_voltage = robot.battery.voltage
         self.current = np.zeros(2)
         self._force: tuple[float, float] | None = None
+        self._hand: tuple[float, float] | None = None
         self.stand(tilt)
 
     def stand(self, tilt: float) -> None:
@@ -179,6 +185,25 @@ class Machine:
                 found |= {self.hulls[g] for g in pair if g in self.hulls}
         return sorted(found)
 
+    def floor_force(self) -> float:
+        """The floor's upward force on the body's own shapes, in newtons."""
+        total = 0.0
+        force = np.zeros(6)
+        for at, contact in enumerate(self.data.contact[: self.data.ncon]):
+            pair = {int(contact.geom1), int(contact.geom2)}
+            if self.floor in pair and pair & set(self.hulls):
+                mujoco.mj_contactForce(self.model, self.data, at, force)
+                total += float(force[0])
+        return total
+
+    def rolled(self) -> dict[str, float]:
+        """How far each shaft has turned forward in the body, in encoder counts."""
+        per_radian = self.robot.motor.counts_per_turn / (2 * math.pi)
+        return {
+            side: float(self.data.qpos[at]) * per_radian
+            for side, at in zip(SIDES, self.shaft_at, strict=True)
+        }
+
     # ---- moving it ----------------------------------------------------------------------------
 
     def push(self, tilt_rate: float) -> None:
@@ -219,6 +244,24 @@ class Machine:
         reaction[1] += cross * float(gained[self.shaft_rate].sum())
         data.qfrc_applied[3:6] = -reaction
 
+    def hold(self, tilt: float | None, rate: float = 0.0) -> None:
+        """Take the body in a hand that turns it to ``tilt`` at ``rate``; None lets it go."""
+        self._hand = None if tilt is None else (tilt, rate)
+
+    def set_pack(self, voltage: float) -> None:
+        """Give the pack another voltage with no load, as one that has run down."""
+        self.robot = replace(self.robot, battery=replace(self.robot.battery, voltage=voltage))
+
+    def _held(self) -> None:
+        """Add what the hand does to the body to the applied forces."""
+        assert self._hand is not None
+        data, (stiffness, steadying, staying) = self.data, HAND
+        moment = stiffness * (self._hand[0] - self.tilt())
+        moment -= steadying * (self.tilt_rate() - self._hand[1])
+        across = data.xmat[self.body].reshape(3, 3)[:, 1]
+        data.xfrc_applied[self.body, 3:6] += moment * across
+        data.xfrc_applied[self.body, 0:2] -= staying * data.qvel[0:2]
+
     def advance(self, driven: Mapping[str, float], closed: Mapping[str, float]) -> None:
         """Move on by one millisecond with the motors driven so (:func:`currents`)."""
         model, data = self.model, self.data
@@ -237,5 +280,7 @@ class Machine:
                     data.xfrc_applied[self.body, 1] = self._force[0] * math.sin(facing)
                 else:
                     self._force = None
+            if self._hand is not None:
+                self._held()
             mujoco.mj_step(model, data)
         mujoco.mj_forward(model, data)

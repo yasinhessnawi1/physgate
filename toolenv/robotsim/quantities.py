@@ -33,6 +33,7 @@ UNITS: dict[str, tuple[str, float]] = {
     "N*m/A": ("torque constant", 1.0),
     "V*s/rad": ("back-EMF constant", 1.0),
     "N*m": ("torque", 1.0),
+    "N": ("force", 1.0),
     "rad": ("angle", 1.0),
     "deg": ("angle", math.pi / 180),
     "rad/s": ("angular rate", 1.0),

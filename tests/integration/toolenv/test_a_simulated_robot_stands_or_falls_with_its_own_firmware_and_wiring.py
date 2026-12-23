@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from avr_program import RETI, elf, program, store
 from avrsim_rig import build, environment
-from robot_fixture import NETS, ROBOT, SKETCH, swapped, tetrahedron, write_robot
+from robot_fixture import NETS, ROBOT, SKETCH, said, swapped, tetrahedron, write_robot
 from robotsim_rig import loop
 
 pytestmark = pytest.mark.integration
@@ -162,7 +162,7 @@ def test_a_firmware_that_wakes_its_driver_and_commands_nothing_does_not_hold_the
 
 def _measure(where: Path, image: Path, nets: Any) -> dict[str, Any]:
     robot = copy.deepcopy(ROBOT)
-    robot["firmware"]["self_check"]["value"] = "none"
+    robot["firmware"] = {"self_check": said("none")}
     description, drawing = write_robot(where, robot, nets)
     done = loop("--robot", description, "--netlist", drawing, "--elf", image, "--seconds", "0.4")
     assert done.returncode == 3, done.stderr
@@ -257,6 +257,10 @@ def test_the_answer_holds_what_was_asked_and_the_bytes_it_rests_on(
                 "given": True,
             }
         ],
+        "pack": [],
+        "laid_down": None,
+        "put_the_wrong_way_round": [],
+        "stopped_after_a_fall": None,
     }
     assumed = {entry["what"]: entry for entry in first["assumed"]}
     assert assumed["motor.gear_play"]["value"] == 1.5

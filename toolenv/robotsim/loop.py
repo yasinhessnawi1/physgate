@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import hashlib
 import json
 import math
@@ -29,7 +30,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import mujoco
@@ -80,6 +81,56 @@ class Push:
     tilt_only: bool = False
 
 
+@dataclass(frozen=True)
+class Pack:
+    """The pack's voltage with no load becomes ``voltage``, ``at_s`` after the robot is let go."""
+
+    at_s: float
+    voltage: float
+
+
+@dataclass(frozen=True)
+class Lay:
+    """A hand that lays the robot down and lets it go again.
+
+    It takes the robot ``at_s`` after it was let go the first time, turns it to ``tilt`` over
+    ``over_s`` and holds it there for ``held_s``.
+    """
+
+    at_s: float
+    tilt: float
+    over_s: float
+    held_s: float
+
+
+#: What can be put the wrong way round, to see it found.
+FLIPS = ("left motor", "right motor", "left encoder", "right encoder", "sensor")
+
+
+def flipped(
+    robot: Robot, wiring: dict[str, Any], flips: tuple[str, ...]
+) -> tuple[Robot, dict[str, Any]]:
+    """The robot with parts the wrong way round (:data:`FLIPS`).
+
+    A motor's two leads or an encoder's two channels are exchanged; the sensor is turned half
+    round on its board's own upright axis.
+    """
+    wiring = copy.deepcopy(wiring)
+    for flip in flips:
+        if flip not in FLIPS:
+            raise RobotError(f"{flip} is not one of {', '.join(FLIPS)}")
+        if flip == "sensor":
+            robot = replace(robot, imu_axes=robot.imu_axes * [[-1.0], [-1.0], [1.0]])
+            continue
+        side, part = flip.split()
+        if part == "motor":
+            wiring["polarity"][side] *= -1
+        else:
+            pins = wiring["setup"]["encoders"][side]
+            pins["a"], pins["b"] = pins["b"], pins["a"]
+    return robot, wiring
+
+
 def board_setup(
     robot: Robot, wiring: dict[str, Any], watch: list[dict[str, str]]
 ) -> tuple[dict[str, Any], dict[str, float]]:
@@ -126,6 +177,9 @@ class Seen:
     check_failed: int | None = None
     ended: str | None = None
     last: list[float] = field(default_factory=list)
+    laid: int | None = None
+    hand_from: float = 0.0
+    quiet: int = 0
 
 
 def outcome(seen: Seen) -> dict[str, str]:
@@ -153,6 +207,8 @@ def outcome(seen: Seen) -> dict[str, str]:
         )
     if seen.released is None:
         return undecided(NEVER_LET_GO)
+    if seen.laid is not None:
+        return undecided("it was laid down by hand, so whether it stands was not asked")
     if seen.resets:
         return undecided("the chip reset itself during the run")
     if seen.check_failed is not None:
@@ -175,11 +231,11 @@ def outcome(seen: Seen) -> dict[str, str]:
     }
 
 
-def _within(push: Push, let_go: float, seconds: float) -> None:
-    """Refuse a push the run would end without giving."""
-    if let_go + push.at_s >= seconds:
+def _within(what: str, at_s: float, let_go: float, seconds: float) -> None:
+    """Refuse what the run would end without doing."""
+    if let_go + at_s >= seconds:
         raise RobotError(
-            f"the push {push.at_s:g} s after it is let go falls after the end: the run lasts "
+            f"the {what} {at_s:g} s after it is let go falls after the end: the run lasts "
             f"{seconds:g} s" + (f" and it was let go at {let_go:g} s" if let_go else "")
         )
 
@@ -192,6 +248,10 @@ def simulate(
     *,
     tilt: float = 0.0,
     pushes: tuple[Push, ...] = (),
+    pack: tuple[Pack, ...] = (),
+    lay: Lay | None = None,
+    flips: tuple[str, ...] = (),
+    stop_after_fall: float | None = None,
     watch: tuple[tuple[str, str], ...] = (),
     record: Callable[[dict[str, Any]], None] = lambda row: None,
     avrsim: str = AVRSIM,
@@ -205,7 +265,11 @@ def simulate(
         elf: The compiled firmware.
         seconds: How long, the firmware's start included.
         tilt: The tilt it is held at until it is let go, in radians.
-        pushes: What is done to it after that.
+        pushes: The pushes it gets after that.
+        pack: What the pack's voltage becomes after that.
+        lay: How a hand lays it down after that, if one does.
+        flips: What is the wrong way round (:data:`FLIPS`).
+        stop_after_fall: End the run this long after a fall; None runs it to its end.
         watch: Variables of the firmware to record: (symbol, type).
         record: Called with each millisecond's row.
         avrsim: The simulator's launcher.
@@ -216,18 +280,34 @@ def simulate(
     """
     if not 0 < seconds <= MAX_SECONDS:
         raise RobotError(f"a run lasts more than 0 and at most {MAX_SECONDS} s")
-    for push in pushes:
-        _within(push, 0, seconds)
-    check = robot.self_check
-    watched = [*watch, *([check] if check and check not in watch else [])]
+    planned = [("push", push.at_s) for push in pushes]
+    planned += [("change of the pack", change.at_s) for change in pack]
+    if lay is not None:
+        planned.append(("hand's letting go", lay.at_s + lay.over_s + lay.held_s))
+    for what, at_s in planned:
+        _within(what, at_s, 0, seconds)
+    robot, wiring = flipped(robot, wiring, flips)
+    says = robot.firmware
+    check = says.self_check
+    watched = list(
+        dict.fromkeys(
+            [
+                *watch,
+                *([check] if check else []),
+                *((symbol, kind) for symbol, kind, _ in (says.counts or {}).values()),
+            ]
+        )
+    )
     setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
     machine = Machine(robot, tilt)
     waiting = sorted(pushes, key=lambda push: push.at_s)
+    fading = sorted(pack, key=lambda change: change.at_s)
     seen = Seen(steps=round(seconds * 1000), check_ready=check is None)
     awake_ms = 0
     asleep_again: int | None = None
     peak = 0.0
     most_current, least_pack = 0.0, robot.battery.voltage
+    driven = dict.fromkeys(SIDES, 0.0)
     board: Board | None = None
     end: dict[str, Any] | None = None
     started = time.perf_counter()
@@ -239,6 +319,10 @@ def simulate(
                 while waiting and step >= released + round(waiting[0].at_s * 1000):
                     push = waiting.pop(0)
                     (machine.spin_body if push.tilt_only else machine.push)(push.tilt_rate)
+                while fading and step >= released + round(fading[0].at_s * 1000):
+                    machine.set_pack(fading.pop(0).voltage)
+                if lay is not None:
+                    _hand(machine, lay, (step - released) / 1000, seen, step)
             accel, gyro = machine.imu_held() if released is None else machine.imu()
             volts = dict(steady)
             if "pack" in setup["analog"]:
@@ -259,10 +343,12 @@ def simulate(
                 seen.check_ready |= not failed
             if released is None and (acts or awake_ms >= AWAKE_MS):
                 seen.released = released = step
-                for push in pushes:
-                    _within(push, step / 1000, seconds)
+                for what, at_s in planned:
+                    _within(what, at_s, step / 1000, seconds)
             if released is not None:
-                machine.advance(*driven_and_closed(answer["driver"], wiring))
+                seen.quiet = 0 if acts else seen.quiet + 1
+                driven, closed = driven_and_closed(answer["driver"], wiring)
+                machine.advance(driven, closed)
                 tilted = machine.tilt()
                 peak = max(peak, abs(tilted))
                 seen.last.append(tilted)
@@ -271,17 +357,23 @@ def simulate(
                 if not seen.awake and asleep_again is None:
                     asleep_again = step
                 touching = machine.touching()
-                if touching and seen.fell is None:
+                if touching and seen.fell is None and seen.laid is None:
                     seen.fell = (step, touching)
                 most_current = max(most_current, *map(abs, machine.current))
                 least_pack = min(least_pack, machine.pack_voltage)
             seen.done = step + 1
-            record(_row(step, released is not None, machine, answer))
+            record(_row(step, seen, machine, answer, driven))
             if answer["evidence_end"] is not None:
                 seen.ended = (
                     "the simulated board can stand behind nothing after it: "
                     f"{answer['evidence_end'].get('cause')}"
                 )
+                break
+            if (
+                stop_after_fall is not None
+                and seen.fell is not None
+                and step >= seen.fell[0] + round(stop_after_fall * 1000)
+            ):
                 break
         end = board.finish()
     except BoardError as error:
@@ -312,6 +404,25 @@ def simulate(
                 }
                 for push in pushes
             ],
+            "pack": [
+                {
+                    "after_let_go": _seconds(change.at_s),
+                    "voltage": {"value": change.voltage, "unit": "V"},
+                    "given": change not in fading,
+                }
+                for change in pack
+            ],
+            "laid_down": None
+            if lay is None
+            else {
+                "after_let_go": _seconds(lay.at_s),
+                "tilt": {"value": math.degrees(lay.tilt), "unit": "deg"},
+                "over": _seconds(lay.over_s),
+                "held": _seconds(lay.held_s),
+                "given": seen.laid is not None,
+            },
+            "put_the_wrong_way_round": list(flips),
+            "stopped_after_a_fall": None if stop_after_fall is None else _seconds(stop_after_fall),
         },
         "outcome": outcome(seen),
         "chip_resets": [
@@ -345,6 +456,8 @@ def simulate(
             None if seen.fell is None else {**(since(seen.fell[0]) or {}), "shapes": seen.fell[1]}
         ),
         "driver_first_put_to_sleep": since(asleep_again),
+        "motors_at_the_end": ("off" if seen.quiet >= AWAKE_MS else "on") if let_go else None,
+        "motors_last_went_off": (since(seen.done - seen.quiet) if seen.quiet >= AWAKE_MS else None),
         "travelled": {"value": float(machine.data.qpos[0]), "unit": "m"} if let_go else None,
         "turned": {"value": math.degrees(machine.heading()), "unit": "deg"} if let_go else None,
         "largest_motor_current": {"value": most_current, "unit": "A"} if let_go else None,
@@ -355,6 +468,22 @@ def simulate(
     }
 
 
+def _hand(machine: Machine, lay: Lay, since_let_go: float, seen: Seen, step: int) -> None:
+    """Move the hand that lays the robot down on by a millisecond."""
+    into = since_let_go - lay.at_s
+    if into < 0:
+        return
+    if seen.laid is None:
+        seen.laid = step
+        seen.hand_from = machine.tilt()
+    if into >= lay.over_s + lay.held_s:
+        machine.hold(None)
+        return
+    way = lay.tilt - seen.hand_from
+    done = min(1.0, into / lay.over_s)
+    machine.hold(seen.hand_from + way * done, way / lay.over_s if done < 1 else 0.0)
+
+
 def _seconds(value: float) -> dict[str, Any]:
     return {"value": value, "unit": "s"}
 
@@ -362,14 +491,24 @@ def _seconds(value: float) -> dict[str, Any]:
 #: The unit of each number in a trace row; the header line carries it.
 ROW_UNITS = {
     "t": "s", "tilt": "deg", "tilt_rate": "deg/s", "x": "m", "y": "m", "heading": "deg",
-    "shaft_rate": "rad/s", "current": "A", "pack": "V", "counts": "1", "driver": "1",
+    "shaft_rate": "rad/s", "current": "A", "pack": "V", "drawn": "A", "floor_force": "N",
+    "counts": "1", "rolled": "1", "applied": "1", "driver": "1", "imu_reads": "1",
 }  # fmt: skip
 
 
-def _row(step: int, released: bool, machine: Machine, answer: dict[str, Any]) -> dict[str, Any]:
+def _row(
+    step: int,
+    seen: Seen,
+    machine: Machine,
+    answer: dict[str, Any],
+    driven: dict[str, float],
+) -> dict[str, Any]:
+    pull = [driven[side] for side in SIDES]
+    red_positive = machine.current
     row = {
         "t": (step + 1) / 1000,
-        "released": released,
+        "released": seen.released is not None,
+        "laid": seen.laid is not None,
         "tilt": math.degrees(machine.tilt()),
         "tilt_rate": math.degrees(machine.tilt_rate()),
         "x": float(machine.data.qpos[0]),
@@ -378,10 +517,21 @@ def _row(step: int, released: bool, machine: Machine, answer: dict[str, Any]) ->
         "shaft_rate": [float(machine.data.qvel[at]) for at in machine.shaft_rate],
         "current": [float(i) for i in machine.current],
         "pack": machine.pack_voltage,
+        # What the motors take from the pack, and what the electronics do.
+        "drawn": machine.robot.battery.logic_current
+        + sum(float(d * i) for d, i in zip(pull, red_positive, strict=True)),
         "counts": machine.counts(),
+        "rolled": machine.rolled(),
+        # The share of the time each motor is driven, forward positive.
+        "applied": {
+            side: float(sign * d)
+            for side, sign, d in zip(SIDES, machine.motor_sign, pull, strict=True)
+        },
         "touching": machine.touching(),
+        "floor_force": machine.floor_force(),
         "driver": answer["driver"],
         "resets": answer["resets"],
+        "imu_reads": answer["imu_reads"],
     }
     if "watch" in answer:
         row["firmware_says"] = answer["watch"]
@@ -411,6 +561,13 @@ def digests(robot: Robot, description: str, netlist: str, elf: str) -> dict[str,
 def _together(files: dict[str, str]) -> str:
     listed = "".join(f"{sha}  {name}\n" for name, sha in sorted(files.items()))
     return hashlib.sha256(listed.encode()).hexdigest()
+
+
+def _hand_laid(text: str) -> Lay:
+    at, tilt, over, held = (float(part) for part in text.split(","))
+    if not all(map(math.isfinite, (at, tilt, over, held))) or at < 0 or over <= 0 or held < 0:
+        raise ValueError(text)
+    return Lay(at, math.radians(tilt), over, held)
 
 
 def _pair(text: str) -> tuple[float, float]:
@@ -450,6 +607,19 @@ def main(argv: list[str]) -> int:
         help="a change of the tilt rate alone",
     )  # fmt: skip
     parser.add_argument(
+        "--pack", type=_pair, action="append", default=[], metavar="AT_S,VOLTS",
+        help="the pack's voltage with no load from then on",
+    )  # fmt: skip
+    parser.add_argument(
+        "--lay", type=_hand_laid, metavar="AT_S,TILT_DEG,OVER_S,HELD_S",
+        help="a hand lays the robot down at this tilt, holds it and lets it go",
+    )  # fmt: skip
+    parser.add_argument(
+        "--flip", action="append", default=[], metavar="PART", choices=FLIPS,
+        help="put one the wrong way round: " + ", ".join(FLIPS),
+    )  # fmt: skip
+    parser.add_argument("--stop-after-fall", type=float, metavar="S")
+    parser.add_argument(
         "--assume", type=_setting, action="append", default=[], metavar="NAME=VALUE",
         help="an assumed number's other value, in its own unit and range, or another of an "
         "assumed way's options",
@@ -486,6 +656,8 @@ def main(argv: list[str]) -> int:
             found = simulate(
                 robot, wiring, given.elf, given.seconds, tilt=math.radians(given.tilt_deg),
                 pushes=tuple(pushes), watch=tuple(given.watch), record=record,
+                pack=tuple(Pack(*pair) for pair in given.pack), lay=given.lay,
+                flips=tuple(given.flip), stop_after_fall=given.stop_after_fall,
             )  # fmt: skip
     except (RobotError, OSError) as error:
         print(f"robotsim: {error}", file=sys.stderr)
