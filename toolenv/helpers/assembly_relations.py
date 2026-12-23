@@ -314,7 +314,7 @@ class Relations:
             """What of the overlap lies deeper than ``depth`` under the soft piece's own face."""
             return solids.common(both, foam.moved(Location(Vector(*way) * depth)))
 
-        deeper = solids.thick(under(stated + SIZE_MM))
+        deeper = under(stated + SIZE_MM)
         cover.left = solids.common(cover.left, deeper)
         if solids.volume_of(deeper) <= SHARED_MM3:
             return

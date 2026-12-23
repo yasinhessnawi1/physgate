@@ -35,8 +35,8 @@ The findings:
 - **freshness**: a file that is missing, unreadable, or not the shape the record was made for.
 
 Beside the findings the report lists what the stated relations covered, with each amount and
-reason, and **notes**: a hole that is close, a slot, and an envelope nearer to something than its
-own uncertainty. A note is no fault by itself.
+reason, and **notes**: a hole that is close, a slot, an overlap too thin to be a clash, and an
+envelope nearer to something than its own uncertainty. A note is no fault by itself.
 
 The work is bounded. A check that reaches its bound says ``checked in part``, and names what it did
 not reach; nothing it did not reach is counted among its results.
@@ -125,6 +125,7 @@ class Pair:
     gap: float | None = None
     volume: float = 0.0
     depth: float | None = None
+    skin: tuple[float, float] | None = None
     undrawn: str = ""
     centre: tuple[float, float, float] | None = None
     why: str = ""
@@ -301,7 +302,11 @@ class Fit:
             gap = 0.0 if volume > 0 else solids.distance(one, other)
             touching = covered_by or gap <= TOUCHING_MM
             result = TOUCHING if touching else GAP
-            return Pair(a, b, result, alike, gap, volume, covered_by=covered_by)
+            pair = Pair(a, b, result, alike, gap, volume, covered_by=covered_by)
+            thin = solids.volume_of(cover.left)
+            if thin > SHARED_MM3:
+                pair.skin = (thin, solids.thickness(cover.left))
+            return pair
         centre = left.center()
         where = (float(centre.X), float(centre.Y), float(centre.Z))
         pair = Pair(a, b, CLASH, alike, 0.0, solids.volume_of(left), centre=where)
@@ -401,6 +406,22 @@ class Fit:
                 continue
             about = (pair.a.id, pair.b.id)
             self.findings.append(Finding(pair.result, about, text, list(pair.poses), numbers))
+
+    def thin(self) -> None:
+        """A note for every overlap that is only too thin to be said to clash."""
+        for pair in self._alike():
+            if pair.skin is None:
+                continue
+            shared, thick = pair.skin
+            text = (
+                f"{pair.a.id} and {pair.b.id} share {shared:.2f} mm3 {self._say(pair.poses)}, "
+                f"{thick:.4f} mm thick on average: taken as touching, not as a clash."
+            )
+            numbers = {
+                "shared": quantity(round(shared, 4), "mm**3"),
+                "thickness": quantity(round(thick, 6), "mm"),
+            }
+            self.notes.append(Finding(NOTE, (pair.a.id, pair.b.id), text, pair.poses, numbers))
 
     def close(self) -> None:
         """A note for every envelope that is nearer to something than it is known."""
@@ -636,6 +657,7 @@ class Fit:
             if pair.gap is None or pair.gap <= LISTED_MM or pair.result == NOT_DECIDED
         ]
         self.overlaps()
+        self.thin()
         self.close()
         self.findings += self.relations.findings
         self.notes += self.relations.notes

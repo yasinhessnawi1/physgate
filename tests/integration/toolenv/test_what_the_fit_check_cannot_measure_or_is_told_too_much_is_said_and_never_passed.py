@@ -556,6 +556,11 @@ def test_an_overlap_thinner_than_anything_is_made_is_touching(
     assert findings(told["hair_deep"]) == []
     found = pair(told["hair_deep"], "plate", "sleeve")
     assert found["result"] == "touching" and found["shared"]["value"] > 0.02
+    # It is a rule of the check's own, so what it lets go is said each time, with its measure.
+    (note,) = told["hair_deep"]["report"]["notes"]
+    assert note["about"] == ["plate", "sleeve"] and "thick on average" in note["text"]
+    assert note["numbers"]["shared"] == found["shared"]
+    assert 0 < note["numbers"]["thickness"]["value"] <= 0.005
 
 
 def test_a_cut_that_takes_nothing_and_adds_its_rounding_has_missed_nothing(

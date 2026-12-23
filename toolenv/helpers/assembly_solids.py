@@ -444,12 +444,13 @@ def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
     """
     from build123d import Compound
 
-    found = [
-        solid
-        for solid in solids_of(shape)
-        if 2 * abs(float(solid.volume)) > THIN_MM * float(solid.area)
-    ]
+    found = [solid for solid in solids_of(shape) if thickness(solid) > THIN_MM]
     return Compound(found) if found else None
+
+
+def thickness(shape: Any) -> float:  # noqa: ANN401 - the kernel's
+    """The mean thickness of ``shape``: twice its volume over its surface."""
+    return 2 * volume_of(shape) / float(shape.area)
 
 
 def pieces_of(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
