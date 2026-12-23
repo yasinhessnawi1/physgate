@@ -664,7 +664,9 @@ class Relations:
         for relation in self._of(a, b):
             if relation.kind == "held":
                 most = min(relation.numbers["gap"], self._reach(relation))
-                return name_of(relation) if gap <= most + SIZE_MM else ""
+                if gap <= most + SIZE_MM:
+                    self._need(relation)
+                    return name_of(relation)
         return ""
 
     def _reach(self, relation: Relation) -> float:

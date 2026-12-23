@@ -263,7 +263,9 @@ CASES: dict[str, Any] = {
         _rod(20, 5, holes=[_hole(5)]), _rod(5.02, 20, (0.3, 0, 0)), 0.02
     ),
     # Gears.
-    "discs": _gears(28, a=_rod(40, 8), b=_rod(40, 8), module=mm(2)),
+    "discs": _gears(
+        28, a=_rod(40, 8), b=_rod(40, 8), module=mm(2), teeth_a=count(18), teeth_b=count(18)
+    ),
     "discs_well_placed": _gears(a=_rod(22, 6), b=_rod(22, 6)),
     "gears_flat": _gears(),
     "gears_round": _gears(a=_gear(round=1), b=_gear(round=1, phase=9)),

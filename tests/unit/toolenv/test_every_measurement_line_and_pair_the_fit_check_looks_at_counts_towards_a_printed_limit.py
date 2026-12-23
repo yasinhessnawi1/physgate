@@ -574,3 +574,23 @@ def test_the_places_on_a_face_are_counted_or_refused_before_any_is_looked_up(
     with pytest.raises(refused):
         fit.solids.places_on(Face(), fit.Work(0, 0, 20 if many <= 100 else 10**6))
     assert projected.calls == 0
+
+
+def test_a_hold_that_joins_a_group_is_not_called_unneeded(
+    fit: ModuleType, built: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fit, "LOOKS", 10**6)
+    hold = {"kind": "held", "a": "c", "b": "base", "gap": mm(1.5), "reason": "tape"}
+    names = ("base", "boss", "c", "d")
+    check = built(pieces=[piece(name, box(9, 9, 9)) for name in names], relations=[hold])
+    # Two pairs that touch, and the hold alone between them.
+    gaps = {("base", "boss"): 0.0, ("c", "d"): 0.0, ("base", "c"): 1.5}
+    monkeypatch.setattr(fit.solids, "box_gap", lambda *_: 0.0)
+    monkeypatch.setattr(
+        fit.Fit,
+        "_pair",
+        lambda _, a, b, pose, alike: fit.Pair(a, b, "gap", alike, gaps.get((a.id, b.id), 9.0)),
+    )
+    monkeypatch.setattr(check, "islands", lambda: None)
+    check.run()
+    assert [one.text for one in check.findings] == []
