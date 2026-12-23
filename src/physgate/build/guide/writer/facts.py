@@ -135,6 +135,16 @@ class Offer(_Held):
     place: Place
 
 
+def stated(offers: tuple[Offer, ...]) -> dict[str, tuple[Figure, ...]]:
+    """What the records state of a part, by the rating's name: each figure that differs."""
+    held: dict[str, tuple[Figure, ...]] = {}
+    for offer in offers:
+        for name, one in offer.ratings.items():
+            if one not in held.get(name, ()):
+                held[name] = (*held.get(name, ()), one)
+    return held
+
+
 class Judged(_Held):
     """What a part is to the table of safety warnings, and what that was read from."""
 
@@ -160,10 +170,11 @@ class WiredJudged(_Held):
 
 
 class ShoppingFact(_Held):
-    """One part number of one maker, however many find records name it."""
+    """One part number, however many find records name it and however they spell its maker."""
 
     part_number: str
-    maker: str
+    #: Every maker its records name, each once; more than one only where they are not the same.
+    makers: Annotated[tuple[str, ...], Field(min_length=1)]
     #: ``wired``: the netlist names it. ``counted``: its record says how many are needed.
     #: ``first``: its record lists it first and nothing says which was chosen. ``other``: an
     #: alternative or a companion of another; the record does not say which.

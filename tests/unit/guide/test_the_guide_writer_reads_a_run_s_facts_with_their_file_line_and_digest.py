@@ -15,7 +15,14 @@ import guide_writer_rig as rig
 import pytest
 
 from physgate.build.guide.writer.collect import collect
-from physgate.build.guide.writer.facts import Collected, Figure, Place, ShoppingFact, WiredJudged
+from physgate.build.guide.writer.facts import (
+    Collected,
+    Figure,
+    Pieces,
+    Place,
+    ShoppingFact,
+    WiredJudged,
+)
 from physgate.build.guide.writer.literals import NOT_STATED, Literals, Stated
 from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import colour_of, label_of, volts_of, wiring_of
@@ -143,6 +150,36 @@ def test_one_part_number_in_two_records_is_one_line_with_both_offers() -> None:
     facts = _facts(rig.work({".physgate/find/mechanical.stand_screw.json": again}))
     screw = _buy(facts, "SCREW-M3")
     assert {one.node for one in screw.offers} == {"mechanical.screw", "mechanical.stand_screw"}
+
+
+@pytest.mark.parametrize(
+    ("makers", "kept"),
+    [
+        (("Accu", "ACCU Ltd"), 1),
+        (("Accu Ltd.", "accu"), 1),
+        (("AMASS", "Changzhou Amass Electronics"), 1),
+        (("Sharp", "Sharp/Socle"), 1),
+        (("Accu", "Bossard"), 2),
+        (("Ltd", "Accu"), 2),
+    ],
+)
+def test_one_part_number_is_one_line_however_its_maker_is_spelt(
+    makers: tuple[str, str], kept: int
+) -> None:
+    needed = rig.rated(quantity_needed=(4, "1"))
+    files = {
+        f".physgate/find/mechanical.{name}.json": rig.record(
+            f"mechanical.{name}", rig.offer("THING-9", "Thing", maker=maker, ratings=needed)
+        )
+        for name, maker in zip(("one", "two"), makers, strict=True)
+    }
+    facts = _facts(rig.work(files))
+    (line,) = [one for one in facts.shopping if one.part_number == "THING-9"]
+    assert len(line.makers) == kept
+    assert len(line.offers) == 2
+    assert line.count == Pieces(value=4, unit="piece")
+    gaps = [one.kind for one in facts.gaps if one.about == "THING-9"]
+    assert gaps == ["conflict"] * (kept - 1)
 
 
 def test_what_the_run_does_not_say_of_a_part_is_listed() -> None:

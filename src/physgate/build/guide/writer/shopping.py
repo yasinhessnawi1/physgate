@@ -33,6 +33,7 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     Wiring,
     pieces,
+    stated,
 )
 from physgate.build.guide.writer.work import Work, WorkError
 from physgate.orchestrator.find import FIND_DIR, FindRecordError, parse
@@ -192,14 +193,30 @@ def _unsaid(candidates: tuple[tuple[str, str, Offer], ...], *, wired: bool) -> G
     return Gap(kind="not_recorded", about=candidates[0][2].node, text=text, places=places)
 
 
-def _stated(offers: tuple[Offer, ...]) -> dict[str, tuple[Figure, ...]]:
-    """What the records state of a part, by the rating's name: each figure that differs."""
-    held: dict[str, tuple[Figure, ...]] = {}
-    for offer in offers:
-        for name, one in offer.ratings.items():
-            if one not in held.get(name, ()):
-                held[name] = (*held.get(name, ()), one)
-    return held
+#: What a company's name says of its form, and nothing of who it is.
+_FORMS = frozenset({
+    "ab", "as", "bv", "co", "company", "corp", "corporation", "gmbh", "inc", "incorporated",
+    "limited", "llc", "ltd", "nv", "oy", "plc", "sa", "sas", "srl", "the",
+})  # fmt: skip
+
+
+def _who(maker: str) -> frozenset[str]:
+    said = re.split(r"[^a-z0-9]+", safety.plain(maker).casefold())
+    return frozenset(one for one in said if one) - _FORMS
+
+
+def makers_of(said: Iterable[str]) -> tuple[str, ...]:
+    """The makers that ``said`` names, each once: "Accu" and "ACCU Ltd" are one.
+
+    One whose words are all in the other's name is the same, and the longer name is kept.
+    """
+    kept: list[str] = []
+    for maker in dict.fromkeys(said):
+        own = _who(maker)
+        same = [one for one in kept if (its := _who(one)) and own and (its <= own or own <= its)]
+        longest = max([*same, maker], key=lambda one: len(_who(one)))
+        kept = [one for one in kept if one not in same] + [longest]
+    return tuple(kept)
 
 
 def _two_things(about: str, name: str, held: tuple[Figure, ...], places: tuple[Place, ...]) -> Gap:
@@ -217,14 +234,14 @@ def _two_things(about: str, name: str, held: tuple[Figure, ...], places: tuple[P
 def _disagree(
     number: str,
     offers: tuple[Offer, ...],
-    stated: Mapping[str, tuple[Figure, ...]],
+    ratings: Mapping[str, tuple[Figure, ...]],
     judged: Judged,
 ) -> tuple[Gap, ...]:
     """The ratings its records state in two ways: none of them is taken.
 
     What is needed of it is no rating: each record says it of its own use.
     """
-    said = {n: held for n, held in stated.items() if len(held) > 1 and n not in QUANTITIES}
+    said = {n: held for n, held in ratings.items() if len(held) > 1 and n not in QUANTITIES}
     if judged.over and not any(set(judged.over) <= set(held) for held in said.values()):
         said["the rating its warning needs"] = judged.over
     places = tuple(one.place for one in offers)
@@ -236,20 +253,20 @@ def _judged(
 ) -> Judged:
     """What a thing to buy is, from every record that names it and every place it is wired."""
     said = tuple(dict.fromkeys(one.part for one in offers))
-    return safety.judge(said[0], _stated(offers), of_it, nets, said[1:], number)
+    return safety.judge(said[0], stated(offers), of_it, nets, said[1:], number)
 
 
 def components_of(
     parts: tuple[WiredPart, ...],
     nets: tuple[WiredNet, ...],
     wired_as: Mapping[str, str],
-    held: Mapping[tuple[str, str], list[Offer]],
+    held: Mapping[str, list[Offer]],
 ) -> tuple[WiredJudged, ...]:
     """Every component of the wiring, judged from its record where it has one, and its own words."""
     found: list[WiredJudged] = []
     for part in parts:
         number = wired_as.get(part.ref)
-        offers = tuple(one for (of, _), them in held.items() if of == number for one in them)
+        offers = tuple(held.get(number or "", ()))
         judged = (
             _judged((part,), nets, offers, number)
             if number is not None and offers
@@ -289,9 +306,11 @@ def shopping_of(
             else f"no find record names its part number {part.part_number}"
         )
         gaps.append(Gap(kind="not_recorded", about=part.ref, text=why, places=(part.place,)))
-    held: dict[tuple[str, str], list[Offer]] = {}
-    standing: dict[tuple[str, str], set[str]] = {}
-    material: dict[tuple[str, str], set[str]] = {}
+    # A part number is one thing to buy, whoever its records say makes it.
+    held: dict[str, list[Offer]] = {}
+    makers: dict[str, list[str]] = {}
+    standing: dict[str, set[str]] = {}
+    material: dict[str, set[str]] = {}
     for candidates in records.values():
         ordered = [exported[number] for number, _, _ in candidates if number in exported]
         if ordered:
@@ -304,10 +323,10 @@ def shopping_of(
         if unsaid is not None:
             gaps.append(unsaid)
         for at, (number, maker, offer) in enumerate(candidates):
-            key = (number, maker)
-            held.setdefault(key, []).append(offer)
+            held.setdefault(number, []).append(offer)
+            makers.setdefault(number, []).append(maker)
             counted = bool(_counted(offer))
-            standing.setdefault(key, set()).add(
+            standing.setdefault(number, set()).add(
                 "wired"
                 if number in wired
                 else "other"
@@ -320,29 +339,35 @@ def shopping_of(
             )
             if _FILAMENT.search(safety.head_of(offer.part)):
                 about = _pieces_named(offer.node, made)
-                material.setdefault(key, set()).update(about)
+                material.setdefault(number, set()).update(about)
                 for one in about:
                     how[one].add("printed")
     shopping: list[ShoppingFact] = []
-    for key in sorted(held):
-        number, maker = key
-        offers = tuple(held[key])
+    for number in sorted(held):
+        offers = tuple(held[number])
+        by = makers_of(makers[number])
+        if len(by) > 1:
+            text = (
+                f"the run names {len(by)} makers of it, and does not say which: {' and '.join(by)}"
+            )
+            places = tuple(one.place for one in offers)
+            gaps.append(Gap(kind="conflict", about=number, text=text, places=places))
         of_it = tuple(one for one in parts if wired_as.get(one.ref) == number)
         refs = tuple(sorted(one.ref for one in of_it))
-        rank = next(one for one in _RANKS if one in standing[key])
+        rank = next(one for one in _RANKS if one in standing[number])
         count, gap = _count(number, offers, refs)
         if gap is not None and rank != "other":
             gaps.append(gap)
         judged = _judged(of_it, nets, offers, number)
-        gaps += _disagree(number, offers, _stated(offers), judged)
+        gaps += _disagree(number, offers, stated(offers), judged)
         shopping.append(
             ShoppingFact(
                 part_number=number,
-                maker=maker,
+                makers=by,
                 standing=rank,
                 count=count,
                 refs=refs,
-                material_of=tuple(sorted(material.get(key, ()))),
+                material_of=tuple(sorted(material.get(number, ()))),
                 offers=offers,
                 safety=judged,
             )

@@ -31,7 +31,7 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.solids import Shapes
 from physgate.build.guide.writer import safety
-from physgate.build.guide.writer.facts import Figure, Judged, ShoppingFact, _Held
+from physgate.build.guide.writer.facts import Figure, Judged, ShoppingFact, _Held, stated
 from physgate.build.guide.writer.literals import Literals
 from physgate.build.guide.writer.spaces import At, length, space_of
 from physgate.build.guide.writer.work import Work, WorkError
@@ -571,6 +571,9 @@ def entry_of(maker: str, number: str) -> Entry | None:
     )
 
 
+#: What the find records of a part say, by the rating's name: each figure that differs.
+Ratings = Mapping[str, tuple[Figure, ...]]
+
 #: The largest size the guide's own layout holds.
 MOST_SIZE_MM = 5000.0
 
@@ -602,9 +605,7 @@ def _constant_of(work: Work, source: InRun) -> float:
     return value - (0 if source.less is None else _constant_of(work, source.less))
 
 
-def size_of(
-    size: Size, work: Work, text: str = "", ratings: Mapping[str, Figure] | None = None
-) -> float:
+def size_of(size: Size, work: Work, text: str = "", ratings: Ratings | None = None) -> float:
     """The number of ``size`` in this run.
 
     Raises:
@@ -612,7 +613,7 @@ def size_of(
     """
     match size.source:
         case Rating(name=name):
-            rated = (ratings or {}).get(name)
+            rated = _one_figure(ratings, name)
             if rated is None or rated.unit != "mm":
                 msg = f"its find record gives no {name} in millimetres"
                 raise SizeError(msg)
@@ -620,8 +621,18 @@ def size_of(
         case InRun() as source:
             value = _constant_of(work, source)
         case Words(text=words):
-            if safety.plain(words).casefold() not in safety.plain(text).casefold():
+            wanted = safety.plain(words).casefold()
+            # The same words with another number are another size of the same thing.
+            like = re.sub(r"\d+(?:\\\.\d+)?", lambda _: r"\d+(?:[.]\d+)?", re.escape(wanted))
+            said = [
+                set(re.findall(rf"(?<![\d.]){like}", safety.plain(one).casefold()))
+                for one in text.splitlines()
+            ]
+            if not any(wanted in one for one in said):
                 msg = f"its find record does not say {words}"
+                raise SizeError(msg)
+            if any(one and wanted not in one for one in said):
+                msg = f"its find records say {' and '.join(sorted(set().union(*said)))}"
                 raise SizeError(msg)
             value = size.value or 0
         case _:
@@ -633,8 +644,22 @@ def size_of(
     return round(value * size.times, 4)
 
 
-def _ohm(ratings: Mapping[str, Figure]) -> Resistance:
-    said = ratings.get("resistance")
+def _one_figure(ratings: Ratings | None, name: str) -> Figure | None:
+    """What every find record of a part says a rating is.
+
+    Raises:
+        SizeError: they say two things, and taking the first would draw one that may be wrong.
+    """
+    said = dict.fromkeys((ratings or {}).get(name, ()))
+    if len(said) > 1:
+        both = " and ".join(sorted(f"{one.value:g} {one.unit}" for one in said))
+        msg = f"its find records give two values of {name}: {both}"
+        raise SizeError(msg)
+    return next(iter(said), None)
+
+
+def _ohm(ratings: Ratings) -> Resistance:
+    said = _one_figure(ratings, "resistance")
     if said is None or said.unit != "ohm":
         msg = "its find record gives no resistance in ohm"
         raise SizeError(msg)
@@ -642,7 +667,7 @@ def _ohm(ratings: Mapping[str, Figure]) -> Resistance:
 
 
 def drawn_of(
-    entry: Entry, work: Work, text: str = "", ratings: Mapping[str, Figure] | None = None
+    entry: Entry, work: Work, text: str = "", ratings: Ratings | None = None
 ) -> tuple[Drawn, tuple[Solid, ...], dict[str, Size]]:
     """The picture of ``entry`` in this run, the space it takes, and its sizes with their source.
 
@@ -702,7 +727,9 @@ def judged(entry: Entry | None, found: Judged) -> Judged:
 def shown(fact: ShoppingFact, work: Work) -> Shown:
     """How the guide shows a thing to buy: its picture, or why it has none."""
     offer = fact.offers[0]
-    entry = entry_of(fact.maker, fact.part_number)
+    known = {id(one): one for by in fact.makers for one in [entry_of(by, fact.part_number)]}
+    # Where the run names two makers, a picture would settle what the run leaves open.
+    entry = next(iter(known.values())) if len(known) == 1 else None
     if entry is None and fact.material_of and _SHEET.search(offer.part):
         entry = METAL_SHEET
     source: Source = FromRun(kind="run", file=offer.place.file)
@@ -711,13 +738,17 @@ def shown(fact: ShoppingFact, work: Work) -> Shown:
     sizes: dict[str, Size] = {}
     lacks: str | None = None
     if entry is None:
-        lacks = "the part number is not in the catalogue"
+        lacks = (
+            "the part number is not in the catalogue"
+            if len(fact.makers) == 1
+            else "the run names two makers of it, so its picture is not known"
+        )
     elif entry.drawing is not None:
         page = _pages(entry)
         source = source if page is None else page.source()
-        words = " ".join(one.part for one in fact.offers)
+        words = "\n".join(one.part for one in fact.offers)
         try:
-            drawn, shape, sizes = drawn_of(entry, work, words, offer.ratings)
+            drawn, shape, sizes = drawn_of(entry, work, words, stated(fact.offers))
         except SizeError as exc:
             lacks = str(exc)
     return Shown(

@@ -143,6 +143,55 @@ def test_a_size_the_run_does_not_say_leaves_the_part_without_a_picture(
     assert why in one.lacks
 
 
+def _twice(number: str, *offers: dict[str, Any]) -> Shown:
+    files: dict[str, bytes | None] = {
+        f".physgate/find/part.n{i}.json": rig.record(f"part.n{i}", one)
+        for i, one in enumerate(offers)
+    }
+    work = rig.work(files)
+    (fact,) = [one for one in collect(work, b"").shopping if one.part_number == number]
+    return shown(fact, work)
+
+
+@pytest.mark.parametrize("lengths", [(16, 12), (12, 16), (16, 16)])
+def test_two_records_with_two_sizes_leave_the_part_without_a_picture(
+    lengths: tuple[int, int],
+) -> None:
+    number = "SSC-M3-16-A2"
+    one = _twice(
+        number,
+        *(
+            rig.offer(number, "Screw", maker="Accu", ratings=rig.rated(length=(v, "mm")))
+            for v in lengths
+        ),
+    )
+    if lengths[0] == lengths[1]:
+        assert one.lacks is None
+        return
+    assert one.drawn is None
+    assert one.lacks is not None
+    assert "12 mm and 16 mm" in one.lacks
+
+
+def test_two_records_whose_words_give_two_sizes_leave_the_part_without_a_picture() -> None:
+    texts = ("O-ring 70 mm ID x 3 mm section", "O-ring 72 mm ID x 3 mm section")
+    offers = [rig.offer("70X3N70", text, maker="Polymax") for text in texts]
+    assert _twice("70X3N70", offers[0], offers[0]).lacks is None
+    one = _twice("70X3N70", *offers)
+    assert one.drawn is None
+    assert "70 mm id x 3 mm section and 72 mm id" in (one.lacks or "")
+
+
+def test_a_number_two_makers_are_named_for_has_no_picture() -> None:
+    offers = [
+        rig.offer("SSC-M3-16-A2", "Screw", maker=by, ratings=rig.rated(length=(16, "mm")))
+        for by in ("Accu", "Another Works")
+    ]
+    one = _twice("SSC-M3-16-A2", *offers)
+    assert (one.entry, one.drawn) == (None, None)
+    assert "two makers" in (one.lacks or "")
+
+
 def test_the_sizes_are_the_ones_of_the_run_at_hand() -> None:
     parts = PURCHASED.replace(b"106.0", b"87.0")
     one = _shown("Gens Ace", "GEA222S60X6GT", parts=parts)
