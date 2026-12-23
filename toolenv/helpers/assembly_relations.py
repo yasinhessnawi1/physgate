@@ -362,7 +362,7 @@ class Relations:
         long, tight = math.inf, 0.0
         for solid in solids.solids_of(both):
             self.work.measure()
-            faces = [(float(face.radius), face.axis_of_rotation) for face in _cylinders(solid)]
+            faces = [(_radius(face), face.axis_of_rotation) for face in _cylinders(solid)]
             if not faces:
                 text = f"The {name_of(relation)} covers a round fit, and what they share is not"
                 self._found(relation, f"{text} round.", poses)
@@ -965,7 +965,7 @@ class Relations:
         for face in _cylinders(shape):
             own = face.axis_of_rotation
             middle, along = _vec(own.position), _vec(own.direction)
-            radius = float(face.radius)
+            radius = _radius(face)
             if angle(along, axis) > OWN_AXIS_DEG or _outward(face, middle, along) >= 0:
                 continue
             low, high = (edge - base for edge in solids.extent(face, axis))
@@ -987,6 +987,17 @@ class Relations:
 
 def _cylinders(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
     return [face for face in shape.faces() if face.geom_type.name == "CYLINDER"]
+
+
+def _radius(face: Any) -> float:  # noqa: ANN401 - the kernel's
+    """The radius of a round face, asked of the kernel itself.
+
+    A cut can leave a face whose surface the kernel holds as a part of a cylinder, and build123d
+    gives such a face no radius though it calls it round.
+    """
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    return float(BRepAdaptor_Surface(face.wrapped).Cylinder().Radius())
 
 
 def _vec(vector: Any) -> Vec:  # noqa: ANN401 - a vector of the kernel's
@@ -1050,7 +1061,7 @@ def _about(shape: Any, centre: Vec, axis: Vec) -> list[float]:  # noqa: ANN401 -
         own = face.axis_of_rotation
         lean = angle(_vec(own.direction), axis)
         if lean <= PARALLEL_DEG and _off(centre, _vec(own.position), axis) <= LENGTH_MM:
-            found.append(2 * float(face.radius))
+            found.append(2 * _radius(face))
     return found
 
 

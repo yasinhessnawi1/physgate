@@ -667,8 +667,9 @@ class Fit:
             if pose.id not in pair.poses:
                 continue
             rough = TOUCHING_MM + pair.a.bigger + pair.b.bigger
-            held = pair.gap is not None and self.relations.reaches(pair.a, pair.b, pair.gap)
-            if pair.volume > 0 or held or (pair.gap is not None and pair.gap <= TOUCHING_MM):
+            touch = pair.volume > 0 or (pair.gap is not None and pair.gap <= TOUCHING_MM)
+            # A hold is asked for only where there is a gap: two that touch have no need of it.
+            if touch or (pair.gap is not None and self.relations.reaches(pair.a, pair.b, pair.gap)):
                 links[pair.a.id].add(pair.b.id)
                 links[pair.b.id].add(pair.a.id)
             elif pair.gap is None or pair.gap <= rough:

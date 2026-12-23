@@ -196,7 +196,8 @@ CASES: dict[str, Any] = {
         piece("plate", exact("plate")),
         sizes={"plate": _plate((0, 0, 3.4))},
         fasteners=[
-            _held("s_1", "M3", 12, 0, 0)
+            # No longer than its nut needs, or its length is a finding of its own.
+            _held("s_1", "M3", 10, 0, 0)
             | {
                 "seat": mm([0, 0, 1]),
                 "nut": {"standard": "ISO 4032", "at": mm(4), "flat": None},
