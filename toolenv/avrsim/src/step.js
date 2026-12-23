@@ -22,7 +22,8 @@ export const STEP_NOT_SHOWN = Object.freeze([
   'inputs change once a millisecond (an encoder\'s edges are spread evenly over it), and the ' +
     "driver's outputs reach the caller as shares of a millisecond: its current's ripple is not shown",
   "the MPU-6050's zero levels, noise, scale errors and vibration, unless the caller adds them; its " +
-    'filter is a delay without attenuation; its FIFO, interrupt pin and auxiliary bus are not modelled',
+    "filter has the maker's bandwidth and delay, and a shape the maker does not give; its FIFO, " +
+    'interrupt pin and auxiliary bus are not modelled',
   "the driver's dead times, on-resistance and thermal and over-current protection",
   'the encoders are perfect quadrature: no bounce, glitch, missed count or skew between channels',
   "VCC and the ADC's reference stay at exactly 5.000 V whatever the battery; no brown-out",

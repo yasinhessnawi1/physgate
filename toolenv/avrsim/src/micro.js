@@ -33,13 +33,13 @@ const split = (pin) => [pin[1], Number(pin[2])];
 export class ArduinoMicro {
   /**
    * @param {object} setup a read setup (setup.js)
-   * @param {{onUnmodelled?: Function}} observers
+   * @param {{onUnmodelled?: Function, onEvidenceEnd?: Function}} observers
    */
   constructor(setup, observers = {}) {
     this.setup = setup;
     this.onUnmodelled = observers.onUnmodelled ?? (() => {});
     this.chip = null;
-    this.imu = new MPU6050({ onUnmodelled: this.onUnmodelled });
+    this.imu = new MPU6050({ ...observers, onUnmodelled: this.onUnmodelled }, setup.imu.filter);
     this.selected = null;
     this.counts = {};
     this.edges = [];

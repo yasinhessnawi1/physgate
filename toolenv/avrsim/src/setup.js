@@ -4,6 +4,7 @@
 // wiring comes from the design's own netlist, never from the firmware: a pin the firmware thinks
 // it has elsewhere is then a fault the run shows.
 
+import { SHAPES } from './mpu6050.js';
 import { ScenarioError } from './scenario.js';
 
 export const SETUP_VERSION = 1;
@@ -63,9 +64,13 @@ export function readSetup(text) {
     used.set(value, where);
     return value;
   };
-  only(raw.imu, 'setup.imu', ['device', 'scl', 'sda']);
+  only(raw.imu, 'setup.imu', ['device', 'scl', 'sda'], ['filter']);
   if (raw.imu.device !== 'mpu6050') refuse('setup.imu.device', 'it is not mpu6050');
-  const imu = { device: 'mpu6050', scl: pin(raw.imu.scl, 'setup.imu.scl'), sda: pin(raw.imu.sda, 'setup.imu.sda') };
+  const filter = raw.imu.filter ?? SHAPES[0];
+  if (!SHAPES.includes(filter)) refuse('setup.imu.filter', `it is not one of ${SHAPES.join(', ')}`);
+  const imu = {
+    device: 'mpu6050', scl: pin(raw.imu.scl, 'setup.imu.scl'), sda: pin(raw.imu.sda, 'setup.imu.sda'), filter,
+  }; // prettier-ignore
 
   only(raw.driver, 'setup.driver', ['device', 'stby', 'channels']);
   if (raw.driver.device !== 'tb6612fng') refuse('setup.driver.device', 'it is not tb6612fng');

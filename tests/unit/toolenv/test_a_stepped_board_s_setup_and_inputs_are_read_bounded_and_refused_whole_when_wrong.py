@@ -80,6 +80,7 @@ def _put(*path: str) -> Callable[[dict[str, Any], object], None]:
         (("board",), "balboa32u4", "setup.board"),
         (("imu", "device"), "lsm6ds33", "setup.imu.device"),
         (("imu", "scl"), "PD5", "setup.imu.scl"),
+        (("imu", "filter"), "three poles", "setup.imu.filter"),
         (("driver", "device"), "drv8838", "setup.driver.device"),
         (("driver", "stby"), "on", "setup.driver.stby"),
         (("driver", "channels", "b", "pwm"), "PB5", "setup.driver.channels.b.pwm"),
