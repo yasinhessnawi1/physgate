@@ -299,6 +299,24 @@ def test_a_guide_with_mains_shows_its_parts_and_no_steps(tmp_path: Path) -> None
     assert "mains" in _said(warned_data(data))["guide"]
 
 
+def test_a_guide_with_mains_never_tells_a_person_to_measure_or_to_power_it() -> None:
+    data = new_guide_data()
+    data["shopping"][-1]["safety"] = {"category": "mains"}
+    said = set().union(*_said(warned_data(data)).values())
+    assert "mains" in said
+    assert not said & {"power_check", "first_power_up"}
+
+
+@pytest.mark.parametrize(
+    ("joints", "warned_of"), [("plugged", False), ("soldered", True), (None, True)]
+)
+def test_joints_nobody_recorded_are_warned_of_as_soldered(
+    joints: str | None, warned_of: bool
+) -> None:
+    data = new_guide_data() | {"joints": joints}
+    assert ("solder" in _said(warned_data(data))["wiring"]) == warned_of
+
+
 def _assembled(guide: Data) -> None:
     held = new_guide_data()
     guide["instances"], guide["assembly"] = held["instances"], held["assembly"]

@@ -181,6 +181,7 @@ def _judge(
     lists: tuple[Place, ...],
     wiring: tuple[Place, ...],
     first: tuple[Place, ...],
+    powered: bool,
 ) -> None:
     """Ask for what the table says of one part or shopping line."""
     category = safety.category
@@ -192,7 +193,7 @@ def _judge(
         asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety))
     if category == "polarised_capacitor":
         asked.at((*steps, *wiring), "polarity", _polarity(name, safety))
-    if category == "motor":
+    if category == "motor" and powered:
         asked.at(first, "first_power_up", FIRST_POWER_UP)
     if category == "cut_metal":
         asked.at((*lists, *steps), "sharp_metal", _sharp(name))
@@ -203,6 +204,8 @@ def _judge(
 def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
     """Every warning the table asks of ``guide``, by the place it must stand in."""
     asked = _Asked()
+    # Nobody is told to power or to measure a build whose voltage can kill.
+    powered = not dangerous(guide)
     kind = {one.id: one.part for one in guide.instances}
     steps: dict[str, list[Place]] = {one.id: [] for one in guide.parts}
 
@@ -238,6 +241,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             lists=lists,
             wiring=wiring,
             first=first,
+            powered=powered,
         )
     for item in guide.shopping:
         here: Place = ("shopping", item.id)
@@ -246,14 +250,21 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
         elif item.safety.category not in {category.get(given.part) for given in item.gives}:
             # A line whose parts are of its own category is already warned of by them.
             _judge(
-                asked, item.name, item.safety, steps=(), lists=(here,), wiring=wiring, first=first
+                asked,
+                item.name,
+                item.safety,
+                steps=(),
+                lists=(here,),
+                wiring=wiring,
+                first=first,
+                powered=powered,
             )
-    for net in guide.power_nets:
+    for net in guide.power_nets if powered else ():
         asked.at(wiring, "power_check", _power_check(net))
     # Wires whose joints the design does not record may well be soldered.
     if guide.wiring and guide.joints != "plugged":
         asked.at(wiring, "solder", SOLDER)
-    if dangerous(guide):
+    if not powered:
         asked.at((GUIDE,), "mains", MAINS)
     return {place: tuple(held) for place, held in asked.held.items()}
 
