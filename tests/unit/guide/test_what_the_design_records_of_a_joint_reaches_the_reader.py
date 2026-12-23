@@ -283,6 +283,23 @@ def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: G
 # -- the words of a step and of a picture --------------------------------------------------------
 
 
+def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
+    """With the power on, one line asks for one measurement."""
+    (net, *_) = guide.power_nets
+    assert net.volts is not None
+    pack = net.model_copy(
+        update={"name": "PACK", "volts": net.volts.model_copy(update={"value": 3.3})}
+    )
+    listed = fixed.tests(guide.model_copy(update={"power_nets": (net, pack)}))
+    assert listed is not None
+    said = {
+        one.title: one.text for one in listed.steps if one.title.startswith("Measure the supply")
+    }
+    assert list(said) == [f"Measure the supply “{net.name}”", "Measure the supply “PACK”"]
+    assert "3.3 V" not in said[f"Measure the supply “{net.name}”"]
+    assert "It should show about 3.3 V." in said["Measure the supply “PACK”"]
+
+
 def test_what_there_is_to_do_comes_before_what_there_is_to_ask() -> None:
     parts = {
         "lid": cart._part("lid", "printed"),

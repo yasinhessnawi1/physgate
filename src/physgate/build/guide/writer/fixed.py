@@ -1056,21 +1056,17 @@ def tests(guide: Guide) -> DoList | None:
                 warning="If it does, switch it off and disconnect the power at once.",
                 shows=_shows([one.id for one in switch][:2]),
             )
-        volts = [one for one in guide.power_nets if one.volts is not None]
-        if volts:
-            said = "; ".join(
-                f"between {_net_at(one.name, one.at)}, and {_net_at(one.returns, one.returns_at)}: "
-                f"about {one.volts.value:g} V"
-                for one in volts
-                if one.volts is not None
-            )
+        for one in guide.power_nets:
+            if one.volts is None:
+                continue
             steps.add(
-                "Measure the supply",
-                "Set the multimeter to direct voltage. Hold its red tip on the first and its black "
-                f"tip on the second, and let the tips touch nothing else: {said}. If a joint "
-                "there is covered, leave the cover on, and use another bare end of the same line, "
-                "such as a pin of a board.",
-                right="The multimeter shows about that, with no minus sign.",
+                f"Measure the supply “{one.name}”",
+                "Set the multimeter to direct voltage. Hold its red tip on "
+                f"{_net_at(one.name, one.at)}, and its black tip on "
+                f"{_net_at(one.returns, one.returns_at)}. Let the tips touch nothing else. It "
+                f"should show about {one.volts.value:g} V. If a joint there is covered, leave the "
+                "cover on, and use another bare end of the same line, such as a pin of a board.",
+                right=f"The multimeter shows about {one.volts.value:g} V, with no minus sign.",
                 warning="If it does not, disconnect the power and go through the wiring again.",
                 shows=_shows([], "multimeter_volts"),
             )
