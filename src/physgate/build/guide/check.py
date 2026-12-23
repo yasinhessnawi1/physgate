@@ -86,7 +86,7 @@ from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The guides written in the first version of the layout, before it had safety rules, by their
 #: bytes. The list never grows: it holds one guide, as corrected on 23.12.2026.
-FIRST_GUIDES = frozenset({"d383f38b9405647195d3f13c29e645baa857e8d9047ec10c120870a75902fc87"})
+FIRST_GUIDES = frozenset({"8494699dec16da5f41d0bba1999a137dfd0172f84be1127647fd88326a597f2d"})
 #: The most two parts may share without a declared fit, in cubic millimetres.
 OVERLAP_MM3 = 1.0
 #: How close two parts must come to be said to touch, in millimetres: a screw's play in its hole.
