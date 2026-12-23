@@ -8,9 +8,9 @@ that the file does not state it, and never a value worked out for it.
 A name bound more than once has no one value. A list, a dict or a set may also be changed where it
 stands, in more ways than anybody can list, so nothing here looks for a change. Such a value is
 stated only where **every** use of its name in the file is one of a few that can only read it
-(:meth:`_Uses.only_read`), whatever function the use is in. A use that is not one of them, harmless or
-not, leaves the value not stated. A file that can reach its own names by their text (``exec``,
-``globals``, ``sys.modules``, an ``import *``) states nothing at all.
+(:meth:`_Uses.only_read`), whatever function the use is in. A use that is not one of them,
+harmless or not, leaves the value not stated. A file that can reach its own names by their text
+(``exec``, ``globals``, ``sys.modules``, an ``import *``) states nothing at all.
 """
 
 from __future__ import annotations
