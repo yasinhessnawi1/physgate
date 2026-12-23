@@ -125,7 +125,10 @@ def _what_happened(run: dict[str, Any]) -> str:
         motors = f"the motors went off after {_quantity(off)}"
     laid = measured["asked"]["laid_down"]
     if value == STOOD:
-        return f"Stood. It leant {peak} at most."
+        seen = " It did not fall, so what follows a fall was not seen."
+        return (
+            f"Stood. It leant {peak} at most.{seen if run['recovered_instead_of_falling'] else ''}"
+        )
     if value == FELL:
         fell = _quantity(measured["body_first_touched_the_floor"])
         before = " before anything was done to it" if run["fell_before_anything_was_done"] else ""
@@ -312,6 +315,12 @@ def _short_answer(report: dict[str, Any]) -> str:
             f"Nobody has written down which of the {ways} ways is the real one. "
             "The bench checks below settle it before the motors are first switched on."
         )
+    felled = _felled(report)
+    if felled:
+        out.append(
+            "Even put together the right way, it falls if one of these numbers, which nobody has "
+            f"measured, is far enough off: {'; '.join(felled)}."
+        )
     return _list(out)
 
 
@@ -470,34 +479,45 @@ def _faults(report: dict[str, Any]) -> str:
     )  # fmt: skip
 
 
-def _hint(report: dict[str, Any]) -> str:
-    """Which assumed numbers lay most differently in the drawn runs that did not stand."""
-    drawn = report["sweeps"]["drawn"]
-    groups: dict[bool, list[dict[str, Any]]] = {True: [], False: []}
-    for run in drawn:
-        groups[run["measured"]["outcome"]["value"] == STOOD].append(run["setting"])
-    if min(map(len, groups.values())) < 3:
-        return ""
-    apart = []
-    for entry in report["assumed_numbers"]:
-        low, high = entry["range"]
-        if high <= low:
-            continue
-        mean = {
-            stood: sum((s[entry["what"]] - low) / (high - low) for s in some) / len(some)
-            for stood, some in groups.items()
-        }
-        apart.append((abs(mean[True] - mean[False]), entry["what"], mean[False] > mean[True]))
-    told = [
-        f"{escape(what)} ({'high' if up else 'low'})" for _, what, up in sorted(apart)[::-1][:3]
+def _cell(run: dict[str, Any], *before: str) -> str:
+    """One swept run in a table: did it stand, and how far it leant."""
+    measured = run["measured"]
+    value = measured["outcome"]["value"]
+    kind, sign = {
+        STOOD: ("good", "&#10003;"),
+        FELL: ("bad", "&#10007;"),
+    }.get(value, ("open", "?"))
+    text = f"{value}, {_quantity(measured['largest_tilt'])}" if value == STOOD else value
+    return _tag("span", *before, _tag("b", sign), " ", escape(text), class_=f"mark {kind}")
+
+
+def _alone(report: dict[str, Any]) -> list[tuple[dict[str, Any], list[tuple[float, Any]]]]:
+    """Each assumed number with the runs that changed it alone, by its value."""
+    runs = report["sweeps"]["alone"]
+    each = len(runs) // max(1, len(report["assumed_numbers"]))
+    return [
+        (entry, [(r["setting"][entry["what"]], r) for r in runs[at * each : (at + 1) * each]])
+        for at, entry in enumerate(report["assumed_numbers"])
     ]
-    return _tag("p", "The runs that did not stand differ most from the others in " +
-                ", ".join(told) + ". That is a hint from few runs, not a finding.")  # fmt: skip
+
+
+def _felled(report: dict[str, Any]) -> list[str]:
+    """The assumed numbers that alone, somewhere in their range, end the robot's standing."""
+    return [
+        f"{_tag('b', escape(entry['what']))} (stood at "
+        + (", ".join(_number(v) for v, r in runs if r["measured"]["outcome"]["value"] == STOOD)
+           or "none")
+        + "; not at "
+        + ", ".join(_number(v) for v, r in runs if r["measured"]["outcome"]["value"] != STOOD)
+        + f" {escape(entry['unit'])})"
+        for entry, runs in _alone(report)
+        if any(r["measured"]["outcome"]["value"] != STOOD for _, r in runs)
+    ]  # fmt: skip
 
 
 def _sweeps(report: dict[str, Any]) -> str:
     sweeps = report["sweeps"]
-    if not sweeps["grid"] and not sweeps["drawn"]:
+    if not (sweeps["grid"] or sweeps["alone"] or sweeps["drawn"]):
         return ""
     says = next(s["says"] for s in report["scenarios"] if s["name"] == sweeps["scenario"])
     out = [
@@ -512,22 +532,29 @@ def _sweeps(report: dict[str, Any]) -> str:
             (r["setting"][down["what"]], r["setting"][across["what"]]): r for r in sweeps["grid"]
         }
 
-        def cell(run: dict[str, Any]) -> str:
-            measured = run["measured"]
-            good = measured["outcome"]["value"] == STOOD
-            text = f"{measured['outcome']['value']}, {_quantity(measured['largest_tilt'])}"
-            sign = "&#10003;" if good else "&#10007;"
-            return _tag("span", _tag("b", sign), " ", escape(text),
-                        class_="mark " + ("good" if good else "bad"))  # fmt: skip
-
         rows = [
             [f"{_number(d)} {escape(units[down['what']])}",
-             *(cell(cells[(d, a)]) for a in across["values"])]
+             *(_cell(cells[(d, a)]) for a in across["values"])]
             for d in down["values"]
         ]  # fmt: skip
         head = [f"{escape(down['what'])} (down), {escape(across['what'])} (across)"]
         head += [f"{_number(a)} {escape(units[across['what']])}" for a in across["values"]]
         out += [_tag("p", "Both at once, with the largest tilt it reached:"), _table(head, rows)]
+    if sweeps["alone"]:
+        rows = [
+            [f"{escape(entry['what'])} ({escape(entry['unit'])})",
+             *(_cell(r, f"{_number(value)}: ") for value, r in runs)]
+            for entry, runs in _alone(report)
+        ]  # fmt: skip
+        head = ["One number alone", "at its least", *[""] * (len(rows[0]) - 3), "at its most"]
+        felled = _felled(report)
+        told = (
+            f"{_plural(len(felled), 'number')} can make it fall alone: {'; '.join(felled)}."
+            if felled
+            else "None of them alone made it fall."
+        )
+        out += [_tag("p", "Each number changed alone, over the whole of its range. " + told),
+                _table(head, rows)]  # fmt: skip
     drawn = sweeps["drawn"]
     if drawn:
         stood = [r for r in drawn if r["measured"]["outcome"]["value"] == STOOD]
@@ -542,7 +569,6 @@ def _sweeps(report: dict[str, Any]) -> str:
                  f"within their ranges, {_plural(len(drawn), 'time')} (seed {sweeps['seed']}): "
                  f"the robot stood {_plural(len(stood), 'time')}.{between}")
         )  # fmt: skip
-        out.append(_hint(report))
         others = [r for r in drawn if r not in stood]
         if others:
             whats = [entry["what"] for entry in report["assumed_numbers"]]

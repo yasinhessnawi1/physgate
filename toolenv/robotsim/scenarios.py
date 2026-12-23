@@ -88,6 +88,7 @@ class Case:
     fault: str | None
     sweep: str | None
     grid: list[tuple[str, list[float]]] = field(default_factory=list)
+    alone: int = 0
     drawn: int = 0
     seed: int = 0
 
@@ -211,12 +212,12 @@ def read_case(path: str) -> Case:
 
     fault = sweep = None
     grid: list[tuple[str, list[float]]] = []
-    drawn = seed = 0
+    alone = drawn = seed = 0
     if "faults" in raw:
         given = fields(raw["faults"], "faults", ("scenario",))
         fault = among(given["scenario"], "faults.scenario")
     if "sweeps" in raw:
-        given = fields(raw["sweeps"], "sweeps", ("scenario",), ("grid", "random"))
+        given = fields(raw["sweeps"], "sweeps", ("scenario",), ("grid", "alone", "random"))
         sweep = among(given["scenario"], "sweeps.scenario")
         for at, axis in enumerate(_list(given.get("grid", []), "sweeps.grid")):
             where = f"sweeps.grid[{at}]"
@@ -227,6 +228,10 @@ def read_case(path: str) -> Case:
             grid.append((_text(axis["what"], f"{where}.what"), values))
         if len(grid) not in (0, 2):
             raise RobotError("sweeps.grid has two assumed numbers, or is left out")
+        if "alone" in given:
+            alone = given["alone"]
+            if type(alone) is not int or not 2 <= alone <= 9:
+                raise RobotError("sweeps.alone is not a whole number of values from 2 to 9")
         if "random" in given:
             chance = fields(given["random"], "sweeps.random", ("runs", "seed"))
             drawn, seed = chance["runs"], chance["seed"]
@@ -240,6 +245,7 @@ def read_case(path: str) -> Case:
         fault,
         sweep,
         grid,
+        alone,
         drawn,
         seed,
     )
@@ -287,6 +293,7 @@ def run(job: Job) -> dict[str, Any]:
         "setting": job.setting,
         "flips": list(job.flips),
         "fell_before_anything_was_done": fell_before(measured),
+        "recovered_instead_of_falling": recovered(scenario.expect, measured),
         "as_the_design_wants": as_wanted(scenario.expect, measured),
         "measured": measured,
         "firmware_did_what_is_not_modelled": sorted(end.get("unmodelled", {})),
@@ -303,13 +310,26 @@ def fell_before(measured: dict[str, Any]) -> bool:
     return fell is not None and first is not None and bool(fell["value"] < first)
 
 
+def recovered(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool:
+    """Whether a robot pushed to see what follows a fall did not fall: nothing was seen of it."""
+    asked = measured["asked"]
+    return bool(
+        expect is not None
+        and "motors" in expect
+        and asked["pushes"]
+        and not asked["pack"]
+        and asked["laid_down"] is None
+        and measured["outcome"]["value"] == STOOD
+    )
+
+
 def as_wanted(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool | None:
     """Whether a run did what the design wants; None where nothing is, or it cannot be said."""
     if expect is None:
         return None
     if "motors" in expect:
         seen = measured["motors_at_the_end"]
-        if seen is None or fell_before(measured):
+        if seen is None or fell_before(measured) or recovered(expect, measured):
             return None
         return bool(seen == expect["motors"])
     value = measured["outcome"]["value"]
@@ -386,7 +406,7 @@ def simulate_case(
         shown = max(settings, key=lambda setting: max(standing(f, setting) for f in firmwares))
         best = max(firmwares, key=lambda name: standing(name, shown))
         stands = standing(best, shown) > 0
-        faults, grid, drawn = [], [], []
+        faults, grid, alone, drawn = [], [], [], []
         if stands and case.fault is not None:
             jobs = [job(best, named[case.fault], shown, flip) for flip in FLIPS]
             faults = every(jobs, "faults")
@@ -400,12 +420,20 @@ def simulate_case(
                 [job(best, swept, {**shown, **dict(zip(whats, p, strict=True))}) for p in points],
                 "gear play and friction" if len(whats) else "grid",
             )
+            if case.alone:
+                singles = [
+                    {e["what"]: low + (high - low) * i / (case.alone - 1)}
+                    for e in ranges
+                    for low, high in [e["range"]]
+                    for i in range(case.alone)
+                ]
+                alone = every([job(best, swept, {**shown, **one}) for one in singles], "alone")
             chance = random.Random(case.seed)  # noqa: S311 - a repeatable draw, no secret
             draws = [
                 {e["what"]: chance.uniform(*e["range"]) for e in ranges} for _ in range(case.drawn)
             ]
             drawn = every([job(best, swept, {**shown, **draw}) for draw in draws], "drawn")
-    for found in (*runs, *grid, *drawn):
+    for found in (*runs, *grid, *alone, *drawn):
         if found["setting"] != shown:
             del found["series"]
     return {
@@ -476,6 +504,7 @@ def simulate_case(
             "scenario": case.sweep,
             "grid_of": [{"what": what, "values": values} for what, values in case.grid],
             "grid": grid,
+            "alone": alone,
             "seed": case.seed,
             "drawn": drawn,
         },

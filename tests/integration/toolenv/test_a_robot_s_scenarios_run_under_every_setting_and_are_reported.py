@@ -44,6 +44,7 @@ def _case() -> dict[str, Any]:
                 {"what": "motor.gear_play", "values": [0, 1]},
                 {"what": "motor.friction_torque", "values": [0]},
             ],
+            "alone": 2,
             "random": {"runs": 2, "seed": 7},
         },
     }  # fmt: skip
@@ -121,6 +122,49 @@ out([chance.uniform(*r) for r in json.loads(sys.argv[2])])
     assert [first[what] for what in ranges] == again
 
 
+def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
+    report: tuple[dict[str, Any], str],
+) -> None:
+    found, page = report
+    shown, runs = found["shown_setting"], found["sweeps"]["alone"]
+    wanted = [{**shown, e["what"]: end} for e in found["assumed_numbers"] for end in e["range"]]
+    assert [r["setting"] for r in runs] == wanted
+    felled = {
+        e["what"]
+        for i, e in enumerate(found["assumed_numbers"])
+        if any(r["measured"]["outcome"]["value"] != "stood" for r in runs[2 * i : 2 * i + 2])
+    }
+    named = page[page.index("Each number changed alone") :].split("<table")[0]
+    assert {e["what"] for e in found["assumed_numbers"] if f"{e['what']}</b>" in named} == felled
+    assert ("is far enough off" in page) is bool(felled)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "change", "verdict"),
+    [
+        ("stood", {}, None),  # pushed and not fallen: nothing was seen of what follows a fall
+        ("fell", {}, False),
+        ("stood", {"pushes": [], "pack": [{"after_let_go": {"value": 1}}]}, False),
+        ("stood", {"pushes": []}, False),
+    ],
+)
+def test_motors_on_after_a_push_it_recovered_from_are_not_held_against_the_design(
+    outcome: str, change: dict[str, Any], verdict: bool | None
+) -> None:
+    push = {"after_let_go": {"value": 1}}
+    measured = {
+        "asked": {"pushes": [push], "pack": [], "laid_down": None, **change},
+        "outcome": {"value": outcome},
+        "motors_at_the_end": "on",
+        "body_first_touched_the_floor": {"value": 2} if outcome == "fell" else None,
+    }
+    script = """
+from scenarios import as_wanted
+out(as_wanted({"motors": "off", "because": "a"}, json.loads(sys.argv[2])))
+"""
+    assert ask(script, json.dumps(measured)) is verdict
+
+
 def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any], str]) -> None:
     found, page = report
     assert found["label"] == "simulated"
@@ -160,6 +204,7 @@ else:
         (("limits", "patience"), stated(1, "s"), "limits.patience is not a field"),
         (("faults", "scenario"), "drive", "not the name of a simulated scenario"),
         (("sweeps", "grid", 0, "values"), ["much"], "are not numbers"),
+        (("sweeps", "alone"), 1, "from 2 to 9"),
         (("sweeps", "random", "seed"), 1.5, "are not whole numbers"),
         (("robot",), "../robot.json", "beside the description"),
     ],

@@ -64,6 +64,8 @@ NOT_SHOWN = (
     "commands over USB and what needs one: driving, turning, stopping at an obstacle",
     "the noise of the sensors, and vibration",
     "whether the parts and pads survive a fall, and what they do as they give",
+    "how tyres slip and hop when they are driven past their grip: the simulated wheels then "
+    "bounce, so what follows a hard shove or a hand on the robot is a rough picture",
     "uneven or soft floors, and the flex of the frame, tyres and gears",
     "the motors' inductance and heating; the driver's current limit and thermal shutdown",
     "the pack's discharge: its voltage sags with current and does not fall with time",
