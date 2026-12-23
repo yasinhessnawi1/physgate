@@ -557,18 +557,31 @@ def _digest(path: str) -> str:
 
 
 def digests(robot: Robot, description: str, netlist: str, elf: str) -> dict[str, Any]:
-    """The bytes a run rests on: every file of the robot, its drawing, its firmware, this code."""
+    """The bytes a run rests on: the robot's files, its drawing, its firmware, the simulation."""
     files = {os.path.basename(description): _digest(description)}
     files |= {name: _digest(path) for name, path in sorted(robot.files.items())}
-    here = os.path.dirname(os.path.abspath(__file__))
-    code = [os.path.join(here, n) for n in sorted(os.listdir(here)) if n.endswith(".py")]
+    code = simulation_files()
     return {
         "robot_files": files,
         "robot_sha256": _together(files),
         "netlist_sha256": _digest(netlist),
         "elf_sha256": _digest(elf),
-        "simulation_sha256": _together({os.path.basename(p): _digest(p) for p in code}),
+        "simulation_files": code,
+        "simulation_sha256": _together(code),
     }
+
+
+def simulation_files() -> dict[str, str]:
+    """Every file of the simulation by its digest: this code, the simulated board, its library."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    board = os.path.dirname(os.path.dirname(AVRSIM))
+    found = {f"robotsim/{n}": os.path.join(here, n) for n in os.listdir(here) if n.endswith(".py")}
+    for folder, inner, names in os.walk(board, followlinks=True):
+        inner.sort()
+        for name in names:
+            path = os.path.join(folder, name)
+            found[f"avrsim/{os.path.relpath(path, board)}"] = path
+    return {name: _digest(path) for name, path in sorted(found.items())}
 
 
 def _together(files: dict[str, str]) -> str:

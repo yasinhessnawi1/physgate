@@ -10,6 +10,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +19,7 @@ import pytest
 from avr_program import RETI, elf, program, store
 from avrsim_rig import build, environment
 from robot_fixture import NETS, ROBOT, SKETCH, said, swapped, tetrahedron, write_robot
-from robotsim_rig import loop
+from robotsim_rig import ask, loop
 
 pytestmark = pytest.mark.integration
 
@@ -187,8 +189,8 @@ def test_the_answer_is_labelled_and_lists_what_it_assumed(
 ) -> None:
     found, _ = standing
     assert set(found) == {"label", "robot", "mujoco", "robot_files", "robot_sha256",
-                          "netlist_sha256", "elf_sha256", "simulation_sha256", "measured",
-                          "assumed", "not_shown"}  # fmt: skip
+                          "netlist_sha256", "elf_sha256", "simulation_sha256",
+                          "simulation_files", "measured", "assumed", "not_shown"}  # fmt: skip
     assert found["label"] == "simulated" and found["mujoco"] == "3.17.0"
     names = {entry["what"] for entry in found["assumed"]}
     assert {
@@ -278,6 +280,29 @@ def test_the_answer_holds_what_was_asked_and_the_bytes_it_rests_on(
         other = answer(tmp_path / name, change)
         assert other["robot_sha256"] != first["robot_sha256"], name
         assert other["netlist_sha256"] == first["netlist_sha256"]
+
+
+def test_the_simulation_s_hash_covers_every_file_a_run_uses(tmp_path: Path) -> None:
+    script = """
+import os
+import loop
+loop.AVRSIM = os.path.join(sys.argv[2], "bin", "avrsim")
+first = loop.simulation_files()
+with open(os.path.join(sys.argv[2], "src", "mpu6050.js"), "a") as file:
+    file.write("// changed\\n")
+second = loop.simulation_files()
+out([first, [name for name in first if first[name] != second[name]]])
+"""
+    board = tmp_path / "avrsim"
+    shutil.copytree(environment() / "avrsim", board)
+    subprocess.run(["chmod", "-R", "u+w", str(board)], check=True)
+    files, changed = ask(script, board)
+    assert changed == ["avrsim/src/mpu6050.js"]
+    held = {f"avrsim/{path.relative_to(board)}" for path in board.rglob("*") if path.is_file()}
+    held |= {f"robotsim/{path.name}" for path in (environment() / "robotsim").glob("*.py")}
+    assert set(files) == held
+    assert {"robotsim/loop.py", "avrsim/src/tb6612fng.js", "avrsim/package-lock.json"} <= held
+    assert any(name.startswith("avrsim/node_modules/avr8js/") for name in held)
 
 
 def test_an_analog_wire_nobody_gives_a_voltage_is_refused(sketch: Path, tmp_path: Path) -> None:
