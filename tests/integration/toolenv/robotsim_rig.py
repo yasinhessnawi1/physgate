@@ -83,7 +83,7 @@ for line in sys.stdin:
     say({{"type": "step", "step": done, "driver": {{c: shares(**now[c]) for c in "ab"}},
          "resets": now["resets"], "evidence_end": ended, "imu_reads": done // 5,
          "watch": {{"failed_checks": 0, "count_left": 0, "count_right": 0, **now["watch"]}}}})
-    if ended: break
+    if ended and not plan.get("goes_on"): break
 kept.close()
 say({{"type": "end", "steps": done, "evidence_end": ended, "unmodelled": {{}},
      "resets": [{{"cycle": 0, "cause": "power_on"}}, *resets]}})
