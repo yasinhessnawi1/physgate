@@ -15,8 +15,7 @@ Run on the tool environment's interpreter::
 It prints one JSON object: whether the simulated robot stood, fell, or neither can be said and
 why; what was measured, each number with its unit; what was assumed; and what is not shown.
 Everything in it is simulated: a result here advises a person and proves nothing of the built
-robot. It imports nothing of the
-harness.
+robot. It imports nothing of the harness.
 """
 
 from __future__ import annotations
@@ -40,7 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line above finds it
 from body import SIDES, Robot, read_robot  # noqa: E402
 from machine import Machine, PackError  # noqa: E402
-from quantities import MAX_BYTES, RobotError  # noqa: E402
+from quantities import RobotError  # noqa: E402
 from wiring import read_wiring  # noqa: E402
 
 MAX_SECONDS = 600.0
@@ -177,6 +176,15 @@ def outcome(seen: Seen) -> dict[str, str]:
     }
 
 
+def _within(push: Push, let_go: float, seconds: float) -> None:
+    """Refuse a push the run would end without giving."""
+    if let_go + push.at_s >= seconds:
+        raise RobotError(
+            f"the push {push.at_s:g} s after it is let go falls after the end: the run lasts "
+            f"{seconds:g} s" + (f" and it was let go at {let_go:g} s" if let_go else "")
+        )
+
+
 def simulate(
     robot: Robot,
     wiring: dict[str, Any],
@@ -209,6 +217,8 @@ def simulate(
     """
     if not 0 < seconds <= MAX_SECONDS:
         raise RobotError(f"a run lasts more than 0 and at most {MAX_SECONDS} s")
+    for push in pushes:
+        _within(push, 0, seconds)
     check = robot.self_check
     watched = [*watch, *([check] if check and check not in watch else [])]
     setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
@@ -250,6 +260,8 @@ def simulate(
                 seen.check_ready |= not failed
             if released is None and (acts or awake_ms >= AWAKE_MS):
                 seen.released = released = step
+                for push in pushes:
+                    _within(push, step / 1000, seconds)
             if released is not None:
                 machine.advance(*driven_and_closed(answer["driver"], wiring))
                 tilted = machine.tilt()
@@ -289,6 +301,19 @@ def simulate(
         return {"value": (step - seen.released) / 1000, "unit": "s"}
 
     return {
+        "asked": {
+            "seconds": _seconds(seconds),
+            "tilt": {"value": math.degrees(tilt), "unit": "deg"},
+            "pushes": [
+                {
+                    "after_let_go": _seconds(push.at_s),
+                    "tilt_rate": {"value": push.tilt_rate, "unit": "rad/s"},
+                    "moves": "the tilt alone" if push.tilt_only else "the whole robot",
+                    "given": push not in waiting,
+                }
+                for push in pushes
+            ],
+        },
         "outcome": outcome(seen),
         "chip_resets": [
             {
@@ -366,7 +391,27 @@ def _row(step: int, released: bool, machine: Machine, answer: dict[str, Any]) ->
 
 def _digest(path: str) -> str:
     with open(path, "rb") as file:
-        return hashlib.sha256(file.read(MAX_BYTES)).hexdigest()
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def digests(robot: Robot, description: str, netlist: str, elf: str) -> dict[str, Any]:
+    """The bytes a run rests on: every file of the robot, its drawing, its firmware, this code."""
+    files = {os.path.basename(description): _digest(description)}
+    files |= {name: _digest(path) for name, path in sorted(robot.files.items())}
+    here = os.path.dirname(os.path.abspath(__file__))
+    code = [os.path.join(here, n) for n in sorted(os.listdir(here)) if n.endswith(".py")]
+    return {
+        "robot_files": files,
+        "robot_sha256": _together(files),
+        "netlist_sha256": _digest(netlist),
+        "elf_sha256": _digest(elf),
+        "simulation_sha256": _together({os.path.basename(p): _digest(p) for p in code}),
+    }
+
+
+def _together(files: dict[str, str]) -> str:
+    listed = "".join(f"{sha}  {name}\n" for name, sha in sorted(files.items()))
+    return hashlib.sha256(listed.encode()).hexdigest()
 
 
 def _pair(text: str) -> tuple[float, float]:
@@ -421,8 +466,7 @@ def main(argv: list[str]) -> int:
             "label": "simulated",
             "robot": robot.name,
             "mujoco": mujoco.__version__,
-            "robot_sha256": _digest(given.robot),
-            "netlist_sha256": _digest(given.netlist),
+            **digests(robot, given.robot, given.netlist, given.elf),
         }
         with (
             open(given.trace, "w", encoding="utf-8")

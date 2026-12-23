@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import struct
 from pathlib import Path
 from typing import Any
 
@@ -160,6 +161,17 @@ def swapped(first: str, second: str) -> dict[str, list[tuple[str, str, str]]]:
     for name, other in ((first, second), (second, first)):
         nets[name] = [node for node in NETS[name] if node not in leads(name)] + leads(other)
     return nets
+
+
+def tetrahedron(top: float = 90) -> bytes:
+    """A closed shape as a binary STL: eighty bytes, a count, and fifty bytes a face."""
+    corners = [(0, 0, -200), (90, 0, -200), (0, 90, -200), (0, 0, top)]
+    faces = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
+    body = b"".join(
+        struct.pack("<12fH", 0, 0, 0, *(float(v) for i in face for v in corners[i]), 0)
+        for face in faces
+    )
+    return b"\0" * 80 + struct.pack("<I", len(faces)) + body
 
 
 def write_robot(

@@ -114,6 +114,8 @@ class Robot:
     motors: dict[str, str]
     analog: dict[str, float]
     self_check: tuple[str, str] | None
+    #: Every file the description names, by the name it gives it.
+    files: dict[str, str]
     assumed: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -229,7 +231,8 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
     leave_out = listed.get("leave_out", [])
     if not isinstance(leave_out, list) or not all(isinstance(n, str) for n in leave_out):
         raise RobotError("parts.leave_out is not a list of items")
-    parts = _parts(beside(path, listed["file"], "parts.file"), leave_out)
+    parts_file = beside(path, listed["file"], "parts.file")
+    parts = _parts(parts_file, leave_out)
     own_given = raw.get("own", {})
     if not isinstance(own_given, dict):
         raise RobotError("own is not an object")
@@ -362,6 +365,7 @@ def read_robot(path: str, overrides: dict[str, float] | None = None) -> Robot:
         motors={ref: reader.choice(side, f"motors.{ref}", SIDES) for ref, side in sides.items()},
         analog={net: number(v, f"analog.{net}", "voltage") for net, v in analog.items()},
         self_check=_symbol(reader, firmware["self_check"], "firmware.self_check"),
+        files={listed["file"]: parts_file, **dict(zip(names, meshes, strict=True))},
         assumed=reader.assumed,
     )
     reader.finish()

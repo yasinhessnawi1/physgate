@@ -8,6 +8,7 @@ with one encoder's two leads exchanged is the check that the wiring is the drawi
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 from avr_program import RETI, elf, program, store
 from avrsim_rig import build, environment
-from robot_fixture import NETS, ROBOT, SKETCH, swapped, write_robot
+from robot_fixture import NETS, ROBOT, SKETCH, swapped, tetrahedron, write_robot
 from robotsim_rig import loop
 
 pytestmark = pytest.mark.integration
@@ -156,14 +157,15 @@ def _loose_numbers(found: object) -> list[object]:
         return [n for inner in found.values() for n in _loose_numbers(inner)]
     if isinstance(found, list):
         return [n for inner in found for n in _loose_numbers(inner)]
-    return [found] if isinstance(found, (int, float)) else []
+    return [found] if type(found) in (int, float) else []
 
 
 def test_the_answer_is_labelled_and_lists_what_it_assumed(
     standing: tuple[dict[str, Any], list[dict[str, Any]]],
 ) -> None:
     found, _ = standing
-    assert set(found) == {"label", "robot", "mujoco", "robot_sha256", "netlist_sha256", "measured",
+    assert set(found) == {"label", "robot", "mujoco", "robot_files", "robot_sha256",
+                          "netlist_sha256", "elf_sha256", "simulation_sha256", "measured",
                           "assumed", "not_shown"}  # fmt: skip
     assert found["label"] == "simulated" and found["mujoco"] == "3.17.0"
     names = {entry["what"] for entry in found["assumed"]}
@@ -182,6 +184,8 @@ def test_the_answer_is_labelled_and_lists_what_it_assumed(
         (("--assume", "motor.resistance=5"), "stated by the design"),
         (("--watch", "nothing:int8"), "nothing is not a variable in the ELF"),
         (("--seconds", "0"), "a run lasts more than 0"),
+        (("--push", "3.2,1"), "falls after the end"),
+        (("--spin", "3.15,1"), "falls after the end: the run lasts 3.2 s and it was let go at"),
     ],
 )
 def test_a_run_that_cannot_be_made_is_refused_in_a_line(
@@ -191,6 +195,56 @@ def test_a_run_that_cannot_be_made_is_refused_in_a_line(
     done = loop("--robot", description, "--netlist", drawing, "--elf", sketch, *RUN, *changed)
     assert (done.returncode, done.stdout) == (2, "")
     assert said in done.stderr and "Traceback" not in done.stderr
+
+
+def test_the_answer_holds_what_was_asked_and_the_bytes_it_rests_on(
+    sketch: Path, tmp_path: Path
+) -> None:
+    asked = ("--seconds", "0.5", "--tilt-deg", "-3", "--spin", "0.1,-0.4", "--assume",
+             "motor.gear_play=1.5")  # fmt: skip
+
+    def answer(where: Path, change: Any = None) -> dict[str, Any]:
+        robot = copy.deepcopy(ROBOT)
+        robot["meshes"] = ["shape.stl"]
+        description, drawing = write_robot(where, robot)
+        (where / "shape.stl").write_bytes(tetrahedron())
+        if change is not None:
+            change(where)
+        done = loop("--robot", description, "--netlist", drawing, "--elf", sketch, *asked)
+        assert done.returncode == 3, done.stderr
+        found = json.loads(done.stdout)
+        assert isinstance(found, dict)
+        return found
+
+    first = answer(tmp_path / "a")
+    assert first["measured"]["asked"] == {
+        "seconds": {"value": 0.5, "unit": "s"},
+        "tilt": {"value": pytest.approx(-3), "unit": "deg"},
+        "pushes": [
+            {
+                "after_let_go": {"value": 0.1, "unit": "s"},
+                "tilt_rate": {"value": -0.4, "unit": "rad/s"},
+                "moves": "the tilt alone",
+                "given": True,
+            }
+        ],
+    }
+    assumed = {entry["what"]: entry for entry in first["assumed"]}
+    assert assumed["motor.gear_play"]["value"] == 1.5
+    assert set(first["robot_files"]) == {"robot.json", "parts.tsv", "shape.stl"}
+    assert first["elf_sha256"] == hashlib.sha256(sketch.read_bytes()).hexdigest()
+
+    def parts(where: Path) -> None:
+        text = (where / "parts.tsv").read_text(encoding="utf-8")
+        (where / "parts.tsv").write_text(text.replace("0.120", "0.121"), encoding="utf-8")
+
+    def mesh(where: Path) -> None:
+        (where / "shape.stl").write_bytes(tetrahedron(91))
+
+    for name, change in (("parts", parts), ("mesh", mesh)):
+        other = answer(tmp_path / name, change)
+        assert other["robot_sha256"] != first["robot_sha256"], name
+        assert other["netlist_sha256"] == first["netlist_sha256"]
 
 
 def test_an_analog_wire_nobody_gives_a_voltage_is_refused(sketch: Path, tmp_path: Path) -> None:

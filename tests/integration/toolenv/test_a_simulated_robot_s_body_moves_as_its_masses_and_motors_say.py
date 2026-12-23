@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import copy
 import math
-import struct
 from pathlib import Path
 from typing import Any
 
 import pytest
-from robot_fixture import PARTS, ROBOT, assumed, stated, way, write_robot
+from robot_fixture import PARTS, ROBOT, assumed, stated, tetrahedron, way, write_robot
 from robotsim_rig import ask
 
 pytestmark = pytest.mark.integration
@@ -344,15 +343,8 @@ out(seen)
 
 
 def test_a_mesh_is_drawn_and_neither_weighs_nor_touches_anything(tmp_path: Path) -> None:
-    corners = [(0, 0, -200), (90, 0, -200), (0, 90, -200), (0, 0, 90)]
-    faces = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
     path = _robot(tmp_path, meshes=["below.stl"])
-    # MuJoCo reads a binary STL: eighty bytes, a count, and fifty bytes a face.
-    body = b"".join(
-        struct.pack("<12fH", 0, 0, 0, *(float(v) for i in face for v in corners[i]), 0)
-        for face in faces
-    )
-    (tmp_path / "below.stl").write_bytes(b"\0" * 80 + struct.pack("<I", len(faces)) + body)
+    (tmp_path / "below.stl").write_bytes(tetrahedron())
     script = """
 machine = Machine(read_robot(sys.argv[2]), 0.05)
 for _ in range(300):
