@@ -480,8 +480,12 @@ def _hand(machine: Machine, lay: Lay, since_let_go: float, seen: Seen, step: int
         machine.hold(None)
         return
     way = lay.tilt - seen.hand_from
-    done = min(1.0, into / lay.over_s)
-    machine.hold(seen.hand_from + way * done, way / lay.over_s if done < 1 else 0.0)
+    # Eased in and out: a hand that starts and stops at once jolts the sensor out of its range.
+    done = math.pi * min(1.0, into / lay.over_s)
+    machine.hold(
+        seen.hand_from + way * (1 - math.cos(done)) / 2,
+        way * math.sin(done) * math.pi / (2 * lay.over_s),
+    )
 
 
 def _seconds(value: float) -> dict[str, Any]:
