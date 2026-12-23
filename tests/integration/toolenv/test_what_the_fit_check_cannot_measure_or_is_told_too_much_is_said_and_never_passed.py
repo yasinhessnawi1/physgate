@@ -37,7 +37,11 @@ def _file(name: str) -> dict[str, Any]:
 
 def _case(solids: Solids, *more_pieces: Any, **more: Any) -> dict[str, Any]:
     """Every solid as one exact piece where it is drawn, and whatever pieces come beside them."""
-    knobs = {key: more.pop(key) for key in ("fails", "bound", "links", "parts_list") if key in more}
+    knobs = {
+        key: more.pop(key)
+        for key in ("fails", "bound", "grows", "links", "parts_list")
+        if key in more
+    }
     pieces = [piece(name, _file(name)) for name in solids] + list(more_pieces)
     return case(record(pieces=pieces, **more), solids, **knobs)
 
@@ -212,6 +216,8 @@ def _two_bodies(part_of: str | None) -> dict[str, Any]:
 
 CUBES: Solids = {name: _block((10, 10, 10), (0, 0, 10 * i)) for i, name in enumerate("abcde")}
 
+TWO_BLOCKS: Solids = {"one": _block((20, 20, 10)), "two": _block((20, 20, 10), (0, 0, 10))}
+
 CASES: dict[str, Any] = {
     "mesh": _mesh(22, 20, 22, 17.5),
     "mesh_with_another_s_tips": _mesh(20, 8, 60, 0.01),
@@ -241,6 +247,7 @@ CASES: dict[str, Any] = {
     "slot": _slot(),
     "slot_too_narrow": _slot(width=2.9),
     "beside_the_plate": _slot() | {"solids": {"top": _block((10, 20, 4), (8, 0, -2))}},
+    "at_the_plate_s_edge": _slot() | {"solids": {"top": _block((10, 20, 4), (7.2, 0, -2))}},
     "round_wall": _collar(),
     "island": _case(
         {
@@ -257,6 +264,8 @@ CASES: dict[str, Any] = {
     "distance_fails": _case(
         {"one": _block((4, 4, 4)), "two": _block((4, 4, 4), (0, 0, 30))}, fails=1
     ),
+    "cut_that_adds_its_rounding": _case(TWO_BLOCKS, grows=6e-6),
+    "cut_that_adds_more": _case(TWO_BLOCKS, grows=6e-5),
     "deep_in_a_thin_envelope": _case(
         {"rod": {"diameter": 2, "length": 20}}, piece("switch", box(20, 6, 10, 3.0))
     ),
@@ -441,9 +450,10 @@ def test_a_slot_the_screw_clears_is_a_note_and_one_it_does_not_is_a_fault(
     assert "not one round hole" in note["text"]
     assert note["numbers"]["room"] == {"value": pytest.approx(0.2, abs=1e-6), "unit": "mm"}
     assert "hole" in _checks(told["slot_too_narrow"])
-    # A plate that ends beside the screw is no opening at all.
-    (none,) = findings(told["beside_the_plate"], "hole")
-    assert "no hole" in none["text"]
+    # A plate that ends beside the screw is no opening at all, however near its edge comes.
+    for name in ("beside_the_plate", "at_the_plate_s_edge"):
+        (none,) = findings(told[name], "hole")
+        assert "no hole" in none["text"], name
 
 
 def test_a_thread_in_a_round_wall_is_measured_where_the_wall_is_thinnest(
@@ -546,3 +556,12 @@ def test_an_overlap_thinner_than_anything_is_made_is_touching(
     assert findings(told["hair_deep"]) == []
     found = pair(told["hair_deep"], "plate", "sleeve")
     assert found["result"] == "touching" and found["shared"]["value"] > 0.02
+
+
+def test_a_cut_that_takes_nothing_and_adds_its_rounding_has_missed_nothing(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    assert findings(told["cut_that_adds_its_rounding"]) == []
+    looks = findings(told["cut_that_adds_more"])
+    assert {look["check"] for look in looks} == {"not decided"}
+    assert any("one way and" in look["text"] for look in looks)

@@ -47,6 +47,7 @@ def failing(a, b):
 
 
 told, seeing, measuring = {}, assembly_solids.common, assembly_solids.distance
+cutting = assembly_solids.less
 for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     root = os.path.join(work, name)
     os.makedirs(os.path.join(root, "exports"))
@@ -79,6 +80,9 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     listed = case.get("parts_list")
     if listed is not None:
         listed = assembly_fit.read_parts_list(json.dumps(listed))
+    if "grows" in case:
+        # A cut that takes nothing and leaves the part larger by its own rounding.
+        assembly_solids.less = lambda a, b: a.scale(1 + case["grows"] / 3)
     if case.get("blind"):
         # A kernel that misses every intersection and says nothing, as it can.
         assembly_solids.common = lambda a, b: None
@@ -97,6 +101,7 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     except Exception as crashed:
         report, text = {"crashed": repr(crashed)}, ""
     assembly_solids.common, assembly_solids.distance = seeing, measuring
+    assembly_solids.less = cutting
     assembly_fit.MEASUREMENTS = measurements
     told[name] = {"report": report, "text": text, "seconds": time.monotonic() - begun}
 print("CASES " + json.dumps(told, allow_nan=False))
