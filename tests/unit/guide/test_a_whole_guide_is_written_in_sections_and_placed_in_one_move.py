@@ -9,9 +9,11 @@ changes nothing of the run but its guide's folder, which is there whole or as it
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -80,18 +82,23 @@ def _good() -> dict[str, Say]:
     }
 
 
+#: What no guide may hold, in this file.
+CANARY = "marked-words-3"
+
+
 def _attempt(
     tmp_path: Path,
     *script: Say,
     changed: dict[str, bytes | None] | None = None,
     finished: bool = True,
+    check: CanaryCheck = NONE,
 ) -> tuple[Made, ScriptedSession, Writer, list[Stage]]:
     folder = tmp_path / "work" / "lamp-guide"
     folder.parent.mkdir()
     open_work(folder)
     clock = Clock()
     session = ScriptedSession(clock, *script)
-    writer = Writer(folder, session, SETTINGS, limits(100_000), 7, NONE, clock)
+    writer = Writer(folder, session, SETTINGS, limits(100_000), 7, check, clock)
     stages: list[Stage] = []
     log = whole.log_of(tmp_path / "made", finished=finished)
     made = attempt(whole.work(changed), log, writer, stages.append)
@@ -151,6 +158,10 @@ def _untrue() -> Any:  # noqa: ANN401
             "a second time",
         ),
         (_untrue(), "block does not lie under plate"),
+        (
+            whole.assembly(whole.step("block"), whole.step("plate")),
+            "step 1 brings block_1, which stands on plate_1",
+        ),
         ({"steps": []}, "steps"),
     ],
 )
@@ -255,6 +266,7 @@ def test_the_rest_of_the_words_are_held_to_the_design(
     first = Say(answer=whole.texts(**changed))
     made, session, _, _ = _attempt(tmp_path, *list(good.values())[:2], first, good["texts"])
     assert made.failed == ()
+    assert len(session.prompts) == 4, "it is asked for again"
     assert said in session.prompts[3].partition("refused your last answer")[2]
     assert made.guide.summary == "A small lamp that stands on a flat side."
     assert [(one.label, one.value.value) for one in made.guide.facts] == [("Plate thick", 4.0)]
@@ -291,6 +303,17 @@ def test_mains_in_the_wiring_takes_every_step_away_and_asks_only_what_it_is(
 def test_the_usage_limit_ends_the_guide(tmp_path: Path) -> None:
     with pytest.raises(StoppedError, match="usage_limit"):
         _attempt(tmp_path, _good()["places"], LIMITED)
+
+
+def test_a_canary_in_an_answer_ends_the_whole_guide(tmp_path: Path) -> None:
+    """The next section is not asked for: what was shown once could be shown again."""
+    planted = Say(answer=whole.texts(summary=f"A {CANARY}."))
+    ended = ""
+    try:
+        _attempt(tmp_path, planted, check=CanaryCheck(frozenset({CANARY}), frozenset()))
+    except StoppedError as exc:
+        ended = str(exc)
+    assert ended == "canary_seen"
 
 
 # -- the command ---------------------------------------------------------------------------------
@@ -540,6 +563,37 @@ def test_two_writers_in_two_processes_are_never_at_one_run(
         other.communicate("\n", timeout=30)
     # The lock ends with its process, however that ended.
     assert _write(tmp_path, run_dir, *_good().values(), again="-2")[0] == 0
+
+
+def test_no_guide_is_written_while_a_command_drives_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    fd = os.open(run_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        code, session = _write(tmp_path, run_dir)
+        assert (code, session.prompts) == (2, []), "it went on"
+        assert "a command is driving the run now" in capsys.readouterr().err
+        assert not (run_dir / "build_guide").exists()
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.parametrize("name", ["../out.json", "models/../../out.json", "/out.json"])
+def test_no_file_is_written_outside_the_guide_s_own_folder(tmp_path: Path, name: str) -> None:
+    ready = Progress(
+        schema_version=1, kind="guide_progress", state="ready", stage=None,
+        started=stamp(folder_in.now_utc()), limit=TimeLimit(value=1.0, unit="s"),
+    )  # fmt: skip
+    named = name if name != "/out.json" else str(tmp_path / "out.json")
+    refused = ""
+    try:
+        folder_in.built(tmp_path, {named: b"{}"}, ready)
+    except folder_in.PlacingError as exc:
+        refused = str(exc)
+    assert "outside its folder" in refused
+    assert not (tmp_path / "out.json").exists()
 
 
 @pytest.mark.parametrize(

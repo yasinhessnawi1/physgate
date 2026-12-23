@@ -10,6 +10,7 @@ import json
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import guide_writer_rig as rig
@@ -44,7 +45,7 @@ from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
-from physgate.build.guide.writer.sections import Assembly
+from physgate.build.guide.writer.sections import Assembly, Building, _Ordered
 from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
 from physgate.build.guide.writer.work import Sources
 
@@ -113,6 +114,10 @@ SENTENCES = (
     "The arm swings into the head.",
     "It spins over the head.",
     "The gripper holds a body.",
+    "The arm swings over the table.",
+    "The arm swings into the wheel.",
+    "The arm stays on the table.",
+    "The arm stops on the table.",
     # What says that something has power, or is right, or looks after itself.
     "The motor is on at the front.",
     "It turns on by itself.",
@@ -121,6 +126,8 @@ SENTENCES = (
     "It stops by itself at the edge.",
     # Figures in every form.
     "Use 8 screws.",
+    "The arm lifts 5.",
+    "The arm lifts 50 %.",
     "Use eight screws.",
     "Set it to 230 VAC.",
     "A robot with two wheels.",
@@ -533,3 +540,60 @@ def test_a_part_nobody_judged_and_a_part_of_the_power_are_the_program_s_to_write
     assert is_power(PARTS["block"].model_copy(update={"safety": None}))
     assert is_power(PARTS["pack"])
     assert is_power(_part("x", "resistor"))
+
+
+# -- the order of the steps ----------------------------------------------------------------------
+
+
+def _order(*steps: tuple[str, ...], held_by: dict[str, str] | None = None) -> list[str]:
+    """What is wrong with the order in which a table, two posts and a shelf come."""
+    solids = {
+        "table": _box((100, 100, 10), (0, 0, 0)),
+        "post_a": _box((10, 10, 40), (-30, 0, 25)),
+        "post_b": _box((10, 10, 40), (30, 0, 25)),
+        "shelf": _box((100, 40, 5), (0, 0, 47.5)),
+        "lamp": _box((5, 5, 5), (0, 300, 0)),
+        "screw": _box((3, 3, 10), (0, 0, 10)),
+    }
+    parts = [_part(one, role="fastener" if one == "screw" else "bought") for one in solids]
+    resolved = SimpleNamespace(
+        solids=solids, held_by=held_by or {},
+        instances=[SimpleNamespace(id=one, part=one) for one in solids],
+    )  # fmt: skip
+    draft = SimpleNamespace(guide=SimpleNamespace(parts=parts, unplaced=()))
+    building = Building(draft, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
+    told = {one: at for at, step in enumerate(steps) for one in step if one not in solids}
+    brings = [[one for one in step if one in solids] for step in steps]
+    return building.out_of_order(_Ordered(Assembly.model_construct(steps=()), brings, told))
+
+
+@pytest.mark.parametrize(
+    ("steps", "faults"),
+    [
+        ((("table",), ("post_a", "post_b"), ("shelf",), ("lamp",)), []),
+        # One of two posts may come after what they carry, and both of them may not.
+        ((("table",), ("post_a",), ("shelf",), ("post_b",)), []),
+        ((("table",), ("shelf",), ("post_a", "post_b")), ["step 2 brings shelf"]),
+        # The first thing on the table lies there alone, and a later one too waits for its support.
+        ((("post_a",), ("table",), ("post_b",), ("shelf",)), ["step 1 brings post_a"]),
+        ((("lamp",), ("post_a",), ("table",), ("post_b",)), ["step 2 brings post_a"]),
+        # Things of one step come in together, and a screw may be held up by the reader.
+        ((("table", "post_a", "post_b", "shelf"),), []),
+        ((("lamp",), ("screw",), ("table",)), []),
+    ],
+)
+def test_what_carries_a_part_comes_before_it(
+    steps: tuple[tuple[str, ...], ...], faults: list[str]
+) -> None:
+    found = _order(*steps)
+    assert [one.partition(", which stands on")[0] for one in found] == faults
+    assert all("bring that first" in one for one in found)
+
+
+def test_what_holds_a_part_is_told_of_no_later_than_the_part() -> None:
+    held = {"lamp": "clamp"}
+    assert _order(("table", "clamp"), ("lamp",), held_by=held) == []
+    assert _order(("table",), ("lamp", "clamp"), held_by=held) == []
+    for steps in ((("table",), ("lamp",), ("clamp",)), (("table",), ("lamp",))):
+        (why,) = _order(*steps, held_by=held)
+        assert "step 2 brings lamp, which clamp holds" in why

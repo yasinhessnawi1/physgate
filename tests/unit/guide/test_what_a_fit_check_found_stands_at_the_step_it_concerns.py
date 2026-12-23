@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
@@ -13,6 +14,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _at
 from physgate.build.guide.schema import FoundAfter, Guide
 from physgate.build.guide.solids import Placed
 from physgate.build.guide.writer import fit_report
+from physgate.build.guide.writer.attempt import attempt
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.fit_report import FORMAT, ReportError, of_this_run, read_report
 from physgate.build.guide.writer.places import resolve
@@ -179,3 +181,14 @@ def test_a_report_of_another_design_is_refused(tmp_path: Path) -> None:
     of_this_run(report, ["plate"])
     with pytest.raises(ReportError, match="no piece of this run"):
         of_this_run(report, ["frame"])
+
+
+@pytest.mark.parametrize("mains", [False, True])
+def test_a_design_that_can_kill_gets_no_words_on_trying_its_parts_together(
+    tmp_path: Path, mains: bool
+) -> None:
+    changed: dict[str, bytes | None] = {rig.NETLIST: whole.MAINS_NETLIST.encode()}
+    work = whole.work(changed if mains else None)
+    fit = read_report(_written(tmp_path, _report(_clash("plate", "pin", (900.0, 0.0, 0.0)))))
+    made = attempt(work, whole.log_of(tmp_path / "made"), None, lambda _: None, fit)
+    assert len(made.guide.found_after) == (0 if mains else 1)
