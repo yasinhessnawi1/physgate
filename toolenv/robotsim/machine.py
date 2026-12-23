@@ -248,6 +248,11 @@ class Machine:
         """Take the body in a hand that turns it to ``tilt`` at ``rate``; None lets it go."""
         self._hand = None if tilt is None else (tilt, rate)
 
+    @property
+    def in_hand(self) -> bool:
+        """Whether a hand holds the body."""
+        return self._hand is not None
+
     def set_pack(self, voltage: float) -> None:
         """Give the pack another voltage with no load, as one that has run down."""
         self.robot = replace(self.robot, battery=replace(self.robot.battery, voltage=voltage))

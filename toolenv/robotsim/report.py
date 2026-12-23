@@ -162,6 +162,8 @@ def _what_happened(run: dict[str, Any]) -> str:
         before = " before anything was done to it" if run["fell_before_anything_was_done"] else ""
         return f"Fell{before}. Its body touched the floor after {fell}, and {motors}."
     if laid is not None and laid["given"]:
+        if not laid["on_the_floor_in_the_hand"]:
+            return "The hand did not get it onto the floor, so nothing was seen of it lying there."
         last = measured["tilt_in_the_last_second"]
         where = ""
         if last is not None:

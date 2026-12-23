@@ -46,6 +46,11 @@ def test_a_robot_laid_down_by_hand_rests_there_and_is_not_called_fallen(tmp_path
     assert held[0]["floor_force"] >= 0 and rows[10]["floor_force"] == 0
     assert found["motors_at_the_end"] == "off"
     assert found["motors_last_went_off"]["value"] == pytest.approx(1.5, abs=0.002)
+    assert found["asked"]["laid_down"]["on_the_floor_in_the_hand"] is True
+    # Held short of the floor and let go, it was never laid on it, though it falls there after.
+    short, _, _ = play(tmp_path / "c", write_robot(tmp_path / "c"), [(700, FREE)],
+                       asked.replace("radians(32)", "radians(20)"))  # fmt: skip
+    assert short["asked"]["laid_down"]["on_the_floor_in_the_hand"] is False
     awake, _, _ = play(tmp_path / "b", write_robot(tmp_path / "b"), [], asked)
     assert awake["motors_at_the_end"] == "on" and awake["motors_last_went_off"] is None
 

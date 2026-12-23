@@ -183,6 +183,7 @@ class Seen:
     ended: str | None = None
     last: list[float] = field(default_factory=list)
     laid: int | None = None
+    held_down: bool = False
     hand_from: float = 0.0
     quiet: int = 0
 
@@ -364,6 +365,8 @@ def simulate(
                 touching = machine.touching()
                 if touching and seen.fell is None and seen.laid is None:
                     seen.fell = (step, touching)
+                if touching and machine.in_hand:
+                    seen.held_down = True
                 most_current = max(most_current, *map(abs, machine.current))
                 least_pack = min(least_pack, machine.pack_voltage)
             seen.done = step + 1
@@ -425,6 +428,7 @@ def simulate(
                 "over": _seconds(lay.over_s),
                 "held": _seconds(lay.held_s),
                 "given": seen.laid is not None,
+                "on_the_floor_in_the_hand": seen.held_down,
             },
             "put_the_wrong_way_round": list(flips),
             "stopped_after_a_fall": None if stop_after_fall is None else _seconds(stop_after_fall),

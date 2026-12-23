@@ -329,7 +329,9 @@ def as_wanted(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool |
         return None
     if "motors" in expect:
         seen = measured["motors_at_the_end"]
-        if seen is None or fell_before(measured) or recovered(expect, measured):
+        laid = measured["asked"]["laid_down"]
+        short = laid is not None and not laid["on_the_floor_in_the_hand"]
+        if seen is None or short or fell_before(measured) or recovered(expect, measured):
             return None
         return bool(seen == expect["motors"])
     value = measured["outcome"]["value"]

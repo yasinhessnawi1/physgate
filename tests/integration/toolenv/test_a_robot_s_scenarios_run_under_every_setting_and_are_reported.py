@@ -17,6 +17,7 @@ from robotsim_rig import ask, python
 
 pytestmark = pytest.mark.integration
 
+LAID = {"after_let_go": {"value": 1}, "given": True}
 FALLS = ("left motor", "right motor", "left encoder", "right encoder", "sensor")
 
 
@@ -152,9 +153,20 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
         ("fell", {}, False),
         ("stood", {"pushes": [], "pack": [{"after_let_go": {"value": 1}}]}, False),
         ("stood", {"pushes": []}, False),
+        # Laid down in a hand that never got it onto the floor: the scenario did not happen.
+        (
+            "not decided",
+            {"pushes": [], "laid_down": {**LAID, "on_the_floor_in_the_hand": False}},
+            None,
+        ),
+        (
+            "not decided",
+            {"pushes": [], "laid_down": {**LAID, "on_the_floor_in_the_hand": True}},
+            False,
+        ),
     ],
 )
-def test_motors_on_after_a_push_it_recovered_from_are_not_held_against_the_design(
+def test_motors_left_on_count_only_where_the_robot_was_seen_down(
     outcome: str, change: dict[str, Any], verdict: bool | None
 ) -> None:
     push = {"after_let_go": {"value": 1}}
