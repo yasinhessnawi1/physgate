@@ -1006,14 +1006,13 @@ def _cylinders(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
 
 
 def _radius(face: Any) -> float:  # noqa: ANN401 - the kernel's
-    """The radius of a round face, asked of the kernel itself.
+    """The radius of a round face: how far a point on it lies from its axis.
 
     A cut can leave a face whose surface the kernel holds as a part of a cylinder, and build123d
-    gives such a face no radius though it calls it round.
+    gives such a face no radius though it calls it round and knows its axis.
     """
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-
-    return float(BRepAdaptor_Surface(face.wrapped).Cylinder().Radius())
+    axis = face.axis_of_rotation
+    return _off(_vec(face.position_at(0.5, 0.5)), _vec(axis.position), _vec(axis.direction))
 
 
 def _vec(vector: Any) -> Vec:  # noqa: ANN401 - a vector of the kernel's
