@@ -22,6 +22,13 @@ places where two of them are meant to share space or to keep apart. :mod:`assemb
   hold is refused.
 - **Each place is its own entry.** Pieces of one ``item`` repeat its ``quantity``, the total
   needed, and the entries are counted against it.
+- **Relations** name two entries, ``a`` and ``b``: ``thread`` (a fastener, the piece it goes into
+  and the length of ``engagement``), ``press_fit`` (``interference``, on the diameter), ``crush``
+  (soft ``a`` pressed into ``b``: the ``depth``, and the ``direction`` it is measured along),
+  ``held`` (nothing drawn holds them together: the ``gap`` between them), ``gear_mesh`` (the
+  ``axis``, each gear's centre, tip and root diameter, and the ``centre_distance``) and
+  ``clearance`` (``at_least`` so far apart, in the ``poses`` named). All but a thread and a
+  clearance give a ``reason``. :mod:`assembly_relations` says what each covers.
 - **Joints** form chains: each names its parent, or null. A pose gives joints their values; one it
   does not name is at zero.
 

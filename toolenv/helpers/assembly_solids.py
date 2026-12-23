@@ -23,7 +23,7 @@ import math
 import os
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +60,17 @@ class Body:
     smaller: float = 0.0
     rough: str = ""
     envelope: str = ""
+
+
+@dataclass
+class Finding:
+    """One thing to look at: which check found it, about what, in which poses, in plain words."""
+
+    check: str
+    about: tuple[str, ...]
+    text: str
+    poses: list[str] = field(default_factory=list)
+    numbers: dict[str, Any] = field(default_factory=dict)
 
 
 class KernelRefusedError(Exception):

@@ -16,16 +16,18 @@ from typing import Any
 from assembly_records import HASH, HELPERS
 
 DRIVER = r"""
-import json, os, sys, time
+import hashlib, json, os, sys, time
 sys.path.insert(0, sys.argv[1])
 work = sys.argv[2]
-import assembly_fit, geometry
-from build123d import Box, Cylinder, Pos, Rot, export_step
+import assembly_fit, assembly_solids, geometry
+from build123d import Box, Cylinder, Pos, Rot, Sphere, export_step
 from result_file import HelperRefusedError
 
 
 def built(solid):
-    if "diameter" in solid:
+    if "ball" in solid:
+        shape = Sphere(solid["ball"] / 2)
+    elif "diameter" in solid:
         shape = Cylinder(solid["diameter"] / 2, solid["length"])
     else:
         shape = Box(*solid["size"])
@@ -33,12 +35,14 @@ def built(solid):
     for hole in solid.get("holes", ()):
         tool = Cylinder(hole["diameter"] / 2, hole["length"])
         shape -= Pos(*hole["at"]) * Rot(*hole.get("turn", (0, 0, 0))) * tool
+    for cut in solid.get("cuts", ()):
+        shape -= built(cut)
     for more in solid.get("plus", ()):
         shape += built(more)
     return shape
 
 
-told = {}
+told, seeing = {}, assembly_solids.common
 for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     root = os.path.join(work, name)
     os.makedirs(os.path.join(root, "exports"))
@@ -47,7 +51,10 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     for file, solid in case["solids"].items():
         shape = built(solid)
         export_step(shape, os.path.join(root, "exports", file + ".step"))
-        hashes["exports/" + file + ".step"] = geometry.geometry_hash(shape)
+        try:
+            hashes["exports/" + file + ".step"] = geometry.geometry_hash(shape)
+        except HelperRefusedError:
+            pass
     for file, text in case.get("files", {}).items():
         with open(os.path.join(root, file), "w") as handle:
             handle.write(text)
@@ -55,17 +62,24 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
         shape = piece["shape"]
         if shape.get("geometry_hash") == sys.argv[3] and shape["file"] in hashes:
             shape["geometry_hash"] = hashes[shape["file"]]
+        if shape.get("sha256") == "0" * 64:
+            with open(os.path.join(root, shape["file"]), "rb") as handle:
+                shape["sha256"] = hashlib.sha256(handle.read()).hexdigest()
     with open(os.path.join(root, "modules", "integration", "assembly.json"), "w") as handle:
         json.dump(case["record"], handle)
     listed = case.get("parts_list")
     if listed is not None:
         listed = assembly_fit.read_parts_list(json.dumps(listed))
+    if case.get("blind"):
+        # A kernel that misses every intersection and says nothing, as it can.
+        assembly_solids.common = lambda a, b: None
     begun = time.monotonic()
     try:
         report = assembly_fit.check_run(root, listed)
         text = assembly_fit.as_text(report)
     except HelperRefusedError as refused:
         report, text = {"refused": str(refused)}, ""
+    assembly_solids.common = seeing
     told[name] = {"report": report, "text": text, "seconds": time.monotonic() - begun}
 print("CASES " + json.dumps(told, allow_nan=False))
 """

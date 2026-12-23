@@ -94,7 +94,7 @@ def _washer(deep: float) -> dict[str, Any]:
 
 
 def _blocks(*pieces: Any, sizes: dict[str, Any], **more: Any) -> dict[str, Any]:
-    parts = {key: more.pop(key) for key in ("parts_list", "files") if key in more}
+    parts = {key: more.pop(key) for key in ("parts_list", "files", "blind") if key in more}
     return case(record(pieces=list(pieces), **more), sizes, **parts)
 
 
@@ -210,6 +210,18 @@ CASES: dict[str, Any] = {
         piece("spoilt", exact("spoilt"), (0, 0, 30)),
         sizes={"cube": CUBE},
         files={"exports/spoilt.step": "ISO-10303-21; no more"},
+    ),
+    "by_digest": _blocks(
+        piece("ball", exact("ball")),
+        piece("kept", {"kind": "exact", "file": "exports/ball.step", "sha256": "0" * 64}),
+        piece("lost", {"kind": "exact", "file": "exports/ball.step", "sha256": "1" * 64}),
+        sizes={"ball": {"ball": 6}},
+    ),
+    "blind_kernel": _blocks(
+        piece("one", exact("cube")),
+        piece("two", exact("cube"), (0, 0, 9)),
+        sizes={"cube": CUBE},
+        blind=1,
     ),
     "counts": _blocks(
         piece("one", exact("cube"), item="cube", quantity=count(3)),
@@ -408,6 +420,24 @@ def test_a_file_that_changed_is_named_once_and_a_missing_or_spoilt_one_for_its_p
     found = findings(told["stale"], "freshness")
     assert [one["about"][0] for one in found].count("exports/cube.step") == 1
     assert {one["about"][0] for one in found} == {"exports/cube.step", "gone", "spoilt"}
+
+
+def test_a_shape_that_gets_no_geometry_hash_is_held_by_its_file_s_digest(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    (look,) = [one for one in findings(told["by_digest"], "not decided") if "SPHERE" in one["text"]]
+    assert "sha256" in look["text"]
+    # One of the two pieces names the file's own digest, the other another.
+    (changed,) = findings(told["by_digest"], "freshness")
+    assert "1" * 64 in changed["text"]
+
+
+def test_an_overlap_the_kernel_misses_is_not_decided_and_never_room(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    (look,) = findings(told["blind_kernel"])
+    assert look["check"] == "not decided" and "could not be measured" in look["text"]
+    assert pair(told["blind_kernel"], "one", "two")["gap"] is None
 
 
 def test_each_count_that_does_not_agree_is_a_finding_and_one_that_does_is_none(

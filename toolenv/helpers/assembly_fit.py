@@ -23,7 +23,10 @@ The findings:
 
 - **clash** and **not decided**, as above;
 - **floating**: a piece, a head, a nut or a set screw that touches nothing;
+- **hole**: a screw's hole of the wrong size or off its axis, too little thread, or a screw too
+  short for its nut (:mod:`assembly_relations`);
 - **clearance**: a pair the record says keeps a distance, nearer than that in a pose it names;
+- **relation**: one that is exceeded, or that nothing needs;
 - **completeness**: an item with more or fewer places than its quantity, and, where a parts list
   is given, an item of one that is missing from the other;
 - **freshness**: a file that is missing, unreadable, or not the shape the record was made for.
@@ -42,7 +45,7 @@ import os
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,7 +54,8 @@ import assembly_record  # noqa: E402
 import assembly_solids as solids  # noqa: E402
 import geometry  # noqa: E402
 from assembly_record import Exact, Fastener, NotRecorded, Pose, Record  # noqa: E402
-from assembly_solids import Body, KernelRefusedError, Motion  # noqa: E402
+from assembly_relations import HOLE, RELATION, Relations  # noqa: E402
+from assembly_solids import Body, Finding, KernelRefusedError, Motion  # noqa: E402
 from result_file import HelperRefusedError, quantity  # noqa: E402
 
 FORMAT = "physgate.assembly_fit/1"
@@ -76,7 +80,7 @@ CLASH, TOUCHING, GAP, NOT_DECIDED = "clash", "touching", "gap", "not decided"
 FLOATING, CLEARANCE = "floating", "clearance"
 COMPLETENESS, FRESHNESS = "completeness", "freshness"
 #: The checks in the order their findings are shown.
-ORDER = (CLASH, FLOATING, CLEARANCE, COMPLETENESS, FRESHNESS, NOT_DECIDED)
+ORDER = (CLASH, HOLE, FLOATING, CLEARANCE, RELATION, COMPLETENESS, FRESHNESS, NOT_DECIDED)
 
 #: What no report of this check says anything about. It is printed on every one.
 NOT_COVERED = (
@@ -109,17 +113,6 @@ class Pair:
     covered_by: str = ""
 
 
-@dataclass
-class Finding:
-    """One thing to look at: which check found it, about what, in which poses, in plain words."""
-
-    check: str
-    about: tuple[str, ...]
-    text: str
-    poses: list[str] = field(default_factory=list)
-    numbers: dict[str, Any] = field(default_factory=dict)
-
-
 def at_pose(poses: Sequence[str], every: int) -> str:
     """The poses as a finding's sentence names them."""
     if len(poses) == every:
@@ -134,6 +127,7 @@ class Fit:
         """Build every body of ``record``, reading its files from ``root``."""
         self.record = record
         self.motion = Motion(record.joints)
+        self.relations = Relations(record, self.motion)
         self.findings: list[Finding] = []
         self.pairs: list[Pair] = []
         self.bodies: list[Body] = []
@@ -229,37 +223,39 @@ class Fit:
         """What ``a`` and ``b`` measure in ``pose``, and in every pose that places them alike."""
         key = (a.id, b.id, self.motion.between(a.moves_with, b.moves_with, pose))
         if key not in self._measured:
-            try:
-                self._measured[key] = self._pair(a, b, pose)
-            except KernelRefusedError as refused:
-                self._measured[key] = Pair(a, b, NOT_DECIDED, [], why=str(refused))
-            self._measured[key].poses = [
+            alike = [
                 other.id
                 for other in self.record.poses
                 if (a.id, b.id, self.motion.between(a.moves_with, b.moves_with, other)) == key
             ]
+            try:
+                self._measured[key] = self._pair(a, b, pose, alike)
+            except KernelRefusedError as refused:
+                self._measured[key] = Pair(a, b, NOT_DECIDED, alike, why=str(refused))
         return self._measured[key]
 
-    def _pair(self, a: Body, b: Body, pose: Pose) -> Pair:
+    def _pair(self, a: Body, b: Body, pose: Pose, alike: list[str]) -> Pair:
         one, other = self.placed(a, pose), self.placed(b, pose)
         apart = solids.box_gap(self.bounds(a, pose), self.bounds(b, pose))
         both = solids.shared(one, other) if apart == 0 else None
         volume = solids.volume_of(both)
-        left, covered_by, why = both, "", ""
+        cover = self.relations.cover(a, b, pose, alike, both)
+        left, covered_by = cover.left, " and ".join(cover.by)
         if solids.volume_of(left) <= SHARED_MM3:
             gap = 0.0 if volume > 0 else solids.distance(one, other)
             touching = covered_by or gap <= TOUCHING_MM
-            pair = Pair(a, b, TOUCHING if touching else GAP, [], gap, volume, why=why)
-            pair.covered_by = covered_by
-            return pair
+            result = TOUCHING if touching else GAP
+            return Pair(a, b, result, alike, gap, volume, covered_by=covered_by)
         centre = left.center()
         where = (float(centre.X), float(centre.Y), float(centre.Z))
         sure = left
         for body in (a, b):
             if body.rough:
                 sure = solids.common(sure, self._sure(body, pose))
-        pair = Pair(a, b, CLASH, [], 0.0, solids.volume_of(left), where, why)
-        if solids.volume_of(sure) <= SHARED_MM3:
+        pair = Pair(a, b, CLASH, alike, 0.0, solids.volume_of(left), where, covered_by=covered_by)
+        if cover.undrawn:
+            pair.result, pair.why = NOT_DECIDED, cover.undrawn
+        elif solids.volume_of(sure) <= SHARED_MM3:
             rough = [body.rough for body in (a, b) if body.rough]
             pair.result, pair.why = NOT_DECIDED, "; ".join(rough)
         return pair
@@ -305,7 +301,8 @@ class Fit:
                 place = f" around ({', '.join(f'{number:g}' for number in spot)}) mm"
             if pair.result == CLASH:
                 text = f"{names} share {pair.volume:.2f} mm3{place}, {when}."
-                text += f" {pair.why}" if pair.why else ""
+                if pair.covered_by:
+                    text += f" That is what the {pair.covered_by} does not cover."
             elif pair.result == NOT_DECIDED and pair.centre is not None:
                 text = (
                     f"{names} overlap by {pair.volume:.2f} mm3{place}, {when}, but whether they "
@@ -376,11 +373,25 @@ class Fit:
                 check, name = FLOATING, ""
                 if pair is not None and gap is not None:
                     name = pair.b.id if pair.a is body else pair.a.id
+                    if self._held(body, pose):
+                        continue
                     if gap <= TOUCHING_MM + pair.a.bigger + pair.b.bigger:
                         check = NOT_DECIDED
                 loose.setdefault((check, name, gap), []).append(pose.id)
             for (check, name, gap), poses in loose.items():
                 self._float(body, check, name, gap, poses)
+
+    def _held(self, body: Body, pose: Pose) -> str:
+        """The stated relation that holds ``body`` where ``pose`` puts it, or no text."""
+        for name in self.relations.holders(body.owner):
+            for other in self.bodies:
+                if other.owner == name:
+                    a, b = sorted((body, other), key=self.bodies.index)
+                    gap = self.measure(a, b, pose).gap
+                    found = "" if gap is None else self.relations.holds(body.owner, name, gap)
+                    if found:
+                        return found
+        return ""
 
     def _float(
         self, body: Body, check: str, name: str, gap: float | None, poses: list[str]
@@ -444,6 +455,10 @@ class Fit:
         self.overlaps()
         self.floating()
         self.clearances()
+        self.relations.gears(self.bodies)
+        self.relations.holes(self.bodies)
+        self.relations.unneeded()
+        self.findings += self.relations.findings
 
 
 # ---- completeness: no kernel needed --------------------------------------------------------------
@@ -536,9 +551,19 @@ def _pair_entry(pair: Pair) -> dict[str, Any]:
     return entry
 
 
-def _smallest(pairs: Sequence[Pair]) -> dict[str, Any] | None:
-    """The smallest gap between two bodies that do not touch, or None where there is none."""
-    apart = [pair for pair in pairs if pair.result == GAP and pair.gap is not None]
+def _smallest(record: Record, pairs: Sequence[Pair]) -> dict[str, Any] | None:
+    """The smallest gap between two bodies that do not touch, or None where there is none.
+
+    A screw's play in its own holes is left out: it is meant to be small, and would hide the rest.
+    """
+    own = {(f.id, name) for f in record.fasteners for name in (*f.through, f.into)}
+    apart = [
+        pair
+        for pair in pairs
+        if pair.result == GAP
+        and pair.gap is not None
+        and not (pair.b.part == solids.SHANK and (pair.b.owner, pair.a.owner) in own)
+    ]
     if not apart:
         return None
     pair = min(apart, key=lambda one: one.gap or 0.0)
@@ -578,7 +603,7 @@ def check(
         "results": {
             name: quantity(results[name], "1") for name in (CLASH, TOUCHING, GAP, NOT_DECIDED)
         },
-        "smallest_gap": _smallest(fit.pairs),
+        "smallest_gap": _smallest(record, fit.pairs),
         "parts_list": "compared" if parts_list is not None else "not given, so not compared",
         "findings": [
             {
@@ -626,9 +651,10 @@ def as_text(report: Mapping[str, Any]) -> str:
     lines.append(f"Pairs within {LISTED_MM:g} mm of each other: {counts}.")
     smallest = report["smallest_gap"]
     if smallest is not None:
+        gap, between = smallest["gap"], " and ".join(smallest["between"])
         lines.append(
-            f"Smallest gap: {smallest['gap']['value']:g} {smallest['gap']['unit']}, between "
-            f"{' and '.join(smallest['between'])} in pose {', '.join(smallest['poses'])}."
+            f"Smallest gap, a screw's play in its own holes left out: {gap['value']:g} "
+            f"{gap['unit']}, between {between} in pose {', '.join(smallest['poses'])}."
         )
     lines.append(f"Parts list: {report['parts_list']}.")
     lines += ["", f"To look at ({len(report['findings'])}):"]

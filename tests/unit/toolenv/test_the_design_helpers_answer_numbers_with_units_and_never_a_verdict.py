@@ -40,6 +40,7 @@ HELPERS = REPO / "toolenv" / "helpers"
 FILES = (
     "assembly_fit.py",
     "assembly_record.py",
+    "assembly_relations.py",
     "assembly_solids.py",
     "circuit.py",
     "fastener_table.py",
@@ -1004,6 +1005,7 @@ ALLOWED_IMPORTS = {
     "__future__",
     "argparse",
     "assembly_record",
+    "assembly_relations",
     "assembly_solids",
     "collections",
     "dataclasses",
