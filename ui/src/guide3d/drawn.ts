@@ -555,6 +555,10 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => vo
     const [w, l, h] = [pick(sizes, "width"), pick(sizes, "length"), pick(sizes, "height")];
     kit.box("ash", [w, l, h], [0, 0, h / 2]);
   },
+  plain_cylinder: (kit, sizes) => {
+    const [r, h] = [pick(sizes, "radius"), pick(sizes, "height")];
+    kit.turned("ash", [[0, 0], [r, 0], [r, h], [0, h]]); // prettier-ignore
+  },
   resistor: (kit, _, ohm) => {
     resistor(kit, ohm);
   },

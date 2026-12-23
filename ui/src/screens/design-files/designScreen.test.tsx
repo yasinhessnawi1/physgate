@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Arrow, DRAWINGS, guideAnswer, type Shown } from "../../api/buildGuide";
 import served from "../../api/served/build-guide.json";
+import served2 from "../../api/served/build-guide-new.json";
+import unfinished from "../../api/served/build-guide-unfinished.json";
 import listing from "../../api/served/design-files-listing.json";
 import type { EngineLoader, Show } from "../../guide3d/engine";
 import DesignScreen from "./DesignScreen";
@@ -196,7 +198,7 @@ describe("which tab opens", () => {
 
   it("refuses an answer that is not the layout this page reads", async () => {
     const changed = structuredClone(served) as unknown as { guide: { schema: number } };
-    changed.guide.schema = 2;
+    changed.guide.schema = 3;
     answers[`${BASE}/build-guide`] = [200, changed];
     await open();
     expect(text()).toContain("The build guide could not be read");
@@ -601,6 +603,7 @@ describe("the address", () => {
     expect([stepIndex(null, 3), stepIndex("0", 3), stepIndex("99", 3), stepIndex("x", 3)]).toEqual([
       0, 0, 2, 0,
     ]);
+    expect(stepIndex("2", 0)).toBe(0);
   });
 });
 
@@ -695,5 +698,81 @@ describe("the reader", () => {
 
   it("knows a picture once", () => {
     expect(new Set(DRAWINGS).size).toBe(DRAWINGS.length);
+  });
+});
+
+describe("a guide of the second version", () => {
+  const show = async (guide: unknown, section: string) => {
+    answers[`${BASE}/build-guide`] = [200, guide];
+    await open(`&section=${section}`);
+  };
+  const warnings = () =>
+    [...box.querySelectorAll(".pg-guide-safety li")].map((one) => one.textContent);
+
+  it("says every safety warning in the place it is about, in the server's words", async () => {
+    await show(served2, "assemble&step=4");
+    const step = served2.guide.assembly[3];
+    expect(step?.rule_warnings.length).toBeGreaterThan(0);
+    expect(warnings()).toEqual(step?.rule_warnings.map((one) => `Safety. ${one.text}`));
+    await show(served2, "wire");
+    expect(warnings()).toEqual(
+      served2.guide.wiring_rule_warnings.map((one) => `Safety. ${one.text}`),
+    );
+    await show(served2, "get");
+    expect(warnings()).toContainEqual(expect.stringContaining("is a lithium battery"));
+    await show(served2, "program");
+    expect(warnings()).toHaveLength(1);
+    await show(served2, "print");
+    expect(warnings()).toEqual([expect.stringContaining("Bracket is cut metal")]);
+  });
+
+  it("lists what the design gives no position, with its step and without a picture", async () => {
+    await show(served2, "assemble&step=4");
+    expect(text()).toContain("1 × Bracket");
+    expect(text()).toContain("Made from metal");
+    expect(text()).toContain("1 × LiPo battery");
+    expect(text()).toContain("Position not recorded in the design. The design names it");
+    expect(text()).toContain("No picture of this part");
+    expect(text()).toContain("Arranged after the run");
+    expect(pictures).not.toContainEqual({ kind: "part", part: "battery" });
+  });
+
+  it("offers the file of a made part, and a price in pounds", async () => {
+    await show(served2, "print");
+    expect(text()).toContain("Cut and bent parts");
+    expect(text()).toContain("Aluminium, 1.5 mm");
+    expect(box.querySelector('a[aria-label="Download Bracket, to cut and bend"]')).not.toBeNull();
+    await show(served2, "get");
+    expect(text()).toContain("3.5 GBP");
+  });
+
+  it("names the design's open points, and where the run's log shows them", async () => {
+    await show(served2, "overview");
+    expect(text()).toContain("Open points in this design");
+    expect(text()).toContain("The stand may tip");
+    expect(text()).toContain("This run's event log, line 12");
+  });
+
+  it("shows a run that did not finish as that, with its wiring and no assembly", async () => {
+    await show(unfinished, "overview");
+    expect(text()).toContain("This run did not finish, so the design is not complete.");
+    expect(text()).toContain("The module stand was never merged.");
+    expect(text()).toContain("stand: not done. 2 rounds, never reviewed.");
+    expect(text()).toContain("wiring: done");
+    // No view of an empty build is opened.
+    expect(opened).toEqual([]);
+    await show(unfinished, "assemble&step=3");
+    expect(text()).toContain("This guide has no assembly steps.");
+    expect(opened).toEqual([]);
+    await show(unfinished, "wire");
+    expect(text()).toContain("Sensor power");
+  });
+
+  it("says nothing of the kind of a guide of the first version", async () => {
+    await show(served, "overview");
+    expect(warnings()).toEqual([]);
+    expect(text()).not.toContain("The run finished");
+    expect(text()).not.toContain("Open points");
+    expect(shown.at(-1)).toMatchObject({ kind: "whole" });
   });
 });

@@ -29,6 +29,7 @@ export const DRAWINGS = [
   "o_ring",
   "pin_strip",
   "plain_block",
+  "plain_cylinder",
   "resistor",
   "screw_button",
   "screw_set",
@@ -55,6 +56,7 @@ export const DRAWN_SIZES: Readonly<Partial<Record<Drawing, readonly string[]>>> 
   o_ring: ["ring_radius", "section_radius"],
   pin_strip: ["length"],
   plain_block: ["height", "length", "width"],
+  plain_cylinder: ["height", "radius"],
   screw_button: ["length"],
   screw_set: ["length"],
   screw_socket: ["length"],
@@ -102,7 +104,9 @@ export type WireColour = (typeof WIRE_COLOURS)[number];
 export type Source =
   | { readonly kind: "run"; readonly file: string }
   | { readonly kind: "maker"; readonly title: string; readonly url: string }
-  | { readonly kind: "written_after_the_run_by_an_ai" };
+  | { readonly kind: "written_after_the_run_by_an_ai" }
+  | { readonly kind: "arranged_after_the_run" }
+  | { readonly kind: "run_log"; readonly line: number };
 
 export interface Sourced {
   readonly source: Source;
@@ -117,7 +121,8 @@ export interface Pose {
 export interface GuidePart extends Sourced {
   readonly id: string;
   readonly name: string;
-  readonly role: "printed" | "bought" | "fastener";
+  /** ``made`` is cut or bent from metal. */
+  readonly role: "printed" | "made" | "bought" | "fastener";
   readonly count: number;
   readonly drawn: {
     readonly name: Drawing;
@@ -144,6 +149,7 @@ export interface GuideCable {
   readonly width: number;
   readonly points: readonly Vec3[];
   readonly step: string;
+  readonly source: Source;
 }
 
 export interface GuideMove {
@@ -158,6 +164,29 @@ export interface GuideCamera {
   readonly distance: number;
 }
 
+/** A safety warning that follows from what the parts are, in the server's own fixed words. */
+export type RuleWarnings = readonly string[];
+
+/** Parts the run gave no position: how many, why, and the step they belong to. */
+export interface Unplaced extends Sourced {
+  readonly part: string;
+  readonly count: number;
+  readonly why: string;
+  readonly step: string | null;
+}
+
+/** How the run ended. A guide of the first version does not say. */
+export interface RunEnd {
+  readonly state: "finished" | "finished_with_open_points" | "unfinished";
+  readonly commit: string;
+  readonly modules: readonly {
+    readonly module: string;
+    readonly merged: boolean;
+    readonly shows: string | null;
+  }[];
+  readonly why: readonly string[];
+}
+
 export interface AssemblyStep extends Sourced {
   readonly id: string;
   readonly title: string;
@@ -165,6 +194,7 @@ export interface AssemblyStep extends Sourced {
   readonly tools: readonly string[];
   readonly rightWhen: string;
   readonly warning: string | null;
+  readonly ruleWarnings: RuleWarnings;
   readonly link: "wire" | "program" | "test" | null;
   readonly arrivals: readonly GuideMove[];
   readonly moves: readonly GuideMove[];
@@ -245,6 +275,7 @@ export interface DoList {
   readonly title: string;
   readonly intro: string | null;
   readonly warning: string | null;
+  readonly ruleWarnings: RuleWarnings;
   readonly steps: readonly DoStep[];
 }
 
@@ -261,6 +292,7 @@ export interface ShoppingItem extends Sourced {
   readonly gives: readonly string[];
   /** The tools and supplies in it, which are no parts of the build. */
   readonly supplies: readonly Supply[];
+  readonly ruleWarnings: RuleWarnings;
 }
 
 export interface PrintItem extends Sourced {
@@ -268,6 +300,12 @@ export interface PrintItem extends Sourced {
   readonly count: number;
   readonly text: string;
   readonly file: GuideFile;
+}
+
+/** One part cut or bent from metal, and the file it is made to. */
+export interface MakeItem extends PrintItem {
+  readonly material: string | null;
+  readonly ruleWarnings: RuleWarnings;
 }
 
 export interface GuideNote extends Sourced {
@@ -285,11 +323,16 @@ export interface Guide {
   readonly sha256: string;
   readonly title: string;
   readonly summary: string;
+  readonly run: RunEnd | null;
+  /** What the run's own records leave open in the design. */
+  readonly openPoints: readonly GuideNote[];
+  readonly ruleWarnings: RuleWarnings;
   readonly facts: readonly (Sourced & { readonly label: string; readonly value: Quantity })[];
   readonly notes: readonly GuideNote[];
   readonly changes: readonly GuideNote[];
   readonly parts: ReadonlyMap<string, GuidePart>;
   readonly instances: readonly GuideInstance[];
+  readonly unplaced: readonly Unplaced[];
   /** None where the build has no front, and then no arrow that needs one. */
   readonly front: Front | null;
   readonly cables: readonly GuideCable[];
@@ -302,8 +345,11 @@ export interface Guide {
   })[];
   readonly printNote: string | null;
   readonly prints: readonly PrintItem[];
+  readonly makingNote: string | null;
+  readonly making: readonly MakeItem[];
   readonly wiringNote: string | null;
   readonly wiringWarning: string | null;
+  readonly wiringRuleWarnings: RuleWarnings;
   readonly rails: readonly { readonly name: string; readonly colour: WireColour }[];
   readonly wiring: readonly WiringStep[];
   readonly wiringChecks: DoList | null;
@@ -312,6 +358,11 @@ export interface Guide {
   readonly troubles: readonly Trouble[];
   /** The model file of each part that has one, by its sha256. */
   readonly models: ReadonlyMap<string, string>;
+}
+
+/** Whether there is anything to show of a part: its model, or the app's drawing of it. */
+export function hasPicture({ models }: Pick<Guide, "models">, part: GuidePart): boolean {
+  return part.drawn !== null || models.has(part.id);
 }
 
 export type GuideAnswer =
@@ -332,7 +383,8 @@ export function guideFileRoute(base: string, sha256: string): string {
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
-const SCHEMA = 1;
+/** The versions of the layout this page reads: the server sends both in one form. */
+const SCHEMAS: readonly unknown[] = [1, 2];
 
 type Json = Record<string, unknown>;
 
@@ -375,7 +427,13 @@ function source(value: unknown): Source {
   const held = object(value, "where an entry comes from");
   const kind = oneOf(
     held.kind,
-    ["run", "maker", "written_after_the_run_by_an_ai"] as const,
+    [
+      "run",
+      "maker",
+      "written_after_the_run_by_an_ai",
+      "arranged_after_the_run",
+      "run_log",
+    ] as const,
     "where an entry comes from",
   );
   if (kind === "run") return { kind, file: text(held.file, "a file of the run") };
@@ -385,7 +443,35 @@ function source(value: unknown): Source {
       title: text(held.title, "a page's title"),
       url: address(held.url, "a page's address"),
     };
+  if (kind === "run_log") return { kind, line: measure(held.line, "line", "a line of the log") };
   return { kind };
+}
+
+function ruled(raw: unknown): RuleWarnings {
+  return list(raw, "the safety warnings").map((one) =>
+    text(object(one, "a safety warning").text, "a safety warning"),
+  );
+}
+
+function runEnd(raw: unknown): RunEnd {
+  const held = object(raw, "how the run ended");
+  return {
+    state: oneOf(
+      held.state,
+      ["finished", "finished_with_open_points", "unfinished"] as const,
+      "how the run ended",
+    ),
+    commit: text(held.commit, "the run's commit"),
+    modules: list(held.modules, "the run's modules").map((rawModule) => {
+      const one = object(rawModule, "a module of the run");
+      return {
+        module: text(one.module, "a module's name"),
+        merged: flag(one.merged, "whether a module was merged"),
+        shows: maybe(one.shows, "what the log shows of a module"),
+      };
+    }),
+    why: list(held.why, "why the run did not finish").map((v) => text(v, "why it did not finish")),
+  };
 }
 
 function pose(held: Json, what: string): Pose {
@@ -474,7 +560,7 @@ function part(raw: unknown): GuidePart {
   return {
     id: text(held.id, "a part's id"),
     name: text(held.name, "a part's name"),
-    role: oneOf(held.role, ["printed", "bought", "fastener"] as const, "a part's role"),
+    role: oneOf(held.role, ["printed", "made", "bought", "fastener"] as const, "a part's role"),
     count: measure(held.count, "piece", "a part's count"),
     drawn: pictureOf(held.drawn),
     maker:
@@ -503,6 +589,7 @@ function assembly(raw: unknown): AssemblyStep {
     tools: list(held.tools, "a step's tools").map((v) => text(v, "a tool")),
     rightWhen: text(held.right_when, "when a step is right"),
     warning: maybe(held.warning, "a step's warning"),
+    ruleWarnings: ruled(held.rule_warnings),
     link:
       held.link === null
         ? null
@@ -554,7 +641,7 @@ function note(raw: unknown): GuideNote {
 
 function guideOf(answer: Json): Guide {
   const held = object(answer.guide, "a build guide");
-  if (held.kind !== "build_guide" || held.schema !== SCHEMA)
+  if (held.kind !== "build_guide" || !SCHEMAS.includes(held.schema))
     throw new ShapeError("a build guide of the version this page reads");
   const files = new Map(
     list(held.files, "the guide's files").map((raw): [string, GuideFile] => {
@@ -585,6 +672,7 @@ function guideOf(answer: Json): Guide {
       title: text(one.title, "a list's title"),
       intro: maybe(one.intro, "a list's intro"),
       warning: maybe(one.warning, "a list's warning"),
+      ruleWarnings: ruled(one.rule_warnings),
       steps: list(one.steps, "a list's steps").map((rawStep) => {
         const step = object(rawStep, "a thing to do");
         return {
@@ -639,11 +727,15 @@ function guideOf(answer: Json): Guide {
     for (const one of [...step.arrivals, ...step.moves])
       if (!one.instances.every((id) => placed.has(id)))
         throw new ShapeError("a step whose parts the guide has");
+  const stepIds = new Set(steps.map((step) => step.id));
   const models = object(answer.models, "the guide's models");
   return {
     sha256: text(answer.sha256, "the guide's sha256"),
     title: text(held.title, "the guide's title"),
     summary: text(held.summary, "the guide's summary"),
+    run: held.run === null ? null : runEnd(held.run),
+    openPoints: list(held.open_points, "the design's open points").map(note),
+    ruleWarnings: ruled(held.rule_warnings),
     facts: list(held.facts, "the guide's facts").map((raw) => {
       const one = object(raw, "a fact");
       return {
@@ -656,6 +748,20 @@ function guideOf(answer: Json): Guide {
     changes: list(held.changes, "the guide's changes").map(note),
     parts,
     instances,
+    unplaced: list(held.unplaced, "the parts with no position").map((raw) => {
+      const one = object(raw, "a part with no position");
+      const of = text(one.part, "a part with no position");
+      const step = maybe(one.step, "a part's step");
+      if (!parts.has(of) || (step !== null && !stepIds.has(step)))
+        throw new ShapeError("a part with no position, and a step, the guide has");
+      return {
+        part: of,
+        count: measure(one.count, "piece", "how many have no position"),
+        why: text(one.why, "why a part has no position"),
+        step,
+        source: source(one.source),
+      };
+    }),
     front,
     cables: list(held.cables, "the guide's cables").map((raw) => {
       const one = object(raw, "a cable");
@@ -666,6 +772,7 @@ function guideOf(answer: Json): Guide {
         width: measure(one.width, "mm", "a cable's width"),
         points: list(one.points, "a cable's points").map((p) => triple(p, "mm", "a point")),
         step: text(one.step, "a cable's step"),
+        source: source(one.source),
       };
     }),
     assembly: steps,
@@ -696,6 +803,7 @@ function guideOf(answer: Json): Guide {
         supplies: list(one.supplies, "a line's tools and supplies").map((v) =>
           oneOf(v, SUPPLIES, "a tool or a supply"),
         ),
+        ruleWarnings: ruled(one.rule_warnings),
         source: source(one.source),
       };
     }),
@@ -720,8 +828,24 @@ function guideOf(answer: Json): Guide {
         source: source(one.source),
       };
     }),
+    makingNote: maybe(held.making_note, "the making note"),
+    making: list(held.making, "the making list").map((raw) => {
+      const one = object(raw, "a made part's line");
+      const of = text(one.part, "a made part");
+      if (!parts.has(of)) throw new ShapeError("a made part the guide has");
+      return {
+        part: of,
+        count: measure(one.count, "piece", "how many are made"),
+        material: maybe(one.material, "a made part's material"),
+        text: text(one.text, "how a part is made"),
+        file: fileOf(one.file),
+        ruleWarnings: ruled(one.rule_warnings),
+        source: source(one.source),
+      };
+    }),
     wiringNote: maybe(held.wiring_note, "the wiring note"),
     wiringWarning: maybe(held.wiring_warning, "the wiring warning"),
+    wiringRuleWarnings: ruled(held.wiring_rule_warnings),
     rails: list(held.rails, "the shared lines").map((raw) => {
       const one = object(raw, "a shared line");
       return {

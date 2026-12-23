@@ -28,6 +28,12 @@ In order, and each a sentence when it fails:
    states; one that needs a front is refused where there is none (:func:`names`). The part said to
    lie at the front does, a wheel is a disc that rolls that way, on the side said, and is seen
    from that side. No arrow is seen so nearly end on or edge on that its way cannot be read.
+9. **Safety.** A guide carries exactly the warnings that follow from what its parts are, word for
+   word and each in its place (:mod:`.warnings`). A guide of the first version, written before
+   parts had a safety category, is not held to it, and what was run says so.
+
+A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
+then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
 
 What passes these can still be wrong: a part turned the wrong way round may fit. The rules find
 the mistakes that arithmetic can find.
@@ -46,6 +52,7 @@ from itertools import combinations
 from pydantic import BaseModel
 
 from physgate.build.guide.schema import (
+    FIRST_SCHEMA,
     Arrow,
     AssemblyStep,
     FromRun,
@@ -71,6 +78,7 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
+from physgate.build.guide.warnings import dangerous, faults
 from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The most two parts may share without a declared fit, in cubic millimetres.
@@ -145,9 +153,36 @@ def run_files(held: object) -> set[str]:
     return set()
 
 
+def assembles(guide: Guide) -> bool:
+    """Whether the guide has an assembly to show: its run finished, and nothing in it can kill."""
+    return (guide.run is None or guide.run.state != "unfinished") and not dangerous(guide)
+
+
+def _whole(guide: Guide) -> list[str]:
+    """That the guide has an assembly exactly where there is one to show."""
+    held = {
+        "a part": guide.parts,
+        "a part in its place": guide.instances,
+        "an assembly step": guide.assembly,
+    }
+    if not assembles(guide):
+        why = "its run did not finish" if not dangerous(guide) else "its build has a danger to life"
+        del held["a part"]
+        return [f"the guide has {what}, and {why}" for what, there in held.items() if there]
+    if guide.unplaced and guide.schema_ != FIRST_SCHEMA:
+        # Every part may be one the run gave no position.
+        del held["a part in its place"]
+    found = [f"the guide has not {what}" for what, there in held.items() if not there]
+    if guide.schema_ == FIRST_SCHEMA:
+        found += [
+            f"no part arrives in the step {one.id}" for one in guide.assembly if not one.arrivals
+        ]
+    return found
+
+
 def names(guide: Guide) -> list[str]:
     """Rule 1, and that a file is named as the kind of file it is used as."""
-    found: list[str] = []
+    found = _whole(guide)
     listed = {one.file for one in guide.files}
     parts = {one.id: one for one in guide.parts}
     instances = {one.id for one in guide.instances}
@@ -161,6 +196,9 @@ def names(guide: Guide) -> list[str]:
         ("wiring step", [one.id for one in guide.wiring]),
         ("shopping line", [one.id for one in guide.shopping]),
         ("printed part's line", [one.part for one in guide.prints]),
+        ("made part's line", [one.part for one in guide.making]),
+        ("part with no position", [one.part for one in guide.unplaced]),
+        ("power net", [one.name for one in guide.power_nets]),
         ("maker's file", [one.maker.file for one in guide.parts if one.maker is not None]),
     ]
     lists = [*guide.program, *guide.tests]
@@ -178,9 +216,16 @@ def names(guide: Guide) -> list[str]:
         if part.file is not None:
             known(part.file, listed, "file", f"the part {part.id}")
             if not part.file.endswith(".glb"):
-                found.append(f"the printed part {part.id} is not a 3D model (.glb)")
+                found.append(f"the {part.role} part {part.id} is not a 3D model (.glb)")
     for instance in guide.instances:
         known(instance.part, parts, "part", f"the placed part {instance.id}")
+        kind = parts.get(instance.part)
+        if kind is not None and kind.file is None and not kind.shape:
+            found.append(f"{instance.id} is placed, and the guide records no size of {kind.id}")
+    for left in guide.unplaced:
+        known(left.part, parts, "part", "the list of parts with no position")
+        if left.step is not None:
+            known(left.step, steps, "step", f"the part with no position {left.part}")
     for fit in guide.fits:
         for name in fit.parts:
             known(name, parts, "part", "a fit")
@@ -205,6 +250,11 @@ def names(guide: Guide) -> list[str]:
         known(printed.file, listed, "file", "the print list")
         if not printed.file.endswith(".stl"):
             found.append(f"the print list prints {printed.file}, which is no file to print (.stl)")
+    for made in guide.making:
+        known(made.part, parts, "part", "the making list")
+        known(made.file, listed, "file", "the making list")
+        if not made.file.endswith((".step", ".dxf")):
+            found.append(f"the making list cuts {made.file}, which is no drawing (.step, .dxf)")
     for one in lists:
         for do in one.steps:
             if do.file is not None:
@@ -215,6 +265,8 @@ def names(guide: Guide) -> list[str]:
     if guide.front is not None:
         known(guide.front.at, instances, "placed part", "the front")
     for name, build in _shown_builds(guide):
+        if not instances:
+            found.append(f"the step {name} shows the finished build, and no part is in its place")
         for arrow in build.arrows:
             if isinstance(arrow, PointArrow):
                 known(arrow.at, instances, "placed part", f"the step {name}")
@@ -233,6 +285,14 @@ def _prints(data: bytes) -> bool:
         if count > 0 and len(data) == 84 + 50 * count:
             return True
     return data.lstrip().startswith(b"solid") and b"facet normal" in data and b"endsolid" in data
+
+
+def _draws(name: str, data: bytes) -> bool:
+    """Whether ``data`` is a file a workshop opens: a STEP file, or a DXF drawing in text."""
+    start = data[:512].lstrip()
+    if name.endswith(".step"):
+        return start.startswith(b"ISO-10303-21;")
+    return start.startswith((b"0", b"999")) and b"SECTION" in data and b"EOF" in data[-64:]
 
 
 Ends = dict[tuple[int, int], float]
@@ -264,6 +324,9 @@ def _drawn_ends(part: Part) -> Ends:
                 (2, 0): 0.0,
                 (2, 1): s["height"],
             }
+        case "plain_cylinder":
+            wide = 2 * s["radius"]
+            return {**across(0, wide), **across(1, wide), (2, 0): 0.0, (2, 1): s["height"]}
         case "fuse_holder":
             return {**across(0, 2 * s["radius"]), **across(1, s["length"])}
         case "header_socket":
@@ -339,8 +402,11 @@ def _files(guide: Guide, files: Mapping[str, bytes]) -> list[str]:
     for name in sorted({one.file for one in guide.prints}):
         if name in files and not _prints(files[name]):
             found.append(f"the file {name} is not a mesh a slicer opens")
+    for name in sorted({one.file for one in guide.making}):
+        if name in files and not _draws(name, files[name]):
+            found.append(f"the file {name} is not a drawing a workshop opens")
     used = {one.file for one in guide.parts if one.file is not None}
-    used |= {one.file for one in guide.prints}
+    used |= {one.file for one in guide.prints} | {one.file for one in guide.making}
     lists = [*guide.program, *guide.tests]
     lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
     used |= {do.file for one in lists for do in one.steps if do.file is not None}
@@ -383,24 +449,29 @@ def _counts(guide: Guide) -> list[str]:
     """Rule 4."""
     found: list[str] = []
     placed = Counter(one.part for one in guide.instances)
-    printed: Counter[str] = Counter()
-    for one in guide.prints:
-        printed[one.part] += one.count.value
+    unplaced = {one.part: one.count.value for one in guide.unplaced}
+    printed = {one.part: one.count.value for one in guide.prints}
+    made = {one.part: one.count.value for one in guide.making}
     given: Counter[str] = Counter()
     for item in guide.shopping:
         for gives in item.gives:
             given[gives.part] += gives.count.value
     for part in guide.parts:
         want = part.count.value
-        if placed[part.id] != want:
+        left = unplaced.get(part.id, 0)
+        if assembles(guide) and placed[part.id] + left != want:
+            others = f" and {left} have no position" if left else ""
             found.append(
-                f"the parts list says {want} of {part.id}, and {placed[part.id]} are placed"
+                f"the parts list says {want} of {part.id}, and {placed[part.id]} are placed{others}"
             )
-        if part.role == "printed" and printed[part.id] != want:
-            found.append(f"{want} of {part.id} are used, and {printed[part.id]} are printed")
-        if part.role != "printed" and printed[part.id]:
-            found.append(f"{part.id} is bought, and the print list prints it")
-        if part.role != "printed" and given[part.id] < want:
+        for role, how, held in (("printed", "print", printed), ("made", "making", made)):
+            there = held.get(part.id, 0)
+            if part.role == role and there != want:
+                found.append(f"{want} of {part.id} are used, and {there} are {role}")
+            if part.role != role and there:
+                how_got = part.role if part.role in ("printed", "made") else "bought"
+                found.append(f"{part.id} is {how_got}, and the {how} list has it")
+        if part.role in ("bought", "fastener") and given[part.id] < want:
             found.append(
                 f"{want} of {part.id} are used, and the shopping list gives {given[part.id]}"
             )
@@ -408,13 +479,15 @@ def _counts(guide: Guide) -> list[str]:
 
 
 def solids_of(guide: Guide, files: Mapping[str, bytes]) -> tuple[dict[str, Solid], list[str]]:
-    """Each part's solid, and why a printed part's file gives none."""
+    """Each part's solid, and why a printed or made part's file gives none."""
     held: dict[str, Solid] = {}
     found: list[str] = []
     budget = Budget()
     for part in guide.parts:
         if part.file is None:
-            held[part.id] = Shapes(part.shape)
+            # A part of no recorded size is listed and never placed.
+            if part.shape:
+                held[part.id] = Shapes(part.shape)
             continue
         try:
             read_glb(files[part.file])
@@ -569,6 +642,8 @@ def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
         eye = eye_of(step)
         there += [name for move in step.arrivals for name in move.instances]
         shown = {name: placed[name] for name in there if name not in step.aside}
+        if not shown:
+            continue
         low, high = bounds_of(corner for one in shown.values() for corner in one.bounds)
         tall = 2 * math.tan(math.radians(VIEW_DEGREES / 2)) * camera.distance.value
         if math.dist(low, high) < LEAST_SHARE * tall:
@@ -715,6 +790,11 @@ def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
     reasons = names(guide)
     if reasons:
         return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
+    if guide.schema_ == FIRST_SCHEMA:
+        ran.append("safety: not held to the table of warnings, which the first version has not")
+    else:
+        reasons += faults(guide)
+        ran.append("safety: every warning that follows from the parts, word for word")
     reasons += _files(guide, files) + _steps(guide) + _counts(guide)
     ran += [
         f"files: {len(guide.files)} held to their sha256",
@@ -726,6 +806,9 @@ def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
     solids, reasons = solids_of(guide, files)
     if reasons:
         return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
+    if not guide.instances:
+        ran.append("room, touch and sight: no part is in its place, so none was held to them")
+        return Checked((), tuple(ran))
     placed = {one.id: Placed.of(solids[one.part], one) for one in guide.instances}
     room, near = _room(guide, placed)
     reasons = room + _touching(guide, placed) + _visible(guide, placed)

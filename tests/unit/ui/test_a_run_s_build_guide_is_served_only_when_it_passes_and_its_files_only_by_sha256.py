@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from ui_guide_rig import FILES, MAKER_STEP, pieces, plant_guide
+from ui_guide_rig import (
+    FILES,
+    MAKER_STEP,
+    pieces,
+    plant_guide,
+    plant_new_guide,
+    unfinished_guide_data,
+)
 from ui_models_rig import glb_bytes, stand_in
 from ui_rig import context_over, fake_ui, serving, write_run
 
@@ -145,10 +153,20 @@ def test_a_file_is_answered_to_this_server_s_own_page_only(world: dict[str, Path
     assert answer[0] == 403
 
 
-def test_the_page_s_own_tests_read_the_answer_this_route_gives(world: dict[str, Path]) -> None:
-    plant_guide(world["run"])
+@pytest.mark.parametrize(
+    ("kept", "plant"),
+    [
+        ("build-guide.json", plant_guide),
+        ("build-guide-new.json", plant_new_guide),
+        ("build-guide-unfinished.json", lambda run: plant_new_guide(run, unfinished_guide_data())),
+    ],
+)
+def test_the_page_s_own_tests_read_the_answer_this_route_gives(
+    kept: str, plant: Callable[[Path], Path], world: dict[str, Path]
+) -> None:
+    """An old guide, a new one, and one of a run that did not finish."""
+    plant(world["run"])
     ((_, _, body),) = _ask(world, BASE)
-    kept = (
-        Path(__file__).resolve().parents[3] / "ui" / "src" / "api" / "served" / "build-guide.json"
-    )
-    assert json.loads(body) == json.loads(kept.read_text(encoding="utf-8"))
+    served = Path(__file__).resolve().parents[3] / "ui" / "src" / "api" / "served" / kept
+    assert json.loads(body)["state"] == "shown"
+    assert json.loads(body) == json.loads(served.read_text(encoding="utf-8"))

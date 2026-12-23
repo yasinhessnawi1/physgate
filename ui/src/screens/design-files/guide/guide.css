@@ -476,6 +476,14 @@
   color: var(--color-warn);
 }
 
+.pg-guide-safety {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .pg-guide-right .pg-icon,
 .pg-guide-right strong {
   color: var(--color-pass);

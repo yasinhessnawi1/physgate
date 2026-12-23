@@ -1,6 +1,7 @@
 {
   "checked": [
     "names: 6 parts, 3 steps",
+    "safety: not held to the table of warnings, which the first version has not",
     "files: 3 held to their sha256",
     "steps: 9 placed parts, each arriving once",
     "counts: parts list, print list and shopping list agree",
@@ -44,6 +45,7 @@
         "link": null,
         "moves": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
@@ -92,6 +94,7 @@
         "link": null,
         "moves": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
@@ -133,6 +136,7 @@
         "link": "wire",
         "moves": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
@@ -403,7 +407,10 @@
         }
       }
     ],
+    "joints": null,
     "kind": "build_guide",
+    "making": [],
+    "making_note": null,
     "notes": [
       {
         "source": {
@@ -413,6 +420,7 @@
         "title": "Take your time"
       }
     ],
+    "open_points": [],
     "parts": [
       {
         "count": {
@@ -425,6 +433,7 @@
         "maker": null,
         "name": "Plate",
         "role": "printed",
+        "safety": null,
         "shape": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -451,6 +460,7 @@
         "maker": null,
         "name": "Screw M3 × 10",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": null,
@@ -520,6 +530,7 @@
         "maker": null,
         "name": "Washer M3",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": {
@@ -571,6 +582,7 @@
         "maker": null,
         "name": "Nut M3",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": {
@@ -629,6 +641,7 @@
         },
         "name": "Sensor",
         "role": "bought",
+        "safety": null,
         "shape": [
           {
             "centre": {
@@ -665,6 +678,7 @@
         "maker": null,
         "name": "Plug",
         "role": "bought",
+        "safety": null,
         "shape": [
           {
             "centre": {
@@ -684,6 +698,7 @@
         }
       }
     ],
+    "power_nets": [],
     "print_note": "Clean the holes.",
     "print_settings": [
       {
@@ -722,6 +737,7 @@
       {
         "id": "load",
         "intro": null,
+        "rule_warnings": [],
         "steps": [
           {
             "file": "programs/check.ino",
@@ -747,6 +763,8 @@
         "name": "GND"
       }
     ],
+    "rule_warnings": [],
+    "run": null,
     "schema": 1,
     "shopping": [
       {
@@ -780,6 +798,8 @@
         "note": null,
         "price": null,
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -814,6 +834,8 @@
           "value": 12.5
         },
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [
           {
             "name": "A shop",
@@ -837,6 +859,8 @@
         "note": null,
         "price": null,
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -851,6 +875,7 @@
       {
         "id": "try",
         "intro": null,
+        "rule_warnings": [],
         "steps": [
           {
             "file": null,
@@ -906,6 +931,7 @@
         }
       }
     ],
+    "unplaced": [],
     "wiring": [
       {
         "id": "power",
@@ -937,6 +963,7 @@
     "wiring_checks": {
       "id": "meter",
       "intro": null,
+      "rule_warnings": [],
       "steps": [
         {
           "file": null,
@@ -961,6 +988,7 @@
       "warning": null
     },
     "wiring_note": null,
+    "wiring_rule_warnings": [],
     "wiring_warning": "Plus and minus must never touch."
   },
   "models": {

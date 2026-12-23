@@ -5,6 +5,7 @@ import type {
   DoList,
   DoStep,
   Guide,
+  RunEnd,
   ShoppingItem,
   Shown,
   WiringStep,
@@ -19,6 +20,7 @@ import {
   PartPicture,
   Picture,
   RightWhen,
+  Safety,
   Sources,
   Tick,
   useWorld,
@@ -36,7 +38,10 @@ export function ticksOf(guide: Guide, section: SectionId): readonly string[] {
     case "get":
       return guide.shopping.map((one) => `get.${one.id}`);
     case "print":
-      return guide.prints.map((one) => `print.${one.part}`);
+      return [
+        ...guide.prints.map((one) => `print.${one.part}`),
+        ...guide.making.map((one) => `make.${one.part}`),
+      ];
     case "assemble":
       return guide.assembly.map((one) => `assemble.${one.id}`);
     case "wire":
@@ -59,6 +64,31 @@ export function doneIn(guide: Guide, section: SectionId, ticks: Ticks): readonly
   return [all.filter((id) => ticks.has(id)).length, all.length];
 }
 
+/** How the run ended, where that is more than that it finished. */
+function Ended({ run }: { readonly run: RunEnd }) {
+  if (run.state === "finished") return null;
+  return (
+    <section className="pg-guide-ended" aria-label={COPY.runEnd[run.state]}>
+      <p>
+        <strong>{COPY.runEnd[run.state]}</strong>
+      </p>
+      {run.why.map((one) => (
+        <p key={one}>{one}</p>
+      ))}
+      {run.state === "unfinished" && (
+        <ul>
+          {run.modules.map((one) => (
+            <li key={one.module}>
+              <strong>{one.module}</strong>: {one.merged ? COPY.merged : COPY.notMerged}
+              {one.shows !== null && `. ${one.shows}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function Overview() {
   const { guide, to } = useWorld();
   const ticks = useTicks();
@@ -74,39 +104,43 @@ export function Overview() {
   return (
     <>
       <div className="pg-guide-hero">
-        <StageView
-          show={{ kind: "whole", apart: apart / 100, turning }}
-          onTaken={() => {
-            setTurning(false);
-          }}
-        >
-          <div className="pg-guide-walk">
-            <label className="pg-guide-slider">
-              <span>{COPY.apart}</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={apart}
-                onChange={(event) => {
-                  setApart(Number(event.currentTarget.value));
+        {guide.instances.length > 0 && (
+          <StageView
+            show={{ kind: "whole", apart: apart / 100, turning }}
+            onTaken={() => {
+              setTurning(false);
+            }}
+          >
+            <div className="pg-guide-walk">
+              <label className="pg-guide-slider">
+                <span>{COPY.apart}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={apart}
+                  onChange={(event) => {
+                    setApart(Number(event.currentTarget.value));
+                  }}
+                />
+              </label>
+              <Button
+                icon={turning ? "pause" : "play"}
+                onClick={() => {
+                  setTurning((was) => !was);
                 }}
-              />
-            </label>
-            <Button
-              icon={turning ? "pause" : "play"}
-              onClick={() => {
-                setTurning((was) => !was);
-              }}
-            >
-              {turning ? COPY.stop : COPY.turn}
-            </Button>
-          </div>
-        </StageView>
+              >
+                {turning ? COPY.stop : COPY.turn}
+              </Button>
+            </div>
+          </StageView>
+        )}
         <div className="pg-guide-intro">
           <h2>{guide.title}</h2>
           <p className="pg-guide-summary">{guide.summary}</p>
+          {guide.run !== null && <Ended run={guide.run} />}
+          <Safety of={guide.ruleWarnings} />
           <dl className="pg-guide-facts">
             {guide.facts.map((one) => (
               <div key={one.label}>
@@ -131,6 +165,34 @@ export function Overview() {
           </ol>
         </div>
       </div>
+      {guide.openPoints.length > 0 && (
+        <section aria-label={COPY.openPoints}>
+          <h3>{COPY.openPoints}</h3>
+          <ul className="pg-guide-notes">
+            {guide.openPoints.map((one) => (
+              <li key={one.title}>
+                <h4>{one.title}</h4>
+                <p>{one.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {guide.unplaced.length > 0 && (
+        <section aria-label={COPY.noPosition}>
+          <h3>{COPY.noPosition}</h3>
+          <ul className="pg-guide-notes">
+            {guide.unplaced.map((one) => (
+              <li key={one.part}>
+                <h4>
+                  {one.count} × {guide.parts.get(one.part)?.name}
+                </h4>
+                <p>{one.why}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-label={COPY.goodToKnow}>
         <h3>{COPY.goodToKnow}</h3>
         <ul className="pg-guide-notes">
@@ -155,7 +217,15 @@ export function Overview() {
           </ul>
         </details>
       )}
-      <Sources of={[...guide.facts, ...guide.notes, ...guide.changes].map((one) => one.source)} />
+      <Sources
+        of={[
+          ...guide.facts,
+          ...guide.openPoints,
+          ...guide.unplaced,
+          ...guide.notes,
+          ...guide.changes,
+        ].map((one) => one.source)}
+      />
     </>
   );
 }
@@ -187,6 +257,7 @@ function Line({ item }: { readonly item: ShoppingItem }) {
         <strong>{item.name}</strong> {item.lab && <span className="pg-guide-lab">{COPY.lab}</span>}
         <p>{item.why}</p>
         {item.note !== null && <p className="pg-guide-note">{item.note}</p>}
+        <Safety of={item.ruleWarnings} />
       </div>
       <div className="pg-guide-item-shops">
         {item.price !== null && (
@@ -286,7 +357,35 @@ export function Print() {
         })}
       </ul>
       {guide.printNote !== null && <p className="pg-guide-lead">{guide.printNote}</p>}
-      <Sources of={[...guide.printSettings, ...guide.prints].map((one) => one.source)} />
+      {guide.making.length > 0 && (
+        <section aria-label={COPY.making}>
+          <h3>{COPY.making}</h3>
+          {guide.makingNote !== null && <p className="pg-guide-lead">{guide.makingNote}</p>}
+          <ul className="pg-guide-prints">
+            {guide.making.map((one) => {
+              const name = guide.parts.get(one.part)?.name ?? one.part;
+              return (
+                <li key={one.part} className="pg-card">
+                  <PartPicture part={one.part} wide={520} tall={390} className="pg-guide-big" />
+                  <h3>
+                    {name} <span className="pg-guide-times">× {one.count}</span>
+                  </h3>
+                  {one.material !== null && <p>{one.material}</p>}
+                  <p>{one.text}</p>
+                  <Safety of={one.ruleWarnings} />
+                  <FileLinks file={one.file} />
+                  <Tick id={`make.${one.part}`} label={COPY.made_(name)}>
+                    {COPY.done}
+                  </Tick>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <Sources
+        of={[...guide.printSettings, ...guide.prints, ...guide.making].map((one) => one.source)}
+      />
     </>
   );
 }
@@ -345,6 +444,7 @@ export function Wire() {
   return (
     <>
       {guide.wiringNote !== null && <p className="pg-guide-lead">{guide.wiringNote}</p>}
+      <Safety of={guide.wiringRuleWarnings} />
       {guide.wiringWarning !== null && <Warning>{guide.wiringWarning}</Warning>}
       {guide.rails.length > 0 && (
         <section aria-label={COPY.rails}>
@@ -412,6 +512,7 @@ function Do({ list }: { readonly list: DoList }) {
     <section aria-label={list.title}>
       <h3>{list.title}</h3>
       {list.intro !== null && <p className="pg-guide-lead">{list.intro}</p>}
+      <Safety of={list.ruleWarnings} />
       {list.warning !== null && <Warning>{list.warning}</Warning>}
       <ol className="pg-guide-dos">
         {list.steps.map((step) => (

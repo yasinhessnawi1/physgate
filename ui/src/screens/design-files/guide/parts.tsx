@@ -11,8 +11,15 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { Guide, GuideFile, GuidePart, Shown, Source } from "../../../api/buildGuide";
-import { guideFileRoute } from "../../../api/buildGuide";
+import type {
+  Guide,
+  GuideFile,
+  GuidePart,
+  RuleWarnings,
+  Shown,
+  Source,
+} from "../../../api/buildGuide";
+import { guideFileRoute, hasPicture } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
 import type { Quantity } from "../../../design/quantity";
 import { unitSymbol, valueLabel } from "../../../design/quantity";
@@ -84,6 +91,9 @@ export function Picture({
     of.kind === "build"
       ? ({ role: "img", "aria-label": buildSays(guide, of) } as const)
       : ({ "aria-hidden": true } as const);
+  const part = of.kind === "part" ? guide.parts.get(of.part) : undefined;
+  if (part !== undefined && !hasPicture(guide, part))
+    return <span className={`${className} pg-guide-nopicture`}>{COPY.noPicture}</span>;
   if (noShop !== null)
     return (
       <span className={`${className} pg-guide-nopicture`} {...said}>
@@ -105,9 +115,11 @@ export function PartPicture({
 /** Whose shape a part's picture is. */
 export function madeBy(guide: Guide, part: GuidePart): string {
   if (part.role === "printed") return COPY.printed;
+  if (part.role === "made") return COPY.made;
   if (guide.models.has(part.id)) return COPY.makerModel;
+  if (part.drawn === null) return COPY.noPicture;
   // A shop's page is no datasheet: the guide says so where one gave the dimensions.
-  return part.drawn?.datasheet == null ? COPY.drawn : COPY.datasheet;
+  return part.drawn.datasheet === null ? COPY.drawn : COPY.datasheet;
 }
 
 /** A tick a person makes, remembered in this browser. */
@@ -150,6 +162,23 @@ export function Warning({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** The safety warnings of a place, in the server's own fixed words. */
+export function Safety({ of }: { readonly of: RuleWarnings }) {
+  if (of.length === 0) return null;
+  return (
+    <ul className="pg-guide-safety" aria-label={COPY.safety}>
+      {of.map((one) => (
+        <li key={one} className="pg-guide-warning">
+          <Icon name="octagon-x" size={18} />
+          <span>
+            <strong>{COPY.safety}.</strong> {one}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function RightWhen({ children }: { readonly children: ReactNode }) {
   return (
     <p className="pg-guide-right">
@@ -163,6 +192,7 @@ export function RightWhen({ children }: { readonly children: ReactNode }) {
 
 function sourceKey(source: Source): string {
   if (source.kind === "run") return `run ${source.file}`;
+  if (source.kind === "run_log") return `log ${String(source.line)}`;
   return source.kind === "maker" ? `maker ${source.url}` : source.kind;
 }
 
@@ -184,6 +214,10 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
               <a href={one.url} target="_blank" rel="noreferrer">
                 {one.title}
               </a>
+            ) : one.kind === "run_log" ? (
+              COPY.fromLog(one.line)
+            ) : one.kind === "arranged_after_the_run" ? (
+              COPY.arranged
             ) : (
               COPY.written
             )}

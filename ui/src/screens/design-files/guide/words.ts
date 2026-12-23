@@ -38,10 +38,27 @@ export const GUIDE_COPY = {
   warning: "Careful",
   sources: "Where this comes from",
   fromRun: "This run",
+  fromLog: (line: number) => `This run's event log, line ${String(line)}`,
   written: "Written after the run by an AI",
+  arranged: "Arranged after the run: the design gives it no position",
+  safety: "Safety",
+  noPicture: "No picture of this part",
+  noPosition: "Position not recorded in the design",
+  noAssembly: "This guide has no assembly steps.",
+  openPoints: "Open points in this design",
+  runEnd: {
+    finished: "The run finished.",
+    finished_with_open_points: "The run finished, and leaves open points in the design.",
+    unfinished: "This run did not finish, so the design is not complete.",
+  },
+  merged: "done",
+  notMerged: "not done",
   goodToKnow: "Good to know",
   changes: "What this guide changed from the design",
   printed: "Printed",
+  made: "Made from metal",
+  making: "Cut and bent parts",
+  made_: (name: string) => `Made: ${name}`,
   makerModel: "Maker's 3D model",
   datasheet: "Drawn from the datasheet",
   drawn: "Drawn by the app",
@@ -97,7 +114,7 @@ export function sectionOf(asked: string | null): SectionId {
 /** The step an address asks for, counted from 1 there and from 0 here, held inside the guide. */
 export function stepIndex(asked: string | null, count: number): number {
   const n = asked === null || !/^\d{1,3}$/.test(asked) ? 1 : Number(asked);
-  return Math.min(Math.max(n, 1), count) - 1;
+  return Math.max(Math.min(Math.max(n, 1), count) - 1, 0);
 }
 
 /** The eight sides a build is seen from, by how far round to its left the picture is taken. */

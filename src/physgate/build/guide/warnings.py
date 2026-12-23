@@ -1,0 +1,348 @@
+"""The safety warnings a guide must carry: a table in code, chosen by what the guide's parts are.
+
+A guide's own texts are written by an AI or a person and may forget a danger or soften it. The
+warnings here may not: :func:`required` works out from the guide alone which it must have, where,
+and in which words, and the checker refuses a guide that has any other. :func:`warned` puts them
+in, so nobody writes one by hand.
+
+What a part is comes from its safety category. A part with none was judged by nobody: the guide
+then says that no rule covers it, which is not the same as saying that it is safe. A category that
+the part's own role or picture gives the lie to is refused (:func:`faults`).
+
+Mains, or a net over what a person may touch, is no case for a warning: such a guide has no build
+steps at all.
+
+The table finds the dangers of a kind of part. It cannot see a fault of the design.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+from physgate.build.guide.schema import (
+    RATED,
+    Drawing,
+    Guide,
+    PowerNet,
+    RuleName,
+    RuleWarning,
+    Safety,
+    SafetyCategory,
+)
+
+#: The highest voltages a guide may lead a person to build with: alternating current, and direct
+#: current. Where a net does not say which it is, the lower one holds.
+MOST_AC_V = 50.0
+MOST_DC_V = 120.0
+
+#: A place in the guide that holds warnings: what kind of place, and its id there.
+Place = tuple[str, str]
+GUIDE: Place = ("guide", "")
+WIRING: Place = ("wiring", "")
+
+#: What some pictures and roles are, whatever a guide says of them.
+PICTURED: Mapping[Drawing, SafetyCategory] = {
+    "capacitor": "polarised_capacitor",
+    "fuse_holder": "fuse",
+    "gearmotor_25d": "motor",
+    "lipo_2s_xt60": "lithium_battery",
+}
+_BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
+_POWERED: frozenset[SafetyCategory] = _BATTERIES | {"supply"}
+
+
+def _lithium(name: str) -> str:
+    return (
+        f"{name} is a lithium battery. Charge it only with a charger made for its type, on a "
+        "surface that does not burn, and stay with it. Never join its two poles, puncture it, "
+        "bend it or let it get wet. Store it partly charged, in a fire-safe bag, away from heat. "
+        "Do not use one that is swollen, damaged or hot."
+    )
+
+
+def _unplugged(name: str) -> str:
+    return (
+        f"Leave {name} unplugged until the first power-up step. Do not build or wire anything "
+        "while it is connected."
+    )
+
+
+def _fuse(name: str, safety: Safety) -> str:
+    if safety.rating is None:
+        return f"Never bridge {name}, and never run the build without it."
+    return (
+        f"Fit {name} with the rating the design states, {safety.rating.value:g} "
+        f"{safety.rating.unit}, and no higher. Never bridge it."
+    )
+
+
+def _polarity(name: str, safety: Safety) -> str:
+    start = f"{name} has a plus leg and a minus leg, and can burst when it is turned round."
+    if safety.polarity is None:
+        return (
+            f"{start} The design does not record which leg goes where. Do not connect it until "
+            "that is known."
+        )
+    return (
+        f"{start} The plus leg goes to {safety.polarity.plus} and the minus leg to "
+        f"{safety.polarity.minus}."
+    )
+
+
+def _power_check(net: PowerNet) -> str:
+    check = (
+        f"Before any power is connected, check with a multimeter that {net.name} and "
+        f"{net.returns} are not joined. If it beeps, find the fault first."
+    )
+    if net.volts is None:
+        return f"{check} The design does not record which voltage to expect between them."
+    return (
+        f"{check} Once it is powered, the multimeter should show about {net.volts.value:g} V "
+        "between them. If it does not, disconnect the power."
+    )
+
+
+FIRST_POWER_UP = (
+    "The first time it has power, hold it so that its wheels and moving parts touch nothing, and "
+    "keep a hand near the switch. Keep fingers, hair and cables away from what turns."
+)
+SOLDER = (
+    "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder "
+    "with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
+)
+MAINS = (
+    "This design has mains voltage, or a voltage that can kill. This guide gives no steps to build "
+    "it. A person qualified for electrical work must plan and check the build."
+)
+
+
+def _sharp(name: str) -> str:
+    return (
+        f"{name} is cut metal with sharp edges and corners. Wear gloves to handle it, and remove "
+        "the burrs with a file. Clamp it before you drill, cut or bend it, and wear eye protection."
+    )
+
+
+def _rating_missing(name: str) -> str:
+    return (
+        f"The design does not record the rating of {name}. Stop here until someone who knows the "
+        "design has decided it. Do not guess."
+    )
+
+
+def _no_rule(name: str) -> str:
+    return f"No safety rule covers this part: {name}. Read what its maker says about safety first."
+
+
+def dangerous(guide: Guide) -> list[str]:
+    """What in the guide has mains, or a voltage no guide leads a person to build with."""
+    found = [
+        f"the net {net.name}"
+        for net in guide.power_nets
+        if net.volts is not None
+        and net.volts.value > (MOST_DC_V if net.current == "dc" else MOST_AC_V)
+    ]
+    judged = [(one.id, one.safety) for one in guide.parts]
+    judged += [(one.id, one.safety) for one in guide.shopping]
+    for name, safety in judged:
+        if safety is None:
+            continue
+        most = MOST_DC_V if safety.category in _BATTERIES else MOST_AC_V
+        volts = safety.rating is not None and safety.rating.unit == "V"
+        if safety.category == "mains" or (
+            volts and safety.rating is not None and safety.rating.value > most
+        ):
+            found.append(name)
+    return found
+
+
+@dataclass
+class _Asked:
+    """The warnings asked for so far, by their place; one is asked for once in a place."""
+
+    held: dict[Place, list[RuleWarning]] = field(default_factory=dict)
+
+    def at(self, places: Iterable[Place], rule: RuleName, text: str) -> None:
+        """Ask for the warning at each of ``places``, or for the whole guide where there is none."""
+        one = RuleWarning(rule=rule, text=text)
+        for place in tuple(places) or (GUIDE,):
+            held = self.held.setdefault(place, [])
+            if one not in held:
+                held.append(one)
+
+
+def _judge(
+    asked: _Asked,
+    name: str,
+    safety: Safety,
+    *,
+    steps: tuple[Place, ...],
+    lists: tuple[Place, ...],
+    wiring: tuple[Place, ...],
+    first: tuple[Place, ...],
+) -> None:
+    """Ask for what the table says of one part or shopping line."""
+    category = safety.category
+    if category == "lithium_battery":
+        asked.at((*lists, *steps), "lithium_battery", _lithium(name))
+    if category in _BATTERIES:
+        asked.at((*steps, *wiring), "battery_unplugged", _unplugged(name))
+    if category == "fuse":
+        asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety))
+    if category == "polarised_capacitor":
+        asked.at((*steps, *wiring), "polarity", _polarity(name, safety))
+    if category == "motor":
+        asked.at(first, "first_power_up", FIRST_POWER_UP)
+    if category == "cut_metal":
+        asked.at((*lists, *steps), "sharp_metal", _sharp(name))
+    if category in RATED and safety.rating is None:
+        asked.at((*lists, *steps, *wiring), "rating_missing", _rating_missing(name))
+
+
+def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
+    """Every warning the table asks of ``guide``, by the place it must stand in."""
+    asked = _Asked()
+    kind = {one.id: one.part for one in guide.instances}
+    steps: dict[str, list[Place]] = {one.id: [] for one in guide.parts}
+
+    def comes(part: str, step: str) -> None:
+        if ("step", step) not in steps[part]:
+            steps[part].append(("step", step))
+
+    for step in guide.assembly:
+        for move in step.arrivals:
+            for name in move.instances:
+                comes(kind[name], step.id)
+    for left in guide.unplaced:
+        if left.step is not None:
+            comes(left.part, left.step)
+    wiring = (WIRING,) if guide.wiring else ()
+    first = tuple(("list", one.id) for one in (*guide.program, *guide.tests)[:1])
+    category = {one.id: one.safety.category for one in guide.parts if one.safety is not None}
+    for part in guide.parts:
+        lists: tuple[Place, ...] = tuple(
+            ("shopping", item.id)
+            for item in guide.shopping
+            if any(given.part == part.id for given in item.gives)
+        )
+        lists += tuple(("making", one.part) for one in guide.making if one.part == part.id)
+        if part.safety is None:
+            asked.at(lists or steps[part.id], "no_rule", _no_rule(part.name))
+            continue
+        _judge(
+            asked,
+            part.name,
+            part.safety,
+            steps=tuple(steps[part.id]),
+            lists=lists,
+            wiring=wiring,
+            first=first,
+        )
+    for item in guide.shopping:
+        here: Place = ("shopping", item.id)
+        if item.safety is None:
+            asked.at((here,), "no_rule", _no_rule(item.name))
+        elif item.safety.category not in {category.get(given.part) for given in item.gives}:
+            # A line whose parts are of its own category is already warned of by them.
+            _judge(
+                asked, item.name, item.safety, steps=(), lists=(here,), wiring=wiring, first=first
+            )
+    for net in guide.power_nets:
+        asked.at(wiring, "power_check", _power_check(net))
+    # Wires whose joints the design does not record may well be soldered.
+    if guide.wiring and guide.joints != "plugged":
+        asked.at(wiring, "solder", SOLDER)
+    if dangerous(guide):
+        asked.at((GUIDE,), "mains", MAINS)
+    return {place: tuple(held) for place, held in asked.held.items()}
+
+
+def carried(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
+    """The rule warnings ``guide`` has, by their place."""
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    held: dict[Place, tuple[RuleWarning, ...]] = {
+        GUIDE: guide.rule_warnings,
+        WIRING: guide.wiring_rule_warnings,
+        **{("step", one.id): one.rule_warnings for one in guide.assembly},
+        **{("list", one.id): one.rule_warnings for one in lists},
+        **{("shopping", one.id): one.rule_warnings for one in guide.shopping},
+        **{("making", one.part): one.rule_warnings for one in guide.making},
+    }
+    return {place: warnings for place, warnings in held.items() if warnings}
+
+
+def warned(guide: Guide) -> Guide:
+    """``guide`` with exactly the warnings the table asks of it, whatever it had."""
+    asked = required(guide)
+
+    def lists_of[T](kind: str, held: tuple[T, ...], id_of: str = "id") -> list[T]:
+        return [
+            one.model_copy(  # type: ignore[attr-defined]
+                update={"rule_warnings": asked.get((kind, getattr(one, id_of)), ())}
+            )
+            for one in held
+        ]
+
+    checks = None if guide.wiring_checks is None else guide.wiring_checks
+    return guide.model_copy(
+        update={
+            "rule_warnings": asked.get(GUIDE, ()),
+            "wiring_rule_warnings": asked.get(WIRING, ()),
+            "assembly": tuple(lists_of("step", guide.assembly)),
+            "shopping": tuple(lists_of("shopping", guide.shopping)),
+            "making": tuple(lists_of("making", guide.making, "part")),
+            "program": tuple(lists_of("list", guide.program)),
+            "tests": tuple(lists_of("list", guide.tests)),
+            "wiring_checks": None if checks is None else lists_of("list", (checks,))[0],
+        }
+    )
+
+
+def _said(place: Place) -> str:
+    kind, name = place
+    if place == GUIDE:
+        return "the guide"
+    if place == WIRING:
+        return "the wiring"
+    what = {"step": "step", "list": "list", "shopping": "shopping line", "making": "making line"}
+    return f"the {what[kind]} {name}"
+
+
+def faults(guide: Guide) -> list[str]:
+    """Why the guide's warnings, or what it says its parts are, do not pass."""
+    found: list[str] = []
+    for part in guide.parts:
+        drawn = None if part.drawn is None else PICTURED.get(part.drawn.name)
+        true = "cut_metal" if part.role == "made" else drawn
+        said = None if part.safety is None else part.safety.category
+        if true is not None and said != true:
+            found.append(f"the part {part.id} is {true}, and its safety category says {said}")
+    judged = {one.safety.category for one in guide.parts if one.safety is not None}
+    judged |= {one.safety.category for one in guide.shopping if one.safety is not None}
+    if guide.wiring and judged & _POWERED and not guide.power_nets:
+        found.append("the guide has wiring and a battery or supply, and names no net to check")
+    if dangerous(guide):
+        steps = (guide.assembly, guide.wiring, guide.wiring_checks, guide.program, guide.tests)
+        if any(steps):
+            found.append(
+                f"{', '.join(dangerous(guide))}: mains or a dangerous voltage, "
+                "and such a guide has no build steps"
+            )
+    asked, has = required(guide), carried(guide)
+    for place in sorted(asked.keys() | has.keys()):
+        want, there = asked.get(place, ()), has.get(place, ())
+        found += [
+            f"{_said(place)} lacks the warning {one.rule}, word for word: {one.text}"
+            for one in want
+            if one not in there
+        ]
+        found += [
+            f"{_said(place)} has a warning {one.rule} that the table does not give it"
+            for one in there
+            if one not in want
+        ]
+        if len(set(there)) != len(there):
+            found.append(f"{_said(place)} has the same warning twice")
+    return found

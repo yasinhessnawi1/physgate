@@ -1,0 +1,1614 @@
+{
+  "checked": [
+    "names: 12 parts, 4 steps",
+    "safety: every warning that follows from the parts, word for word",
+    "files: 5 held to their sha256",
+    "steps: 10 placed parts, each arriving once",
+    "counts: parts list, print list and shopping list agree",
+    "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
+    "nothing floats: every part is within 0.6 mm of another",
+    "seen: every kind of part is in its step's picture",
+    "arrows: the front is where the guide says, and each wheel on its side"
+  ],
+  "guide": {
+    "assembly": [
+      {
+        "arrivals": [
+          {
+            "instances": ["plate"],
+            "start": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 40.0]
+            }
+          }
+        ],
+        "aside": [],
+        "camera": {
+          "azimuth": {
+            "unit": "deg",
+            "value": 40.0
+          },
+          "distance": {
+            "unit": "mm",
+            "value": 260.0
+          },
+          "elevation": {
+            "unit": "deg",
+            "value": 30.0
+          },
+          "target": {
+            "unit": "mm",
+            "value": [0.0, 0.0, 2.0]
+          }
+        },
+        "id": "plate_down",
+        "link": null,
+        "moves": [],
+        "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": ["Do this first.", "Then do that."],
+        "title": "Plate on the table",
+        "tools": [],
+        "warning": null
+      },
+      {
+        "arrivals": [
+          {
+            "instances": ["washer_left", "washer_right", "screw_left", "screw_right"],
+            "start": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 30.0]
+            }
+          },
+          {
+            "instances": ["nut_left", "nut_right"],
+            "start": {
+              "unit": "mm",
+              "value": [0.0, 0.0, -30.0]
+            }
+          }
+        ],
+        "aside": [],
+        "camera": {
+          "azimuth": {
+            "unit": "deg",
+            "value": 40.0
+          },
+          "distance": {
+            "unit": "mm",
+            "value": 260.0
+          },
+          "elevation": {
+            "unit": "deg",
+            "value": 30.0
+          },
+          "target": {
+            "unit": "mm",
+            "value": [0.0, 0.0, 2.0]
+          }
+        },
+        "id": "screws_in",
+        "link": null,
+        "moves": [],
+        "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": ["Do this first.", "Then do that."],
+        "title": "Screws in",
+        "tools": ["Hex key 2.5 mm"],
+        "warning": "Do not use a longer screw."
+      },
+      {
+        "arrivals": [
+          {
+            "instances": ["sensor", "plug"],
+            "start": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 40.0]
+            }
+          }
+        ],
+        "aside": [],
+        "camera": {
+          "azimuth": {
+            "unit": "deg",
+            "value": 40.0
+          },
+          "distance": {
+            "unit": "mm",
+            "value": 260.0
+          },
+          "elevation": {
+            "unit": "deg",
+            "value": 30.0
+          },
+          "target": {
+            "unit": "mm",
+            "value": [0.0, 0.0, 2.0]
+          }
+        },
+        "id": "sensor_on",
+        "link": "wire",
+        "moves": [],
+        "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": ["Do this first.", "Then do that."],
+        "title": "Sensor on the plate",
+        "tools": [],
+        "warning": null
+      },
+      {
+        "arrivals": [
+          {
+            "instances": ["bracket"],
+            "start": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 40.0]
+            }
+          }
+        ],
+        "aside": [],
+        "camera": {
+          "azimuth": {
+            "unit": "deg",
+            "value": 40.0
+          },
+          "distance": {
+            "unit": "mm",
+            "value": 260.0
+          },
+          "elevation": {
+            "unit": "deg",
+            "value": 30.0
+          },
+          "target": {
+            "unit": "mm",
+            "value": [0.0, 0.0, 2.0]
+          }
+        },
+        "id": "bracket_on",
+        "link": null,
+        "moves": [],
+        "right_when": "It lies flat.",
+        "rule_warnings": [
+          {
+            "rule": "sharp_metal",
+            "text": "Bracket is cut metal with sharp edges and corners. Wear gloves to handle it, and remove the burrs with a file. Clamp it before you drill, cut or bend it, and wear eye protection."
+          },
+          {
+            "rule": "lithium_battery",
+            "text": "LiPo battery is a lithium battery. Charge it only with a charger made for its type, on a surface that does not burn, and stay with it. Never join its two poles, puncture it, bend it or let it get wet. Store it partly charged, in a fire-safe bag, away from heat. Do not use one that is swollen, damaged or hot."
+          },
+          {
+            "rule": "battery_unplugged",
+            "text": "Leave LiPo battery unplugged until the first power-up step. Do not build or wire anything while it is connected."
+          },
+          {
+            "rule": "fuse",
+            "text": "Fit Fuse with the rating the design states, 2 A, and no higher. Never bridge it."
+          },
+          {
+            "rule": "polarity",
+            "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to +5V and the minus leg to GND."
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": ["Lay it on."],
+        "title": "Bracket on the sensor",
+        "tools": [],
+        "warning": null
+      }
+    ],
+    "cables": [
+      {
+        "colour": "red_wire",
+        "id": "lead",
+        "name": "Sensor lead",
+        "points": [
+          {
+            "unit": "mm",
+            "value": [0.0, 6.0, 8.0]
+          },
+          {
+            "unit": "mm",
+            "value": [0.0, 20.0, 16.0]
+          },
+          {
+            "unit": "mm",
+            "value": [0.0, 27.0, 20.0]
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "step": "sensor_on",
+        "width": {
+          "unit": "mm",
+          "value": 1.2
+        }
+      }
+    ],
+    "changes": [
+      {
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": "It is easier to find.",
+        "title": "A longer screw"
+      }
+    ],
+    "facts": [
+      {
+        "label": "Finished weight",
+        "source": {
+          "file": "modules/stand/results/parts.tsv",
+          "kind": "run"
+        },
+        "value": {
+          "unit": "kg",
+          "value": 0.05
+        }
+      }
+    ],
+    "files": [
+      {
+        "file": "making/bracket.step",
+        "sha256": "26bc00aab228090c3200c04badb0b00620df848f2fef515cd61dff8a07e85a7c",
+        "size": {
+          "unit": "byte",
+          "value": 62
+        },
+        "what": "Bracket, to cut and bend"
+      },
+      {
+        "file": "parts/bracket.glb",
+        "sha256": "dcb262ac5e1acf99be496fd229886c810014537f3b6e027bc45475ebfa5de48e",
+        "size": {
+          "unit": "byte",
+          "value": 1220
+        },
+        "what": "Bracket, for the 3D view"
+      },
+      {
+        "file": "parts/plate.glb",
+        "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1",
+        "size": {
+          "unit": "byte",
+          "value": 4672
+        },
+        "what": "Plate, for the 3D view"
+      },
+      {
+        "file": "print/plate.stl",
+        "sha256": "bb82087e19e722a9ce7e03814fee63ed39b15f6de8fffb18e7262bffb97976e6",
+        "size": {
+          "unit": "byte",
+          "value": 7935
+        },
+        "what": "Plate, to print"
+      },
+      {
+        "file": "programs/check.ino",
+        "sha256": "b899ea7955ad542f3e0379594aa47331d02c67bea234f53284b5c365b01c6cc8",
+        "size": {
+          "unit": "byte",
+          "value": 52
+        },
+        "what": "The check program"
+      }
+    ],
+    "fits": [
+      {
+        "most": {
+          "unit": "mm**3",
+          "value": 6.0
+        },
+        "parts": ["nut", "screw"],
+        "reason": "The screw's thread turns into the nut's.",
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      }
+    ],
+    "front": {
+      "at": "plug",
+      "forward": "+y"
+    },
+    "instances": [
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "plate",
+        "part": "plate",
+        "position": {
+          "unit": "mm",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "washer_left",
+        "part": "washer",
+        "position": {
+          "unit": "mm",
+          "value": [-20.0, 0.0, 4.25]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "screw_left",
+        "part": "screw",
+        "position": {
+          "unit": "mm",
+          "value": [-20.0, 0.0, 4.5]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "nut_left",
+        "part": "nut",
+        "position": {
+          "unit": "mm",
+          "value": [-20.0, 0.0, -1.2]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "washer_right",
+        "part": "washer",
+        "position": {
+          "unit": "mm",
+          "value": [20.0, 0.0, 4.25]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "screw_right",
+        "part": "screw",
+        "position": {
+          "unit": "mm",
+          "value": [20.0, 0.0, 4.5]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "nut_right",
+        "part": "nut",
+        "position": {
+          "unit": "mm",
+          "value": [20.0, 0.0, -1.2]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "sensor",
+        "part": "sensor",
+        "position": {
+          "unit": "mm",
+          "value": [0.0, 0.0, 4.0]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": "It hangs in its own wire.",
+        "id": "plug",
+        "part": "plug",
+        "position": {
+          "unit": "mm",
+          "value": [0.0, 30.0, 20.0]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        }
+      },
+      {
+        "apart": null,
+        "hangs": null,
+        "id": "bracket",
+        "part": "bracket",
+        "position": {
+          "unit": "mm",
+          "value": [0.0, 0.0, 10.0]
+        },
+        "rotation": {
+          "unit": "deg",
+          "value": [0.0, 0.0, 0.0]
+        },
+        "source": {
+          "kind": "arranged_after_the_run"
+        }
+      }
+    ],
+    "joints": "soldered",
+    "kind": "build_guide",
+    "making": [
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "file": "making/bracket.step",
+        "material": "Aluminium, 1.5 mm",
+        "part": "bracket",
+        "rule_warnings": [
+          {
+            "rule": "sharp_metal",
+            "text": "Bracket is cut metal with sharp edges and corners. Wear gloves to handle it, and remove the burrs with a file. Clamp it before you drill, cut or bend it, and wear eye protection."
+          }
+        ],
+        "source": {
+          "file": "modules/stand/assembly.py",
+          "kind": "run"
+        },
+        "text": "Cut it out."
+      }
+    ],
+    "making_note": null,
+    "notes": [
+      {
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": "Nothing here is urgent.",
+        "title": "Take your time"
+      }
+    ],
+    "open_points": [
+      {
+        "source": {
+          "kind": "run_log",
+          "line": {
+            "unit": "line",
+            "value": 12
+          }
+        },
+        "text": "Its own record says so.",
+        "title": "The stand may tip"
+      }
+    ],
+    "parts": [
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": "parts/plate.glb",
+        "id": "plate",
+        "maker": null,
+        "name": "Plate",
+        "role": "printed",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 2
+        },
+        "drawn": {
+          "datasheet": null,
+          "name": "screw_socket",
+          "resistance": null,
+          "sizes": {
+            "length": {
+              "unit": "mm",
+              "value": 10.0
+            }
+          }
+        },
+        "file": null,
+        "id": "screw",
+        "maker": null,
+        "name": "Screw M3 × 10",
+        "role": "fastener",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [
+          {
+            "bore": null,
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, -5.0]
+            },
+            "kind": "cylinder",
+            "length": {
+              "unit": "mm",
+              "value": 10.0
+            },
+            "radius": {
+              "unit": "mm",
+              "value": 1.5
+            },
+            "rotation": null
+          },
+          {
+            "bore": null,
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 1.5]
+            },
+            "kind": "cylinder",
+            "length": {
+              "unit": "mm",
+              "value": 3.0
+            },
+            "radius": {
+              "unit": "mm",
+              "value": 2.75
+            },
+            "rotation": null
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 2
+        },
+        "drawn": {
+          "datasheet": null,
+          "name": "washer",
+          "resistance": null,
+          "sizes": {
+            "height": {
+              "unit": "mm",
+              "value": 0.5
+            },
+            "inner": {
+              "unit": "mm",
+              "value": 3.2
+            },
+            "outer": {
+              "unit": "mm",
+              "value": 7.0
+            }
+          }
+        },
+        "file": null,
+        "id": "washer",
+        "maker": null,
+        "name": "Washer M3",
+        "role": "fastener",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [
+          {
+            "bore": {
+              "unit": "mm",
+              "value": 3.2
+            },
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 0.0]
+            },
+            "kind": "cylinder",
+            "length": {
+              "unit": "mm",
+              "value": 0.5
+            },
+            "radius": {
+              "unit": "mm",
+              "value": 3.5
+            },
+            "rotation": null
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 2
+        },
+        "drawn": {
+          "datasheet": null,
+          "name": "nut",
+          "resistance": null,
+          "sizes": {
+            "across_flats": {
+              "unit": "mm",
+              "value": 5.5
+            },
+            "height": {
+              "unit": "mm",
+              "value": 2.4
+            }
+          }
+        },
+        "file": null,
+        "id": "nut",
+        "maker": null,
+        "name": "Nut M3",
+        "role": "fastener",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [
+          {
+            "bore": {
+              "unit": "mm",
+              "value": 2.6
+            },
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 0.0]
+            },
+            "kind": "cylinder",
+            "length": {
+              "unit": "mm",
+              "value": 2.4
+            },
+            "radius": {
+              "unit": "mm",
+              "value": 2.9
+            },
+            "rotation": null
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": {
+          "datasheet": null,
+          "name": "tb6612_carrier",
+          "resistance": null,
+          "sizes": {}
+        },
+        "file": null,
+        "id": "sensor",
+        "maker": {
+          "file": "sensor.step",
+          "position": {
+            "unit": "mm",
+            "value": [0.0, 0.0, 0.0]
+          },
+          "rotation": {
+            "unit": "deg",
+            "value": [0.0, 0.0, 0.0]
+          },
+          "source": {
+            "kind": "maker",
+            "title": "Sensor 3D model",
+            "url": "https://maker.example/part"
+          },
+          "step_sha256": "26bc00aab228090c3200c04badb0b00620df848f2fef515cd61dff8a07e85a7c"
+        },
+        "name": "Sensor",
+        "role": "bought",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [
+          {
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 3.0]
+            },
+            "kind": "box",
+            "rotation": null,
+            "size": {
+              "unit": "mm",
+              "value": [16.0, 12.0, 6.0]
+            }
+          }
+        ],
+        "source": {
+          "kind": "maker",
+          "title": "Sensor datasheet",
+          "url": "https://maker.example/part"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": {
+          "datasheet": null,
+          "name": "xt60_socket",
+          "resistance": null,
+          "sizes": {}
+        },
+        "file": null,
+        "id": "plug",
+        "maker": null,
+        "name": "Plug",
+        "role": "bought",
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [
+          {
+            "centre": {
+              "unit": "mm",
+              "value": [0.0, 0.0, 0.0]
+            },
+            "kind": "box",
+            "rotation": null,
+            "size": {
+              "unit": "mm",
+              "value": [6.0, 6.0, 6.0]
+            }
+          }
+        ],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": "parts/bracket.glb",
+        "id": "bracket",
+        "maker": null,
+        "name": "Bracket",
+        "role": "made",
+        "safety": {
+          "category": "cut_metal",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": null,
+        "id": "battery",
+        "maker": null,
+        "name": "LiPo battery",
+        "role": "bought",
+        "safety": {
+          "category": "lithium_battery",
+          "polarity": null,
+          "rating": {
+            "unit": "V",
+            "value": 7.4
+          }
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": null,
+        "id": "fuse",
+        "maker": null,
+        "name": "Fuse",
+        "role": "bought",
+        "safety": {
+          "category": "fuse",
+          "polarity": null,
+          "rating": {
+            "unit": "A",
+            "value": 2.0
+          }
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": null,
+        "id": "capacitor",
+        "maker": null,
+        "name": "Capacitor 100 uF",
+        "role": "bought",
+        "safety": {
+          "category": "polarised_capacitor",
+          "polarity": {
+            "minus": "GND",
+            "plus": "+5V"
+          },
+          "rating": null
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": null,
+        "id": "motor",
+        "maker": null,
+        "name": "Motor",
+        "role": "bought",
+        "safety": {
+          "category": "motor",
+          "polarity": null,
+          "rating": null
+        },
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "drawn": null,
+        "file": null,
+        "id": "tape",
+        "maker": null,
+        "name": "Strange tape",
+        "role": "bought",
+        "safety": null,
+        "shape": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      }
+    ],
+    "power_nets": [
+      {
+        "current": "dc",
+        "name": "+5V",
+        "returns": "GND",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "volts": {
+          "unit": "V",
+          "value": 5.0
+        }
+      }
+    ],
+    "print_note": "Clean the holes.",
+    "print_settings": [
+      {
+        "name": "Layers",
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "value": {
+          "unit": "mm",
+          "value": 0.2
+        }
+      },
+      {
+        "name": "Plastic",
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "value": "PLA"
+      }
+    ],
+    "prints": [
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "file": "print/plate.stl",
+        "part": "plate",
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "text": "Lies flat."
+      }
+    ],
+    "program": [
+      {
+        "id": "load",
+        "intro": null,
+        "rule_warnings": [
+          {
+            "rule": "first_power_up",
+            "text": "The first time it has power, hold it so that its wheels and moving parts touch nothing, and keep a hand near the switch. Keep fingers, hair and cables away from what turns."
+          }
+        ],
+        "steps": [
+          {
+            "file": "programs/check.ino",
+            "id": "upload",
+            "key": null,
+            "right_when": "It says done.",
+            "shows": [],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "text": "Press the arrow.",
+            "title": "Upload",
+            "warning": null
+          }
+        ],
+        "title": "Load the program",
+        "warning": null
+      }
+    ],
+    "rails": [
+      {
+        "colour": "black_wire",
+        "name": "GND"
+      }
+    ],
+    "rule_warnings": [],
+    "run": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "modules": [
+        {
+          "merged": true,
+          "module": "stand",
+          "shows": null
+        }
+      ],
+      "state": "finished_with_open_points",
+      "why": []
+    },
+    "schema": 2,
+    "shopping": [
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 2
+            },
+            "part": "screw"
+          },
+          {
+            "count": {
+              "unit": "piece",
+              "value": 2
+            },
+            "part": "washer"
+          },
+          {
+            "count": {
+              "unit": "piece",
+              "value": 2
+            },
+            "part": "nut"
+          }
+        ],
+        "group": "Screws",
+        "id": "fasteners",
+        "lab": true,
+        "name": "Screws, washers and nuts",
+        "note": null,
+        "price": null,
+        "price_each": false,
+        "rule_warnings": [],
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shops": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "supplies": [],
+        "why": "They hold the stand together."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "sensor"
+          },
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "plug"
+          }
+        ],
+        "group": "Electronics",
+        "id": "sensor",
+        "lab": false,
+        "name": "Sensor with its plug",
+        "note": null,
+        "price": {
+          "unit": "NOK",
+          "value": 12.5
+        },
+        "price_each": false,
+        "rule_warnings": [],
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shops": [
+          {
+            "name": "A shop",
+            "url": "https://shop.example/sensor"
+          }
+        ],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "It feels what happens."
+      },
+      {
+        "gives": [],
+        "group": "Tools",
+        "id": "meter",
+        "lab": true,
+        "name": "Multimeter, and hex keys",
+        "note": null,
+        "price": null,
+        "price_each": false,
+        "rule_warnings": [],
+        "safety": {
+          "category": "none",
+          "polarity": null,
+          "rating": null
+        },
+        "shops": [],
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        },
+        "supplies": ["multimeter", "hex_keys"],
+        "why": "To check the wires."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "battery"
+          }
+        ],
+        "group": "Power",
+        "id": "battery",
+        "lab": false,
+        "name": "LiPo battery",
+        "note": null,
+        "price": {
+          "unit": "GBP",
+          "value": 3.5
+        },
+        "price_each": false,
+        "rule_warnings": [
+          {
+            "rule": "lithium_battery",
+            "text": "LiPo battery is a lithium battery. Charge it only with a charger made for its type, on a surface that does not burn, and stay with it. Never join its two poles, puncture it, bend it or let it get wet. Store it partly charged, in a fire-safe bag, away from heat. Do not use one that is swollen, damaged or hot."
+          }
+        ],
+        "safety": {
+          "category": "lithium_battery",
+          "polarity": null,
+          "rating": {
+            "unit": "V",
+            "value": 7.4
+          }
+        },
+        "shops": [],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "The design names it."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "fuse"
+          }
+        ],
+        "group": "Power",
+        "id": "fuse",
+        "lab": false,
+        "name": "Fuse",
+        "note": null,
+        "price": {
+          "unit": "GBP",
+          "value": 3.5
+        },
+        "price_each": false,
+        "rule_warnings": [
+          {
+            "rule": "fuse",
+            "text": "Fit Fuse with the rating the design states, 2 A, and no higher. Never bridge it."
+          }
+        ],
+        "safety": {
+          "category": "fuse",
+          "polarity": null,
+          "rating": {
+            "unit": "A",
+            "value": 2.0
+          }
+        },
+        "shops": [],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "The design names it."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "capacitor"
+          }
+        ],
+        "group": "Power",
+        "id": "capacitor",
+        "lab": false,
+        "name": "Capacitor 100 uF",
+        "note": null,
+        "price": {
+          "unit": "GBP",
+          "value": 3.5
+        },
+        "price_each": false,
+        "rule_warnings": [],
+        "safety": {
+          "category": "polarised_capacitor",
+          "polarity": {
+            "minus": "GND",
+            "plus": "+5V"
+          },
+          "rating": null
+        },
+        "shops": [],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "The design names it."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "motor"
+          }
+        ],
+        "group": "Power",
+        "id": "motor",
+        "lab": false,
+        "name": "Motor",
+        "note": null,
+        "price": {
+          "unit": "GBP",
+          "value": 3.5
+        },
+        "price_each": false,
+        "rule_warnings": [],
+        "safety": {
+          "category": "motor",
+          "polarity": null,
+          "rating": null
+        },
+        "shops": [],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "The design names it."
+      },
+      {
+        "gives": [
+          {
+            "count": {
+              "unit": "piece",
+              "value": 1
+            },
+            "part": "tape"
+          }
+        ],
+        "group": "Power",
+        "id": "tape",
+        "lab": false,
+        "name": "Strange tape",
+        "note": null,
+        "price": {
+          "unit": "GBP",
+          "value": 3.5
+        },
+        "price_each": false,
+        "rule_warnings": [
+          {
+            "rule": "no_rule",
+            "text": "No safety rule covers this part: Strange tape. Read what its maker says about safety first."
+          }
+        ],
+        "safety": null,
+        "shops": [],
+        "source": {
+          "kind": "maker",
+          "title": "A shop",
+          "url": "https://maker.example/part"
+        },
+        "supplies": [],
+        "why": "The design names it."
+      }
+    ],
+    "shopping_note": null,
+    "summary": "A plate, two screws and a sensor.",
+    "tests": [
+      {
+        "id": "try",
+        "intro": null,
+        "rule_warnings": [],
+        "steps": [
+          {
+            "file": null,
+            "id": "wave",
+            "key": "1",
+            "right_when": "It answers.",
+            "shows": [
+              {
+                "kind": "part",
+                "part": "sensor"
+              },
+              {
+                "arrows": [
+                  {
+                    "kind": "tilt_forward"
+                  },
+                  {
+                    "at": "sensor",
+                    "kind": "points_at"
+                  }
+                ],
+                "azimuth": {
+                  "unit": "deg",
+                  "value": 40.0
+                },
+                "elevation": {
+                  "unit": "deg",
+                  "value": 20.0
+                },
+                "kind": "build"
+              }
+            ],
+            "source": {
+              "kind": "written_after_the_run_by_an_ai"
+            },
+            "text": "Wave at the sensor.",
+            "title": "Wave",
+            "warning": null
+          }
+        ],
+        "title": "Try it",
+        "warning": null
+      }
+    ],
+    "title": "Build a small stand",
+    "troubles": [
+      {
+        "fix": "Plug it in.",
+        "reason": "No power",
+        "see": "Nothing happens",
+        "source": {
+          "kind": "written_after_the_run_by_an_ai"
+        }
+      }
+    ],
+    "unplaced": [
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "part": "battery",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "step": "bracket_on",
+        "why": "The design names it and gives it no place."
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "part": "fuse",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "step": "bracket_on",
+        "why": "The design names it and gives it no place."
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "part": "capacitor",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "step": "bracket_on",
+        "why": "The design names it and gives it no place."
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "part": "motor",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "step": "bracket_on",
+        "why": "The design names it and gives it no place."
+      },
+      {
+        "count": {
+          "unit": "piece",
+          "value": 1
+        },
+        "part": "tape",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "step": "bracket_on",
+        "why": "The design names it and gives it no place."
+      }
+    ],
+    "wiring": [
+      {
+        "id": "power",
+        "left": "Plug",
+        "left_part": "plug",
+        "right": "Sensor",
+        "right_part": "sensor",
+        "source": {
+          "file": "modules/wiring/stand.kicad_sch",
+          "kind": "run"
+        },
+        "text": null,
+        "title": "Sensor power",
+        "warning": null,
+        "wires": [
+          {
+            "colour": "red_wire",
+            "end": "VCC",
+            "start": "Plus"
+          },
+          {
+            "colour": "white_wire",
+            "end": "GND",
+            "start": "Minus"
+          }
+        ]
+      }
+    ],
+    "wiring_checks": {
+      "id": "meter",
+      "intro": null,
+      "rule_warnings": [],
+      "steps": [
+        {
+          "file": null,
+          "id": "beep",
+          "key": null,
+          "right_when": null,
+          "shows": [
+            {
+              "kind": "supply",
+              "supply": "multimeter_beep"
+            }
+          ],
+          "source": {
+            "kind": "written_after_the_run_by_an_ai"
+          },
+          "text": "Touch the tips.",
+          "title": "Beep",
+          "warning": null
+        }
+      ],
+      "title": "Check with a multimeter",
+      "warning": null
+    },
+    "wiring_note": null,
+    "wiring_rule_warnings": [
+      {
+        "rule": "battery_unplugged",
+        "text": "Leave LiPo battery unplugged until the first power-up step. Do not build or wire anything while it is connected."
+      },
+      {
+        "rule": "fuse",
+        "text": "Fit Fuse with the rating the design states, 2 A, and no higher. Never bridge it."
+      },
+      {
+        "rule": "polarity",
+        "text": "Capacitor 100 uF has a plus leg and a minus leg, and can burst when it is turned round. The plus leg goes to +5V and the minus leg to GND."
+      },
+      {
+        "rule": "power_check",
+        "text": "Before any power is connected, check with a multimeter that +5V and GND are not joined. If it beeps, find the fault first. Once it is powered, the multimeter should show about 5 V between them. If it does not, disconnect the power."
+      },
+      {
+        "rule": "solder",
+        "text": "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
+      }
+    ],
+    "wiring_warning": "Plus and minus must never touch."
+  },
+  "models": {
+    "bracket": {
+      "sha256": "dcb262ac5e1acf99be496fd229886c810014537f3b6e027bc45475ebfa5de48e"
+    },
+    "plate": {
+      "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
+    }
+  },
+  "sha256": "183940b886a95d2778a562a0c9e6a18b49b6f0851d9e956130cffd65235cb8ae",
+  "state": "shown"
+}

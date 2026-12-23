@@ -6,7 +6,14 @@ the fixes. A field this version does not name is refused, and so is a bare numbe
 ``{"value": 4.0, "unit": "mm"}``.
 
 **Where an entry comes from is part of it.** ``source`` is one of three: a file of the run, a
-maker's page, or written after the run by an AI. Nothing is without one.
+maker's page, or written after the run by an AI. Nothing is without one. A placed part or a
+cable may say a fourth thing: it was arranged after the run, since the run gave it no place.
+
+**Two versions.** The second says how the run ended (``run``), so a run that did not finish can
+show what it has and no assembly; lists cut and bent metal beside printed parts (``making``) and
+the parts the run gave no position (``unplaced``); names the design's open points; and carries
+the safety warnings that follow from what the parts are (:mod:`.warnings`). A guide of the first
+version is read as it always was and has none of these.
 
 **One frame.** Positions are in the run's own assembly frame, in millimetres with z up. A pose is
 a rotation and then a position: the rotation is about the part's own x, y and z in that order of
@@ -37,7 +44,9 @@ from pydantic import (
 )
 
 KIND = "build_guide"
-SCHEMA = 1
+#: The version a guide is written in now, and the first one, which is still read.
+SCHEMA = 2
+FIRST_SCHEMA = 1
 #: The most bytes a guide may have.
 MAX_GUIDE_BYTES = 4 * 1024 * 1024
 
@@ -83,6 +92,7 @@ Drawing = Literal[
     "o_ring",
     "pin_strip",
     "plain_block",
+    "plain_cylinder",
     "resistor",
     "screw_button",
     "screw_set",
@@ -108,6 +118,7 @@ DRAWN_SIZES: Mapping[str, tuple[str, ...]] = {
     "o_ring": ("ring_radius", "section_radius"),
     "pin_strip": ("length",),
     "plain_block": ("height", "length", "width"),
+    "plain_cylinder": ("height", "radius"),
     "screw_button": ("length",),
     "screw_set": ("length",),
     "screw_socket": ("length",),
@@ -230,7 +241,7 @@ class Price(_Held):
     """A price as a shop's page gave it."""
 
     value: Annotated[Finite, Field(gt=0)]
-    unit: Literal["EUR", "NOK", "SEK", "USD"]
+    unit: Literal["EUR", "GBP", "NOK", "SEK", "USD"]
 
 
 class Figure(_Held):
@@ -264,11 +275,106 @@ class WrittenAfter(_Held):
     kind: Literal["written_after_the_run_by_an_ai"]
 
 
+class ArrangedAfter(_Held):
+    """Put in its place after the run, by code: the run gave it none. Never said of a text."""
+
+    kind: Literal["arranged_after_the_run"]
+
+
+class LineNumber(_Held):
+    """A line of a file, counted from 1."""
+
+    value: Annotated[int, Field(ge=1)]
+    unit: Literal["line"]
+
+
+class FromLog(_Held):
+    """A line of the run's event log, which lies beside its work and not in it."""
+
+    kind: Literal["run_log"]
+    line: LineNumber
+
+
 Source = Annotated[FromRun | FromMaker | WrittenAfter, Field(discriminator="kind")]
+#: Where a part in its place, or a cable, comes from.
+PlaceSource = Annotated[
+    FromRun | FromMaker | WrittenAfter | ArrangedAfter, Field(discriminator="kind")
+]
 
 
 class _Sourced(_Held):
     source: Source
+
+
+# -- safety --------------------------------------------------------------------------------------
+
+#: What a part is, to the table of safety warnings. ``none`` is a judgement that no rule of the
+#: table is about it; a part nobody judged has no category at all, and the guide then says so.
+SafetyCategory = Literal[
+    "battery",
+    "cut_metal",
+    "fuse",
+    "lithium_battery",
+    "mains",
+    "motor",
+    "none",
+    "polarised_capacitor",
+    "supply",
+]
+#: The unit of the one rating a part of each of these categories must have.
+RATED: Mapping[str, str] = {
+    "battery": "V",
+    "fuse": "A",
+    "lithium_battery": "V",
+    "supply": "V",
+}
+#: The rules of the table, by name. A warning's words are the table's own, never a guide's.
+RuleName = Literal[
+    "battery_unplugged",
+    "first_power_up",
+    "fuse",
+    "lithium_battery",
+    "mains",
+    "no_rule",
+    "polarity",
+    "power_check",
+    "rating_missing",
+    "sharp_metal",
+    "solder",
+]
+
+
+class Polarity(_Held):
+    """Which net each leg of a polarised capacitor goes to."""
+
+    plus: Line
+    minus: Line
+
+
+class Safety(_Held):
+    """What a part is to the table of warnings, and the figures its warnings say."""
+
+    category: SafetyCategory
+    #: The rating the design states; none where it states none, and the guide then says so.
+    rating: Figure | None = None
+    polarity: Polarity | None = None
+
+    @model_validator(mode="after")
+    def _of_its_category(self) -> Self:
+        if self.rating is not None and self.rating.unit != RATED.get(self.category):
+            msg = f"a rating of {self.category} is in {RATED.get(self.category, 'no unit')}"
+            raise ValueError(msg)
+        if self.polarity is not None and self.category != "polarised_capacitor":
+            msg = "only a polarised capacitor says which leg goes to which net"
+            raise ValueError(msg)
+        return self
+
+
+class RuleWarning(_Held):
+    """A warning the table asks for: the rule's name, and the table's own words."""
+
+    rule: RuleName
+    text: Text
 
 
 # -- parts ---------------------------------------------------------------------------------------
@@ -406,29 +512,34 @@ class Part(_Sourced):
 
     id: Id
     name: Line
-    role: Literal["printed", "bought", "fastener"]
+    #: ``made`` is cut or bent from metal, to a file of the run.
+    role: Literal["printed", "made", "bought", "fastener"]
     count: Count
-    #: A printed part's mesh, a file the guide names.
+    #: A printed or made part's mesh, a file the guide names.
     file: GuideFile | None = None
     shape: Annotated[tuple[Solid, ...], Field(max_length=64)] = ()
     drawn: Drawn | None = None
     maker: MakerModel | None = None
+    #: None where nobody judged it: the guide then says that no rule covers it.
+    safety: Safety | None = None
 
     @model_validator(mode="after")
     def _one_solid(self) -> Self:
-        if self.role == "printed":
+        if self.role in ("printed", "made"):
             if self.file is None or self.shape or self.drawn or self.maker:
-                msg = "a printed part is the run's own file, and nothing else"
+                msg = f"a {self.role} part is the run's own file, and nothing else"
                 raise ValueError(msg)
-        elif self.file is not None or not self.shape or self.drawn is None:
+        elif self.file is not None or bool(self.shape) != (self.drawn is not None):
+            # Neither, where the run records no size: such a part may be listed and not placed.
             msg = "a bought part names the space it takes and the picture drawn of it"
             raise ValueError(msg)
         return self
 
 
-class Instance(_Sourced):
+class Instance(_Held):
     """One part in its place."""
 
+    source: PlaceSource
     id: Id
     part: Id
     position: Position
@@ -439,6 +550,15 @@ class Instance(_Sourced):
     apart: Position | None = None
 
 
+class Unplaced(_Sourced):
+    """Parts the build needs and the run gave no position: how many, why, and their step."""
+
+    part: Id
+    count: Count
+    why: Line
+    step: Id | None = None
+
+
 class Fit(_Sourced):
     """Two kinds of part that share space on purpose, how much at most, and why."""
 
@@ -447,9 +567,10 @@ class Fit(_Sourced):
     reason: Line
 
 
-class Cable(_Sourced):
+class Cable(_Held):
     """A wire drawn through points. It is a picture: no rule is checked on it."""
 
+    source: PlaceSource
     id: Id
     name: Line
     colour: WireColour
@@ -488,8 +609,10 @@ class AssemblyStep(_Sourced):
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None
+    rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
     link: Literal["wire", "program", "test"] | None = None
-    arrivals: Annotated[tuple[Move, ...], Field(min_length=1, max_length=100)]
+    #: None where every part the step brings has no recorded position.
+    arrivals: Annotated[tuple[Move, ...], Field(max_length=100)]
     #: Parts of an earlier step that move into their place in this one.
     moves: Annotated[tuple[Move, ...], Field(max_length=100)] = ()
     #: Parts of an earlier step laid aside: placed, and not drawn in this step.
@@ -528,6 +651,22 @@ class Rail(_Held):
 
     name: Line
     colour: WireColour
+
+
+class Volts(_Held):
+    """A voltage, more than none."""
+
+    value: Annotated[Finite, Field(gt=0)]
+    unit: Literal["V"]
+
+
+class PowerNet(_Sourced):
+    """A net that feeds something: its voltage where the design states one, and its return."""
+
+    name: Line
+    returns: Line
+    volts: Volts | None = None
+    current: Literal["ac", "dc"] | None = None
 
 
 class Front(_Held):
@@ -615,6 +754,7 @@ class DoList(_Held):
     title: Line
     intro: Text | None = None
     warning: Text | None = None
+    rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
     steps: Annotated[tuple[DoStep, ...], Field(min_length=1, max_length=100)]
 
 
@@ -648,6 +788,9 @@ class ShoppingItem(_Sourced):
     gives: Annotated[tuple[Given, ...], Field(max_length=50)] = ()
     #: The tools and supplies in it, which are no parts of the build.
     supplies: Annotated[tuple[Supply, ...], Field(max_length=6)] = ()
+    #: None where nobody judged it: the line then says that no rule covers it.
+    safety: Safety | None = None
+    rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
 
     @model_validator(mode="after")
     def _has_a_picture(self) -> Self:
@@ -670,6 +813,17 @@ class PrintItem(_Sourced):
     count: Count
     text: Text
     file: GuideFile
+
+
+class MakeItem(_Sourced):
+    """One part cut or bent from metal: how many, from what, how, and the file it is made to."""
+
+    part: Id
+    count: Count
+    material: Line | None = None
+    text: Text
+    file: GuideFile
+    rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
 
 
 class Setting(_Sourced):
@@ -701,6 +855,43 @@ class Trouble(_Sourced):
     fix: Text
 
 
+class ModuleEnd(_Held):
+    """One module of the design, and whether its work was merged."""
+
+    module: Line
+    merged: bool
+    #: What the run's log shows of one that was not.
+    shows: Text | None = None
+
+
+class RunStatus(_Held):
+    """How the run ended, as its event log replays."""
+
+    state: Literal["finished", "finished_with_open_points", "unfinished"]
+    commit: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+    modules: Annotated[tuple[ModuleEnd, ...], Field(max_length=50)]
+    #: Why it did not finish; empty for a run that did.
+    why: Annotated[tuple[Text, ...], Field(max_length=50)] = ()
+
+    @model_validator(mode="after")
+    def _agrees(self) -> Self:
+        if (self.state == "unfinished") != bool(self.why):
+            msg = "a run that did not finish says why, and one that did has nothing to say"
+            raise ValueError(msg)
+        if self.state != "unfinished" and not all(one.merged for one in self.modules):
+            msg = "a run with a module that was not merged did not finish"
+            raise ValueError(msg)
+        return self
+
+
+class OpenPoint(_Held):
+    """Something the run's own records leave open in the design."""
+
+    title: Line
+    text: Text
+    source: Annotated[FromRun | FromLog, Field(discriminator="kind")]
+
+
 class Listed(_Held):
     """A file the guide names: its bytes, its size and what it is."""
 
@@ -714,28 +905,46 @@ class Guide(_Held):
     """The whole build guide."""
 
     kind: Literal["build_guide"]
-    schema_: Literal[1] = Field(alias="schema")
+    schema_: Literal[1, 2] = Field(alias="schema")
     title: Line
     summary: Text
+    #: How the run ended; a guide of the first version does not say.
+    run: RunStatus | None = None
+    #: What the run's own records leave open in the design.
+    open_points: Annotated[tuple[OpenPoint, ...], Field(max_length=100)] = ()
+    #: The warnings about what no step, list or line of the guide holds.
+    rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=300)] = ()
     facts: Annotated[tuple[Fact, ...], Field(max_length=50)]
     notes: Annotated[tuple[Note, ...], Field(max_length=100)]
     #: What the guide changed from the design, each with its reason.
     changes: Annotated[tuple[Note, ...], Field(max_length=100)]
     files: Annotated[tuple[Listed, ...], Field(max_length=400)]
-    parts: Annotated[tuple[Part, ...], Field(min_length=1, max_length=300)]
-    instances: Annotated[tuple[Instance, ...], Field(min_length=1, max_length=1000)]
+    #: The parts, those in their place and the steps: none only where the guide has no assembly
+    #: to show, which :mod:`.check` holds.
+    parts: Annotated[tuple[Part, ...], Field(max_length=300)]
+    instances: Annotated[tuple[Instance, ...], Field(max_length=1000)]
+    #: The parts the run gave no position.
+    unplaced: Annotated[tuple[Unplaced, ...], Field(max_length=300)] = ()
     #: None where the build has no front; it then has no arrow that needs one.
     front: Front | None = None
     fits: Annotated[tuple[Fit, ...], Field(max_length=200)]
     cables: Annotated[tuple[Cable, ...], Field(max_length=300)]
-    assembly: Annotated[tuple[AssemblyStep, ...], Field(min_length=1, max_length=100)]
+    assembly: Annotated[tuple[AssemblyStep, ...], Field(max_length=100)]
     shopping_note: Text | None = None
     shopping: Annotated[tuple[ShoppingItem, ...], Field(max_length=300)]
     print_settings: Annotated[tuple[Setting, ...], Field(max_length=50)]
     print_note: Text | None = None
     prints: Annotated[tuple[PrintItem, ...], Field(max_length=300)]
+    making_note: Text | None = None
+    #: The parts cut or bent from metal.
+    making: Annotated[tuple[MakeItem, ...], Field(max_length=300)] = ()
     wiring_note: Text | None = None
     wiring_warning: Text | None = None
+    wiring_rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
+    #: The nets that feed something, each checked with a meter before any power.
+    power_nets: Annotated[tuple[PowerNet, ...], Field(max_length=50)] = ()
+    #: How the wires are joined; none where the design does not record it.
+    joints: Literal["plugged", "soldered"] | None = None
     rails: Annotated[tuple[Rail, ...], Field(max_length=50)]
     wiring: Annotated[tuple[WiringStep, ...], Field(max_length=100)]
     wiring_checks: DoList | None = None
@@ -751,3 +960,52 @@ class Guide(_Held):
             msg = "the layout's version is a whole number"
             raise ValueError(msg)
         return value
+
+    @model_validator(mode="after")
+    def _of_its_version(self) -> Self:
+        if self.schema_ == FIRST_SCHEMA:
+            newer = sorted(_newer(self))
+            if newer:
+                msg = f"a guide of the first version has no {', '.join(newer)}"
+                raise ValueError(msg)
+        elif self.run is None:
+            msg = "a guide says how its run ended"
+            raise ValueError(msg)
+        elif (self.run.state == "finished_with_open_points") != bool(self.open_points) and (
+            self.run.state != "unfinished"
+        ):
+            msg = "a finished run says that it has open points exactly where the guide lists some"
+            raise ValueError(msg)
+        return self
+
+
+#: The fields the second version added. A guide that used one and called itself of the first
+#: version would escape the rules that came with it.
+_ADDED = frozenset(
+    {
+        "joints",
+        "making",
+        "making_note",
+        "open_points",
+        "power_nets",
+        "rule_warnings",
+        "run",
+        "safety",
+        "unplaced",
+        "wiring_rule_warnings",
+    }
+)
+
+
+def _newer(held: object) -> set[str]:
+    """What of the second version is used anywhere in ``held``."""
+    if isinstance(held, tuple):
+        return set().union(*(_newer(one) for one in held))
+    if isinstance(held, ArrangedAfter):
+        return {"part arranged after the run"}
+    if not isinstance(held, BaseModel):
+        return set()
+    found = {name for name in _ADDED & held.model_fields_set if getattr(held, name)}
+    if isinstance(held, Part) and held.role == "made":
+        found.add("made part")
+    return found.union(*(_newer(getattr(held, name)) for name in type(held).model_fields))

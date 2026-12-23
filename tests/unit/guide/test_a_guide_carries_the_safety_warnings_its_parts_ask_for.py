@@ -1,0 +1,461 @@
+"""A guide says how its run ended, and carries every safety warning that follows from its parts.
+
+The guide is the made-up one of ``ui_guide_rig`` in the second version of the layout. Each row of
+the tables makes one mistake after the warnings were put in, so the checker has to find it alone.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from ui_guide_rig import (
+    AFTER,
+    at,
+    guide_data,
+    mm,
+    new_guide_data,
+    pieces,
+    plant_guide,
+    plant_new_guide,
+    unfinished_guide_data,
+    warned_data,
+)
+
+from physgate.build.guide.components import merged, reader
+from physgate.build.guide.folder import guide_of, load
+
+Data = dict[str, Any]
+Edit = Callable[[Data], None]
+
+
+def _one(held: list[Data], name: str) -> Data:
+    (found,) = [one for one in held if one["id"] == name]
+    return found
+
+
+def _reasons(run: Path, data: Data | None = None, edit: Edit | None = None) -> tuple[str, ...]:
+    folder = plant_new_guide(run, data, edit)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    return loaded.checked.reasons
+
+
+def _holders(guide: Data) -> Iterator[tuple[str, list[Data]]]:
+    """Every place of a guide that holds rule warnings, by a name of its own."""
+    yield "guide", guide["rule_warnings"]
+    yield "wiring", guide["wiring_rule_warnings"]
+    for kind in ("assembly", "shopping", "program", "tests"):
+        for one in guide[kind]:
+            yield f"{kind}.{one['id']}", one["rule_warnings"]
+    for one in guide["making"]:
+        yield f"making.{one['part']}", one["rule_warnings"]
+
+
+def _said(guide: Data) -> dict[str, set[str]]:
+    return {where: {one["rule"] for one in held} for where, held in _holders(guide) if held}
+
+
+def test_a_new_guide_and_one_of_an_unfinished_run_pass(tmp_path: Path) -> None:
+    assert _reasons(tmp_path / "new") == ()
+    assert _reasons(tmp_path / "unfinished", unfinished_guide_data()) == ()
+
+
+def test_an_old_guide_still_passes_and_is_not_said_to_be_held_to_the_table(tmp_path: Path) -> None:
+    folder = plant_guide(tmp_path)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert loaded.checked.reasons == ()
+    assert any("not held to the table of warnings" in line for line in loaded.checked.ran)
+
+
+def test_each_danger_is_warned_of_where_it_is_met() -> None:
+    assert _said(warned_data(new_guide_data())) == {
+        "wiring": {"battery_unplugged", "fuse", "polarity", "power_check", "solder"},
+        "assembly.bracket_on": {
+            "lithium_battery",
+            "battery_unplugged",
+            "fuse",
+            "polarity",
+            "sharp_metal",
+        },
+        "making.bracket": {"sharp_metal"},
+        "shopping.battery": {"lithium_battery"},
+        "shopping.fuse": {"fuse"},
+        "shopping.tape": {"no_rule"},
+        # The first thing done with power is the first list of the programs.
+        "program.load": {"first_power_up"},
+    }
+
+
+def test_a_warning_says_the_design_s_own_figures() -> None:
+    held = dict(_holders(warned_data(new_guide_data())))
+    said = {one["rule"]: one["text"] for one in held["wiring"]}
+    assert "2 A" in said["fuse"]
+    assert "Never bridge it" in said["fuse"]
+    assert "plus leg goes to +5V and the minus leg to GND" in said["polarity"]
+    assert "+5V and GND are not joined" in said["power_check"]
+    assert "about 5 V" in said["power_check"]
+    assert held["shopping.tape"][0]["text"].startswith("No safety rule covers this part")
+
+
+def test_a_guide_with_no_steps_and_no_wiring_warns_at_its_head() -> None:
+    held = unfinished_guide_data()
+    held["wiring"], held["power_nets"], held["program"], held["tests"] = [], [], [], []
+    held["files"] = [one for one in held["files"] if one["file"] != "programs/check.ino"]
+    assert _said(warned_data(held))["guide"] == {"battery_unplugged", "polarity", "first_power_up"}
+
+
+def _every_warning() -> list[tuple[str, int]]:
+    held = warned_data(new_guide_data())
+    return [(where, i) for where, there in _holders(held) for i in range(len(there))]
+
+
+@pytest.mark.parametrize(("where", "i"), _every_warning())
+def test_a_guide_that_lacks_one_warning_is_refused(where: str, i: int, tmp_path: Path) -> None:
+    gone: list[str] = []
+
+    def drop(guide: Data) -> None:
+        gone.append(dict(_holders(guide))[where].pop(i)["text"])
+
+    reasons = _reasons(tmp_path, edit=drop)
+    assert len(reasons) == 1
+    assert "lacks the warning" in reasons[0]
+    assert gone[0] in reasons[0]
+
+
+def _softer(guide: Data) -> None:
+    warning = _one(guide["shopping"], "battery")["rule_warnings"][0]
+    warning["text"] = warning["text"].replace("Never", "Try not to")
+
+
+def _more(guide: Data) -> None:
+    guide["rule_warnings"].append({"rule": "solder", "text": "Be careful."})
+
+
+def _twice(guide: Data) -> None:
+    held = _one(guide["shopping"], "battery")["rule_warnings"]
+    held.append(copy.deepcopy(held[0]))
+
+
+def _harmless(name: str) -> Edit:
+    def edit(guide: Data) -> None:
+        _one(guide["parts"], name)["safety"] = {"category": "none"}
+
+    return edit
+
+
+def _drawn_battery(guide: Data) -> None:
+    plug = _one(guide["parts"], "plug")
+    sizes = {"width": mm(6), "length": mm(6), "height": mm(6)}
+    plug["drawn"] = {"name": "lipo_2s_xt60", "sizes": sizes}
+
+
+def _no_net(guide: Data) -> None:
+    guide["power_nets"] = []
+
+
+def _bracket(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        guide["making"][0].update(more)
+
+    return edit
+
+
+def _unplaced(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        guide["unplaced"][4].update(more)
+
+    return edit
+
+
+def _place_the_unsized(guide: Data) -> None:
+    guide["instances"].append(guide["instances"][-1] | {"id": "tape", "part": "tape"})
+    guide["assembly"][-1]["arrivals"][0]["instances"].append("tape")
+    guide["unplaced"].pop()
+
+
+def _nothing_made(guide: Data) -> None:
+    guide["making"] = []
+
+
+def _sold_bracket(guide: Data) -> None:
+    guide["making"][0]["part"] = "tape"
+
+
+def _program_to_cut(guide: Data) -> None:
+    guide["making"][0]["file"] = "programs/check.ino"
+
+
+REFUSED: dict[str, tuple[Edit, str]] = {
+    "a softer warning": (_softer, "lacks the warning lithium_battery"),
+    "a warning of nobody's table": (_more, "has a warning solder that the table does not give"),
+    "a warning twice": (_twice, "has the same warning twice"),
+    "metal called harmless": (_harmless("bracket"), "bracket is cut_metal, and its safety cat"),
+    "a drawn battery called harmless": (_drawn_battery, "plug is lithium_battery, and its safety"),
+    "a battery and no net to check": (_no_net, "names no net to check"),
+    "more made than used": (_bracket(count=pieces(2)), "1 of bracket are used, and 2 are made"),
+    "nothing made": (_nothing_made, "1 of bracket are used, and 0 are made"),
+    "a bought part made": (_sold_bracket, "tape is bought, and the making list has it"),
+    "a file no workshop opens": (_program_to_cut, "check.ino, which is no drawing"),
+    "a missing file to make": (_bracket(file="making/else.step"), "making/else.step"),
+    "too many without a place": (_unplaced(count=pieces(2)), "0 are placed and 2 have no pos"),
+    "no place, for a part unknown": (_unplaced(part="glue"), "names the part glue"),
+    "no place, in no step": (_unplaced(step="later"), "names the step later"),
+    "a place without a size": (_place_the_unsized, "tape is placed, and the guide records no size"),
+}
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_one_mistake_refuses_a_new_guide_and_says_which(name: str, tmp_path: Path) -> None:
+    edit, words = REFUSED[name]
+    reasons = _reasons(tmp_path, edit=edit)
+    assert any(words in reason for reason in reasons), reasons
+
+
+def test_a_drawing_that_is_none_is_refused(tmp_path: Path) -> None:
+    folder = plant_new_guide(tmp_path)
+    data = b"no drawing"
+    made = json.loads((folder / "guide.json").read_text(encoding="utf-8"))
+    (folder / "making" / "bracket.step").write_bytes(data)
+    (listed,) = [one for one in made["files"] if one["file"] == "making/bracket.step"]
+    listed["sha256"], listed["size"]["value"] = hashlib.sha256(data).hexdigest(), len(data)
+    (folder / "guide.json").write_text(json.dumps(made), encoding="utf-8")
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert loaded.checked.reasons == (
+        "the file making/bracket.step is not a drawing a workshop opens",
+    )
+
+
+def _parts_without_a_safety(guide: Data) -> None:
+    for one in (*guide["parts"], *guide["shopping"]):
+        one.pop("safety", None)
+
+
+def test_a_guide_does_not_escape_the_table_by_leaving_the_categories_out(tmp_path: Path) -> None:
+    data = new_guide_data()
+    _parts_without_a_safety(data)
+    said = _said(warned_data(data))
+    assert "no_rule" in said["shopping.battery"]
+    assert "lithium_battery" not in said["shopping.battery"]
+    # Left out of the parts once the warnings are in, each is missed.
+    assert any("lacks the warning no_rule" in one for one in _reasons(tmp_path, data, _forget_all))
+
+
+def _forget_all(guide: Data) -> None:
+    for _, held in _holders(guide):
+        held.clear()
+
+
+@pytest.mark.parametrize(
+    ("name", "rating"), [("battery", "battery"), ("fuse", "fuse"), ("motor", "supply")]
+)
+def test_a_rating_the_design_lacks_is_said_and_never_guessed(name: str, rating: str) -> None:
+    data = new_guide_data()
+    for one in (_one(data["parts"], name), _one(data["shopping"], name)):
+        one["safety"] = {"category": rating}
+    held = dict(_holders(warned_data(data)))
+    for where in (f"shopping.{name}", "assembly.bracket_on", "wiring"):
+        (said,) = [one["text"] for one in held[where] if one["rule"] == "rating_missing"]
+        assert "does not record the rating" in said
+        assert "Stop here" in said
+
+
+@pytest.mark.parametrize(
+    ("volts", "current", "dangerous"),
+    [
+        (50, None, False),
+        (50.5, None, True),
+        (51, "ac", True),
+        (120, "dc", False),
+        (121, "dc", True),
+    ],
+)
+def test_a_voltage_that_can_kill_gets_no_build_steps(
+    volts: float, current: str | None, dangerous: bool, tmp_path: Path
+) -> None:
+    data = new_guide_data()
+    data["power_nets"][0] |= {"volts": {"value": volts, "unit": "V"}, "current": current}
+    reasons = _reasons(tmp_path, data)
+    assert any("its build has a danger to life" in one for one in reasons) == dangerous
+    assert bool(reasons) == dangerous
+
+
+def test_a_guide_with_mains_shows_its_parts_and_no_steps(tmp_path: Path) -> None:
+    data = unfinished_guide_data()
+    data["run"] = new_guide_data()["run"]
+    data["shopping"][-1]["safety"] = {"category": "mains"}
+    refused = _reasons(tmp_path / "steps", data)
+    assert refused[0].startswith("tape: mains or a dangerous voltage")
+    data["wiring"], data["wiring_checks"], data["program"], data["tests"] = [], None, [], []
+    data["files"] = [one for one in data["files"] if one["file"] != "programs/check.ino"]
+    assert _reasons(tmp_path / "none", data) == ()
+    assert "mains" in _said(warned_data(data))["guide"]
+
+
+def _assembled(guide: Data) -> None:
+    held = new_guide_data()
+    guide["instances"], guide["assembly"] = held["instances"], held["assembly"]
+
+
+def test_a_run_that_did_not_finish_has_no_assembly_in_its_guide(tmp_path: Path) -> None:
+    data = unfinished_guide_data()
+    _assembled(data)
+    reasons = _reasons(tmp_path, data)
+    assert "the guide has an assembly step, and its run did not finish" in reasons
+
+
+def test_a_finished_run_s_guide_has_an_assembly(tmp_path: Path) -> None:
+    data = new_guide_data()
+    for name in ("instances", "assembly", "cables", "unplaced", "fits"):
+        data[name] = []
+    del data["front"]
+    data["tests"][0]["steps"][0]["shows"].pop()
+    reasons = _reasons(tmp_path, data)
+    assert "the guide has not an assembly step" in reasons
+
+
+def _all_unplaced(guide: Data) -> None:
+    guide["unplaced"] = [
+        {
+            "part": one["id"],
+            "count": one["count"],
+            "why": "No place is recorded.",
+            "source": AFTER,
+        }
+        for one in guide["parts"]
+    ]
+    guide["instances"], guide["cables"], guide["fits"] = [], [], []
+    del guide["front"]
+    guide["tests"][0]["steps"][0]["shows"].pop()
+    for step in guide["assembly"]:
+        step["arrivals"] = []
+
+
+def test_a_design_that_records_no_position_has_steps_and_no_picture(tmp_path: Path) -> None:
+    data = new_guide_data()
+    _all_unplaced(data)
+    assert _reasons(tmp_path, data) == ()
+
+
+def _first(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        guide.update(more)
+
+    return edit
+
+
+def _old_and_arranged(guide: Data) -> None:
+    guide["instances"][0]["source"] = {"kind": "arranged_after_the_run"}
+
+
+def _old_and_judged(guide: Data) -> None:
+    guide["parts"][0]["safety"] = {"category": "none"}
+
+
+def _old_and_empty(guide: Data) -> None:
+    guide["instances"], guide["assembly"], guide["cables"] = [], [], []
+
+
+@pytest.mark.parametrize(
+    ("edit", "words"),
+    [
+        (_first(run=new_guide_data()["run"]), "has no run"),
+        (_first(joints="plugged"), "has no joints"),
+        (_old_and_arranged, "has no part arranged after the run"),
+        (_old_and_judged, "has no safety"),
+        (_old_and_empty, "the guide has not an assembly step"),
+    ],
+)
+def test_a_guide_of_the_first_version_has_nothing_of_the_second(
+    edit: Edit, words: str, tmp_path: Path
+) -> None:
+    folder = plant_guide(tmp_path, edit)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert any(words in one for one in loaded.checked.reasons), loaded.checked.reasons
+
+
+def _run(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        guide["run"].update(more)
+
+    return edit
+
+
+def _run_gone(guide: Data) -> None:
+    del guide["run"]
+
+
+def _no_points(guide: Data) -> None:
+    guide["open_points"] = []
+
+
+def _an_arranged_text(guide: Data) -> None:
+    guide["notes"][0]["source"] = {"kind": "arranged_after_the_run"}
+
+
+def _rated(name: str, **safety: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        _one(guide["parts"], name)["safety"] = safety
+
+    return edit
+
+
+AMPS = {"value": 2, "unit": "A"}
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        _run_gone,
+        _no_points,
+        _run(state="finished"),
+        _run(state="unfinished"),
+        _run(why=["It stopped."]),
+        _run(modules=[{"module": "stand", "merged": False}]),
+        _run(commit="abc"),
+        _an_arranged_text,
+        _rated("battery", category="battery", rating=AMPS),
+        _rated("motor", category="motor", rating=AMPS),
+        _rated("motor", category="motor", polarity={"plus": "A", "minus": "B"}),
+        _rated("motor", category="harmless"),
+        _first(schema=3),
+        _first(joints="glued"),
+    ],
+)
+def test_a_new_guide_outside_its_closed_layout_is_not_read(edit: Edit) -> None:
+    held = new_guide_data()
+    assert guide_of(json.dumps(held).encode())[1] == ()
+    edit(held)
+    guide, reasons = guide_of(json.dumps(held).encode())
+    assert guide is None
+    assert reasons[0] == "the guide is not one this version reads"
+
+
+def test_a_plain_cylinder_is_as_large_as_the_space_its_part_takes(tmp_path: Path) -> None:
+    def drawn(radius: float) -> Edit:
+        def edit(guide: Data) -> None:
+            plug = _one(guide["parts"], "plug")
+            cylinder = {"kind": "cylinder", "radius": mm(3), "length": mm(6), "centre": at(0, 0, 3)}
+            plug["shape"] = [cylinder]
+            sizes = {"radius": mm(radius), "height": mm(6)}
+            plug["drawn"] = {"name": "plain_cylinder", "sizes": sizes}
+
+        return edit
+
+    assert _reasons(tmp_path / "right", edit=drawn(3)) == ()
+    reasons = _reasons(tmp_path / "wide", edit=drawn(6))
+    assert any("the picture of plug ends at x = -6 mm" in one for one in reasons)
+
+
+def test_a_price_may_be_in_pounds() -> None:
+    held = guide_data()
+    held["shopping"][1]["price"] = {"value": 12.5, "unit": "GBP"}
+    assert guide_of(json.dumps(held).encode())[1] == ()

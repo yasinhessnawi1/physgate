@@ -19,6 +19,9 @@ from typing import Any
 
 from ui_models_rig import STEP, glb_bytes
 
+from physgate.build.guide.folder import guide_of
+from physgate.build.guide.warnings import warned
+
 AFTER = {"kind": "written_after_the_run_by_an_ai"}
 #: The maker's file the sensor names: the bytes are the model rig's own stand-in STEP file.
 MAKER_STEP = STEP
@@ -440,6 +443,174 @@ def guide_data() -> dict[str, Any]:
             }
         ],
     }
+
+
+#: The new guide's files: the old one's, and the bracket's model and the file it is cut to.
+BRACKET = mesh_glb(box_triangles((-8.0, -6.0, 0.0), (8.0, 6.0, 1.5)), "bracket")
+NEW_FILES = FILES | {
+    "parts/bracket.glb": (BRACKET, "Bracket, for the 3D view"),
+    "making/bracket.step": (STEP, "Bracket, to cut and bend"),
+}
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+#: What the new guide lists of its parts, whose size the made-up design does not record.
+_UNSIZED: dict[str, tuple[str, dict[str, Any] | None]] = {
+    "battery": (
+        "LiPo battery",
+        {"category": "lithium_battery", "rating": {"value": 7.4, "unit": "V"}},
+    ),
+    "fuse": ("Fuse", {"category": "fuse", "rating": {"value": 2, "unit": "A"}}),
+    "capacitor": (
+        "Capacitor 100 uF",
+        {"category": "polarised_capacitor", "polarity": {"plus": "+5V", "minus": "GND"}},
+    ),
+    "motor": ("Motor", {"category": "motor"}),
+    "tape": ("Strange tape", None),
+}
+
+
+def new_guide_data() -> dict[str, Any]:
+    """The same stand as a guide of the second version, with no safety warning in it yet.
+
+    It has more: a bracket cut from metal over the sensor, and five parts of no recorded size or
+    place, each with a danger of its own but the last, which nobody judged.
+    """
+    held = guide_data()
+    none = {"category": "none"}
+    held["schema"] = 2
+    held["run"] = {
+        "state": "finished_with_open_points",
+        "commit": COMMIT,
+        "modules": [{"module": "stand", "merged": True}],
+    }
+    held["open_points"] = [
+        {
+            "title": "The stand may tip",
+            "text": "Its own record says so.",
+            "source": {"kind": "run_log", "line": {"value": 12, "unit": "line"}},
+        }
+    ]
+    for one in (*held["parts"], *held["shopping"]):
+        one["safety"] = none
+    held["files"] += [
+        {
+            "file": name,
+            "sha256": hashlib.sha256(NEW_FILES[name][0]).hexdigest(),
+            "size": {"value": len(NEW_FILES[name][0]), "unit": "byte"},
+            "what": NEW_FILES[name][1],
+        }
+        for name in NEW_FILES.keys() - FILES.keys()
+    ]
+    held["files"].sort(key=lambda one: one["file"])
+    held["parts"].append(
+        _part("bracket", "Bracket", 1, role="made", file="parts/bracket.glb")
+        | {"safety": {"category": "cut_metal"}}
+    )
+    held["parts"] += [
+        _part(name, title, 1, role="bought", safety=safety)
+        for name, (title, safety) in _UNSIZED.items()
+    ]
+    held["instances"].append(
+        _placed("bracket", "bracket", at(0, 0, 10)) | {"source": {"kind": "arranged_after_the_run"}}
+    )
+    held["assembly"].append(
+        {
+            "id": "bracket_on",
+            "title": "Bracket on the sensor",
+            "text": ["Lay it on."],
+            "right_when": "It lies flat.",
+            "arrivals": [{"instances": ["bracket"], "start": at(0, 0, 40)}],
+            "camera": held["assembly"][0]["camera"],
+            "source": AFTER,
+        }
+    )
+    held["unplaced"] = [
+        {
+            "part": name,
+            "count": pieces(1),
+            "why": "The design names it and gives it no place.",
+            "step": "bracket_on",
+            "source": run_file("modules/wiring/stand.kicad_sch"),
+        }
+        for name in _UNSIZED
+    ]
+    held["shopping"] += [
+        {
+            "id": name,
+            "group": "Power",
+            "name": title,
+            "why": "The design names it.",
+            "price": {"value": 3.5, "unit": "GBP"},
+            "gives": [{"part": name, "count": pieces(1)}],
+            "safety": safety,
+            "source": maker_page("A shop"),
+        }
+        for name, (title, safety) in _UNSIZED.items()
+    ]
+    held["making"] = [
+        {
+            "part": "bracket",
+            "count": pieces(1),
+            "material": "Aluminium, 1.5 mm",
+            "text": "Cut it out.",
+            "file": "making/bracket.step",
+            "source": run_file("modules/stand/assembly.py"),
+        }
+    ]
+    held["power_nets"] = [
+        {
+            "name": "+5V",
+            "returns": "GND",
+            "volts": {"value": 5, "unit": "V"},
+            "current": "dc",
+            "source": run_file("modules/wiring/stand.kicad_sch"),
+        }
+    ]
+    held["joints"] = "soldered"
+    return held
+
+
+def unfinished_guide_data() -> dict[str, Any]:
+    """The new guide of a run whose stand was never merged: what to get and to wire, no assembly."""
+    held = new_guide_data()
+    held["run"] = {
+        "state": "unfinished",
+        "commit": COMMIT,
+        "modules": [
+            {"module": "stand", "merged": False, "shows": "2 rounds, never reviewed."},
+            {"module": "wiring", "merged": True},
+        ],
+        "why": ["The module stand was never merged."],
+    }
+    for name in ("instances", "assembly", "cables", "unplaced", "fits", "facts"):
+        held[name] = []
+    del held["front"]
+    held["tests"][0]["steps"][0]["shows"].pop()
+    for one in (*held["making"], *held["power_nets"]):
+        one["source"] = AFTER
+    return held
+
+
+def warned_data(data: dict[str, Any]) -> dict[str, Any]:
+    """``data`` with the warnings the table asks of it."""
+    guide, reasons = guide_of(json.dumps(data).encode())
+    assert guide is not None, reasons
+    held: dict[str, Any] = json.loads(warned(guide).model_dump_json(by_alias=True))
+    return held
+
+
+def plant_new_guide(
+    run_dir: Path, data: dict[str, Any] | None = None, edit: Edit | None = None
+) -> Path:
+    """A guide of the second version in the run's folder: warned first, and then ``edit``."""
+    folder = plant_guide(run_dir)
+    for name, (held, _) in NEW_FILES.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(held)
+    made = warned_data(new_guide_data() if data is None else data)
+    if edit is not None:
+        edit(made)
+    write_guide(folder, made)
+    return folder
 
 
 def write_guide(folder: Path, data: dict[str, Any]) -> None:

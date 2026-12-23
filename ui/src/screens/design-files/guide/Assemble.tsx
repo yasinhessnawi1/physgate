@@ -3,9 +3,9 @@
  * what to do and with which parts on the other. The arrow keys change the step from anywhere on
  * the page but a field or the 3D view, whose own arrows turn it.
  */
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { AssemblyStep, Guide } from "../../../api/buildGuide";
+import type { AssemblyStep, Guide, Source } from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
 import { Icon } from "../../../design/components/icons/Icon";
 import { notAShortcut } from "../../../shell/shortcuts";
@@ -13,6 +13,7 @@ import {
   madeBy,
   PartPicture,
   RightWhen,
+  Safety,
   Sources,
   Tick,
   useWorld,
@@ -35,6 +36,17 @@ export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [s
   return [...found];
 }
 
+/** That something the step brings was put in its place after the run, where it was. */
+function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  return [
+    ...guide.instances.filter((one) => comes.has(one.id)),
+    ...guide.cables.filter((one) => one.step === step.id),
+  ]
+    .map((one) => one.source)
+    .filter((one) => one.kind === "arranged_after_the_run");
+}
+
 /** The room kept above and below a view that stays beside its text, in pixels. */
 const AROUND = 32;
 
@@ -44,6 +56,17 @@ const AROUND = 32;
  */
 export function staysInView(view: number, text: number, window: number): boolean {
   return text > window && view + AROUND <= window;
+}
+
+/** The step's view with the buttons to walk the steps, or those alone where nothing has a place. */
+function Stepped({ index, children }: { readonly index: number; readonly children: ReactNode }) {
+  const { guide } = useWorld();
+  if (guide.instances.length === 0) return <>{children}</>;
+  return (
+    <StageView show={{ kind: "step", index }} plays>
+      {children}
+    </StageView>
+  );
 }
 
 export function Assemble({ index }: { readonly index: number }) {
@@ -86,11 +109,12 @@ export function Assemble({ index }: { readonly index: number }) {
       sizes?.disconnect();
     };
   }, [index]);
-  if (step === undefined) return null;
+  if (step === undefined) return <p className="pg-guide-lead">{COPY.noAssembly}</p>;
+  const missing = guide.unplaced.filter((one) => one.step === step.id);
   return (
     <div className="pg-guide-assembly">
       <div className="pg-guide-left" ref={view} data-follows={follows}>
-        <StageView show={{ kind: "step", index }} plays>
+        <Stepped index={index}>
           <div className="pg-guide-walk">
             <Button
               icon="arrow-left"
@@ -132,14 +156,15 @@ export function Assemble({ index }: { readonly index: number }) {
               <Icon name="arrow-right" />
             </button>
           </div>
-        </StageView>
-        <p className="pg-guide-hint">{COPY.newParts}</p>
+        </Stepped>
+        {guide.instances.length > 0 && <p className="pg-guide-hint">{COPY.newParts}</p>}
       </div>
       <article className="pg-guide-step" aria-live="polite" ref={words}>
         <header>
           <p className="pg-guide-count">{COPY.stepOf(index + 1, guide.assembly.length)}</p>
           <h2>{step.title}</h2>
         </header>
+        <Safety of={step.ruleWarnings} />
         {step.warning !== null && <Warning>{step.warning}</Warning>}
         <ol className="pg-guide-do">
           {step.text.map((line) => (
@@ -174,6 +199,23 @@ export function Assemble({ index }: { readonly index: number }) {
                 </li>
               );
             })}
+            {missing.map((one) => {
+              const part = guide.parts.get(one.part);
+              if (part === undefined) return null;
+              return (
+                <li key={`unplaced ${one.part}`}>
+                  <PartPicture part={one.part} />
+                  <span>
+                    <strong>
+                      {one.count} × {part.name}
+                    </strong>
+                    <small>
+                      {COPY.noPosition}. {one.why}
+                    </small>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
         {step.tools.length > 0 && (
@@ -187,6 +229,8 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
+            ...arrangedIn(guide, step),
+            ...missing.map((one) => one.source),
             ...partsOf(guide, step).flatMap(([id]) => guide.parts.get(id)?.source ?? []),
           ]}
         />
