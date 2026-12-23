@@ -19,7 +19,7 @@ import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import DesignFiles from "./DesignFiles";
 import { BuildGuide } from "./guide/BuildGuide";
-import { HowTo, Standing } from "./guide/Standing";
+import { Standing } from "./guide/Standing";
 import { GUIDE_COPY as COPY } from "./guide/words";
 import { DESIGN_FILES_COPY } from "./words";
 
@@ -89,9 +89,7 @@ export default function DesignScreen({
   if (none)
     return (
       <>
-        <div className="pg-screen-lead pg-guide-none">
-          <HowTo>{COPY.none}</HowTo>
-        </div>
+        <p className="pg-screen-lead pg-guide-none">{COPY.none}</p>
         {files}
       </>
     );

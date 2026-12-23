@@ -183,7 +183,7 @@ describe("which tab opens", () => {
     answers[`${BASE}/build-guide`] = [200, { state: "none", progress: null }];
     await open();
     expect(text()).toContain("No guide yet.");
-    expect(text()).toContain("physgate build-guide write --run-dir");
+    expect(text()).toContain("a person starts the writer at the terminal");
     expect(box.querySelector('[role="tablist"]')).toBeNull();
     expect(text()).toContain("No design files in this run");
   });
@@ -265,7 +265,7 @@ describe("how the writing stands", () => {
     await open("&section=get");
     expect(standing()).toContain("Assembly steps");
     expect(standing()).toContain("step 2 brings nut, which is brought already");
-    expect(standing()).toContain("physgate build-guide write");
+    expect(standing()).toContain("a person starts the writer again at the terminal");
     expect(standing()).toContain("What did pass the checks is shown below.");
     expect(box.querySelectorAll(".pg-guide-item").length).toBeGreaterThan(0);
   });

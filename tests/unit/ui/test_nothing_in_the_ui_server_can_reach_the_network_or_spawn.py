@@ -199,6 +199,9 @@ ALLOWED_MODULES = {
     # that joins them. Bytes are handed in by the route; none of these opens a file or starts
     # anything. Never the package's command, which adds makers' models with the CAD kernel.
     "physgate.build.guide.folder",
+    # How the writing of a guide stands: pydantic and the standard library alone, bytes in and a
+    # record out. Never the writer, which calls an AI and writes the run's guide folder.
+    "physgate.build.guide.progress",
 }
 #: The build packages' modules the server may import: readers and rule modules that run nothing.
 BUILD_READERS = frozenset(
@@ -213,6 +216,7 @@ BUILD_READERS = frozenset(
         "physgate.build.models3d.record",
         "physgate.build.firmware.record",
         "physgate.build.guide.folder",
+        "physgate.build.guide.progress",
     }
 )
 #: Names that load or evaluate code however they are reached.
@@ -292,7 +296,7 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
 def test_the_guide_s_rules_open_no_file_and_never_import_its_command() -> None:
     """What the route imports reaches only its own package, the 3D readers and plain modules."""
     package = PACKAGE.parent / "build" / "guide"
-    for module in ("schema.py", "solids.py", "warnings.py", "check.py", "folder.py"):
+    for module in ("schema.py", "solids.py", "warnings.py", "check.py", "folder.py", "progress.py"):
         text = (package / module).read_text(encoding="utf-8")
         named = set(re.findall(r"^(?:from|import) (physgate[\w.]*)", text, re.M))
         assert named <= {

@@ -5,9 +5,7 @@ export const GUIDE_COPY = {
   tab: "Build guide",
   filesTab: "All files",
   tabs: "Build guide or all files",
-  none: "No guide yet. Once the run has ended, this command writes one:",
-  command:
-    "physgate build-guide write --run-dir <the run's folder> --work-dir <a new folder outside the runs> --tokens <the most tokens it may use> --seed 1",
+  none: "No guide yet. Nothing writes one by itself: a person starts the writer at the terminal after the run has ended.",
   writing: {
     writing: "The build guide is being written",
     failed: "The build guide is not whole",
@@ -26,7 +24,8 @@ export const GUIDE_COPY = {
   waitingUntil: (resets: string) =>
     `The account has used what it may for now. It can go on after: ${resets}.`,
   waitingUnknown: "The account has used what it may for now. The limit did not say when it ends.",
-  again: "To try again, from the start:",
+  again:
+    "To try again, a person starts the writer again at the terminal. It begins from the start.",
   section: {
     assembly: "Assembly steps",
     wiring: "Words of the wiring",
