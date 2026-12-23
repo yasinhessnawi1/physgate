@@ -12,7 +12,9 @@ import pytest
 from ui_guide_rig import (
     FILES,
     MAKER_STEP,
+    known_first,
     pieces,
+    plant_first_guide,
     plant_guide,
     plant_new_guide,
     unfinished_guide_data,
@@ -20,6 +22,7 @@ from ui_guide_rig import (
 from ui_models_rig import glb_bytes, stand_in
 from ui_rig import context_over, fake_ui, serving, write_run
 
+from physgate.build.guide import check
 from physgate.build.guide.components import add
 from physgate.ui.routes import Context
 from physgate.ui.table import ROUTES
@@ -156,16 +159,19 @@ def test_a_file_is_answered_to_this_server_s_own_page_only(world: dict[str, Path
 @pytest.mark.parametrize(
     ("kept", "plant"),
     [
-        ("build-guide.json", plant_guide),
+        ("build-guide.json", plant_first_guide),
         ("build-guide-new.json", plant_new_guide),
         ("build-guide-unfinished.json", lambda run: plant_new_guide(run, unfinished_guide_data())),
     ],
 )
 def test_the_page_s_own_tests_read_the_answer_this_route_gives(
-    kept: str, plant: Callable[[Path], Path], world: dict[str, Path]
+    kept: str,
+    plant: Callable[[Path], Path],
+    world: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An old guide, a new one, and one of a run that did not finish."""
-    plant(world["run"])
+    monkeypatch.setattr(check, "FIRST_GUIDES", known_first(plant(world["run"])))
     ((_, _, body),) = _ask(world, BASE)
     served = Path(__file__).resolve().parents[3] / "ui" / "src" / "api" / "served" / kept
     assert json.loads(body)["state"] == "shown"

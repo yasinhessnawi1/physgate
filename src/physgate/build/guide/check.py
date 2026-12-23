@@ -29,8 +29,9 @@ In order, and each a sentence when it fails:
    lie at the front does, a wheel is a disc that rolls that way, on the side said, and is seen
    from that side. No arrow is seen so nearly end on or edge on that its way cannot be read.
 9. **Safety.** A guide carries exactly the warnings that follow from what its parts are, word for
-   word and each in its place (:mod:`.warnings`). A guide of the first version, written before
-   parts had a safety category, is not held to it, and what was run says so.
+   word and each in its place (:mod:`.warnings`). One guide was written before parts had a safety
+   category. It is known by its bytes (:data:`FIRST_GUIDES`), is not held to this rule, and what
+   was run says so; any other guide of the first version is refused.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -81,6 +82,9 @@ from physgate.build.guide.solids import (
 from physgate.build.guide.warnings import dangerous, faults
 from physgate.build.models3d.glb import GlbError, read_glb
 
+#: The guides written in the first version of the layout, before it had safety rules, by their
+#: bytes. The list only shrinks: one that is changed is written in the second version.
+FIRST_GUIDES = frozenset({"b38c70c042fb5bf7e0ce7dd824478a7cab3cfd1e19478d1d26127bd6bf66b686"})
 #: The most two parts may share without a declared fit, in cubic millimetres.
 OVERLAP_MM3 = 1.0
 #: How close two parts must come to be said to touch, in millimetres: a screw's play in its hole.
@@ -784,10 +788,20 @@ def _middle(part: Placed) -> Vec:
     return _between(*part.bounds)
 
 
-def check(guide: Guide, files: Mapping[str, bytes]) -> Checked:
-    """Hold ``guide`` to every rule; ``files`` is each named file's bytes, by the guide's name."""
+def first_version(guide: Guide, sha256: str) -> list[str]:
+    """Why a guide of the first version is not read, unless its bytes are ones that are known."""
+    if guide.schema_ != FIRST_SCHEMA or sha256 in FIRST_GUIDES:
+        return []
+    return ["a guide of the first version has no safety rules, and no new one is read"]
+
+
+def check(guide: Guide, files: Mapping[str, bytes], sha256: str) -> Checked:
+    """Hold ``guide`` to every rule.
+
+    ``files`` is each named file's bytes, by the guide's name, and ``sha256`` the guide's own.
+    """
     ran = [f"names: {len(guide.parts)} parts, {len(guide.assembly)} steps"]
-    reasons = names(guide)
+    reasons = first_version(guide, sha256) + names(guide)
     if reasons:
         return Checked(tuple(reasons[:MAX_REASONS]), tuple(ran))
     if guide.schema_ == FIRST_SCHEMA:

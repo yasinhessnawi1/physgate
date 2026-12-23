@@ -22,6 +22,7 @@ from ui_models_rig import STEP, glb_bytes
 from physgate.build.guide.folder import guide_of
 from physgate.build.guide.warnings import warned
 
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AFTER = {"kind": "written_after_the_run_by_an_ai"}
 #: The maker's file the sensor names: the bytes are the model rig's own stand-in STEP file.
 MAKER_STEP = STEP
@@ -204,9 +205,15 @@ def guide_data() -> dict[str, Any]:
     def pair(name: str) -> list[str]:
         return [f"{name}_{side}" for side, _ in sides]
 
-    return {
+    held: dict[str, Any] = {
         "kind": "build_guide",
-        "schema": 1,
+        "schema": 2,
+        "run": {
+            "state": "finished",
+            "commit": COMMIT,
+            "modules": [{"module": "stand", "merged": True}],
+        },
+        "joints": "plugged",
         "title": "Build a small stand",
         "summary": "A plate, two screws and a sensor.",
         "facts": [
@@ -443,6 +450,19 @@ def guide_data() -> dict[str, Any]:
             }
         ],
     }
+    for one in (*held["parts"], *held["shopping"]):
+        one["safety"] = {"category": "none"}
+    return held
+
+
+def first_guide_data() -> dict[str, Any]:
+    """The same guide in the first version of the layout, which had no run and no safety."""
+    held = guide_data() | {"schema": 1}
+    for name in ("run", "joints"):
+        del held[name]
+    for one in (*held["parts"], *held["shopping"]):
+        del one["safety"]
+    return held
 
 
 #: The new guide's files: the old one's, and the bracket's model and the file it is cut to.
@@ -451,7 +471,6 @@ NEW_FILES = FILES | {
     "parts/bracket.glb": (BRACKET, "Bracket, for the 3D view"),
     "making/bracket.step": (STEP, "Bracket, to cut and bend"),
 }
-COMMIT = "0123456789abcdef0123456789abcdef01234567"
 #: What the new guide lists of its parts, whose size the made-up design does not record.
 _UNSIZED: dict[str, tuple[str, dict[str, Any] | None]] = {
     "battery": (
@@ -469,14 +488,12 @@ _UNSIZED: dict[str, tuple[str, dict[str, Any] | None]] = {
 
 
 def new_guide_data() -> dict[str, Any]:
-    """The same stand as a guide of the second version, with no safety warning in it yet.
+    """The same stand with dangers in it, and with no safety warning in it yet.
 
     It has more: a bracket cut from metal over the sensor, and five parts of no recorded size or
     place, each with a danger of its own but the last, which nobody judged.
     """
     held = guide_data()
-    none = {"category": "none"}
-    held["schema"] = 2
     held["run"] = {
         "state": "finished_with_open_points",
         "commit": COMMIT,
@@ -489,8 +506,6 @@ def new_guide_data() -> dict[str, Any]:
             "source": {"kind": "run_log", "line": {"value": 12, "unit": "line"}},
         }
     ]
-    for one in (*held["parts"], *held["shopping"]):
-        one["safety"] = none
     held["files"] += [
         {
             "file": name,
@@ -601,7 +616,7 @@ def warned_data(data: dict[str, Any]) -> dict[str, Any]:
 def plant_new_guide(
     run_dir: Path, data: dict[str, Any] | None = None, edit: Edit | None = None
 ) -> Path:
-    """A guide of the second version in the run's folder: warned first, and then ``edit``."""
+    """The guide with dangers in the run's folder: warned first, and then ``edit``."""
     folder = plant_guide(run_dir)
     for name, (held, _) in NEW_FILES.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -616,6 +631,21 @@ def plant_new_guide(
 def write_guide(folder: Path, data: dict[str, Any]) -> None:
     """Write ``data`` as the guide of ``folder``, its files as they are."""
     (folder / "guide.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def plant_first_guide(run_dir: Path, edit: Edit | None = None) -> Path:
+    """The guide in the first version of the layout in the run's folder, ``edit`` made to it."""
+    folder = plant_guide(run_dir)
+    held = first_guide_data()
+    if edit is not None:
+        edit(held)
+    write_guide(folder, held)
+    return folder
+
+
+def known_first(folder: Path) -> frozenset[str]:
+    """The bytes of the guide in ``folder``, as the list of the first version's guides."""
+    return frozenset({hashlib.sha256((folder / "guide.json").read_bytes()).hexdigest()})
 
 
 def plant_guide(run_dir: Path, edit: Edit | None = None) -> Path:

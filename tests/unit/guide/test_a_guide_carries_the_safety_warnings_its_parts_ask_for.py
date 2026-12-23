@@ -16,17 +16,20 @@ from typing import Any
 import pytest
 from ui_guide_rig import (
     AFTER,
+    FILES,
     at,
     guide_data,
+    known_first,
     mm,
     new_guide_data,
     pieces,
-    plant_guide,
+    plant_first_guide,
     plant_new_guide,
     unfinished_guide_data,
     warned_data,
 )
 
+from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
 
@@ -66,12 +69,29 @@ def test_a_new_guide_and_one_of_an_unfinished_run_pass(tmp_path: Path) -> None:
     assert _reasons(tmp_path / "unfinished", unfinished_guide_data()) == ()
 
 
-def test_an_old_guide_still_passes_and_is_not_said_to_be_held_to_the_table(tmp_path: Path) -> None:
-    folder = plant_guide(tmp_path)
+def test_the_one_old_guide_passes_by_its_bytes_and_is_not_said_to_be_held_to_the_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = plant_first_guide(tmp_path)
+    monkeypatch.setattr(check, "FIRST_GUIDES", known_first(folder))
     loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     assert loaded.checked.reasons == ()
     assert any("not held to the table of warnings" in line for line in loaded.checked.ran)
+
+
+def test_a_new_guide_does_not_escape_the_table_by_calling_itself_old(tmp_path: Path) -> None:
+    folder = plant_first_guide(tmp_path)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert loaded.guide is None
+    assert loaded.checked.reasons == (
+        "a guide of the first version has no safety rules, and no new one is read",
+    )
+    guide, _ = guide_of((folder / "guide.json").read_bytes())
+    assert guide is not None
+    files = {name: data for name, (data, _) in FILES.items()}
+    assert check.check(guide, files, "").reasons == loaded.checked.reasons
 
 
 def test_each_danger_is_warned_of_where_it_is_met() -> None:
@@ -394,7 +414,7 @@ def _old_and_empty(guide: Data) -> None:
 def test_a_guide_of_the_first_version_has_nothing_of_the_second(
     edit: Edit, words: str, tmp_path: Path
 ) -> None:
-    folder = plant_guide(tmp_path, edit)
+    folder = plant_first_guide(tmp_path, edit)
     loaded = load(reader(folder), merged(folder))
     assert loaded is not None
     assert any(words in one for one in loaded.checked.reasons), loaded.checked.reasons

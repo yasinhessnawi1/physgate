@@ -650,7 +650,7 @@ def _other_picture(guide: dict[str, Any]) -> None:
 
 
 def _other_version(guide: dict[str, Any]) -> None:
-    guide["schema"] = 2
+    guide["schema"] = 3
 
 
 def _yes_for_a_version(guide: dict[str, Any]) -> None:

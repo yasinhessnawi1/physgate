@@ -27,7 +27,7 @@ class Rules:
         self.asked: list[str] = []
         self.started, self.go = threading.Event(), threading.Event()
 
-    def __call__(self, guide: Guide, _files: Mapping[str, bytes]) -> Checked:
+    def __call__(self, guide: Guide, _files: Mapping[str, bytes], _sha256: str) -> Checked:
         self.asked.append(guide.title)
         if guide.title == GUIDE.title:
             self.started.set()
@@ -82,12 +82,12 @@ def test_the_oldest_answers_are_dropped_and_asked_for_again(rules: Rules) -> Non
 def test_rules_that_break_off_leave_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(folder, "_verdicts", {})
 
-    def broken(_guide: Guide, _files: Mapping[str, bytes]) -> Checked:
+    def broken(_guide: Guide, _files: Mapping[str, bytes], _sha256: str) -> Checked:
         msg = "broken off"
         raise RuntimeError(msg)
 
     monkeypatch.setattr(folder, "check", broken)
     with pytest.raises(RuntimeError, match="broken off"):
         folder.verdict(OTHER, "c", HELD)
-    monkeypatch.setattr(folder, "check", lambda _guide, _files: Checked((), ("again",)))
+    monkeypatch.setattr(folder, "check", lambda _guide, _files, _sha256: Checked((), ("again",)))
     assert folder.verdict(OTHER, "c", HELD).ran == ("again",)
