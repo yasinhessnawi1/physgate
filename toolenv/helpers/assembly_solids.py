@@ -435,12 +435,16 @@ def _turned(v: Vec, k: Vec, angle: float) -> Vec:
     return plus(plus(kept, cross, math.sin(angle)), k, dot(k, v) * (1 - math.cos(angle)))
 
 
-def least_and_most(found: Sequence[tuple[float, str]], unit: str) -> str:
-    """The least and the most of what was measured in several poses, each with its pose."""
+def least_and_most(found: Sequence[tuple[float, str]], unit: str, how: str = "") -> str:
+    """The least and the most of what was measured in several poses, each with its pose.
+
+    ``how`` is the word that goes with a number, as "apart" does; it is said once.
+    """
     least, most = min(found), max(found)
+    first = f"{least[0]:.2f} {unit}" + (f" {how}" if how else "")
     if round(least[0], 2) == round(most[0], 2):
-        return f"{least[0]:.2f} {unit}"
-    return f"{least[0]:.2f} {unit} in pose {least[1]} and {most[0]:.2f} {unit} in pose {most[1]}"
+        return first
+    return f"{first} in pose {least[1]} and {most[0]:.2f} {unit} in pose {most[1]}"
 
 
 # ---- measuring ----------------------------------------------------------------------------------

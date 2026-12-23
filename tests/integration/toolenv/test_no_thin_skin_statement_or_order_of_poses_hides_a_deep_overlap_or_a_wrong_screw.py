@@ -487,6 +487,26 @@ CASES: dict[str, Any] = {
         {"home": 0.0, "near": 2.0},
         "arm",
     ),
+    "short_in_two_poses": _slides(
+        _case(
+            {
+                "arm": _block((10, 10, 10), (0, 0, 6)),
+                "post": _block((10, 10, 10), (13, 0, 6)),
+                "floor": _block((60, 30, 2)),
+            },
+            relations=[
+                {
+                    "kind": "clearance",
+                    "a": "arm",
+                    "b": "post",
+                    "at_least": mm(5),
+                    "poses": ["home", "near"],
+                }
+            ],
+        ),
+        {"home": 0.0, "near": 2.0},
+        "arm",
+    ),
     "two_large_blocks": _case(
         {
             "one": _block((400, 400, 40)),
@@ -597,9 +617,25 @@ def test_a_deep_overlap_too_small_to_be_a_clash_is_noted(told: Told) -> None:
 def test_the_least_and_the_most_room_are_each_given_with_their_pose(told: Told) -> None:
     for name in ("near_first", "near_last", "near_shuffled"):
         note = lone([n for n in told[name]["report"]["notes"] if set(n["about"]) == {"b", "e"}])
-        assert "0.10 mm in pose near and 0.90 mm in pose far" in note["text"], name
+        assert "0.10 mm apart in pose near and 0.90 mm in pose far" in note["text"], name
+        assert "the least and the most in every pose, and an envelope" in note["text"], name
         assert note["numbers"]["gap"]["value"] == pytest.approx(0.1)
         assert set(note["poses"]) == {"near", "middle", "far"}
+
+
+def test_a_room_that_is_short_in_two_poses_is_one_plain_sentence(told: Told) -> None:
+    short = _one(told["short_in_two_poses"], "clearance")
+    assert short["text"] == (
+        "arm and post are 1.00 mm apart in pose near and 3.00 mm in pose home; the record asks for "
+        "at least 5 mm."
+    )
+
+
+def test_the_head_counts_each_clash_as_often_as_the_list_shows_it(told: Told) -> None:
+    bites = told["bites"]
+    assert len([one for one in bites["report"]["pairs"] if one["result"] == "clash"]) == 2
+    assert len(findings(bites, "clash")) == bites["report"]["results"]["clash"]["value"] == 1
+    assert ": 1 clash, 1 touching, 0 gap, 0 not decided." in bites["text"]
 
 
 def test_the_order_of_the_poses_changes_no_result(told: Told) -> None:

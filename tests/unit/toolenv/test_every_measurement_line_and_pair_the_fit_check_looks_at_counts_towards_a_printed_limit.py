@@ -90,7 +90,9 @@ def _only(monkeypatch: pytest.MonkeyPatch, check: Any, *wanted: str) -> None:
 
 def _in_part(check: Any, stage: str) -> None:
     assert check.not_reached[0] == stage
-    (stopped,) = [one for one in check.findings if one.about == ("the check",)]
+    said = [one for one in check.findings if one.about == ("the check",)]
+    assert len(said) == 1, "the report does not say that the check stopped"
+    stopped = said[0]
     assert stopped.check == "not decided" and stage in stopped.text
 
 

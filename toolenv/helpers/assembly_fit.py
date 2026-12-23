@@ -166,7 +166,12 @@ def at_pose(poses: Sequence[str], every: int) -> str:
     """The poses as a finding's sentence names them."""
     if len(poses) == every:
         return "in every pose" if poses[1:] else f"in pose {poses[0]}"
-    return f"in pose {some(poses)}"
+    return f"in {'poses' if poses[1:] else 'pose'} {some(poses)}"
+
+
+def many(number: int, what: str) -> str:
+    """How many there are of ``what``, which is a word that takes an s."""
+    return f"{number} " + {1: what}.get(number, f"{what}s")
 
 
 class Fit:
@@ -425,9 +430,15 @@ class Fit:
         there = {pose for pair in pairs for pose in pair.poses}
         return [pose.id for pose in self.record.poses if pose.id in there]
 
-    def _over(self, found: Sequence[tuple[float, Pair]], unit: str) -> str:
-        """What was measured of the same two bodies, as :func:`least_and_most` says it."""
-        return least_and_most([(value, min(pair.poses)) for value, pair in found], unit)
+    def _spread(
+        self, found: Sequence[tuple[float, str]], poses: Sequence[str], unit: str, how: str = ""
+    ) -> str:
+        """What was measured in ``poses``, as :func:`least_and_most` says it, and all of them."""
+        said, when = least_and_most(found, unit, how), self._say(poses)
+        if " in pose " not in said:
+            return f"{said} {when}"
+        # Where there are two poses, the least and the most have named them both.
+        return f"{said}, the least and the most {when}" if poses[2:] else said
 
     def overlaps(self) -> None:
         """A finding for every clash, and for every pair that is not decided."""
@@ -439,11 +450,12 @@ class Fit:
                 continue
             poses = self._poses(pairs)
             names, when = f"{pair.a.id} and {pair.b.id}", self._say(poses)
-            shared = self._over([(one.volume, one) for one in pairs], "mm3")
+            volumes = [(one.volume, min(one.poses)) for one in pairs]
             numbers = {"shared": quantity(round(pair.volume, 4), "mm**3")}
-            least = min(one.volume for one in pairs)
+            least, shared, after = min(volumes)[0], f"{pair.volume:.2f} mm3", f", {when}"
             if round(least, 2) != round(pair.volume, 2):
                 numbers["least_shared"] = quantity(round(least, 4), "mm**3")
+                shared, after = f"{self._spread(volumes, poses, 'mm3')},", ""
             place = ""
             if pair.centre is not None:
                 spot = [round(number, 2) + 0.0 for number in pair.centre]
@@ -454,12 +466,12 @@ class Fit:
                 numbers["depth"] = quantity(round(max(depths), 4), "mm")
                 place += f", {max(depths):.2f} mm deep"
             if pair.result == CLASH:
-                text = f"{names} share {shared}{place}, {when}."
+                text = f"{names} share {shared}{place}{after}."
                 if pair.covered_by:
                     text += f" That is what the {pair.covered_by} does not cover."
             elif pair.centre is not None:
                 text = (
-                    f"{names} overlap by {shared}{place}, {when}, but whether they "
+                    f"{names} overlap by {shared}{place}{after}, but whether they "
                     f"clash is not decided: {pair.why}."
                 )
             else:
@@ -476,12 +488,12 @@ class Fit:
             poses = self._poses([pair for _, pair in skins])
             (shared, _), first = max(skins, key=lambda one: (one[0], min(one[1].poses)))
             thick = max(skin[1] for skin, _ in skins)
-            over = self._over([(skin[0], pair) for skin, pair in skins], "mm3")
+            over = self._spread([(skin[0], min(pair.poses)) for skin, pair in skins], poses, "mm3")
             why = f"nowhere more than {thick:.4f} mm thick"
             if thick > THIN_MM:
                 why = f"no more than the {SHARED_MM3:g} mm3 this check lets go"
             text = (
-                f"{first.a.id} and {first.b.id} share {over} {self._say(poses)}, {why}: taken as "
+                f"{first.a.id} and {first.b.id} share {over}, {why}: taken as "
                 "touching, not as a clash."
             )
             numbers = {
@@ -499,10 +511,12 @@ class Fit:
             if first.result != GAP or not near:
                 continue
             poses = self._poses([pair for _, pair in near])
+            apart = self._spread(
+                [(gap, min(pair.poses)) for gap, pair in near], poses, "mm", "apart"
+            )
             text = (
-                f"{first.a.id} and {first.b.id} are {self._over(near, 'mm')} apart "
-                f"{self._say(poses)}, and an envelope among them may be out by {rough:g} mm: they "
-                "may meet."
+                f"{first.a.id} and {first.b.id} are {apart}, and an envelope among them may be out "
+                f"by {rough:g} mm: they may meet."
             )
             least, most = min(gap for gap, _ in near), max(gap for gap, _ in near)
             numbers = {"gap": quantity(round(least, 4), "mm"), "out_by": quantity(rough, "mm")}
@@ -566,10 +580,10 @@ class Fit:
                 continue
             poses = [pose for _, pose, _ in alone]
             gap, _, name = min(alone)
-            far = least_and_most([(near, pose) for near, pose, _ in alone], "mm")
+            far = least_and_most([(near, pose) for near, pose, _ in alone], "mm", "away")
             text = (
                 f"{body.id} is {len(groups)} solids that do not meet, and number {index} of "
-                f"them touches nothing, {self._say(poses)}. The nearest is {name}, {far} away."
+                f"them touches nothing, {self._say(poses)}. The nearest is {name}, {far}."
             )
             numbers = {"gap": quantity(round(gap, 4), "mm")}
             self.findings.append(Finding(FLOATING, (body.id, name), text, poses, numbers))
@@ -647,10 +661,10 @@ class Fit:
                 loose.setdefault((check, owners), []).append((gap, pose.id, name))
         for (check, owners), found in loose.items():
             poses, (gap, _, name) = [pose for _, pose, _ in found], min(found)
-            far = least_and_most([(near, pose) for near, pose, _ in found], "mm")
+            far = least_and_most([(near, pose) for near, pose, _ in found], "mm", "away")
             text = (
                 f"{some(owners)} hold each other and touch nothing else, {self._say(poses)}. The "
-                f"nearest is {name}, {far} away. The record says nothing of what holds them there."
+                f"nearest is {name}, {far}. The record says nothing of what holds them there."
             )
             if check == NOT_DECIDED:
                 text += " One of them may touch after all: it could not be measured well enough."
@@ -741,12 +755,12 @@ class Fit:
             text = f"{body.id} touches nothing: there is nothing else to measure to."
             self.findings.append(Finding(check, (body.id,), text, poses))
             return
-        far = least_and_most(found, "mm")
-        text = f"{body.id} touches nothing, {self._say(poses)}. The nearest is {name}, {far} away."
+        far = least_and_most(found, "mm", "away")
+        text = f"{body.id} touches nothing, {self._say(poses)}. The nearest is {name}, {far}."
         if body.part != solids.PIECE:
             text = (
                 f"{body.id} touches none of the pieces the record puts {body.owner} in, "
-                f"{self._say(poses)}. The nearest of them is {name}, {far} away."
+                f"{self._say(poses)}. The nearest of them is {name}, {far}."
             )
         if check == NOT_DECIDED:
             text += " That is within what an envelope may be out by, so it may touch after all."
@@ -797,9 +811,10 @@ class Fit:
             short.setdefault(check, []).append((min(p.gap or 0.0 for p in known), pose))
         for check, found in short.items():
             poses, gap = [pose for _, pose in found], min(found)[0]
-            text = f"{about[0]} and {about[1]} are {least_and_most(found, 'mm')} apart "
-            text += f"{self._say(poses)}; the record asks for at least {wanted:g} mm"
-            text += ", but not in that pose." if check == NOTE else "."
+            text = f"{about[0]} and {about[1]} are {self._spread(found, poses, 'mm', 'apart')}; "
+            text += f"the record asks for at least {wanted:g} mm"
+            there = "those poses" if poses[1:] else "that pose"
+            text += f", but not in {there}." if check == NOTE else "."
             if check == NOT_DECIDED:
                 text += " One of them is known only roughly, so this is not decided."
             numbers = {"gap": quantity(round(gap, 4), "mm"), "at_least": quantity(wanted, "mm")}
@@ -1031,7 +1046,8 @@ def check(
     fit.run()
     findings = [*fit.findings, *completeness(record, parts_list)]
     findings.sort(key=lambda finding: ORDER.index(finding.check))
-    results = Counter(pair.result for pair in fit.pairs)
+    # A pair is counted once for all the poses its finding names together, as a reader sees it.
+    results = Counter(pairs[0].result for pairs in fit._alike())
     return {
         "format": FORMAT,
         "state": IN_PART if fit.not_reached else CHECKED,

@@ -709,15 +709,17 @@ class Relations:
                     continue
                 stated = relation.numbers["gap"]
                 most, gap = self._reach(relation), max(far.values())
-                say = solids.least_and_most([(one, pose) for pose, one in far.items()], "mm")
+                say = solids.least_and_most(
+                    [(one, pose) for pose, one in far.items()], "mm", "apart"
+                )
                 text = (
                     f"The {name_of(relation)} is exceeded: it states a gap of {stated:g} mm and "
-                    f"{names} are {say} apart."
+                    f"{names} are {say}."
                 )
                 if gap <= stated + SIZE_MM:
                     text = (
                         f"The {name_of(relation)} states a gap of {stated:g} mm, and {names} are "
-                        f"{say} apart. A hold excuses no more than {most:g} mm"
+                        f"{say}. A hold excuses no more than {most:g} mm"
                     )
                     text += (
                         ": what bridges more is a piece of its own, and belongs in the record."

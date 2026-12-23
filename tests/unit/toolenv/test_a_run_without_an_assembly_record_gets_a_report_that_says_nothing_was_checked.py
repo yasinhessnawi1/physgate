@@ -163,6 +163,8 @@ def test_the_least_and_the_most_are_each_said_with_their_pose_whatever_the_order
     assert said == "0.10 mm in pose near and 1.90 mm in pose far"
     assert fit.least_and_most(found[::-1], "mm") == said
     assert fit.least_and_most([(0.1, "b"), (0.101, "a")], "mm") == "0.10 mm"
+    said = fit.least_and_most(found, "mm", "apart")
+    assert said == "0.10 mm apart in pose near and 1.90 mm in pose far"
 
 
 def test_what_the_author_set_is_listed_once_with_every_entry_it_is_about(fit: ModuleType) -> None:
