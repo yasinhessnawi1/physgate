@@ -167,7 +167,9 @@ def _stopped(limit: type[Exception]) -> Iterator[None]:
     with pytest.raises(limit):
         try:
             yield
-        except AttributeError as exc:
+        except limit:
+            raise
+        except Exception as exc:  # whatever a stand-in, or the code around it, raises
             pytest.fail(f"it went on past the place where its limit is reached: {exc}")
 
 
