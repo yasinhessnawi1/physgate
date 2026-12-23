@@ -288,6 +288,13 @@ CASES: dict[str, Any] = {
 }
 
 
+# A groove along the tapped hole takes a sliver of its thread away, all the way down.
+CASES["thread_beside_a_groove"] = _tapped(engagement=5.0)
+CASES["thread_beside_a_groove"]["solids"]["block"]["cuts"] = [
+    {"size": [2, 0.7, 40], "at": [2.2, 0, -13]}
+]
+
+
 def _slot(length: float) -> dict[str, Any]:
     """The lid with a slot 3.4 mm wide and round at its ends, the screw in the middle of it."""
     ends = [_hole(3.4, x, 0, 0, 20) for x in (-length / 2, length / 2)]
@@ -380,6 +387,14 @@ def test_a_thread_longer_than_stated_is_exceeded_and_the_rest_of_it_a_clash(
     assert clash["numbers"]["shared"]["value"] == pytest.approx(left, abs=0.05)
 
 
+def test_a_thread_longer_than_stated_is_exceeded_though_part_of_its_turn_is_cut_away(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    (over,) = findings(told["thread_beside_a_groove"], "relation")
+    assert over["numbers"]["measured"] == {"value": pytest.approx(7, abs=1e-3), "unit": "mm"}
+    assert len(findings(told["thread_beside_a_groove"], "clash")) == 1
+
+
 def test_a_screw_past_the_end_of_its_hole_clashes_with_what_is_left_under_it(
     told: dict[str, dict[str, Any]],
 ) -> None:
@@ -429,9 +444,10 @@ def test_gears_at_another_distance_than_stated_or_out_of_reach_are_findings(
 def test_a_gear_s_stated_centre_that_is_not_its_axis_leaves_the_distance_not_decided(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    looks = findings(told["gears_off_centre"], "not decided")
-    assert [one["about"] for one in looks] == [["wheel", "pinion"]] * 2
-    assert all("not decided" in one["text"] for one in looks)
+    (look,) = findings(told["gears_off_centre"], "not decided")
+    assert look["about"] == ["wheel", "pinion"] and "not decided" in look["text"]
+    # And with its circles about a line that is no gear's, it covers nothing.
+    assert len(findings(told["gears_off_centre"], "clash")) == 1
 
 
 def test_a_screw_s_play_in_its_own_hole_is_not_the_smallest_gap(
@@ -462,7 +478,7 @@ def test_a_tapped_hole_of_the_wrong_size_is_found(told: dict[str, dict[str, Any]
     assert "2.459" in small["text"] and "ISO 724" in small["text"]
     _hole_finding(told["hole_over_the_tap"], "too wide")
     _hole_finding(told["thread_not_there"], "too wide")
-    _hole_finding(told["no_hole"], "no round hole")
+    _hole_finding(told["no_hole"], "no hole")
 
 
 def test_a_thread_that_is_shorter_than_stated_or_not_there_is_found(
@@ -480,10 +496,11 @@ def test_a_tapped_hole_off_the_screw_s_axis_is_found(told: dict[str, dict[str, A
     assert off["numbers"]["off"] == {"value": pytest.approx(0.08, abs=1e-6), "unit": "mm"}
 
 
-def test_a_clearance_hole_smaller_than_the_table_s_finest_is_found(
+def test_a_clearance_hole_smaller_than_the_table_s_finest_is_a_note(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    small = _hole_finding(told["clearance_too_small"], "too small")
+    assert findings(told["clearance_too_small"]) == []
+    (small,) = told["clearance_too_small"]["report"]["notes"]
     assert "ISO 273" in small["text"] and "3.2" in small["text"]
 
 
@@ -495,13 +512,15 @@ def test_a_clearance_hole_off_by_more_than_half_its_play_is_found(
     assert off["numbers"]["play_each_side"]["value"] == pytest.approx(0.2, abs=1e-6)
 
 
-def test_an_opening_that_is_not_a_round_hole_is_not_decided(
+def test_an_opening_that_is_not_a_round_hole_is_a_note_with_the_room_in_it(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["short_slot"])
-    assert look["check"] == "not decided" and set(look["about"]) == {"s_1", "lid"}
-    # The ends of a long slot are nowhere near the screw: there is no round hole around it.
-    _hole_finding(told["slot"], "no round hole")
+    # The ends of a long slot are nowhere near the screw, those of a short one are around it.
+    for name in ("slot", "short_slot"):
+        assert findings(told[name]) == [], name
+        (note,) = told[name]["report"]["notes"]
+        assert set(note["about"]) == {"s_1", "lid"}, name
+        assert note["numbers"]["room"]["value"] == pytest.approx(0.2, abs=1e-6)
 
 
 def test_a_screw_through_an_envelope_is_not_decided_since_an_envelope_has_no_holes(

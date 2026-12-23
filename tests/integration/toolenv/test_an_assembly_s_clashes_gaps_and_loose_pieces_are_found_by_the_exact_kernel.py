@@ -436,8 +436,11 @@ def test_a_shape_that_gets_no_geometry_hash_is_held_by_its_file_s_digest(
 def test_an_overlap_the_kernel_misses_is_not_decided_and_never_room(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["blind_kernel"])
-    assert look["check"] == "not decided" and "could not be measured" in look["text"]
+    looks = findings(told["blind_kernel"])
+    assert {look["check"] for look in looks} == {"not decided"}
+    assert "one and two could not be measured" in " ".join(look["text"] for look in looks)
+    # Nor is either piece said to touch the other, or to float.
+    assert {look["about"][0] for look in looks if "touches" in look["text"]} == {"one", "two"}
     assert pair(told["blind_kernel"], "one", "two")["gap"] is None
 
 
@@ -464,5 +467,8 @@ def test_every_report_says_what_it_does_not_cover_and_that_it_only_advises(
         assert "advises only" in text
         assert all(finding["text"] in text for finding in report["findings"])
         assert {p["result"] for p in report["pairs"]} <= {"clash", "touching", "gap", "not decided"}
-        assert report["tolerances"]["shared_volume"] == {"value": 0.02, "unit": "mm**3"}
-        assert report["tolerances"]["touching"] == {"value": 0.05, "unit": "mm"}
+        for number, value, unit in (("shared_volume", 0.02, "mm**3"), ("touching", 0.05, "mm")):
+            printed = report["tolerances"][number]
+            assert (printed["value"], printed["unit"]) == (value, unit)
+        for number, printed in report["tolerances"].items():
+            assert f"- {number}, {printed['value']:g}" in text and printed["decides"] in text

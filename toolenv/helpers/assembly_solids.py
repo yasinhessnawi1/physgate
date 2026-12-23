@@ -7,7 +7,8 @@ screw's thread can never be said of its head.
 Some bodies are known only roughly, and carry two solids: the ``outer`` one, all the space the part
 may take, and the ``inner`` one, space it certainly fills (none, where nothing is certain):
 
-- an envelope, and the same envelope with its stated uncertainty taken off every side;
+- an envelope, which has no inner solid: how deep an overlap reaches into it is held to its stated
+  uncertainty instead (:func:`depth`);
 - a button head, the cylinder around it and the cone inside it: the source gives its width and
   height and not its curve, which bulges outside that cone;
 - a nut, its height at the largest and at the least; and where the record does not say which way
@@ -22,20 +23,24 @@ from __future__ import annotations
 import math
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import fastener_table  # noqa: E402
+from assembly_numbers import (  # noqa: E402
+    AGREEMENT,
+    AGREEMENT_MM3,
+    GROWN,
+    LINES,
+    SIZE_MM,
+    THIN_MM,
+    WAYS,
+)
 from assembly_record import AXES, Envelope, Fastener, Joint, Piece, Pose, Vec  # noqa: E402
 from result_file import HelperRefusedError  # noqa: E402
-
-#: The part of the smaller solid's volume two ways of measuring one overlap may differ by.
-AGREEMENT = 1e-6
-#: The volume, in mm**3, they may differ by however large or small the solids are.
-AGREEMENT_MM3 = 2e-3
 
 HEAD, SHANK, NUT, PIECE = "head", "shank", "nut", "piece"
 HEAD_WASHER, NUT_WASHER = "washer under the head", "washer under the nut"
@@ -47,7 +52,9 @@ class Body:
     """One solid of the assembly, as it stands with every joint at zero.
 
     ``bigger`` and ``smaller`` say how far, in mm, the part's surface may lie outside and inside
-    the outer solid; ``rough`` says why, and is empty for a body that is known exactly.
+    the outer solid; ``rough`` says why, and is empty for a body that is known exactly. An
+    ``envelope`` has its middle and the ways ``across`` it, each with half its size that way; a
+    round one has its axis alone there, and its ``radius``.
     """
 
     id: str
@@ -60,6 +67,9 @@ class Body:
     smaller: float = 0.0
     rough: str = ""
     envelope: str = ""
+    middle: Vec = (0.0, 0.0, 0.0)
+    across: tuple[tuple[Vec, float], ...] = ()
+    radius: float = 0.0
 
 
 @dataclass
@@ -75,6 +85,24 @@ class Finding:
 
 class KernelRefusedError(Exception):
     """The kernel could not measure two solids, or measured them two ways that disagree."""
+
+
+class NotReachedError(Exception):
+    """The check has done as much as its bound lets it."""
+
+
+def asked[T](call: Callable[..., T], *given: Any) -> T:  # noqa: ANN401 - whatever the call takes
+    """What ``call`` answers, where the kernel may fail anywhere in it.
+
+    Raises:
+        KernelRefusedError: the kernel failed, in whatever kind of its own.
+    """
+    try:
+        return call(*given)
+    except (KernelRefusedError, NotReachedError, HelperRefusedError):
+        raise
+    except Exception as exc:  # the kernel raises kinds of its own, none of them documented
+        raise KernelRefusedError(f"the kernel failed ({type(exc).__name__}: {exc})") from exc
 
 
 # ---- building -----------------------------------------------------------------------------------
@@ -118,41 +146,47 @@ def _cone(diameter: float, start: float, tip: float) -> Any:  # noqa: ANN401 - t
     return Pos(0, 0, tip) * Cone(0, diameter / 2, start - tip, align=low)
 
 
-def envelope_solids(shape: Envelope) -> tuple[Any, Any]:
-    """An envelope's outer solid and its inner one, or None where its uncertainty leaves none."""
+def envelope_solid(shape: Envelope) -> Any:  # noqa: ANN401 - the kernel's
+    """The plain box or cylinder an envelope states."""
     from build123d import Box, Cylinder
 
-    less = 2 * shape.uncertainty
     if shape.box is not None:
-        sides = [side - less for side in shape.box]
-        return Box(*shape.box), Box(*sides) if min(sides) > 0 else None
+        return Box(*shape.box)
     if shape.diameter is None or shape.length is None:
         raise HelperRefusedError("an envelope is a box, or a cylinder with a diameter and a length")
-    diameter, length = shape.diameter - less, shape.length - less
-    inner = Cylinder(diameter / 2, length) if min(diameter, length) > 0 else None
-    return Cylinder(shape.diameter / 2, shape.length), inner
+    return Cylinder(shape.diameter / 2, shape.length)
 
 
 def piece_body(piece: Piece, shape: Any) -> Body:  # noqa: ANN401 - a shape of the kernel's
     """The body of ``piece``; ``shape`` is its own file's, and None for an envelope."""
-    from build123d import Location
+    from build123d import Location, Plane
 
     at = Location(piece.position, piece.rotation)
     if not isinstance(piece.shape, Envelope):
         return Body(piece.id, piece.id, PIECE, at * shape, at * shape, piece.moves_with)
-    outer, inner = envelope_solids(piece.shape)
     uncertainty = piece.shape.uncertainty
+    plane = Plane(at)
+    x, y, z = (
+        (float(way.X), float(way.Y), float(way.Z))
+        for way in (plane.x_dir, plane.y_dir, plane.z_dir)
+    )
+    sides: tuple[tuple[Vec, float], ...] = ((z, (piece.shape.length or 0.0) / 2),)
+    if piece.shape.box is not None:
+        sides = tuple((way, side / 2) for way, side in zip((x, y, z), piece.shape.box, strict=True))
     return Body(
         id=piece.id,
         owner=piece.id,
         part=PIECE,
-        outer=at * outer,
-        inner=None if inner is None else at * inner,
+        outer=at * envelope_solid(piece.shape),
+        inner=None,
         moves_with=piece.moves_with,
         bigger=uncertainty,
         smaller=uncertainty,
         rough=f"{piece.id} is a plain envelope, stated to within {uncertainty:g} mm",
         envelope=piece.id,
+        middle=piece.position,
+        across=sides,
+        radius=(piece.shape.diameter or 0.0) / 2,
     )
 
 
@@ -299,6 +333,11 @@ class Motion:
                 point = plus(point, joint.axis, value)
         return point
 
+    def way(self, axis: Vec, name: str | None, pose: Pose) -> Vec:
+        """The direction ``axis``, which moves with ``name``, where ``pose`` turns it."""
+        origin = (0.0, 0.0, 0.0)
+        return minus(self.point(axis, name, pose), self.point(origin, name, pose))
+
 
 def minus(a: Vec, b: Vec) -> Vec:
     """``a`` less ``b``."""
@@ -313,6 +352,11 @@ def plus(a: Vec, b: Vec, times: float = 1.0) -> Vec:
 def dot(a: Vec, b: Vec) -> float:
     """The product of ``a`` and ``b`` along each other."""
     return math.sumprod(a, b)
+
+
+def angle(a: Vec, b: Vec) -> float:
+    """The angle between the lines along ``a`` and ``b``, in deg, whichever way each points."""
+    return math.degrees(math.acos(min(1.0, abs(dot(a, b)) / (math.hypot(*a) * math.hypot(*b)))))
 
 
 def _turned(v: Vec, k: Vec, angle: float) -> Vec:
@@ -373,7 +417,8 @@ def shared(a: Any, b: Any) -> Any:  # noqa: ANN401 - two shapes of the kernel's
     """:func:`common`, measured a second way: what ``b`` takes from ``a`` when it is cut away.
 
     The kernel can miss an intersection without saying so, and an overlap it missed would read
-    as a gap. So the two must agree.
+    as a gap. So the two must agree. What it missed shows as a cut that took more; a cut that took
+    nothing, and left a large part larger by its own rounding, has missed nothing.
 
     Raises:
         KernelRefusedError: the kernel failed, or the two ways disagree.
@@ -381,11 +426,54 @@ def shared(a: Any, b: Any) -> Any:  # noqa: ANN401 - two shapes of the kernel's
     small, large = sorted((a, b), key=volume_of)
     found, whole = common(small, large), volume_of(small)
     taken = whole - volume_of(less(small, large))
+    if found is None and -GROWN * whole <= taken <= 0:
+        return found
     if abs(taken - volume_of(found)) > max(AGREEMENT_MM3, AGREEMENT * whole):
         raise KernelRefusedError(
             f"the kernel gives {volume_of(found):.3f} mm3 one way and {taken:.3f} mm3 the other"
         )
     return found
+
+
+def thick(shape: Any) -> Any:  # noqa: ANN401 - what the kernel answered
+    """The solids of ``shape`` that are no mere skin, as one shape; None where there is none.
+
+    A skin's thickness is taken as twice its volume over its surface. That is its mean thickness
+    where it is flat or bent, and a third of its width for a ball or a cube, so that what is left
+    out measures a few hundredths of a millimetre at the most.
+    """
+    from build123d import Compound
+
+    found = [
+        solid
+        for solid in solids_of(shape)
+        if 2 * abs(float(solid.volume)) > THIN_MM * float(solid.area)
+    ]
+    return Compound(found) if found else None
+
+
+def pieces_of(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's
+    """The solids of ``shape``, those that meet joined into one shape each.
+
+    Raises:
+        KernelRefusedError: the kernel failed.
+    """
+    from build123d import Compound
+
+    left = [(solid, bounds(solid)) for solid in solids_of(shape)]
+    groups = []
+    while left:
+        group = [left.pop()]
+        for solid, box in group:
+            near = [
+                other
+                for other in left
+                if box_gap(box, other[1]) <= SIZE_MM and distance(solid, other[0]) <= SIZE_MM
+            ]
+            left = [other for other in left if not any(other is one for one in near)]
+            group += near
+        groups.append([solid for solid, _ in group])
+    return [Compound(group) if group[1:] else group[0] for group in groups]
 
 
 def distance(a: Any, b: Any) -> float:  # noqa: ANN401 - two shapes of the kernel's
@@ -404,6 +492,55 @@ def extent(shape: Any, axis: Vec) -> tuple[float, float]:  # noqa: ANN401 - the 
     """How far ``shape`` reaches along ``axis``, from and to, in mm from the frame's origin."""
     box = shape.moved(along((0.0, 0.0, 0.0), axis).inverse()).bounding_box()
     return float(box.min.Z), float(box.max.Z)
+
+
+def depth(middle: Vec, across: Sequence[tuple[Vec, float]], radius: float, both: Any) -> float:  # noqa: ANN401 - the kernel's
+    """How far ``both``, an overlap with an envelope, reaches in from the envelope's nearest face.
+
+    It is the least way the two would have to move apart. ``middle``, ``across`` and ``radius`` are
+    the envelope's own where the pose puts it (:class:`Body`).
+    """
+    ways = list(across)
+    if radius > 0:
+        axis = across[0][0]
+        centre = both.center()
+        out = minus((float(centre.X), float(centre.Y), float(centre.Z)), middle)
+        out = plus(out, axis, -dot(out, axis))
+        side = out if math.hypot(*out) > SIZE_MM else _square_to(axis)
+        side = plus((0.0, 0.0, 0.0), side, 1 / math.hypot(*side))
+        turns = [math.pi * index / WAYS for index in range(WAYS)]
+        ways += [(_turned(side, axis, turn), radius) for turn in turns]
+    found = []
+    for way, half in ways:
+        base = dot(middle, way)
+        low, high = extent(both, way)
+        found += [base + half - low, high - (base - half)]
+    return min(found)
+
+
+def _square_to(axis: Vec) -> Vec:
+    """Some direction square to ``axis``."""
+    least = min(range(AXES), key=lambda index: abs(axis[index]))
+    x, y, z = (1.0 if index == least else 0.0 for index in range(AXES))
+    return plus((x, y, z), axis, -axis[least])
+
+
+def chords(shape: Any, at: Any, radius: float, start: float, end: float) -> list[float]:  # noqa: ANN401 - the kernel's
+    """How much of ``shape`` lies on each of :data:`LINES` lines along z of ``at``, around it.
+
+    Raises:
+        KernelRefusedError: the kernel failed.
+    """
+    from build123d import Edge
+
+    found = []
+    for index in range(LINES):
+        turn = 2 * math.pi * index / LINES
+        x, y = radius * math.cos(turn), radius * math.sin(turn)
+        cut = asked((at * Edge.make_line((x, y, start), (x, y, end))).intersect, shape)
+        edges = [] if cut is None else cut.edges() if hasattr(cut, "edges") else cut
+        found.append(math.fsum(float(edge.length) for edge in edges))
+    return found
 
 
 Bounds = tuple[Vec, Vec]

@@ -6,8 +6,9 @@ run at ROOT (:mod:`assembly_record`), builds every piece and fastener with the e
 a person and writes the same as JSON.
 
 **It advises and decides nothing.** The other helpers measure and compare with nothing; this one
-compares, with the few tolerances in :data:`TOLERANCES`, because a list of every pair's numbers is
-one nobody reads. What it finds is for a person or a role to look at. It is no gate, its report is
+compares, with the numbers of :mod:`assembly_numbers`, all of which every report prints, because a
+list of every pair's numbers is one nobody reads. What it finds is for a person or a role to look
+at. It is no gate, its report is
 no result file the physics gate or a reviewer takes for evidence, and a report with no finding
 says only that these checks found nothing (:data:`NOT_COVERED` is part of every report).
 
@@ -17,19 +18,28 @@ Each pair near each other gets one of four results:
 - ``touching``: they meet, or share space a stated relation covers;
 - ``gap``: they are apart, and the report says by how much;
 - ``not decided``: the numbers cannot say, and the report says why: one of them is known only
-  roughly (an envelope) and they overlap by less than that, or the kernel failed.
+  roughly and they overlap no deeper than that, or the kernel failed. For an envelope the depth is
+  the least way the two would have to move apart, held to the envelope's stated uncertainty.
 
 The findings:
 
 - **clash** and **not decided**, as above;
-- **floating**: a piece, a head, a nut or a set screw that touches nothing;
-- **hole**: a screw's hole of the wrong size or off its axis, too little thread, or a screw too
-  short for its nut (:mod:`assembly_relations`);
+- **floating**: a piece, a head, a nut or a set screw that touches nothing, or a solid of a piece
+  that touches neither the rest of it nor anything else;
+- **hole**: a hole the screw cannot pass, or off its axis, too little thread, or a screw too short
+  for its nut or for the piece it goes into (:mod:`assembly_relations`);
 - **clearance**: a pair the record says keeps a distance, nearer than that in a pose it names;
 - **relation**: one that is exceeded, or that nothing needs;
 - **completeness**: an item with more or fewer places than its quantity, and, where a parts list
   is given, an item of one that is missing from the other;
 - **freshness**: a file that is missing, unreadable, or not the shape the record was made for.
+
+Beside the findings the report lists what the stated relations covered, with each amount and
+reason, and **notes**: a hole that is close, a slot, and an envelope nearer to something than its
+own uncertainty. A note is no fault by itself.
+
+The work is bounded. A check that reaches its bound says ``checked in part``, and names what it did
+not reach; nothing it did not reach is counted among its results.
 
 A run with no record, or one that cannot be read, gets a report that says ``not recorded``.
 
@@ -41,11 +51,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 from collections import Counter
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -53,29 +64,31 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly_record  # noqa: E402
 import assembly_solids as solids  # noqa: E402
 import geometry  # noqa: E402
+from assembly_numbers import (  # noqa: E402
+    HOLD_MM,
+    LISTED_MM,
+    LOOKS,
+    MEASUREMENTS,
+    NOISE_MM,
+    SHARED_MM3,
+    TOLERANCES,
+    TOUCHING_MM,
+)
 from assembly_record import Exact, Fastener, NotRecorded, Pose, Record  # noqa: E402
-from assembly_relations import HOLE, RELATION, Relations  # noqa: E402
-from assembly_solids import Body, Finding, KernelRefusedError, Motion  # noqa: E402
+from assembly_relations import HOLE, NOTE, RELATION, Relations  # noqa: E402
+from assembly_solids import (  # noqa: E402
+    Body,
+    Finding,
+    KernelRefusedError,
+    Motion,
+    NotReachedError,
+    asked,
+)
 from result_file import HelperRefusedError, quantity  # noqa: E402
 
 FORMAT = "physgate.assembly_fit/1"
 PARTS_LIST = "physgate.parts_list/1"
-#: Every number this check compares with, and nothing else is compared.
-TOLERANCES = {
-    # Two solids sharing no more than this are not said to clash.
-    "shared_volume": quantity(0.02, "mm**3"),
-    # Two solids no further apart than this are said to touch.
-    "touching": quantity(0.05, "mm"),
-    # Pairs no further apart than this are listed, each with its gap.
-    "listed_within": quantity(2.0, "mm"),
-}
-SHARED_MM3 = TOLERANCES["shared_volume"]["value"]
-TOUCHING_MM = TOLERANCES["touching"]["value"]
-LISTED_MM = TOLERANCES["listed_within"]["value"]
-#: What a stated distance may be missed by before it is said to be missed: the kernel's own noise.
-NOISE_MM = 1e-6
-
-CHECKED = "checked"
+CHECKED, IN_PART = "checked", "checked in part"
 CLASH, TOUCHING, GAP, NOT_DECIDED = "clash", "touching", "gap", "not decided"
 FLOATING, CLEARANCE = "floating", "clearance"
 COMPLETENESS, FRESHNESS = "completeness", "freshness"
@@ -94,6 +107,9 @@ NOT_COVERED = (
     "Strength, stiffness, tightening, loosening, wear and heat.",
     "Cables, connectors, solder, glue and anything else the record does not list.",
     "The real form of threads, screw tips, sockets and rounded edges.",
+    "Gears whose axes cross. A record can state a mesh between parallel axes only, so a bevel or "
+    "miter pair whose teeth are not drawn shows as a clash.",
+    f"What bridges a stated hold. It is taken at the record's word up to {HOLD_MM:g} mm.",
     "Whether two groups of pieces that each hold together are held to each other.",
 )
 
@@ -108,6 +124,8 @@ class Pair:
     poses: list[str]
     gap: float | None = None
     volume: float = 0.0
+    depth: float | None = None
+    undrawn: str = ""
     centre: tuple[float, float, float] | None = None
     why: str = ""
     covered_by: str = ""
@@ -129,11 +147,15 @@ class Fit:
         self.motion = Motion(record.joints)
         self.relations = Relations(record, self.motion)
         self.findings: list[Finding] = []
+        self.notes: list[Finding] = []
         self.pairs: list[Pair] = []
         self.bodies: list[Body] = []
+        self.not_reached: list[str] = []
+        self.steps = 0
+        self._looks = 0
         self._shapes: dict[Exact, Any] = {}
-        self._placed: dict[tuple[str, str], Any] = {}
-        self._bounds: dict[tuple[str, str], solids.Bounds] = {}
+        self._placed: dict[tuple[Any, ...], Any] = {}
+        self._bounds: dict[tuple[Any, ...], solids.Bounds] = {}
         self._measured: dict[tuple[Any, ...], Pair] = {}
         for piece in record.pieces:
             shape = None
@@ -141,9 +163,33 @@ class Fit:
                 shape = self._read(piece.shape, os.fspath(root), piece.id)
                 if shape is None:
                     continue
-            self.bodies.append(solids.piece_body(piece, shape))
+            built = self._try((piece.id,), "be built", solids.piece_body, piece, shape)
+            self.bodies += [] if built is None else [built]
         for fastener in record.fasteners:
-            self.bodies += solids.fastener_bodies(fastener)
+            self.bodies += (
+                self._try((fastener.id,), "be built", solids.fastener_bodies, fastener) or []
+            )
+
+    def _try(self, about: tuple[str, ...], what: str, call: Callable[..., Any], *given: Any) -> Any:  # noqa: ANN401 - whatever the call takes
+        """What ``call`` answers, or None and a finding that says why there is nothing."""
+        try:
+            return asked(call, *given)
+        except KernelRefusedError as refused:
+            text = f"{' and '.join(about)} could not {what}, so nothing about it is decided: "
+            self.findings.append(Finding(NOT_DECIDED, about, f"{text}{refused}."))
+            return None
+
+    def _step(self) -> None:
+        """Count one solid placed or one pair measured, and stop where the bound is reached."""
+        if self.steps >= MEASUREMENTS:
+            raise NotReachedError(f"{MEASUREMENTS:g} measurements")
+        self.steps += 1
+
+    def _look(self) -> None:
+        """Count one pair looked at, and stop where the bound is reached."""
+        if self._looks >= LOOKS:
+            raise NotReachedError(f"{LOOKS:g} looks at a pair")
+        self._looks += 1
 
     # ---- files ------------------------------------------------------------------------------
 
@@ -207,29 +253,39 @@ class Fit:
 
     def placed(self, body: Body, pose: Pose) -> Any:  # noqa: ANN401 - the kernel's
         """The body's outer solid where ``pose`` puts it."""
-        key = (body.id, pose.id)
+        key = (body.id, self.motion.between(body.moves_with, None, pose))
         if key not in self._placed:
+            self._step()
             self._placed[key] = self.motion.shape(body.outer, body.moves_with, pose)
         return self._placed[key]
 
     def bounds(self, body: Body, pose: Pose) -> solids.Bounds:
         """The box around the body where ``pose`` puts it."""
-        key = (body.id, pose.id)
+        key = (body.id, self.motion.between(body.moves_with, None, pose))
         if key not in self._bounds:
             self._bounds[key] = solids.bounds(self.placed(body, pose))
         return self._bounds[key]
+
+    def place_all(self) -> None:
+        """Put every body in every pose, and leave out, in words, one the kernel cannot."""
+        for body in list(self.bodies):
+            for pose in self.record.poses:
+                if self._try((body.id,), "be placed", self.bounds, body, pose) is None:
+                    self.bodies.remove(body)
+                    break
 
     def measure(self, a: Body, b: Body, pose: Pose) -> Pair:
         """What ``a`` and ``b`` measure in ``pose``, and in every pose that places them alike."""
         key = (a.id, b.id, self.motion.between(a.moves_with, b.moves_with, pose))
         if key not in self._measured:
+            self._step()
             alike = [
                 other.id
                 for other in self.record.poses
                 if (a.id, b.id, self.motion.between(a.moves_with, b.moves_with, other)) == key
             ]
             try:
-                self._measured[key] = self._pair(a, b, pose, alike)
+                self._measured[key] = asked(self._pair, a, b, pose, alike)
             except KernelRefusedError as refused:
                 self._measured[key] = Pair(a, b, NOT_DECIDED, alike, why=str(refused))
         return self._measured[key]
@@ -240,7 +296,7 @@ class Fit:
         both = solids.shared(one, other) if apart == 0 else None
         volume = solids.volume_of(both)
         cover = self.relations.cover(a, b, pose, alike, both)
-        left, covered_by = cover.left, " and ".join(cover.by)
+        left, covered_by = solids.thick(cover.left), " and ".join(cover.by)
         if solids.volume_of(left) <= SHARED_MM3:
             gap = 0.0 if volume > 0 else solids.distance(one, other)
             touching = covered_by or gap <= TOUCHING_MM
@@ -248,17 +304,31 @@ class Fit:
             return Pair(a, b, result, alike, gap, volume, covered_by=covered_by)
         centre = left.center()
         where = (float(centre.X), float(centre.Y), float(centre.Z))
+        pair = Pair(a, b, CLASH, alike, 0.0, solids.volume_of(left), centre=where)
+        pair.covered_by = covered_by
+        rough = [body for body in (a, b) if body.rough]
+        envelopes = [body for body in rough if body.envelope]
         sure = left
-        for body in (a, b):
-            if body.rough:
+        for body in rough:
+            if not body.envelope:
                 sure = solids.common(sure, self._sure(body, pose))
-        pair = Pair(a, b, CLASH, alike, 0.0, solids.volume_of(left), where, covered_by=covered_by)
+        if envelopes:
+            pair.depth = min(self._depth(body, pose, left) for body in envelopes)
         if cover.undrawn:
-            pair.result, pair.why = NOT_DECIDED, cover.undrawn
-        elif solids.volume_of(sure) <= SHARED_MM3:
-            rough = [body.rough for body in (a, b) if body.rough]
-            pair.result, pair.why = NOT_DECIDED, "; ".join(rough)
+            pair.result, pair.why, pair.undrawn = NOT_DECIDED, cover.undrawn, cover.undrawn
+        elif solids.volume_of(sure) <= SHARED_MM3 or (
+            pair.depth is not None
+            and min(self._depth(body, pose, sure) for body in envelopes)
+            <= math.fsum(body.bigger for body in envelopes) + NOISE_MM
+        ):
+            pair.result, pair.why = NOT_DECIDED, "; ".join(body.rough for body in rough)
         return pair
+
+    def _depth(self, body: Body, pose: Pose, both: Any) -> float:  # noqa: ANN401 - the kernel's
+        """How deep ``both`` reaches into the envelope ``body`` where ``pose`` puts it."""
+        ways = [(self.motion.way(way, body.moves_with, pose), half) for way, half in body.across]
+        middle = self.motion.point(body.middle, body.moves_with, pose)
+        return solids.depth(middle, ways, body.radius, both)
 
     def _sure(self, body: Body, pose: Pose) -> Any:  # noqa: ANN401 - the kernel's
         """The space ``body`` certainly fills where ``pose`` puts it, or None."""
@@ -276,22 +346,36 @@ class Fit:
                 for b in self.bodies[index + 1 :]:
                     if a.owner == b.owner:
                         continue
+                    self._look()
                     if solids.box_gap(self.bounds(a, pose), self.bounds(b, pose)) <= LISTED_MM:
                         self.measure(a, b, pose)
-        self.pairs = [
-            pair
-            for pair in self._measured.values()
-            if pair.gap is None or pair.gap <= LISTED_MM or pair.result == NOT_DECIDED
-        ]
 
     # ---- findings ---------------------------------------------------------------------------
 
     def _say(self, poses: Sequence[str]) -> str:
         return at_pose(poses, len(self.record.poses))
 
+    def _alike(self) -> list[Pair]:
+        """The listed pairs; two that measure the same in different poses are one."""
+        found: dict[tuple[Any, ...], Pair] = {}
+        for pair in self.pairs:
+            depth = None if pair.depth is None else round(pair.depth, 2)
+            same = (pair.a.id, pair.b.id, pair.result, pair.why, round(pair.volume, 2), depth)
+            if same in found:
+                found[same].poses += pair.poses
+            else:
+                found[same] = replace(pair, poses=list(pair.poses))
+        order = [pose.id for pose in self.record.poses]
+        for pair in found.values():
+            pair.poses.sort(key=order.index)
+        return list(found.values())
+
     def overlaps(self) -> None:
         """A finding for every clash, and for every pair that is not decided."""
-        for pair in self.pairs:
+        for pair in self._alike():
+            if pair.undrawn:
+                # Said once, for the screw and the hole that is not drawn.
+                continue
             names, when = f"{pair.a.id} and {pair.b.id}", self._say(pair.poses)
             numbers = {"shared": quantity(round(pair.volume, 4), "mm**3")}
             place = ""
@@ -299,6 +383,9 @@ class Fit:
                 spot = [round(number, 2) + 0.0 for number in pair.centre]
                 numbers["around"] = quantity(spot, "mm")
                 place = f" around ({', '.join(f'{number:g}' for number in spot)}) mm"
+            if pair.depth is not None:
+                numbers["depth"] = quantity(round(pair.depth, 4), "mm")
+                place += f", {pair.depth:.2f} mm deep"
             if pair.result == CLASH:
                 text = f"{names} share {pair.volume:.2f} mm3{place}, {when}."
                 if pair.covered_by:
@@ -315,10 +402,23 @@ class Fit:
             about = (pair.a.id, pair.b.id)
             self.findings.append(Finding(pair.result, about, text, list(pair.poses), numbers))
 
-    def nearest(self, body: Body, pose: Pose) -> Pair | None:
+    def close(self) -> None:
+        """A note for every envelope that is nearer to something than it is known."""
+        for pair in self._alike():
+            rough = pair.a.bigger + pair.b.bigger
+            if pair.result != GAP or pair.gap is None or pair.gap >= rough:
+                continue
+            text = (
+                f"{pair.a.id} and {pair.b.id} are {pair.gap:.2f} mm apart {self._say(pair.poses)}, "
+                f"and an envelope among them may be out by {rough:g} mm: they may meet."
+            )
+            numbers = {"gap": quantity(round(pair.gap, 4), "mm"), "out_by": quantity(rough, "mm")}
+            self.notes.append(Finding(NOTE, (pair.a.id, pair.b.id), text, pair.poses, numbers))
+
+    def nearest(self, body: Body, pose: Pose) -> tuple[Pair | None, list[Pair]]:
         """The pair of ``body`` and whatever of another entry lies nearest to it in ``pose``.
 
-        A pair the kernel could not measure is answered as it is: it may be the one that touches.
+        Beside it, the pairs on the way that could not be measured: one of them may be nearer.
         """
         own = self.bounds(body, pose)
         apart = sorted(
@@ -329,16 +429,52 @@ class Fit:
             key=lambda found: found[0],
         )
         best: Pair | None = None
+        nearest, missed = math.inf, []
         for least, other in apart:
-            if best is not None and best.gap is not None and least >= best.gap:
+            if least >= nearest:
                 break
             a, b = sorted((body, other), key=self.bodies.index)
             pair = self.measure(a, b, pose)
             if pair.gap is None:
-                return pair
-            if best is None or best.gap is None or pair.gap < best.gap:
-                best = pair
-        return best
+                missed.append(pair)
+            elif pair.gap < nearest:
+                best, nearest = pair, pair.gap
+        return best, missed
+
+    def islands(self) -> None:
+        """A finding for every solid of a piece that touches neither the rest of it nor another."""
+        for body in self.bodies:
+            if body.part != solids.PIECE or body.envelope:
+                continue
+            self._try((body.id,), "be read solid by solid", self._islands, body)
+
+    def _islands(self, body: Body) -> None:
+        groups = solids.pieces_of(body.outer)
+        if not groups[1:]:
+            return
+        for index, group in enumerate(groups, start=1):
+            alone: dict[tuple[str, float], list[str]] = {}
+            for pose in self.record.poses:
+                shape = self.motion.shape(group, body.moves_with, pose)
+                own, near, name = solids.bounds(shape), math.inf, ""
+                for other in self._others(body):
+                    if solids.box_gap(own, self.bounds(other, pose)) >= near:
+                        continue
+                    self._step()
+                    gap = solids.distance(shape, self.placed(other, pose))
+                    near, name = min((near, name), (gap, other.id))
+                    if near <= TOUCHING_MM:
+                        break
+                if TOUCHING_MM < near < math.inf:
+                    alone.setdefault((name, round(near, 4)), []).append(pose.id)
+            for (name, gap), poses in alone.items():
+                text = (
+                    f"{body.id} is {len(groups)} solids that do not meet, and number {index} of "
+                    f"them touches nothing, {self._say(poses)}. The nearest is {name}, "
+                    f"{gap:.2f} mm away."
+                )
+                numbers = {"gap": quantity(gap, "mm")}
+                self.findings.append(Finding(FLOATING, (body.id, name), text, poses, numbers))
 
     def _resting(self) -> list[Body]:
         """The bodies that must touch something of another entry: all but a shank under a head.
@@ -363,10 +499,7 @@ class Fit:
         for body in self._resting():
             loose: dict[tuple[str, str, float | None], list[str]] = {}
             for pose in self.record.poses:
-                pair = self.nearest(body, pose)
-                if pair is not None and pair.gap is None:
-                    # Said already, as a pair that could not be measured.
-                    continue
+                pair, missed = self.nearest(body, pose)
                 gap = None if pair is None or pair.gap is None else round(pair.gap, 4)
                 if gap is not None and gap <= TOUCHING_MM:
                     continue
@@ -375,8 +508,14 @@ class Fit:
                     name = pair.b.id if pair.a is body else pair.a.id
                     if self._held(body, pose):
                         continue
-                    if gap <= TOUCHING_MM + pair.a.bigger + pair.b.bigger:
+                    if missed:
+                        check, name, gap = NOT_DECIDED, missed[0].b.id, None
+                        name = missed[0].a.id if missed[0].b is body else name
+                    elif gap <= TOUCHING_MM + pair.a.bigger + pair.b.bigger:
                         check = NOT_DECIDED
+                elif missed:
+                    check, name = NOT_DECIDED, missed[0].a.id
+                    name = missed[0].b.id if missed[0].a is body else name
                 loose.setdefault((check, name, gap), []).append(pose.id)
             for (check, name, gap), poses in loose.items():
                 self._float(body, check, name, gap, poses)
@@ -388,7 +527,7 @@ class Fit:
                 if other.owner == name:
                     a, b = sorted((body, other), key=self.bodies.index)
                     gap = self.measure(a, b, pose).gap
-                    found = "" if gap is None else self.relations.holds(body.owner, name, gap)
+                    found = "" if gap is None else self.relations.holds(body, other, gap, pose.id)
                     if found:
                         return found
         return ""
@@ -396,6 +535,13 @@ class Fit:
     def _float(
         self, body: Body, check: str, name: str, gap: float | None, poses: list[str]
     ) -> None:
+        if gap is None and check == NOT_DECIDED:
+            text = (
+                f"Whether {body.id} touches anything is not decided, {self._say(poses)}: the "
+                f"distance to {name} could not be measured."
+            )
+            self.findings.append(Finding(check, (body.id, name), text, poses))
+            return
         if gap is None:
             text = f"{body.id} touches nothing: there is nothing else to measure to."
             self.findings.append(Finding(check, (body.id,), text, poses))
@@ -449,16 +595,50 @@ class Fit:
         numbers = {"gap": quantity(round(gap, 4), "mm"), "at_least": quantity(wanted, "mm")}
         self.findings.append(Finding(check, about, text, [pose], numbers))
 
+    def screws(self) -> None:
+        """Every screw's nut and holes."""
+        for fastener in self.record.fasteners:
+            self.relations.nut(fastener)
+            self._step()
+            what = "be held to its holes"
+            self._try((fastener.id,), what, self.relations.holes, fastener, self.bodies)
+
+    def meshes(self) -> None:
+        """Every gear mesh's circles and centre distance."""
+        self._try(("the gears",), "be measured", self.relations.gears, self.bodies)
+
     def run(self) -> None:
-        """Every check that needs the solids."""
-        self.measure_near()
+        """Every check that needs the solids, or as many as the bound on the work lets through."""
+        stages = (
+            ("where the pieces stand", self.place_all),
+            ("pairs near each other", self.measure_near),
+            ("solids of one piece", self.islands),
+            ("what touches nothing", self.floating),
+            ("stated distances", self.clearances),
+            ("gear meshes", self.meshes),
+            ("screws in their holes", self.screws),
+            ("relations that nothing needs", self.relations.unneeded),
+        )
+        for index, (_, stage) in enumerate(stages):
+            try:
+                stage()
+            except NotReachedError as stopped:
+                self.not_reached = [name for name, _ in stages[index:]]
+                text = (
+                    f"The check stopped at its bound of {stopped}. Nothing is decided about what "
+                    f"it did not reach, or reached in part: {', '.join(self.not_reached)}."
+                )
+                self.findings.append(Finding(NOT_DECIDED, ("the check",), text))
+                break
+        self.pairs = [
+            pair
+            for pair in self._measured.values()
+            if pair.gap is None or pair.gap <= LISTED_MM or pair.result == NOT_DECIDED
+        ]
         self.overlaps()
-        self.floating()
-        self.clearances()
-        self.relations.gears(self.bodies)
-        self.relations.holes(self.bodies)
-        self.relations.unneeded()
+        self.close()
         self.findings += self.relations.findings
+        self.notes += self.relations.notes
 
 
 # ---- completeness: no kernel needed --------------------------------------------------------------
@@ -507,7 +687,7 @@ def read_parts_list(text: str) -> dict[str, int]:
 def completeness(record: Record, parts_list: Mapping[str, int] | None) -> list[Finding]:
     """What the entries, their quantities and the parts list do not agree on."""
     found = []
-    places = Counter(piece.item for piece in record.pieces)
+    places = Counter(piece.item for piece in record.pieces if piece.part_of is None)
     stated: dict[str, set[int]] = {}
     for piece in record.pieces:
         stated.setdefault(piece.item, set()).add(piece.quantity)
@@ -537,6 +717,16 @@ def completeness(record: Record, parts_list: Mapping[str, int] | None) -> list[F
 # ---- the report ---------------------------------------------------------------------------------
 
 
+def _finding_entry(finding: Finding) -> dict[str, Any]:
+    return {
+        "check": finding.check,
+        "about": list(finding.about),
+        "poses": finding.poses,
+        "text": finding.text,
+        "numbers": finding.numbers,
+    }
+
+
 def _pair_entry(pair: Pair) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "a": pair.a.id,
@@ -545,6 +735,7 @@ def _pair_entry(pair: Pair) -> dict[str, Any]:
         "result": pair.result,
         "gap": None if pair.gap is None else quantity(round(pair.gap, 4), "mm"),
         "shared": quantity(round(pair.volume, 4), "mm**3"),
+        "depth": None if pair.depth is None else quantity(round(pair.depth, 4), "mm"),
         "covered_by": pair.covered_by or None,
         "why": pair.why or None,
     }
@@ -580,6 +771,7 @@ def not_recorded(reason: str) -> dict[str, Any]:
         "format": FORMAT,
         "state": assembly_record.NOT_RECORDED,
         "reason": reason,
+        "tolerances": dict(TOLERANCES),
         "not_covered": list(NOT_COVERED),
     }
 
@@ -595,7 +787,8 @@ def check(
     results = Counter(pair.result for pair in fit.pairs)
     return {
         "format": FORMAT,
-        "state": CHECKED,
+        "state": IN_PART if fit.not_reached else CHECKED,
+        "not_reached": fit.not_reached,
         "advice": "for a person to read; it blocks nothing and proves nothing works",
         "poses": [pose.id for pose in record.poses],
         "pieces": quantity(len(record.pieces), "1"),
@@ -603,20 +796,14 @@ def check(
         "results": {
             name: quantity(results[name], "1") for name in (CLASH, TOUCHING, GAP, NOT_DECIDED)
         },
+        "measured": quantity(fit.steps, "1"),
         "smallest_gap": _smallest(record, fit.pairs),
         "parts_list": "compared" if parts_list is not None else "not given, so not compared",
-        "findings": [
-            {
-                "check": finding.check,
-                "about": list(finding.about),
-                "poses": finding.poses,
-                "text": finding.text,
-                "numbers": finding.numbers,
-            }
-            for finding in findings
-        ],
+        "findings": [_finding_entry(finding) for finding in findings],
+        "covered": fit.relations.covered,
+        "notes": [_finding_entry(note) for note in fit.notes],
         "pairs": [_pair_entry(pair) for pair in fit.pairs],
-        "tolerances": TOLERANCES,
+        "tolerances": dict(TOLERANCES),
         "not_covered": list(NOT_COVERED),
         "libraries": geometry.library_versions(),
     }
@@ -641,7 +828,9 @@ def as_text(report: Mapping[str, Any]) -> str:
     lines = ["Assembly fit check. It advises only: it blocks nothing.", ""]
     if report["state"] == assembly_record.NOT_RECORDED:
         lines += [f"Not recorded: {report['reason']}", "Nothing was checked."]
-        return "\n".join(lines) + "\n"
+        return "\n".join([*lines, *_always(report)]) + "\n"
+    if report["not_reached"]:
+        lines += [f"Not finished. Not reached: {', '.join(report['not_reached'])}.", ""]
     results = report["results"]
     lines.append(
         f"{report['pieces']['value']} pieces and {report['fasteners']['value']} fasteners, in "
@@ -656,15 +845,59 @@ def as_text(report: Mapping[str, Any]) -> str:
             f"Smallest gap, a screw's play in its own holes left out: {gap['value']:g} "
             f"{gap['unit']}, between {between} in pose {', '.join(smallest['poses'])}."
         )
+    lines.append(
+        f"Solids placed and measured: {report['measured']['value']} times, of at most "
+        f"{MEASUREMENTS:g}."
+    )
     lines.append(f"Parts list: {report['parts_list']}.")
     lines += ["", f"To look at ({len(report['findings'])}):"]
     for index, finding in enumerate(report["findings"], start=1):
         lines.append(f"{index}. {finding['check'].upper()}. {finding['text']}")
     if not report["findings"]:
         lines.append("Nothing was found by these checks.")
+    covered = report["covered"]
+    lines += ["", f"Covered by what the record states, so not a finding ({len(covered)}):"]
+    lines += [f"- {_covered_line(one, len(report['poses']))}" for one in covered]
+    notes = _notes(report["notes"])
+    lines += ["", f"Notes, no fault by themselves ({len(report['notes'])}):"]
+    lines += [f"- {line}" for line in notes]
+    return "\n".join([*lines, *_always(report)]) + "\n"
+
+
+def _always(report: Mapping[str, Any]) -> list[str]:
+    """What every report ends with: the numbers it judges by and what it does not cover."""
+    lines = ["", "The numbers this check decides with:"]
+    for name, one in report["tolerances"].items():
+        unit = "" if one["unit"] == "1" else f" {one['unit']}"
+        lines.append(f"- {name}, {one['value']:g}{unit}: {one['decides']}.")
     lines += ["", "Not covered by this check:"]
-    lines += [f"- {line}" for line in report["not_covered"]]
-    return "\n".join(lines) + "\n"
+    return lines + [f"- {line}" for line in report["not_covered"]]
+
+
+def _covered_line(one: Mapping[str, Any], every: int) -> str:
+    """One thing a relation excused: how much, where, what the record states and why."""
+    amount, stated = one["amount"], one["stated"]
+    states = ", ".join(f"{key.replace('_', ' ')} {n['value']:g}" for key, n in stated.items())
+    reason = f" Reason given: {one['reason']}." if one["reason"] else ""
+    return (
+        f"{one['relation']}: {amount['value']:g} {amount['unit']} between "
+        f"{' and '.join(one['between'])}, {at_pose(one['poses'], every)}. It states, in mm: "
+        f"{states}.{reason}"
+    )
+
+
+def _notes(notes: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The notes as lines; holes of one size for one play are one line, with every place named."""
+    lines: dict[str, list[str]] = {}
+    firsts: dict[str, str] = {}
+    for note in notes:
+        alike = json.dumps(note["numbers"]) if "play" in note["numbers"] else note["text"]
+        firsts.setdefault(alike, note["text"])
+        lines.setdefault(alike, []).append(" in ".join(note["about"]))
+    return [
+        firsts[alike] + (f" The same for {', '.join(places[1:])}." if places[1:] else "")
+        for alike, places in lines.items()
+    ]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -684,6 +917,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except HelperRefusedError as refused:
         print(f"refused: {refused}", file=sys.stderr)
         report, code = not_recorded(f"the record could not be read: {refused}"), 2
+    except Exception as broken:  # noqa: BLE001 - a report that says so, whatever it was
+        print(f"broke down: {type(broken).__name__}: {broken}", file=sys.stderr)
+        why = f"the check broke down on it ({type(broken).__name__}: {broken})"
+        report, code = not_recorded(why), 2
     if args.out is not None:
         with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")

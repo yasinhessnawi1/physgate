@@ -7,6 +7,7 @@ in the file, and nothing in either could be taken for a good result or a bad one
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -16,6 +17,7 @@ from assembly_records import count, full, helper
 
 HELPERS_IN_ORDER = (
     "result_file",
+    "assembly_numbers",
     "fastener_table",
     "geometry",
     "assembly_record",
@@ -44,7 +46,18 @@ def test_a_run_with_no_record_is_told_nothing_was_checked(
     assert report["state"] == "not recorded" and "assembly.json" in report["reason"]
     assert "Not recorded" in said and "Nothing was checked" in said
     assert "findings" not in report and "results" not in report
-    assert not _words(said) & {"pass", "passed", "fail", "failed", "ok", "clash"}
+    # It names what no such check would have covered, and by which numbers it would have judged.
+    assert all(line in said for line in report["not_covered"]) and report["not_covered"]
+    assert "0.02 mm**3" in said and report["tolerances"]["shared_volume"]["value"] == 0.02
+    # Before the lists that every report ends with, no word could be taken for a result.
+    assert not _words(said.split("The numbers this check")[0]) & {
+        "pass",
+        "passed",
+        "fail",
+        "failed",
+        "ok",
+        "clash",
+    }
 
 
 def test_a_record_that_cannot_be_read_is_refused_with_its_reason_and_reads_not_recorded(
@@ -61,6 +74,37 @@ def test_a_record_that_cannot_be_read_is_refused_with_its_reason_and_reads_not_r
     assert "piece plate position" in told.err and "unit" in told.err
     report = json.loads(out.read_text(encoding="utf-8"))
     assert report["state"] == "not recorded" and "piece plate position" in report["reason"]
+
+
+def test_a_check_that_breaks_down_still_writes_a_report_that_says_so(
+    fit: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*given: object) -> None:
+        raise RuntimeError("something no one thought of")
+
+    monkeypatch.setattr(fit, "check_run", broken)
+    out = tmp_path / "fit.json"
+    assert fit.main([str(tmp_path), "--out", str(out)]) == 2
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["state"] == "not recorded" and "no one thought of" in report["reason"]
+    assert "no one thought of" in capsys.readouterr().out
+
+
+def test_every_number_a_finding_turns_on_is_in_the_one_table_with_what_it_is_for(
+    fit: ModuleType,
+) -> None:
+    numbers = sys.modules["assembly_numbers"]
+    named = {
+        name: value for name, value in vars(numbers).items() if isinstance(value, (int, float))
+    }
+    in_table = [entry["value"] for entry in numbers.TOLERANCES.values()]
+    assert len(in_table) >= 15 and sorted(named.values()) == sorted(in_table)
+    for name, entry in numbers.TOLERANCES.items():
+        assert set(entry) == {"value", "unit", "decides"} and entry["unit"], name
+        assert len(entry["decides"]) > 20, name
 
 
 def test_a_record_s_fastener_counts_as_its_screw_its_nut_and_its_washers(fit: ModuleType) -> None:

@@ -42,7 +42,11 @@ def built(solid):
     return shape
 
 
-told, seeing = {}, assembly_solids.common
+def failing(a, b):
+    raise assembly_solids.KernelRefusedError("the kernel gave up")
+
+
+told, seeing, measuring = {}, assembly_solids.common, assembly_solids.distance
 for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     root = os.path.join(work, name)
     os.makedirs(os.path.join(root, "exports"))
@@ -55,6 +59,11 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
             hashes["exports/" + file + ".step"] = geometry.geometry_hash(shape)
         except HelperRefusedError:
             pass
+    for link, target in case.get("links", {}).items():
+        # A file of the run that is a link to one outside it, which is there and whole.
+        outside = os.path.join(work, name + "_outside.step")
+        export_step(built(case["solids"][target]), outside)
+        os.symlink(outside, os.path.join(root, "exports", link + ".step"))
     for file, text in case.get("files", {}).items():
         with open(os.path.join(root, file), "w") as handle:
             handle.write(text)
@@ -73,13 +82,22 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     if case.get("blind"):
         # A kernel that misses every intersection and says nothing, as it can.
         assembly_solids.common = lambda a, b: None
+    if case.get("fails"):
+        # A kernel that raises, in kinds of its own, whenever it is asked for a distance.
+        assembly_solids.distance = failing
+    measurements = getattr(assembly_fit, "MEASUREMENTS", None)
+    if "bound" in case:
+        assembly_fit.MEASUREMENTS = case["bound"]
     begun = time.monotonic()
     try:
         report = assembly_fit.check_run(root, listed)
         text = assembly_fit.as_text(report)
     except HelperRefusedError as refused:
         report, text = {"refused": str(refused)}, ""
-    assembly_solids.common = seeing
+    except Exception as crashed:
+        report, text = {"crashed": repr(crashed)}, ""
+    assembly_solids.common, assembly_solids.distance = seeing, measuring
+    assembly_fit.MEASUREMENTS = measurements
     told[name] = {"report": report, "text": text, "seconds": time.monotonic() - begun}
 print("CASES " + json.dumps(told, allow_nan=False))
 """
