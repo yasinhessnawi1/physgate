@@ -341,7 +341,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -359,7 +360,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -377,7 +379,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -393,9 +396,15 @@
           "value": [0.0, 0.0, 0.0]
         },
         "source": {
+          "axis": "z",
+          "by": {
+            "unit": "mm",
+            "value": 0.4
+          },
           "file": "modules/stand/assembly.py",
-          "kind": "run"
-        }
+          "kind": "adjusted_after_the_run"
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -413,7 +422,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -431,7 +441,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -449,7 +460,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -467,7 +479,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": "The design does not record which way round it sits."
       },
       {
         "apart": null,
@@ -485,7 +498,8 @@
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -502,7 +516,8 @@
         },
         "source": {
           "kind": "arranged_after_the_run"
-        }
+        },
+        "unsure": null
       }
     ],
     "joints": "soldered",
@@ -1609,6 +1624,6 @@
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "183940b886a95d2778a562a0c9e6a18b49b6f0851d9e956130cffd65235cb8ae",
+  "sha256": "c3b1bf4d94f684591cce1b8d8396c74e49acc702bb2e974e61e0ba7466e7a294",
   "state": "shown"
 }

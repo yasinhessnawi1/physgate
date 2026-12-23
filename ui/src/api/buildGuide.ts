@@ -106,6 +106,13 @@ export type Source =
   | { readonly kind: "maker"; readonly title: string; readonly url: string }
   | { readonly kind: "written_after_the_run_by_an_ai" }
   | { readonly kind: "arranged_after_the_run" }
+  | {
+      readonly kind: "adjusted_after_the_run";
+      readonly file: string;
+      readonly axis: "x" | "y" | "z";
+      /** Which way and how far it was moved along the axis, in millimetres. */
+      readonly by: number;
+    }
   | { readonly kind: "run_log"; readonly line: number };
 
 export interface Sourced {
@@ -140,6 +147,8 @@ export interface GuideInstance extends Pose, Sourced {
   readonly part: string;
   /** How far it goes when the picture is pulled apart; none, the way it came in. */
   readonly apart: Vec3 | null;
+  /** What the run leaves open of how it sits. */
+  readonly unsure: string | null;
 }
 
 export interface GuideCable {
@@ -360,6 +369,14 @@ export interface Guide {
   readonly models: ReadonlyMap<string, string>;
 }
 
+/** Whether a part is shown as a plain shape of its size, because nobody drew it. */
+export function isPlain({ models }: Pick<Guide, "models">, part: GuidePart): boolean {
+  return (
+    !models.has(part.id) &&
+    (part.drawn?.name === "plain_block" || part.drawn?.name === "plain_cylinder")
+  );
+}
+
 /** Whether there is anything to show of a part: its model, or the app's drawing of it. */
 export function hasPicture({ models }: Pick<Guide, "models">, part: GuidePart): boolean {
   return part.drawn !== null || models.has(part.id);
@@ -432,6 +449,7 @@ function source(value: unknown): Source {
       "maker",
       "written_after_the_run_by_an_ai",
       "arranged_after_the_run",
+      "adjusted_after_the_run",
       "run_log",
     ] as const,
     "where an entry comes from",
@@ -442,6 +460,13 @@ function source(value: unknown): Source {
       kind,
       title: text(held.title, "a page's title"),
       url: address(held.url, "a page's address"),
+    };
+  if (kind === "adjusted_after_the_run")
+    return {
+      kind,
+      file: text(held.file, "a file of the run"),
+      axis: oneOf(held.axis, ["x", "y", "z"] as const, "the axis a part was moved along"),
+      by: measure(held.by, "mm", "how far a part was moved"),
     };
   if (kind === "run_log") return { kind, line: measure(held.line, "line", "a line of the log") };
   return { kind };
@@ -710,6 +735,7 @@ function guideOf(answer: Json): Guide {
       part: of,
       ...pose(one, "a placed part"),
       apart: one.apart === null ? null : triple(one.apart, "mm", "a pulled-apart part"),
+      unsure: maybe(one.unsure, "what is open of how a part sits"),
       source: source(one.source),
     };
   });

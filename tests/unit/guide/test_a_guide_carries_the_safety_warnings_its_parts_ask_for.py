@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from ui_guide_rig import (
+    ADJUSTED,
     AFTER,
     FILES,
     at,
@@ -393,6 +394,14 @@ def _old_and_arranged(guide: Data) -> None:
     guide["instances"][0]["source"] = {"kind": "arranged_after_the_run"}
 
 
+def _old_and_moved(guide: Data) -> None:
+    guide["instances"][0]["source"] = ADJUSTED
+
+
+def _old_and_unsure(guide: Data) -> None:
+    guide["instances"][0]["unsure"] = "Which way round is not recorded."
+
+
 def _old_and_judged(guide: Data) -> None:
     guide["parts"][0]["safety"] = {"category": "none"}
 
@@ -407,6 +416,8 @@ def _old_and_empty(guide: Data) -> None:
         (_first(run=new_guide_data()["run"]), "has no run"),
         (_first(joints="plugged"), "has no joints"),
         (_old_and_arranged, "has no part arranged after the run"),
+        (_old_and_moved, "has no part moved after the run"),
+        (_old_and_unsure, "has no unsure"),
         (_old_and_judged, "has no safety"),
         (_old_and_empty, "the guide has not an assembly step"),
     ],
@@ -446,6 +457,25 @@ def _rated(name: str, **safety: Any) -> Edit:  # noqa: ANN401
     return edit
 
 
+def _moved(**more: Any) -> Edit:  # noqa: ANN401
+    def edit(guide: Data) -> None:
+        guide["instances"][0]["source"] = ADJUSTED | more
+
+    return edit
+
+
+def _moved_text(guide: Data) -> None:
+    guide["notes"][0]["source"] = ADJUSTED
+
+
+def test_a_place_moved_after_the_run_names_a_file_the_run_has(tmp_path: Path) -> None:
+    reasons = _reasons(tmp_path, edit=_moved(file="modules/stand/else.py"))
+    assert reasons == (
+        "an entry says it comes from the run's file modules/stand/else.py, "
+        "which the run does not have",
+    )
+
+
 AMPS = {"value": 2, "unit": "A"}
 
 
@@ -460,6 +490,11 @@ AMPS = {"value": 2, "unit": "A"}
         _run(modules=[{"module": "stand", "merged": False}]),
         _run(commit="abc"),
         _an_arranged_text,
+        _moved_text,
+        _moved(by=mm(3.1)),
+        _moved(by=mm(-3.1)),
+        _moved(by=mm(0)),
+        _moved(axis="xy"),
         _rated("battery", category="battery", rating=AMPS),
         _rated("motor", category="motor", rating=AMPS),
         _rated("motor", category="motor", polarity={"plus": "A", "minus": "B"}),

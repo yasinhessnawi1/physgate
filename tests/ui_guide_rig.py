@@ -24,6 +24,13 @@ from physgate.build.guide.warnings import warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AFTER = {"kind": "written_after_the_run_by_an_ai"}
+#: A place the run's assembly has a little lower.
+ADJUSTED = {
+    "kind": "adjusted_after_the_run",
+    "file": "modules/stand/assembly.py",
+    "axis": "z",
+    "by": {"value": 0.4, "unit": "mm"},
+}
 #: The maker's file the sensor names: the bytes are the model rig's own stand-in STEP file.
 MAKER_STEP = STEP
 Triangle = tuple[tuple[float, float, float], ...]
@@ -538,6 +545,10 @@ def new_guide_data() -> dict[str, Any]:
             "source": AFTER,
         }
     )
+    (moved,) = [one for one in held["instances"] if one["id"] == "nut_left"]
+    moved["source"] = ADJUSTED
+    (sensor,) = [one for one in held["instances"] if one["id"] == "sensor"]
+    sensor["unsure"] = "The design does not record which way round it sits."
     held["unplaced"] = [
         {
             "part": name,

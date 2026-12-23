@@ -41,6 +41,8 @@ export const GUIDE_COPY = {
   fromLog: (line: number) => `This run's event log, line ${String(line)}`,
   written: "Written after the run by an AI",
   arranged: "Arranged after the run: the design gives it no position",
+  adjusted: (axis: string, by: number) =>
+    `Adjusted after the run: moved ${String(Math.round(Math.abs(by) * 100) / 100)} mm along ${by < 0 ? "−" : "+"}${axis}`,
   safety: "Safety",
   noPicture: "No picture of this part",
   noPosition: "Position not recorded in the design",

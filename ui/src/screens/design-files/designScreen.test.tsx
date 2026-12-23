@@ -571,6 +571,58 @@ describe("where things come from", () => {
   });
 });
 
+describe("a place the run did not say outright", () => {
+  it("is told with the part it is about, and where the step's entries come from", async () => {
+    answers[`${BASE}/build-guide`] = [200, served2];
+    await open("&section=assemble&step=2");
+    const rows = [...box.querySelectorAll(".pg-guide-parts li")].map((one) => one.textContent);
+    expect(rows.filter((one) => one.includes("moved 0.4 mm along +z"))).toEqual([
+      expect.stringContaining("Nut M3"),
+    ]);
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
+      "Adjusted after the run: moved 0.4 mm along +z: modules/stand/assembly.py",
+    );
+    await open("&section=assemble&step=3");
+    expect(text()).toContain("The design does not record which way round it sits.");
+  });
+
+  it("refuses a part moved along no axis", () => {
+    const wrong = structuredClone(served2) as unknown as {
+      guide: { instances: { source: Record<string, unknown> }[] };
+    };
+    for (const { source } of wrong.guide.instances) if ("axis" in source) source.axis = "up";
+    expect(() => guideAnswer(wrong)).toThrow(/axis/);
+  });
+});
+
+describe("a part nobody drew", () => {
+  it("has a plain shape that says so, with its size and without", async () => {
+    const plain = structuredClone(served2) as unknown as {
+      guide: { parts: { id: string; drawn: unknown }[] };
+    };
+    const sensor = plain.guide.parts.find((one) => one.id === "sensor");
+    if (sensor === undefined) throw new Error("the guide has no sensor");
+    const mm = (value: number) => ({ value, unit: "mm" });
+    const sizes = { width: mm(16), length: mm(12), height: mm(6) };
+    sensor.drawn = { name: "plain_block", sizes, datasheet: null, resistance: null };
+    answers[`${BASE}/build-guide`] = [200, plain];
+    await open("&section=get");
+    const said = "No picture of this part";
+    const sized = [...box.querySelectorAll(".pg-guide-plain")];
+    expect(sized.length).toBeGreaterThan(0);
+    for (const one of sized) {
+      expect(one.querySelector("canvas")).not.toBeNull();
+      expect(one.textContent).toBe(said);
+    }
+    const bare = [...box.querySelectorAll(".pg-guide-nopicture")];
+    expect(bare.length).toBeGreaterThan(0);
+    for (const one of bare) {
+      expect(one.querySelector(".pg-icon")).not.toBeNull();
+      expect(one.textContent).toBe(said);
+    }
+  });
+});
+
 describe("moving between sections", () => {
   it("opens the next one at its top, with the focus on its heading", async () => {
     const tops = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);

@@ -19,7 +19,7 @@ import type {
   Shown,
   Source,
 } from "../../../api/buildGuide";
-import { guideFileRoute, hasPicture } from "../../../api/buildGuide";
+import { guideFileRoute, hasPicture, isPlain } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
 import type { Quantity } from "../../../design/quantity";
 import { unitSymbol, valueLabel } from "../../../design/quantity";
@@ -93,14 +93,26 @@ export function Picture({
       : ({ "aria-hidden": true } as const);
   const part = of.kind === "part" ? guide.parts.get(of.part) : undefined;
   if (part !== undefined && !hasPicture(guide, part))
-    return <span className={`${className} pg-guide-nopicture`}>{COPY.noPicture}</span>;
+    return (
+      <span className={`${className} pg-guide-nopicture`}>
+        <Icon name="package" size={24} />
+        <small>{COPY.noPicture}</small>
+      </span>
+    );
   if (noShop !== null)
     return (
       <span className={`${className} pg-guide-nopicture`} {...said}>
         <Icon name={of.kind === "supply" ? "hammer" : "package"} size={24} />
       </span>
     );
-  return <canvas ref={canvas} width={wide} height={tall} className={className} {...said} />;
+  const drawn = <canvas ref={canvas} width={wide} height={tall} className={className} {...said} />;
+  if (part === undefined || !isPlain(guide, part)) return drawn;
+  return (
+    <span className="pg-guide-plain">
+      {drawn}
+      <small>{COPY.noPicture}</small>
+    </span>
+  );
 }
 
 /** The picture of one part. */
@@ -117,7 +129,7 @@ export function madeBy(guide: Guide, part: GuidePart): string {
   if (part.role === "printed") return COPY.printed;
   if (part.role === "made") return COPY.made;
   if (guide.models.has(part.id)) return COPY.makerModel;
-  if (part.drawn === null) return COPY.noPicture;
+  if (part.drawn === null || isPlain(guide, part)) return COPY.noPicture;
   // A shop's page is no datasheet: the guide says so where one gave the dimensions.
   return part.drawn.datasheet === null ? COPY.drawn : COPY.datasheet;
 }
@@ -193,6 +205,8 @@ export function RightWhen({ children }: { readonly children: ReactNode }) {
 function sourceKey(source: Source): string {
   if (source.kind === "run") return `run ${source.file}`;
   if (source.kind === "run_log") return `log ${String(source.line)}`;
+  if (source.kind === "adjusted_after_the_run")
+    return `adjusted ${source.file} ${source.axis} ${String(source.by)}`;
   return source.kind === "maker" ? `maker ${source.url}` : source.kind;
 }
 
@@ -218,6 +232,10 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
               COPY.fromLog(one.line)
             ) : one.kind === "arranged_after_the_run" ? (
               COPY.arranged
+            ) : one.kind === "adjusted_after_the_run" ? (
+              <>
+                {COPY.adjusted(one.axis, one.by)}: <span className="mono">{one.file}</span>
+              </>
             ) : (
               COPY.written
             )}

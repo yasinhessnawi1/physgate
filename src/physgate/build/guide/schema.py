@@ -281,6 +281,37 @@ class ArrangedAfter(_Held):
     kind: Literal["arranged_after_the_run"]
 
 
+#: The furthest a part may be moved from where the run has it, in millimetres.
+MOST_ADJUSTED_MM = 3.0
+
+
+class Moved(_Held):
+    """How far along an axis, and which way."""
+
+    value: Annotated[Finite, Field(ge=-MOST_ADJUSTED_MM, le=MOST_ADJUSTED_MM)]
+    unit: Literal["mm"]
+
+    @field_validator("value")
+    @classmethod
+    def _at_all(cls, value: float) -> float:
+        if value == 0:
+            msg = "a part that is moved is moved by more than nothing"
+            raise ValueError(msg)
+        return value
+
+
+class AdjustedAfter(_Held):
+    """A place of the run's, moved a little after it, by code: along one axis, and how far.
+
+    The run's record put the part into another or clear of it, and this place does not.
+    """
+
+    kind: Literal["adjusted_after_the_run"]
+    file: RunFile
+    axis: Literal["x", "y", "z"]
+    by: Moved
+
+
 class LineNumber(_Held):
     """A line of a file, counted from 1."""
 
@@ -296,9 +327,14 @@ class FromLog(_Held):
 
 
 Source = Annotated[FromRun | FromMaker | WrittenAfter, Field(discriminator="kind")]
-#: Where a part in its place, or a cable, comes from.
+#: Where a cable comes from.
 PlaceSource = Annotated[
     FromRun | FromMaker | WrittenAfter | ArrangedAfter, Field(discriminator="kind")
+]
+#: Where a part in its place comes from.
+InstanceSource = Annotated[
+    FromRun | FromMaker | WrittenAfter | ArrangedAfter | AdjustedAfter,
+    Field(discriminator="kind"),
 ]
 
 
@@ -539,7 +575,7 @@ class Part(_Sourced):
 class Instance(_Held):
     """One part in its place."""
 
-    source: PlaceSource
+    source: InstanceSource
     id: Id
     part: Id
     position: Position
@@ -548,6 +584,8 @@ class Instance(_Held):
     hangs: Line | None = None
     #: How far it goes when the picture is pulled apart; left out, the way it came in.
     apart: Position | None = None
+    #: What the run leaves open of how it sits: which way round it goes, say.
+    unsure: Line | None = None
 
 
 class Unplaced(_Sourced):
@@ -992,6 +1030,7 @@ _ADDED = frozenset(
         "run",
         "safety",
         "unplaced",
+        "unsure",
         "wiring_rule_warnings",
     }
 )
@@ -1003,6 +1042,8 @@ def _newer(held: object) -> set[str]:
         return set().union(*(_newer(one) for one in held))
     if isinstance(held, ArrangedAfter):
         return {"part arranged after the run"}
+    if isinstance(held, AdjustedAfter):
+        return {"part moved after the run"}
     if not isinstance(held, BaseModel):
         return set()
     found = {name for name in _ADDED & held.model_fields_set if getattr(held, name)}

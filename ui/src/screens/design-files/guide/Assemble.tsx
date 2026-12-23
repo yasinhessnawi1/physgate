@@ -36,7 +36,7 @@ export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [s
   return [...found];
 }
 
-/** That something the step brings was put in its place after the run, where it was. */
+/** That something the step brings was put in its place, or moved, after the run, where it was. */
 function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
   const comes = new Set(step.arrivals.flatMap((move) => move.instances));
   return [
@@ -44,7 +44,21 @@ function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
     ...guide.cables.filter((one) => one.step === step.id),
   ]
     .map((one) => one.source)
-    .filter((one) => one.kind === "arranged_after_the_run");
+    .filter(
+      (one) => one.kind === "arranged_after_the_run" || one.kind === "adjusted_after_the_run",
+    );
+}
+
+/** What is open or was changed in how the step's parts of one kind sit, each said once. */
+function sitting(guide: Guide, step: AssemblyStep, part: string): readonly string[] {
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  const said = guide.instances
+    .filter((one) => one.part === part && comes.has(one.id))
+    .flatMap(({ source, unsure }) => [
+      ...(source.kind === "adjusted_after_the_run" ? [COPY.adjusted(source.axis, source.by)] : []),
+      ...(unsure === null ? [] : [unsure]),
+    ]);
+  return [...new Set(said)];
 }
 
 /** The room kept above and below a view that stays beside its text, in pixels. */
@@ -195,6 +209,9 @@ export function Assemble({ index }: { readonly index: number }) {
                       {n} × {part.name}
                     </strong>
                     {part.role !== "fastener" && <small>{madeBy(guide, part)}</small>}
+                    {sitting(guide, step, id).map((said) => (
+                      <small key={said}>{said}</small>
+                    ))}
                   </span>
                 </li>
               );

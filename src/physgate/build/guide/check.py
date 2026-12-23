@@ -54,6 +54,7 @@ from pydantic import BaseModel
 
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    AdjustedAfter,
     Arrow,
     AssemblyStep,
     FromRun,
@@ -148,7 +149,7 @@ def _twice(ids: Iterable[str]) -> list[str]:
 
 def run_files(held: object) -> set[str]:
     """Every file of the run that something in ``held`` says it comes from."""
-    if isinstance(held, FromRun):
+    if isinstance(held, FromRun | AdjustedAfter):
         return {held.file}
     if isinstance(held, BaseModel):
         return set().union(*(run_files(getattr(held, name)) for name in type(held).model_fields))

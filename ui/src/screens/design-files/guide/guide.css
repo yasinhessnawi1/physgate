@@ -447,7 +447,25 @@
 .pg-guide-nopicture {
   display: grid;
   place-items: center;
+  align-content: center;
   color: var(--color-text-3);
+  text-align: center;
+}
+
+.pg-guide-nopicture small,
+.pg-guide-plain small {
+  font-size: var(--type-label-size);
+  line-height: 1.1;
+}
+
+.pg-guide-plain {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.pg-guide-picture + small {
+  max-width: 72px;
 }
 
 .pg-guide h2:focus {
