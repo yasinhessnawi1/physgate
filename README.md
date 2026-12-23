@@ -1,47 +1,232 @@
 # physgate
 
-physgate is a harness for agentic mechatronic design. It supervises existing coding agents through decomposition, specification, implementation and review. A deterministic physics gate checks every derived number, and a reviewer paired to each domain judges the work. This repository holds the harness, its tests, the briefs it was run on, and the registered experiments behind the IKT464 project report (SFI CELECT WP4).
+physgate is a harness that takes a coding agent through a whole mechatronic design project. It splits a written brief into modules, runs one agent session per task, and checks the work with a deterministic physics gate before an AI reviewer on a different model sees it. Ordinary code decides what runs next and what is merged.
 
-## Reading this repository beside the report
+The harness targets small DC electromechanical systems, such as a pan-tilt camera head or a two-wheeled balancing robot. This repository holds the harness, its tests, the design briefs, the operator interface, and the registered experiments with their criteria, results and evidence.
+
+It was built in the course IKT464 Advanced ICT Project at the University of Agder, within SFI CELECT, and it continues as research. Nothing designed with it has been built in hardware yet.
+
+**Contents:** [Paper and report](#paper-and-report) · [How it works](#how-it-works) · [Results so far](#results-so-far) · [Repository layout](#repository-layout) · [Getting started](#getting-started) · [Rerunning an experiment](#rerunning-an-experiment) · [Limits](#limits) · [Licence](#licence)
+
+## Paper and report
+
+### ICMRE 2027 paper
+
+*Gates, Reviewers and Whole Runs: Coding Agents for Mechatronic Design Projects*, by Yasin Hessnawi, Ole Tobias Næss, Linga Reddy Cenkeramaddi and Daniel Hagen. The paper was prepared for submission to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027) and has not been peer reviewed yet.
+
+The paper numbers its experiments E1 to E10. Each one maps to these folders:
+
+| Paper | Question | Experiment folders |
+| --- | --- | --- |
+| E1 | Does the gate catch planted errors that reviewers approved? | [`R-PG-01`](experiments/R-PG-01) |
+| E2 | E1's reviewer side again, one arm with the complete parts sheet | [`R-PG-01b`](experiments/R-PG-01b) |
+| E3 | Does the gate reject for the right reason? Do paired reviewers beat one general reviewer? | [`R-PG-02`](experiments/R-PG-02) |
+| E4 | Does the gate carry over to three other designs? | [`R-PG-05`](experiments/R-PG-05) |
+| E5 | Do the hooks stop bypass attempts? | First test [`R-HK-01`](experiments/R-HK-01), second [`R-HK-02`](experiments/R-HK-02), third [`R-HK-03`](experiments/R-HK-03) |
+| E6 | Does a killed run resume with no state lost? | Three arms [`R-OR-01`](experiments/R-OR-01), then seven arms [`R-OR-04`](experiments/R-OR-04) |
+| E7 | Does a decomposition plan pass schema, tracing and review? | First time [`R-GEN-01`](experiments/R-GEN-01), second [`R-GEN-02`](experiments/R-GEN-02) |
+| E8 | How far do whole design runs get, and what stops them? | First study [`R-GEN-04`](experiments/R-GEN-04), second [`R-GEN-06`](experiments/R-GEN-06), third [`R-GEN-07`](experiments/R-GEN-07) |
+| E9 | Does the harness beat bare Claude Code on single control engineering tasks? | Held-out tasks [`R-ROLE-01`](experiments/R-ROLE-01), probe of those tasks [`R-EV-01`](experiments/R-EV-01), reviewers off [`R-ABL-01`](experiments/R-ABL-01), 40-task test [`R-ROLE-02`](experiments/R-ROLE-02) |
+| E10 | Can an engineer decide queue items quickly? | [`R-SO-01`](experiments/R-SO-01) |
+
+In every folder, `CRITERIA.md` holds what was fixed before the run and `RESULT.md` holds what came out.
+
+### IKT464 project report
+
+The report uses the folder names directly, so R-PG-02 in the report is `experiments/R-PG-02`.
 
 | Report chapter | Where to look |
 | --- | --- |
 | 1 Introduction, 2 Literature Review | No code. The design follows from the four failures that chapter 2 sets out. |
 | 3 Contribution and Risk | Each experiment's `CRITERIA.md` holds the criteria it was registered with, written before it ran. |
 | 4 Method | `experiments/<id>/CRITERIA.md` and the launch and scoring scripts next to it. Scenario tiers are in `src/physgate/evaluation/tiers`. |
-| 5 Architecture | `src/physgate`, one package per part (see below). |
-| 6 Results | `experiments/<id>/RESULT.md` and `experiments/<id>/evidence`. Every number in a results table comes from one of these folders. |
+| 5 Architecture | `src/physgate`, one package per part (see [Repository layout](#repository-layout)). |
+| 6 Results | `experiments/<id>/RESULT.md` and the evidence beside it. Every number in a results table comes from one of these folders. |
 | 7 Discussion, 8 Conclusion | The same `RESULT.md` files. Nothing new is measured in these chapters. |
 
-Every experiment id in the report, such as R-PG-02 or R-ROLE-01, is a folder under `experiments/`.
+The third study of whole design runs, `R-GEN-07`, finished after the report was written. It is in the paper and not in the report.
 
-## Where the parts of the harness live
+### Experiments outside the paper
 
-| Part (chapter 5) | Code |
+| Folder | What it is |
 | --- | --- |
-| Orchestrator, task ledger, repair budget | `src/physgate/orchestrator` |
-| Design-state graph and interface contracts | `src/physgate/state`, `src/physgate/contracts` |
-| Hooks and mandatory reading | `src/physgate/hooks` |
-| Shell and operating-system layer | `src/physgate/oslayer` |
-| Physics gate and its checks | `src/physgate/gate` |
-| Paired reviewers | `src/physgate/reviewers` |
-| Domain and cross-cutting roles | `src/physgate/roles` |
-| Standards and skill files | `knowledge/` |
-| Evaluation, baselines and gaps | `src/physgate/evaluation` |
-| Injected-error corpus for the gate tests | `corpora/injected-errors` |
-| Design briefs | `briefs/` |
-| Operator interface | `ui/`, `desktop/` |
+| [`R-LAW-01`](experiments/R-LAW-01) | Estimates what share of real design flaws a library of textbook laws could catch beyond the gate |
+| [`R-OP-01`](experiments/R-OP-01), [`R-OP-02`](experiments/R-OP-02) | Test whether a ready-made memory package can replace the harness's own design store |
+| [`R-TM-01`](experiments/R-TM-01), [`R-LAYA-01`](experiments/R-LAYA-01) | Test two learned models for deciding when to ask a person. Neither was adopted |
+| [`R-GEN-03`](experiments/R-GEN-03) | One whole run of the pan-tilt head, registered and stopped before its end |
+| [`R-OR-03`](experiments/R-OR-03) | A resume test that R-OR-04 superseded before it ran |
+| [`R-PG-03`](experiments/R-PG-03) | A test of retuned reviewers, registered and not run |
 
-## Running it
+## How it works
 
-The harness needs Python 3.12 and [uv](https://docs.astral.sh/uv/).
-
+```mermaid
+flowchart LR
+    B[Brief with criteria] --> D[Decomposition<br/>one model call]
+    D --> I[Implementer session<br/>under hooks]
+    I --> G[Physics gate<br/>code only]
+    G -->|pass| R[Paired reviewer<br/>different model]
+    R -->|pass| M[Merge]
+    G -->|findings| I
+    R -->|findings| I
+    R -.->|unresolved| Q[Approval queue]
+    I <--> S[(Design-state graph)]
+    G --- S
 ```
+
+1. **Decomposition.** One model call turns the brief into modules, each assigned to a role. From then on, code schedules the work.
+2. **Implementation.** Each task runs in a fresh Claude Code session in its own git worktree. Hooks refuse forbidden actions before they run, such as writing to the gate, to frozen results or to another role's data.
+3. **Gate.** The physics gate checks the numbers the session wrote. Work it refuses goes back with the findings and never reaches a reviewer.
+4. **Review.** A reviewer paired to the role reads the session's full record on a different model from the implementer, against that role's rubric.
+5. **Merge or repair.** Accepted work is merged by code. Rejected work gets a limited number of repair attempts, then goes to one approval queue where a person decides. The harness can also run without a person, and fixed rules then take those decisions.
+6. **Integration.** When all modules are in, the gate checks the whole design and the integration role declares whether the brief is met.
+
+### Roles
+
+| Role | What it owns |
+| --- | --- |
+| Sizing | Every quantity shared between domains, such as motor choice and current budget |
+| Mechanical | Geometry, mounting and printed parts |
+| Electrical | Components, wiring and the power budget |
+| Control | Plant model, controller and stability margins |
+| Firmware | Drivers, the real-time loop and its timing |
+| Integration | Interfaces between modules, end-to-end behaviour and the completion declaration |
+
+### The design-state graph
+
+Every quantity in the design is stored with a value, a unit, a source and the role that wrote it, in JSON files under version control. Edges say which quantities constrain others, so a change to a motor's stall current points to the current budget, the loop gain and the mount.
+
+### What the gate checks
+
+The gate is ordinary code and calls no model.
+
+| Check | On failure |
+| --- | --- |
+| 1 Unit consistency | Blocks |
+| 2 Magnitude against a sourced bounds table | Blocks |
+| 3 Static equilibrium and load path | Blocks |
+| 4 Power balance | Blocks |
+| 5 Energy and mass conservation | Blocks |
+| 6 Thermal budget | Warns on a module, blocks at integration |
+| 7 Propagation of changes across domains | Blocks |
+| 8 Closed-form textbook laws | Warns while a law is on probation |
+| 9 Firmware timing budget | Warns |
+
+A quantity the gate has no name for, or a relation it cannot join, is recorded as unchecked and never counted as a pass.
+
+### Switches
+
+The gate, the reviewers, the hooks and the skill files can each be switched off, so an experiment can measure what each one adds. The switches are listed in [`src/physgate/flags.py`](src/physgate/flags.py), and every run records its settings.
+
+The full design, one numbered decision at a time, is in the [architecture specification](.docs/02-architecture-specification.md).
+
+## Results so far
+
+Each experiment fixed its question and measures before it ran, with a pass mark where one was set. Results that missed their mark are reported with the rest.
+
+- **Gate:** it accepted all 40 correct twins of one robot design (the same revisions without the planted error) and caught every planted cross-domain error, and did the same on three other designs. On an unseen set with four kinds of error it caught 20 of 40, and its reach over unit and magnitude errors is narrow.
+- **Reviewers:** one general reviewer scored higher than the paired specialists, 0.80 against 0.45 where 1 is perfect. The reviewers approved so few planted errors that the gate had little left to catch after them.
+- **Hooks:** in the latest test of 755 bypass attempts, none reached a protected path through the full set of hooks. The registered bar was still missed.
+- **Resuming:** killed runs resumed cleanly in at least 9 of 10 cycles in every arm.
+- **Whole designs:** 2 of 3 runs finished complete in the third study. None of the 8 and 3 runs in the two earlier studies did.
+- **Single control tasks:** the harness showed no resolved gain over bare Claude Code and used about 24 times the tokens.
+
+The studies differ in commit and settings, so their counts are not pooled or compared as if they were one experiment.
+
+## Repository layout
+
+| Part | Where |
+| --- | --- |
+| Orchestrator, task ledger, repair budget, approval queue | [`src/physgate/orchestrator`](src/physgate/orchestrator) |
+| Design-state graph and interface contracts | [`src/physgate/state`](src/physgate/state), [`src/physgate/contracts`](src/physgate/contracts) |
+| Hooks and mandatory reading | [`src/physgate/hooks`](src/physgate/hooks) |
+| Operating-system sandbox for shell commands | [`src/physgate/oslayer`](src/physgate/oslayer) |
+| Physics gate and its checks | [`src/physgate/gate`](src/physgate/gate) |
+| Paired reviewers | [`src/physgate/reviewers`](src/physgate/reviewers) |
+| Roles | [`src/physgate/roles`](src/physgate/roles) |
+| Parts lists, drawings, schematics and build guides | [`src/physgate/build`](src/physgate/build) |
+| Simulation records and what-if reruns | [`src/physgate/series`](src/physgate/series), [`src/physgate/whatif`](src/physgate/whatif) |
+| Evaluation, baselines and scenario tiers | [`src/physgate/evaluation`](src/physgate/evaluation) |
+| Standards, skill files, bounds, laws and rubrics | [`knowledge/`](knowledge) |
+| Design briefs | [`briefs/`](briefs) |
+| Planted-error sets for the gate tests | [`corpora/injected-errors`](corpora/injected-errors) |
+| Experiments | [`experiments/`](experiments) |
+| Tool environment for the agent sessions | [`toolenv/`](toolenv) |
+| Operator interface and Mac app | [`ui/`](ui), [`desktop/`](desktop) |
+| Tests and check scripts | [`tests/`](tests), [`scripts/`](scripts) |
+
+The gate, hooks, orchestrator, state and evaluation packages have a README of their own.
+
+## Getting started
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```sh
+git clone https://github.com/yasinhessnawi1/physgate.git
+cd physgate
 uv sync
 uv run physgate --help
+```
+
+### Run the checks
+
+```sh
 scripts/check.sh
 ```
 
-`scripts/check.sh` runs the tests, the type checker and the linter, and stops at the first failure.
+This runs the tests, the type checker, the linter and the interface's own checks, and stops at the first failure. Name a gate to run only that one, for example `scripts/check.sh lint`. The interface checks also need Node 22 and pnpm.
 
-A real design run or experiment calls a hosted model and costs tokens. To rerun an experiment, read its `CRITERIA.md` first and then its launch script. Results depend on the model version and client that each run recorded, so a rerun on another version is a new measurement and does not reproduce the old one.
+### Start a design run
+
+A design run calls a hosted model and costs tokens. It needs Claude Code and either a Claude subscription token or an API key. [`.env.example`](.env.example) lists the variable names, and [`src/physgate/orchestrator/examples`](src/physgate/orchestrator/examples) has a parameters file for each.
+
+```sh
+uv run physgate decompose briefs/balboa-32u4.md --seed 1 --run-id my-run \
+  --params <params.json> --target <repository> --run-dir <run folder> \
+  --install <hooks folder> --review-root <review folder>
+
+uv run physgate run --run-dir <run folder> --target <repository> \
+  --install <hooks folder> --review-root <review folder>
+```
+
+`physgate resume` takes up a run that stopped, and `physgate queue list` shows the decisions waiting for a person.
+
+### Open the operator interface
+
+```sh
+(cd ui && pnpm install)
+scripts/build-ui.sh
+uv run physgate ui --root <folder with runs>
+```
+
+The interface runs on your own machine only and shows the runs under the folder you name. The Mac app is described in [`desktop/README.md`](desktop/README.md).
+
+## Rerunning an experiment
+
+Read the experiment's `CRITERIA.md` first, then its launch script. Results depend on the model version and client that each run recorded, so a rerun on another version is a new measurement and does not reproduce the old one.
+
+The files under `experiments/` are frozen as they were when they produced their numbers. The linter, formatter and type checker skip them on purpose.
+
+## Limits
+
+- The counts are small, and most reviewer tests use one design.
+- Reviewers and implementers come from one model vendor.
+- No design has been built in hardware, and no domain engineer has signed one off.
+- The gate's vocabulary covers DC electromechanics. It does not judge control performance.
+- AI coding agents wrote the harness's code under the author's direction.
+
+## Licence
+
+physgate is released under the [MIT licence](LICENSE), copyright 2026 Yasin Hessnawi. You may use, change and share it, also commercially, as long as you keep the copyright notice and licence text.
+
+The licence covers the project's own work. These parts come from others and keep their own terms:
+
+| Part | Where | Licence |
+| --- | --- | --- |
+| KiCanvas and the works inside it | [`ui/src/vendor/kicanvas`](ui/src/vendor/kicanvas) | MIT, with [its own notices](ui/src/vendor/kicanvas/LICENSE.md) |
+| Lucide icons | [`ui/src/design/icons`](ui/src/design/icons), [`desktop/status/icons`](desktop/status/icons) | [ISC, with parts under MIT](ui/src/design/icons/LICENSE.txt) |
+| Instrument Sans and JetBrains Mono fonts | [`desktop/status/fonts`](desktop/status/fonts), and bundled in the built interface | [SIL Open Font License 1.1](ui/src/design/licences) |
+| IBM Plex fonts | [`desktop/intro/public/fonts`](desktop/intro/public/fonts) | [SIL Open Font License 1.1](desktop/intro/public/fonts/OFL.txt) |
+| three.js, Online 3D Viewer, fflate, regexp-to-ast, Chevrotain | Bundled in the built interface | [MIT, and Apache 2.0 for Chevrotain](ui/src/models3d/licences) |
+| Bypass attempts derived from the GTFOBins catalogue | [`experiments/R-HK-01/attempts.jsonl`](experiments/R-HK-01/attempts.jsonl) | GPL-3.0, as [GTFOBins](https://github.com/GTFOBins/GTFOBins.github.io) |
+
+Quotations and figures from standards, data sheets and product pages, in `knowledge/`, `briefs/`, `corpora/` and `experiments/`, belong to their publishers and are cited where they appear. Packages installed from the lock files have their own licences.
