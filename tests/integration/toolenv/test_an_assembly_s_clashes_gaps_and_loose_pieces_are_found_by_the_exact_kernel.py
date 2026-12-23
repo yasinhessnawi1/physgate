@@ -15,7 +15,7 @@ import math
 from typing import Any
 
 import pytest
-from assembly_cases import case, findings, pair, run_cases, tool_environment
+from assembly_cases import case, findings, lone, pair, run_cases, tool_environment
 from assembly_records import box, count, deg, exact, mm, piece, record, screw
 
 pytestmark = pytest.mark.integration
@@ -275,7 +275,7 @@ def test_a_screw_s_head_is_found_in_both_shims_though_no_one_drew_it(
 def test_a_head_standing_in_a_switch_is_a_clash_where_the_switch_is_known_well_enough(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["switch"])
+    clash = lone(findings(told["switch"]))
     assert clash["check"] == "clash" and set(clash["about"]) == {"pan_switch", "pp_1 head"}
     expected = _segment(2.75, SWITCH_EDGE) * 1.0
     assert clash["numbers"]["shared"]["value"] == pytest.approx(expected, abs=1e-3)
@@ -285,7 +285,7 @@ def test_a_head_standing_in_a_switch_is_a_clash_where_the_switch_is_known_well_e
 def test_the_same_head_is_not_decided_where_the_switch_may_be_out_by_more(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["switch_rough"])
+    look = lone(findings(told["switch_rough"]))
     assert look["check"] == "not decided" and "1.2 mm" in look["text"]
     assert pair(told["switch_rough"], "pan_switch", "pp_1 head")["result"] == "not decided"
 
@@ -293,7 +293,7 @@ def test_the_same_head_is_not_decided_where_the_switch_may_be_out_by_more(
 def test_a_head_a_tenth_of_a_millimetre_into_a_washer_is_a_clash(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["washer"])
+    clash = lone(findings(told["washer"]))
     assert clash["check"] == "clash" and set(clash["about"]) == {"d_washer", "ts_1 head"}
     expected = _lens(10, 2.75, 12.65) * 1.5
     assert 0.02 < expected < 1.0
@@ -335,7 +335,7 @@ def test_a_hair_apart_is_touching_and_a_tenth_of_a_millimetre_is_a_gap_and_the_s
 def test_a_piece_wholly_inside_another_is_a_clash_and_not_a_gap(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["inside"])
+    clash = lone(findings(told["inside"]))
     assert clash["check"] == "clash" and clash["numbers"]["shared"]["value"] == pytest.approx(8)
 
 
@@ -352,7 +352,7 @@ def test_a_piece_is_turned_about_its_own_axes_in_the_guide_s_order(
 def test_a_clash_in_one_pose_is_found_and_names_that_pose_alone(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["arm"], "clash")
+    clash = lone(findings(told["arm"], "clash"))
     assert clash["poses"] == ["turned"] and set(clash["about"]) == {"arm", "post"}
 
 
@@ -365,7 +365,7 @@ def test_a_chain_of_two_joints_carries_a_piece_through_both(
     # Turned half round about (5, 0, 0) the tip lies inside the cube's side, and stays inside.
     assert by_pose["both"]["result"] == "clash"
     assert by_pose["both"]["shared"]["value"] == pytest.approx(8, abs=1e-3)
-    (clash,) = findings(told["two_joints"])
+    clash = lone(findings(told["two_joints"]))
     assert clash["numbers"]["around"]["value"] == pytest.approx([0, 4, 0], abs=1e-2)
 
 
@@ -382,14 +382,14 @@ def test_a_piece_that_touches_nothing_is_floating_in_the_pose_where_it_does(
 def test_a_piece_apart_by_less_than_an_envelope_may_be_out_is_not_called_floating(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["rough_float"])
+    look = lone(findings(told["rough_float"]))
     assert look["check"] == "not decided" and look["about"][0] == "two"
 
 
 def test_a_screw_whose_head_rests_on_nothing_is_floating_though_its_shank_is_in_the_hole(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (found,) = findings(told["screw_off_its_part"])
+    found = lone(findings(told["screw_off_its_part"]))
     assert found["check"] == "floating" and found["about"] == ["s_1 head", "plate"]
     assert found["numbers"]["gap"]["value"] == pytest.approx(1)
 
@@ -398,7 +398,7 @@ def test_a_stated_distance_is_held_in_the_poses_it_is_stated_for(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["arm"], "clearance") == []
-    (found,) = findings(told["arm_wanting_more"], "clearance")
+    found = lone(findings(told["arm_wanting_more"], "clearance"))
     # The post's near corner (14, 10) from the arm's edge, 1 mm off its middle, at 20 degrees.
     room = 10 * math.cos(math.radians(20)) - 14 * math.sin(math.radians(20)) - 1
     assert found["poses"] == ["part_way"] and found["numbers"]["at_least"] == mm(5.0)
@@ -408,7 +408,7 @@ def test_a_stated_distance_is_held_in_the_poses_it_is_stated_for(
 def test_a_distance_an_envelope_may_or_may_not_keep_is_not_decided(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["rough_room"])
+    look = lone(findings(told["rough_room"]))
     assert look["check"] == "not decided" and set(look["about"]) == {"one", "two"}
     assert look["numbers"]["gap"]["value"] == pytest.approx(1)
 
@@ -427,10 +427,12 @@ def test_a_file_that_changed_is_named_once_and_a_missing_or_spoilt_one_for_its_p
 def test_a_shape_that_gets_no_geometry_hash_is_held_by_its_file_s_digest(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = [one for one in findings(told["by_digest"], "not decided") if "SPHERE" in one["text"]]
+    look = lone(
+        [one for one in findings(told["by_digest"], "not decided") if "SPHERE" in one["text"]]
+    )
     assert "sha256" in look["text"]
     # One of the two pieces names the file's own digest, the other another.
-    (changed,) = findings(told["by_digest"], "freshness")
+    changed = lone(findings(told["by_digest"], "freshness"))
     assert "1" * 64 in changed["text"]
 
 

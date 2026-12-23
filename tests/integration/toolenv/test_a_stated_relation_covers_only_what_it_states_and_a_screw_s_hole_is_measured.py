@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 import pytest
-from assembly_cases import case, findings, pair, run_cases, tool_environment
+from assembly_cases import case, findings, lone, pair, run_cases, tool_environment
 from assembly_records import box, count, deg, exact, mm, piece, record, screw
 
 pytestmark = pytest.mark.integration
@@ -360,14 +360,14 @@ def test_an_overlap_no_relation_states_is_a_clash(told: dict[str, dict[str, Any]
         ("press_unstated", {"hub", "pin"}),
         ("foam_unstated", {"foam", "plate"}),
     ):
-        (clash,) = findings(told[name], "clash")
+        clash = lone(findings(told[name], "clash"))
         assert set(clash["about"]) == about, name
 
 
 def test_a_thread_never_covers_a_head(told: dict[str, dict[str, Any]]) -> None:
-    (clash,) = findings(told["head_in_the_cap"])
+    clash = lone(findings(told["head_in_the_cap"]))
     assert clash["check"] == "clash" and set(clash["about"]) == {"cap", "s_1 head"}
-    (own,) = findings(told["head_in_its_own_block"], "clash")
+    own = lone(findings(told["head_in_its_own_block"], "clash"))
     assert set(own["about"]) == {"block", "s_1 head"}
     ring = math.pi * (2.75**2 - 1.25**2) * 3
     assert own["numbers"]["shared"]["value"] == pytest.approx(ring, abs=1e-2)
@@ -377,9 +377,9 @@ def test_a_thread_longer_than_stated_is_exceeded_and_the_rest_of_it_a_clash(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert _checks(told["thread_longer_than_stated"]) == ["clash", "relation"]
-    (over,) = findings(told["thread_longer_than_stated"], "relation")
+    over = lone(findings(told["thread_longer_than_stated"], "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(7, abs=1e-3), "unit": "mm"}
-    (clash,) = findings(told["thread_longer_than_stated"], "clash")
+    clash = lone(findings(told["thread_longer_than_stated"], "clash"))
     left = math.pi * (1.5**2 - 1.25**2) * 2
     assert clash["numbers"]["shared"]["value"] == pytest.approx(left, abs=0.05)
 
@@ -387,7 +387,7 @@ def test_a_thread_longer_than_stated_is_exceeded_and_the_rest_of_it_a_clash(
 def test_a_thread_longer_than_stated_is_exceeded_though_part_of_its_turn_is_cut_away(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (over,) = findings(told["thread_beside_a_groove"], "relation")
+    over = lone(findings(told["thread_beside_a_groove"], "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(7, abs=1e-3), "unit": "mm"}
     assert len(findings(told["thread_beside_a_groove"], "clash")) == 1
 
@@ -395,7 +395,7 @@ def test_a_thread_longer_than_stated_is_exceeded_though_part_of_its_turn_is_cut_
 def test_a_screw_past_the_end_of_its_hole_clashes_with_what_is_left_under_it(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["screw_past_its_hole"], "clash")
+    clash = lone(findings(told["screw_past_its_hole"], "clash"))
     # The last 2 mm of the shank stand in solid material, all of it inside the thread's core.
     core = math.pi * (2.459 / 2) ** 2 * 2
     assert clash["numbers"]["shared"]["value"] == pytest.approx(core, abs=0.05)
@@ -403,14 +403,14 @@ def test_a_screw_past_the_end_of_its_hole_clashes_with_what_is_left_under_it(
 
 def test_a_press_fit_deeper_than_stated_covers_nothing(told: dict[str, dict[str, Any]]) -> None:
     assert _checks(told["press_too_deep"]) == ["clash", "relation"]
-    (over,) = findings(told["press_too_deep"], "relation")
+    over = lone(findings(told["press_too_deep"], "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(0.06, abs=1e-4), "unit": "mm"}
     assert over["numbers"]["stated"] == mm(0.02)
 
 
 def test_foam_pressed_deeper_than_stated_is_not_covered(told: dict[str, dict[str, Any]]) -> None:
     assert _checks(told["foam_too_deep"]) == ["clash", "relation"]
-    (over,) = findings(told["foam_too_deep"], "relation")
+    over = lone(findings(told["foam_too_deep"], "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(1.0, abs=1e-3), "unit": "mm"}
 
 
@@ -418,30 +418,30 @@ def test_foam_pressed_deeper_than_stated_is_not_covered(told: dict[str, dict[str
 def test_a_relation_that_nothing_needs_is_itself_a_finding(
     told: dict[str, dict[str, Any]], name: str
 ) -> None:
-    (unused,) = findings(told[name], "relation")
+    unused = lone(findings(told[name], "relation"))
     assert "not needed" in unused["text"]
     assert findings(told[name], "clash") == []
 
 
 def test_gears_share_space_only_where_their_teeth_mesh(told: dict[str, dict[str, Any]]) -> None:
     assert pair(told["gears"], "wheel", "pinion")["covered_by"] == "gear mesh of wheel and pinion"
-    (clash,) = findings(told["gear_flange"])
+    clash = lone(findings(told["gear_flange"]))
     assert clash["check"] == "clash"
 
 
 def test_gears_at_another_distance_than_stated_or_out_of_reach_are_findings(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (near,) = findings(told["gears_too_near"], "relation")
+    near = lone(findings(told["gears_too_near"], "relation"))
     assert "20 mm apart" in near["text"] and "19.80 mm apart" in near["text"]
-    (far,) = findings(told["gears_out_of_reach"], "relation")
+    far = lone(findings(told["gears_out_of_reach"], "relation"))
     assert "20 mm apart" in far["text"] and "22.50 mm apart" in far["text"]
 
 
 def test_a_gear_s_stated_centre_that_is_not_its_axis_leaves_the_distance_not_decided(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["gears_off_centre"], "not decided")
+    look = lone(findings(told["gears_off_centre"], "not decided"))
     assert look["about"] == ["wheel", "pinion"] and "not decided" in look["text"]
     # And with its circles about a line that is no gear's, it covers nothing.
     assert told["gears_off_centre"]["report"]["covered"] == []
@@ -482,10 +482,10 @@ def test_a_tapped_hole_of_the_wrong_size_is_found(told: dict[str, dict[str, Any]
 def test_a_thread_that_is_shorter_than_stated_or_not_there_is_found(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    short = _hole_finding(told["thread_shorter_than_stated"], "too little")
+    short = _hole_finding(told["thread_shorter_than_stated"], "less thread")
     assert short["numbers"]["measured"]["value"] == pytest.approx(7, abs=1e-3)
     assert _checks(told["thread_shorter_than_stated"]) == ["hole"]
-    (unused,) = findings(told["thread_not_there"], "relation")
+    unused = lone(findings(told["thread_not_there"], "relation"))
     assert "not needed" in unused["text"]
 
 
@@ -498,7 +498,7 @@ def test_a_clearance_hole_smaller_than_the_table_s_finest_is_a_note(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["clearance_too_small"]) == []
-    (small,) = told["clearance_too_small"]["report"]["notes"]
+    small = lone(told["clearance_too_small"]["report"]["notes"])
     assert "ISO 273" in small["text"] and "3.2" in small["text"]
 
 
@@ -516,7 +516,7 @@ def test_an_opening_that_is_not_a_round_hole_is_a_note_with_the_room_in_it(
     # The ends of a long slot are nowhere near the screw, those of a short one are around it.
     for name in ("slot", "short_slot"):
         assert findings(told[name]) == [], name
-        (note,) = told[name]["report"]["notes"]
+        note = lone(told[name]["report"]["notes"])
         assert set(note["about"]) == {"s_1", "lid"}, name
         assert note["numbers"]["room"]["value"] == pytest.approx(0.2, abs=1e-6)
 
@@ -524,7 +524,7 @@ def test_an_opening_that_is_not_a_round_hole_is_a_note_with_the_room_in_it(
 def test_a_screw_through_an_envelope_is_not_decided_since_an_envelope_has_no_holes(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["lid_is_an_envelope"])
+    look = lone(findings(told["lid_is_an_envelope"]))
     assert look["check"] == "not decided" and "holes" in look["text"]
 
 

@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 import pytest
-from assembly_cases import case, findings, pair, run_cases, tool_environment
+from assembly_cases import case, findings, lone, pair, run_cases, tool_environment
 from assembly_records import box, count, deg, exact, mm, piece, record, screw
 
 pytestmark = pytest.mark.integration
@@ -324,9 +324,9 @@ def test_a_mesh_covers_nothing_where_the_gears_stand_too_near(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["mesh"]) == []
-    (clash,) = findings(told["mesh_deeper_than_its_teeth"], "clash")
+    clash = lone(findings(told["mesh_deeper_than_its_teeth"], "clash"))
     assert clash["numbers"]["shared"]["value"] > 10
-    (near,) = findings(told["mesh_deeper_than_its_teeth"], "relation")
+    near = lone(findings(told["mesh_deeper_than_its_teeth"], "relation"))
     assert "20 mm apart" in near["text"] and "18.00 mm apart" in near["text"]
 
 
@@ -338,9 +338,9 @@ def test_foam_covers_only_its_crushed_face_and_nothing_buried_in_it(
 ) -> None:
     assert findings(told["crush"]) == []
     buried = told["crush_buried"]
-    (clash,) = findings(buried, "clash")
+    clash = lone(findings(buried, "clash"))
     assert clash["numbers"]["shared"]["value"] == pytest.approx(8 * 8 * 0.4, abs=0.1)
-    (over,) = findings(buried, "relation")
+    over = lone(findings(buried, "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(5.2, abs=1e-2), "unit": "mm"}
 
 
@@ -351,9 +351,9 @@ def test_foam_on_two_heights_is_measured_from_each_height(told: dict[str, dict[s
 def test_every_pin_of_one_part_is_held_to_the_stated_fit(told: dict[str, dict[str, Any]]) -> None:
     assert findings(told["pins"]) == []
     wide = told["pins_one_too_wide"]
-    (over,) = findings(wide, "relation")
+    over = lone(findings(wide, "relation"))
     assert over["numbers"]["measured"] == {"value": pytest.approx(0.06, abs=1e-4), "unit": "mm"}
-    (clash,) = findings(wide, "clash")
+    clash = lone(findings(wide, "clash"))
     ring = math.pi * (1.53**2 - 1.5**2) * 6
     assert clash["numbers"]["shared"]["value"] == pytest.approx(ring, abs=1e-2)
 
@@ -365,17 +365,17 @@ def test_a_hold_reaches_no_further_than_the_check_lets_it(told: dict[str, dict[s
     assert findings(told["held"]) == []
     far = told["held_across_the_room"]
     assert [one["about"][0] for one in findings(far, "floating")] == ["lid"]
-    (over,) = findings(far, "relation")
+    over = lone(findings(far, "relation"))
     assert "600 mm" in over["text"] and "5 mm" in over["text"]
 
 
 def test_what_a_relation_covers_is_listed_with_its_amount_and_its_reason(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (held,) = told["held"]["report"]["covered"]
+    held = lone(told["held"]["report"]["covered"])
     assert held["relation"] == "hold of lid and plate" and held["reason"] == "a strap"
     assert held["amount"] == {"value": pytest.approx(0.4), "unit": "mm"}
-    (mesh,) = told["mesh"]["report"]["covered"]
+    mesh = lone(told["mesh"]["report"]["covered"])
     assert mesh["amount"]["unit"] == "mm**3" and mesh["amount"]["value"] > 1
     text = told["held"]["text"]
     assert "hold of lid and plate" in text and "a strap" in text and "0.4 mm" in text
@@ -385,7 +385,7 @@ def test_what_a_relation_covers_is_listed_with_its_amount_and_its_reason(
 
 
 def test_a_nut_backed_off_on_purpose_can_be_stated(told: dict[str, dict[str, Any]]) -> None:
-    (loose,) = findings(told["nut_backed_off"])
+    loose = lone(findings(told["nut_backed_off"]))
     assert loose["check"] == "floating" and loose["about"][0] == "sw_1 nut"
     assert findings(told["nut_held_backed_off"]) == []
     assert len(told["nut_held_backed_off"]["report"]["covered"]) == 1
@@ -397,7 +397,7 @@ def test_a_nut_backed_off_on_purpose_can_be_stated(told: dict[str, dict[str, Any
 def test_a_screw_s_hole_in_an_envelope_is_said_to_be_not_decided(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (look,) = findings(told["hole_in_an_envelope"])
+    look = lone(findings(told["hole_in_an_envelope"]))
     assert look["check"] == "not decided" and look["about"] == ["sw_1", "motor"]
     assert "holes" in look["text"]
 
@@ -406,7 +406,7 @@ def test_a_screw_s_hole_in_an_envelope_is_said_to_be_not_decided(
 def test_a_screw_that_ends_before_the_part_it_goes_into_is_found(
     told: dict[str, dict[str, Any]], name: str
 ) -> None:
-    (short,) = findings(told[name], "hole")
+    short = lone(findings(told[name], "hole"))
     assert "does not reach" in short["text"] and short["about"] == ["sw_1", "motor"]
 
 
@@ -414,7 +414,7 @@ def test_a_hole_below_the_finest_clearance_that_the_screw_passes_is_a_note_with_
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["close_hole"]) == []
-    (note,) = told["close_hole"]["report"]["notes"]
+    note = lone(told["close_hole"]["report"]["notes"])
     assert note["numbers"]["play"] == {"value": pytest.approx(0.07), "unit": "mm"}
     assert "3.07 mm" in note["text"] and "0.07 mm" in note["text"] and "ISO 273" in note["text"]
     assert note["text"] in told["close_hole"]["text"]
@@ -423,9 +423,9 @@ def test_a_hole_below_the_finest_clearance_that_the_screw_passes_is_a_note_with_
 def test_a_hole_the_screw_cannot_pass_or_whose_play_is_used_up_is_a_fault(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (narrow,) = findings(told["hole_the_screw_cannot_pass"], "hole")
+    narrow = lone(findings(told["hole_the_screw_cannot_pass"], "hole"))
     assert "cannot pass" in narrow["text"] and "2.90 mm" in narrow["text"]
-    (off,) = findings(told["close_hole_off_its_play"], "hole")
+    off = lone(findings(told["close_hole_off_its_play"], "hole"))
     assert off["numbers"]["off"]["value"] == pytest.approx(0.1, abs=1e-6)
 
 
@@ -433,13 +433,13 @@ def test_a_slot_the_screw_clears_is_a_note_and_one_it_does_not_is_a_fault(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["slot"]) == []
-    (note,) = told["slot"]["report"]["notes"]
+    note = lone(told["slot"]["report"]["notes"])
     assert "not one round hole" in note["text"]
     assert note["numbers"]["room"] == {"value": pytest.approx(0.2, abs=1e-6), "unit": "mm"}
     assert "hole" in _checks(told["slot_too_narrow"])
     # A plate that ends beside the screw is no opening at all, however near its edge comes.
     for name in ("beside_the_plate", "at_the_plate_s_edge"):
-        (none,) = findings(told[name], "hole")
+        none = lone(findings(told[name], "hole"))
         assert "no hole" in none["text"], name
 
 
@@ -455,7 +455,7 @@ def test_a_thread_in_a_round_wall_is_measured_where_the_wall_is_thinnest(
 def test_a_solid_of_a_piece_that_is_far_from_everything_is_floating(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (alone,) = findings(told["island"])
+    alone = lone(findings(told["island"]))
     assert alone["check"] == "floating" and alone["about"][0] == "part"
     assert "2 solids" in alone["text"]
     assert findings(told["two_feet"]) == []
@@ -471,13 +471,13 @@ def test_a_distance_that_fails_is_not_decided_and_the_piece_does_not_vanish(
 def test_an_overlap_deeper_than_the_envelope_s_uncertainty_is_a_clash(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (clash,) = findings(told["deep_in_a_thin_envelope"], "clash")
+    clash = lone(findings(told["deep_in_a_thin_envelope"], "clash"))
     # The rod's far side is 4 mm from the nearest face of the box.
     assert clash["numbers"]["depth"] == {"value": pytest.approx(4, abs=1e-3), "unit": "mm"}
-    (look,) = findings(told["shallow_in_a_thin_envelope"])
+    look = lone(findings(told["shallow_in_a_thin_envelope"]))
     assert look["check"] == "not decided"
     assert look["numbers"]["depth"]["value"] == pytest.approx(2, abs=1e-3)
-    (round_,) = findings(told["deep_in_a_round_envelope"])
+    round_ = lone(findings(told["deep_in_a_round_envelope"]))
     assert round_["check"] == "clash"
     assert round_["numbers"]["depth"]["value"] == pytest.approx(2, abs=1e-3)
 
@@ -485,7 +485,7 @@ def test_an_overlap_deeper_than_the_envelope_s_uncertainty_is_a_clash(
 def test_an_envelope_nearer_to_something_than_it_is_known_is_a_note(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (note,) = told["nearer_than_it_is_known"]["report"]["notes"]
+    note = lone(told["nearer_than_it_is_known"]["report"]["notes"])
     assert set(note["about"]) == {"shelf", "sensor"} and "0.3 mm" in note["text"]
 
 
@@ -505,7 +505,7 @@ def test_a_check_that_reaches_its_bound_says_what_it_did_not_reach(
 def test_a_shape_s_file_that_is_a_link_out_of_the_run_is_not_read(
     told: dict[str, dict[str, Any]],
 ) -> None:
-    (gone,) = findings(told["out_by_a_link"], "freshness")
+    gone = lone(findings(told["out_by_a_link"], "freshness"))
     assert gone["about"][0] == "other" and "nothing about other was checked" in gone["text"]
 
 
@@ -517,7 +517,7 @@ def test_a_side_too_small_to_draw_is_refused_when_it_is_read(
 
 def test_room_is_counted_from_where_an_envelope_may_reach(told: dict[str, dict[str, Any]]) -> None:
     assert findings(told["room_kept"]) == []
-    (look,) = findings(told["room_may_be_kept"])
+    look = lone(findings(told["room_may_be_kept"]))
     assert look["check"] == "not decided"
 
 
@@ -529,7 +529,7 @@ def test_what_meets_a_nut_only_above_its_least_height_is_not_decided(
 
 
 def test_one_clash_in_many_poses_is_one_finding(told: dict[str, dict[str, Any]]) -> None:
-    (clash,) = findings(told["three_poses"])
+    clash = lone(findings(told["three_poses"]))
     assert clash["check"] == "clash" and clash["poses"] == ["home", "left", "right"]
 
 
@@ -544,7 +544,7 @@ def test_an_overlap_thinner_than_anything_is_made_is_touching(
     found = pair(told["hair_deep"], "plate", "sleeve")
     assert found["result"] == "touching" and found["shared"]["value"] > 0.02
     # It is a rule of the check's own, so what it lets go is said each time, with its measure.
-    (note,) = told["hair_deep"]["report"]["notes"]
+    note = lone(told["hair_deep"]["report"]["notes"])
     assert note["about"] == ["plate", "sleeve"] and "nowhere more than" in note["text"]
     assert note["numbers"]["shared"] == found["shared"]
     assert 0 < note["numbers"]["thickness"]["value"] <= 0.005

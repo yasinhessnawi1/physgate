@@ -15,7 +15,7 @@ import math
 from typing import Any
 
 import pytest
-from assembly_cases import case, findings, pair, run_cases, tool_environment
+from assembly_cases import case, findings, lone, pair, run_cases, tool_environment
 from assembly_records import box, count, deg, mm, piece, record, screw
 
 pytestmark = pytest.mark.integration
@@ -238,6 +238,15 @@ CASES: dict[str, Any] = {
             "top": _block((100, 100, 4), (0, 0, 2), lies=[0, 0.011, 0]),
         }
     ),
+    # A flatter one, 0.0065 mm deep at its edge. Only places near that edge show more than a skin.
+    "skin_that_leans_less": _case(
+        {
+            "base": _block((100, 100, 10), (0, 0, -5)),
+            "top": _block(
+                (100, 100, 4), (0, 0, 2), lies=[0, math.degrees(math.atan(0.0065 / 50)), 0]
+            ),
+        }
+    ),
     "small_and_deep": _sunk(0.0, _rod(0.2, 0.5, (0, 0, -0.25))),
     # Poses.
     "near_first": _nears(NEAR | FAR),
@@ -301,6 +310,31 @@ CASES: dict[str, Any] = {
     "sold_and_not_listed": _screwed(35, 32, {"up": _lid(), "low": _tapped(40)}),
     "open_hole": _screwed(
         8, 5, {"up": _lid(cuts=[_block((1.0, 10, 3), (0, 5, 1.5))]), "low": _tapped()}
+    ),
+    # A hole through a thin round wall: its ends are bent, and it still goes all the way round.
+    "hole_in_a_tube": _case(
+        {
+            "tube": _rod(
+                12,
+                30,
+                lies=[90, 0, 0],
+                holes=[{"diameter": 4.2, "length": 20, "at": [0, 0, 10]}],
+                cuts=[_rod(10, 40, lies=[90, 0, 0])],
+            )
+        },
+        fasteners=[screw("s1", "M5", 5, "tube", standard="ISO 4029", seat=mm([0, 0, 8]))],
+        relations=[
+            {"kind": "thread", "a": "s1", "b": "tube", "engagement": mm(1.0), "material": "steel"}
+        ],
+    ),
+    "hole_with_another_across_it": _screwed(
+        12,
+        6,
+        {
+            "up": _lid(6, cuts=[_rod(2, 60, (0, 0, 3), lies=[0, 90, 0])]),
+            "low": _tapped(),
+        },
+        seat=6,
     ),
     # Groups.
     "far_group": _far_group(480),
@@ -404,6 +438,7 @@ def _notes(told: dict[str, Any]) -> list[str]:
         "head_held_half_a_turn_up",
         "sold_and_not_listed",
         "open_hole",
+        "hole_with_another_across_it",
         "near_group",
         "group_held",
         "many_poses",
@@ -431,14 +466,15 @@ def test_what_stands_deep_beside_a_wide_thin_skin_is_a_clash(
 
 
 def test_a_skin_is_as_thick_as_its_thickest_place(told: Told) -> None:
-    (note,) = told["skin"]["report"]["notes"]
+    note = lone(told["skin"]["report"]["notes"])
     assert note["numbers"]["thickness"]["value"] == pytest.approx(0.004, abs=1e-4)
     assert _one(told["skin_that_leans"], "clash")
+    assert _one(told["skin_that_leans_less"], "clash")
 
 
 def test_a_deep_overlap_too_small_to_be_a_clash_is_noted(told: Told) -> None:
     assert findings(told["small_and_deep"]) == []
-    (note,) = told["small_and_deep"]["report"]["notes"]
+    note = lone(told["small_and_deep"]["report"]["notes"])
     assert note["numbers"]["shared"]["value"] == pytest.approx(math.pi * 0.01 * 0.5, abs=1e-3)
     assert "0.02 mm3" in note["text"]
 
@@ -448,7 +484,7 @@ def test_a_deep_overlap_too_small_to_be_a_clash_is_noted(told: Told) -> None:
 
 def test_the_least_and_the_most_room_are_each_given_with_their_pose(told: Told) -> None:
     for name in ("near_first", "near_last", "near_shuffled"):
-        (note,) = [n for n in told[name]["report"]["notes"] if set(n["about"]) == {"b", "e"}]
+        note = lone([n for n in told[name]["report"]["notes"] if set(n["about"]) == {"b", "e"}])
         assert "0.10 mm in pose near and 0.90 mm in pose far" in note["text"], name
         assert note["numbers"]["gap"]["value"] == pytest.approx(0.1)
         assert set(note["poses"]) == {"near", "middle", "far"}
@@ -481,7 +517,7 @@ def test_a_screw_is_held_to_its_hole_in_every_pose_and_not_the_first_alone(told:
 
 
 def test_two_thousand_poses_do_not_fill_the_report_s_head(told: Told) -> None:
-    (head,) = [line for line in told["many_poses"]["text"].splitlines() if "2000 poses" in line]
+    head = lone([line for line in told["many_poses"]["text"].splitlines() if "2000 poses" in line])
     assert "1994 more" in head and len(head) < 200
     assert len(told["many_poses"]["report"]["poses"]) == 2000
 
@@ -497,7 +533,7 @@ def test_a_crush_covers_no_more_than_a_share_of_the_soft_part(told: Told, name: 
 
 
 def test_what_a_crush_covered_says_how_much_of_the_thickness_that_is(told: Told) -> None:
-    (covered,) = told["foam_pressed"]["report"]["covered"]
+    covered = lone(told["foam_pressed"]["report"]["covered"])
     assert covered["measured"]["pressed in by"]["value"] == pytest.approx(0.8)
     assert covered["measured"]["of a thickness of"]["value"] == pytest.approx(2)
     assert "pressed in by 0.8 mm" in told["foam_pressed"]["text"]
@@ -556,11 +592,11 @@ def test_gears_whose_axes_cross_in_one_pose_are_not_decided_in_that_pose(told: T
 
 
 def test_gears_that_miss_each_other_along_their_axis_or_stand_apart_are_found(told: Told) -> None:
-    (beside,) = findings(told["gears_side_by_side"], "relation")
+    beside = lone(findings(told["gears_side_by_side"], "relation"))
     assert "4.00 mm apart along their axis" in beside["text"]
-    (apart,) = findings(told["gears_apart"], "relation")
+    apart = lone(findings(told["gears_apart"], "relation"))
     assert "20.40 mm apart" in apart["text"]
-    (half,) = told["gears_half_beside"]["report"]["notes"]
+    half = lone(told["gears_half_beside"]["report"]["notes"])
     assert half["numbers"]["together"]["value"] == pytest.approx(3)
 
 
@@ -610,6 +646,19 @@ def test_a_length_the_source_does_not_list_and_an_open_hole_are_notes(told: Told
     assert any("3.00 mm past low" in note for note in _notes(told["a_little_long"]))
 
 
+def test_a_hole_that_goes_all_round_is_not_called_open_for_its_bent_ends(told: Told) -> None:
+    # A wall 1 mm thick: too little thread for M5, and that is all there is to say of its hole.
+    short = lone(findings(told["hole_in_a_tube"]))
+    assert short["check"] == "hole" and "of thread in tube" in short["text"]
+    for name in ("hole_in_a_tube", "hole_with_another_across_it"):
+        assert not any("open on one side" in note for note in _notes(told[name])), name
+
+
+def test_a_screw_far_past_what_holds_it_is_not_said_to_hold_less(told: Told) -> None:
+    long = lone(findings(told["too_long"], "hole"))
+    assert "42.0 turns" in long["text"] and "has room" in long["text"]
+
+
 # ---- groups and what a change to the check once left unseen ----
 
 
@@ -639,7 +688,7 @@ def test_a_distance_that_fails_leaves_open_what_a_nearer_one_does_not_settle(tol
 
 def test_a_distance_not_kept_in_a_pose_the_record_leaves_out_is_a_note(told: Told) -> None:
     assert findings(told["clear_in_one_pose_alone"]) == []
-    (note,) = told["clear_in_one_pose_alone"]["report"]["notes"]
+    note = lone(told["clear_in_one_pose_alone"]["report"]["notes"])
     assert note["poses"] == ["near"] and "1.00 mm" in note["text"]
 
 

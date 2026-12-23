@@ -324,6 +324,7 @@ def _asked(check: Any, solids: Any, place: str) -> Any:
         "_not_those_teeth": lambda: relations._not_those_teeth(
             shape, POINT, UP, stated["gear_mesh"], "a"
         ),
+        "_around": lambda: relations._around(check.record.fasteners[0], shape, pose),
         "thick": lambda: solids.thick(shape, work),
         "chords": lambda: solids.chords(shape, shape, 1.0, 0.0, 1.0, work),
     }[place]
@@ -353,6 +354,7 @@ def _asked(check: Any, solids: Any, place: str) -> Any:
         ("_pressed", "LINES_DRAWN", 0),
         ("_thread", "MEASUREMENTS", 0),
         ("_not_those_teeth", "LINES_DRAWN", 0),
+        ("_around", "LINES_DRAWN", 0),
         ("thick", "LINES_DRAWN", 0),
         ("chords", "LINES_DRAWN", 0),
     ],
@@ -403,6 +405,18 @@ def test_no_place_that_measures_or_looks_goes_on_where_its_limit_is_reached(
     if place == "thick":
         monkeypatch.setattr(solids, "volume_of", lambda _: 0.001)
     monkeypatch.setattr(said, "_stretches", lambda *_: [(0.0, 5.0)])
+    if place == "_around":
+        # One round face about the screw.
+        face = type(
+            "Face", (), {"axis_of_rotation": type("Axis", (), dict(position=0, direction=0))}
+        )
+        for name, answer in (
+            ("_cylinders", [face]),
+            ("_vec", UP),
+            ("_radius", 2),
+            ("_outward", -1),
+        ):
+            monkeypatch.setattr(said, name, lambda *_, answer=answer: answer)
     for name, answer in (
         ("_in_hole", None),
         ("_held_to", said.Teeth("is not looked at", "not decided")),

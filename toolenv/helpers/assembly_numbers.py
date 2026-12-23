@@ -51,7 +51,8 @@ TOLERANCES: Mapping[str, Mapping[str, Any]] = {
     "hold_of_a_screw": _entry(
         1.0, "1", "nor, for a screw's head, nut or washer, one of more turns of its thread"
     ),
-    # Five and ten threads are a common rule of the workshop, not a standard's.
+    # This check's own choice: no source was read that sets a most. A screw that ends far past its
+    # nut may be the wrong one or meet something, and is no weaker for it.
     "stick_out": _entry(
         5, "1", "a screw that ends more threads past what holds it is noted, with its length"
     ),

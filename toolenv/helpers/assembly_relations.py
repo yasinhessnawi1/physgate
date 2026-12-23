@@ -110,6 +110,8 @@ NARROWER = "narrower"
 #: The most circles that are drawn through one gear at one level to count its teeth.
 CIRCLES = len(("inner", "roots", "middle", "tips", "past"))
 COVERING = ("thread", "press_fit", "crush", "gear_mesh", "other_gears")
+#: Where along a screw's way through a hole its wall is looked at, as parts of that way.
+LEVELS = (0.25, 0.5, 0.75)
 #: How many times a depth that no statement covers is halved to find it.
 HALVINGS = 16
 
@@ -139,7 +141,10 @@ class Teeth:
 
 @dataclass(frozen=True)
 class Round:
-    """A round hole around a screw: its diameter, how far off its middle is, how full its turn."""
+    """A round hole around a screw: its diameter, how far off its middle is, how full its turn.
+
+    ``turn`` is the part of a circle its wall goes round where it goes round most of it.
+    """
 
     diameter: float
     off: float
@@ -332,8 +337,8 @@ class Relations:
         )
         if most < stated - LENGTH_MM:
             text = (
-                f"{relation.a} has too little thread in {relation.b}: {most:.2f} mm where the "
-                f"record states {stated:g} mm."
+                f"{relation.a} has less thread in {relation.b} than the record states: {most:.2f} "
+                f"mm, not {stated:g} mm."
             )
             text += f" {rule}" if short else ""
             self._found(relation, text, poses, HOLE, measured=most, stated=stated)
@@ -843,10 +848,12 @@ class Relations:
         pitch = fastener_table.thread(fastener.size).pitch
         if out <= STICK_OUT * pitch + SIZE_MM:
             return
-        turns = f"{out / pitch:.0f} turns of its thread"
-        text = f"{fastener.id} ends {out:.2f} mm past {name}, {turns}"
+        text = f"{fastener.id} ends {out:.2f} mm past {name}, {out / pitch:.1f} turns of its thread"
         if out > STICK_OUT_MOST * pitch + SIZE_MM:
-            text += f": it is too long. More than {STICK_OUT_MOST:g} turns hold nothing."
+            text += (
+                ": it is far longer than it needs to be. The part past there holds nothing, so see "
+                "that it is the right screw and that its end has room."
+            )
             self._say(HOLE, fastener, name, text, out=out)
             return
         self._say(NOTE, fastener, name, f"{text}.", out=out)
@@ -961,7 +968,7 @@ class Relations:
         seat, axis = self._axis(fastener.seat, fastener.direction, fastener.moves_with, pose)
         place = solids.stack(fastener)
         base = dot(seat, axis)
-        found: dict[tuple[float, ...], list[float]] = {}
+        found: dict[tuple[float, ...], Round] = {}
         for face in _cylinders(shape):
             own = face.axis_of_rotation
             middle, along = _vec(own.position), _vec(own.direction)
@@ -980,9 +987,18 @@ class Relations:
             way = minus(middle, seat)
             foot = plus(way, axis, -dot(way, axis))
             key = (round(radius, 3), *(round(number, 2) + 0.0 for number in foot))
-            turn = float(face.area) / (2 * math.pi * radius * (high - low))
-            found.setdefault(key, [radius, off, 0.0])[2] += turn
-        return [Round(2 * radius, off, turn) for radius, off, turn in found.values()]
+            # Seen on circles just behind the wall, and not by the face's area: in a round part a
+            # hole's ends are bent, and its area is less than its length there would make it.
+            self.work.line(len(LEVELS))
+            behind, turn = radius + SKIN_MM, 0.0
+            for part in LEVELS:
+                here = plus(seat, axis, start + part * (end - start))
+                level = plus(middle, along, dot(minus(here, middle), along))
+                turn = max(turn, solids.arcs(shape, level, along, behind)[1])
+            known = found.setdefault(key, Round(2 * radius, off, turn))
+            if turn > known.turn:
+                found[key] = Round(known.diameter, known.off, turn)
+        return list(found.values())
 
 
 def _cylinders(shape: Any) -> list[Any]:  # noqa: ANN401 - the kernel's

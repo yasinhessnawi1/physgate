@@ -174,6 +174,12 @@ def findings(told: dict[str, Any], *checks: str) -> list[dict[str, Any]]:
     return [one for one in found if not checks or one["check"] in checks]
 
 
+def lone(found: list[Any]) -> Any:
+    """The one thing in ``found``; none or several of them is a failing assertion."""
+    assert len(found) == 1, found
+    return found[0]
+
+
 def pair(told: dict[str, Any], a: str, b: str) -> dict[str, Any]:
     """The one listed pair of ``a`` and ``b``."""
     found = [one for one in told["report"]["pairs"] if {one["a"], one["b"]} == {a, b}]
