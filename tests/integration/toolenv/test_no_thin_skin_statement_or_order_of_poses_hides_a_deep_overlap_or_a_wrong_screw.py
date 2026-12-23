@@ -429,6 +429,17 @@ CASES: dict[str, Any] = {
     ),
     # A post a little wider than the screw stands where the screw should have a hole.
     "a_pin_is_no_hole": _screwed(8, 5, {"up": _rod(3.4, 3, (0, 0, 1.5)), "low": _tapped()}),
+    # No hole at all, but a pocket beside the screw whose one wall is round about the screw's axis.
+    "a_pocket_beside_is_no_hole": _screwed(
+        8,
+        5,
+        {
+            "up": _block(
+                (20, 20, 3), (0, 0, 1.5), cuts=[_block((2, 2, 4), (2, 0, 1.5), cuts=[_rod(3.4, 9)])]
+            ),
+            "low": _tapped(),
+        },
+    ),
     "one_distance_fails": _case(
         {
             "one": _block((4, 4, 4)),
@@ -791,8 +802,9 @@ def test_every_loose_solid_of_a_piece_is_found_and_not_the_first_alone(told: Tol
 
 
 def test_a_round_outside_is_no_hole(told: Told) -> None:
-    found = [one for one in findings(told["a_pin_is_no_hole"], "hole") if "up" in one["about"]]
-    assert found and "no hole" in found[0]["text"]
+    for name in ("a_pin_is_no_hole", "a_pocket_beside_is_no_hole"):
+        found = [one for one in findings(told[name], "hole") if "up" in one["about"]]
+        assert found and "no hole" in found[0]["text"], name
 
 
 def test_a_distance_that_fails_leaves_open_what_a_nearer_one_does_not_settle(told: Told) -> None:
