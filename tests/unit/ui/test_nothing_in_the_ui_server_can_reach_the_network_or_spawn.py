@@ -292,13 +292,14 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
 def test_the_guide_s_rules_open_no_file_and_never_import_its_command() -> None:
     """What the route imports reaches only its own package, the 3D readers and plain modules."""
     package = PACKAGE.parent / "build" / "guide"
-    for module in ("schema.py", "solids.py", "check.py", "folder.py"):
+    for module in ("schema.py", "solids.py", "warnings.py", "check.py", "folder.py"):
         text = (package / module).read_text(encoding="utf-8")
         named = set(re.findall(r"^(?:from|import) (physgate[\w.]*)", text, re.M))
         assert named <= {
             "physgate.build.guide.check",
             "physgate.build.guide.schema",
             "physgate.build.guide.solids",
+            "physgate.build.guide.warnings",
             "physgate.build.models3d.glb",
             "physgate.build.models3d.record",
         }, module
