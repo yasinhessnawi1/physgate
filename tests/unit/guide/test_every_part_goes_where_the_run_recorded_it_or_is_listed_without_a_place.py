@@ -784,3 +784,16 @@ def test_a_wrong_number_for_a_look_alike_part_is_refused(number: str, *, right: 
     assert ("SCREW-5 on the shopping list has more of its name (16, 4762)" in said) is not right
     assert (_kinds(found, "screw")[0][0] == "refused") is not right
     assert found.numbers["screw"] == number
+
+
+@pytest.mark.parametrize(("named", "right"), [("M3x6, lid", True), ("M3x16, lid", False)])
+def test_a_screw_of_another_length_than_its_row_names_is_given_no_place(
+    monkeypatch: pytest.MonkeyPatch, named: str, *, right: bool
+) -> None:
+    short = catalogue.CATALOGUE["accu", "SSB-M3-6-A2"]
+    screw = _known_as(monkeypatch, short).model_copy(update={"at": InRows(of="sized", named=named)})
+    found = _resolved(f'"{named}",0,0,5,\n', [screw])
+    said = " ".join(one.text for one in found.gaps if one.about == "part")
+    assert ("its row says M3 x 16, and it is M3 x 6" in said) is not right
+    assert ("its row says" in said) is not right
+    assert (("refused", 1) in _kinds(found, "part")) is not right
