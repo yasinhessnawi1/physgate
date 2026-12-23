@@ -33,7 +33,14 @@ from physgate.unit_spelling import require_bounded_spelling
 
 REPO = Path(__file__).resolve().parents[3]
 HELPERS = REPO / "toolenv" / "helpers"
-FILES = ("assembly_record.py", "circuit.py", "geometry.py", "result_file.py", "structure.py")
+FILES = (
+    "assembly_record.py",
+    "circuit.py",
+    "fastener_table.py",
+    "geometry.py",
+    "result_file.py",
+    "structure.py",
+)
 
 
 def _raised(call: Callable[[], object]) -> BaseException | None:
@@ -1004,6 +1011,7 @@ ALLOWED_IMPORTS = {
     "tempfile",
     "typing",
     "build123d",
+    "fastener_table",
     "numpy",
     "skfem",
     "result_file",

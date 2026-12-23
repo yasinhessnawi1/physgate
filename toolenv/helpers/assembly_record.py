@@ -18,7 +18,8 @@ places where two of them are meant to share space or to keep apart. :mod:`assemb
   seat is the point on its axis where the head, or the washers under it, rest on the part; the
   direction points from the head to the tip. A nut is ``at`` a distance from the seat along that
   direction, where it, or the washers under it, rest; ``flat`` is the direction one of its flats
-  faces, or null where that is left open.
+  faces, or null where that is left open. A standard or a size :mod:`fastener_table` does not
+  hold is refused.
 - **Each place is its own entry.** Pieces of one ``item`` repeat its ``quantity``, the total
   needed, and the entries are counted against it.
 - **Joints** form chains: each names its parent, or null. A pose gives joints their values; one it
@@ -44,6 +45,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import fastener_table  # noqa: E402
 from result_file import HelperRefusedError  # noqa: E402
 
 #: The layout this file reads. A record of another is refused, never guessed at.
@@ -431,6 +433,14 @@ def _washer(given: Any, nut: Nut | None, where: str) -> Washer:  # noqa: ANN401 
     return Washer(_text(found["standard"], f"{where} standard"), under)
 
 
+def _known(standard: Any, size: str, kind: str, where: str) -> fastener_table.Row:  # noqa: ANN401 - JSON
+    """The table's row for a part of a fastener; one the table does not hold is refused."""
+    try:
+        return fastener_table.row(_text(standard, f"{where} standard"), size, kind)
+    except HelperRefusedError as refused:
+        raise HelperRefusedError(f"{where}: {refused}") from refused
+
+
 def _fastener(
     given: Any,  # noqa: ANN401 - JSON
     pieces: Sequence[str],
@@ -448,20 +458,28 @@ def _fastener(
         raise HelperRefusedError(f"{where} goes into no piece and has no nut, so nothing holds it")
     if len({*through, into}) != len(through) + 1:
         raise HelperRefusedError(f"{where} names one piece twice in through and into")
+    size = _text(found["size"], f"{where} size")
+    washers = tuple(
+        _washer(one, nut, f"{where} washer") for one in _list(found["washers"], f"{where} washers")
+    )
+    head = _known(found["standard"], size, "screw", where).head
+    if nut is not None:
+        _known(nut.standard, size, "nut", where)
+    for washer in washers:
+        _known(washer.standard, size, "washer", where)
+        if head == "none" and washer.under == "head":
+            raise HelperRefusedError(f"{where} has no head, so no washer lies under one")
     return Fastener(
         id=_id(found["id"], f"{where} id"),
-        standard=_text(found["standard"], f"{where} standard"),
-        size=_text(found["size"], f"{where} size"),
+        standard=found["standard"],
+        size=size,
         length=_size(found["length"], f"{where} length"),
         seat=_point(found["seat"], f"{where} seat"),
         direction=direction,
         through=through,
         into=into,
         nut=nut,
-        washers=tuple(
-            _washer(one, nut, f"{where} washer")
-            for one in _list(found["washers"], f"{where} washers")
-        ),
+        washers=washers,
         step=_step(found["step"], f"{where} step"),
         moves_with=_moves_with(found["moves_with"], joints, where),
     )

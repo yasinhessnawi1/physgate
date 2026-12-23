@@ -20,6 +20,7 @@ from assembly_records import full, helper, mm
 @pytest.fixture(scope="module")
 def reader() -> ModuleType:
     helper("result_file")
+    helper("fastener_table")
     return helper("assembly_record")
 
 
