@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from robot_fixture import ROBOT, assumed, write_robot
+from robot_fixture import ROBOT, assumed, said, write_robot
 from robotsim_rig import play
 
 pytestmark = pytest.mark.integration
 
+FREE = {"a": {"off": 1}, "b": {"off": 1}}
 ASLEEP = {"a": {"standby": 1}, "b": {"standby": 1}}
 
 
@@ -33,6 +34,7 @@ def test_a_run_simulated_whole_and_upright_stood(tmp_path: Path) -> None:
         "first_failed_after_power_on": None,
     }
     assert found["tilt_in_the_last_second"] is not None
+    assert found["spoiled_by"] == []
 
 
 @pytest.mark.parametrize(
@@ -43,7 +45,9 @@ def test_a_run_simulated_whole_and_upright_stood(tmp_path: Path) -> None:
         ([(700, {"watch": {"failed_checks": 1}}), (800, {"watch": {"failed_checks": 0}})],
          "seconds=1.5", "self-check failed 0.700 s"),
         ([(0, {"watch": {"failed_checks": 7}})], "seconds=1.5", "never read as passed"),
-        ([(1499, ASLEEP)], "seconds=1.5", "asleep at the end"),
+        ([(1499, ASLEEP)], "seconds=1.5", "switched off at the end"),
+        # The last millisecond is part of the run: evidence that ends in it is cut short.
+        ([(1499, {"ended": "adc_input"})], "seconds=1.5", "cut short at 1.500 s of 1.500 s"),
         ([(0, ASLEEP)], "seconds=1.5", "never drove or held a motor"),
         ([(0, ASLEEP), (900, {"a": {"brake": 1}, "b": {"brake": 1}})], "seconds=1.5",
          "free for less than 1 s"),
@@ -55,7 +59,7 @@ def test_a_run_that_could_hide_a_fall_is_not_decided(
 ) -> None:
     value, reason, found = _outcome(tmp_path, changes, asked)
     assert (value, why in reason) == ("not decided", True), reason
-    if "cut short" in why:
+    if "of 2.000 s" in why:
         assert found["tilt_in_the_last_second"] is None, "the last second was never simulated"
 
 
@@ -72,10 +76,68 @@ def test_resets_and_failed_self_checks_stand_at_the_top_of_the_answer(tmp_path: 
 
 
 def test_a_fall_that_was_seen_is_a_fall_whatever_came_after(tmp_path: Path) -> None:
-    free = {"a": {"off": 1}, "b": {"off": 1}}
-    changes = [(5, free), (1900, {"ended": "adc_input"})]
+    changes = [(5, FREE), (1900, {"ended": "adc_input"})]
     value, reason, _ = _outcome(tmp_path, changes, "seconds=2, tilt=0.1")
     assert value == "fell" and "front bumper" in reason
+
+
+@pytest.mark.parametrize(
+    ("changes", "spoiled"),
+    [
+        ([(5, FREE)], []),
+        ([(5, FREE), (1900, {"ended": "adc_input"})], ["cut short at 1.901 s of 2.000 s"]),
+        ([(5, FREE), (1900, {"resets": 1})], ["the chip reset itself"]),
+        ([(5, FREE), (1900, {"watch": {"failed_checks": 1}})], ["self-check failed 1.900 s"]),
+        ([(0, {"watch": {"failed_checks": 1}}), (5, FREE)], ["never read as passed"]),
+    ],
+)
+def test_a_fall_is_no_excuse_for_a_run_cut_short_reset_or_failing_its_own_check(
+    tmp_path: Path, changes: list[Any], spoiled: list[str]
+) -> None:
+    value, _, found = _outcome(tmp_path, changes, "seconds=2, tilt=0.1")
+    assert value == "fell" and len(found["spoiled_by"]) == len(spoiled)
+    for told, wanted in zip(found["spoiled_by"], spoiled, strict=True):
+        assert wanted in told
+
+
+def test_a_run_ended_on_purpose_a_while_after_its_fall_is_not_cut_short(tmp_path: Path) -> None:
+    asked = "seconds=8, tilt=0.1, stop_after_fall=0.25"
+    _, _, found = _outcome(tmp_path / "a", [(5, FREE)], asked)
+    assert found["spoiled_by"] == [] and found["simulated_time"]["value"] < 4
+    # A fall after the scenario began runs on: what the motors do then is what was asked.
+    late = asked.replace("8", "2") + ", stop_only_before=0.0"
+    _, _, found = _outcome(tmp_path / "b", [(5, FREE)], late)
+    assert found["simulated_time"]["value"] == 2
+
+
+@pytest.mark.parametrize(
+    ("answers", "wired", "says", "motors"),
+    [
+        # Nothing driven for a second is a robot at rest, whatever a report would like it to be.
+        (FREE, False, None, "no command"),
+        (ASLEEP, False, None, "off"),
+        (FREE, False, 0, "off"),
+        (FREE, False, 1, "on"),
+        ({"a": {"brake": 1}, "b": {"brake": 1}}, False, 0, "on"),
+    ],
+)
+def test_switched_off_is_told_from_no_command_just_now(
+    tmp_path: Path, answers: Any, wired: bool, says: int | None, motors: str
+) -> None:
+    robot = copy.deepcopy(ROBOT)
+    change = dict(answers)
+    if says is not None:
+        robot["firmware"]["motors_on"] = said("motors_on:uint8")
+        change["watch"] = {"motors_on": says}
+    asked = "seconds=1.5, pushes=(loop.Push(0.1, 0.0),)"
+    tmp_path.mkdir(exist_ok=True)
+    found, _, _ = play(
+        tmp_path, write_robot(tmp_path, robot),
+        [(0, {"watch": {"motors_on": 1}}), (400, change)], asked,
+    )  # fmt: skip
+    assert found["motors_at_the_end"] == motors
+    went = found["motors_last_went_off"]
+    assert went is None if motors != "off" else went["value"] == pytest.approx(0.4, abs=0.002)
 
 
 def test_what_lies_in_the_check_s_memory_before_the_firmware_clears_it_is_no_failure(

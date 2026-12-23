@@ -115,6 +115,8 @@ class FirmwareSays:
     counts: dict[str, tuple[str, str, int]] | None = None
     #: How often it reads the sensor and sets the motors, in seconds.
     update_period: float | None = None
+    #: A variable that is 0 while it has switched its motors off: (symbol, type).
+    motors_on: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -257,7 +259,10 @@ def _symbol(reader: Reader, given: Any, where: str) -> tuple[str, str] | None:
 
 def _firmware(reader: Reader, raw: Any) -> FirmwareSays:
     given = fields(
-        raw, "firmware", ("self_check",), ("mounting", "drives_forward", "counts", "update_period")
+        raw,
+        "firmware",
+        ("self_check",),
+        ("mounting", "drives_forward", "counts", "update_period", "motors_on"),
     )
 
     def stated(value: Any, where: str, allowed: tuple[str, ...]) -> str:
@@ -295,6 +300,9 @@ def _firmware(reader: Reader, raw: Any) -> FirmwareSays:
             given["update_period"], "firmware.update_period", "time", above=True
         )
         if "update_period" in given
+        else None,
+        motors_on=_symbol(reader, given["motors_on"], "firmware.motors_on")
+        if "motors_on" in given
         else None,
     )
 

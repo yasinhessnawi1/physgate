@@ -7,7 +7,6 @@ import html
 import json
 import re
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +17,7 @@ from robotsim_rig import ask, python
 
 pytestmark = pytest.mark.integration
 
-LAID = {"after_let_go": {"value": 1}, "given": True}
-FALLS = ("left motor", "right motor", "left encoder", "right encoder", "sensor")
+HEAVY, CREEPS = "body half as heavy again", "gyroscope off by -5 degrees/s"
 
 
 def _case() -> dict[str, Any]:
@@ -37,9 +35,9 @@ def _case() -> dict[str, Any]:
         ],
         "limits": {
             "tilt": stated(30, "deg"),
-            "count_difference": stated(8, "1"),
-            "sensor_difference": stated(1, "deg"),
+            "pack_voltage_least": stated(7.0, "V"),
         },
+        "firmwares": {"own": "a sketch of <the tests>"},
         "faults": {"scenario": "push"},
         "sweeps": {
             "scenario": "push",
@@ -83,25 +81,107 @@ def test_it_runs_under_every_setting_and_says_under_which_it_stands(
     assert found["shown_setting"] == {"imu.mounting": "x forward, z up"}
     wrong = next(r for r in found["runs"] if r["setting"]["imu.mounting"] == "x back, z up")
     assert wrong["as_the_design_wants"] is False
-    assert wrong["traces"]["look_first_at"]["role"] == "firmware or wiring"
-    assert "stood in 1 of the 2 ways" in page and "X arrow points forward" in page
+    assert wrong["look_first_at"]["key"] == "mounting"
+    assert "balances in 1 of the 2 ways" in page and "X arrow points forward" in page
+    assert "Own</b> firmware (a sketch of &lt;the tests&gt;)" in page
 
 
-def test_each_part_put_the_wrong_way_round_makes_it_fall_and_is_put_down_to_firmware_or_wiring(
+def test_a_part_broken_on_purpose_costs_the_tick_and_is_named_or_the_cause_is_not_clear(
     report: tuple[dict[str, Any], str],
 ) -> None:
-    faults = report[0]["faults"]
-    assert tuple(r["flips"][0] for r in faults["runs"]) == FALLS
+    found, page = report
+    faults = found["faults"]
+    assert len(faults["runs"]) == len(ask("from faults import FAULTS; out([*FAULTS])")) == 32
     for run in faults["runs"]:
-        assert run["measured"]["outcome"]["value"] == "fell", run["flips"]
-        first = run["traces"]["look_first_at"]
-        assert first["role"] == "firmware or wiring", run["flips"]
-        *side, part = run["flips"][0].split()
-        assert {"motor": "motor turned", "encoder": "count", "sensor": "sensor"}[part] in (
-            first["what"]
-        )
-        assert not side or side[0] in first["what"]
-    assert faults["all_found"] is True
+        name, first = run["faults"][0], run["look_first_at"]
+        assert run["as_the_design_wants"] is not True or name == HEAVY, name
+        if name in (HEAVY, CREEPS):
+            assert first is None
+            continue
+        assert first["role"] == run["whose"], name
+        side = name.split()[0]
+        assert side not in ("left", "right") or side in first["what"], name
+    assert faults["ticked"] == [HEAVY] and faults["cause_not_clear"] == [CREEPS]
+    assert faults["pointed_wrong"] == [] and faults["all_found"] is False
+    assert f"It did not notice: {HEAVY}." in page and "What does it weigh?" in page
+
+
+def test_every_shown_run_is_made_again_with_the_model_s_own_choices_made_otherwise(
+    report: tuple[dict[str, Any], str],
+) -> None:
+    for run in report[0]["runs"]:
+        whats = [other["what"] for other in run.get("modelled_otherwise_too", [])]
+        if run["setting"] != report[0]["shown_setting"]:
+            assert whats == [], "it fell, and is not shown"
+            continue
+        assert whats == [
+            "the sensor's filter with two poles", "wheels.friction at 0.4 1",
+            "wheels.friction at 1.2 1", "contacts.friction at 0.3 1", "contacts.friction at 1 1",
+            "contacts.stiffness_time at 2 ms", "contacts.stiffness_time at 20 ms",
+        ]  # fmt: skip
+        assert run["flips_with"] == [] and run["as_the_design_wants"] is True
+
+
+SCRIPTED = """
+import dataclasses
+from concurrent.futures import ThreadPoolExecutor
+import report, scenarios
+fails, laid = json.loads(sys.argv[4]), json.loads(sys.argv[5])
+scenarios.ProcessPoolExecutor = lambda workers, mp_context: ThreadPoolExecutor(1)
+true_run = json.load(open(sys.argv[3]))
+def run(job):
+    good = not any(word in (job.otherwise or "") for word in fails) and not job.faults
+    gyro = job.setting.get("motor.gear_play", 0)
+    good = good and gyro <= 1.1
+    return {**json.loads(json.dumps(true_run)), "firmware": job.firmware, "setting": job.setting,
+            "scenario": job.scenario.name, "faults": list(job.faults), "whose": "a role",
+            "as_the_design_wants": good, "flips_with": [],
+            "modelled_otherwise": job.otherwise}
+scenarios.run = run
+case = scenarios.read_case(sys.argv[2])
+if laid:
+    lay = scenarios.Lay(1.0, 0.5, 0.5, 0.5)
+    case.scenarios[0] = dataclasses.replace(case.scenarios[0], lay=lay)
+found = scenarios.simulate_case(case, {"own": sys.argv[6]}, 1)
+out([found["settings"][0]["stood_through"]["own"], found["runs"][0]["as_the_design_wants"],
+     found["runs"][0]["flips_with"], found["sweeps"]["fine"], report.page(found)])
+"""
+
+
+def _scripted(where: Path, report: Any, fails: list[str], laid: bool = False) -> Any:
+    write_robot(where)
+    (where / "case.json").write_text(json.dumps(_case()), encoding="utf-8")
+    (where / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+    (where / "elf").write_bytes(b"any")
+    return ask(SCRIPTED, where / "case.json", where / "run.json", json.dumps(fails),
+               json.dumps(laid), where / "elf")  # fmt: skip
+
+
+def test_a_tick_that_a_choice_of_the_model_decides_is_taken_back(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    stood, verdict, flips, _, _ = _scripted(tmp_path / "a", report, [])
+    assert (stood, verdict, flips) == (["push"], True, [])
+    for fails, flipping in (
+        (["two poles"], "the sensor's filter with two poles"),
+        (["stiffness_time at 20"], "contacts.stiffness_time at 20 ms"),
+        (["0.5 times"], "the hand 0.5 times as firm"),
+    ):
+        stood, verdict, flips, _, page = _scripted(tmp_path / "b", report, fails, laid=True)
+        assert (stood, verdict, flips) == ([], None, [flipping])
+        assert "so it is open" in page and "not decided" in page
+        assert "it stood in none" in page, "a way that rests on a choice is no way that stood"
+
+
+def test_the_fine_values_of_a_number_are_sought_down_to_a_small_gap(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    fine = _scripted(tmp_path, report, [])[3]
+    assert [one["what"] for one in fine] == ["motor.gear_play"]
+    assert fine[0]["from"] == {"value": 0, "fine_to_the_end": True}
+    # The scripted robot is fine up to 1.1 of a range up to 3.
+    assert 1.1 - 3 / 2**6 <= fine[0]["to"]["value"] <= 1.1
+    assert fine[0]["to"]["fine_to_the_end"] is False
 
 
 def test_the_sweep_draws_the_same_numbers_from_the_same_seed(
@@ -132,85 +212,79 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
     shown, runs = found["shown_setting"], found["sweeps"]["alone"]
     wanted = [{**shown, e["what"]: end} for e in found["assumed_numbers"] for end in e["range"]]
     assert [r["setting"] for r in runs] == wanted
-    felled = {
+    spoiled = {
         e["what"]
         for i, e in enumerate(found["assumed_numbers"])
-        if any(r["measured"]["outcome"]["value"] != "stood" for r in runs[2 * i : 2 * i + 2])
+        if any(r["as_the_design_wants"] is not True for r in runs[2 * i : 2 * i + 2])
     }
     named = page[page.index("Each number changed alone") :].split("<table")[0]
     called = ask("import report; out(report.NAMES)")
-    assert {
-        e["what"]
-        for e in found["assumed_numbers"]
-        if f"<b>{html.escape(called.get(e['what'], e['what']))}</b>" in named
-    } == felled
-    assert ("is far enough off" in page) is bool(felled)
+    assert (
+        {
+            e["what"]
+            for e in found["assumed_numbers"]
+            if f"<b>{html.escape(called.get(e['what'], e['what']))}</b>" in named
+        }
+        == spoiled
+        == {one["what"] for one in found["sweeps"]["fine"]}
+    )
+    first = page.split("Check these before")[0]
+    assert first.count("It goes wrong if") == len(spoiled) > 0
 
 
-def test_a_number_that_alone_makes_it_fall_is_told_first_and_asked_for_on_the_bench(
-    report: tuple[dict[str, Any], str],
+PAGE = "import report; out([report.page(one) for one in json.load(open(sys.argv[2]))])"
+
+
+def _pages(where: Path, *reports: dict[str, Any]) -> list[str]:
+    (where / "reports.json").write_text(json.dumps(reports), encoding="utf-8")
+    pages = ask(PAGE, where / "reports.json")
+    assert isinstance(pages, list)
+    return pages
+
+
+def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to_do(
+    report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
     found = copy.deepcopy(report[0])
-    whats = [entry["what"] for entry in found["assumed_numbers"]]
-    at = whats.index("motor.friction_torque")
-    # The number becomes the sensor's error at rest, and the robot falls at the most of it.
-    found["assumed_numbers"][at] |= {"what": "imu.gyro_zero.y", "unit": "deg/s"}
-    for run, value in zip(found["sweeps"]["alone"][2 * at :][:2], (3, 17), strict=True):
-        run["setting"]["imu.gyro_zero.y"] = value
-    for part in ("grid", "drawn"):
-        found["sweeps"][part] = []
-    script = """
-import report
-found = json.load(open(sys.argv[2]))
-calm = report.page(found)
-found["sweeps"]["alone"][int(sys.argv[3])]["measured"]["outcome"]["value"] = "fell"
-out([calm, report.page(found)])
-"""
-    with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
-        json.dump(found, file)
-        file.flush()
-        pages = ask(script, file.name, str(2 * at + 1))
-    firsts = [page.split("What happened in each scenario")[0] for page in pages]
-    assert "is far enough off" not in firsts[0] and "read at rest?" not in firsts[0]
-    told = "error of the turning-rate sensor at rest, Y axis</b> (stood at 3; not at 17 degrees/s)"
-    assert told in firsts[1] and "What does the sensor read at rest?" in firsts[1]
+    at = [entry["what"] for entry in found["assumed_numbers"]].index("motor.friction_torque")
+    gyro = {"what": "imu.gyro_zero.y", "unit": "deg/s"}
+    found["assumed_numbers"][at] |= {**gyro, "range": [-20, 20]}
+    for run in found["sweeps"]["alone"]:
+        run["setting"]["imu.gyro_zero.y"] = 0
+    found["sweeps"] |= {"grid": [], "drawn": []}
+    found["sweeps"]["fine"].append({**gyro, "from": {"value": -2.5, "fine_to_the_end": False},
+                                    "to": {"value": 1.5, "fine_to_the_end": False}})  # fmt: skip
+    (told,) = _pages(tmp_path, found)
+    first = told.split("The short answer")[1].split("Check these before")[0]
+    gyro_at = first.index("error of the turning-rate sensor at rest, Y axis")
+    assert first.index("Does it balance?") < gyro_at < first.index("play in the gears")
+    assert "Fine is between -2.5 and 1.5 degrees/s." in first
+    assert "could be anything from -20 to 20 degrees/s" in first
+    assert "must measure the error each time it is switched on" in first
+    assert "Tried in one scenario only" in first
+    assert "What does the sensor read at rest?" in told
+    assert "What does the sensor read at rest?" not in report[1]
 
 
-@pytest.mark.parametrize(
-    ("outcome", "change", "verdict"),
-    [
-        ("stood", {}, None),  # pushed and not fallen: nothing was seen of what follows a fall
-        ("fell", {}, False),
-        ("stood", {"pushes": [], "pack": [{"after_let_go": {"value": 1}}]}, False),
-        ("stood", {"pushes": []}, False),
-        # Laid down in a hand that never got it onto the floor: the scenario did not happen.
-        (
-            "not decided",
-            {"pushes": [], "laid_down": {**LAID, "on_the_floor_in_the_hand": False}},
-            None,
-        ),
-        (
-            "not decided",
-            {"pushes": [], "laid_down": {**LAID, "on_the_floor_in_the_hand": True}},
-            False,
-        ),
-    ],
-)
-def test_motors_left_on_count_only_where_the_robot_was_seen_down(
-    outcome: str, change: dict[str, Any], verdict: bool | None
+def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_cause(
+    report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
-    push = {"after_let_go": {"value": 1}}
-    measured = {
-        "asked": {"pushes": [push], "pack": [], "laid_down": None, **change},
-        "outcome": {"value": outcome},
-        "motors_at_the_end": "on",
-        "body_first_touched_the_floor": {"value": 2} if outcome == "fell" else None,
-    }
-    script = """
-from scenarios import as_wanted
-out(as_wanted({"motors": "off", "because": "a"}, json.loads(sys.argv[2])))
-"""
-    assert ask(script, json.dumps(measured)) is verdict
+    ticked, unclear, falls = (copy.deepcopy(report[0]) for _ in range(3))
+    force = {
+        "key": "force", "role": "mechanical", "what": "the floor's force on the body",
+        "points": False, "limit": stated(50, "N"), "worst": stated(140, "N"), "made_to": False,
+        "unsound": False, "left_its_limit_after_let_go": stated(2, "s"),
+    }  # fmt: skip
+    ticked["runs"][0]["left"] = [force]
+    unclear["runs"][0] |= {"left": [force], "as_the_design_wants": False}
+    for one in falls["settings"]:
+        one["stood_through"] = {"own": []}
+    one, two, three = _pages(tmp_path, ticked, unclear, falls)
+    told = "the floor&#x27;s force on the body (reached 140 N, limit 50 N) after 2 s"
+    table = [page.split("What happened in each scenario")[1] for page in (one, two)]
+    assert f"But: {told}" in table[0] and "as the design wants" in table[0]
+    assert f"Cause not clear. Out of limits, the first first: {told}" in table[1]
+    assert "the robot does not balance" in three and "it stood in none" in three
 
 
 def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any], str]) -> None:
@@ -221,8 +295,14 @@ def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any],
     assert not re.search(r"""(?:src|href)=|url\(|https?:""", page)
     assert "Pushed &lt;b&gt;gently&lt;/b&gt;" in page and "Pushed <b>" not in page
     assert "not simulated" in page and "no USB yet" in page
-    for line in found["not_covered"]:
-        assert line.split(",")[0][:40].replace("'", "&#x27;") in page
+    first, details = page.split("<h2>Details</h2>")
+    for name, words in found["not_covered"].items():
+        told = html.escape(words[1:])
+        assert told in details and (told in first) is (
+            name in ("supply dips", "missed encoder counts", "the robot as built")
+        )
+    assert "brown-out" in first
+    assert "No limit was given for these" in details and "floor force" in details
     for entry in (*found["assumed_numbers"], *found["choices"]):
         assert entry["what"] in page
     assert page.count("<svg") == 5, "a plot for each role, the electrical one's two"
@@ -254,6 +334,8 @@ else:
         (("sweeps", "grid", 0, "values"), ["much"], "are not numbers"),
         (("sweeps", "alone"), 1, "from 2 to 9"),
         (("sweeps", "random", "seed"), 1.5, "are not whole numbers"),
+        (("sweeps", "fine_scenario"), "drive", "fine_scenario is not the name of a simulated"),
+        (("firmwares", "own"), "", "firmwares.own is not a few words"),
         (("robot",), "../robot.json", "beside the description"),
     ],
 )

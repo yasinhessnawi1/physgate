@@ -38,6 +38,7 @@ UNITS: dict[str, tuple[str, float]] = {
     "deg": ("angle", math.pi / 180),
     "rad/s": ("angular rate", 1.0),
     "deg/s": ("angular rate", math.pi / 180),
+    "m/s": ("speed", 1.0),
     "m/s**2": ("acceleration", 1.0),
     "s": ("time", 1.0),
     "ms": ("time", 1e-3),

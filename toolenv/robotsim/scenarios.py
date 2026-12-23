@@ -4,8 +4,9 @@ A case is a file of the robot's own: its scenarios with their figures, what the 
 each, and the limits its roles set, every figure with its unit and source. Each scenario runs
 with each firmware under every combination of the settings nobody states (which way a motor
 turns, which encoder channel leads, how the sensor sits). Under the setting where most of it
-stands, one scenario is run again with one part at a time the wrong way round, and over the
-ranges of the assumed numbers, the drawn ones from a fixed seed.
+stands, everything is run again with what only the model decides chosen otherwise, and one
+scenario with one part at a time broken on purpose, and over the ranges of the assumed numbers,
+the drawn ones from a fixed seed.
 
 Run on the tool environment's interpreter::
 
@@ -26,9 +27,9 @@ import math
 import os
 import random
 import sys
-from collections.abc import Iterable
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
 from multiprocessing import get_context
 from typing import Any
 
@@ -37,9 +38,10 @@ import mujoco
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from body import read_robot  # noqa: E402 - the line above finds it
+from faults import FAULTS, broken  # noqa: E402
 from loop import (  # noqa: E402
     FELL,
-    FLIPS,
+    FILTER_SHAPES,
     MAX_SECONDS,
     NOT_SHOWN,
     STOOD,
@@ -47,18 +49,34 @@ from loop import (  # noqa: E402
     Pack,
     Push,
     digests,
-    flipped,
     simulate,
 )
 from quantities import Reader, RobotError, beside, fields, is_number, read_json  # noqa: E402
 from report import write_page  # noqa: E402
-from traces import FIRMWARE, Traces, read_limits  # noqa: E402
+from traces import LIMITS, Traces, read_limits  # noqa: E402
+from verdict import (  # noqa: E402
+    agreed,
+    crossed,
+    fell_before,
+    judge,
+    notices,
+    pointer,
+    proven,
+    recovered,
+    turned_round,
+)
 from wiring import read_wiring  # noqa: E402
 
 VERSION = 1
 MAX_RUNS = 5000
 #: A run ends this long after a fall: long enough to see the motors cut out.
 AFTER_FALL_S = 2.0
+#: What only the model decides and no source settles: the numbers of a contact, each taken at
+#: both ends of its range, the shape of the sensor's filter, and how firm a hand is.
+CONTACT = ("contacts.stiffness_time", "contacts.friction", "wheels.friction")
+HANDS = (0.5, 2.0)
+#: How often the gap between a value that is fine and one that is not is halved.
+HALVINGS = 6
 _MOVES = {"the whole robot": False, "the tilt alone": True}
 
 
@@ -91,6 +109,10 @@ class Case:
     alone: int = 0
     drawn: int = 0
     seed: int = 0
+    #: The scenario in which the fine values of a number that spoils the swept one are sought.
+    fine: str | None = None
+    #: What a firmware is, in a few words, for the page.
+    firmwares: dict[str, str] = field(default_factory=dict)
 
 
 def _text(raw: Any, where: str) -> str:
@@ -189,7 +211,7 @@ def read_case(path: str) -> Case:
         read_json(path, "case"),
         "case",
         ("robotsim_case", "robot", "netlist", "scenarios", "limits"),
-        ("faults", "sweeps"),
+        ("faults", "sweeps", "firmwares"),
     )
     if raw["robotsim_case"] != VERSION:
         raise RobotError(f"case.robotsim_case is not {VERSION}")
@@ -210,15 +232,18 @@ def read_case(path: str) -> Case:
             raise RobotError(f"{where} is not the name of a simulated scenario")
         return str(value)
 
-    fault = sweep = None
+    fault = sweep = fine = None
     grid: list[tuple[str, list[float]]] = []
     alone = drawn = seed = 0
     if "faults" in raw:
         given = fields(raw["faults"], "faults", ("scenario",))
         fault = among(given["scenario"], "faults.scenario")
     if "sweeps" in raw:
-        given = fields(raw["sweeps"], "sweeps", ("scenario",), ("grid", "alone", "random"))
+        given = fields(
+            raw["sweeps"], "sweeps", ("scenario",), ("grid", "alone", "random", "fine_scenario")
+        )
         sweep = among(given["scenario"], "sweeps.scenario")
+        fine = among(given.get("fine_scenario", sweep), "sweeps.fine_scenario")
         for at, axis in enumerate(_list(given.get("grid", []), "sweeps.grid")):
             where = f"sweeps.grid[{at}]"
             fields(axis, where, ("what", "values"))
@@ -248,7 +273,15 @@ def read_case(path: str) -> Case:
         alone,
         drawn,
         seed,
+        fine,
+        _notes(raw.get("firmwares", {})),
     )
+
+
+def _notes(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        raise RobotError("firmwares is not a few words for each")
+    return {name: _text(words, f"firmwares.{name}") for name, words in raw.items()}
 
 
 @dataclass(frozen=True)
@@ -262,16 +295,29 @@ class Job:
     elf: str
     scenario: Scenario
     setting: dict[str, float | str]
-    flips: tuple[str, ...] = ()
+    faults: tuple[str, ...] = ()
+    filter_shape: str = FILTER_SHAPES[0]
+    hand: float = 1.0
+    #: What is modelled otherwise than usual, in a few words.
+    otherwise: str | None = None
 
 
 def run(job: Job) -> dict[str, Any]:
     """Simulate one job: the outcome, what the design wanted, the measurements and the traces."""
     robot = read_robot(job.robot, job.setting)
     wiring = read_wiring(job.netlist, robot.motors)
-    # The traces hold the firmware against the robot as it is, its fault included.
-    traces = Traces(flipped(robot, wiring, job.flips)[0], wiring["channel"], job.limits)
+    traces = Traces(broken(robot, wiring, job.faults).robot, wiring["channel"], job.limits)
     scenario = job.scenario
+    first = min(
+        (
+            *(push.at_s for push in scenario.pushes),
+            *(change.at_s for change in scenario.pack),
+            *([scenario.lay.at_s] if scenario.lay else []),
+        ),
+        default=0.0,
+    )
+    # What the motors do after a fall is seen only in a run that goes on to its end.
+    motors = scenario.expect is not None and "motors" in scenario.expect
     measured = simulate(
         robot,
         wiring,
@@ -281,84 +327,86 @@ def run(job: Job) -> dict[str, Any]:
         pushes=scenario.pushes,
         pack=scenario.pack,
         lay=scenario.lay,
-        flips=job.flips,
+        faults=job.faults,
+        filter_shape=job.filter_shape,
+        hand=job.hand,
         stop_after_fall=AFTER_FALL_S,
+        stop_only_before=first if motors else math.inf,
         record=traces.add,
     )
     board = measured.pop("board")
     end = board["end"] or {}
+    seen = traces.found()
+    left = crossed(scenario.expect, measured, seen["left"])
+    verdict, why = judge(scenario.expect, measured, left)
     return {
         "firmware": job.firmware,
         "scenario": scenario.name,
         "setting": job.setting,
-        "flips": list(job.flips),
+        "faults": list(job.faults),
+        "whose": FAULTS[job.faults[0]][0] if job.faults else None,
+        "modelled_otherwise": job.otherwise,
         "fell_before_anything_was_done": fell_before(measured),
         "recovered_instead_of_falling": recovered(scenario.expect, measured),
-        "as_the_design_wants": as_wanted(scenario.expect, measured),
+        "as_the_design_wants": verdict,
+        "why": why,
+        "flips_with": [],
         "measured": measured,
         "firmware_did_what_is_not_modelled": sorted(end.get("unmodelled", {})),
-        "traces": traces.found(),
+        "how_it_stood": seen["stood"],
+        "checks": seen["checks"],
+        "left": left,
+        "look_first_at": None,
         "series": traces.series,
     }
 
 
-def fell_before(measured: dict[str, Any]) -> bool:
-    """Whether the robot fell before the scenario did the first thing to it."""
-    asked, fell = measured["asked"], measured["body_first_touched_the_floor"]
-    done = [*asked["pushes"], *asked["pack"], *filter(None, [asked["laid_down"]])]
-    first = min((entry["after_let_go"]["value"] for entry in done), default=None)
-    return fell is not None and first is not None and bool(fell["value"] < first)
-
-
-def recovered(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool:
-    """Whether a robot pushed to see what follows a fall did not fall: nothing was seen of it."""
-    asked = measured["asked"]
-    return bool(
-        expect is not None
-        and "motors" in expect
-        and asked["pushes"]
-        and not asked["pack"]
-        and asked["laid_down"] is None
-        and measured["outcome"]["value"] == STOOD
-    )
-
-
-def as_wanted(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool | None:
-    """Whether a run did what the design wants; None where nothing is, or it cannot be said."""
-    if expect is None:
-        return None
-    if "motors" in expect:
-        seen = measured["motors_at_the_end"]
-        laid = measured["asked"]["laid_down"]
-        short = laid is not None and not laid["on_the_floor_in_the_hand"]
-        if seen is None or short or fell_before(measured) or recovered(expect, measured):
-            return None
-        return bool(seen == expect["motors"])
-    value = measured["outcome"]["value"]
-    return None if value not in (STOOD, FELL) else bool(value == expect["outcome"])
-
-
-def _stands(runs: list[dict[str, Any]], case: Case) -> list[str]:
-    """The scenarios the robot is to stand through and did."""
-    wanted = {s.name for s in case.scenarios if s.expect and s.expect.get("outcome") == STOOD}
-    return [
-        r["scenario"]
-        for r in runs
-        if r["scenario"] in wanted and r["measured"]["outcome"]["value"] == STOOD
+def _others(job: Job, ranges: list[dict[str, Any]]) -> list[Job]:
+    """The same run with one thing at a time modelled otherwise."""
+    found = [
+        replace(job, filter_shape=shape, otherwise=f"the sensor's filter with {shape}")
+        for shape in FILTER_SHAPES[1:]
     ]
+    for entry in ranges:
+        if entry["what"] in CONTACT:
+            found += [
+                replace(
+                    job,
+                    setting={**job.setting, entry["what"]: end},
+                    otherwise=f"{entry['what']} at {end:g} {entry['unit']}",
+                )
+                for end in entry["range"]
+            ]
+    if job.scenario.lay is not None:
+        found += [
+            replace(job, hand=hand, otherwise=f"the hand {hand:g} times as firm") for hand in HANDS
+        ]
+    return found
 
 
-def _turned_round(runs: list[dict[str, Any]], case: Case) -> bool:
-    """Whether the robot stands with each wheel rolling back where its firmware means forward."""
-    standing = _stands(runs, case)
-    against = [
-        {c["what"] for c in r["traces"]["checks"] if c["left_its_limit_after_let_go"]}
-        for r in runs
-        if r["scenario"] in standing
-    ]
-    return bool(against) and all(
-        sum("turned the other way" in what for what in found) == 2 for found in against
-    )
+def _fine(
+    entry: dict[str, Any], bad: list[float], is_fine: Callable[[float], bool]
+) -> dict[str, Any]:
+    """Between which values of one assumed number alone the robot is fine, around the one used.
+
+    ``bad`` are values known not to be. What is given is fine itself; the next value that is not
+    lies within the last halving of it.
+    """
+    used, (low, high) = entry["value"], entry["range"]
+    found = {}
+    for name, end, near in (
+        ("from", low, max((v for v in bad if v < used), default=None)),
+        ("to", high, min((v for v in bad if v > used), default=None)),
+    ):
+        if near is None and (end == used or is_fine(end)):
+            found[name] = {"value": end, "fine_to_the_end": True}
+            continue
+        good, wrong = used, end if near is None else near
+        for _ in range(HALVINGS):
+            middle = (good + wrong) / 2
+            good, wrong = (middle, wrong) if is_fine(middle) else (good, middle)
+        found[name] = {"value": good, "fine_to_the_end": False}
+    return {"what": entry["what"], "unit": entry["unit"], **found}
 
 
 def simulate_case(
@@ -382,9 +430,11 @@ def simulate_case(
         if not 0 < scenario.seconds <= MAX_SECONDS:
             raise RobotError(f"{scenario.name} lasts more than 0 and at most {MAX_SECONDS} s")
 
-    def job(name: str, scenario: Scenario, setting: dict[str, Any], *flips: str) -> Job:
+    to_stand = [s.name for s in simulated if s.expect and s.expect.get("outcome") == STOOD]
+
+    def job(name: str, scenario: Scenario, setting: dict[str, Any], *faults: str) -> Job:
         return Job(case.robot, case.netlist, case.limits, name, firmwares[name], scenario,
-                   setting, flips)  # fmt: skip
+                   setting, faults)  # fmt: skip
 
     plan = [job(f, s, setting) for f in firmwares for setting in settings for s in simulated]
     if len(plan) > MAX_RUNS:
@@ -400,18 +450,55 @@ def simulate_case(
 
         runs = every(plan, "scenarios")
 
-        def standing(name: str, setting: dict[str, Any]) -> int:
-            return len(
-                _stands([r for r in runs if (r["firmware"], r["setting"]) == (name, setting)], case)
-            )
+        def through(name: str, setting: dict[str, Any], ticked: bool = True) -> list[str]:
+            """The scenarios a robot is to stand through and did: as it should, or at all."""
+            return [
+                r["scenario"]
+                for r in runs
+                if (r["firmware"], r["setting"]) == (name, setting)
+                and r["scenario"] in to_stand
+                and (
+                    r["as_the_design_wants"] is True
+                    if ticked
+                    else r["measured"]["outcome"]["value"] == STOOD
+                )
+            ]
 
-        shown = max(settings, key=lambda setting: max(standing(f, setting) for f in firmwares))
-        best = max(firmwares, key=lambda name: standing(name, shown))
-        stands = standing(best, shown) > 0
-        faults, grid, alone, drawn = [], [], [], []
+        shown = max(settings, key=lambda s: max(len(through(f, s)) for f in firmwares))
+        # What only a choice of the model decides is not decided, so each choice is made otherwise
+        # wherever the page would show a run or call a way of putting it together a good one.
+        again = [
+            (at, other)
+            for at, first in enumerate(plan)
+            if first.setting == shown or len(through(first.firmware, first.setting)) > 0
+            for other in _others(first, ranges)
+        ]
+        others: dict[int, list[dict[str, Any]]] = {}
+        for (at, other), found in zip(
+            again, every([other for _, other in again], "modelled otherwise"), strict=True
+        ):
+            others.setdefault(at, []).append(
+                {
+                    "what": other.otherwise,
+                    "as_the_design_wants": found["as_the_design_wants"],
+                    "why": found["why"],
+                    "outcome": found["measured"]["outcome"]["value"],
+                }
+            )
+        for at, came_out in others.items():
+            told = runs[at]
+            told["modelled_otherwise_too"] = came_out
+            told["as_the_design_wants"], told["flips_with"] = agreed(
+                told["as_the_design_wants"], came_out
+            )
+            if told["flips_with"]:
+                told["why"] = "it depends on a choice of the model that nothing settles"
+
+        best = max(firmwares, key=lambda name: len(through(name, shown)))
+        stands = bool(through(best, shown))
+        faults, grid, alone, drawn, fine = [], [], [], [], []
         if stands and case.fault is not None:
-            jobs = [job(best, named[case.fault], shown, flip) for flip in FLIPS]
-            faults = every(jobs, "faults")
+            faults = every([job(best, named[case.fault], shown, f) for f in FAULTS], "faults")
         if stands and case.sweep is not None:
             swept = named[case.sweep]
             whats = [what for what, _ in case.grid]
@@ -420,34 +507,70 @@ def simulate_case(
             )
             grid = every(
                 [job(best, swept, {**shown, **dict(zip(whats, p, strict=True))}) for p in points],
-                "gear play and friction" if len(whats) else "grid",
+                "two numbers at once",
             )
             if case.alone:
+                steps = case.alone - 1
                 singles = [
-                    {e["what"]: low + (high - low) * i / (case.alone - 1)}
+                    (e["what"], low + (high - low) * i / steps)
                     for e in ranges
                     for low, high in [e["range"]]
                     for i in range(case.alone)
                 ]
-                alone = every([job(best, swept, {**shown, **one}) for one in singles], "alone")
+                alone = every(
+                    [job(best, swept, {**shown, what: value}) for what, value in singles],
+                    "one number alone",
+                )
+                longer = named[case.fine or swept.name]
+
+                def seek(entry: dict[str, Any]) -> dict[str, Any] | None:
+                    what = entry["what"]
+                    tried = zip(singles, alone, strict=True)
+                    bad = [
+                        value
+                        for (name, value), found in tried
+                        if name == what and found["as_the_design_wants"] is not True
+                    ]
+
+                    def is_fine(value: float) -> bool:
+                        one = pool.submit(run, job(best, longer, {**shown, what: value})).result()
+                        tell(f"{what} at {value:g}")
+                        return one["as_the_design_wants"] is True
+
+                    return _fine(entry, bad, is_fine) if bad else None
+
+                # Each number's search waits on its own runs, so several go on at once.
+                with ThreadPoolExecutor(workers) as threads:
+                    fine = [one for one in threads.map(seek, ranges) if one is not None]
             chance = random.Random(case.seed)  # noqa: S311 - a repeatable draw, no secret
             draws = [
                 {e["what"]: chance.uniform(*e["range"]) for e in ranges} for _ in range(case.drawn)
             ]
             drawn = every([job(best, swept, {**shown, **draw}) for draw in draws], "drawn")
-    for found in (*runs, *grid, *alone, *drawn):
-        if found["setting"] != shown:
-            del found["series"]
+    may = proven(faults)
+    for found in (*runs, *faults, *grid, *alone, *drawn):
+        found["look_first_at"] = pointer(found, may)
+    for found in (*(r for r in runs if r["setting"] != shown), *faults, *grid, *alone, *drawn):
+        del found["series"]
+
+    def of(name: str, setting: dict[str, Any]) -> list[dict[str, Any]]:
+        return [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)]
+
     return {
         "label": "simulated",
         "robot": robot.name,
         "mujoco": mujoco.__version__,
         "firmwares": {
-            name: digests(robot, case.robot, case.netlist, elf) for name, elf in firmwares.items()
+            name: {
+                "is": case.firmwares.get(name),
+                **digests(robot, case.robot, case.netlist, elf),
+            }
+            for name, elf in firmwares.items()
         },
         "choices": choices,
         "assumed_numbers": ranges,
         "limits": case.limits,
+        "no_limit_for": [name for name in LIMITS if name not in case.limits],
         "scenarios": [
             {
                 "name": s.name,
@@ -460,57 +583,44 @@ def simulate_case(
         "settings": [
             {
                 "setting": setting,
-                "stood_through": {
-                    name: _stands(
-                        [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)], case
-                    )
-                    for name in firmwares
-                },
+                "stood_through": {name: through(name, setting) for name in firmwares},
+                "upright_through": {name: through(name, setting, False) for name in firmwares},
                 "forward_is_back_for": [
                     name
                     for name in firmwares
-                    if _turned_round(
-                        [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)], case
-                    )
+                    if turned_round([r for r in of(name, setting) if r["scenario"] in to_stand])
                 ],
                 "never_started_for": [
                     name
                     for name in firmwares
                     if all(
-                        r["measured"]["let_go_after_power_on"] is None
-                        for r in runs
-                        if (r["firmware"], r["setting"]) == (name, setting)
+                        r["measured"]["let_go_after_power_on"] is None for r in of(name, setting)
                     )
                 ],
             }
             for setting in settings
         ],
-        "to_stand_through": [
-            s.name for s in simulated if s.expect and s.expect.get("outcome") == STOOD
-        ],
+        "to_stand_through": to_stand,
         "shown_setting": shown,
         "tested_further": best if stands else None,
         "runs": runs,
         "faults": {
             "scenario": case.fault,
             "runs": faults,
-            "all_found": all(
-                r["measured"]["outcome"]["value"] == FELL
-                and (r["traces"]["look_first_at"] or {}).get("role") == FIRMWARE
-                for r in faults
-            )
-            if faults
-            else None,
+            "may_point": may,
+            **notices(faults),
         },
         "sweeps": {
             "scenario": case.sweep,
+            "fine_scenario": case.fine,
             "grid_of": [{"what": what, "values": values} for what, values in case.grid],
             "grid": grid,
             "alone": alone,
+            "fine": fine,
             "seed": case.seed,
             "drawn": drawn,
         },
-        "not_covered": list(NOT_SHOWN),
+        "not_covered": dict(NOT_SHOWN),
     }
 
 

@@ -46,7 +46,11 @@ class PackError(Exception):
 
 
 def currents(
-    robot: Robot, driven: Mapping[str, float], closed: Mapping[str, float], rates: Any
+    robot: Robot,
+    driven: Mapping[str, float],
+    closed: Mapping[str, float],
+    rates: Any,
+    strength: Any = 1.0,
 ) -> tuple[Any, float]:
     """Each motor's average current and the pack's voltage under them.
 
@@ -56,6 +60,7 @@ def currents(
             the share it is across it the other way.
         closed: By side, the share of the time the winding is in a closed circuit at all.
         rates: Each output shaft's rate, red-positive's own direction positive, left first.
+        strength: The share of its current each motor takes, 1 where it is as the design says.
     """
     motor, battery = robot.motor, robot.battery
     resistance = motor.resistance + motor.driver_resistance
@@ -65,20 +70,27 @@ def currents(
     # The pack gives each motor its current for the share d of the time (it takes some back when
     # the motor drives it), so its voltage and the currents are solved together.
     open_voltage = battery.voltage - battery.resistance * (
-        battery.logic_current - float(d @ back) / resistance
+        battery.logic_current - float(d @ (strength * back)) / resistance
     )
-    voltage = open_voltage / (1 + battery.resistance * float(d @ d) / resistance)
+    voltage = open_voltage / (1 + battery.resistance * float(d @ (strength * d)) / resistance)
     if voltage <= 0:
         raise PackError("the pack's voltage falls to zero under its load")
-    return (d * voltage - back) / resistance, voltage
+    return strength * (d * voltage - back) / resistance, voltage
 
 
 class Machine:
     """One robot on the floor, held at a tilt until it is let go."""
 
-    def __init__(self, robot: Robot, tilt: float = 0.0) -> None:
-        """Stand the robot on its wheels, tilted forward by ``tilt`` radians, at rest."""
+    def __init__(
+        self, robot: Robot, tilt: float = 0.0, strength: Any = 1.0, hand: float = 1.0
+    ) -> None:
+        """Stand the robot on its wheels, tilted forward by ``tilt`` radians, at rest.
+
+        ``strength`` is each motor's (:func:`currents`); ``hand`` scales ``HAND``.
+        """
         self.robot = robot
+        self.strength = strength * np.ones(2)
+        self.hand = hand
         try:
             self.model = mujoco.MjModel.from_xml_string(model_xml(robot))
         except ValueError as error:
@@ -97,6 +109,8 @@ class Machine:
         self.count_sign = ccw * (1 if turns.a_leads_b_turning == "counterclockwise" else -1)
         self.pack_voltage = robot.battery.voltage
         self.current = np.zeros(2)
+        #: What each motor would take if it were as the design says.
+        self.asked_current = np.zeros(2)
         self._force: tuple[float, float] | None = None
         self._hand: tuple[float, float] | None = None
         self.stand(tilt)
@@ -260,19 +274,30 @@ class Machine:
     def _held(self) -> None:
         """Add what the hand does to the body to the applied forces."""
         assert self._hand is not None
-        data, (stiffness, steadying, staying) = self.data, HAND
+        data, (stiffness, steadying, staying) = self.data, (self.hand * h for h in HAND)
         moment = stiffness * (self._hand[0] - self.tilt())
         moment -= steadying * (self.tilt_rate() - self._hand[1])
         across = data.xmat[self.body].reshape(3, 3)[:, 1]
         data.xfrc_applied[self.body, 3:6] += moment * across
         data.xfrc_applied[self.body, 0:2] -= staying * data.qvel[0:2]
 
+    def _healthy(self, driven: Mapping[str, float], closed: Mapping[str, float], rates: Any) -> Any:
+        """Each motor's current as the design has it, at the pack's voltage as it is."""
+        motor = self.robot.motor
+        pushed = np.array([driven[side] for side in SIDES]) * self.pack_voltage
+        shorted = np.array([closed[side] for side in SIDES])
+        back = shorted * motor.back_emf_constant * np.asarray(rates)
+        return (pushed - back) / (motor.resistance + motor.driver_resistance)
+
     def advance(self, driven: Mapping[str, float], closed: Mapping[str, float]) -> None:
         """Move on by one millisecond with the motors driven so (:func:`currents`)."""
         model, data = self.model, self.data
         for _ in range(SUBSTEPS):
             rates = self.motor_sign * data.qvel[self.shaft_rate]
-            self.current, self.pack_voltage = currents(self.robot, driven, closed, rates)
+            self.current, self.pack_voltage = currents(
+                self.robot, driven, closed, rates, self.strength
+            )
+            self.asked_current = self._healthy(driven, closed, rates)
             data.qfrc_applied[self.shaft_rate] = (
                 self.motor_sign * self.robot.motor.torque_constant * self.current
             )

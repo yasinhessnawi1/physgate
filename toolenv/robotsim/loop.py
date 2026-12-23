@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import copy
 import hashlib
 import json
 import math
@@ -30,7 +29,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 import mujoco
@@ -39,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line above finds it
 from body import SIDES, Robot, read_robot  # noqa: E402
+from faults import FAULTS, broken  # noqa: E402
 from machine import Machine, PackError  # noqa: E402
 from quantities import RobotError  # noqa: E402
 from wiring import read_wiring  # noqa: E402
@@ -49,6 +49,11 @@ LAST_S = 1.0
 #: A robot leaning more than this in its last second is not called standing. Our own figure.
 UPRIGHT_DEG = 10.0
 STOOD, FELL, NOT_DECIDED = "stood", "fell", "not decided"
+#: What the motors are at the end. A driver that is awake and drives nothing for a moment is not
+#: switched off: a robot at rest needs no command.
+ON, OFF, NO_COMMAND = "on", "off", "no command"
+#: The shapes the inertial sensor's filter may have (avrsim's mpu6050.js), the first the usual.
+FILTER_SHAPES = ("one pole", "two poles")
 CLOCK_HZ = 16e6
 #: Held level, a firmware may have nothing to command, so a driver it has kept awake this long
 #: is let go too; not one tied awake, which says nothing of the firmware.
@@ -57,20 +62,30 @@ NEVER_LET_GO = (
     "the firmware never drove or held a motor, so the robot was held throughout and nothing of "
     "its motion was measured"
 )
-NOT_SHOWN = (
-    "which way a motor turns on red positive, which encoder channel leads and how the inertial "
-    "sensor is mounted, where the design does not say: a run holds for the setting it names only, "
-    "and a bench check settles it",
-    "commands over USB and what needs one: driving, turning, stopping at an obstacle",
-    "the noise of the sensors, and vibration",
-    "whether the parts and pads survive a fall, and what they do as they give",
-    "how tyres slip and hop when they are driven past their grip: the simulated wheels then "
-    "bounce, so what follows a hard shove or a hand on the robot is a rough picture",
-    "uneven or soft floors, and the flex of the frame, tyres and gears",
-    "the motors' inductance and heating; the driver's current limit and thermal shutdown",
-    "the pack's discharge: its voltage sags with current and does not fall with time",
-    "the supply wiring, the switch and the fuse, which the netlist reader does not check",
-)
+#: What no run shows, each with a few words for it.
+NOT_SHOWN = {
+    "supply dips": "the chip's 5 V stays exact, so a chip that resets because the motors pull the "
+    "supply down (a brown-out) is not seen",
+    "missed encoder counts": "every edge of an encoder reaches the chip clean: counts lost to "
+    "noise, bounce or a weak signal are not seen",
+    "ways of assembly": "which way a motor turns on red positive, which encoder channel leads and "
+    "how the inertial sensor is mounted, where the design does not say: a run holds for the "
+    "setting it names only, and a bench check settles it",
+    "the robot as built": "whether it weighs what the parts list says, with its weight where the "
+    "list puts it: weigh it",
+    "commands": "commands over USB and what needs one: driving, turning, stopping at an obstacle",
+    "sensor noise": "the noise of the sensors, and vibration",
+    "breakage": "whether the parts and pads survive a fall, and what they do as they give",
+    "tyres past their grip": "how tyres slip and hop when they are driven past their grip: the "
+    "simulated wheels then bounce, so what follows a hard shove or a hand on the robot is a rough "
+    "picture",
+    "floors": "uneven or soft floors, and the flex of the frame, tyres and gears",
+    "heat": "the motors' inductance and heating; the driver's current limit and thermal shutdown",
+    "a battery running down": "the pack's discharge: its voltage sags with current and does not "
+    "fall with time",
+    "the supply wiring": "the supply wiring, the switch and the fuse, which the netlist reader "
+    "does not check",
+}
 
 
 @dataclass(frozen=True)
@@ -106,34 +121,6 @@ class Lay:
     tilt: float
     over_s: float
     held_s: float
-
-
-#: What can be put the wrong way round, to see it found.
-FLIPS = ("left motor", "right motor", "left encoder", "right encoder", "sensor")
-
-
-def flipped(
-    robot: Robot, wiring: dict[str, Any], flips: tuple[str, ...]
-) -> tuple[Robot, dict[str, Any]]:
-    """The robot with parts the wrong way round (:data:`FLIPS`).
-
-    A motor's two leads or an encoder's two channels are exchanged; the sensor is turned half
-    round on its board's own upright axis.
-    """
-    wiring = copy.deepcopy(wiring)
-    for flip in flips:
-        if flip not in FLIPS:
-            raise RobotError(f"{flip} is not one of {', '.join(FLIPS)}")
-        if flip == "sensor":
-            robot = replace(robot, imu_axes=robot.imu_axes * [[-1.0], [-1.0], [1.0]])
-            continue
-        side, part = flip.split()
-        if part == "motor":
-            wiring["polarity"][side] *= -1
-        else:
-            pins = wiring["setup"]["encoders"][side]
-            pins["a"], pins["b"] = pins["b"], pins["a"]
-    return robot, wiring
 
 
 def board_setup(
@@ -175,17 +162,52 @@ class Seen:
     steps: int
     done: int = 0
     released: int | None = None
-    awake: bool = False
+    #: How long the motors have been switched off, and how long they were given no command.
+    off_ms: int = 0
+    quiet: int = 0
     fell: tuple[int, list[str]] | None = None
     resets: int = 0
     check_ready: bool = True
     check_failed: int | None = None
     ended: str | None = None
+    #: Whether the caller asked for the run to end where it did, a while after a fall.
+    stopped: bool = False
     last: list[float] = field(default_factory=list)
     laid: int | None = None
     held_down: bool = False
     hand_from: float = 0.0
-    quiet: int = 0
+    turned: float = 0.0
+    faced: float = 0.0
+    says_on: bool | None = None
+
+    def motors(self) -> str:
+        """What the motors are now: ``ON``, ``OFF`` or ``NO_COMMAND``."""
+        if self.off_ms:
+            return OFF
+        return ON if self.quiet < AWAKE_MS or self.says_on else NO_COMMAND
+
+
+def spoiled(seen: Seen) -> list[str]:
+    """What leaves a run unfit to say that anything is as it should be.
+
+    A run that was not simulated to its end, or in which the chip reset itself or its firmware
+    found a fault in itself, shows a robot that is not fine, whatever else it shows.
+    """
+    found = []
+    if seen.ended is not None or seen.done < seen.steps and not seen.stopped:
+        found.append(
+            f"cut short at {seen.done / 1000:.3f} s of {seen.steps / 1000:.3f} s: "
+            f"{seen.ended or 'the run stopped'}"
+        )
+    if seen.resets:
+        found.append("the chip reset itself during the run")
+    if seen.check_failed is not None:
+        found.append(
+            f"the firmware's own self-check failed {seen.check_failed / 1000:.3f} s after power-on"
+        )
+    if not seen.check_ready:
+        found.append("the firmware's own self-check never read as passed")
+    return found
 
 
 def outcome(seen: Seen) -> dict[str, str]:
@@ -206,34 +228,28 @@ def outcome(seen: Seen) -> dict[str, str]:
             "reason": f"its body touched the floor {at:.3f} s after it was let go "
             f"({', '.join(seen.fell[1])})",
         }
-    if seen.ended is not None or seen.done < seen.steps:
-        why = seen.ended or "the run stopped"
-        return undecided(
-            f"cut short at {seen.done / 1000:.3f} s of {seen.steps / 1000:.3f} s: {why}"
-        )
-    if seen.released is None:
-        return undecided(NEVER_LET_GO)
+    wrong = spoiled(seen)
+    if seen.released is None and seen.ended is None and seen.done == seen.steps:
+        return undecided("; ".join([NEVER_LET_GO, *wrong]))
+    if wrong:
+        return undecided("; ".join(wrong))
     if seen.laid is not None:
         return undecided("it was laid down by hand, so whether it stands was not asked")
-    if seen.resets:
-        return undecided("the chip reset itself during the run")
-    if seen.check_failed is not None:
-        return undecided(
-            f"the firmware's own self-check failed {seen.check_failed / 1000:.3f} s after power-on"
-        )
-    if not seen.check_ready:
-        return undecided("the firmware's own self-check never read as passed")
-    if not seen.awake:
-        return undecided("the motor driver was asleep at the end")
+    motors = seen.motors()
+    if motors == OFF:
+        return undecided("its motors were switched off at the end")
     if len(seen.last) < LAST_S * 1000:
         return undecided(f"it was free for less than {LAST_S:g} s")
     leaning = math.degrees(max(map(abs, seen.last)))
     if leaning > UPRIGHT_DEG:
         return undecided(f"it leant {leaning:.1f} deg in its last second and had not fallen yet")
+    assert seen.released is not None
     return {
         "value": STOOD,
         "reason": f"simulated whole, {(seen.done - seen.released) / 1000:.3f} s free, its body "
-        "never on the floor and its motors on at the end",
+        "never on the floor and "
+        + ("its motors on" if motors == ON else "its motors given no command")
+        + " at the end",
     }
 
 
@@ -256,8 +272,11 @@ def simulate(
     pushes: tuple[Push, ...] = (),
     pack: tuple[Pack, ...] = (),
     lay: Lay | None = None,
-    flips: tuple[str, ...] = (),
+    faults: tuple[str, ...] = (),
+    filter_shape: str = FILTER_SHAPES[0],
+    hand: float = 1.0,
     stop_after_fall: float | None = None,
+    stop_only_before: float = math.inf,
     watch: tuple[tuple[str, str], ...] = (),
     record: Callable[[dict[str, Any]], None] = lambda row: None,
     avrsim: str = AVRSIM,
@@ -274,8 +293,11 @@ def simulate(
         pushes: The pushes it gets after that.
         pack: What the pack's voltage becomes after that.
         lay: How a hand lays it down after that, if one does.
-        flips: What is the wrong way round (:data:`FLIPS`).
+        faults: What is broken on purpose (:data:`faults.FAULTS`).
+        filter_shape: The shape of the sensor's filter (:data:`FILTER_SHAPES`).
+        hand: How firm the hand is that lays it down, against :data:`machine.HAND`.
         stop_after_fall: End the run this long after a fall; None runs it to its end.
+        stop_only_before: Only after a fall this early (s after it is let go).
         watch: Variables of the firmware to record: (symbol, type).
         record: Called with each millisecond's row.
         avrsim: The simulator's launcher.
@@ -292,7 +314,8 @@ def simulate(
         planned.append(("hand's letting go", lay.at_s + lay.over_s + lay.held_s))
     for what, at_s in planned:
         _within(what, at_s, 0, seconds)
-    robot, wiring = flipped(robot, wiring, flips)
+    it = broken(robot, wiring, faults)
+    robot, wiring = it.robot, it.wiring
     says = robot.firmware
     check = says.self_check
     watched = list(
@@ -300,12 +323,15 @@ def simulate(
             [
                 *watch,
                 *([check] if check else []),
+                *([says.motors_on] if says.motors_on else []),
                 *((symbol, kind) for symbol, kind, _ in (says.counts or {}).values()),
             ]
         )
     )
     setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
-    machine = Machine(robot, tilt)
+    setup["imu"] = {**setup["imu"], "filter": filter_shape}
+    machine = Machine(robot, tilt, it.strength, hand)
+    standby_wired = setup["driver"]["stby"] not in ("high", "low")
     waiting = sorted(pushes, key=lambda push: push.at_s)
     fading = sorted(pack, key=lambda change: change.at_s)
     seen = Seen(steps=round(seconds * 1000), check_ready=check is None)
@@ -329,16 +355,22 @@ def simulate(
                     machine.set_pack(fading.pop(0).voltage)
                 if lay is not None:
                     _hand(machine, lay, (step - released) / 1000, seen, step)
-            accel, gyro = machine.imu_held() if released is None else machine.imu()
+            felt = machine.imu_held() if released is None else machine.imu()
+            accel, gyro = it.sensed(*felt)
             volts = dict(steady)
             if "pack" in setup["analog"]:
                 volts["pack"] = min(5.5, machine.pack_voltage * wiring["pack_share"])
             answer = board.step(
-                {"accel_g": accel, "gyro_dps": gyro, "counts": machine.counts(), "analog_v": volts}
+                {
+                    "accel_g": accel,
+                    "gyro_dps": gyro,
+                    "counts": it.counted(machine.counts()),
+                    "analog_v": volts,
+                }
             )
             shares = [answer["driver"][channel] for channel in ("a", "b")]
-            seen.awake = any(s["standby"] < 1 for s in shares)
-            awake_ms = awake_ms + 1 if seen.awake and setup["driver"]["stby"] != "high" else 0
+            awake = any(s["standby"] < 1 for s in shares)
+            awake_ms = awake_ms + 1 if awake and standby_wired else 0
             acts = any(s["standby"] + s["off"] < 1 for s in shares)
             seen.resets = answer["resets"]
             if check and seen.check_failed is None:
@@ -353,14 +385,22 @@ def simulate(
                     _within(what, at_s, step / 1000, seconds)
             if released is not None:
                 seen.quiet = 0 if acts else seen.quiet + 1
+                if says.motors_on:
+                    seen.says_on = answer["watch"][says.motors_on[0]] != 0
+                # Off is the driver put to sleep, or the firmware's own word with nothing driven.
+                off = not awake or (seen.says_on is False and not acts)
+                seen.off_ms = seen.off_ms + 1 if off else 0
                 driven, closed = driven_and_closed(answer["driver"], wiring)
                 machine.advance(driven, closed)
                 tilted = machine.tilt()
                 peak = max(peak, abs(tilted))
+                faces = machine.heading()
+                seen.turned += math.remainder(faces - seen.faced, 2 * math.pi)
+                seen.faced = faces
                 seen.last.append(tilted)
                 if len(seen.last) > LAST_S * 1000:
                     seen.last.pop(0)
-                if not seen.awake and asleep_again is None:
+                if not awake and asleep_again is None:
                     asleep_again = step
                 touching = machine.touching()
                 if touching and seen.fell is None and seen.laid is None:
@@ -370,7 +410,7 @@ def simulate(
                 most_current = max(most_current, *map(abs, machine.current))
                 least_pack = min(least_pack, machine.pack_voltage)
             seen.done = step + 1
-            record(_row(step, seen, machine, answer, driven))
+            record(_row(step, seen, machine, answer, driven, (felt, (accel, gyro))))
             if answer["evidence_end"] is not None:
                 seen.ended = (
                     "the simulated board can stand behind nothing after it: "
@@ -380,8 +420,11 @@ def simulate(
             if (
                 stop_after_fall is not None
                 and seen.fell is not None
+                and released is not None
+                and seen.fell[0] < released + stop_only_before * 1000
                 and step >= seen.fell[0] + round(stop_after_fall * 1000)
             ):
+                seen.stopped = True
                 break
         end = board.finish()
     except BoardError as error:
@@ -430,10 +473,12 @@ def simulate(
                 "given": seen.laid is not None,
                 "on_the_floor_in_the_hand": seen.held_down,
             },
-            "put_the_wrong_way_round": list(flips),
+            "broken_on_purpose": list(faults),
+            "modelled": {"filter_shape": filter_shape, "hand": {"value": hand, "unit": "1"}},
             "stopped_after_a_fall": None if stop_after_fall is None else _seconds(stop_after_fall),
         },
         "outcome": outcome(seen),
+        "spoiled_by": spoiled(seen),
         "chip_resets": [
             {
                 "cause": reset.get("cause"),
@@ -465,10 +510,12 @@ def simulate(
             None if seen.fell is None else {**(since(seen.fell[0]) or {}), "shapes": seen.fell[1]}
         ),
         "driver_first_put_to_sleep": since(asleep_again),
-        "motors_at_the_end": ("off" if seen.quiet >= AWAKE_MS else "on") if let_go else None,
-        "motors_last_went_off": (since(seen.done - seen.quiet) if seen.quiet >= AWAKE_MS else None),
-        "travelled": {"value": float(machine.data.qpos[0]), "unit": "m"} if let_go else None,
-        "turned": {"value": math.degrees(machine.heading()), "unit": "deg"} if let_go else None,
+        "motors_at_the_end": seen.motors() if let_go else None,
+        "motors_last_went_off": (
+            since(seen.done - seen.off_ms) if let_go and seen.motors() == OFF else None
+        ),
+        "travelled": {"value": _moved(machine), "unit": "m"} if let_go else None,
+        "turned": {"value": math.degrees(seen.turned), "unit": "deg"} if let_go else None,
         "largest_motor_current": {"value": most_current, "unit": "A"} if let_go else None,
         "least_pack_voltage": {"value": least_pack, "unit": "V"} if let_go else None,
         "simulated_time": _seconds(seen.done / 1000),
@@ -497,6 +544,11 @@ def _hand(machine: Machine, lay: Lay, since_let_go: float, seen: Seen, step: int
     )
 
 
+def _moved(machine: Machine) -> float:
+    """How far it is from where it was let go, along the floor."""
+    return math.hypot(float(machine.data.qpos[0]), float(machine.data.qpos[1]))
+
+
 def _seconds(value: float) -> dict[str, Any]:
     return {"value": value, "unit": "s"}
 
@@ -506,6 +558,7 @@ ROW_UNITS = {
     "t": "s", "tilt": "deg", "tilt_rate": "deg/s", "x": "m", "y": "m", "heading": "deg",
     "shaft_rate": "rad/s", "current": "A", "pack": "V", "drawn": "A", "floor_force": "N",
     "counts": "1", "rolled": "1", "applied": "1", "driver": "1", "imu_reads": "1",
+    "turned": "deg", "asked_current": "A", "accel_g": "9.80665 m/s**2", "gyro_dps": "deg/s",
 }  # fmt: skip
 
 
@@ -515,7 +568,9 @@ def _row(
     machine: Machine,
     answer: dict[str, Any],
     driven: dict[str, float],
+    sensor: tuple[Any, Any],
 ) -> dict[str, Any]:
+    (accel, gyro), (accel_given, gyro_given) = sensor
     pull = [driven[side] for side in SIDES]
     red_positive = machine.current
     row = {
@@ -527,8 +582,14 @@ def _row(
         "x": float(machine.data.qpos[0]),
         "y": float(machine.data.qpos[1]),
         "heading": math.degrees(machine.heading()),
+        # Turned in all since it was let go; a heading starts again after half a turn.
+        "turned": math.degrees(seen.turned),
+        # What the sensor was in and what it gave, on its own axes.
+        "accel_g": {"true": accel, "given": accel_given},
+        "gyro_dps": {"true": gyro, "given": gyro_given},
         "shaft_rate": [float(machine.data.qvel[at]) for at in machine.shaft_rate],
         "current": [float(i) for i in machine.current],
+        "asked_current": [float(i) for i in machine.asked_current],
         "pack": machine.pack_voltage,
         # What the motors take from the pack, and what the electronics do.
         "drawn": machine.robot.battery.logic_current
@@ -641,8 +702,12 @@ def main(argv: list[str]) -> int:
         help="a hand lays the robot down at this tilt, holds it and lets it go",
     )  # fmt: skip
     parser.add_argument(
-        "--flip", action="append", default=[], metavar="PART", choices=FLIPS,
-        help="put one the wrong way round: " + ", ".join(FLIPS),
+        "--fault", action="append", default=[], metavar="FAULT", choices=tuple(FAULTS),
+        help="break one part on purpose: " + ", ".join(FAULTS).replace("%", "%%"),
+    )  # fmt: skip
+    parser.add_argument(
+        "--filter-shape", default=FILTER_SHAPES[0], choices=FILTER_SHAPES,
+        help="the shape of the inertial sensor's filter, which its maker does not give",
     )  # fmt: skip
     parser.add_argument("--stop-after-fall", type=float, metavar="S")
     parser.add_argument(
@@ -683,12 +748,18 @@ def main(argv: list[str]) -> int:
                 robot, wiring, given.elf, given.seconds, tilt=math.radians(given.tilt_deg),
                 pushes=tuple(pushes), watch=tuple(given.watch), record=record,
                 pack=tuple(Pack(*pair) for pair in given.pack), lay=given.lay,
-                flips=tuple(given.flip), stop_after_fall=given.stop_after_fall,
+                faults=tuple(given.fault), stop_after_fall=given.stop_after_fall,
+                filter_shape=given.filter_shape,
             )  # fmt: skip
     except (RobotError, OSError) as error:
         print(f"robotsim: {error}", file=sys.stderr)
         return 2
-    answer = {**identity, "measured": found, "assumed": robot.assumed, "not_shown": NOT_SHOWN}
+    answer = {
+        **identity,
+        "measured": found,
+        "assumed": robot.assumed,
+        "not_shown": [*NOT_SHOWN.values()],
+    }
     print(json.dumps(answer, indent=2))
     return 3 if found["outcome"]["value"] == NOT_DECIDED else 0
 

@@ -261,7 +261,8 @@ def test_the_answer_holds_what_was_asked_and_the_bytes_it_rests_on(
         ],
         "pack": [],
         "laid_down": None,
-        "put_the_wrong_way_round": [],
+        "broken_on_purpose": [],
+        "modelled": {"filter_shape": "one pole", "hand": {"value": 1.0, "unit": "1"}},
         "stopped_after_a_fall": None,
     }
     assumed = {entry["what"]: entry for entry in first["assumed"]}

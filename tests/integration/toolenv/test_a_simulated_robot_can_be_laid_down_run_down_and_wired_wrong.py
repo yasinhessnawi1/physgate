@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 from robot_fixture import swapped, write_robot
@@ -31,7 +32,7 @@ def test_a_pack_that_runs_down_reaches_the_firmware_s_pin_and_the_motors(tmp_pat
 
 def test_a_robot_laid_down_by_hand_rests_there_and_is_not_called_fallen(tmp_path: Path) -> None:
     asked = "seconds=2.5, lay=loop.Lay(0.2, math.radians(32), 0.4, 0.3)"
-    found, rows, _ = play(tmp_path, write_robot(tmp_path), [(1500, FREE)], asked)
+    found, rows, _ = play(tmp_path, write_robot(tmp_path), [(1500, ASLEEP)], asked)
     assert found["outcome"]["value"] == "not decided" and "by hand" in found["outcome"]["reason"]
     assert found["body_first_touched_the_floor"] is None
     held = [row for row in rows if 0.65 < row["t"] < 0.85]
@@ -64,33 +65,36 @@ def test_a_run_can_stop_a_while_after_the_fall(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("flip", "side", "leads"),
+    ("fault", "side", "leads"),
     [
-        ("left motor", "left", ("/L_RED", "/L_BLACK")),
-        ("right motor", "right", ("/R_RED", "/R_BLACK")),
-        ("left encoder", "left", ("/L_A", "/L_B")),
-        ("right encoder", "right", ("/R_A", "/R_B")),
+        ("left motor's leads exchanged", "left", ("/L_RED", "/L_BLACK")),
+        ("right motor's leads exchanged", "right", ("/R_RED", "/R_BLACK")),
+        ("left encoder's leads exchanged", "left", ("/L_A", "/L_B")),
+        ("right encoder's leads exchanged", "right", ("/R_A", "/R_B")),
     ],
 )
-def test_a_flip_is_the_drawing_with_two_leads_exchanged(
-    tmp_path: Path, flip: str, side: str, leads: tuple[str, str]
+def test_exchanged_leads_are_the_drawing_with_two_leads_exchanged(
+    tmp_path: Path, fault: str, side: str, leads: tuple[str, str]
 ) -> None:
     script = """
-import loop
+import faults
 from wiring import read_wiring
 robot = read_robot(sys.argv[2])
 plain, crossed = (read_wiring(path, robot.motors) for path in sys.argv[3:5])
-same, turned = loop.flipped(robot, plain, (sys.argv[5],))
+turned = faults.broken(robot, plain, (sys.argv[5],)).wiring
 out([plain == crossed, turned == crossed, plain == read_wiring(sys.argv[3], robot.motors)])
 """
     description, plain = write_robot(tmp_path / "a")
     _, crossed = write_robot(tmp_path / "b", nets=swapped(*leads))
-    assert ask(script, description, plain, crossed, flip) == [False, True, True], side
+    assert ask(script, description, plain, crossed, fault) == [False, True, True], side
 
 
 def test_a_turned_sensor_reads_the_tilt_the_other_way(tmp_path: Path) -> None:
     _, _, given = play(
-        tmp_path, write_robot(tmp_path), [], 'seconds=0.1, tilt=0.1, flips=("sensor",)'
+        tmp_path,
+        write_robot(tmp_path),
+        [],
+        'seconds=0.1, tilt=0.1, faults=("sensor board turned half round",)',
     )
     assert given[0]["accel_g"] == pytest.approx([math.sin(0.1), 0, math.cos(0.1)], abs=1e-9)
 
@@ -100,9 +104,63 @@ def test_a_turned_sensor_reads_the_tilt_the_other_way(tmp_path: Path) -> None:
     [
         ("seconds=1, pack=(loop.Pack(1.0, 6.0),)", "the change of the pack 1 s after"),
         ("seconds=1, lay=loop.Lay(0.2, 0.5, 0.4, 0.5)", "the hand's letting go 1.1 s after"),
-        ('seconds=1, flips=("middle motor",)', "middle motor is not one of left motor"),
+        ('seconds=1, faults=("middle motor",)', "middle motor is not one of accelerometer dead"),
     ],
 )
 def test_what_cannot_be_done_to_it_is_refused(tmp_path: Path, asked: str, said: str) -> None:
     found, _, _ = play(tmp_path, write_robot(tmp_path), [], asked)
     assert said in found["refused"]
+
+
+DRIVES = [(20, {"a": {"forward": 0.2}, "b": {"reverse": 0.2}})]
+
+
+def test_a_broken_part_gives_what_such_a_part_gives(tmp_path: Path) -> None:
+    def broken(*names: str, asked: str = "seconds=0.6, tilt=0.05") -> tuple[list[Any], list[Any]]:
+        where = tmp_path / "".join(filter(str.isalnum, "".join(names) or "none"))
+        _, rows, given = play(where, write_robot(where), DRIVES, f"{asked}, faults={names!r}")
+        return rows, given
+
+    rows, given = broken()
+    turns = given[-1]["gyro_dps"][1]
+    assert abs(turns) > 5 and rows[-1]["current"][0] == pytest.approx(rows[-1]["asked_current"][0])
+    for how, size in (("dead", 0), ("the wrong way round", -1), ("at half its scale", 0.5)):
+        rows, given = broken(f"gyroscope {how}")
+        true = rows[-1]["gyro_dps"]["true"]
+        assert given[-1]["gyro_dps"][1] == pytest.approx(size * true[1], abs=1e-9)
+        rows, given = broken(f"accelerometer {how}")
+        true = rows[-1]["accel_g"]["true"]
+        assert given[-1]["accel_g"][0] == pytest.approx(size * true[0], abs=1e-9)
+    _, given = broken("accelerometer stuck")
+    assert len({tuple(one["accel_g"]) for one in given}) == 1 and given[0]["accel_g"][2] > 0.9
+    rows, given = broken("gyroscope off by -5 degrees/s")
+    assert given[-1]["gyro_dps"][1] == pytest.approx(rows[-1]["gyro_dps"]["true"][1] - 5)
+    for how, share in (("open", 0), ("at a quarter of its strength", 0.25)):
+        rows, _ = broken(f"left motor {how}")
+        for row in rows[25:]:
+            assert row["current"][0] == pytest.approx(share * row["asked_current"][0], abs=1e-9)
+            assert row["current"][1] == pytest.approx(row["asked_current"][1])
+    rows, given = broken("left encoder counting one in 4")
+    assert given[-1]["counts"]["left"] == rows[-2]["counts"]["left"] // 4
+    assert given[-1]["counts"]["right"] == rows[-2]["counts"]["right"] != 0
+    _, given = broken("battery at 6.8 V")
+    assert given[0]["analog_v"]["pack"] <= 6.8 / 3
+
+
+def test_a_heavier_body_is_the_robot_s_and_what_is_given_stays_as_it_was(tmp_path: Path) -> None:
+    script = """
+import faults
+from wiring import read_wiring
+robot = read_robot(sys.argv[2])
+wires = read_wiring(sys.argv[3], robot.motors)
+heavy = faults.broken(robot, wires, ("body half as heavy again",)).robot
+loose = {name: faults.broken(robot, wires, (name,)).wiring["setup"]["encoders"]["left"]
+         for name in ("left encoder dead", "left encoder's yellow wire loose",
+                      "left encoder's white wire loose", "the two encoders exchanged")}
+out([heavy.body_mass / robot.body_mass, [*loose.values()], wires["setup"]["encoders"]])
+"""
+    share, loose, whole = ask(script, *write_robot(tmp_path))
+    assert share == pytest.approx(1.5)
+    left = whole["left"]
+    assert loose == [{"a": None, "b": None}, {**left, "a": None}, {**left, "b": None},
+                     whole["right"]]  # fmt: skip
