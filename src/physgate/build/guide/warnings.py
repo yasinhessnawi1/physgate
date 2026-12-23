@@ -52,6 +52,18 @@ PICTURED: Mapping[Drawing, SafetyCategory] = {
     "pigtail_fuse": "fuse",
     "round_cell": "battery",
 }
+#: Every category, the gravest first.
+GRAVEST: tuple[SafetyCategory, ...] = (
+    "mains",
+    "lithium_battery",
+    "battery",
+    "supply",
+    "polarised_capacitor",
+    "fuse",
+    "motor",
+    "cut_metal",
+    "none",
+)
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 _POWERED: frozenset[SafetyCategory] = _BATTERIES | {"supply"}
 
@@ -332,8 +344,9 @@ def faults(guide: Guide) -> list[str]:
         drawn = None if part.drawn is None else PICTURED.get(part.drawn.name)
         true = "cut_metal" if part.role == "made" else drawn
         said = None if part.safety is None else part.safety.category
-        if true == "battery" and said == "lithium_battery":
-            continue  # a round cell may be one, and that is the stronger warning
+        if part.role != "made" and said is not None and drawn is not None:
+            # Its records may say a graver thing of it than its picture does.
+            true = min(said, drawn, key=GRAVEST.index)
         if true is not None and said != true:
             found.append(f"the part {part.id} is {true}, and its safety category says {said}")
     judged = {one.safety.category for one in guide.parts if one.safety is not None}

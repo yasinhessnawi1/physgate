@@ -1,19 +1,17 @@
-"""What a part is to the table of safety warnings, read from its own words and its symbol.
+"""What a part is to the table of safety warnings, read from everything its records say of it.
 
-The table of warnings is chosen by category, so a part put in the wrong one goes unwarned. Where
-the words are unclear this reader gives the stronger warning or no category at all, and a part
-with none is one the guide says that no rule covers:
+The table of warnings is chosen by category, so a part put in the wrong one goes unwarned. A part
+is therefore the **gravest** thing that any of its records says: the words anywhere in its texts,
+the voltages its ratings and texts state, its cells, its part number, its schematic symbol.
 
-* a schematic's own symbol is believed before any words, but for the two worst dangers, which
-  words alone are enough for;
-* words that name a danger are looked for before words that name a harmless thing, but for the few
-  names that hold a danger's word and are another thing (a motor driver, a battery tray);
-* a word that may name anything (a module, a board) makes a part harmless only where nothing else
-  its record says names a danger;
-* a battery is a lithium one unless its record says that it is made of something else.
+* A harmless word (a sensor, a socket, a kit) never cancels a grave one. It makes a part harmless
+  only where no record says anything grave of it.
+* Only an exception of :data:`EXCEPTIONS` lowers what a record says. Each is named and says why.
+  It takes away its own words, and the rest of the record is searched as before.
+* A battery is a lithium one unless its record says that it is made of something else.
+* A part that nothing here knows has no category, and the guide says that no rule covers it.
 
-What a part is stands at the start of its text, up to its first comma, "for" or "with": what
-follows may say what the part is used with, and a filament for a battery tray is no battery.
+A rating is stated only where every source of it agrees (:func:`rating_of`).
 """
 
 from __future__ import annotations
@@ -21,8 +19,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
+from typing import NamedTuple
 
 from physgate.build.guide.schema import SafetyCategory
+from physgate.build.guide.warnings import GRAVEST, MOST_AC_V, MOST_DC_V
 from physgate.build.guide.writer.facts import Figure, Judged, WiredNet, WiredPart
 
 _ASIDE = re.compile(r"\([^()]*\)")
@@ -33,16 +33,18 @@ def _words(*any_of: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(any_of)})s?(?![A-Za-z0-9])", re.IGNORECASE)
 
 
-#: A voltage of the mains. 100 to 125 V is one only where it is said to be alternating, and 250 V
-#: is none: capacitors, fuses and switches are rated for them.
+#: What is joined to the mains. A voltage of it is found by :func:`_deadly`.
 _MAINS = _words(
     "mains",
-    "wall (?:adapter|plug|socket)",
+    "household (?:current|voltage)",
+    "line voltage",
+    "wall (?:adapter|plug|socket|outlet|wart)",
+    "power outlet",
+    "schuko",
+    r"IEC(?: ?60320)? ?-?C(?:5|6|7|8|13|14)",
     r"AC ?[-/] ?DC",
     r"AC to DC",
-    r"1(?:00|10|15|20|25|27) ?V ?-?AC",
-    r"2[234]0 ?V(?:olts?| ?-?AC)?",
-    r"\d{2,3} ?V? ?(?:-|~|/|to) ?2[2-6]\d ?V(?: ?-?AC)?",
+    r"HLK-[A-Z0-9]+",
 )
 #: The cells named by their size, alone or inside a maker's longer code: 18650, INR18650-30Q.
 _CELLS = r"(?:[A-Z]{2,4}-?)?(?:16340|18350|18650|20700|21700|26650|26700|32650|32700)[A-Z]*"
@@ -58,6 +60,7 @@ _LITHIUM = _words(
     r"[CB]R(?:1025|12(?:16|20|25)|16(?:16|20|32)|20(?:12|16|25|32)|23(?:20|30|54)|24(?:12|30|50|77)"
     r"|3032)[A-Z]*",
     "CR123A?",
+    "power ?bank",
     r"[IN][NCMF]R-?\d{5}[A-Z]*",
     _CELLS,
 )
@@ -70,13 +73,30 @@ _OTHER_CELLS = _words(
     "lead[ -]acid",
     r"zinc[ -](?:air|carbon|chloride)",
     "silver oxide",
-    "SLA",
-    "AGM",
+    # Alone, these letters name a way to print, and other things too.
+    "(?:SLA|AGM)(?= (?:battery|batteries|pack|cell|accumulator))",
 )
-_BATTERY = _words("battery", "batteries", "cell", "accumulator")
+#: What takes a chemistry back, just before it: a battery that is "not alkaline" says nothing.
+_NOT = re.compile(
+    r"\b(?:not|non|no|never|without|except|than|instead of|replaces?|unlike)\b[ -](?:\w+ ){0,2}$",
+    re.IGNORECASE,
+)
+#: A pack of lithium cells has 3.7 V for each, which no count of other cells gives.
+_LITHIUM_PACKS = frozenset({3.7, 7.4, 11.1, 14.8, 18.5, 22.2})
+#: A count of cells in series, or a charge, is said of a battery and of nothing else.
+_BATTERY = _words(
+    "battery",
+    "batteries",
+    "cell",
+    "accumulator",
+    r"[1-9]\d?S(?:\d+P)?",
+    r"\d+(?:[.,]\d+)? ?(?:m?Ah|Wh)",
+)
+_CHARGE = frozenset({"mAh", "Ah", "Wh", "mA*h", "A*h", "W*h"})
 _SUPPLY = _words(
     "power supply",
     "power supplies",
+    "bench supply",
     "power module",
     "charger",
     "charging",
@@ -91,72 +111,154 @@ _POLARISED = _words("electrolytic", "tantalum", "polari[sz]ed capacitor")
 #: A holder's current is what the holder carries, and says nothing of the fuse in it.
 _HOLDER = _words(r"fuse ?-?holder", "fuse block", "fuse socket")
 
-#: In order: the first that is found in a part's head says what it is.
-_BY_WORDS: tuple[tuple[re.Pattern[str], SafetyCategory], ...] = (
-    (
-        _words(
-            "motor driver",
-            "motor mount",
-            "motor bracket",
-            "battery tray",
-            "battery strap",
-            "fuse clip",
-            "driver carrier",
-            "load cell",
-            "level (?:converter|shifter)",
-            "charging cable",
-        ),
-        "none",
-    ),
+#: What each grave word says of a part, wherever in a text it stands.
+_GRAVE: tuple[tuple[re.Pattern[str], SafetyCategory], ...] = (
+    (_MAINS, "mains"),
+    (_LITHIUM, "lithium_battery"),
+    (_BATTERY, "battery"),
+    (_SUPPLY, "supply"),
+    (_POLARISED, "polarised_capacitor"),
     (_words("fuse"), "fuse"),
-    (_MAINS, "mains"),
-    (_LITHIUM, "lithium_battery"),
-    (_BATTERY, "battery"),
-    (_SUPPLY, "supply"),
-    (_POLARISED, "polarised_capacitor"),
     (_words("motor", "gearmotor", "servo", "propeller"), "motor"),
-    (_words("sheet", "plate"), "cut_metal"),
-    (
-        _words(
-            "arduino",
-            "bumper",
-            "cable",
-            "camera",
-            "collar",
-            "connector",
-            "filament",
-            "gear",
-            "header",
-            "locknut",
-            "nut",
-            "o-?ring",
-            "plug",
-            "resistor",
-            "ring",
-            "screw",
-            "sensor",
-            "shaft",
-            "socket",
-            "standoff",
-            "switch",
-            "tape",
-            "washer",
-            "wheel",
-            r"metal film \d+ k?ohm",
-        ),
-        "none",
+)
+_CUT_METAL = _words("sheet", "plate")
+#: Names of harmless things. One of them says something only where no record says a grave thing.
+_HARMLESS = _words(
+    "arduino",
+    "board",
+    "bracket",
+    "breakout",
+    "bumper",
+    "cable",
+    "camera",
+    "carrier",
+    "(?:ceramic|film) capacitor",
+    "clip",
+    "collar",
+    "connector",
+    "driver",
+    "filament",
+    "gear",
+    "header",
+    "load cell",
+    "locknut",
+    "module",
+    "mount",
+    "nut",
+    "o-?ring",
+    "plug",
+    "resistor",
+    "ring",
+    "screw",
+    "sensor",
+    "shaft",
+    "shifter",
+    "socket",
+    "standoff",
+    "strap",
+    "switch",
+    "tape",
+    "tray",
+    "washer",
+    "wheel",
+    r"metal film \d+ k?ohm",
+)
+
+
+class Exempt(NamedTuple):
+    """Words that a grave thing is named by, in a part that is none; and why they are believed."""
+
+    name: str
+    #: What is taken out of a text before it is searched.
+    words: re.Pattern[str]
+    why: str
+    #: What the start of the text must say for it; none where the words alone are enough.
+    of: re.Pattern[str] | None = None
+
+
+_SAID_VOLTS = r"\d+(?:[.,]\d+)? ?k?V(?:olts?| ?-?[AD]C)?"
+_FUSE = _words("fuse")
+_CAPACITOR = _words("capacitor", "electrolytic", "tantalum", r"\d+(?:\.\d+)? ?[munp]F")
+_STANDS = _words(
+    "fuse", "capacitor", "electrolytic", "tantalum", "connector", "header", "cable", "wire",
+    "switch", "relay", "resistor", "diode", "transistor", "terminal",
+)  # fmt: skip
+#: Every way a grave word is not believed. Nothing else lowers a category.
+EXCEPTIONS: tuple[Exempt, ...] = (
+    Exempt(
+        "motor driver",
+        _words("motor[ _-]drivers?", "motor[ _-](?:mount|bracket)"),
+        "it is the board or the piece beside a motor, and does not turn",
+    ),
+    Exempt(
+        "battery tray",
+        _words("battery[ _-](?:tray|strap)"),
+        "it holds a battery, and the battery is a part of its own",
+    ),
+    Exempt(
+        "fuse clip",
+        _words(r"fuse clips?(?: for [^,;]*?fuse)?"),
+        "it holds a fuse, and the fuse is a part of its own",
+    ),
+    Exempt("load cell", _words("load cell"), "it weighs, and holds no charge"),
+    Exempt(
+        "level shifter",
+        _words("level (?:converter|shifter)"),
+        "it changes a signal, and feeds nothing",
+    ),
+    Exempt("charging cable", _words("charging cable"), "it is a wire, and the charger is not it"),
+    Exempt(
+        "regulator of a board",
+        re.compile(r"(?<=[,;(]).*?\b(?:regulator|converter)s?\b", re.IGNORECASE),
+        "named after a controller's own name, it is a chip on that board, which the board's "
+        "maker rated for it",
+        _words("arduino", "controller", "control board"),
+    ),
+    Exempt(
+        "what a fuse or a capacitor stands",
+        re.compile(rf"(?<![\w.]){_SAID_VOLTS}(?![A-Za-z0-9])", re.IGNORECASE),
+        "its voltage is the most it may be used at, and not what it is joined to",
+        re.compile(f"{_FUSE.pattern}|{_CAPACITOR.pattern}", re.IGNORECASE),
+    ),
+    Exempt(
+        "what a switch is approved for",
+        _words(r"(?:125|250) ?V(?: ?-?AC)?"),
+        "125 V and 250 V are what a contact is tested at; the mains are said as 120 V or 230 V",
+        _words("switch", "relay"),
+    ),
+    Exempt(
+        "what a connector is rated for",
+        _words(rf"rated (?:for |to |at |up to )?{_SAID_VOLTS}"),
+        "it says how much it may be used at, and not what it is joined to",
+        _words("connector", "cable", "wire", "header", "terminal", "switch", "relay"),
+    ),
+    Exempt(
+        "insulation test",
+        _words(rf"isolat(?:ion|ed)(?: voltage)?:? {_SAID_VOLTS}", rf"{_SAID_VOLTS} isolation"),
+        "it is the voltage the insulation was tested at",
+    ),
+    Exempt(
+        "KV of a motor",
+        _words(r"\d+ ?KV"),
+        "written of a motor it is its speed for each volt",
+        _words("motor", "gearmotor"),
+    ),
+    Exempt(
+        "the battery a fuse or a motor is for",
+        re.compile(r"\b(?:for|from|in|to|on) (?:\w+ )??(?:\w+ )??(?:battery|batteries)\b", re.I),
+        "it is a fuse or a motor, whose own warning would be lost",
+        _words("fuse", "motor", "gearmotor"),
     ),
 )
-#: What may be anything: it is harmless only where the rest of its record names no danger.
-_GENERIC = _words("board", "breakout", "module")
-#: The dangers looked for in the rest of a record.
-_REST: tuple[tuple[re.Pattern[str], SafetyCategory], ...] = (
-    (_MAINS, "mains"),
-    (_LITHIUM, "lithium_battery"),
-    (_BATTERY, "battery"),
-    (_SUPPLY, "supply"),
-    (_POLARISED, "polarised_capacitor"),
+#: Ratings that are the most a part stands, by name, whatever the part is.
+_TESTED = re.compile("withstand|isolation|breakdown|dielectric|surge|test|insulation")
+#: Ratings that are so only of a part that carries or breaks a current (:data:`_STANDS`).
+_RATED = re.compile("rated_voltage|voltage_rating|voltage_max|max(?:imum)?_voltage")
+_VOLTS = re.compile(
+    r"(?<![\w.])(\d+(?:[.,]\d+)?) ?(m|k)?V(?:olts?)?(?: ?-?(AC|DC))?(?![A-Za-z0-9])",
+    re.IGNORECASE,
 )
+_SCALE: Mapping[str, float] = {"": 1, "m": 1e-3, "k": 1e3}
 #: What KiCad's own symbols are. One that is harmless speaks only where the words say nothing.
 _BY_SYMBOL: Mapping[str, SafetyCategory] = {
     "Device:Battery": "battery",
@@ -173,18 +275,6 @@ _BY_SYMBOL: Mapping[str, SafetyCategory] = {
 }
 #: The same for a whole library of them.
 _BY_LIBRARY: Mapping[str, SafetyCategory] = {"Converter_ACDC": "mains", "Motor": "motor"}
-#: The worst first: the one that is taken where a part's words say two things.
-_WORST: tuple[SafetyCategory, ...] = (
-    "mains",
-    "lithium_battery",
-    "battery",
-    "supply",
-    "polarised_capacitor",
-    "fuse",
-    "motor",
-    "cut_metal",
-    "none",
-)
 #: The rating a warning says, by category: its unit, and what a record may call it. The names of
 #: one group mean the same; a later group is asked only where no name of an earlier one is there.
 _RATINGS: Mapping[SafetyCategory, tuple[str, tuple[tuple[str, ...], ...]]] = {
@@ -209,17 +299,60 @@ def head_of(text: str) -> str:
     return " ".join(_HEAD.split(_ASIDE.sub(" ", plain(text)), maxsplit=1)[0].split())
 
 
+def _bare(text: str) -> str:
+    """``text`` without the words an exception takes away, and with the rest as it was."""
+    head, left = head_of(text), plain(text)
+    for one in EXCEPTIONS:
+        if one.of is None or one.of.search(head):
+            left = one.words.sub(" ~ ", left)
+    return left
+
+
+def _deadly(volts: float, current: str) -> bool:
+    """Whether a voltage can kill; one that does not say its current is held to the lower limit."""
+    return volts > (MOST_DC_V if current.casefold() == "dc" else MOST_AC_V)
+
+
+def _signals(text: str) -> set[SafetyCategory]:
+    """Every grave thing ``text`` says of a part, wherever in it."""
+    left = _bare(text)
+    found = {kind for words, kind in _GRAVE if words.search(left)}
+    for number, scale, current in _VOLTS.findall(left):
+        if _deadly(float(number.replace(",", ".")) * _SCALE[scale.casefold()], current):
+            found.add("mains")
+    # A plate or a sheet named later in a text is what the part is fixed to.
+    if _CUT_METAL.search(head_of(left)):
+        found.add("cut_metal")
+    return found
+
+
 def by_words(text: str) -> SafetyCategory | None:
     """What a part's own words say it is; ``None`` where this reader does not know them."""
-    head, whole = head_of(text), plain(text)
-    found = next((kind for words, kind in _BY_WORDS if words.search(head)), None)
-    if found in ("supply", "battery") and _MAINS.search(whole):
-        return "mains"
-    if found is None and _GENERIC.search(head):
-        return next((kind for words, kind in _REST if words.search(whole)), "none")
-    if found is None and _MAINS.search(whole):
-        return "mains"
+    found = worst(_signals(text))
+    return "none" if found is None and _HARMLESS.search(head_of(text)) else found
+
+
+def _of_ratings(stated: Stated, texts: tuple[str, ...]) -> set[SafetyCategory]:
+    """What a part's ratings say it is: what it is fed with, and whether it holds a charge."""
+    stands = any(_STANDS.search(head_of(one)) for one in texts)
+    found: set[SafetyCategory] = set()
+    for name, figures in stated.items():
+        for one in figures:
+            if one.unit in _CHARGE or name.startswith("cells_in_"):
+                found.add("battery")
+            if one.unit not in ("V", "mV", "kV"):
+                continue
+            if _TESTED.search(name) or (stands and _RATED.search(name)):
+                continue
+            current = "dc" if re.search(r"(?:^|_)v?dc(?:_|$)", name) else ""
+            if _deadly(one.value * _SCALE[one.unit[:-1]], current):
+                found.add("mains")
     return found
+
+
+def _other_cells(text: str) -> bool:
+    """Whether ``text`` says that its battery is made of something that is no lithium."""
+    return any(not _NOT.search(text[: one.start()]) for one in _OTHER_CELLS.finditer(text))
 
 
 def _legs(part: WiredPart, nets: tuple[WiredNet, ...]) -> tuple[str | None, str | None]:
@@ -230,21 +363,49 @@ def _legs(part: WiredPart, nets: tuple[WiredNet, ...]) -> tuple[str | None, str 
     return at.get("1"), at.get("2")
 
 
+def _figures(unit: str, text: str) -> frozenset[float]:
+    """Every figure in volts or in amperes that ``text`` says."""
+    said = re.findall(
+        rf"(?<![\w.])(\d+(?:[.,]\d+)?) ?(m?){unit}(?:mps?|mp[eè]res?|olts?)?(?: ?-?[AD]C)?"
+        r"(?![A-Za-z0-9*])",
+        plain(text),
+    )
+    return frozenset(
+        round(float(number.replace(",", ".")) * _SCALE[scale], 9) for number, scale in said
+    )
+
+
 def rating_of(
-    category: SafetyCategory | None, stated: Stated
+    category: SafetyCategory | None, stated: Stated, texts: Iterable[str] = ()
 ) -> tuple[Figure | None, tuple[Figure, ...]]:
-    """The rating the category's warning says; or none, and the figures that disagree over it."""
+    """The rating the category's warning says; or none, and the figures that disagree over it.
+
+    Every source is asked: each rating of each record, each text, the part number. A text may say
+    other figures too (a holder's, a full battery's), so the rating is the one figure that every
+    source that says any has in common. Where there is none, or more than one, none is stated.
+    """
     if category is None or category not in _RATINGS:
         return None, ()
     unit, groups = _RATINGS[category]
+    sources: list[frozenset[float]] = []
     for names in groups:
         held = {one for name in names for one in stated.get(name, ())}
         if held:
-            of_it = tuple(sorted(held, key=lambda one: (one.unit, one.value)))
-            if len(of_it) > 1:
-                return None, of_it
-            return (of_it[0], ()) if of_it[0].unit == unit else (None, ())
-    return None, ()
+            if any(one.unit not in (unit, f"m{unit}") for one in held):
+                return None, ()
+            sources = [
+                frozenset({round(one.value * (1 if one.unit == unit else 1e-3), 9)}) for one in held
+            ]
+            break
+    sources += [said for said in (_figures(unit, one) for one in texts) if said]
+    if not sources:
+        return None, ()
+    common = frozenset.intersection(*sources)
+    if len(common) == 1:
+        return Figure(value=next(iter(common)), unit=unit), ()
+    if common:
+        return None, ()
+    return None, tuple(Figure(value=one, unit=unit) for one in sorted(frozenset.union(*sources)))
 
 
 def _drawn(wired: Iterable[WiredPart]) -> set[SafetyCategory]:
@@ -260,7 +421,7 @@ def _drawn(wired: Iterable[WiredPart]) -> set[SafetyCategory]:
 
 def worst(held: Iterable[SafetyCategory]) -> SafetyCategory | None:
     """The one of ``held`` with the gravest warning; none of none."""
-    return min(held, key=_WORST.index, default=None)
+    return min(held, key=GRAVEST.index, default=None)
 
 
 def judge(
@@ -277,33 +438,41 @@ def judge(
     the name of a lithium cell.
     """
     names = [one for part in wired for one in (part.value, part.description) if one is not None]
-    known = [(one, by_words(one)) for one in (text, *also, *names)]
-    said = worst(kind for _, kind in known if kind is not None)
-    drawn = worst(_drawn(wired))
-    if said is None and re.search("[A-Za-z]", number) and _LITHIUM.search(plain(number)):
-        said, known = "lithium_battery", [*known, (number, "lithium_battery")]
-    category = said
-    why = "no rule of the reader knows its words"
-    if said is not None:
-        from_ = next(one for one, kind in known if kind == said)
-        why = f"its text starts with: {head_of(from_)}"
-    # A harmless symbol speaks only where the words say nothing, and no symbol against the worst.
-    if drawn is not None and (
-        said is None or (drawn != "none" and said not in ("mains", "lithium_battery"))
-    ):
-        category, why = drawn, "its symbol in the schematic"
-    whole = " ".join(plain(one) for one in (*(one for one, _ in known), number))
+    texts = tuple(dict.fromkeys((text, *also, *names)))
+    # A number without a letter may be anything: 21700 is a cell and a price.
+    coded = number if re.search("[A-Za-z]", number) else ""
+    known = [(kind, f"its text says so: {head_of(one)}") for one in texts for kind in _signals(one)]
+    known += [
+        (kind, f"its part number says so: {number}")
+        for kind in _signals(coded)
+        if kind in ("mains", "lithium_battery")
+    ]
+    known += [(kind, "a rating of its record says so") for kind in _of_ratings(stated, texts)]
+    known += [(kind, "its symbol in the schematic") for kind in _drawn(wired)]
+    category = worst(kind for kind, _ in known)
+    if category in (None, "none"):
+        harmless = [one for one in texts if by_words(one) == "none"]
+        if harmless:
+            category, why = "none", f"its text starts with: {head_of(harmless[0])}"
+        elif category is None:
+            why = "no rule of the reader knows its words"
+        else:
+            why = "its symbol in the schematic"
+    else:
+        why = next(said for kind, said in known if kind == category)
     if category == "battery":
-        if _LITHIUM.search(whole):
-            category, why = "lithium_battery", f"{why}; its record names a lithium battery"
-        elif not _OTHER_CELLS.search(whole):
+        volts = {one.value for held in stated.values() for one in held if one.unit == "V"}
+        volts |= {one for said in texts for one in _figures("V", said)}
+        if volts & _LITHIUM_PACKS:
+            category, why = "lithium_battery", f"{why}; its voltage is that of lithium cells"
+        elif not any(_other_cells(plain(one)) for one in texts):
             category = "lithium_battery"
             why = f"{why}; its chemistry is not recorded, so it is warned of as lithium"
-    rating, _ = rating_of(category, stated)
+    rating, over = rating_of(category, stated, (*texts, coded))
     if category == "fuse" and any(_HOLDER.search(head_of(one)) for one in (text, *also)):
-        rating, why = None, f"{why}; the rating of a fuse holder is not the fuse's"
+        rating, over, why = None, (), f"{why}; the rating of a fuse holder is not the fuse's"
     legs = {_legs(one, nets) for one in wired} if category == "polarised_capacitor" else set()
     plus, minus = legs.pop() if len(legs) == 1 else (None, None)
     if plus is None or minus is None:
         plus = minus = None
-    return Judged(category=category, rating=rating, plus=plus, minus=minus, why=why)
+    return Judged(category=category, rating=rating, over=over, plus=plus, minus=minus, why=why)

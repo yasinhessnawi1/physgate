@@ -176,6 +176,18 @@ def _stated(offers: tuple[Offer, ...]) -> dict[str, tuple[Figure, ...]]:
     return held
 
 
+def _two_things(about: str, name: str, held: tuple[Figure, ...], places: tuple[Place, ...]) -> Gap:
+    said = " and ".join(
+        f"{one.value:g} {one.unit}" for one in sorted(held, key=lambda one: (one.unit, one.value))
+    )
+    return Gap(
+        kind="conflict",
+        about=about,
+        text=f"the run says two things of {name}: {said}",
+        places=places,
+    )
+
+
 def _disagree(
     number: str,
     offers: tuple[Offer, ...],
@@ -187,22 +199,10 @@ def _disagree(
     What is needed of it is no rating: each record says it of its own use.
     """
     said = {n: held for n, held in stated.items() if len(held) > 1 and not n.endswith("_needed")}
-    _, over = safety.rating_of(judged.category, stated)
-    if over and not any(set(over) <= set(held) for held in said.values()):
-        said["the rating its warning needs"] = over
-    return tuple(
-        Gap(
-            kind="conflict",
-            about=number,
-            text=f"the run says two things of {name}: "
-            + " and ".join(
-                f"{one.value:g} {one.unit}"
-                for one in sorted(held, key=lambda one: (one.unit, one.value))
-            ),
-            places=tuple(one.place for one in offers),
-        )
-        for name, held in said.items()
-    )
+    if judged.over and not any(set(judged.over) <= set(held) for held in said.values()):
+        said["the rating its warning needs"] = judged.over
+    places = tuple(one.place for one in offers)
+    return tuple(_two_things(number, name, held, places) for name, held in said.items())
 
 
 def _judged(
@@ -347,4 +347,8 @@ def shopping_of(
                 )
             )
     components = components_of(parts, nets, wired_as, held)
+    for wired_one in components:
+        if (over := wired_one.safety.over) and wired_one.part_number is None:
+            name = "the rating its warning needs"
+            gaps.append(_two_things(wired_one.ref, name, over, (wired_one.place,)))
     return tuple(shopping), components, tuple(after), tuple(gaps)

@@ -33,6 +33,8 @@ from ui_guide_rig import (
 from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
+from physgate.build.guide.schema import Safety, SafetyCategory
+from physgate.build.guide.warnings import faults, warned
 
 Data = dict[str, Any]
 Edit = Callable[[Data], None]
@@ -237,6 +239,26 @@ def test_one_mistake_refuses_a_new_guide_and_says_which(name: str, tmp_path: Pat
     edit, words = REFUSED[name]
     reasons = _reasons(tmp_path, edit=edit)
     assert any(words in reason for reason in reasons), reasons
+
+
+def test_a_part_may_be_graver_than_its_picture_and_not_milder() -> None:
+    def said(category: SafetyCategory) -> list[str]:
+        data = new_guide_data()
+        _drawn_battery(data)
+        guide, _ = guide_of(json.dumps(data).encode())
+        assert guide is not None
+        parts = tuple(
+            one.model_copy(update={"safety": Safety(category=category)})
+            if one.id == "plug"
+            else one
+            for one in guide.parts
+        )
+        changed = warned(guide.model_copy(update={"parts": parts}))
+        return [one for one in faults(changed) if "its safety category says" in one]
+
+    assert said("lithium_battery") == []
+    assert said("mains") == []
+    assert said("battery") != []
 
 
 def test_a_drawing_that_is_none_is_refused(tmp_path: Path) -> None:

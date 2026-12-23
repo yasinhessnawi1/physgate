@@ -140,6 +140,8 @@ class Judged(_Held):
     #: None where no rule of the reader knows the part: the guide then says so.
     category: SafetyCategory | None
     rating: Figure | None = None
+    #: What its sources say the rating is, where they disagree: none of it is stated then.
+    over: tuple[Figure, ...] = ()
     #: The nets a polarised capacitor's plus and minus legs go to.
     plus: str | None = None
     minus: str | None = None

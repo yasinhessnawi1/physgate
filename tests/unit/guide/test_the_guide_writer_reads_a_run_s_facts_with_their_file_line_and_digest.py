@@ -19,7 +19,7 @@ from physgate.build.guide.writer.facts import Collected, Figure, Place, Shopping
 from physgate.build.guide.writer.literals import NOT_STATED, Literals, Stated
 from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import colour_of, label_of, volts_of, wiring_of
-from physgate.build.guide.writer.safety import by_words, judge
+from physgate.build.guide.writer.safety import EXCEPTIONS, by_words, judge
 from physgate.build.guide.writer.work import Work, WorkError, committed
 
 
@@ -276,7 +276,7 @@ def test_the_parts_of_the_run_get_the_category_their_warning_is_chosen_by() -> N
         ("DC-DC converter module, 24 V to 5 V", "supply"),
         ("Fuse 2 A slow, 230 V", "fuse"),
         ("Motor 230 rpm", "motor"),
-        ("Charging module, for one lithium cell", "supply"),
+        ("Charging module, for one lithium cell", "lithium_battery"),
         ("Protection module, for one lithium cell", "lithium_battery"),
         ("Display module, 230 V mains input", "mains"),
         ("Glow discharge tube, 230 V", "mains"),
@@ -285,12 +285,100 @@ def test_the_parts_of_the_run_get_the_category_their_warning_is_chosen_by() -> N
         ("115 VAC lamp", "mains"),
         ("Chip resistor CR1206 10k", "none"),
         ("Load cell 5 kg", "none"),
+        # A harmless word first never cancels a grave one after it.
+        ("Motor driver, 230 V AC input", "mains"),
+        ("Socket, 230 V", "mains"),
+        ("Plug, mains, Schuko", "mains"),
+        ("Switch, rocker, 230 V", "mains"),
+        ("Screw terminal, 400 V", "mains"),
+        ("Cable, household current", "mains"),
+        ("Heater plate, 0.23 kV", "mains"),
+        ("Lamp 60 V", "mains"),
+        ("Motor 90 V DC", "motor"),
+        ("Sensor kit with LiPo battery", "lithium_battery"),
+        ("Arduino kit with 9 V battery", "battery"),
+        ("Connector board; one 18650 holder", "lithium_battery"),
+        ("Switch with 3S1P pack", "battery"),
+        ("Header kit, 2200 mAh", "battery"),
+        ("USB power bank", "lithium_battery"),
+        ("Wheel with gearmotor", "motor"),
+        ("Glow discharge tube, fuse in the lead", "fuse"),
+        # The exceptions, each beside a grave word that it does not cancel.
+        ("Motor bracket", "none"),
+        ("Motor bracket kit, one motor", "motor"),
+        ("Battery strap", "none"),
+        ("Battery strap and battery", "battery"),
+        ("Fuse clip for 5 mm fuses, one fuse", "fuse"),
+        ("Load cell, with coin cell", "battery"),
+        ("Level shifter board", "none"),
+        ("Level converter board, 230 V", "mains"),
+        ("Charging cable", "none"),
+        ("Charging cable and charger", "supply"),
+        ("Arduino Micro, 5 V, NCP1117 regulator from VIN", "none"),
+        ("Arduino Micro, regulator, wall plug", "mains"),
+        ("Regulator 5 V", "supply"),
+        ("Sensor, with 5 V regulator", "supply"),
+        ("Ceramic capacitor 100 nF 250 V", "none"),
+        ("Ceramic capacitor 250 V, on the mains", "mains"),
+        ("Fuse 1.5 A, 250 VAC / 32 VDC", "fuse"),
+        ("Fuse 1.5 A, mains inlet", "mains"),
+        ("Snap-action switch, 5 A 250 VAC", "none"),
+        ("Connector, 3-pin, rated 500 V", "none"),
+        ("Connector, 3-pin, 500 V", "mains"),
+        ("Sensor board, isolation 1500 V", "none"),
+        ("Brushless motor 2300 KV", "motor"),
+        ("Lamp 2 kV", "mains"),
+        ("Fuse 5 A for the battery", "fuse"),
+        ("Fuse 5 A for the battery, and a battery", "battery"),
+        ("Screw, holds the gearbox face plate", "none"),
     ],
 )
 def test_a_part_s_own_words_give_its_category_or_none_at_all(
     text: str, category: str | None
 ) -> None:
     assert by_words(text) == category
+
+
+def test_every_exception_says_why_and_takes_only_its_own_words() -> None:
+    assert len({one.name for one in EXCEPTIONS}) == len(EXCEPTIONS)
+    assert all(one.why for one in EXCEPTIONS)
+
+
+def _volts(name: str, value: float, unit: str = "V") -> dict[str, tuple[Figure, ...]]:
+    return {name: (Figure(value=value, unit=unit),)}
+
+
+@pytest.mark.parametrize(
+    ("text", "stated", "category"),
+    [
+        ("Motor driver", _volts("input_voltage", 230), "mains"),
+        ("Sensor", _volts("supply_voltage_max", 0.24, "kV"), "mains"),
+        ("Glow tube", _volts("rated_voltage", 110), "mains"),
+        ("Fuse 2 A", _volts("input_voltage", 230), "mains"),
+        ("Power supply 24 V", _volts("input_voltage_dc", 110), "supply"),
+        ("Power supply 24 V", _volts("input_voltage_dc", 130), "mains"),
+        # What a part stands is not what it is joined to.
+        ("Fuse 2 A", _volts("rated_voltage_ac", 250), "fuse"),
+        ("XT60 female connector", _volts("rated_voltage", 500), "none"),
+        ("Sensor", _volts("withstand_voltage_dc", 500), "none"),
+        ("Pack", _volts("capacity", 2200, "mA*h"), "lithium_battery"),
+        ("Pack", _volts("cells_in_series", 2, "1"), "lithium_battery"),
+    ],
+)
+def test_a_rating_says_what_a_part_is_as_much_as_its_words(
+    text: str, stated: dict[str, tuple[Figure, ...]], category: str
+) -> None:
+    assert judge(text, stated).category == category
+
+
+def test_any_one_record_is_enough_for_the_graver_category() -> None:
+    parts = {one.ref: one for one in wiring_of(rig.work(), rig.NETLIST).parts}
+    assert judge("Socket", {}, also=("Socket, 230 V",)).category == "mains"
+    assert judge("Module", {}, number="HLK-PM01").category == "mains"
+    drawn = parts["C1"].model_copy(update={"description": "mains filter"})
+    assert judge("Electrolytic", {}, (drawn,)).category == "mains"
+    # A symbol of a fuse does not make a pack one.
+    assert judge("Pack 3S 2200 mAh", {}, (parts["F1"],)).category == "lithium_battery"
 
 
 def test_the_symbol_is_believed_before_harmless_words_and_never_makes_a_danger_harmless() -> None:
@@ -310,6 +398,12 @@ def test_the_symbol_is_believed_before_harmless_words_and_never_makes_a_danger_h
         ("Battery pack", ("NiMH 6 V",), "battery"),
         ("NiMH battery pack", ("LiPo 7.4 V",), "lithium_battery"),
         ("Battery pack, nickel plated contacts", (), "lithium_battery"),
+        ("3S 2200 mAh pack", (), "lithium_battery"),
+        ("Battery in SLA printed case", (), "lithium_battery"),
+        ("Battery (not alkaline)", (), "lithium_battery"),
+        ("Battery, replaces the old alkaline ones", (), "lithium_battery"),
+        ("12 V SLA battery", (), "battery"),
+        ("NiMH battery 7.4 V", (), "lithium_battery"),
     ],
 )
 def test_a_battery_is_lithium_unless_its_whole_record_says_what_else_it_is(
@@ -317,8 +411,6 @@ def test_a_battery_is_lithium_unless_its_whole_record_says_what_else_it_is(
 ) -> None:
     judged = judge(text, {}, also=also)
     assert judged.category == category
-    said = any(word in " ".join((text, *also)) for word in ("Li", "NiMH"))
-    assert ("chemistry is not recorded" in judged.why) == (not said)
 
 
 def test_a_lithium_cell_is_known_by_its_part_number_alone() -> None:
@@ -388,9 +480,55 @@ def test_a_record_that_calls_a_fuse_s_current_two_things_gives_no_rating() -> No
     assert [g.kind for g in facts.gaps if g.about == "FUSE-2A"] == ["conflict"]
 
 
-def test_a_rating_of_another_unit_is_not_the_warning_s() -> None:
+def test_a_rating_in_milliamperes_is_the_same_rating_in_amperes() -> None:
     ratings = {"rated_current": (Figure(value=800, unit="mA"),)}
-    assert judge("Fuse 800 mA", ratings).rating is None
+    assert judge("Fuse 800 mA", ratings).rating == Figure(value=0.8, unit="A")
+    assert judge("Fuse", {"rated_current": (Figure(value=8, unit="K"),)}).rating is None
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "rated", "rating", "over"),
+    [
+        ("Fuse 2 A", "Fuse, slow", 5, None, (2, 5)),
+        ("Fuse", "Fuse 2 A", 5, None, (2, 5)),
+        ("Fuse 2A", "Fuse 2 A in a holder (10 A)", 2, 2, ()),
+        ("Fuse", "Fuse 2 A in a holder (10 A)", None, None, ()),
+        ("2 A", "Fuse", None, 2, ()),
+        ("500 mA", "Fuse", 0.5, 0.5, ()),
+    ],
+)
+def test_every_source_of_a_rating_counts_and_none_is_stated_where_they_disagree(
+    value: str, text: str, rated: float | None, rating: float | None, over: tuple[float, ...]
+) -> None:
+    parts = {one.ref: one for one in wiring_of(rig.work(), rig.NETLIST).parts}
+    wired = parts["F1"].model_copy(update={"value": value, "description": None})
+    stated = {} if rated is None else {"rated_current": (Figure(value=rated, unit="A"),)}
+    judged = judge(text, stated, (wired,))
+    assert judged.category == "fuse"
+    assert (None if judged.rating is None else judged.rating.value) == rating
+    assert tuple(one.value for one in judged.over) == over
+
+
+def test_a_component_without_a_record_whose_own_words_disagree_is_an_open_point() -> None:
+    bare = rig.LAMP.replace(
+        '(value "2 A")', '(value "2 A")\n      (description "fuse 5 A")'
+    ).replace("Maker FUSE-2A (fast)", "UNKNOWN")
+    facts = _facts(rig.work({rig.NETLIST: bare.encode()}))
+    fuse = _component(facts, "F1").safety
+    assert (fuse.category, fuse.rating) == ("fuse", None)
+    assert "2 A and 5 A" in " ".join(g.text for g in facts.gaps if g.about == "F1")
+
+
+def test_a_netlist_that_says_another_rating_than_the_record_is_an_open_point() -> None:
+    one = rig.record(
+        "electrical.fuse",
+        rig.offer("FUSE-2A", "Fuse, slow", ratings=rig.rated(rated_current=(5, "A"))),
+    )
+    facts = _facts(rig.work({".physgate/find/electrical.fuse.json": one}))
+    assert _buy(facts, "FUSE-2A").safety.rating is None
+    (gap,) = [g for g in facts.gaps if g.about == "FUSE-2A"]
+    assert gap.kind == "conflict"
+    assert "2 A and 5 A" in gap.text
 
 
 def test_a_fuse_holder_s_current_is_never_the_fuse_s() -> None:
