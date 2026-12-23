@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from guide_writer_rig import only
 from ui_guide_rig import (
     ADJUSTED,
     AFTER,
@@ -123,9 +124,10 @@ def test_the_rating_of_a_fuse_is_not_said_to_be_its_holder_s() -> None:
     held = _fuse("Fuse holder", rated, holder=True)
     assert held.startswith("The fuse that goes into Fuse holder is one of 1.5 A")
     data = new_guide_data()
-    guide, _ = guide_of(json.dumps(data).encode())
+    guide, reasons = guide_of(json.dumps(data).encode())
+    assert guide is not None, reasons
     fuse = next(one for one in guide.parts if one.safety and one.safety.category == "fuse")
-    holder = fuse.model_copy(update={"drawn": Drawn.model_construct(name="fuse_holder")})
+    holder = fuse.model_copy(update={"drawn": only(Drawn, name="fuse_holder")})
     parts = tuple(holder if one is fuse else one for one in guide.parts)
     asked = required(guide.model_copy(update={"parts": parts}))
     said = [one.text for one in asked[WIRING] if one.rule == "fuse"]

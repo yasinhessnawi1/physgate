@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
+from guide_writer_rig import only
 
 from physgate.build.guide.schema import Drawn, Guide, WiringStep
 from physgate.build.guide.writer import finish
@@ -15,6 +17,7 @@ from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import draft
 from physgate.build.guide.writer.places import Resolved
 from physgate.build.guide.writer.sections import Building, Placing
+from physgate.build.guide.writer.views import moves_in
 from physgate.build.guide.writer.work import Sources
 
 TWO_BLOCKS = b"what,x,y,z\nfoam block,5,5,3\nfoam block,-5,-5,3\n"
@@ -66,13 +69,13 @@ def test_a_part_with_no_way_in_is_named_in_its_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     guide, resolved = _built(tmp_path)
-    real, shared = finish.moves_in, []
+    real, shared = moves_in, []
 
     def none_free(
-        names: tuple[str, ...], there: object, solids: object, kinds: object,
+        names: tuple[str, ...], there: Any, solids: Any, kinds: Any,  # noqa: ANN401
         allowed: Callable[[str, str], float],
     ) -> object:  # fmt: skip
-        moves, _ = real(names, there, solids, kinds, allowed)  # type: ignore[arg-type]
+        moves, _ = real(names, there, solids, kinds, allowed)
         shared.append(allowed("plate_1", "block_1"))
         return moves, tuple(names)
 
@@ -80,7 +83,7 @@ def test_a_part_with_no_way_in_is_named_in_its_step(
     seen, _ = finish.with_views(guide, resolved, (("plate_1",), ("block_1",)))
     assert [one.blocked for one in seen.assembly] == [("plate_1",), ("block_1",)]
     block = next(one for one in resolved.parts if one.id == "block")
-    ring = block.model_copy(update={"drawn": Drawn.model_construct(name="o_ring", sizes={})})
+    ring = block.model_copy(update={"drawn": only(Drawn, name="o_ring", sizes={})})
     resolved.parts = [ring if one is block else one for one in resolved.parts]
     seen, _ = finish.with_views(guide, resolved, (("plate_1",), ("block_1",)))
     assert [one.blocked for one in seen.assembly] == [("plate_1",), ()], "rubber is stretched"

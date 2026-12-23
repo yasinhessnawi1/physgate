@@ -60,6 +60,7 @@ from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.sections import About, Building, Telling, schema_of
 from physgate.collaborator import call as one_turn
 from physgate.orchestrator.canaries import CanaryCheck
+from physgate.orchestrator.git import git_blob
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
 
 NONE = CanaryCheck(held_out=frozenset(), review_material=frozenset())
@@ -659,7 +660,7 @@ def test_a_file_git_cannot_read_now_ends_the_guide_and_is_no_gap_of_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run_dir = whole.plant(tmp_path)
-    real = work_module.git_blob
+    real = git_blob
 
     def fails(repo: Path, name: str) -> bytes:
         if name.endswith(whole.NOTES):

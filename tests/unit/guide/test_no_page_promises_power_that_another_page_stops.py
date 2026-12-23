@@ -11,7 +11,7 @@ from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _draft
 
 from physgate.build.guide import check
 from physgate.build.guide.schema import Count, Figure, Guide, Part, Safety
-from physgate.build.guide.warnings import required, warned
+from physgate.build.guide.warnings import gives_power, required, warned
 from physgate.build.guide.writer import fixed, names
 from physgate.build.guide.writer.attempt import PROGRAM
 
@@ -23,7 +23,7 @@ def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
 
 def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001
     """``guide`` with the fixed pages written anew, its power all stated or not."""
-    battery = next(one.id for one in guide.parts if fixed.gives_power(one))
+    battery = next(one.id for one in guide.parts if gives_power(one))
     held = guide.model_copy(update={"unwired": () if told else (battery,)})
     assert bool(fixed.unknown(held)) is not told
     held = fixed.with_wiring(held)
@@ -35,7 +35,7 @@ def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001
 
 
 def _live(guide: Guide) -> list[Any]:
-    parts = {one.id for one in guide.parts if fixed.gives_power(one)}
+    parts = {one.id for one in guide.parts if gives_power(one)}
     return [one for one in guide.wiring if parts & {one.left_part, one.right_part}]
 
 
@@ -141,7 +141,7 @@ def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
         safety = Safety(category=category, rating=Figure(value=volts, unit="V"))
         return one.model_copy(update={"safety": safety, "count": Count(value=count, unit="piece")})
 
-    parts = tuple(rated(one) if fixed.gives_power(one) else one for one in guide.parts)
+    parts = tuple(rated(one) if gives_power(one) else one for one in guide.parts)
     held = fixed.tests(guide.model_copy(update={"parts": parts, "unwired": ()}))
     assert held is not None
     finds = next(one for one in held.steps if one.title.startswith("Find plus"))

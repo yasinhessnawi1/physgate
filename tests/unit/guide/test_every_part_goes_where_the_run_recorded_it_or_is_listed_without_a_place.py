@@ -67,10 +67,10 @@ def ring(
     inner: list[Vec] = []
     outer: list[Vec] = []
     for i in range(n):
-        c, s = math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)
-        far = half / max(abs(c), abs(s)) if square else half
-        inner.append((bore * c, bore * s, 0.0))
-        outer.append((far * c, far * s, 0.0))
+        cos, sin = math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)
+        far = half / max(abs(cos), abs(sin)) if square else half
+        inner.append((bore * cos, bore * sin, 0.0))
+        outer.append((far * cos, far * sin, 0.0))
     found: list[Triangle] = []
 
     def face(a: Vec, b: Vec, c: Vec, d: Vec) -> None:
@@ -280,6 +280,7 @@ def test_a_part_that_needs_more_than_3_mm_is_listed_and_never_said_to_hang(
     assert [one.part for one in found.instances] == ["plate"]
     assert _kinds(found, "block") == [("refused", 1)]
     (left,) = [one for one in found.unplaced if one.part == "block"]
+    assert left.count is not None
     assert (left.part, left.count.value) == ("block", 1)
     assert why in left.why
 
@@ -629,7 +630,8 @@ def test_left_and_right_follow_from_the_front_and_never_from_a_name(
 def test_angles_give_back_the_turn_they_were_made_from() -> None:
     assert len(SQUARE_TURNS) == 24
     for m in (*SQUARE_TURNS, rotation(turn((10, 20, 30))), rotation(turn((170, -80, -100)))):
-        assert rotation(turn(angles_of(m))) == tuple(pytest.approx(row, abs=1e-6) for row in m)
+        for row, wanted in zip(rotation(turn(angles_of(m))), m, strict=True):
+            assert row == pytest.approx(wanted, abs=1e-6)
 
 
 # -- values no guide can hold --------------------------------------------------------------------

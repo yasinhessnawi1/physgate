@@ -16,6 +16,7 @@ from typing import Any
 import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
+from guide_writer_rig import only
 from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
@@ -165,10 +166,18 @@ def _places(answer: Any, said: str) -> Iterator[Any]:  # noqa: ANN401
             yield put(said)
         elif isinstance(held, dict):
             for key, one in held.items():
-                yield from walk(one, lambda new, key=key: put({**held, key: new}))
+
+                def under(new: Any, key: str = key) -> Any:  # noqa: ANN401
+                    return put({**held, key: new})
+
+                yield from walk(one, under)
         elif isinstance(held, list):
             for at, one in enumerate(held):
-                yield from walk(one, lambda new, at=at: put([*held[:at], new, *held[at + 1 :]]))
+
+                def among(new: Any, at: int = at) -> Any:  # noqa: ANN401
+                    return put([*held[:at], new, *held[at + 1 :]])
+
+                yield from walk(one, among)
 
     yield from walk(answer, lambda new: new)
 
@@ -308,11 +317,11 @@ def test_a_figure_s_own_name_is_shown_only_where_it_is_a_name(name: str) -> None
 
 def _part(own: str, drawn: str | None = None, **more: Any) -> Part:  # noqa: ANN401
     # The sizes a picture is drawn to do not matter here, so none is given.
-    return Part.model_construct(
+    return only(Part, 
         source=FromRun(kind="run", file="a.md"), id=own, name=more.pop("name", own.capitalize()),
         role=more.pop("role", "bought"), count=None,
         safety=Safety(category=more.pop("category", "none")),
-        drawn=None if drawn is None else Drawn.model_construct(name=drawn, sizes={}),
+        drawn=None if drawn is None else only(Drawn, name=drawn, sizes={}),
     )  # fmt: skip
 
 
@@ -533,7 +542,7 @@ def _order(*steps: tuple[str, ...], held_by: dict[str, str] | None = None) -> li
     building = Building(draft, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     told = {one: at for at, step in enumerate(steps) for one in step if one not in solids}
     brings = [[one for one in step if one in solids] for step in steps]
-    return building.out_of_order(_Ordered(Assembly.model_construct(steps=()), brings, told))
+    return building.out_of_order(_Ordered(only(Assembly, steps=()), brings, told))
 
 
 @pytest.mark.parametrize(

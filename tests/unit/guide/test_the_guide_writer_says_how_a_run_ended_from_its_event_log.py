@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "orchestrator"))
 
+from guide_writer_rig import only
 from loop_fakes import FakeChanges, FakeDispatcher, FakeGate, FakeReviewer, Rig, plan  # noqa: E402
 from sizing_restart_rig import layer  # noqa: E402
 from test_a_person_restarts_a_module_that_ended_without_a_merge import (  # noqa: E402
@@ -223,13 +224,13 @@ def test_work_that_is_not_the_log_s_last_merge_never_reads_as_finished(tmp_path:
 
 
 def test_a_merge_of_an_attempt_no_review_read_is_an_open_point() -> None:
-    planned = SubtaskPlanned.model_construct(seq=1, subtask_id="s1", assigned_role="electrical")
+    planned = only(SubtaskPlanned, seq=1, subtask_id="s1", assigned_role="electrical")
     passed = SimpleNamespace(verdict="pass")
-    review = ReviewRan.model_construct(seq=2, subtask_id="s1", attempt=1, result=passed)
+    review = only(ReviewRan, seq=2, subtask_id="s1", attempt=1, result=passed)
     place = {n: Place(file="events.jsonl", line=None, sha256="0" * 64) for n in (1, 2, 3)}
 
     def points(attempt: int) -> list[str]:
-        merged = Merged.model_construct(seq=3, subtask_id="s1", attempt=attempt)
+        merged = only(Merged, seq=3, subtask_id="s1", attempt=attempt)
         return [one.title for one in open_points((planned, review, merged), place)]
 
     assert points(1) == []

@@ -110,7 +110,7 @@ def log_of(where: Path, *, finished: bool = True, commit: str = rig.COMMIT) -> b
 
     The stand-in merger names a commit of its own; ``commit`` stands there instead.
     """
-    given = {} if finished else {"gate": FakeGate(integration_verdict="fail")}
+    given: dict[str, Any] = {} if finished else {"gate": FakeGate(integration_verdict="fail")}
     held = Rig(where, dispatcher=FakeDispatcher(trajectories=where / "sessions"), **given)
     loop = held.open()
     loop.start(plan("s1"))

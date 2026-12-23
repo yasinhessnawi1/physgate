@@ -11,12 +11,19 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from pydantic import BaseModel
+
 from physgate.build.guide.writer.work import Work, held
 from physgate.orchestrator.find import NOT_A_QUOTE
 
 COMMIT = "c" * 40
 NETLIST = "modules/electrical/exports/lamp.net"
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n"
+
+
+def only[T: BaseModel](kind: type[T], **given: Any) -> T:  # noqa: ANN401
+    """A record with nothing in it but what a test is about."""
+    return kind.model_construct(**given)
 
 
 def comp(ref: str, value: str, symbol: str, number: str | None = None) -> str:

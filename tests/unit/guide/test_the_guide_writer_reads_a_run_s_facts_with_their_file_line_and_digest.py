@@ -167,7 +167,7 @@ def test_one_part_number_is_one_line_however_its_maker_is_spelt(
     makers: tuple[str, str], kept: int
 ) -> None:
     needed = rig.rated(quantity_needed=(4, "1"))
-    files = {
+    files: dict[str, bytes | None] = {
         f".physgate/find/mechanical.{name}.json": rig.record(
             f"mechanical.{name}", rig.offer("THING-9", "Thing", maker=maker, ratings=needed)
         )

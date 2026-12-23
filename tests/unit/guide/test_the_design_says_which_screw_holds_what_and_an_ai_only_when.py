@@ -13,6 +13,7 @@ from typing import Any
 
 import guide_writer_rig as rig
 import pytest
+from guide_writer_rig import only
 
 from physgate.build.guide.schema import Count, Drawn, FromRun, Part, Safety
 from physgate.build.guide.solids import Placed, Shapes, rotation
@@ -49,11 +50,11 @@ ROWS = "what\tx\nlong screw M3x16, lid to deck\t0\nsleeve and shims (2), motor p
 
 
 def _part(own: str, role: str, drawn: str | None = None, **more: Any) -> Part:  # noqa: ANN401
-    return Part.model_construct(
+    return only(Part, 
         source=FromRun(kind="run", file=TABLE), id=own, name=more.get("name", own.capitalize()),
         role=role, count=None, shape=more.get("shape", ()),
         safety=Safety(category=more.get("category", "none")),
-        drawn=None if drawn is None else Drawn.model_construct(name=drawn, sizes={}),
+        drawn=None if drawn is None else only(Drawn, name=drawn, sizes={}),
     )  # fmt: skip
 
 

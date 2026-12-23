@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
 from physgate.build.guide.schema import Drawn, Figure, Guide, Part, Safety
@@ -23,7 +24,7 @@ def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN40
     """``guide`` with its battery of this category, and all of the power stated."""
     parts = tuple(
         one.model_copy(
-            update={"safety": Safety(category=category, rating=Figure(value=7.4, unit=unit))}  # type: ignore[arg-type]
+            update={"safety": Safety(category=category, rating=Figure(value=7.4, unit=unit))}
         )
         if one.safety is not None and one.safety.category in ("battery", "lithium_battery")
         else one
@@ -93,12 +94,10 @@ def test_nobody_is_told_to_turn_a_motor_s_shaft_by_hand(guide: Guide) -> None:
 
 def _fuse(name: str, rating: float | None, over: bool = False) -> ShoppingFact:
     rated = None if rating is None else Rating(value=rating, unit="A")
-    judged = Judged.model_construct(
-        category="fuse", rating=rated, over=(rated,) if over else (), plus=None, minus=None
+    judged = only(
+        Judged, category="fuse", rating=rated, over=(rated,) if over else (), plus=None, minus=None
     )
-    return ShoppingFact.model_construct(
-        part_number=name, offers=(Offer.model_construct(part=name),), safety=judged
-    )
+    return only(ShoppingFact, part_number=name, offers=(only(Offer, part=name),), safety=judged)
 
 
 @pytest.mark.parametrize(
@@ -114,13 +113,13 @@ def test_a_fuse_holder_is_rated_as_the_one_fuse_that_goes_into_it(
     fuses: tuple[ShoppingFact, ...], rated: float | None
 ) -> None:
     holder, fuse = (
-        Part.model_construct(
-            id=name, name=name, drawn=Drawn.model_construct(name=name),
+        only(Part, 
+            id=name, name=name, drawn=only(Drawn, name=name),
             safety=Safety(category="fuse"),
         )
         for name in ("fuse_holder", "cartridge_fuse")
     )  # fmt: skip
-    collected = Collected.model_construct(components=(), shopping=fuses)
+    collected = only(Collected, components=(), shopping=fuses)
     first, second = with_holders_rated([holder, fuse], collected)
     assert first.safety is not None
     assert (None if first.safety.rating is None else first.safety.rating.value) == rated
@@ -131,13 +130,13 @@ def test_a_battery_with_a_plug_is_plugged_in_and_its_wires_are_never_cut(guide: 
     held = _with(guide, "lithium_battery")
     named = {"battery": "lipo_2s_xt60"}
     parts = [
-        one.model_copy(update={"drawn": Drawn.model_construct(name=named["battery"], sizes={})})
+        one.model_copy(update={"drawn": only(Drawn, name=named["battery"], sizes={})})
         if one.safety is not None and one.safety.category == "lithium_battery"
         else one
         for one in held.parts
     ]
     socket = parts[0].model_copy(
-        update={"id": "socket", "drawn": Drawn.model_construct(name="xt60_socket", sizes={})}
+        update={"id": "socket", "drawn": only(Drawn, name="xt60_socket", sizes={})}
     )
     plugged = held.model_copy(update={"parts": (*parts, socket)})
     for one, wanted in ((held, False), (plugged, True)):
@@ -162,7 +161,7 @@ def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(
     holder, fuse = (
         guide.parts[0].model_copy(update={
             "id": name, "name": name.replace("_", " ").capitalize(), "safety": rated,
-            "drawn": Drawn.model_construct(name=name, sizes={}),
+            "drawn": only(Drawn, name=name, sizes={}),
         })
         for name in ("fuse_holder", "cartridge_fuse")
     )  # fmt: skip

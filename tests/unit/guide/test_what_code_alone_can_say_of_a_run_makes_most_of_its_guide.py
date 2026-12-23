@@ -110,7 +110,9 @@ def test_a_component_without_a_number_is_the_shopping_line_its_words_describe() 
 
 def test_a_powered_part_the_wiring_leaves_out_is_named_in_the_note_and_the_list() -> None:
     find = ".physgate/find/electrical.motor.json"
-    changed = {find: rig.record("electrical.motor", rig.offer("MOT-1", "Gearmotor 6 V"))}
+    changed: dict[str, bytes | None] = {
+        find: rig.record("electrical.motor", rig.offer("MOT-1", "Gearmotor 6 V"))
+    }
     guide = _drafted(changed).guide
     name, _ = _part(guide, "Gearmotor")
     assert guide.unwired == (name,)
@@ -153,7 +155,7 @@ def test_every_joined_pin_is_in_one_wire_and_the_battery_comes_last() -> None:
 
 
 def test_a_battery_named_first_in_the_wiring_list_is_still_joined_last() -> None:
-    nets = {
+    nets: dict[str, bytes | None] = {
         rig.NETLIST: (
             '(export (version "E")\n  (components\n'
             + rig.comp("BT1", "pack", "Device:Battery", "PACK-7V4")
