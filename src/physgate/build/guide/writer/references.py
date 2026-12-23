@@ -220,7 +220,7 @@ def rows_of(work: Work, listed: Listed) -> list[Row]:
     try:
         if listed.name is None:
             return _table(work, listed.file)
-        read = Literals(work.read(listed.file), listed.file)
+        read = Literals(work.read(listed.file), listed.file, work)
     except WorkError as exc:
         raise PlaceError(str(exc)) from None
     if read.changed(listed.name):

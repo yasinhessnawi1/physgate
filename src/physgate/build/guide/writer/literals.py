@@ -11,6 +11,9 @@ stated only where **every** use of its name in the file is one of a few that can
 (:meth:`_Uses.only_read`), whatever function the use is in. A use that is not one of them,
 harmless or not, leaves the value not stated. A file that can reach its own names by their text
 (``exec``, ``globals``, ``sys.modules``, an ``import *``) states nothing at all.
+
+Another file of the run may import a value and change it, so every Python file of the run is held
+to the same rule for the names it takes from others (:class:`Others`).
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Final
 
-from physgate.build.guide.writer.work import WorkError
+from physgate.build.guide.writer.work import Work, WorkError
 
 #: The deepest a value may nest, and the most of a file that is parsed.
 MAX_DEPTH = 20
@@ -116,6 +119,11 @@ class _Uses:
     def __init__(self, tree: ast.Module, own: str) -> None:
         self._within: dict[ast.AST, ast.AST] = {}
         self._of: dict[str, list[ast.Name]] = {}
+        #: The same of every attribute, by its own name: another file's value is met as one.
+        self._attributes: dict[str, list[ast.Attribute]] = {}
+        #: What each name brought in from another file is called there, and the files named.
+        self.taken: list[tuple[str, str]] = []
+        self.modules: set[str] = set()
         #: How often each name is given a value, in whatever scope.
         self.bound: Counter[str] = Counter()
         #: Whether the file can reach its names in a way that is not by their name.
@@ -138,6 +146,7 @@ class _Uses:
                 self.bound[node.id] += 1
         elif isinstance(node, ast.Attribute):
             self.reaches = self.reaches or node.attr in _REACHING_ATTRIBUTES
+            self._attributes.setdefault(node.attr, []).append(node)
         elif isinstance(node, ast.arg):
             self.bound[node.arg] += 1
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -151,12 +160,15 @@ class _Uses:
 
     def _import(self, node: ast.Import | ast.ImportFrom, own: str) -> None:
         of = [one.name for one in node.names]
+        if isinstance(node, ast.ImportFrom):
+            self.taken += [(one.name, one.asname or one.name) for one in node.names]
         whole = of if isinstance(node, ast.Import) else [node.module or "", *of]
         for one in node.names:
             name = (one.asname or one.name).partition(".")[0]
             self.bound[name] += 1
             if one.name == "sys" and name != "sys":
                 self.reaches = True
+        self.modules.update(part for one in whole for part in one.split("."))
         # A file that imports itself holds its own lists under a second name.
         if any(part in _REACHING_MODULES | {own, "*"} for one in whole for part in one.split(".")):
             self.reaches = True
@@ -167,7 +179,23 @@ class _Uses:
         """Whether every use of ``name``, a list or a dict of fixed entries, can only read it."""
         return all(self._only_reads(one) for one in self._of.get(name, []))
 
-    def _only_reads(self, use: ast.Name) -> bool:
+    def changes(self, name: str, own: str, *, fixed: bool) -> bool:
+        """Whether this file may change the value the file ``own`` gives ``name``.
+
+        A value that is ``fixed`` can only be given anew; a list can also change where it stands.
+        """
+        met = self._attributes.get(name, [])
+        if own in self.modules and any(not isinstance(one.ctx, ast.Load) for one in met):
+            return True
+        met = [one for one in met if isinstance(one.ctx, ast.Load)]
+        if fixed:
+            return False
+        called = {here for there, here in self.taken if there == name}
+        # What ``import *`` brings in is met by its own name.
+        called |= {name} if any(there == "*" for there, _ in self.taken) else set()
+        return not (all(map(self._only_reads, met)) and all(map(self.only_read, called)))
+
+    def _only_reads(self, use: ast.expr) -> bool:
         """Whether one use of a list or a dict of fixed entries can only read it.
 
         An entry that is fixed may go anywhere. The list itself may not: not to a name, a
@@ -195,11 +223,49 @@ class _Uses:
         return False
 
 
+class Others:
+    """The Python files of a run, by what each may do to the values of another."""
+
+    def __init__(self, work: Work) -> None:
+        """Parse every Python file of ``work``; one that is not Python runs nowhere either."""
+        self._uses: dict[str, _Uses] = {}
+        for name in work.names:
+            if not name.endswith(".py"):
+                continue
+            try:
+                data = work.read(name)
+                if len(data) <= MAX_BYTES:
+                    self._uses[name] = _Uses(ast.parse(data), PurePosixPath(name).stem)
+            except (WorkError, SyntaxError, ValueError, RecursionError, MemoryError):
+                continue
+
+    @classmethod
+    def of(cls, work: Work) -> Others:
+        """The one reading of ``work``, made when it is first asked for."""
+        held = work.worked_out.get("literals")
+        if not isinstance(held, cls):
+            held = work.worked_out["literals"] = cls(work)
+        return held
+
+    def change(self, name: str, own: str, *, fixed: bool) -> bool:
+        """Whether a file other than ``own`` may change what ``own`` gives ``name``."""
+        others = [uses for file, uses in self._uses.items() if file != own]
+        stem = PurePosixPath(own).stem
+        if any(uses.reaches and stem in uses.modules for uses in others):
+            return True
+        # A name may be handed on under another one.
+        names, more = {name}, {name}
+        while more:
+            more = {here for uses in others for there, here in uses.taken if there in names} - names
+            names |= more
+        return any(uses.changes(one, stem, fixed=fixed) for uses in others for one in names)
+
+
 class Literals:
     """The values ``data``, a Python file, states at its top level."""
 
-    def __init__(self, data: bytes, name: str) -> None:
-        """Parse the file ``name``.
+    def __init__(self, data: bytes, name: str, work: Work | None = None) -> None:
+        """Parse the file ``name``; ``work`` is the run it is one of, whose files may change it.
 
         Raises:
             WorkError: it is too large, or is not Python this version parses.
@@ -229,6 +295,8 @@ class Literals:
             stated = uses.bound[target.id] == 1 and not uses.reaches
             if stated and not _fixed(value):
                 stated = _entries(value) is not None and uses.only_read(target.id)
+            if stated and work is not None:
+                stated = not Others.of(work).change(target.id, name, fixed=_fixed(value))
             if stated:
                 self._given[target.id] = value
             else:

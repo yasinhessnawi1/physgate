@@ -636,7 +636,7 @@ def _entry_at(held: object, step: str | int) -> object:
 
 def _constant_of(work: Work, source: InRun) -> float:
     try:
-        held = Literals(work.read(source.file), source.file).value(source.name)
+        held = Literals(work.read(source.file), source.file, work).value(source.name)
     except WorkError as exc:
         raise SizeError(str(exc)) from exc
     value = None if held is None else held.value

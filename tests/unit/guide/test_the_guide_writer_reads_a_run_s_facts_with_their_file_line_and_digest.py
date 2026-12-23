@@ -27,7 +27,7 @@ from physgate.build.guide.writer.literals import NOT_STATED, Literals, Stated
 from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import colour_of, label_of, volts_of, wiring_of
 from physgate.build.guide.writer.safety import EXCEPTIONS, by_words, judge
-from physgate.build.guide.writer.work import Work, WorkError, committed
+from physgate.build.guide.writer.work import Work, WorkError, committed, held
 
 
 def _facts(work: Work) -> Collected:
@@ -750,6 +750,49 @@ def test_a_list_that_is_only_read_stays_readable(after: str) -> None:
     assert held is not None
     assert held.value == 3
     assert not said.changed("NOT_THERE")
+
+
+def _beside(other: str) -> Literals:
+    work = held("0" * 40, {"m/p.py": _ROWS.encode(), "m/other.py": other.encode()})
+    return Literals(_ROWS.encode(), "m/p.py", work)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "from p import P\nP.append(3)",
+        "from m.p import P as Q\nQ[0] = 9",
+        "from .p import P\ndef f():\n    return P",
+        "import p\np.P.append(3)",
+        "from m import p\np.P[0] = 9",
+        "import p\np.P = []",
+        "import p as q\ndel q.P",
+        "import p\nchange(p.P)",
+        "from p import *\nP.append(3)",
+        "import p\nsetattr(p, 'P', [])",
+        "import p\nvars(p)['P'] = []",
+    ],
+)
+def test_a_list_another_file_of_the_run_may_change_is_not_readable(other: str) -> None:
+    assert _beside(other).changed("P")
+
+
+def test_a_list_changed_under_a_name_handed_on_by_a_third_file_is_not_readable() -> None:
+    files = {
+        "p.py": _ROWS, "b.py": "from p import P as Q\n", "c.py": "from b import Q\nQ.append(3)\n",
+    }  # fmt: skip
+    work = held("0" * 40, {name: text.encode() for name, text in files.items()})
+    assert Literals(_ROWS.encode(), "p.py", work).changed("P")
+
+
+def test_a_value_other_files_only_read_or_never_name_stays_readable() -> None:
+    other = "import p\nfrom p import P, N\nfor a, _ in P:\n    print(a, p.P[0], p.N)\n"
+    said = _beside(other + "class A:\n    def f(self):\n        self.M = 3\n")
+    assert len(said.rows("P")) == 2
+    assert said.value("N") is not None
+    assert _beside("import p\np.N = 4\n").changed("N")
+    # A file that is not Python runs nowhere.
+    assert not _beside("def (").changed("P")
 
 
 def test_a_file_that_is_no_python_is_refused() -> None:

@@ -43,6 +43,8 @@ class Work:
         self._sizes = dict(sizes)
         self._read = read
         self._held: dict[str, bytes] = {}
+        #: What a reader worked out from all the files, by its own name, so that it does so once.
+        self.worked_out: dict[str, object] = {}
 
     def read(self, name: str) -> bytes:
         """The bytes of the file ``name``.
@@ -111,3 +113,21 @@ def committed(repo: Path, commit: str) -> Work:
 def held(commit: str, files: Mapping[str, bytes]) -> Work:
     """The same over files already in memory."""
     return Work(commit, {name: len(data) for name, data in files.items()}, files.__getitem__)
+
+
+class Sources:
+    """The run's text files, by line."""
+
+    def __init__(self, work: Work) -> None:
+        """Read the files of ``work`` when they are asked for."""
+        self.work = work
+        self._lines: dict[str, list[str]] = {}
+
+    def lines(self, name: str) -> list[str]:
+        """The lines of a text file of the run; none where it is no such file."""
+        if name not in self._lines:
+            try:
+                self._lines[name] = self.work.read(name).decode("utf-8").splitlines()
+            except (WorkError, UnicodeDecodeError):
+                self._lines[name] = []
+        return self._lines[name]
