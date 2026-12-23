@@ -1043,7 +1043,7 @@ class Guide(_Held):
     missing: Annotated[tuple[Missing, ...], Field(max_length=3)] = ()
     #: What the run's own records leave open in the design.
     open_points: Annotated[tuple[OpenPoint, ...], Field(max_length=100)] = ()
-    #: What a separate check found after the run, apart from what the run itself leaves open.
+    #: What a separate check found after the run, and not what the run says itself.
     found_after: Annotated[tuple[FoundAfter, ...], Field(max_length=100)] = ()
     #: The warnings about what no step, list or line of the guide holds.
     rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=300)] = ()
