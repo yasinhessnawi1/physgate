@@ -442,7 +442,7 @@ def test_a_gear_s_stated_centre_that_is_not_its_axis_leaves_the_distance_not_dec
     told: dict[str, dict[str, Any]],
 ) -> None:
     look = lone(findings(told["gears_off_centre"], "not decided"))
-    assert look["about"] == ["wheel", "pinion"] and "not decided" in look["text"]
+    assert look["about"] == ["wheel", "pinion"] and "no round face" in look["text"]
     # And with its circles about a line that is no gear's, it covers nothing.
     assert told["gears_off_centre"]["report"]["covered"] == []
     assert look["numbers"]["shared"]["value"] > 1

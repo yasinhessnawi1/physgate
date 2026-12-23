@@ -59,6 +59,13 @@ def _gear(length: float = 6, z: float = 0, **gear: Any) -> dict[str, Any]:
     return {"gear": {"module": 1, "teeth": 20} | gear, "length": length, "at": [0, 0, z]}
 
 
+def _in_a_gap(radius: float, high: float) -> dict[str, Any]:
+    """What fills the gap between two teeth, ``high`` along the radius, away from the other gear."""
+    turn = math.radians(9 + 180)
+    at = (radius * math.cos(turn), radius * math.sin(turn), 0)
+    return _block((high, 2, 6), at, lies=[0, 0, 9])
+
+
 def _gears(apart: float = 20.0, *, a: Any = None, b: Any = None, **stated: Any) -> dict[str, Any]:
     """Module 1 with 20 teeth, twice, unless ``a`` or ``b`` is drawn otherwise about its middle."""
     relation = {
@@ -151,6 +158,14 @@ def _screwed(
         fasteners=[fastener],
         relations=[thread | {"material": material}, *more],
     )
+
+
+def _two_walls(open_at: float) -> dict[str, Any]:
+    """A screw through the two walls of a rail, whose hole is open in the wall at ``open_at``."""
+    cuts = [_block((18, 18, 3), (0, 0, 4.5)), _block((3, 10, 3), (0, 5, open_at))]
+    # The kernel lists a face it has just cut last. This one makes the open wall's hole the first.
+    cuts.append(_block((4, 4, 0.5), (0, 0, 9 - open_at)))
+    return _screwed(16, 7, {"up": _lid(9, cuts=cuts), "low": _tapped(8)}, seat=9)
 
 
 def _nutted(size: str, hole: float, length: float = 10) -> dict[str, Any]:
@@ -287,6 +302,20 @@ CASES: dict[str, Any] = {
     # Beside its teeth one gear has a plain disc as wide as they are, which the other runs into.
     "gear_beside_a_disc": _gears(a=_gear(12), b=_gear(z=3) | {"plus": [_rod(22, 6, (0, 0, -3))]}),
     "gears_leaning": _leaning(),
+    # A gear with a hub beside its teeth, both beside one long gear: the hub meets nothing.
+    "gear_with_a_hub": _gears(
+        a=_gear(8, -2) | {"plus": [_rod(14, 4, (0, 0, 4))]},
+        b=_gear(12),
+    ),
+    # As large as the stated gear in every way, with a tooth less.
+    "a_tooth_less": _gears(a=_gear(module=20 / 19, teeth=19, tip=0.95)),
+    # The stated gear but for one place: a gap filled at its bottom or half way up, a tooth cut
+    # short, teeth too long, and a ring about them.
+    "gap_filled_low": _gears(a=_gear() | {"plus": [_in_a_gap(9.0, 0.8)]}),
+    "gap_filled_half_way": _gears(a=_gear() | {"plus": [_in_a_gap(10.0, 0.5)]}),
+    "tooth_cut_short": _gears(a=_gear() | {"cuts": [_block((0.6, 3, 8), (-11.1, 0, 0))]}),
+    "teeth_too_long": _gears(a=_gear(tip=1.6)),
+    "teeth_in_a_ring": _gears(a=_gear() | {"plus": [_rod(26, 6, holes=[_hole(21.99)])]}),
     "gears_apart": _gears(20.4),
     "few_teeth": _gears(teeth_a=count(4), teeth_b=count(36)),
     "bevel": _case(
@@ -348,7 +377,42 @@ CASES: dict[str, Any] = {
         },
         seat=6,
     ),
+    # One wall of two is open, the upper or the lower: the screw is in the whole hole of the other.
+    "open_in_the_upper_wall": _two_walls(7.5),
+    "open_in_the_lower_wall": _two_walls(1.5),
+    # A thread in two walls: the screw ends in the second, and not far past the first.
+    "thread_in_two_walls": _screwed(
+        12, 6, {"up": _lid(), "low": _lid(9, 2.5, -9, cuts=[_block((18, 18, 3), (0, 0, -4.5))])}
+    ),
+    "set_screw_that_stands_out": _case(
+        {"low": _tapped(8)},
+        fasteners=[screw("s1", "M3", 10, "low", standard="ISO 4029", seat=mm([0, 0, 3.5]))],
+        relations=[
+            {"kind": "thread", "a": "s1", "b": "low", "engagement": mm(6.5), "material": "steel"}
+        ],
+    ),
     # Groups.
+    "two_far_groups": _case(
+        {
+            "base": _block((20, 20, 5)),
+            "boss": _block((5, 5, 5), (0, 0, 5)),
+            "cap": _block((2, 2, 2), (0, 0, 8.5)),
+            "c": _block((5, 5, 5), (100, 0, 0)),
+            "d": _block((5, 5, 5), (100, 0, 5)),
+            "e": _block((5, 5, 5), (200, 0, 0)),
+            "f": _block((5, 5, 5), (200, 0, 5)),
+        }
+    ),
+    # Its lower piece is an envelope 0.2 mm above the base, and may be out by half a millimetre.
+    "group_near_what_may_be_out": _case(
+        {
+            "base": _block((20, 20, 5)),
+            "boss": _block((5, 5, 5), (0, 0, 5)),
+            "cap": _block((2, 2, 2), (0, 0, 8.5)),
+            "d": _block((5, 5, 5), (7, 0, 10.2)),
+        },
+        piece("c", box(5, 5, 5, 0.5), (7, 0, 5.2)),
+    ),
     "far_group": _far_group(480),
     "near_group": _far_group(0),
     "group_held": _far_group(1.5),
@@ -359,7 +423,7 @@ CASES: dict[str, Any] = {
             "part": _block(
                 (4, 4, 4),
                 (0, 0, 2),
-                plus=[_block((4, 4, 4), (0, 0, 30)), _block((4, 4, 4), (0, 0, 60))],
+                plus=[_block((4, 4, 4), (0, 0, high)) for high in (30, 60, 90)],
             ),
         }
     ),
@@ -451,6 +515,11 @@ def _notes(told: dict[str, Any]) -> list[str]:
         "sold_and_not_listed",
         "open_hole",
         "hole_with_another_across_it",
+        "open_in_the_upper_wall",
+        "open_in_the_lower_wall",
+        "thread_in_two_walls",
+        "set_screw_that_stands_out",
+        "gear_with_a_hub",
         "near_group",
         "group_held",
         "many_poses",
@@ -585,7 +654,13 @@ def test_a_press_fit_no_one_makes_covers_nothing(told: Told, name: str, words: s
     [
         ("discs", "no teeth drawn"),
         ("discs_well_placed", "no teeth drawn"),
-        ("gears_of_other_teeth", "teeth"),
+        ("gears_of_other_teeth", "teeth at their"),
+        ("a_tooth_less", "19 teeth at their"),
+        ("gap_filled_low", "19 teeth at their roots"),
+        ("gap_filled_half_way", "19 teeth at their middle"),
+        ("tooth_cut_short", "19 teeth at their tips"),
+        ("teeth_too_long", "reach further than 11.00 mm"),
+        ("teeth_in_a_ring", "reach further than 11.00 mm"),
         ("gears_with_shallow_roots", "no gaps"),
         ("gears_shifted", "teeth"),
         ("gear_beside_a_disc", "no teeth drawn"),
@@ -614,6 +689,8 @@ def test_gears_that_miss_each_other_along_their_axis_or_stand_apart_are_found(to
     assert "20.40 mm apart" in apart["text"]
     half = lone(told["gears_half_beside"]["report"]["notes"])
     assert half["numbers"]["together"]["value"] == pytest.approx(3)
+    hub = lone(told["gear_with_a_hub"]["report"]["notes"])
+    assert hub["numbers"]["together"]["value"] == pytest.approx(8)
 
 
 def test_the_report_says_that_tooth_phase_is_not_checked(told: Told) -> None:
@@ -673,6 +750,18 @@ def test_a_hole_that_goes_all_round_is_not_called_open_for_its_bent_ends(told: T
     assert short["check"] == "hole" and "of thread in tube" in short["text"]
     for name in ("hole_in_a_tube", "hole_with_another_across_it"):
         assert not any("open on one side" in note for note in _notes(told[name])), name
+    # Nor is it called no round hole for the one that crosses it, or for a wall where it is open.
+    crossed = "hole_with_another_across_it"
+    for name in (crossed, "open_in_the_upper_wall", "open_in_the_lower_wall"):
+        assert not any("not one round hole" in note for note in _notes(told[name])), name
+
+
+def test_how_far_a_screw_stands_out_is_measured_from_the_last_wall_and_on_both_sides(
+    told: Told,
+) -> None:
+    assert not any("past low" in note for note in _notes(told["thread_in_two_walls"]))
+    out = [note for note in _notes(told["set_screw_that_stands_out"]) if "begins" in note]
+    assert "s1 begins 3.50 mm before low" in lone(out)
 
 
 def test_a_screw_far_past_what_holds_it_is_not_said_to_hold_less(told: Told) -> None:
@@ -689,9 +778,16 @@ def test_a_group_that_touches_nothing_else_is_found_with_how_far_it_is(told: Tol
     assert "base" in loose["text"]
 
 
+def test_every_group_is_found_and_one_that_may_touch_is_not_decided(told: Told) -> None:
+    loose = findings(told["two_far_groups"], "floating")
+    assert [one["about"] for one in loose] == [["c", "d"], ["e", "f"]]
+    groups = [one for one in findings(told["group_near_what_may_be_out"]) if len(one["about"]) > 1]
+    assert "not decided" in {one["check"] for one in groups if "hold each other" in one["text"]}
+
+
 def test_every_loose_solid_of_a_piece_is_found_and_not_the_first_alone(told: Told) -> None:
     loose = findings(told["second_loose_solid"], "floating")
-    assert sorted(one["numbers"]["gap"]["value"] for one in loose) == pytest.approx([28, 58])
+    assert sorted(one["numbers"]["gap"]["value"] for one in loose) == pytest.approx([28, 58, 88])
 
 
 def test_a_round_outside_is_no_hole(told: Told) -> None:

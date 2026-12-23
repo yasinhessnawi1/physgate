@@ -11,7 +11,8 @@ from __future__ import annotations
 import json
 import math
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -158,6 +159,16 @@ def test_every_line_through_a_soft_piece_is_counted(
     with pytest.raises(fit.NotReachedError, match="lines"):
         check.relations._pressed(object(), object(), (0.0, 0.0, 1.0))
     assert 0 < drawn.calls <= MOST
+
+
+@contextmanager
+def _stopped(limit: type[Exception]) -> Iterator[None]:
+    """What runs inside must raise ``limit``; to reach past the stand-ins is to have gone on."""
+    with pytest.raises(limit):
+        try:
+            yield
+        except AttributeError as exc:
+            pytest.fail(f"it went on past the place where its limit is reached: {exc}")
 
 
 def _pairs(fit: ModuleType, monkeypatch: pytest.MonkeyPatch, apart: float = 9.0) -> Counted:
@@ -437,7 +448,7 @@ def test_no_place_that_measures_or_looks_goes_on_where_its_limit_is_reached(
     if place in ("_between", "measure_near", "_held"):
         apart = fit.Pair(*check.bodies[:2], "gap", ["home"], 9.0)
         monkeypatch.setattr(check, "measure", lambda *_: apart)
-    with pytest.raises(fit.NotReachedError):
+    with _stopped(fit.NotReachedError):
         _asked(check, solids, place)()
 
 
@@ -585,7 +596,7 @@ def test_the_places_on_a_face_are_counted_or_refused_before_any_is_looked_up(
     monkeypatch.setitem(sys.modules, "build123d", kernel)
     monkeypatch.setattr(fit.solids, "PLACES", 100)
     refused = fit.NotReachedError if many <= 100 else fit.KernelRefusedError
-    with pytest.raises(refused):
+    with _stopped(refused):
         fit.solids.places_on(Face(), fit.Work(0, 0, 20 if many <= 100 else 10**6))
     assert projected.calls == 0
 
@@ -608,3 +619,16 @@ def test_a_hold_that_joins_a_group_is_not_called_unneeded(
     monkeypatch.setattr(check, "islands", lambda: None)
     check.run()
     assert [one.text for one in check.findings] == []
+
+
+@pytest.mark.parametrize("taken", [0.05, -0.5])
+def test_two_ways_that_disagree_are_refused_however_large_the_parts(
+    fit: ModuleType, monkeypatch: pytest.MonkeyPatch, taken: float
+) -> None:
+    # Ten litres, cut by a part that no way finds to share a thing with it but the volume left.
+    volumes = {"whole": 1e7, "left": 1e7 - taken, None: 0.0}
+    monkeypatch.setattr(fit.solids, "volume_of", volumes.__getitem__)
+    monkeypatch.setattr(fit.solids, "common", lambda *_: None)
+    monkeypatch.setattr(fit.solids, "less", lambda *_: "left")
+    with pytest.raises(fit.KernelRefusedError, match="one way"):
+        fit.solids.shared("whole", "whole")
