@@ -7,8 +7,11 @@ from typing import Any
 import pytest
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
-from physgate.build.guide.schema import Figure, Guide, Safety
+from physgate.build.guide.schema import Drawn, Figure, Guide, Part, Safety
 from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer.facts import Collected, Judged, Offer, ShoppingFact
+from physgate.build.guide.writer.facts import Figure as Rating
+from physgate.build.guide.writer.places import with_holders_rated
 
 
 @pytest.fixture(name="guide")
@@ -86,3 +89,63 @@ def test_nobody_is_told_to_turn_a_motor_s_shaft_by_hand(guide: Guide) -> None:
     assert held is not None
     assert held.steps[0].title == "Look at what will move"
     assert "Do not turn it by hand" in held.steps[0].text
+
+
+def _fuse(name: str, rating: float | None, over: bool = False) -> ShoppingFact:
+    rated = None if rating is None else Rating(value=rating, unit="A")
+    judged = Judged.model_construct(
+        category="fuse", rating=rated, over=(rated,) if over else (), plus=None, minus=None
+    )
+    return ShoppingFact.model_construct(
+        part_number=name, offers=(Offer.model_construct(part=name),), safety=judged
+    )
+
+
+@pytest.mark.parametrize(
+    ("fuses", "rated"),
+    [
+        ((_fuse("Fuse", 1.5),), 1.5),
+        ((_fuse("Fuse", 1.5), _fuse("Spare fuse", 2.0)), None),
+        ((_fuse("Fuse", 1.5), _fuse("Other", 1.5, over=True)), None),
+        ((), None),
+    ],
+)
+def test_a_fuse_holder_is_rated_as_the_one_fuse_that_goes_into_it(
+    fuses: tuple[ShoppingFact, ...], rated: float | None
+) -> None:
+    holder, fuse = (
+        Part.model_construct(
+            id=name, name=name, drawn=Drawn.model_construct(name=name),
+            safety=Safety(category="fuse"),
+        )
+        for name in ("fuse_holder", "cartridge_fuse")
+    )  # fmt: skip
+    collected = Collected.model_construct(components=(), shopping=fuses)
+    first, second = with_holders_rated([holder, fuse], collected)
+    assert first.safety is not None
+    assert (None if first.safety.rating is None else first.safety.rating.value) == rated
+    assert second == fuse
+
+
+def test_a_battery_with_a_plug_is_plugged_in_and_its_wires_are_never_cut(guide: Guide) -> None:
+    held = _with(guide, "lithium_battery")
+    named = {"battery": "lipo_2s_xt60"}
+    parts = [
+        one.model_copy(update={"drawn": Drawn.model_construct(name=named["battery"], sizes={})})
+        if one.safety is not None and one.safety.category == "lithium_battery"
+        else one
+        for one in held.parts
+    ]
+    socket = parts[0].model_copy(
+        update={"id": "socket", "drawn": Drawn.model_construct(name="xt60_socket", sizes={})}
+    )
+    plugged = held.model_copy(update={"parts": (*parts, socket)})
+    for one, wanted in ((held, False), (plugged, True)):
+        steps = fixed.tests(one)
+        assert steps is not None
+        joins = next(s.text for s in steps.steps if s.title.startswith("Connect the battery"))
+        assert ("push the plug of the battery into the XT60 socket" in joins) is wanted
+        assert ("make the joints of" in joins) is not wanted
+        live = [fixed.wiring_words(one, w) for w in one.wiring if fixed._live(one, w)]
+        assert live
+        assert all(("Never cut it off" in text) is wanted for text in live)

@@ -10,8 +10,9 @@ Parts of the power are never in an action. What a step says of them is in :mod:`
 
 from __future__ import annotations
 
+import contextlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -23,7 +24,7 @@ from physgate.build.guide.solids import Placed, shared_box, touches
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.meshes import sides_of
 from physgate.build.guide.writer.places import stands_on
-from physgate.build.guide.writer.said import begun, is_power, the
+from physgate.build.guide.writer.said import begun, is_power, short_name, the
 from physgate.build.guide.writer.work import Sources
 
 Verb = Literal[
@@ -275,6 +276,60 @@ _ASKS: Mapping[Verb, tuple[str, str]] = {
     "stretch_round": ("reaches_into", "go round"),
     "stick": ("touch", "touch"),
 }
+
+
+#: What is said of several parts in one sentence, where the same is done with each.
+_TOGETHER: frozenset[Verb] = frozenset(
+    {"set_on", "hold_under", "put_against", "slide_into", "push_onto", "push_through",
+     "stretch_round", "lay_down"}
+)  # fmt: skip
+
+
+def together(action: Action, held: Told, bench: Bench, named: Collection[str]) -> list[Action]:
+    """``action``, and the same with each part of the step that has the same name for a reader.
+
+    A design may tell its four feet apart; a person holds four feet. ``named`` are the parts the
+    step's other actions are about.
+    """
+    found = [action]
+    if action.do not in _TOGETHER:
+        return found
+    ours = {bench.kind(one) for one in bench.ones(action.part)}
+    names = {short_name(bench.parts[kind]) for kind in ours}
+    for kind in dict.fromkeys(bench.coming.values()):
+        if short_name(bench.parts[kind]) not in names or kind in ours or kind in named:
+            continue
+        if held.parts & {one for one, of in bench.coming.items() if of == kind}:
+            continue
+        twin = action.model_copy(update={"part": kind})
+        with contextlib.suppress(ActionError):
+            told(twin, bench)
+            found.append(twin)
+    return found
+
+
+def in_words(actions: Sequence[Action], bench: Bench) -> list[Told]:
+    """The actions of one step that hold, each told once: what is done alike in one sentence."""
+    said: list[Told] = []
+    held: list[list[Action]] = []
+    for one in actions:
+        last = held[-1][0] if held else None
+        if last is not None and one.do in _TOGETHER and (one.do, one.to) == (last.do, last.to):
+            held[-1].append(one)
+        else:
+            held.append([one])
+    for alike in held:
+        each = [told(one, bench) for one in alike]
+        if len(alike) == 1:
+            said += [each[0]] if each[0].text not in [one.text for one in said] else []
+            continue
+        form, _ = _SAID[alike[0].do]
+        parts = bench.counted([one.part for one in alike])
+        to = bench.counted(alike[0].to) if alike[0].to else ""
+        title = form.format(part=parts, to=to)
+        about = frozenset(part for one in each for part in one.parts)
+        said.append(Told(title, f"{title}.", each[0].right_when, about))
+    return said
 
 
 def told(action: Action, bench: Bench) -> Told:

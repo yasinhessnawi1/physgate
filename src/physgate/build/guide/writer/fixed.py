@@ -50,7 +50,7 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.warnings import dangerous
 from physgate.build.guide.writer.actions import AS_SHOWN, Told
-from physgate.build.guide.writer.said import is_power, several, short_name, the
+from physgate.build.guide.writer.said import is_power, several, short_name, side, the
 
 BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
 _BATTERY: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
@@ -76,6 +76,10 @@ LAST_POWER = (
 STOP_AT_ONCE = (
     "If anything gets hot, smells, smokes or sparks, disconnect the power at once. Leave it alone "
     "until it is cold, and then look for the fault."
+)
+KEEP_PLUG = (
+    "The battery's wires end in a yellow plug, and that plug goes into the XT60 socket. Never cut "
+    "it off, and join nothing to the battery's own wires."
 )
 BATTERY_FIRE = (
     "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: get "
@@ -167,9 +171,19 @@ def step_words(
             f"{_put(the(live), sum(n for _, n in live) > 1)} Leave it unplugged, and let no metal "
             "touch its ends."
         )
+    small = [one for one in left_out if one.role == "fastener"]
+    left_out = [one for one in left_out if one.role != "fastener"]
+    if small:
+        names = the((one, None if one.count is None else one.count.value) for one in small)
+        usual = " A washer usually lies under the head of a screw, or under a nut."
+        text.append(
+            f"The pictures do not show {names}, because the design does not record where each "
+            f"goes.{usual if any('washer' in one.name.lower() for one in small) else ''} If you "
+            "cannot tell, ask someone who knows the design."
+        )
     if left_out:
         names = the((one, None if one.count is None else one.count.value) for one in left_out)
-        more = " Do not connect it." if any(is_power(one) for one in left_out) else ""
+        more = " Connect nothing of this yet." if any(is_power(one) for one in left_out) else ""
         text.append(
             f"The design does not record the place of {names}.{more} Ask someone who knows the "
             "design before you go on."
@@ -202,6 +216,12 @@ def _live(guide: Guide, step: WiringStep) -> bool:
     return any(_is(one, _LIVE) for one in sides)
 
 
+def _plugged(guide: Guide) -> bool:
+    """Whether the battery has the plug that goes into the socket of this design."""
+    drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
+    return {"lipo_2s_xt60", "xt60_socket"} <= drawn
+
+
 def _wires(step: WiringStep) -> str:
     return "; ".join(
         f"{one.start} to {one.end} with {'an' if one.colour[0] in 'aeiou' else 'a'} "
@@ -214,13 +234,19 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     """What stands beside one picture of the wiring."""
     if len(step.wires) > MOST_WIRES:
         said = (
-            f"On the left is {step.left}, on the right {step.right}. Join each pin on the left to "
-            "the one beside it on the right, with a wire in the colour between them, one at a time."
+            f"On the left is {side(step.left)}, on the right {side(step.right)}. "
+            "Join each pin on the left to the one beside it on the right, with a wire in the "
+            "colour between them, one at a time."
         )
     else:
-        said = f"On the left is {step.left}, on the right {step.right}. Join {_wires(step)}."
+        said = (
+            f"On the left is {side(step.left)}, on the right {side(step.right)}. "
+            f"Join {_wires(step)}."
+        )
     if _live(guide, step):
         said = f"{NOT_YET if guide.assembly else NEVER_YET} {said}"
+        if _plugged(guide):
+            said += f" {KEEP_PLUG}"
     return said[:1200]
 
 
@@ -246,7 +272,7 @@ def checks(guide: Guide) -> DoList | None:
     for part in guide.parts:
         if part.safety is None:
             continue
-        name = short_name(part)
+        name = the([(part, 1)])
         if part.safety.category == "polarised_capacitor" and part.safety.polarity is not None:
             legs = part.safety.polarity
             steps.add(
@@ -423,6 +449,7 @@ def tests(guide: Guide) -> DoList | None:
         joints = "; ".join(_wires(one) for one in guide.wiring if _live(guide, one))
         where = f"picture{'' if len(at) == 1 else 's'} {several([str(n) for n in at])}"
         shown = _shows([one.id for one in live][:3])
+        plug = bool(battery) and _plugged(guide)
         switch = [one for one in guide.parts if _pictured(one, "slide_switch_board")]
         if battery:
             steps.add(
@@ -439,7 +466,14 @@ def tests(guide: Guide) -> DoList | None:
             steps.add(
                 "See that plus meets plus",
                 "Hold the battery beside what it is to be joined to, and do not join them yet. "
-                f"By {where} of the wiring: {joints}.",
+                f"By {where} of the wiring: {joints}."
+                + (
+                    " The plug and the socket are each marked + and - on their sides. Follow the "
+                    "wire from the + of the socket: it goes where the red wire of the battery "
+                    "has to go."
+                    if plug
+                    else ""
+                ),
                 right="The plus end you measured meets the plus side, and the minus end the minus "
                 "side.",
                 warning="A battery the wrong way round can destroy the electronics at once. If you "
@@ -457,7 +491,12 @@ def tests(guide: Guide) -> DoList | None:
             "Connect the battery, last of all" if battery else "Connect the power, last of all",
             f"{LAST if battery else LAST_POWER} Have someone hold the robot, or stand it on a "
             "box, so that its wheels and moving parts touch nothing and it cannot fall. "
-            f"Then make the joints of {where} of the wiring: {joints}.",
+            + (
+                f"Then push the plug of the battery into the XT60 socket, which makes the joints "
+                f"of {where} of the wiring. It goes in one way round only: do not force it."
+                if plug
+                else f"Then make the joints of {where} of the wiring: {joints}."
+            ),
             right="Nothing gets hot, smells or smokes.",
             warning=f"{STOP_AT_ONCE} {BATTERY_FIRE}" if battery else STOP_AT_ONCE,
             shows=shown,

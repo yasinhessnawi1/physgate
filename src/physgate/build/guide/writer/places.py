@@ -1598,6 +1598,32 @@ def safety_of(found: Judged) -> Safety | None:
     )
 
 
+def with_holders_rated(parts: Sequence[Part], collected: Collected) -> list[Part]:
+    """``parts``, a fuse holder rated as the one fuse of the design that goes into it.
+
+    A holder has no fuse of its own, so nothing gives it a rating. Where the design states two
+    ratings of fuses, or its records disagree on one, nothing is taken for it.
+    """
+    judged = [
+        *(one.safety for one in collected.components),
+        *(one.safety for one in collected.shopping),
+    ]
+    fuses = [one for one in judged if one.category == "fuse"]
+    ratings = {(one.rating.value, one.rating.unit) for one in fuses if one.rating is not None}
+    if len(ratings) != 1 or any(one.over for one in fuses):
+        return list(parts)
+    ((value, unit),) = ratings
+    rated = Safety(category="fuse", rating=Figure(value=float(value), unit=unit))
+    return [
+        one.model_copy(update={"safety": rated})
+        if one.drawn is not None
+        and one.drawn.name == "fuse_holder"
+        and one.safety == Safety(category="fuse")
+        else one
+        for one in parts
+    ]
+
+
 def resolve(work: Work, collected: Collected, references: References) -> Resolved:
     """Every part of the run at the place its record gives, or on the list of those without."""
     one = _Resolver(work, collected, references)
@@ -1607,4 +1633,5 @@ def resolve(work: Work, collected: Collected, references: References) -> Resolve
     one.unnamed()
     out = one.finish()
     _for_the_page(out, work, collected, references)
+    out.parts = with_holders_rated(out.parts, collected)
     return out

@@ -117,6 +117,13 @@ ain aout aref bat bin bout enc lipo mah mic miso mosi mot mpu pwma pwmb raw sda 
 vout vreg vo
 """
 _WIRED = NAMES | frozenset(_ELECTRIC.split())
+
+
+def is_known(word: str) -> bool:
+    """Whether ``word`` is a usual one for a part, electric or not."""
+    return word.lower() in _WIRED
+
+
 #: A code's own letters are few, and it has no vowel or stands beside a digit. "Put", "in" and "it"
 #: are as short as many a code, and a whole order can be made of them.
 _CODE = 4

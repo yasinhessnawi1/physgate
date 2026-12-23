@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide
 from physgate.build.guide.solids import Placed, Vec
 from physgate.build.guide.writer.said import several
-from physgate.build.guide.writer.words import is_name
+from physgate.build.guide.writer.words import is_known
 
 FORMAT = "physgate.assembly_fit/1"
 MAX_BYTES = 4 * 1024 * 1024
@@ -177,9 +177,9 @@ def of_this_run(report: FitReport, pieces: Iterable[str]) -> None:
 
 
 def _said(name: str) -> str:
-    words = _base(name).replace("_", " ")
+    words = re.sub(r"^[a-z](?= )", lambda one: one[0].upper(), _base(name).replace("_", " "))
     # A run may call a screw j3_right: that is no name to a reader, so it is quoted as one.
-    telling = any(is_name(one) for one in words.split() if one not in ("left", "right"))
+    telling = any(is_known(one) for one in words.split() if one not in ("left", "right"))
     whole = f"a {words}" if telling else f"the part “{words}”"
     for end in ("head", "nut"):
         if name.endswith(f" {end}"):

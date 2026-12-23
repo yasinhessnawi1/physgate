@@ -29,7 +29,17 @@ from physgate.build.guide.schema import (
     Sides,
 )
 from physgate.build.guide.solids import Placed, Shapes, rotation
-from physgate.build.guide.writer.actions import Action, ActionError, Bench, LineOf, told, tool_for
+from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer.actions import (
+    Action,
+    ActionError,
+    Bench,
+    LineOf,
+    in_words,
+    together,
+    told,
+    tool_for,
+)
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
@@ -446,6 +456,40 @@ def test_an_action_is_about_something_its_step_brings() -> None:
         _told(("plate", "block"), do="set_on", part="block", to=("plate",))
 
 
+def test_what_is_done_alike_is_said_in_one_sentence_of_all_it_is_true_of() -> None:
+    parts = PARTS | {one.id: one for one in (
+        _part("foot_a", name="Foam foot, 9 mm"), _part("foot_b", name="Foam foot, 8 mm"),
+        _part("foot_c", name="Foam foot, far off"), _part("lid"),
+    )}  # fmt: skip
+    solids = SOLIDS | {
+        "foot_a": _box((4, 4, 4), (-15, -15, 4)), "foot_b": _box((4, 4, 4), (-15, 15, 4)),
+        "foot_c": _box((4, 4, 4), (90, 0, 4)), "lid": _box((4, 4, 4), (15, -15, 4)),
+    }  # fmt: skip
+    coming = {one: one for one in ("foot_a", "foot_b", "foot_c", "lid")}
+    bench = Bench(parts, solids, coming, {"plate": "plate"}, Sources(rig.work({})))
+    foot, lid = (Action(do="set_on", part=one, to=("plate",)) for one in ("foot_a", "lid"))
+    assert [one.part for one in together(foot, told(foot, bench), bench, {"foot_a", "plate"})] == [
+        "foot_a", "foot_b",
+    ]  # fmt: skip
+    assert together(foot, told(foot, bench), bench, {"foot_a", "foot_b"}) == [foot]
+    both = [*together(foot, told(foot, bench), bench, set()), lid]
+    (said,) = in_words(both, bench)
+    assert said.text == "Set the 2 foam feet and the lid on the plate."
+    assert said.parts == {"foot_a", "foot_b", "lid", "plate"}
+    against = lid.model_copy(update={"do": "put_against"})
+    assert len(in_words([foot, against], bench)) == 2
+    assert len(in_words([foot, foot], bench)) == 1
+
+
+def test_a_washer_without_a_place_of_its_own_stops_nobody() -> None:
+    washer = _part("washer", "washer", role="fastener", name="Washer, height 0.5 mm")
+    small = fixed.step_words(PARTS, {}, (), [washer])
+    assert "usually lies under the head of a screw" in small.text[0]
+    assert "before you go on" not in small.text[0]
+    big = fixed.step_words(PARTS, {}, (), [PARTS["block"]])
+    assert "Ask someone who knows the design before you go on." in big.text[0]
+
+
 def test_the_examples_an_ai_is_shown_are_of_the_form_it_is_asked_for() -> None:
     shown = re.findall(r'^\{"brings".*\}$', ASSEMBLY, re.MULTILINE)
     assert len(shown) == 2
@@ -463,9 +507,7 @@ def test_parts_are_named_with_how_many_there_are() -> None:
     assert named_so("Lock nut M3", 4) == "the 4 lock nuts M3"
     assert named_so("Lock nut M3", 1) == "the lock nut M3"
     assert named_so("Lock nut M3", None) == "the lock nut M3"
-    assert named_so("Snap-action switch with a 16.7 mm lever", 2) == (
-        "the 2 snap-action switches with a 16.7 mm lever"
-    )
+    assert named_so("Snap-action switch with a 16.7 mm lever", 2) == ("the 2 snap-action switches")
     assert named_so("Shim washer DIN 988, 3 x 6 mm", 8) == "the 8 shim washers DIN 988"
     assert named_so("Foam foot", 4) == "the 4 foam feet"
     assert named_so("PTFE tape, as pads", 3) == "the 3 pieces of PTFE tape"

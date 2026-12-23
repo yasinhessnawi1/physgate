@@ -41,8 +41,8 @@ def is_power(part: Part) -> bool:
 
 
 def short_name(part: Part) -> str:
-    """A part's name in a sentence: up to its first comma or bracket."""
-    return part.name.partition(",")[0].partition(" (")[0].strip() or part.name
+    """A part's name in a sentence: up to its first comma or bracket, or to what it comes with."""
+    return re.split(r",| \(| with ", part.name, maxsplit=1)[0].strip() or part.name
 
 
 def _low(name: str) -> str:
@@ -51,6 +51,14 @@ def _low(name: str) -> str:
     if first in _PROPER or re.fullmatch(r"[A-Z][a-z-]+", first) is None:
         return name
     return name[0].lower() + name[1:]
+
+
+def side(name: str) -> str:
+    """One side of a wiring picture in a sentence: "the motor driver", but "J2"."""
+    plain = re.match(r"[A-Z][a-z-]+\b", name) is not None
+    if name.lower().startswith("the "):
+        return _low(name)
+    return f"the {_low(name)}" if plain else name
 
 
 def _more(name: str) -> str | None:

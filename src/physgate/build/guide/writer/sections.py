@@ -37,7 +37,7 @@ from physgate.build.guide.schema import (
     Text,
 )
 from physgate.build.guide.writer import fixed
-from physgate.build.guide.writer.actions import Action, ActionError, Bench, Told, told
+from physgate.build.guide.writer.actions import Action, ActionError, Bench, in_words, together, told
 from physgate.build.guide.writer.catalogue import shown
 from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
@@ -320,13 +320,15 @@ class Building:
             for part in coming.values():
                 when.setdefault(part, at)
             bench = Bench(parts, self.resolved.solids, coming, there, self.sources)
-            did: list[Told] = []
+            hold: list[Action] = []
             before = len(refused)
+            named = {name for one in step.actions for name in (one.part, *one.to, *one.using)}
             for n, action in enumerate(step.actions):
                 try:
-                    did.append(told(action, bench))
+                    hold += together(action, told(action, bench), bench, named)
                 except ActionError as exc:
                     refused.append(f"step {at + 1}, action {n + 1}: {exc}")
+            did = in_words(hold, bench)
             left = [parts[one] for one, n in ordered.told.items() if n == at]
             words = fixed.step_words(parts, coming, did, left)
             done.append(
