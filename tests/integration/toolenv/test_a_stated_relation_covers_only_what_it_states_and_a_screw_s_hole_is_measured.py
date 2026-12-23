@@ -217,6 +217,7 @@ CASES: dict[str, Any] = {
     "hole_under_the_tap": _tapped(tapped=2.3),
     "hole_over_the_tap": _tapped(tapped=2.8),
     "hole_off_the_middle": _tapped(off=0.08),
+    "hole_off_a_little": _tapped(off=0.04),
     "no_hole": _tapped(tapped=None),
     "clearance_too_small": _tapped(clearance=3.1),
     "clearance_off_a_little": _tapped(lid_off=0.19),
@@ -332,6 +333,7 @@ def _checks(told: dict[str, Any]) -> list[str]:
         "nut",
         "nut_flat_to_a_wall",
         "clearance_off_a_little",
+        "hole_off_a_little",
         "thread_on_the_move",
     ],
 )

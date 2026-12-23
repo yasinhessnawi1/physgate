@@ -4,10 +4,11 @@ Some pieces share space on purpose. A relation says which, and how much, and cov
 more; what is left over is a clash like any other:
 
 - **thread**: the ring between the thread's minor and nominal diameter, around the screw's shank
-  alone, along the stated length of engagement from the head's side. A head, a nut or a washer is
-  another body and is never asked about a thread. The length is measured on lines along the thread,
-  all around it: in a round wall they differ, and the stated one lies between the least and the
-  most;
+  alone, along the stated length of engagement from the head's side. Where all that is left lies
+  further in by no more than a tapped hole may lie off the screw's axis, that is covered too. A
+  head, a nut or a washer is another body and is never asked about a thread. The length is measured
+  on lines along the thread, all around it: in a round wall they differ, and the stated one lies
+  between the least and the most;
 - **press fit**: the ring between the shaft and the bore, where the difference of their diameters
   is no more than stated, nor than the tightest fit of that diameter in ISO 286
   (:data:`fastener_table.TIGHTEST`); deeper than that, it covers nothing. Where two pieces meet in
@@ -300,14 +301,18 @@ class Relations:
         least, most = min((line for line in lines if line > 0), default=0.0), max(lines)
         # In a round wall the thread starts sooner on one side: what it starts sooner by is its own.
         left = stated + math.fsum(end - start for start, end in stretches) - least
+        beside = cover.left
         for start, end in stretches:
             if left > 0:
-                self.work.measure()
-                zone = at * solids.ring(
-                    outer, inner, start - SKIN_MM, min(end, start + left) + SKIN_MM
-                )
-                cover.left = solids.less(cover.left, zone)
+                self.work.measure(2)
+                low, high = start - SKIN_MM, min(end, start + left) + SKIN_MM
+                cover.left = solids.less(cover.left, at * solids.ring(outer, inner, low, high))
+                wide = solids.ring(outer, inner - 2 * OFF_AXIS_MM, low, high)
+                beside = solids.less(beside, at * wide)
             left -= end - start
+        if solids.volume_of(beside) <= SHARED_MM3:
+            # All that is left is the wall of a hole no further off the axis than one may be.
+            cover.left = beside
         self._need(relation)
         if least > stated + LENGTH_MM:
             text = (

@@ -66,7 +66,11 @@ TOLERANCES: Mapping[str, Mapping[str, Any]] = {
         "mm",
         "a thread length, a gear's circle or a centre distance is missed by more than this",
     ),
-    "off_axis": _entry(0.05, "mm", "a tapped hole further off the screw's axis is a finding"),
+    "off_axis": _entry(
+        0.05,
+        "mm",
+        "a tapped hole further off the screw's axis is a finding, and one no further is none",
+    ),
     "face_size": _entry(
         1e-4, "mm", "a size read off a face, or a stated depth, is met this closely"
     ),
