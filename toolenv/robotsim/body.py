@@ -326,7 +326,7 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
         "robot",
         ("robotsim_robot", "name", "parts", "wheels", "contacts", "imu", "motor", "motors",
          "battery", "firmware"),
-        ("own", "meshes", "analog"),
+        ("own", "meshes", "analog", "weight_ahead"),
     )  # fmt: skip
     if raw["robotsim_robot"] != VERSION:
         raise RobotError(f"robot.robotsim_robot is not {VERSION}")
@@ -355,6 +355,10 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
     if not all(items.values()):
         raise RobotError("the parts list holds no body, or no wheel on one side (y left)")
     body_mass, body_centre, body_inertia = _together(items["body"])
+    if "weight_ahead" in raw:
+        # The parts as built: their common weight, further forward than the list puts it.
+        ahead = reader.number(raw["weight_ahead"], "weight_ahead", "length", low=-math.inf)
+        body_centre = body_centre + np.array([ahead, 0, 0])
     wheels = [_together(items[side]) for side in SIDES]
     if abs(wheels[0][0] - wheels[1][0]) > 0.01 * wheels[0][0]:
         raise RobotError("the two wheels do not weigh the same")

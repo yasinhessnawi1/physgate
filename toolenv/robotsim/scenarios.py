@@ -114,7 +114,7 @@ class Case:
     alone: int = 0
     drawn: int = 0
     seed: int = 0
-    #: The scenario in which the fine values of a number that spoils the swept one are sought.
+    #: The scenario in which the fine values of each number are sought; the swept one if none.
     fine: str | None = None
     #: What a firmware is, in a few words, for the page.
     firmwares: dict[str, str] = field(default_factory=dict)
@@ -354,6 +354,8 @@ def run(job: Job) -> dict[str, Any]:
         "fell_before_anything_was_done": fell_before(measured),
         "recovered_instead_of_falling": recovered(scenario.expect, measured),
         "as_the_design_wants": verdict,
+        # The verdict before the run was made again with the model's own choices made otherwise.
+        "as_usually_modelled": verdict,
         "why": why,
         "flips_with": [],
         "measured": measured,
@@ -456,27 +458,27 @@ def simulate_case(
 
         runs = every(plan, "scenarios")
 
-        def through(name: str, setting: dict[str, Any], ticked: bool = True) -> list[str]:
-            """The scenarios a robot is to stand through and did: as it should, or at all."""
+        def through(name: str, setting: dict[str, Any], how: Callable[[Any], bool]) -> list[str]:
+            """The scenarios a robot is to stand through and, by ``how``, did."""
             return [
                 r["scenario"]
                 for r in runs
                 if (r["firmware"], r["setting"]) == (name, setting)
                 and r["scenario"] in to_stand
-                and (
-                    r["as_the_design_wants"] is True
-                    if ticked
-                    else r["measured"]["outcome"]["value"] == STOOD
-                )
+                and how(r)
             ]
 
-        shown = max(settings, key=lambda s: max(len(through(f, s)) for f in firmwares))
+        def usual(run: dict[str, Any]) -> bool:
+            """As it should, the model's choices made as usual."""
+            return run["as_usually_modelled"] is True
+
+        shown = max(settings, key=lambda s: max(len(through(f, s, usual)) for f in firmwares))
         # What only a choice of the model decides is not decided, so each choice is made otherwise
         # wherever the page would show a run or call a way of putting it together a good one.
         again = [
             (at, other)
             for at, first in enumerate(plan)
-            if first.setting == shown or len(through(first.firmware, first.setting)) > 0
+            if first.setting == shown or through(first.firmware, first.setting, usual)
             for other in _others(first, ranges)
         ]
         others: dict[int, list[dict[str, Any]]] = {}
@@ -502,8 +504,8 @@ def simulate_case(
             if told["flips_with"]:
                 told["why"] = "it depends on a choice of the model that nothing settles"
 
-        best = max(firmwares, key=lambda name: len(through(name, shown)))
-        stands = bool(through(best, shown))
+        best = max(firmwares, key=lambda name: len(through(name, shown, usual)))
+        stands = bool(through(best, shown, usual))
         faults, grid, alone, drawn, fine = [], [], [], [], []
         if stands and case.fault is not None:
             faults = every([job(best, named[case.fault], shown, f) for f in FAULTS], "faults")
@@ -545,7 +547,12 @@ def simulate_case(
                         tell(f"{what} at {value:g}")
                         return one["as_the_design_wants"] is True
 
-                    return _fine(entry, bad, is_fine) if bad else None
+                    # A longer scenario may find what the swept one was too short to show.
+                    if not bad and longer is swept:
+                        return None
+                    found = _fine(entry, bad, is_fine)
+                    whole = all(found[end]["fine_to_the_end"] for end in ("from", "to"))
+                    return None if whole else found
 
                 # Each number's search waits on its own runs, so several go on at once.
                 with ThreadPoolExecutor(workers) as threads:
@@ -591,8 +598,15 @@ def simulate_case(
         "settings": [
             {
                 "setting": setting,
-                "stood_through": {name: through(name, setting) for name in firmwares},
-                "upright_through": {name: through(name, setting, False) for name in firmwares},
+                # Surely, with the model's choices as usual, and at all.
+                **{
+                    called: {name: through(name, setting, how) for name in firmwares}
+                    for called, how in (
+                        ("stood_through", lambda r: r["as_the_design_wants"] is True),
+                        ("usually_stood_through", usual),
+                        ("upright_through", lambda r: r["measured"]["outcome"]["value"] == STOOD),
+                    )
+                },
                 "forward_is_back_for": [
                     name
                     for name in firmwares

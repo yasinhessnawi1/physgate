@@ -71,6 +71,8 @@ NAMES = {
     "motor.friction_torque": "friction in the motor and its gears",
     "motor.gear_play": "play in the gears",
     "battery.resistance": "resistance of the battery and its leads",
+    "weight_ahead": "place of the body's weight, ahead (+) or back (-) of where the parts list "
+    "puts it",
 }  # fmt: skip
 #: What a person can do about an assumed number that spoils the run, by how its name begins.
 DO = {
@@ -79,6 +81,8 @@ DO = {
     "robot is still, and subtract it.",
     "imu.accel_zero": "Hold the robot exactly upright and still, and read this sensor against "
     "what gravity alone gives. If it is outside that, the program must subtract the difference.",
+    "weight_ahead": "Fix every part exactly where the drawing has it, the heavy ones above all. "
+    "Then find where the finished body balances on a thin edge, and compare it with the design.",
 }
 MEASURE = "Measure it on the real part."
 #: What of the list of things not covered stands on the first page, in its short words.
@@ -87,6 +91,8 @@ UNITS = {"1": "", "deg": "degrees", "deg/s": "degrees/s", "m/s**2": "m/s\u00b2",
          "N*m": "N\u00b7m", "kg*m**2": "kg\u00b7m\u00b2"}  # fmt: skip
 STOOD, FELL = "stood", "fell"
 _PLOT = (330, 150)
+#: Slower than this, in m/s, a robot is told to have come to rest: 6 cm in a minute.
+AT_REST = 0.001
 _MARGIN = (44, 8, 10, 22)  # left, right, top, bottom
 
 
@@ -176,7 +182,10 @@ def _what_happened(run: dict[str, Any]) -> str:
     if value == STOOD:
         seen = " It did not fall, so what follows a fall was not seen."
         drift = run["how_it_stood"]["drift"]
-        moving = f" and at the end still moved at {_quantity(drift)}" if drift else ""
+        moving = ""
+        if drift:
+            still = drift["value"] < AT_REST
+            moving = " and came to rest" if still else f" and still moved at {_quantity(drift)}"
         return (
             f"Stood. It leant {_quantity(measured['largest_tilt'])} at most, turned "
             f"{abs(measured['turned']['value']):.0f} degrees, ended "
@@ -219,13 +228,15 @@ def _why(run: dict[str, Any]) -> str:
         )
     if run["why"] is None or run["why"] == run["measured"]["outcome"]["reason"]:
         return ""
+    if run["fell_before_anything_was_done"]:
+        return "So this says nothing about what was to be done to it."
     return f"{escape(_capital(run['why']))}."
 
 
 def _otherwise(what: str) -> str:
     for name, words in NAMES.items():
         what = what.replace(name, words)
-    return what.removesuffix(" 1")
+    return what.removesuffix(" 1").replace("N*m", UNITS["N*m"])
 
 
 def _left(check: dict[str, Any]) -> str:
@@ -255,7 +266,8 @@ def _pointer(run: dict[str, Any]) -> str:
     first = run["look_first_at"]
     if first is not None:
         return f"Look first at {_tag('b', escape(first['role']))}: {_left(first)}."
-    return f"Cause not clear. Out of limits, the first first: {'; '.join(map(_left, left))}."
+    more = f"; and {len(left) - 2} more, in the details" if len(left) > 2 else ""
+    return f"Cause not clear. Out of limits first: {'; '.join(map(_left, left[:2]))}{more}."
 
 
 # ---- plots ------------------------------------------------------------------------------------
@@ -376,40 +388,18 @@ def _plots(run: dict[str, Any], limits: dict[str, Any]) -> str:
 # ---- the page's parts -------------------------------------------------------------------------
 
 
-def _full(report: dict[str, Any], name: str) -> list[dict[str, Any]]:
+def _full(report: dict[str, Any], name: str, how: str) -> list[dict[str, Any]]:
     """The settings in which a firmware stood through everything it was to stand through."""
-    wanted = report["to_stand_through"]
-    return [s for s in report["settings"] if s["stood_through"][name] == wanted]
+    return [s for s in report["settings"] if s[how][name] == report["to_stand_through"]]
 
 
 def _verdicts(report: dict[str, Any]) -> list[str]:
-    """What each firmware's robot did, one sentence or two each."""
-    ways, wanted = len(report["settings"]), len(report["to_stand_through"])
+    """What each firmware's robot did, a few sentences each."""
     out = []
     for name, about in report["firmwares"].items():
-        full = _full(report, name)
         is_what = f" ({escape(about['is'])})" if about.get("is") else ""
-        start = f"{_tag('b', escape(_capital(name)))} firmware{is_what}: "
-        if not full:
-            most = max((len(s["stood_through"][name]) for s in report["settings"]), default=0)
-            asked = "the run" if wanted == 1 else f"all {wanted} runs"
-            told = (
-                f"the robot does not balance. Of the {_plural(wanted, 'run')} in which it must "
-                "stand, it stood in none"
-                if not most
-                else f"no way of building it stood as it should in {asked}; the best stood in "
-                f"{most}"
-            )
-            told += f", in any of the {ways} ways it may be put together." if ways > 1 else "."
-            out.append(start + told)
-            continue
-        if ways == 1:
-            out.append(start + "the robot balances in the simulation.")
-            continue
         out.append(
-            f"{start}the robot balances in {len(full)} of the {ways} ways it may be put together: "
-            + "; or ".join(escape(_setting(s["setting"])) for s in full)
-            + "."
+            f"{_tag('b', escape(_capital(name)))} firmware{is_what}: {_verdict(report, name)}"
         )
     if any(s["forward_is_back_for"] for s in report["settings"]):
         out.append(
@@ -417,6 +407,47 @@ def _verdicts(report: dict[str, Any]) -> list[str]:
             "forward, it would go backward."
         )
     return out
+
+
+def _verdict(report: dict[str, Any], name: str) -> str:
+    """What one firmware's robot did in the runs it was to stand through."""
+    ways, wanted = len(report["settings"]), len(report["to_stand_through"])
+    usual = _full(report, name, "usually_stood_through")
+    if not usual:
+        most, up = (
+            max((len(s[how][name]) for s in report["settings"]), default=0)
+            for how in ("usually_stood_through", "upright_through")
+        )
+        told = f"the robot does not balance. Of the {_plural(wanted, 'run')} in which it must stand"
+        if most or up:
+            told += f", the best way stood as it should in {most}, and stayed up at all in {up}"
+        else:
+            told += ", it stood in none"
+        return told + (f", in any of the {ways} ways it may be put together." if ways > 1 else ".")
+    which = "; or ".join(escape(_setting(s["setting"])) for s in usual)
+    told = (
+        f"the robot balances in {len(usual)} of the {ways} ways it may be put together: {which}."
+        if ways > 1
+        else "the robot balances in the simulation."
+    )
+    if _full(report, name, "stood_through") == usual:
+        return told
+    hanging = [
+        run
+        for run in report["runs"]
+        if run["firmware"] == name
+        and run["scenario"] in report["to_stand_through"]
+        and run["setting"] in [s["setting"] for s in usual]
+        and run["flips_with"]
+    ]
+    whats = dict.fromkeys(what for run in hanging for what in run["flips_with"])
+    left = dict.fromkeys(what for run in hanging for what in run["left_only_otherwise"])
+    return (
+        f"{told} {_tag('b', 'But this is not sure.')} It goes wrong with: "
+        + "; ".join(escape(_otherwise(what)) for what in whats)
+        + "."
+        + (f" Then out of limits: {escape('; '.join(left))}." if left else "")
+    )
 
 
 def _short_answer(report: dict[str, Any]) -> str:
@@ -490,7 +521,7 @@ def _bench(report: dict[str, Any]) -> str:
         )
         good = []
         for name in report["firmwares"]:
-            for s in _full(report, name):
+            for s in _full(report, name, "usually_stood_through"):
                 value = s["setting"][choice["what"]]
                 if value not in good:
                     good.append(value)
@@ -508,7 +539,8 @@ def _bench(report: dict[str, Any]) -> str:
     items.append(
         f"{_tag('b', 'What does it weigh?')} Weigh the finished robot and compare it with the "
         "parts list. The simulation takes the list's word for it, and does not notice a "
-        "robot that is heavier."
+        "robot that is heavier. Where the weight sits counts too: a few millimetres too far "
+        "forward or back can make it roll away or fall."
     )
     return (
         _tag("h2", "Check these before you switch the motors on")
@@ -535,18 +567,23 @@ def _settings(report: dict[str, Any]) -> str:
             for what, value in s["setting"].items()
         ]
         for name in names:
-            stood, up = (len(s[how][name]) for how in ("stood_through", "upright_through"))
-            whole = stood == len(wanted)
-            sign = "&#10003;" if whole else "&#10007;"
+            sure, stood, up = (
+                len(s[how][name])
+                for how in ("stood_through", "usually_stood_through", "upright_through")
+            )
+            kind, sign = ("good", "&#10003;") if sure == len(wanted) else ("bad", "&#10007;")
             text = f"stood in {stood} of {len(wanted)}"
+            if stood == len(wanted) > sure:
+                kind, sign = "open", "?"
+                text += f", {stood - sure} of them not surely"
             if up > stood:
-                text += f", and in {up - stood} more not as it should or not surely"
+                text += f", and in {up - stood} more not as it should"
             if name in s["never_started_for"]:
                 text = "never switched its motors on"
             if name in s["forward_is_back_for"]:
                 text += " (front and back exchanged)"
             cells.append(_tag("span", _tag("b", sign), " ", text,
-                              class_="mark " + ("good" if whole else "bad")))  # fmt: skip
+                              class_=f"mark {kind}"))  # fmt: skip
         rows.append(cells)
     head = [
         *(escape(SHORT.get(c["what"], c["what"])) for c in report["choices"]),
@@ -887,7 +924,7 @@ h4{margin:1.2rem 0 .2rem}li{margin:.35rem 0}
 .wide{overflow-x:auto}table{border-collapse:collapse;font-size:.9rem;width:100%}
 th,td{text-align:left;vertical-align:top;padding:.45rem .7rem .45rem 0;
 border-bottom:1px solid var(--rule)}th{color:var(--soft);font-weight:600}
-.mark{white-space:nowrap}.good b{color:var(--good)}.bad b{color:var(--bad)}
+.good b{color:var(--good)}.bad b{color:var(--bad)}
 .open b{color:var(--open)}
 details{border-bottom:1px solid var(--rule);padding:.5rem 0}
 details details{margin-left:1rem}

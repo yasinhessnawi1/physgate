@@ -135,44 +135,56 @@ def run(job):
     good = not any(word in (job.otherwise or "") for word in fails) and not job.faults
     gyro = job.setting.get("motor.gear_play", 0)
     good = good and gyro <= 1.1
+    if job.scenario.name == "long":
+        good = good and job.setting.get("motor.friction_torque", 0) <= 0.05
     return {**json.loads(json.dumps(true_run)), "firmware": job.firmware, "setting": job.setting,
             "scenario": job.scenario.name, "faults": list(job.faults), "whose": "a role",
-            "as_the_design_wants": good, "flips_with": [],
+            "as_the_design_wants": good, "as_usually_modelled": good, "flips_with": [],
             "modelled_otherwise": job.otherwise}
 scenarios.run = run
 case = scenarios.read_case(sys.argv[2])
 if laid:
     lay = scenarios.Lay(1.0, 0.5, 0.5, 0.5)
     case.scenarios[0] = dataclasses.replace(case.scenarios[0], lay=lay)
+if json.loads(sys.argv[7]):
+    case.scenarios.append(dataclasses.replace(case.scenarios[0], name="long"))
+    case = dataclasses.replace(case, fine="long")
 found = scenarios.simulate_case(case, {"own": sys.argv[6]}, 1)
-out([found["settings"][0]["stood_through"]["own"], found["runs"][0]["as_the_design_wants"],
+one = found["settings"][0]
+out([[one[how]["own"] for how in ("stood_through", "usually_stood_through")],
+     found["runs"][0]["as_the_design_wants"],
      found["runs"][0]["flips_with"], found["sweeps"]["fine"], report.page(found)])
 """
 
 
-def _scripted(where: Path, report: Any, fails: list[str], laid: bool = False) -> Any:
+def _scripted(
+    where: Path, report: Any, fails: list[str], laid: bool = False, longer: bool = False
+) -> Any:
     write_robot(where)
     (where / "case.json").write_text(json.dumps(_case()), encoding="utf-8")
     (where / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
     (where / "elf").write_bytes(b"any")
     return ask(SCRIPTED, where / "case.json", where / "run.json", json.dumps(fails),
-               json.dumps(laid), where / "elf")  # fmt: skip
+               json.dumps(laid), where / "elf", json.dumps(longer))  # fmt: skip
 
 
 def test_a_tick_that_a_choice_of_the_model_decides_is_taken_back(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
     stood, verdict, flips, _, _ = _scripted(tmp_path / "a", report, [])
-    assert (stood, verdict, flips) == (["push"], True, [])
+    assert (stood, verdict, flips) == ([["push"]] * 2, True, [])
     for fails, flipping in (
         (["two poles"], "the sensor's filter with two poles"),
         (["stiffness_time at 20"], "contacts.stiffness_time at 20 ms"),
         (["0.5 times"], "the hand 0.5 times as firm"),
     ):
-        stood, verdict, flips, _, page = _scripted(tmp_path / "b", report, fails, laid=True)
-        assert (stood, verdict, flips) == ([], None, [flipping])
+        stood, verdict, flips, fine, page = _scripted(tmp_path / "b", report, fails, laid=True)
+        assert (stood, verdict, flips) == ([[], ["push"]], None, [flipping])
         assert "so it is open" in page and "not decided" in page
-        assert "it stood in none" in page, "a way that rests on a choice is no way that stood"
+        first = page.split("Check these before")[0]
+        assert "But this is not sure.</b> It goes wrong with: " in first
+        assert "it stood in none" not in first, "it did stand, and that is told"
+        assert "1 of them not surely" in page and fine, "what it hangs on is looked into"
 
 
 def test_the_fine_values_of_a_number_are_sought_down_to_a_small_gap(
@@ -184,6 +196,14 @@ def test_the_fine_values_of_a_number_are_sought_down_to_a_small_gap(
     # The scripted robot is fine up to 1.1 of a range up to 3.
     assert 1.1 - 3 / 2**6 <= fine[0]["to"]["value"] <= 1.1
     assert fine[0]["to"]["fine_to_the_end"] is False
+
+
+def test_a_number_that_only_a_longer_run_shows_to_spoil_it_is_found(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    fine = {one["what"]: one for one in _scripted(tmp_path, report, [], longer=True)[3]}
+    assert set(fine) == {"motor.gear_play", "motor.friction_torque"}
+    assert 0.05 - 0.08 / 2**6 <= fine["motor.friction_torque"]["to"]["value"] <= 0.05
 
 
 def test_the_sweep_draws_the_same_numbers_from_the_same_seed(
@@ -271,7 +291,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
 def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_cause(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
-    ticked, unclear, falls, sometimes, hidden = (copy.deepcopy(report[0]) for _ in range(5))
+    ticked, unclear, falls, sometimes, hidden, many = (copy.deepcopy(report[0]) for _ in range(6))
     force = {
         "key": "force", "role": "mechanical", "what": "the floor's force on the body",
         "points": False, "limit": stated(50, "N"), "worst": stated(140, "N"), "made_to": False,
@@ -280,16 +300,23 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     ticked["runs"][0]["left"] = [force]
     unclear["runs"][0] |= {"left": [force], "as_the_design_wants": False}
     for one in falls["settings"]:
-        one["stood_through"] = {"own": []}
+        for how in ("stood_through", "usually_stood_through", "upright_through"):
+            one[how] = {"own": []}
     sometimes["runs"][0]["left"] = [{**force, "in_every_way": False}]
     hidden["runs"][0]["left_only_otherwise"] = ["the floor's force"]
-    one, two, three, four, five = _pages(tmp_path, ticked, unclear, falls, sometimes, hidden)
+    many["runs"][0] |= {"left": [force] * 4, "as_the_design_wants": False}
+    many["runs"][0]["how_it_stood"]["drift"] = stated(0.0002, "m/s")
+    pages = _pages(tmp_path, ticked, unclear, falls, sometimes, hidden, many)
+    one, two, three, four, five, six = pages
+    assert "; and 2 more, in the details." in six, "what is left out is told"
+    assert six.split("<h2>Details</h2>")[1].count("(reached 140 N, limit 50 N)") == 4
+    assert six.count("away and came to rest") == 2, "in the table and in the details"
     assert "after 2 s, but not with every choice of the simulation." in four
     assert "But with other choices of the simulation, out of limits: the floor&#x27;s force" in five
     told = "the floor&#x27;s force on the body (reached 140 N, limit 50 N) after 2 s"
     table = [page.split("What happened in each scenario")[1] for page in (one, two)]
     assert f"But: {told}" in table[0] and "as the design wants" in table[0]
-    assert f"Cause not clear. Out of limits, the first first: {told}" in table[1]
+    assert f"Cause not clear. Out of limits first: {told}" in table[1]
     assert "the robot does not balance" in three and "it stood in none" in three
 
 

@@ -287,9 +287,13 @@ for _ in range(900):
     machine.advance(FREE, FREE)
 out(seen)
 """
-    heavy = {"rotor": 2e-5, "ratio": 5.0, "closed": False, "steps": 900}
     ways = {"with the shaft": 1.0, "against the shaft": -1.0}
-    expected = {turns: _pendulum(0.02, "push", 0.0, turns=turns, **heavy) for turns in (-1, 0, 1)}
+    expected = {
+        turns: _pendulum(
+            0.02, "push", 0.0, turns=turns, rotor=2e-5, ratio=5, closed=False, steps=900
+        )
+        for turns in (-1, 0, 1)
+    }
     for words, turns in ways.items():
         found = ask(
             script,
@@ -305,7 +309,7 @@ out(seen)
 
         def apart(other: float) -> float:
             pairs = zip(found[:upto], expected[int(other)][:upto], strict=True)  # noqa: B023
-            return max(abs(a - b) for a, b in pairs)
+            return float(max(abs(a - b) for a, b in pairs))
 
         assert apart(turns) < 0.004
         assert apart(0) > 5 * apart(turns) and apart(-turns) > 5 * apart(turns)
@@ -384,6 +388,17 @@ def test_an_encoder_counts_its_shaft_s_turn_against_the_body(tmp_path: Path) -> 
     per_radian = 1632 / (2 * math.pi)
     assert found["counts"]["left"] == math.floor(found["shafts"][0] * per_radian)
     assert found["counts"]["right"] == math.floor(-found["shafts"][1] * per_radian)
+
+
+def test_the_weight_may_sit_ahead_of_where_the_parts_list_puts_it(tmp_path: Path) -> None:
+    script = """
+seen = [read_robot(sys.argv[2], given) for given in ({}, {"weight_ahead": 5.0})]
+out([[one.body_centre.tolist(), one.body_mass, one.body_inertia.tolist()] for one in seen])
+"""
+    path = _robot(tmp_path, weight_ahead=assumed(0, "mm", -5, 5))
+    (place, *same), (moved, *still) = ask(script, path)
+    assert moved == pytest.approx([place[0] + 0.005, *place[1:]], abs=1e-12)
+    assert still == same
 
 
 def test_the_inertial_sensor_reads_gravity_and_turning_on_its_own_axes(tmp_path: Path) -> None:
