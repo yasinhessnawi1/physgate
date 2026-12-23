@@ -2,8 +2,9 @@
 
 The report is another program's and its layout still moves, so little of it is read: its format,
 whether the check was made, and of each finding its kind, the parts it names, its figures and its
-point. Anything of another shape is refused before a call is made. The report's own sentences are
-never shown: the page's are written here, from the names and the figures.
+point. The five kinds below are all that are known, and anything of another shape is refused before
+a call is made. The report's own sentences are never shown: the page's are written here, from the
+names and the figures.
 
 A finding stands in the guide apart from the run's open points, and at the step after which every
 part it is about is there. Where that step cannot be told, it stands in the overview alone.
@@ -21,7 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide
 from physgate.build.guide.solids import Placed, Vec
-from physgate.build.guide.writer.fixed import several
+from physgate.build.guide.writer.said import several
+from physgate.build.guide.writer.words import is_name
 
 FORMAT = "physgate.assembly_fit/1"
 MAX_BYTES = 4 * 1024 * 1024
@@ -30,6 +32,7 @@ FOUND = FromFitCheck(kind="found_after_the_run_by_a_fit_check")
 NEAR_MM = 0.6
 #: What many parts of a build are called: no part is told from another by it.
 _COMMON = frozenset({"bolt", "head", "nut", "screw", "washer"})
+_GEARS = frozenset({"bevel", "gear", "gears", "miter", "mitre", "pinion"})
 TRY_IT = (
     "Try these parts together before you fasten them. If they do not go together, stop and ask "
     "someone who knows the design: do not force them."
@@ -60,7 +63,7 @@ class _Point(_Read):
     unit: Literal["mm"]
 
 
-_Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,60}(?: head)?$")]
+_Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,60}(?: head| nut)?$")]
 
 
 class _ClashNumbers(_Read):
@@ -73,6 +76,10 @@ class _HoleNumbers(_Read):
     stated: _Length
 
 
+class _LongNumbers(_Read):
+    out: _Length
+
+
 class _Clash(_Read):
     check: Literal["clash"]
     about: Annotated[list[_Name], Field(min_length=2, max_length=2)]
@@ -82,7 +89,7 @@ class _Clash(_Read):
 class _Hole(_Read):
     check: Literal["hole"]
     about: Annotated[list[_Name], Field(min_length=2, max_length=2)]
-    numbers: _HoleNumbers
+    numbers: _HoleNumbers | _LongNumbers
 
 
 class _Lacking(_Read):
@@ -90,7 +97,22 @@ class _Lacking(_Read):
     about: Annotated[list[_Name], Field(min_length=1, max_length=1)]
 
 
-Finding = _Clash | _Hole | _Lacking
+class _Floating(_Read):
+    check: Literal["floating"]
+    about: Annotated[list[_Name], Field(min_length=2, max_length=2)]
+
+
+class _PointNumbers(_Read):
+    around: _Point | None = None
+
+
+class _NotDecided(_Read):
+    check: Literal["not decided"]
+    about: Annotated[list[_Name], Field(min_length=2, max_length=2)]
+    numbers: _PointNumbers
+
+
+Finding = _Clash | _Hole | _Lacking | _Floating | _NotDecided
 
 
 class FitReport(_Read):
@@ -105,7 +127,19 @@ class FitReport(_Read):
 
 def _base(name: str) -> str:
     """A piece's name without its number: ``rail_shim_0`` is a ``rail_shim``."""
-    return re.sub(r"_\d+$", "", name.removesuffix(" head"))
+    return re.sub(r"_\d+$", "", name.removesuffix(" head").removesuffix(" nut"))
+
+
+def _kind(name: str) -> str:
+    """The same with the end of it that is meant: a screw's head and its nut are not the screw."""
+    return _base(name) + (name[name.index(" ") :] if " " in name else "")
+
+
+def _geared(finding: Finding) -> bool:
+    """Whether both parts are gears: a design draws them without teeth, and they then overlap."""
+    return len(finding.about) == 2 and all(
+        _GEARS & set(_base(name).split("_")) for name in finding.about
+    )
 
 
 def read_report(path: Path) -> FitReport:
@@ -144,7 +178,13 @@ def of_this_run(report: FitReport, pieces: Iterable[str]) -> None:
 
 def _said(name: str) -> str:
     words = _base(name).replace("_", " ")
-    return f"the head of a {words}" if name.endswith(" head") else f"a {words}"
+    # A run may call a screw j3_right: that is no name to a reader, so it is quoted as one.
+    telling = any(is_name(one) for one in words.split() if one not in ("left", "right"))
+    whole = f"a {words}" if telling else f"the part “{words}”"
+    for end in ("head", "nut"):
+        if name.endswith(f" {end}"):
+            return f"the {end} of {whole}"
+    return whole
 
 
 def _figures(values: Iterable[float], unit: str) -> str:
@@ -197,7 +237,7 @@ class _Where:
         """The first step at whose end every part of ``findings`` that is drawn is there."""
         there: list[str] = []
         for one in findings:
-            if isinstance(one, _Clash):
+            if isinstance(one, _Clash | _NotDecided) and one.numbers.around is not None:
                 x, y, z = one.numbers.around.value
                 there += self.near((x, y, z))
         if not there:
@@ -219,49 +259,86 @@ class _Where:
         return False
 
 
+def _places(count: int) -> str:
+    return f"at {count} place{'' if count == 1 else 's'}"
+
+
+def _words(held: list[Finding], *, meant: bool) -> tuple[str, str]:
+    """The title and the text of findings that are alike."""
+    one = held[0]
+    # A part's head is what cuts into the other: it is named first.
+    names = sorted((_said(name) for name in one.about), key=lambda name: "head" not in name)
+    first = names[0][0].upper() + names[0][1:]
+    if _geared(one) and isinstance(one, _Clash | _NotDecided):
+        return (
+            "The fit of the gears’ teeth was not checked",
+            "The design’s own shapes show these gears without their teeth, so the check cannot "
+            "say whether the teeth fit into each other. That is no sign of a fault. Before you "
+            "fasten the gears, turn them slowly by hand: they turn all the way round, and the "
+            "teeth of one go between the teeth of the other.",
+        )
+    if isinstance(one, _Lacking):
+        return (
+            f"No place recorded: {_base(one.about[0]).replace('_', ' ')}",
+            "The design has this among its parts, with no place recorded for it, so the check did "
+            "not look at it. For a cable, a strap or a ribbon that is no fault of the design. If "
+            "you cannot tell where it goes, ask someone who knows the design.",
+        )
+    if isinstance(one, _Floating):
+        return (
+            f"Nothing recorded that holds {names[0]}",
+            "In the design’s own shapes it touches nothing, and there is no place recorded that "
+            "holds it. A part that hangs on its leads, on a strap or on a cable looks like this "
+            "too, and is no fault by that. See to it that it cannot swing against a part that "
+            "moves.",
+        )
+    if isinstance(one, _NotDecided):
+        return (
+            f"The check could not say how {names[0]} fits {names[1]}",
+            f"What the design states is not enough to say it, {_places(len(held))}. {TRY_IT}",
+        )
+    if isinstance(one, _Hole):
+        long = [n.numbers.out.value for n in held
+                if isinstance(n, _Hole) and isinstance(n.numbers, _LongNumbers)]  # fmt: skip
+        if long:
+            return (
+                f"{first} is longer than its nut needs",
+                f"It ends {_figures(set(long), 'mm')} past the nut in the design’s own shapes, "
+                f"{_places(len(long))}. Look that its end touches nothing, and nothing that moves "
+                "passes it.",
+            )
+        short = [n.numbers for n in held
+                 if isinstance(n, _Hole) and isinstance(n.numbers, _HoleNumbers)]  # fmt: skip
+        return (
+            f"{first} does not fit {names[1]} as the design states",
+            f"The design states {_figures({n.stated.value for n in short}, 'mm')}, and the "
+            f"check measured {_figures({n.measured.value for n in short}, 'mm')} on the "
+            f"design’s own shapes, {_places(len(short))}. {TRY_IT}",
+        )
+    shared = [n.numbers.shared.value for n in held if isinstance(n, _Clash)]
+    text = (
+        "In the design’s own shapes both take up the same space: "
+        f"{_figures(shared, 'mm³')}, {_places(len(shared))}."
+    )
+    if meant:
+        text += (
+            " This guide shows two parts of these names as going into each other, so it "
+            "may be how they are drawn and no fault."
+        )
+    return f"{first} cuts into {names[1]}", f"{text} {TRY_IT}"
+
+
 def with_findings(guide: Guide, report: FitReport, solids: dict[str, Placed]) -> Guide:
     """``guide`` with what the report found, alike findings together."""
     where = _Where(guide, solids)
     alike: dict[tuple[str, ...], list[Finding]] = defaultdict(list)
     for one in report.findings:
-        alike[one.check, *(f"{_base(n)}{' head' * n.endswith(' head')}" for n in one.about)].append(
-            one
-        )
+        # A report names both holes of one kind of screw by the figure it has for each.
+        numbers = type(one.numbers).__name__ if isinstance(one, _Hole) else ""
+        alike[one.check, numbers, *map(_kind, one.about)].append(one)
     found: list[FoundAfter] = []
     for held in alike.values():
-        # A part's head is what cuts into the other: it is named first.
-        names = sorted((_said(one) for one in held[0].about), key=lambda one: "head" not in one)
-        first = names[0][0].upper() + names[0][1:]
-        if isinstance(held[0], _Lacking):
-            bare = names[0].removeprefix("a ")
-            title = f"The {bare} has no place"
-            text = (
-                f"The design lists the {bare} among its parts, and the check found no place for "
-                "it in the finished build. Ask someone who knows the design where it goes."
-            )
-        elif isinstance(held[0], _Hole):
-            short = [one.numbers for one in held if isinstance(one, _Hole)]
-            title = f"{first} does not fit {names[1]} as the design states"
-            text = (
-                f"The design states {_figures({one.stated.value for one in short}, 'mm')}, and the "
-                f"check measured {_figures({one.measured.value for one in short}, 'mm')} on the "
-                f"design's own shapes, at {len(short)} place{'' if len(short) == 1 else 's'}. "
-                f"{TRY_IT}"
-            )
-        else:
-            shared = [one.numbers.shared.value for one in held if isinstance(one, _Clash)]
-            title = f"{first} cuts into {names[1]}"
-            text = (
-                f"In the design's own shapes both take up the same space: "
-                f"{_figures(shared, 'mm³')}, at {len(shared)} "
-                f"place{'' if len(shared) == 1 else 's'}."
-            )
-            if where.meant(held):
-                text += (
-                    " This guide shows two parts of these names as going into each other, so it "
-                    "may be how they are drawn and no fault."
-                )
-            text += f" {TRY_IT}"
+        title, text = _words(held, meant=where.meant(held))
         found.append(
             FoundAfter(title=title[:200], text=text[:1200], source=FOUND, step=where.step(held))
         )
