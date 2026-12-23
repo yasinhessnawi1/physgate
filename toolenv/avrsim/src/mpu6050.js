@@ -1,4 +1,4 @@
-// An MPU-6050 on the bus: its register file, its sampling, its ranges and its filter's delay.
+// An MPU-6050 on the bus: its register file, its sampling, its ranges and its filter.
 //
 // From InvenSense's register map (RM-MPU-6000A, rev. 4.2) and product specification
 // (PS-MPU-6000A, rev. 3.4). The motion comes from the caller once a millisecond, in the chip's
@@ -9,12 +9,13 @@
 //   and each read of one is counted;
 // - the output rate is 8 kHz with the filter off (DLPF_CFG 0 or 7) and 1 kHz with it on, over
 //   1 + SMPLRT_DIV; the accelerometer has no new value more often than each millisecond;
-// - the low-pass filter is its delay alone (the table under CONFIG), not its attenuation: a
-//   sample is the caller's motion that long before the sample instant, on the straight line
-//   between two of the caller's values. Where the caller has not given the later one yet, its
-//   last value stands;
-// - a value past the full scale reads the end of the range; a burst read is of one sample
-//   (RM 4.17: the registers a read sees do not change during it).
+// - the low-pass filter is a running mean over twice its delay (the table under CONFIG), with
+//   the caller's motion on the straight line between two of its values: its delay is the
+//   table's exactly, and at setting 3 a shake is down by the square root of two at 45 Hz where
+//   the table has 44. At the settings with the longest delays it smooths less than the chip, at
+//   the shortest more. Where the caller has not given a later value yet, its last one stands;
+// - a value past the full scale, after the filter, reads the end of the range; a burst read is
+//   of one sample (RM 4.17: the registers a read sees do not change during it).
 //
 // The sensor is otherwise exact: its zero levels, noise and scale errors are the caller's to add.
 // A register this model gives no effect is stored, read back and reported.
@@ -87,6 +88,21 @@ export class MPU6050 {
     return from[which].map((value, axis) => value + part * (to[which][axis] - value));
   }
 
+  /** The filtered motion at `t`: the mean from twice `delay` before it until it. */
+  filtered(t, delay, which) {
+    if (!delay) return this.at(t, which);
+    const from = t - 2 * delay;
+    const instants = [from, ...this.history.map((one) => one.t).filter((one) => one > from && one < t), t];
+    const values = instants.map((one) => this.at(one, which));
+    return values[0].map((_, axis) => {
+      let sum = 0;
+      for (let i = 1; i < instants.length; i += 1) {
+        sum += ((instants[i] - instants[i - 1]) * (values[i][axis] + values[i - 1][axis])) / 2;
+      }
+      return sum / (2 * delay);
+    });
+  }
+
   acknowledges() {
     return true;
   }
@@ -143,8 +159,8 @@ export class MPU6050 {
     const accelRate = Math.min(rate, 1000);
     const instant = (hz) => this.awakeSince + Math.floor((t - this.awakeSince) * hz + 1e-6) / hz;
     this.lastGyroReady = instant(rate);
-    const accel = this.at(instant(accelRate) - ACCEL_DELAY_S[filter], 'accel');
-    const gyro = this.at(this.lastGyroReady - GYRO_DELAY_S[filter], 'gyro');
+    const accel = this.filtered(instant(accelRate), ACCEL_DELAY_S[filter], 'accel');
+    const gyro = this.filtered(this.lastGyroReady, GYRO_DELAY_S[filter], 'gyro');
     const accelScale = ACCEL_LSB_PER_G[(this.registers[ACCEL_CONFIG] >> 3) & 3];
     const gyroScale = GYRO_LSB_PER_DPS[(this.registers[GYRO_CONFIG] >> 3) & 3];
     const values = [...accel.map((g) => g * accelScale), TEMPERATURE, ...gyro.map((dps) => dps * gyroScale)];

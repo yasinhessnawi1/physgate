@@ -92,6 +92,32 @@ def test_a_reading_is_as_old_as_the_chosen_filter_makes_it(
     assert found[5] == pytest.approx((0.2 - gyro_ms / 1000) * 100 * 131, abs=1)
 
 
+def test_the_filter_smooths_a_fast_shake_and_lets_a_slow_one_through() -> None:
+    # Setting 3 is 44 Hz for acceleration and 42 Hz for the rate (RM 4.3): there a shake's
+    # size is down by a square root of two; a millisecond's jolt back and forth is gone.
+    found = _run("""
+        const size = (filter, wave) => {
+          sensor.history = [];
+          move(700, (t) => [wave(t), 0, 0], (t) => [0, 100 * wave(t), 0]);
+          write(0x6b, 0); write(0x1a, filter);
+          const seen = [];
+          for (let k = 400; k < 650; k += 1) seen.push(words(read(0x3b, 14, k / 1000)));
+          return [0, 5].map((i) => Math.max(...seen.map((one) => Math.abs(one[i]))));
+        };
+        const sine = (hz) => (t) => Math.sin(2 * Math.PI * hz * t);
+        const jolts = (t) => (Math.round(t * 1000) % 2 ? 1 : -1);
+        out({ slow: size(3, sine(2)), corner: size(3, sine(43)), jolted: size(3, jolts),
+              open: size(0, jolts) });
+    """)
+    full = [16384, 13100]
+    share = {k: [a / b for a, b in zip(v, full, strict=True)] for k, v in found.items()}
+    assert share["slow"] == pytest.approx([1, 1], abs=0.01)
+    assert share["corner"] == pytest.approx([0.707, 0.707], abs=0.05)
+    assert max(share["jolted"]) < 0.06
+    # Off, the accelerometer is not smoothed at all; the gyroscope still is, at 256 Hz.
+    assert share["open"][0] == pytest.approx(1, abs=0.05) and share["open"][1] < 0.06
+
+
 def test_the_sample_divider_holds_a_reading_until_the_next_sample() -> None:
     found = _run("""
         move(300, () => [0, 0, 0], (t) => [0, 100 * t, 0]);
