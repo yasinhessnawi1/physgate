@@ -49,10 +49,9 @@ def _case(solids: Solids, *more_pieces: Any, **more: Any) -> dict[str, Any]:
 # ---- relations whose numbers do not belong to the parts -----------------------------------------
 
 
-def _mesh(
-    drawn: float, apart: float, tips: float, roots: float, stated: float | None = None
-) -> dict[str, Any]:
-    disc = {"diameter": drawn, "length": 5}
+def _mesh(module: float, teeth: int, apart: float) -> dict[str, Any]:
+    """Two equal gears as the record states them, their centres ``apart``."""
+    gear = {"gear": {"module": module, "teeth": teeth}, "length": 5}
     relation = {
         "kind": "gear_mesh",
         "a": "wheel",
@@ -60,14 +59,12 @@ def _mesh(
         "axis": [0, 0, 1],
         "centre_a": mm([0, 0, 0]),
         "centre_b": mm([apart, 0, 0]),
-        "tip_diameter_a": mm(tips),
-        "tip_diameter_b": mm(tips),
-        "root_diameter_a": mm(roots),
-        "root_diameter_b": mm(roots),
-        "centre_distance": mm(apart if stated is None else stated),
-        "reason": "module 1, 20 teeth each",
+        "module": mm(module),
+        "teeth_a": count(teeth),
+        "teeth_b": count(teeth),
+        "reason": "the pan drive",
     }
-    solids: Solids = {"wheel": disc, "pinion": disc | {"at": [apart, 0, 0]}}
+    solids: Solids = {"wheel": gear, "pinion": gear | {"at": [apart, 0, 0]}}
     return _case(solids, relations=[relation])
 
 
@@ -181,6 +178,7 @@ def _backed_off(held: bool) -> dict[str, Any]:
                 "b": "top",
                 "gap": mm(0.13),
                 "reason": "the drawing asks for the nut backed off an eighth",
+                "not_from_run": [],
             }
         ]
     return told
@@ -194,7 +192,7 @@ def _three_poses() -> dict[str, Any]:
     solids = {"disc": {"diameter": 20, "length": 2}, "block": {"diameter": 4, "length": 4}}
     told = _case(solids, joints=[PAN])
     told["record"]["poses"] = [
-        {"id": name, "joints": {"pan": deg(turn)}}
+        {"id": name, "joints": {"pan": deg(turn)}, "not_from_run": []}
         for name, turn in (("home", 0), ("left", 90), ("right", -90))
     ]
     told["record"]["pieces"][0]["moves_with"] = "pan"
@@ -219,10 +217,8 @@ CUBES: Solids = {name: _block((10, 10, 10), (0, 0, 10 * i)) for i, name in enume
 TWO_BLOCKS: Solids = {"one": _block((20, 20, 10)), "two": _block((20, 20, 10), (0, 0, 10))}
 
 CASES: dict[str, Any] = {
-    "mesh": _mesh(22, 20, 22, 17.5),
-    "mesh_with_another_s_tips": _mesh(20, 8, 60, 0.01),
-    "mesh_with_no_root": _mesh(22, 12, 22, 0.01),
-    "mesh_deeper_than_its_teeth": _mesh(22, 18, 22, 17.5),
+    "mesh": _mesh(1, 20, 20),
+    "mesh_deeper_than_its_teeth": _mesh(1, 20, 18),
     "crush": _crush({"foam": _block((10, 10, 10)), "hard": _block((8, 8, 4), (0, 0, -6.6))}, 0.5),
     "crush_buried": _crush({"foam": _block((10, 10, 10)), "hard": _block((8, 8, 0.4))}, 0.5),
     "crush_steps": _crush(
@@ -324,23 +320,14 @@ def _checks(told: dict[str, Any]) -> list[str]:
 # ---- gears --------------------------------------------------------------------------------------
 
 
-def test_a_mesh_covers_nothing_where_its_circles_are_not_the_gears_own(
+def test_a_mesh_covers_nothing_where_the_gears_stand_too_near(
     told: dict[str, dict[str, Any]],
 ) -> None:
     assert findings(told["mesh"]) == []
-    wrong = told["mesh_with_another_s_tips"]
-    (clash,) = findings(wrong, "clash")
-    area = 2 * 100 * math.acos(8 / 20) - 4 * math.sqrt(400 - 64)
-    assert clash["numbers"]["shared"]["value"] == pytest.approx(5 * area, rel=1e-3)
-    assert any("tip diameter of 60 mm" in one["text"] for one in findings(wrong, "relation"))
-
-
-@pytest.mark.parametrize("name", ["mesh_with_no_root", "mesh_deeper_than_its_teeth"])
-def test_a_mesh_covers_nothing_where_a_tip_would_reach_past_the_other_s_root(
-    told: dict[str, dict[str, Any]], name: str
-) -> None:
-    assert _checks(told[name]).count("clash") == 1
-    assert any("root" in one["text"] for one in findings(told[name], "relation"))
+    (clash,) = findings(told["mesh_deeper_than_its_teeth"], "clash")
+    assert clash["numbers"]["shared"]["value"] > 10
+    (near,) = findings(told["mesh_deeper_than_its_teeth"], "relation")
+    assert "20 mm apart" in near["text"] and "18.00 mm apart" in near["text"]
 
 
 # ---- foam and pins ------------------------------------------------------------------------------
@@ -558,7 +545,7 @@ def test_an_overlap_thinner_than_anything_is_made_is_touching(
     assert found["result"] == "touching" and found["shared"]["value"] > 0.02
     # It is a rule of the check's own, so what it lets go is said each time, with its measure.
     (note,) = told["hair_deep"]["report"]["notes"]
-    assert note["about"] == ["plate", "sleeve"] and "thick on average" in note["text"]
+    assert note["about"] == ["plate", "sleeve"] and "nowhere more than" in note["text"]
     assert note["numbers"]["shared"] == found["shared"]
     assert 0 < note["numbers"]["thickness"]["value"] <= 0.005
 

@@ -16,7 +16,7 @@ from typing import Any
 from assembly_records import HASH, HELPERS
 
 DRIVER = r"""
-import hashlib, json, os, sys, time
+import hashlib, json, math, os, sys, time
 sys.path.insert(0, sys.argv[1])
 work = sys.argv[2]
 import assembly_fit, assembly_solids, geometry
@@ -24,14 +24,29 @@ from build123d import Box, Cylinder, Pos, Rot, Sphere, export_step
 from result_file import HelperRefusedError
 
 
+def toothed(gear, length):
+    # A plain gear of ISO 53's proportions, its tooth tips flat unless they are turned round.
+    module, teeth = gear["module"], gear["teeth"]
+    root = module * (teeth / 2 - gear.get("root", 1.25))
+    tips = module * (teeth / 2 + gear.get("tip", 1.0))
+    shape = Cylinder(root, length)
+    for index in range(teeth):
+        turn = Rot(0, 0, 360 * index / teeth + gear.get("phase", 0))
+        box = Box(tips - root + 0.4, math.pi * module / 2, length)
+        shape += turn * Pos((tips + root) / 2 - 0.2, 0, 0) * box
+    return shape & Cylinder(tips, length) if gear.get("round") else shape
+
+
 def built(solid):
-    if "ball" in solid:
+    if "gear" in solid:
+        shape = toothed(solid["gear"], solid["length"])
+    elif "ball" in solid:
         shape = Sphere(solid["ball"] / 2)
     elif "diameter" in solid:
         shape = Cylinder(solid["diameter"] / 2, solid["length"])
     else:
         shape = Box(*solid["size"])
-    shape = Pos(*solid.get("at", (0, 0, 0))) * shape
+    shape = Pos(*solid.get("at", (0, 0, 0))) * Rot(*solid.get("lies", (0, 0, 0))) * shape
     for hole in solid.get("holes", ()):
         tool = Cylinder(hole["diameter"] / 2, hole["length"])
         shape -= Pos(*hole["at"]) * Rot(*hole.get("turn", (0, 0, 0))) * tool
@@ -86,6 +101,11 @@ for name, case in json.load(open(os.path.join(work, "cases.json"))).items():
     if case.get("blind"):
         # A kernel that misses every intersection and says nothing, as it can.
         assembly_solids.common = lambda a, b: None
+    if "fails_far" in case:
+        # One that fails for the bodies further apart than this, and answers for the rest.
+        assembly_solids.distance = lambda a, b: (
+            measuring(a, b) if measuring(a, b) < case["fails_far"] else failing(a, b)
+        )
     if case.get("fails"):
         # A kernel that raises, in kinds of its own, whenever it is asked for a distance.
         assembly_solids.distance = failing

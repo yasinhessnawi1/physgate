@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from assembly_cases import case, findings, pair, run_cases, tool_environment
-from assembly_records import box, deg, exact, mm, piece, record, screw
+from assembly_records import box, count, deg, exact, mm, piece, record, screw
 
 pytestmark = pytest.mark.integration
 
@@ -101,12 +101,10 @@ def _foam(depth: float, relation: bool = True, lift: float = 0.0) -> dict[str, A
     )
 
 
-def _gears(
-    apart: float, stated: float = 20.0, reach: float = 22.0, hub: bool = False
-) -> dict[str, Any]:
-    # Two plain discs as wide as their tips: what they share is the lens where the teeth mesh.
-    disc: dict[str, Any] = {"diameter": 22, "length": 5, "holes": [_hole(5, 0, 0, 0, 20)]}
-    wide = dict(disc)
+def _gears(apart: float, hub: bool = False) -> dict[str, Any]:
+    # Module 1 and 20 teeth each: tips of 22 mm, roots of 17.5 mm, and centres 20 mm apart.
+    gear: dict[str, Any] = {"gear": {"module": 1, "teeth": 20}, "length": 5}
+    wide = dict(gear)
     if hub:
         # A flange on one gear, wider than its teeth, runs into the other gear's side.
         wide["plus"] = [{"size": [4, 4, 5], "at": [11, 9, 0]}]
@@ -114,7 +112,7 @@ def _gears(
         record(
             pieces=[
                 piece("wheel", exact("wide")),
-                piece("pinion", exact("disc"), (apart, 0, 0)),
+                piece("pinion", exact("gear"), (apart, 0, 0)),
             ],
             relations=[
                 {
@@ -124,27 +122,26 @@ def _gears(
                     "axis": [0, 0, 1],
                     "centre_a": mm([0, 0, 0]),
                     "centre_b": mm([apart, 0, 0]),
-                    "tip_diameter_a": mm(reach),
-                    "tip_diameter_b": mm(reach),
-                    "root_diameter_a": mm(17.5),
-                    "root_diameter_b": mm(17.5),
-                    "centre_distance": mm(stated),
-                    "reason": "module 1, 20 teeth each",
+                    "module": mm(1),
+                    "teeth_a": count(20),
+                    "teeth_b": count(20),
+                    "reason": "the pan drive",
                 }
             ],
         ),
-        {"wide": wide, "disc": disc},
+        {"wide": wide, "gear": gear},
     )
 
 
 def _orbit() -> dict[str, Any]:
     """The pinion carried around the wheel by an arm: where the teeth mesh moves with it."""
     told = _gears(20.0)
+    own: dict[str, Any] = {"not_from_run": []}
+    arm = {"id": "arm", "parent": None, "kind": "turn", "point": mm([0, 0, 0]), "axis": [0, 0, 1]}
+    turned = {"id": "turned", "joints": {"arm": deg(70)}}
     told["record"] |= {
-        "joints": [
-            {"id": "arm", "parent": None, "kind": "turn", "point": mm([0, 0, 0]), "axis": [0, 0, 1]}
-        ],
-        "poses": [{"id": "home", "joints": {}}, {"id": "turned", "joints": {"arm": deg(70)}}],
+        "joints": [arm | own],
+        "poses": [{"id": "home", "joints": {}} | own, turned | own],
     }
     told["record"]["pieces"][1]["moves_with"] = "arm"
     return told
@@ -249,7 +246,7 @@ CASES: dict[str, Any] = {
     "foam_not_needed": _foam(1.0, lift=-1.0),
     "gears": _gears(20.0),
     "gears_too_near": _gears(19.8),
-    "gears_out_of_reach": _gears(22.5, stated=22.5),
+    "gears_out_of_reach": _gears(22.5),
     "gear_flange": _gears(20.0, hub=True),
     "gears_orbit": _orbit(),
     "gears_off_centre": _gears_off_centre(),
@@ -436,9 +433,9 @@ def test_gears_at_another_distance_than_stated_or_out_of_reach_are_findings(
     told: dict[str, dict[str, Any]],
 ) -> None:
     (near,) = findings(told["gears_too_near"], "relation")
-    assert near["numbers"]["measured"] == {"value": pytest.approx(19.8, abs=1e-6), "unit": "mm"}
+    assert "20 mm apart" in near["text"] and "19.80 mm apart" in near["text"]
     (far,) = findings(told["gears_out_of_reach"], "relation")
-    assert "do not reach" in far["text"]
+    assert "20 mm apart" in far["text"] and "22.50 mm apart" in far["text"]
 
 
 def test_a_gear_s_stated_centre_that_is_not_its_axis_leaves_the_distance_not_decided(
@@ -447,7 +444,8 @@ def test_a_gear_s_stated_centre_that_is_not_its_axis_leaves_the_distance_not_dec
     (look,) = findings(told["gears_off_centre"], "not decided")
     assert look["about"] == ["wheel", "pinion"] and "not decided" in look["text"]
     # And with its circles about a line that is no gear's, it covers nothing.
-    assert len(findings(told["gears_off_centre"], "clash")) == 1
+    assert told["gears_off_centre"]["report"]["covered"] == []
+    assert look["numbers"]["shared"]["value"] > 1
 
 
 def test_a_screw_s_play_in_its_own_hole_is_not_the_smallest_gap(
