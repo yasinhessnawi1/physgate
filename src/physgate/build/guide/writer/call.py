@@ -54,6 +54,8 @@ CALLS_DIR = "calls"
 TRIES = 3
 CALLS = 12
 TIME_S = 3600.0
+#: No text of these files has more bytes to a token, so a count made with it is the least.
+BYTES_A_TOKEN = 5
 
 REPAIR = """\
 
@@ -222,6 +224,11 @@ class Writer:
             return "tokens"
         return None
 
+    def _affords(self, prompt: str) -> bool:
+        """Whether what is left of the tokens is as many as sending ``prompt`` alone takes."""
+        least = len(prompt.encode("utf-8")) // BYTES_A_TOKEN + 1
+        return self._spent() + least <= self.limits.tokens.value
+
     def write(self, section: Section) -> Written:
         """Ask for ``section`` until an answer passes its rules or a bound is reached.
 
@@ -236,6 +243,8 @@ class Writer:
         for attempt in range(1, min(tries, section.tries or tries) + 1):
             if self.stopped_on is None and (over := self._over()) is not None:
                 self._stop(over)
+            if self.stopped_on is None and not self._affords(prompt):
+                self._stop("tokens")
             if self.stopped_on is not None:
                 break
             if self.check.seen(prompt) is not None:

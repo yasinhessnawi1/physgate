@@ -22,7 +22,7 @@ from physgate.build.guide.solids import Vec
 from physgate.build.guide.writer import catalogue, mates, places
 from physgate.build.guide.writer.catalogue import Entry, Mates, Page, Size
 from physgate.build.guide.writer.meshes import Hole
-from physgate.build.guide.writer.places import SQUARE_TURNS, Resolved
+from physgate.build.guide.writer.places import EITHER_WAY, SQUARE_TURNS, Resolved
 from physgate.build.guide.writer.references import Bought, InRows, Quote
 
 PAGE = Page(title="A made-up drawing", url="https://parts.example/drawing")
@@ -30,7 +30,8 @@ MODEL = "a" * 64
 #: Three holes that are the same after no turn but none.
 CORNERS: tuple[Vec, ...] = ((0.0, 0.0, 0.0), (25.0, 0.0, 0.0), (0.0, 40.0, 0.0))
 ONE = Bought(id="motor", part="SCREW-3")
-SAID = "The motor fits either way up, find out which."
+NOTES = "modules/mechanical/notes.md"
+SAID = "The motor fits either way up."
 
 
 def _mates(holes: tuple[Vec, ...] = CORNERS) -> Mates:
@@ -114,7 +115,7 @@ def test_a_fit_that_is_not_the_only_one_gives_no_place(monkeypatch: pytest.Monke
     assert "ways, and no record says which" in found.unplaced[0].why
 
 
-def test_a_run_that_says_either_way_fits_is_quoted_at_the_part(
+def test_a_run_that_says_either_way_fits_settles_it_in_the_program_s_words(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _know(monkeypatch, _mates(CORNERS[:2]))
@@ -123,11 +124,55 @@ def test_a_run_that_says_either_way_fits_is_quoted_at_the_part(
     said = ONE.model_copy(update={"either": quote})
     found = _fitted(BOTH_WAYS, [said], files=notes)
     (one,) = [i for i in found.instances if i.part == "motor"]
-    assert one.unsure == f"The design says of it: {SAID}"
+    assert one.unsure == EITHER_WAY
     for wrong in ({"line": 1}, {"text": "The motor fits any way at all."}, {"file": "nowhere.md"}):
         other = said.model_copy(update={"either": quote.model_copy(update=wrong)})
         refused = _fitted(BOTH_WAYS, [other], files=notes)
         assert _kinds(refused, "motor") == [("not_recorded", 1)]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # What the pan-tilt's own notes say: the way must be found first.
+        "The motor fits either way up; find which side lies down before assembly.",
+        "The motor fits either way up, but only one way is right.",
+        "Whether the motor fits either way up is not known.",
+        "Check that the motor fits either way up.",
+        "The plate fits either way up.",
+        "It fits either way up.",
+        "The motor is fitted here.",
+        "Does the motor fit? It goes either way?",
+    ],
+)
+@pytest.mark.parametrize("quoted", ["whole", "claim"])
+def test_a_sentence_that_leaves_the_way_open_settles_nothing(
+    monkeypatch: pytest.MonkeyPatch, said: str, quoted: str
+) -> None:
+    _know(monkeypatch, _mates(CORNERS[:2]))
+    text = "fits either way" if quoted == "claim" and "fits either way" in said else said
+    quote = Quote(file=NOTES, line=3, text=text)
+    one = ONE.model_copy(update={"either": quote})
+    found = _fitted(BOTH_WAYS, [one], files={NOTES: f"# Motor notes\n\n{said}\n".encode()})
+    assert [i for i in found.instances if i.part == "motor"] == []
+    assert "find out which way round it goes before" in found.unplaced[0].why
+    assert any("find out which way round" in gap.text for gap in found.gaps)
+
+
+def test_the_rest_of_a_sentence_on_the_next_line_is_read_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _know(monkeypatch, _mates(CORNERS[:2]))
+    lines = ["# Motor", SAID, "It stays.", "", "The motor fits either way", "up, but"]
+    files = {NOTES: "\n".join(lines).encode()}
+
+    def placed(line: int, text: str) -> bool:
+        quote = Quote(file=NOTES, line=line, text=text)
+        found = _fitted(BOTH_WAYS, [ONE.model_copy(update={"either": quote})], files=files)
+        return "motor" in [one.part for one in found.instances]
+
+    assert placed(2, SAID)
+    assert not placed(5, "The motor fits either way")
 
 
 def test_it_is_not_put_into_another_part() -> None:

@@ -1,10 +1,15 @@
 """One attempt at a guide, from the run's files to the bytes of its folder.
 
 The order is fixed: read the run, ask where the parts' places are recorded, draft everything code
-can say, ask for the steps, the wiring's words and the rest, and hold the whole to the checker the
-page itself uses. What a section's answers did not pass for is left out and said, and what did
-pass is shown. A run that did not finish gets its parts and its wiring, no steps, and at most one
-call. A design with a voltage that can kill gets no steps, no wiring and no program.
+can say, ask for the steps, ask what the robot is, put in the program's own words on the wiring,
+the program and the tests (:mod:`.fixed`), and hold the whole to the checker the page itself uses.
+Where no answer's words pass, the steps stand in plain words of the program's; what cannot stand
+even so is left out and said. A run that did not finish gets its parts and its wiring, no steps,
+and no call. A design with a voltage that can kill gets no steps, no wiring and no program, and an
+AI is asked only what it is.
+
+What the page is told of a section that is left out is one of the fixed sentences here. The
+reasons themselves quote the answers, and stay in the record of the calls.
 
 Nothing is written here. The caller places what comes back (:mod:`.folder_in`), so a guide is
 there whole or not at all.
@@ -18,31 +23,28 @@ import re
 import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from physgate.build.guide.folder import GUIDE_FILE, load
-from physgate.build.guide.progress import Failed, Stage
+from physgate.build.guide.progress import Failed, Stage, cleaned
 from physgate.build.guide.schema import Bytes, Guide, Listed, Missing
+from physgate.build.guide.solids import Placed
 from physgate.build.guide.warnings import dangerous, warned
-from physgate.build.guide.writer import prompts
+from physgate.build.guide.writer import fixed, prompts
 from physgate.build.guide.writer.call import Section, Writer, Written
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import Draft, draft, without_steps
+from physgate.build.guide.writer.fit_report import FitReport, of_this_run, with_findings
 from physgate.build.guide.writer.places import resolve
 from physgate.build.guide.writer.references import References
-from physgate.build.guide.writer.said import Sources
 from physgate.build.guide.writer.sections import (
     Assembly,
     Building,
-    Connecting,
     Placing,
     Telling,
-    Texts,
-    Wiring,
     schema_of,
-    with_texts,
-    with_wiring,
 )
-from physgate.build.guide.writer.work import Work
+from physgate.build.guide.writer.work import Sources, Work
 
 PROGRAM = "program/firmware.zip"
 #: What of a program's folder is the program, and not the tools or the results round it.
@@ -57,6 +59,16 @@ STOPPED: Mapping[str, str] = {
     "usage_limit": "The account's usage limit was reached.",
     "canary_seen": "The guide was stopped: a text showed material that no guide may hold.",
 }
+
+
+#: What the page says of a section that is not there.
+NOT_ASKED = "No AI was asked: the command was given no credential."
+LEFT_OUT: Mapping[str, str] = {
+    "assembly": "No order of the steps passed the rules, so this guide has no steps.",
+    "places": "The design's files gave no part a place that could be read, so there are no steps.",
+    "texts": "No answer for it passed the rules.",
+}
+NOT_PASSED = "The finished guide did not pass the rules of the page."
 
 
 class GuideRefusedError(ValueError):
@@ -104,16 +116,43 @@ def program_of(work: Work) -> bytes | None:
     return held.getvalue()
 
 
+def sent_its_own_way(program: bytes) -> bool:
+    """Whether the program's settings name how it is sent, so that the usual way may fail."""
+    with zipfile.ZipFile(io.BytesIO(program)) as packed:
+        settings = packed.read("platformio.ini").decode("utf-8", errors="replace")
+    return re.search(r"(?m)^\s*upload_(?:protocol|command)\s*=", settings) is not None
+
+
+def finished_by_code(guide: Guide) -> Guide:
+    """``guide`` with the tests and what may go wrong with the power, and the way on to them."""
+    tests = fixed.tests(guide)
+    guide = guide.model_copy(
+        update={
+            "tests": () if tests is None else (tests,),
+            "troubles": (*fixed.troubles(guide), *guide.troubles),
+        }
+    )
+    if not guide.assembly or guide.assembly[-1].link is not None:
+        return guide
+    then: Literal["program", "test"] | None = (
+        "program" if guide.program else "test" if guide.tests else None
+    )
+    last = guide.assembly[-1].model_copy(update={"link": then})
+    return guide.model_copy(update={"assembly": (*guide.assembly[:-1], last)})
+
+
 @dataclass
 class _Attempt:
     work: Work
     log: bytes
     writer: Writer | None
     tell: Tell
+    fit: FitReport | None
 
     def __post_init__(self) -> None:
         self.sources = Sources(self.work)
         self.failed: list[Failed] = []
+        self.solids: dict[str, Placed] = {}
 
     def ask(self, section: Section) -> Written:
         """One section's answer.
@@ -122,32 +161,31 @@ class _Attempt:
             StoppedError: the account's usage limit was reached, or a text showed a canary.
         """
         if self.writer is None:
-            return Written(None, ("No AI was asked: the command was given no credential.",), None)
+            return Written(None, (NOT_ASKED,), None)
         written = self.writer.write(section)
         if written.stopped_on in ("usage_limit", "canary_seen"):
             raise StoppedError(written.stopped_on)
-        if written.stopped_on is not None:
-            why = (STOPPED[written.stopped_on], *written.refusals)
-            return Written(None, why, written.stopped_on)
         return written
 
-    def missing(self, section: str, why: tuple[str, ...]) -> None:
-        said = tuple(one[:1200] for one in why[:20]) or ("No answer for it passed the rules.",)
-        self.failed.append(Failed.model_validate({"section": section, "why": said}))
+    def missing(self, section: str, asked: Written, said: str) -> None:
+        """Say that ``section`` is left out: in fixed words, whatever the answers held."""
+        why = [LEFT_OUT[said]]
+        if asked.stopped_on is not None:
+            why.insert(0, STOPPED[asked.stopped_on])
+        elif self.writer is None:
+            why = [NOT_ASKED]
+        self.failed.append(Failed.model_validate({"section": section, "why": tuple(why)}))
 
     def made(self) -> Made:
         self.tell("reading")
         collected = collect(self.work, self.log)
-        self.sources = Sources(self.work)
+        if self.fit is not None:
+            of_this_run(self.fit, [one.name for one in collected.made])
         first = draft(self.work, collected, resolve(self.work, collected, References()))
         if collected.status.state == "unfinished":
-            guide = without_steps(first.guide)
-            if guide.wiring:
-                guide = self.worded(guide, first.files, tries=1)
-            return self.checked(guide, first.files)
+            return self.checked(fixed.with_wiring(without_steps(first.guide)), first.files)
         if dangerous(first.guide):
-            guide = self.told(without_steps(first.guide), None)
-            return self.checked(guide, first.files)
+            return self.checked(self.told(without_steps(first.guide)), first.files)
         self.tell("places")
         placing = Placing(self.work, collected)
         asked = self.ask(
@@ -159,17 +197,18 @@ class _Attempt:
             )
         )
         if placing.best is None or not placing.best.instances:
-            why = asked.refusals or ("The run's files give no part a place.",)
-            self.missing("assembly", why)
+            self.missing("assembly", asked, "places")
             guide, files = without_steps(first.guide), first.files
         else:
             # Where no answer held whole, the best one stands: what it could not place is listed.
             held = draft(self.work, collected, placing.best)
             guide, files = self.assembled(held, Building(held, placing.best, self.sources))
-        if guide.wiring:
-            guide = self.worded(guide, files)
+        guide = self.told(fixed.with_wiring(guide))
         program = program_of(self.work)
-        guide = self.told(guide, program)
+        if program is not None:
+            steps = fixed.program(guide, PROGRAM, own_way=sent_its_own_way(program))
+            guide = guide.model_copy(update={"program": () if steps is None else (steps,)})
+        guide = finished_by_code(guide)
         if program is not None and guide.program:
             files = {**files, PROGRAM: program}
             listed = Listed(
@@ -192,52 +231,30 @@ class _Attempt:
                 judge=building.judge,
             )
         )
-        if asked.answer is None or building.guide is None:
-            self.missing("assembly", asked.refusals)
+        guide = building.guide if asked.answer is not None else building.plain()
+        if guide is None:
+            self.missing("assembly", asked, "assembly")
             return without_steps(held.guide), held.files
-        return building.guide, held.files
+        self.solids = building.resolved.solids
+        return guide, held.files
 
-    def worded(self, guide: Guide, files: Mapping[str, bytes], tries: int | None = None) -> Guide:
-        """``guide`` with the words of its wiring, or without."""
-        self.tell("wiring")
-        judge = Connecting(guide, self.sources)
-        asked = self.ask(
-            Section(
-                name="wiring",
-                prompt=prompts.wiring(self.work, guide, self.sources),
-                schema=schema_of(Wiring),
-                judge=judge.judge,
-                tries=tries,
-            )
-        )
-        if asked.answer is None or judge.written is None:
-            self.missing("wiring", asked.refusals)
-            return guide
-        return with_wiring(guide, judge.written)
-
-    def told(self, guide: Guide, program: bytes | None) -> Guide:
-        """``guide`` with the rest of its words, or without."""
+    def told(self, guide: Guide) -> Guide:
+        """``guide`` with what an AI says the robot is, or without."""
         self.tell("texts")
-        judge = Telling(
-            guide=guide,
-            sources=self.sources,
-            programmed=program is not None,
-            dangerous=bool(dangerous(guide)),
-        )
+        judge = Telling(guide=guide, sources=self.sources, dangerous=bool(dangerous(guide)))
         asked = self.ask(
             Section(
                 name="texts",
-                prompt=prompts.texts(
-                    self.work, guide, self.sources, programmed=program is not None
-                ),
-                schema=schema_of(Texts),
+                prompt=prompts.texts(self.work, guide, self.sources, dangerous=judge.dangerous),
+                schema=schema_of(judge.form),
                 judge=judge.judge,
             )
         )
-        if asked.answer is None or judge.written is None:
-            self.missing("texts", asked.refusals)
+        told = judge.written if asked.answer is not None else judge.plain()
+        if told is None:
+            self.missing("texts", asked, "texts")
             return guide
-        return with_texts(guide, judge.written, None if program is None else PROGRAM)
+        return told
 
     def checked(self, guide: Guide, files: Mapping[str, bytes]) -> Made:
         """The guide's folder, once the page's own reader passes it."""
@@ -247,7 +264,11 @@ class _Attempt:
             for one in self.failed
             if one.section != "guide"
         )
+        if self.fit is not None and not dangerous(guide):
+            guide = with_findings(guide, self.fit, self.solids)
         guide = warned(guide.model_copy(update={"missing": missing}))
+        # What the run's own files say may name a folder of the computer they were written on.
+        guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))
         used = {one.file for one in guide.files}
         held = {name: data for name, data in files.items() if name in used}
         held[GUIDE_FILE] = (guide.model_dump_json(by_alias=True, indent=1) + "\n").encode("utf-8")
@@ -263,11 +284,16 @@ def _capped(data: bytes | None, most: int) -> bytes | None:
     return None if data is None or len(data) > most else data
 
 
-def attempt(work: Work, log: bytes, writer: Writer | None, tell: Tell) -> Made:
+def attempt(
+    work: Work, log: bytes, writer: Writer | None, tell: Tell, fit: FitReport | None = None
+) -> Made:
     """Write one guide of the run whose work and log these are. ``tell`` hears each stage.
 
+    ``fit`` is what a separate check found of the design after the run.
+
     Raises:
+        ReportError: ``fit`` is of another design.
         StoppedError: the usage limit was reached, or a text showed a canary.
         GuideRefusedError: what was made does not pass the rules the page is held to.
     """
-    return _Attempt(work, log, writer, tell).made()
+    return _Attempt(work, log, writer, tell, fit).made()

@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -78,7 +79,9 @@ class InAssembly(_Held):
 class Described(_Held):
     """A part without a part number: its drawing, to sizes the run's own files state."""
 
-    name: str
+    #: What it is, in the words a guide may use. Without one, or with others, the program names it
+    #: by its drawing.
+    name: str | None = None
     role: Literal["bought", "fastener"]
     category: SafetyCategory
     drawing: Drawing
@@ -97,7 +100,7 @@ class Described(_Held):
 
         Its name is judged as a record's is, and its picture may say more than its name.
         """
-        said = safety.judge(self.name, {}).category
+        said = safety.judge(self.name or "", {}).category
         held = (self.category, said, PICTURED.get(self.drawing))
         return safety.worst(one for one in held if one is not None) or self.category
 
@@ -171,6 +174,67 @@ def quoted(work: Work, quote: Quote) -> str:
         msg = f"line {quote.line} of {quote.file} does not say: {quote.text}"
         raise PlaceError(msg)
     return wanted
+
+
+#: A sentence that settles that a part may go on more than one way round.
+_EITHER_WAY = re.compile(
+    r"\b(?:either way (?:round |up )?is (?:fine|right)|does not matter which way (?:round|up)"
+    r"|(?:fits?|goes|sits|stands|may go|can go|may sit|can sit|may stand|can stand|may be fitted"
+    r"|can be fitted|may be mounted|can be mounted)(?: on| in| there)?"
+    r" (?:either way|both ways|any way)(?: round| up)?)\b",
+    re.IGNORECASE,
+)
+#: Words that leave open, or take back, what the rest of the sentence says.
+_OPEN_STILL = re.compile(
+    r"\b(?:but|must|should|not|no|never|unless|before|until|unknown|unclear|unsure|whether|if|"
+    r"found|find|open|check\w*|maybe|perhaps|however|except|only|cannot|assum\w+|tbd|todo|though|"
+    r"although|yet|which|decide\w*)\b|\?",
+    re.IGNORECASE,
+)
+
+
+def _sentence(work: Work, quote: Quote) -> str:
+    """The whole sentence of the run that ``quote`` is taken from, up to where the text breaks."""
+    lines = work.read(quote.file).decode("utf-8").splitlines()
+
+    def breaks(line: str) -> bool:
+        return not line.strip() or line.lstrip()[:1] in "#|"
+
+    first = last = quote.line - 1
+    while first > 0 and not breaks(lines[first]) and not breaks(lines[first - 1]):
+        first -= 1
+    while last + 1 < len(lines) and not breaks(lines[last]) and not breaks(lines[last + 1]):
+        last += 1
+    before = len(" ".join(" ".join(lines[first : quote.line - 1]).split()))
+    text = " ".join(" ".join(lines[first : last + 1]).split())
+    wanted = " ".join(quote.text.split())
+    at = text.find(wanted, max(before - 1, 0))
+    ends = [0, *(one.end() for one in re.finditer(r"[.!?](?=\s|$)", text)), len(text)]
+    low = max(one for one in ends if one <= max(at, 0))
+    high = min(one for one in ends if one >= at + len(wanted.rstrip(".!? ")))
+    return text[low:high].strip()
+
+
+def either_way(work: Work, quote: Quote, names: Sequence[str]) -> bool:
+    """Whether the run settles that a part goes on either way round.
+
+    A quote alone settles nothing: the whole sentence it stands in is read. It must name the part,
+    by its number or by two words of its name, say that either way is right, and leave nothing open.
+
+    Raises:
+        PlaceError: the file does not say the quoted words on that line.
+    """
+    quoted(work, quote)
+    said = _sentence(work, quote)
+    claim = _EITHER_WAY.search(said)
+    if claim is None or _OPEN_STILL.search(said.replace(claim[0], " ")) is not None:
+        return False
+    name, number = names[0], names[1]
+    if number and re.search(rf"(?<!\w){re.escape(number)}(?!\w)", said):
+        return True
+    words = set(re.findall(r"[a-z0-9]{3,}", name.partition(",")[0].lower()))
+    there = words & set(re.findall(r"[a-z0-9]{3,}", said.lower()))
+    return bool(there) and len(there) >= min(2, len(words))
 
 
 # -- reading a list ------------------------------------------------------------------------------

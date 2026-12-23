@@ -20,8 +20,9 @@ from physgate.build.guide.writer.meshes import (
     triangles_of,
 )
 from physgate.build.guide.writer.places import Resolved
-from physgate.build.guide.writer.said import Sources
-from physgate.build.guide.writer.work import Work, WorkError
+from physgate.build.guide.writer.said import is_power
+from physgate.build.guide.writer.words import WORDS
+from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 #: The most of the run's files one section is sent.
 MAX_SOURCE_BYTES = 180_000
@@ -29,21 +30,35 @@ MAX_SOURCE_BYTES = 180_000
 TASK = """\
 You help write a build guide: a page that takes a careful beginner with ordinary hand tools from \
 the parts to a working robot. The design below was made by a program and is finished. A program \
-collected its facts, draws every picture and puts in every safety warning. You write one section, \
-in the form the schema gives. A program checks your answer against the design's own files and \
-refuses what it cannot find there.
+collected its facts and draws every picture. You write one section, in the form the schema gives. \
+A program checks your answer and refuses what it does not know.
 
-What you may not do:
-- Change the design, correct it or improve on it. Where it leaves something out, say that it does.
-- State a number with a unit that is not in a line you cite in the same entry, or in a fact below. \
-Give the number and the unit as the line has them: do not convert, round or add up.
-- Cite a line you do not see below.
-- Soften, repeat or answer a safety warning. They stand in the guide already.
-- Say whether anyone has built the robot, or say who approved or turned down any work.
+"""
 
-How to write: short sentences, simple words, one action at a time. Say what to look at and what \
-it looks like when it is right. Explain a technical word the first time. No jokes, no praise.
+WORDING = """\
+How to write. Short sentences, simple words, one action at a time. Say what to look at and what it \
+looks like when it is right.
 
+- Use only the words in the list below, and the signs , . ; : ( ) and -. Any other word, any digit \
+and any other sign is refused. The list is all there is: do not look for a way round it.
+- Some words are allowed in one use only. "on" stands before what a thing lies on ("on the \
+plate"), never at the end. "not" stands in "does not move" (or turn, slide, wobble, \
+fall, touch and the like) and in "do not force" (or bend, scratch, drop, twist). "no" stands in \
+"no further" and "no gap". "hand" stands in "by hand" and "with your hand".
+- Never write a number, not even as a word. Where a figure of the design matters, give it an entry \
+in `facts` and write {fact:its_id} where it belongs. The program reads the figure and its unit \
+from the design's file and prints both. An entry of `facts` has an `id` of your own, the `file`, \
+the `line`, and the `name` the figure has there: the name of a constant that ends in its unit \
+(such as WHEEL_RADIUS_MM), or the first cell of a table's row with the `column` that holds it.
+- Never write a part's name. Write {part:its_id}, and the program prints the name. A step may \
+point only at parts that it or an earlier step brings.
+- Write nothing about wires, plugs, power, batteries, fuses, the board, the program or testing, \
+and nothing about what was built or checked. The program writes all of that, at its right place. \
+The parts marked "program only" below cannot be pointed at.
+- Do not change the design, and do not say that a step may be left out.
+
+The words:
+{words}
 """
 
 DATA = """\
@@ -67,13 +82,15 @@ column of three sizes, where there is one. Set `mass` where the point is the cen
 - assembly: the file that holds the whole build as one model, where there is one. Its solids are \
 listed below with their number, size and middle.
 - bought: every bought part and fastener. `id` is a short name of your own. `part` is its part \
-number from the list below. Only for a part with no part number, describe it: its name, its \
-drawing, and each size by the constant that states it (kind "constant": file, name, and the path \
+number from the list below. Only for a part with no part number, describe it: its name in plain \
+words without any figure, its drawing, and each size by the constant that states it (kind \
+"constant": file, name, and the path \
 into it). `at` says where it stands: the rows of one of your centres that carry its name, or the \
 numbers of its solids in the assembly file. Leave `at` out where no record places it. Parts with \
 one part number that the design places in different joints get an entry each.
-- either: only where the design's own words say that a part may go on more than one way round. \
-Quote them exactly, with their file and line.
+- either: only where a sentence of the design names the part and says that either way round is \
+right. Quote it exactly, with its file and line. A sentence that says that the way must still be \
+found is not one.
 - held_by: for each part that rests on a part without a place, that part's id.
 
 Never say how many there are: a program counts them in the records. A category you give a part \
@@ -89,63 +106,59 @@ its pieces that are left, or one piece by its own id. List them in the order the
 - Follow the design's own assembly order where it records one. Think of what each tool must reach: \
 what a later part would cover goes on first.
 - A step is one sitting: two to eight kinds of part. Screws come with what they hold.
-- A part without a place may be named in the step it belongs to. The text then says that the \
-design does not record where it goes. Never guess a place for it.
-- text: one to eight short paragraphs, each one action. right_when: what is seen or felt when the \
-step is right. tools: what is held in the hand.
-- link: "wire", "program" or "test" on a step after which the reader goes to that section.
+- A part that lies on another comes after it. Begin with what stands on the table.
+- A part without a place may be named in the step it belongs to: the program then says there that \
+the design does not record where it goes. A part that such a part holds comes in the same step or \
+in a later one. Never guess a place.
+- Parts marked "program only" come in a step like all others: name them in `brings`. The program \
+says itself what to do with them. Leave `text` empty where a step brings nothing else.
+- text: up to five short paragraphs, each one action. right_when: what is seen or felt when the \
+step is right. tools: what is held in the hand, from the form's own list.
 - front: which way the build faces, along an axis, and a placed part that lies there; leave it out \
 for a build with no front.
 
 Two steps of another guide, as an example of the tone:
-{"title": "Put the motors in their mounts", "text": ["Stand a motor on its end, shaft up.", \
-"Lay the mount over the shaft. The four holes of the mount and of the motor line up in one way \
-only.", "Put in the four short screws. Turn them until they stop, and no further."], "tools": \
-["Hex key for the short screws"], "right_when": "The motor does not move in its mount when you \
-shake it.", "brings": ["motor_mount", "gearmotor", "screw_face"]}
-{"title": "Set the frame on the mounts", "text": ["Hold the frame over both mounts. Its flat side \
-goes down.", "Drop a long screw through each corner, and put a nut on from below."], "tools": \
-["Hex key", "Small spanner"], "right_when": "The frame stands level and nothing rattles.", \
-"brings": ["frame", "screw_mount", "nut_mount"]}
-"""
-
-WIRING = """\
-This section: the words beside each picture of the wiring, and what to check before any power. A \
-program drew the pictures from the design's wiring list, below. It is complete as far as the list \
-goes, and you may not add a connection to it.
-
-- texts: one entry for each picture, by its id. Say what the wires do and how to find each end.
-- checks: what to look at and to measure before the battery or supply is joined, in order. Say \
-what the meter is set to and where its two tips go. The program adds its own check of each supply.
+{"title": "Put the motors in their mounts", "text": ["Stand {part:gearmotor} on its end, with the \
+shaft up.", "Lay {part:motor_mount} over the shaft. The holes line up with the holes behind \
+them.", "Put in the short screws. Turn them until they stop, and no further."], "tools": \
+["hex_keys"], "right_when": "The motor does not move in its mount.", "brings": \
+["motor_mount", "gearmotor", "screw_face"]}
+{"title": "Set the frame on the mounts", "text": ["Hold {part:frame} over the mounts. Its flat \
+side goes down.", "Put a long screw through each corner, and a nut on from below."], "tools": \
+["hex_keys", "spanner"], "right_when": "The frame stands level and firm.", "brings": \
+["frame", "screw_mount", "nut_mount"]}
 """
 
 TEXTS = """\
 This section: the rest of the words.
 
 - title and summary: what the robot is and does, for a person who has not seen it.
-- facts: up to twelve figures of the finished robot that a builder wants, each with its line.
-- notes: what a builder should know before starting. Each open point is listed already: do not \
-repeat it.
-- print_settings: for a design with printed parts, the settings its files record. Leave out what \
-they do not record.
-- program: where the design has a program, how to put it on the robot, from its own files: what to \
-install, which command to give, how to see that it worked. The whole program is offered as one zip \
-file at the first step. Leave it out for a design without a program.
-- tests: the first tests, from the safest to the real one: what to do, what is seen, when to stop.
-- troubles: what may go wrong: what is seen, the likely reason, what to do.
-- parts and supplies in a step are pictured beside it.
+- facts: every figure this section points at, as said above.
+- figures: the ids of up to twelve of them that a builder wants to see in a list.
+- print_settings: for a design with printed parts, the ids of those that are settings of the \
+printer. Leave out what the files do not record.
+- notes: what a builder should know of the solid parts before starting. Each open point is listed \
+already: do not repeat it.
+- troubles: what may go wrong with the solid parts: what is seen, the likely reason, what to do.
+"""
+
+ABOUT = """\
+This section: the rest of the words. This design has a voltage that can kill, so its guide only \
+shows what it is. Give a title and a summary: what it is and does, for a person who has not seen \
+it. Say nothing of how it is built or used.
 """
 
 _FIRST = {
     "places": (r"mechanical/.*\.(tsv|csv)$", r"mechanical/[^/]*(assembly|params)[^/]*\.py$",
                r"mechanical/[^/]*\.md$", r"mechanical/[^/]*(part|reference)[^/]*\.py$"),
     "assembly": (r"mechanical/[^/]*\.md$", r"electrical/[^/]*\.md$", r"integration/[^/]*\.md$"),
-    "wiring": (r"electrical/[^/]*\.md$", r"electrical/.*\.csv$", r"firmware/[^/]*\.md$",
-               r"firmware/src/config\.h$"),
-    "texts": (r"firmware/[^/]*\.(md|ini)$", r"firmware/src/(main|supervisor|command)\.cpp$",
-              r"firmware/src/config\.h$", r"control/[^/]*\.md$", r"mechanical/[^/]*\.md$",
-              r"electrical/[^/]*\.md$"),
+    "texts": (r"mechanical/[^/]*\.md$", r"mechanical/[^/]*(assembly|params)[^/]*\.py$",
+              r"control/[^/]*\.md$", r"integration/[^/]*\.md$"),
 }  # fmt: skip
+
+
+def _wording() -> str:
+    return WORDING.replace("{words}", " ".join(sorted(WORDS)))
 
 
 def _numbered(name: str, lines: Sequence[str]) -> str:
@@ -238,6 +251,7 @@ def _parts(guide: Guide) -> str:
                 "id": one.id,
                 "name": one.name,
                 "count": None if one.count is None else one.count.value,
+                **({"program only": True} if is_power(one) else {}),
             }
             for one in guide.parts
         ),
@@ -257,41 +271,18 @@ def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources) -> 
         "The parts the design gives no place:",
         ({"part": one.part, "why": one.why} for one in guide.unplaced),
     )
-    return TASK + ASSEMBLY + _parts(guide) + placed + left + sources_for("assembly", work, sources)
-
-
-def wiring(work: Work, guide: Guide, sources: Sources) -> str:
-    """What the writer of the wiring's words is sent."""
-    pictures = _json(
-        "The pictures of the wiring:",
-        (
-            {
-                "id": one.id,
-                "left": one.left,
-                "right": one.right,
-                "wires": [f"{w.start} -> {w.end} ({w.colour})" for w in one.wires],
-            }
-            for one in guide.wiring
-        ),
+    return (
+        TASK
+        + ASSEMBLY
+        + _wording()
+        + _parts(guide)
+        + placed
+        + left
+        + sources_for("assembly", work, sources)
     )
-    nets = _json(
-        "The nets that carry power, and what each returns by:",
-        (
-            {
-                "net": one.name,
-                "returns_by": one.returns,
-                "volts": None if one.volts is None else f"{one.volts.value:g} V",
-            }
-            for one in guide.power_nets
-        ),
-    )
-    note = f"\n{guide.wiring_note}\n" if guide.wiring_note else ""
-    return TASK + WIRING + _parts(guide) + pictures + nets + note + sources_for(
-        "wiring", work, sources
-    )  # fmt: skip
 
 
-def texts(work: Work, guide: Guide, sources: Sources, *, programmed: bool) -> str:
+def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str:
     """What the writer of the rest is sent."""
     facts = _json(
         "The guide so far:",
@@ -300,8 +291,8 @@ def texts(work: Work, guide: Guide, sources: Sources, *, programmed: bool) -> st
                 "steps": [one.title for one in guide.assembly],
                 "printed_parts": [one.part for one in guide.prints],
                 "open_points": [one.title for one in guide.open_points],
-                "has_a_program": programmed,
             }
         ],
     )
-    return TASK + TEXTS + _parts(guide) + facts + sources_for("texts", work, sources)
+    task = TASK + (ABOUT if dangerous else TEXTS) + _wording()
+    return task + _parts(guide) + facts + sources_for("texts", work, sources)

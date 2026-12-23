@@ -20,6 +20,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -27,8 +28,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from physgate.build.guide.folder import MERGED_WORK
-from physgate.build.guide.progress import Failed, Progress, Stage, TimeLimit, stamp
+from physgate.build.guide.progress import Failed, Progress, Stage, TimeLimit, cleaned, stamp
 from physgate.build.guide.writer.attempt import (
+    NOT_PASSED,
     STOPPED,
     GuideRefusedError,
     Made,
@@ -46,15 +48,19 @@ from physgate.build.guide.writer.call import (
     limits,
     open_work,
 )
+from physgate.build.guide.writer.fit_report import FitReport, ReportError, read_report
 from physgate.build.guide.writer.folder_in import (
     NEW,
     OLD,
     PlacingError,
     being_written,
+    built,
     now_utc,
     place,
     same_disk,
+    standing,
     tell,
+    worse,
 )
 from physgate.build.guide.writer.record import COST_NAME
 from physgate.build.guide.writer.status import LOG, ended
@@ -85,6 +91,9 @@ EXIT_WHOLE, EXIT_NOT_WHOLE, EXIT_REFUSED = 0, 1, 2
 #: Everything a work folder holds: a folder with anything else in it is not swept.
 OWN = frozenset({COST_NAME, f".{COST_NAME}.part", CALLS_DIR, NEW, OLD})
 CONFIG = "run.json"
+#: What the page says of an error that is none of the rules: its own words may name a folder.
+BROKE = "The writer met an error and stopped. The command's own output says which."
+KEPT = "The new guide lacks something the one from before has, so the one from before was kept."
 
 
 class _RefusedError(Exception):
@@ -126,6 +135,12 @@ def add_parser(subparsers: Any) -> None:
     write.add_argument("--tries", type=int, default=TRIES, help="for each section: %(default)s")
     write.add_argument("--calls", type=int, default=CALLS, help="in all: %(default)s")
     write.add_argument("--time-s", type=float, default=TIME_S, help="in all: %(default)s")
+    write.add_argument(
+        "--fit-report",
+        type=Path,
+        help="what a separate check of the assembled parts found after the run: its findings are "
+        "shown as found after the run, and never as the run's own record",
+    )
     write.set_defaults(func=run)
 
 
@@ -142,6 +157,27 @@ def _nobody_drives(run_dir: Path) -> Iterator[None]:
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             msg = "a command is driving the run now: its guide is written when it has ended"
+            raise _RefusedError(msg) from None
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def _alone(run_dir: Path) -> Iterator[None]:
+    """Inside, no other writer is at work on the run's guide: held before anything is written.
+
+    The lock is on the run's configuration, which is only read. It ends with the process.
+
+    Raises:
+        _RefusedError: another writer holds it.
+    """
+    fd = os.open(run_dir / CONFIG, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            msg = "another writer is at work on this run's guide"
             raise _RefusedError(msg) from None
         yield
     finally:
@@ -187,14 +223,11 @@ def _call_of(
 
 
 def _ready_to_write(args: argparse.Namespace, run_dir: Path, folder: Path) -> None:
-    """What must hold before anything is spent.
+    """What must hold before anything is spent, asked with the writer's lock held.
 
     Raises:
         _RefusedError: the run's folder or the work folder will not do.
     """
-    if not run_dir.is_dir():
-        msg = "there is no run folder there"
-        raise _RefusedError(msg)
     if min(args.tokens, args.tries, args.calls) < 1 or not 0 < args.time_s <= 1e6:
         msg = "the tokens, the tries, the calls and the time are each more than none"
         raise _RefusedError(msg)
@@ -228,8 +261,11 @@ def write(
     run_dir = Path(os.path.realpath(args.run_dir))
     folder = Path(os.path.abspath(args.work_dir))
     try:
-        _ready_to_write(args, run_dir, folder)
-        with _nobody_drives(run_dir):
+        if not run_dir.is_dir():
+            return _fail("there is no run folder there")
+        fit = None if args.fit_report is None else read_report(args.fit_report)
+        with _nobody_drives(run_dir), _alone(run_dir):
+            _ready_to_write(args, run_dir, folder)
             work, log, config = _run_of(run_dir)
             unfinished = ended(log, work.commit).status.state == "unfinished"
             try:
@@ -256,8 +292,8 @@ def write(
                     check=material_check(config),
                     clock=clock,
                 )
-            return _written(args, run_dir, folder, work, log, writer)
-    except (_RefusedError, PlacingError, OrchestratorError, OSError) as exc:
+            return _written(args, run_dir, folder, work, log, writer, fit)
+    except (_RefusedError, ReportError, PlacingError, OrchestratorError, OSError) as exc:
         return _fail(str(exc))
 
 
@@ -268,6 +304,7 @@ def _written(
     work: Work,
     log: bytes,
     writer: Writer | None,
+    fit: FitReport | None,
 ) -> int:
     """Write it, telling the run's guide folder how it stands from the first moment to the last."""
     now = Progress(
@@ -283,8 +320,14 @@ def _written(
     def at(stage: Stage) -> None:
         tell(run_dir, now.model_copy(update={"stage": stage}))
 
+    # What stands there from before, while an attempt that did not better it is told of.
+    before = standing(run_dir)
+
     def ends(state: str, *failed: Failed, resets: str | None = None) -> Progress:
-        said = {"state": state, "stage": None, "failed": failed, "resets": resets}
+        said = {
+            "state": state, "stage": None, "failed": failed, "resets": resets,
+            "kept": before is not None,
+        }  # fmt: skip
         return now.model_copy(update=said)
 
     # Whatever ends the command, the page is not left saying that a guide is being written.
@@ -299,27 +342,32 @@ def _written(
             removing_on_stop(folder, CALLS_DIR, lambda: tell(run_dir, last)),
         ):
             try:
-                made = attempt(work, log, writer, at)
+                made = attempt(work, log, writer, at, fit)
             finally:
                 uncleared = remove_own(folder, CALLS_DIR)
-        last = ends("failed" if made.failed else "ready", *made.failed)
-        place(run_dir, folder, made.files, last)
-        placed = True
-        code = EXIT_NOT_WHOLE if made.failed else EXIT_WHOLE
+        if before is not None and worse(made.guide, before):
+            last = ends("failed", Failed(section="guide", why=(KEPT,)), *made.failed)
+            built(folder, made.files, last)
+            print(json.dumps({"kept": KEPT}), file=sys.stderr)
+        else:
+            whole = ends("failed" if made.failed else "ready", *made.failed)
+            place(run_dir, folder, made.files, whole.model_copy(update={"kept": False}))
+            placed = True
+            code = EXIT_NOT_WHOLE if made.failed else EXIT_WHOLE
         _say(run_dir, folder, made, writer)
     except StoppedError as exc:
         why = str(exc)
         if why == "usage_limit" and writer is not None:
-            last, code = ends("waiting", resets=writer.resets), EXIT_WAITING_FOR_LIMIT
+            last, code = ends("waiting", resets=_when(writer.resets)), EXIT_WAITING_FOR_LIMIT
         else:
             last = ends("failed", Failed(section="guide", why=(STOPPED[why],)))
         print(json.dumps({"stopped": STOPPED[why], "work": str(folder)}), file=sys.stderr)
     except GuideRefusedError as exc:
-        last = ends("failed", Failed(section="guide", why=exc.reasons[:20]))
+        last = ends("failed", Failed(section="guide", why=(NOT_PASSED,)))
         print(json.dumps({"error": "the guide does not pass", "reasons": exc.reasons}),
               file=sys.stderr)  # fmt: skip
-    except (OrchestratorError, PlacingError, OSError) as exc:
-        last = ends("failed", Failed(section="guide", why=(str(exc)[:1000],)))
+    except (OrchestratorError, PlacingError, ReportError, OSError):
+        last = ends("failed", Failed(section="guide", why=(BROKE,)))
         raise
     finally:
         if not placed:
@@ -330,6 +378,12 @@ def _written(
             f"folders in {folder}"
         )
     return code
+
+
+def _when(resets: str | None) -> str | None:
+    """When the limit ends, as its message gave it: a short time and place, or nothing."""
+    said = cleaned(resets or "")
+    return said if re.fullmatch(r"[A-Za-z0-9 :,()/_+-]{1,80}", said) else None
 
 
 def _say(run_dir: Path, folder: Path, made: Made, writer: Writer | None) -> None:

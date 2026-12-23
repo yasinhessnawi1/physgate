@@ -88,7 +88,7 @@ def files() -> dict[str, bytes]:
         "modules/mechanical/exports/plate.stl": stl,
         "modules/mechanical/exports/plate.step": rig.STEP,
         WHERE: b"PLACED = [('plate', 'plate', (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]\n",
-        SIZES: b"W = 6.0\nL = 8.0\nH = 2.0\n",
+        SIZES: b"W = 6.0\nL = 8.0\nH = 2.0\nPLATE_THICK_MM = 4.0\n",
         SPOTS: b"what,x,y,z\nfoam block,5,5,3\n",
         NOTES: b"# Stand\nPress the block on for 30 s.\nThe plate is 4 mm thick.\n",
         "modules/firmware/platformio.ini": b"[env:board]\nboard = example\n",
@@ -187,33 +187,31 @@ def step(title: str, *brings: str, text: str = "Put it down.", **more: Any) -> d
 
 
 def assembly(*steps: dict[str, Any]) -> dict[str, Any]:
-    return {"steps": list(steps or (step("Lay the plate down", "plate"), step("Add it", "block")))}
-
-
-def do(title: str, text: str, **more: Any) -> dict[str, Any]:  # noqa: ANN401
-    return {"title": title, "text": text, **more}
-
-
-def wiring(pictures: list[str]) -> dict[str, Any]:
     return {
-        "texts": [{"step": one, "text": "Join the ends in the picture."} for one in pictures],
-        "checks": [do("Look at each joint", "Pull each wire a little.")],
+        "steps": list(
+            steps or (step("Lay the plate down", "plate"), step("Set the block down", "block"))
+        )
     }
+
+
+def fact(name: str = "PLATE_THICK_MM", *, at: str = SIZES, line: int = 4) -> dict[str, Any]:
+    """A figure of the run, by the constant that states it."""
+    return {"id": name.lower(), "file": at, "line": line, "name": name}
 
 
 def texts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
     return {
         "title": "Lamp on a stand",
-        "summary": "A lamp that stands on a plate.",
-        "facts": [
+        "summary": "A small lamp that stands on a plate: {fact:plate_thick_mm}.",
+        "facts": [fact()],
+        "figures": ["plate_thick_mm"],
+        "notes": [{"title": "The plate", "text": "The side with the notch is the front."}],
+        "troubles": [
             {
-                "label": "Plate",
-                "value": {"value": 4.0, "unit": "mm"},
-                "cites": [{"file": NOTES, "line": 3}],
+                "see": "The lamp is loose on the plate.",
+                "reason": "{part:block} is tilted.",
+                "fix": "Lift {part:block} up, and set it flat on {part:plate}.",
             }
         ],
-        "program": [{"title": "Load it", "steps": [do("Unpack it", "Save the zip file.")]}],
-        "tests": [{"title": "First", "steps": [do("Switch it on", "The lamp is lit.")]}],
-        "troubles": [{"see": "No light.", "reason": "No power.", "fix": "Look at the fuse."}],
         **changed,
     }

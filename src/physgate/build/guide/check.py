@@ -249,6 +249,9 @@ def names(guide: Guide) -> list[str]:
         known(left.part, parts, "part", "the list of parts with no position")
         if left.step is not None:
             known(left.step, steps, "step", f"the part with no position {left.part}")
+    for found_one in guide.found_after:
+        if found_one.step is not None:
+            known(found_one.step, steps, "step", "what a check found after the run")
     for fit in guide.fits:
         for name in fit.parts:
             known(name, parts, "part", "a fit")

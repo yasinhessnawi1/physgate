@@ -264,12 +264,24 @@ def test_a_stream_that_is_not_what_the_call_sealed_is_refused(tmp_path: Path) ->
 
 
 def test_a_prompt_over_a_call_s_limit_is_refused_before_it_is_recorded(tmp_path: Path) -> None:
-    writer, session = _writer(tmp_path)
+    writer, session = _writer(tmp_path, bounds=limits(10**7))
     big = Section(name="s", prompt="x" * (one_turn.MAX_PROMPT_BYTES + 1), schema="{}", judge=_judge)
     with pytest.raises(WriterCallError, match="longer"):
         writer.write(big)
     assert session.prompts == []
     assert read_cost(writer.folder).calls == ()
+
+
+def test_a_ceiling_lower_than_one_call_makes_no_call(tmp_path: Path) -> None:
+    writer, session = _writer(tmp_path, Say(GOOD), bounds=limits(1000))
+    long = Section(name="s", prompt="word " * 1000, schema="{}", judge=_judge)
+    written = writer.write(long)
+    assert (written.stopped_on, session.prompts) == ("tokens", [])
+    cost = read_cost(writer.folder)
+    assert (cost.calls, cost.stopped_on) == ((), "tokens")
+    # One token more than the prompt is at the least, and the call is made.
+    other, _ = _writer(tmp_path / "b", Say(GOOD), bounds=limits(1001))
+    assert other.write(long).stopped_on is None
 
 
 def test_the_work_folder_is_fresh_and_lies_in_no_run(tmp_path: Path) -> None:

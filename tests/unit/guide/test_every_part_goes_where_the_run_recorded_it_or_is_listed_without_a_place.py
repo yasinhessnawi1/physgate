@@ -31,7 +31,15 @@ from physgate.build.guide.writer import catalogue, places
 from physgate.build.guide.writer.catalogue import Entry, InRun, Size, Standard
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.meshes import glb_of, holes_of, mass_of, solids_in, triangles_of
-from physgate.build.guide.writer.places import SQUARE_TURNS, Resolved, angles_of, resolve, side_of
+from physgate.build.guide.writer.places import (
+    A_PART,
+    LEFT_OUT,
+    SQUARE_TURNS,
+    Resolved,
+    angles_of,
+    resolve,
+    side_of,
+)
 from physgate.build.guide.writer.references import (
     Bought,
     Centres,
@@ -199,7 +207,7 @@ def test_a_pose_whose_assembly_file_cannot_be_read_is_not_recorded(data: bytes |
     assert found.instances == []
     assert _kinds(found, "plate") == [("refused", 1)]
     assert "cannot be read" in found.unplaced[0].why
-    assert any(one.about == ALL and one.kind == "unreadable" for one in found.gaps)
+    assert any(one.about in (ALL, A_PART) and one.kind == "unreadable" for one in found.gaps)
 
 
 def test_a_pose_nothing_else_confirms_says_so_at_the_part_and_as_an_open_point() -> None:
@@ -307,7 +315,7 @@ def test_a_row_that_stands_for_several_gives_none_of_them_a_place(named: str, co
 def test_a_row_that_is_not_there_places_nothing() -> None:
     found = _resolved(bought=[_at("foam")])
     assert _kinds(found, "block") == [("refused", None)]
-    assert any("no row named foam" in one.text for one in found.gaps)
+    assert any(f"no row named {LEFT_OUT}" in one.text for one in found.gaps)
 
 
 def _counted(number: str, count: int) -> dict[str, bytes]:
@@ -318,7 +326,7 @@ def _counted(number: str, count: int) -> dict[str, bytes]:
 def test_a_reference_to_a_part_nobody_lists_is_refused_and_counted() -> None:
     found = _resolved(bought=[Bought(id="wrong", part="NOT-LISTED")])
     assert _kinds(found, "wrong") == [("refused", None)]
-    assert any("NOT-LISTED" in one.text for one in found.gaps)
+    assert not any("NOT-LISTED" in one.text for one in found.gaps)
 
 
 def _left(found: Resolved) -> dict[str, int | None]:
@@ -689,7 +697,7 @@ def test_a_part_described_without_its_sizes_is_a_gap_and_has_no_picture() -> Non
 def test_a_list_to_hold_poses_to_that_is_not_there_is_a_gap() -> None:
     found = _resolved(weighed="elsewhere")
     assert found.instances == []
-    assert any("no list elsewhere" in one.text for one in found.gaps)
+    assert any(f"no list {LEFT_OUT}" in one.text for one in found.gaps)
 
 
 @pytest.mark.parametrize("count", [0, -1, 2.5, 10_001, 1e300, int(LONG)])

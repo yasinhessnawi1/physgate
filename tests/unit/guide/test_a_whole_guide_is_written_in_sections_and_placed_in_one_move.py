@@ -2,7 +2,7 @@
 
 Held here: a guide of a run that finished passes the page's own rules; a refused answer sends
 back only its own section, with the reasons; a section no answer passes for is left out and said;
-a run that did not finish takes one call at most; mains takes the steps away; and the command
+a run that did not finish takes no call; mains takes the steps away; and the command
 changes nothing of the run but its guide's folder, which is there whole or as it was before.
 """
 
@@ -38,6 +38,7 @@ from physgate.build.guide.writer import attempt as attempt_module
 from physgate.build.guide.writer import cli, folder_in
 from physgate.build.guide.writer import work as work_module
 from physgate.build.guide.writer.attempt import (
+    LEFT_OUT,
     PROGRAM,
     GuideRefusedError,
     Made,
@@ -45,15 +46,14 @@ from physgate.build.guide.writer.attempt import (
     attempt,
 )
 from physgate.build.guide.writer.call import Writer, limits, open_work
+from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.record import read_cost
+from physgate.build.guide.writer.sections import About, schema_of
 from physgate.collaborator import call as one_turn
 from physgate.orchestrator.canaries import CanaryCheck
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
 
 NONE = CanaryCheck(held_out=frozenset(), review_material=frozenset())
-PICTURES = [
-    "wire_bt1_f1", "wire_f1_joints", "wire_c1_joints", "wire_u1_joints", "wire_bt1_joints",
-]  # fmt: skip
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +70,6 @@ def _good() -> dict[str, Say]:
     return {
         "places": Say(answer=whole.places()),
         "assembly": Say(answer=whole.assembly()),
-        "wiring": Say(answer=whole.wiring(PICTURES)),
         "texts": Say(answer=whole.texts()),
     }
 
@@ -100,17 +99,17 @@ def _sections(writer: Writer) -> list[tuple[str, str]]:
 # -- a guide from start to end -------------------------------------------------------------------
 
 
-def test_four_good_answers_make_a_guide_that_passes(tmp_path: Path) -> None:
+def test_three_good_answers_make_a_guide_that_passes(tmp_path: Path) -> None:
     made, session, writer, stages = _attempt(tmp_path, *_good().values())
     assert made.failed == ()
     assert _sections(writer) == [(name, "accepted") for name in _good()]
-    assert stages == ["reading", "places", "assembly", "wiring", "texts", "checking"]
+    assert stages == ["reading", "places", "assembly", "texts", "checking"]
     guide = made.guide
-    assert [one.title for one in guide.assembly] == ["Lay the plate down", "Add it"]
+    assert [one.title for one in guide.assembly] == ["Lay the plate down", "Set the block down"]
     assert guide.wiring_checks is not None
     assert guide.missing == ()
     # The facts and the lines an answer may cite were in what was sent.
-    assert "3| The plate is 4 mm thick." in session.prompts[3]
+    assert "3| The plate is 4 mm thick." in session.prompts[2]
     assert '"id": "block_1"' in session.prompts[1]
     assert guide_of(made.files[GUIDE_FILE])[0] == guide
 
@@ -128,7 +127,7 @@ def test_the_program_is_offered_as_one_file_of_its_own_sources(tmp_path: Path) -
 def _invented() -> Any:  # noqa: ANN401
     return whole.assembly(
         whole.step("Lay the plate down", "plate", text="Turn it by 12 mm."),
-        whole.step("Add it", "block"),
+        whole.step("Set it down", "block"),
     )
 
 
@@ -141,7 +140,7 @@ def _invented() -> Any:  # noqa: ANN401
             whole.assembly(whole.step("A", "plate_1", "block"), whole.step("B", "plate_1")),
             "a second time",
         ),
-        (_invented(), "12 mm, and no line it cites says that"),
+        (_invented(), "no plain letter: 1 2"),
         ({"steps": []}, "steps"),
     ],
 )
@@ -152,29 +151,44 @@ def test_a_refused_section_alone_goes_back_with_its_reasons(
     script = (
         good["places"],
         Say(answer=answer),
-        *(good[n] for n in ("assembly", "wiring", "texts")),
+        *(good[n] for n in ("assembly", "texts")),
     )
     made, session, writer, _ = _attempt(tmp_path, *script)
     assert made.failed == ()
     assert _sections(writer) == [
         ("places", "accepted"), ("assembly", "refused"), ("assembly", "accepted"),
-        ("wiring", "accepted"), ("texts", "accepted"),
+        ("texts", "accepted"),
     ]  # fmt: skip
     assert said in session.prompts[2].partition("refused your last answer")[2]
 
 
-def test_steps_that_no_answer_passes_for_are_left_out_and_said(tmp_path: Path) -> None:
+def test_steps_whose_order_holds_and_whose_words_do_not_stand_in_the_program_s_own_words(
+    tmp_path: Path,
+) -> None:
     good, bad = _good(), Say(answer=_invented())
-    script = (good["places"], bad, bad, bad, good["wiring"], good["texts"])
-    made, _, writer, _ = _attempt(tmp_path, *script)
+    made, _, writer, _ = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])
+    assert made.failed == ()
+    first, second = made.guide.assembly
+    assert first.source == BY_CODE
+    assert first.title.startswith("Put in place: ")
+    assert first.text[0].startswith("Put each of these in its place, as the picture shows")
+    assert (second.title, second.source.kind) == ("Set it down", "written_after_the_run_by_an_ai")
+    assert "12 mm" not in made.files[GUIDE_FILE].decode()
+    assert len(writer.made) == 5
+
+
+def test_steps_in_no_order_that_holds_are_left_out_and_said(tmp_path: Path) -> None:
+    good, bad = _good(), Say(answer=whole.assembly(whole.step("All", "secret_name")))
+    made, _, writer, _ = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])
     (failed,) = made.failed
-    assert failed.section == "assembly"
-    assert "12 mm" in failed.why[0]
+    assert (failed.section, failed.why) == ("assembly", (LEFT_OUT["assembly"],))
     assert [one.section for one in made.guide.missing] == ["assembly"]
     assert made.guide.assembly == ()
     assert made.guide.shopping
     assert made.guide.wiring
-    assert len(writer.made) == 6
+    # The answer's own words stay in the record of the calls, and reach no page.
+    assert "secret_name" in str(writer.made[1].refusals)
+    assert "secret_name" not in made.files[GUIDE_FILE].decode()
 
 
 def test_a_reference_the_run_does_not_bear_out_goes_back_and_the_run_s_own_fault_does_not(
@@ -195,7 +209,7 @@ def test_the_same_refusal_twice_is_the_run_s_own_and_stands_as_an_open_point(
     # The run has the block 40 mm over the plate, and no answer can bring it down.
     changed: dict[str, bytes | None] = {whole.SPOTS: b"what,x,y,z\nfoam block,5,5,40\n"}
     alone = Say(answer=whole.assembly(whole.step("Lay the plate down", "plate")))
-    script = (good["places"], good["places"], alone, good["wiring"], good["texts"])
+    script = (good["places"], good["places"], alone, good["texts"])
     made, _, writer, _ = _attempt(tmp_path, *script, changed=changed)
     assert _sections(writer)[:2] == [("places", "refused"), ("places", "accepted")]
     assert made.failed == ()
@@ -209,25 +223,17 @@ def test_an_answer_cut_off_is_asked_for_again(tmp_path: Path) -> None:
     assert _sections(writer)[0] == ("places", "no_answer")
 
 
-def test_words_that_are_missing_beside_a_picture_are_asked_for(tmp_path: Path) -> None:
-    good = _good()
-    short = Say(answer=whole.wiring(PICTURES[1:]))
-    script = (good["places"], good["assembly"], short, good["wiring"], good["texts"])
-    made, session, _, _ = _attempt(tmp_path, *script)
-    assert made.failed == ()
-    assert "the picture wire_bt1_f1 has no words" in session.prompts[3]
-
-
 @pytest.mark.parametrize(
     ("changed", "said"),
     [
-        ({"program": []}, "say how to put it on the robot"),
-        ({"print_settings": [{"name": "Layer", "value": "thin"}]}, "nothing of this design is"),
-        ({"summary": "Nobody has built it yet."}, "which the guide does not say"),
-        (
-            {"facts": [{"label": "Plate", "value": {"value": 4.0, "unit": "mm"}}]},
-            "cites no line",
-        ),
+        ({"program": []}, "program"),
+        ({"tests": []}, "tests"),
+        ({"print_settings": ["plate_thick_mm"]}, "nothing of this design is"),
+        ({"figures": ["other"]}, "names the fact other"),
+        ({"summary": "Nobody has built it yet."}, "not allowed: nobody"),
+        ({"summary": "It has {fact:width}."}, "points at the fact width"),
+        ({"facts": [whole.fact(line=1)]}, "does not state the one number"),
+        ({"facts": [{**whole.fact(), "value": 4}]}, "value"),
     ],
 )
 def test_the_rest_of_the_words_are_held_to_the_design(
@@ -235,35 +241,39 @@ def test_the_rest_of_the_words_are_held_to_the_design(
 ) -> None:
     good = _good()
     first = Say(answer=whole.texts(**changed))
-    made, session, _, _ = _attempt(tmp_path, *list(good.values())[:3], first, good["texts"])
+    made, session, _, _ = _attempt(tmp_path, *list(good.values())[:2], first, good["texts"])
     assert made.failed == ()
-    assert said in session.prompts[4]
+    assert said in session.prompts[3].partition("refused your last answer")[2]
+    assert made.guide.summary.endswith("stands on a plate: 4 mm (plate thick).")
+    assert [(one.label, one.value.value) for one in made.guide.facts] == [("Plate thick", 4.0)]
 
 
 # -- runs that get less --------------------------------------------------------------------------
 
 
-def test_a_run_that_did_not_finish_takes_one_call_and_shows_no_steps(tmp_path: Path) -> None:
-    made, *_ = _attempt(tmp_path, _good()["wiring"], finished=False)
-    assert made.guide.assembly == ()
+def test_a_run_that_did_not_finish_takes_no_call_and_shows_no_steps(tmp_path: Path) -> None:
+    made, _, writer, _ = _attempt(tmp_path, finished=False)
+    assert (made.failed, writer.made, made.guide.assembly) == ((), [], ())
     assert made.guide.run is not None
     assert made.guide.run.state == "unfinished"
-    assert made.guide.wiring[0].text is not None
+    assert all(one.text for one in made.guide.wiring)
+    assert (made.guide.program, made.guide.tests) == ((), ())
 
 
-def test_a_run_that_did_not_finish_is_not_asked_for_twice(tmp_path: Path) -> None:
-    made, *_ = _attempt(tmp_path, Say(answer=whole.wiring([])), finished=False)
-    assert [one.section for one in made.failed] == ["wiring"]
-    assert made.guide.wiring
-
-
-def test_mains_in_the_wiring_takes_every_step_away(tmp_path: Path) -> None:
-    script = (Say(answer=whole.texts(program=[], tests=[])),)
+def test_mains_in_the_wiring_takes_every_step_away_and_asks_only_what_it_is(
+    tmp_path: Path,
+) -> None:
+    about = {name: whole.texts()[name] for name in ("title",)}
+    script = (Say(answer=whole.texts()), Say(answer={**about, "summary": "A lamp on a plate."}))
     changed: dict[str, bytes | None] = {rig.NETLIST: whole.MAINS_NETLIST.encode()}
-    made, *_ = _attempt(tmp_path, *script, changed=changed)
+    made, session, writer, _ = _attempt(tmp_path, *script, changed=changed)
     guide = made.guide
     assert (guide.assembly, guide.wiring, guide.program, guide.tests) == ((), (), (), ())
+    assert (guide.troubles, guide.notes, guide.wiring_checks) == ((), (), None)
+    assert guide.summary == "A lamp on a plate."
     assert any(one.rule == "mains" for one in guide.rule_warnings)
+    assert _sections(writer) == [("texts", "refused"), ("texts", "accepted")]
+    assert "troubles" not in str(schema_of(About))
 
 
 def test_the_usage_limit_ends_the_guide(tmp_path: Path) -> None:
@@ -324,11 +334,11 @@ def test_the_command_writes_the_guide_s_folder_and_nothing_else_of_the_run(
     status = _status(run_dir)
     assert (status.state, status.commit) == ("ready", head)
     cost = read_cost(tmp_path / "guide-work" / "lamp")
-    assert cost.tokens.value == 4 * 46
-    assert json.loads(capsys.readouterr().out)["cost_usd"] == 1.0
+    assert cost.tokens.value == 3 * 46
+    assert json.loads(capsys.readouterr().out)["cost_usd"] == 0.75
 
 
-@pytest.mark.parametrize("stop", range(4))
+@pytest.mark.parametrize("stop", range(3))
 def test_a_guide_that_stops_at_any_section_leaves_the_one_before_whole(
     tmp_path: Path, stop: int
 ) -> None:
@@ -351,10 +361,8 @@ def test_a_guide_that_stops_at_any_section_leaves_the_one_before_whole(
 
 def test_a_guide_with_a_section_missing_is_placed_and_says_so(tmp_path: Path) -> None:
     run_dir = whole.plant(tmp_path)
-    good, bad = _good(), Say(answer=_invented())
-    code, _ = _write(
-        tmp_path, run_dir, good["places"], bad, bad, bad, good["wiring"], good["texts"]
-    )
+    good, bad = _good(), Say(answer={"steps": []})
+    code, _ = _write(tmp_path, run_dir, good["places"], bad, bad, bad, good["texts"])
     assert code == 1
     status = _status(run_dir)
     assert status.state == "failed"
@@ -405,7 +413,7 @@ def test_an_unfinished_run_needs_no_credential_and_a_finished_one_is_refused_wit
     parser = argparse.ArgumentParser()
     cli.add_parser(parser.add_subparsers())
     (tmp_path / "guide-work").mkdir()
-    for name, finished, wanted in (("a", False, 1), ("b", True, 2)):
+    for name, finished, wanted in (("a", False, 0), ("b", True, 2)):
         run_dir = whole.plant(tmp_path / name, finished=finished)
         args = parser.parse_args(
             ["build-guide", "write", "--run-dir", str(run_dir), "--tokens", "1", "--seed", "7",

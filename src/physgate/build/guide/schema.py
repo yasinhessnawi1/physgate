@@ -5,8 +5,9 @@ one sits, the assembly steps, the wiring, what to buy, what to print, the progra
 the fixes. A field this version does not name is refused, and so is a bare number: a length is
 ``{"value": 4.0, "unit": "mm"}``.
 
-**Where an entry comes from is part of it.** ``source`` is one of three: a file of the run, a
-maker's page, or written after the run by an AI. Nothing is without one. A placed part or a
+**Where an entry comes from is part of it.** ``source`` is one of four: a file of the run, a
+maker's page, or written after the run by an AI or by the guide's own code. Nothing
+is without one. A placed part or a
 cable may say a fourth thing: it was arranged after the run, since the run gave it no place.
 
 **Two versions.** The second says how the run ended (``run``), so a run that did not finish can
@@ -303,6 +304,18 @@ class WrittenAfter(_Held):
     kind: Literal["written_after_the_run_by_an_ai"]
 
 
+class WrittenByCode(_Held):
+    """Written after the run by code, from fixed sentences and the guide's own tables."""
+
+    kind: Literal["written_after_the_run_by_code"]
+
+
+class FromFitCheck(_Held):
+    """Found after the run by a separate check of how the parts fit. Never the run's own record."""
+
+    kind: Literal["found_after_the_run_by_a_fit_check"]
+
+
 class ArrangedAfter(_Held):
     """Put in its place after the run, by code: the run gave it none. Never said of a text."""
 
@@ -378,7 +391,7 @@ class FromLog(_Held):
     line: LineNumber
 
 
-Source = Annotated[FromRun | FromMaker | WrittenAfter, Field(discriminator="kind")]
+Source = Annotated[FromRun | FromMaker | WrittenAfter | WrittenByCode, Field(discriminator="kind")]
 #: Where a cable comes from.
 PlaceSource = Annotated[
     FromRun | FromMaker | WrittenAfter | ArrangedAfter, Field(discriminator="kind")
@@ -991,6 +1004,16 @@ class OpenPoint(_Held):
     source: Annotated[FromRun | FromLog, Field(discriminator="kind")]
 
 
+class FoundAfter(_Held):
+    """Something a check after the run found in the design, and the step it is about."""
+
+    title: Line
+    text: Text
+    source: FromFitCheck
+    #: The first step in which every part it is about is there; none where that is not known.
+    step: Id | None = None
+
+
 class Missing(_Held):
     """A section the guide should have and does not: no answer for it passed the rules."""
 
@@ -1020,6 +1043,8 @@ class Guide(_Held):
     missing: Annotated[tuple[Missing, ...], Field(max_length=3)] = ()
     #: What the run's own records leave open in the design.
     open_points: Annotated[tuple[OpenPoint, ...], Field(max_length=100)] = ()
+    #: What a separate check found after the run, apart from what the run itself leaves open.
+    found_after: Annotated[tuple[FoundAfter, ...], Field(max_length=100)] = ()
     #: The warnings about what no step, list or line of the guide holds.
     rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=300)] = ()
     facts: Annotated[tuple[Fact, ...], Field(max_length=50)]
@@ -1094,6 +1119,7 @@ class Guide(_Held):
 _ADDED = frozenset(
     {
         "blocked",
+        "found_after",
         "joints",
         "making",
         "making_note",
@@ -1117,6 +1143,8 @@ def _newer(held: object) -> set[str]:
         return set().union(*(_newer(one) for one in held))
     if isinstance(held, ArrangedAfter):
         return {"part arranged after the run"}
+    if isinstance(held, WrittenByCode):
+        return {"text written by code"}
     if isinstance(held, AdjustedAfter):
         return {"part moved after the run"}
     if isinstance(held, FittedAfter):

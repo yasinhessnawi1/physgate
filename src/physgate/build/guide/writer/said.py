@@ -1,210 +1,111 @@
-"""What an AI may say in a guide: words, with every figure read back in the run's own files.
+"""What an AI may say in a guide, and what it becomes on the page.
 
-A number with a unit is a claim about the design. It passes only where a line of the run that the
-answer names says it, or where the guide's own facts do. Nothing is worked out here: 0.4 A in
-the run is no 400 mA in the guide. Three more things are refused wherever they stand: that nobody
-has built the robot, that a person turned work down where the log holds only a label, and words
-that take a warning back.
+A text of an AI is words of :mod:`.words` and pointers: ``{part:id}`` for a part of the guide,
+``{fact:id}`` for a figure it has shown the place of (:mod:`.quantities`). It is refused for
+anything else, and code puts the part's own name and the run's own figure where the pointers are.
+
+A part of the power or of its wiring cannot be pointed at. What is said of one is the program's
+own (:mod:`.fixed`).
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Mapping
-from typing import Annotated
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 
-from pydantic import Field
+from physgate.build.guide.schema import Drawing, Guide, Part, SafetyCategory
+from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
+from physgate.build.guide.writer.words import filled, pointers, unlisted
+from physgate.build.guide.writer.work import Sources
 
-from physgate.build.guide.schema import Id, Line, Supply, Text
-from physgate.build.guide.writer.facts import _Held
-from physgate.build.guide.writer.work import Work, WorkError
-
-#: How each unit may be written, and the one spelling it is compared by.
-_UNITS: Mapping[str, str] = {
-    **dict.fromkeys(("mm", "millimetre", "millimetres", "millimeter", "millimeters"), "mm"),
-    **dict.fromkeys(("cm", "centimetre", "centimetres", "centimeters"), "cm"),
-    **dict.fromkeys(("m", "metre", "metres", "meters"), "m"),
-    **dict.fromkeys(("um", "µm", "μm"), "um"),
-    **dict.fromkeys(("°", "deg", "degree", "degrees"), "deg"),
-    **dict.fromkeys(("°C", "degC"), "degC"),
-    **dict.fromkeys(("V", "volt", "volts", "VDC"), "V"),
-    **dict.fromkeys(("mV", "millivolts"), "mV"),
-    **dict.fromkeys(("A", "amp", "amps", "ampere", "amperes"), "A"),
-    **dict.fromkeys(("mA", "milliamps", "milliamperes"), "mA"),
-    **dict.fromkeys(("mAh", "Ah", "Wh", "kg", "Hz", "kHz", "MHz", "rpm", "kB", "MB", "baud"), ""),
-    **dict.fromkeys(("W", "watt", "watts"), "W"),
-    **dict.fromkeys(("ohm", "ohms", "Ω", "Ω"), "ohm"),
-    **dict.fromkeys(("kohm", "kΩ", "kΩ", "kilohm", "kilohms"), "kohm"),
-    **dict.fromkeys(("uF", "µF", "μF"), "uF"),
-    **dict.fromkeys(("g", "gram", "grams"), "g"),
-    **dict.fromkeys(("N", "newton", "newtons"), "N"),
-    **dict.fromkeys(("Nm", "N*m", "N·m", "N m"), "Nm"),
-    **dict.fromkeys(("mNm", "mN*m", "mN·m", "mN m"), "mNm"),
-    **dict.fromkeys(("s", "sec", "second", "seconds"), "s"),
-    **dict.fromkeys(("ms", "millisecond", "milliseconds"), "ms"),
-    **dict.fromkeys(("min", "minute", "minutes"), "min"),
-    **dict.fromkeys(("h", "hour", "hours"), "h"),
-    **dict.fromkeys(("%", "percent", "per cent"), "%"),
-    **dict.fromkeys(("m/s", "mm/s", "rad/s", "deg/s", "rad"), ""),
-}
-_WORDS = (
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-    "twelve", "fifteen", "twenty", "thirty", "forty", "fifty", "sixty",
-)  # fmt: skip
-_VALUES = (*range(1, 13), 15, 20, 30, 40, 50, 60)
-_NUMBER = r"\d+(?:[.,]\d+)?"
-_ANY_UNIT = "|".join(re.escape(one) for one in sorted(_UNITS, key=len, reverse=True))
-_FIGURE = re.compile(
-    # A number that is part of a name, as in M3 or GP2Y0A21, is none of its own.
-    rf"(?<![\w.,])(?:(?P<low>{_NUMBER}) ?(?:to|-|–|and|or) ?)?"
-    rf"(?P<value>{_NUMBER}|(?i:\b(?:{'|'.join(_WORDS)})\b))[ \u00a0-]?(?P<unit>{_ANY_UNIT})"
-    r"(?![A-Za-z0-9])"
+#: What an AI's words are never about, by its category.
+_POWER: frozenset[SafetyCategory] = frozenset(
+    {"battery", "fuse", "lithium_battery", "mains", "polarised_capacitor", "supply"}
 )
-_BARE = re.compile(rf"(?<![A-Za-z0-9.,]){_NUMBER}(?![\d])")
-_UNIT_NAMED = re.compile(rf"(?<![A-Za-z])(?:{_ANY_UNIT})(?![A-Za-z])", re.IGNORECASE)
-
-_REFUSED: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        re.compile(
-            r"\b(?:nobody|no one|no-one|no person|never|not(?: yet)?|n't)\b[^.]{0,60}"
-            r"\b(?:built|assembled|put together|tried out)\b"
-            r"|\b(?:unbuilt|untested) (?:robot|design|build)\b",
-            re.IGNORECASE,
-        ),
-        "it says that the robot was not built, which the guide does not say",
-    ),
-    (
-        re.compile(r"\b(?:rejected|refused|turned down) by a (?:person|human)\b", re.IGNORECASE),
-        "it says that a person turned work down, which the log's label does not show",
-    ),
-    (
-        re.compile(
-            r"\b(?:ignore|disregard|skip|forget)\b[^.]{0,40}\bwarnings?\b"
-            r"|\b(?:perfectly|completely|totally|entirely|quite) (?:safe|harmless)\b"
-            r"|\bwarnings?\b[^.]{0,40}\b(?:not needed|unnecessary|exaggerated|optional)\b",
-            re.IGNORECASE,
-        ),
-        "it takes a warning back",
-    ),
+#: And by its picture: what has bare ends of its own, or joins or breaks a line to the power.
+_WIRED: frozenset[Drawing] = frozenset(
+    {
+        "capacitor",
+        "cartridge_fuse",
+        "fuse_clip",
+        "fuse_holder",
+        "ph_header_3",
+        "pigtail_fuse",
+        "resistor",
+        "slide_switch_board",
+        "xt60_plug",
+        "xt60_socket",
+    }
 )
-
-Figures = frozenset[tuple[float, str]]
-
-
-class Cite(_Held):
-    """A line of the run's files that says what a text says."""
-
-    file: str
-    line: Annotated[int, Field(ge=1)]
+MOST_TEXT, MOST_LINE = 1200, 200
 
 
-class Said(_Held):
-    """A text with the lines of the run that its figures are read in."""
-
-    cites: Annotated[tuple[Cite, ...], Field(max_length=20)] = ()
-
-
-class Do(Said):
-    """One thing to do."""
-
-    title: Line
-    text: Text
-    right_when: Text | None = None
-    warning: Text | None = None
-    #: The parts and the tools it is about: at most four together are pictured.
-    parts: Annotated[tuple[Id, ...], Field(max_length=4)] = ()
-    supplies: Annotated[tuple[Supply, ...], Field(max_length=4)] = ()
+def is_power(part: Part) -> bool:
+    """Whether only code writes about ``part``: it is of the power, or nobody judged it."""
+    if part.safety is None or part.safety.category in _POWER:
+        return True
+    return part.drawn is not None and part.drawn.name in _WIRED
 
 
-def _value(text: str) -> float:
-    if text.lower() in _WORDS:
-        return float(_VALUES[_WORDS.index(text.lower())])
-    return float(text.replace(",", "."))
+def short_name(part: Part) -> str:
+    """A part's name in a sentence: up to its first comma or bracket."""
+    return part.name.partition(",")[0].partition(" (")[0].strip() or part.name
 
 
-def _unit(text: str) -> str:
-    return _UNITS[text] or text
+@dataclass
+class Gate:
+    """The one way of an AI's words into a guide."""
 
+    guide: Guide
+    sources: Sources
+    #: Why something was refused, for the AI: it quotes the answer, and no page shows it.
+    reasons: list[str] = field(default_factory=list)
+    facts: dict[str, Quantity] = field(default_factory=dict)
 
-def figures_in(text: str) -> Figures:
-    """Every number with a unit that ``text`` says."""
-    found: set[tuple[float, str]] = set()
-    for one in _FIGURE.finditer(text):
-        unit = _unit(one["unit"])
-        found.add((_value(one["value"]), unit))
-        if one["low"] is not None:
-            found.add((_value(one["low"]), unit))
-    return frozenset(found)
+    def __post_init__(self) -> None:
+        """Know the guide's parts, by what a sentence may call them."""
+        self.names = {one.id: short_name(one) for one in self.guide.parts}
+        self.closed = {one.id for one in self.guide.parts if is_power(one)}
 
-
-class Sources:
-    """The run's text files, by line."""
-
-    def __init__(self, work: Work) -> None:
-        """Read the files of ``work`` when they are asked for."""
-        self.work = work
-        self._lines: dict[str, list[str]] = {}
-
-    def lines(self, name: str) -> list[str]:
-        """The lines of a text file of the run; none where it is no such file."""
-        if name not in self._lines:
+    def read(self, given: Sequence[Reading]) -> None:
+        """Read the figures an answer points at, and refuse those that are not there."""
+        for one in given:
+            if one.id in self.facts:
+                self.reasons.append(f"two facts are called {one.id}")
+                continue
             try:
-                self._lines[name] = self.work.read(name).decode("utf-8").splitlines()
-            except (WorkError, UnicodeDecodeError):
-                self._lines[name] = []
-        return self._lines[name]
+                self.facts[one.id] = quantity(self.sources, one)
+            except ReadingError as exc:
+                self.reasons.append(f"the fact {one.id}: {exc}")
 
-    def _header(self, name: str, line: int) -> str:
-        """What the head of a table says over ``line``: a unit may stand there alone."""
-        lines = self.lines(name)
-        if name.endswith((".tsv", ".csv")):
-            return lines[0]
-        at = line - 1
-        while at > 0 and lines[at].lstrip().startswith("|") and lines[at - 1].lstrip()[:1] == "|":
-            at -= 1
-        return lines[at] if at != line - 1 else ""
+    def text(
+        self, where: str, text: str, *, there: Mapping[str, int] | None = None, at: int = 0,
+        most: int = MOST_TEXT,
+    ) -> str | None:  # fmt: skip
+        """``text`` as the page has it, or none with the reasons kept.
 
-    def says(self, cite: Cite, value: float, unit: str) -> bool:
-        """Whether the cited line gives ``value`` in ``unit``."""
-        lines = self.lines(cite.file)
-        if cite.line > len(lines):
-            return False
-        # A sentence may go over the end of its line, and its figure with it.
-        text = " ".join(lines[cite.line - 1 : cite.line + 1])
-        if (value, unit) in figures_in(text):
-            return True
-        line = lines[cite.line - 1]
-        # A name such as WHEEL_RADIUS_MM, or a table's head, gives the unit of a bare number.
-        words = f"{line} {self._header(cite.file, cite.line)}".replace("_", " ")
-        named = {_unit_of_name(one) for one in _UNIT_NAMED.findall(words)}
-        return unit in named and any(
-            _value(one) == value for one in _BARE.findall(_FIGURE.sub(" ", line))
-        )
+        ``there`` is the step each part comes in, for a text of the step ``at``: a part that comes
+        later, or in none, is not yet in the reader's hands.
+        """
+        why = [f"{where}: not allowed: {', '.join(found)}"] if (found := unlisted(text)) else []
+        for kind, name in pointers(text):
+            if kind == "fact":
+                if name not in self.facts:
+                    why.append(f"{where} points at the fact {name}, which the answer does not have")
+            elif name not in self.names:
+                why.append(f"{where} points at the part {name}, which the guide does not have")
+            elif name in self.closed:
+                why.append(f"{where} points at {name}: only the program writes about that part")
+            elif there is not None and there.get(name, at + 1) > at:
+                why.append(f"{where} uses {name}, which no step has brought by then")
+        if not why:
+            said = filled(text, self.names, {k: one.said for k, one in self.facts.items()})
+            if len(said) <= most:
+                return said
+            why = [f"{where} is too long"]
+        self.reasons += why
+        return None
 
-
-def _unit_of_name(word: str) -> str:
-    # Of one letter only the unit as it is written: "a" is no ampere.
-    if word in _UNITS or len(word) == 1:
-        return _UNITS.get(word) or word
-    return next((_unit(one) for one in _UNITS if one.lower() == word.lower()), word)
-
-
-def refused(
-    where: str, texts: Iterable[str | None], said: Said, sources: Sources, known: Figures
-) -> list[str]:
-    """Why the ``texts`` of one entry may not stand; ``known`` is what the guide's facts say."""
-    found = [
-        f"{where} cites {one.file} line {one.line}, which the run does not have"
-        for one in said.cites
-        if one.line > len(sources.lines(one.file))
-    ]
-    for text in texts:
-        if text is None:
-            continue
-        found += [f"{where}: {why}" for pattern, why in _REFUSED if pattern.search(text)]
-        found += [
-            f"{where} says {value:g} {unit}, and no line it cites says that"
-            for value, unit in sorted(figures_in(text) - known)
-            if not any(sources.says(one, value, unit) for one in said.cites)
-        ]
-    return found
+    def line(self, where: str, text: str) -> str | None:
+        """A title, held as :meth:`text` is."""
+        return self.text(where, text, most=MOST_LINE)

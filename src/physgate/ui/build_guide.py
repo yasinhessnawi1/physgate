@@ -35,7 +35,13 @@ from physgate.build.guide.folder import (
     load,
     taken,
 )
-from physgate.build.guide.progress import MAX_STATUS_BYTES, STATUS_FILE, as_seen, read_progress
+from physgate.build.guide.progress import (
+    MAX_STATUS_BYTES,
+    STATUS_FILE,
+    as_seen,
+    cleaned,
+    read_progress,
+)
 from physgate.ui.downloads import DownloadRefusedError, content_type, download_name, read_once
 from physgate.ui.exceptions import GuardRefusedError, NotFoundError, UIError
 from physgate.ui.models3d import GLB_TYPE
@@ -71,6 +77,9 @@ def _progress(read: Read) -> dict[str, object] | None:
         held = read(STATUS_FILE, MAX_STATUS_BYTES)
     except GuideFileError:
         return None
+    if held is not None:
+        # One written before its writer took them out may still name a folder of this computer.
+        held = cleaned(held.decode("utf-8", errors="replace")).encode("utf-8")
     progress = None if held is None else read_progress(held)
     if progress is None:
         return None

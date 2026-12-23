@@ -24,7 +24,9 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations, product
-from typing import Literal
+from typing import Literal, get_args
+
+from pydantic import BaseModel
 
 from physgate.build.guide.check import OVERLAP_MM3, TOUCH_MM, WAYS, left_of
 from physgate.build.guide.schema import (
@@ -32,6 +34,7 @@ from physgate.build.guide.schema import (
     AdjustedAfter,
     Count,
     Drawing,
+    Drawn,
     Figure,
     Fit,
     FittedAfter,
@@ -108,14 +111,15 @@ from physgate.build.guide.writer.references import (
     PlaceError,
     References,
     Row,
+    either_way,
     held,
-    quoted,
     rows_of,
     three,
 )
-from physgate.build.guide.writer.safety import head_of
+from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
-from physgate.build.guide.writer.work import Work, WorkError
+from physgate.build.guide.writer.words import unlisted
+from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 # -- what comes out ------------------------------------------------------------------------------
 
@@ -150,6 +154,8 @@ class Resolved:
     models: dict[str, bytes] = field(default_factory=dict)
     #: Every placed part's solid, by the instance.
     solids: dict[str, Placed] = field(default_factory=dict)
+    #: The part without a place that holds a placed one, by the placed part's id.
+    held_by: dict[str, str] = field(default_factory=dict)
 
     def counts(self) -> dict[Kind, int]:
         """How many parts came out in each way; one that nobody counted is one."""
@@ -272,7 +278,15 @@ ONE_OF_SEVERAL = (
 SEVERAL = "one recorded point stands for several of them, and not for each one's place"
 TWO_WAYS = "holes in two directions go through its recorded middle, and no record says which"
 UNCONFIRMED = "One list of the design gives its place, and nothing else confirms it."
-WHICH_WAY = "The design does not record which way round it goes."
+WHICH_WAY = (
+    "The design does not record which way round it goes. The picture shows one way as an example."
+)
+EITHER_WAY = "The design says that it goes on either way round."
+#: What stands on the page for a word of the reader's own in a reason.
+LEFT_OUT = "(a name that was given)"
+_TEXTS = (".py", ".md", ".csv", ".tsv", ".json", ".h", ".ini", ".txt")
+_OF_THE_FORM = frozenset({"rows", "solids", "constant", "bought", "fastener", *get_args(Drawing)})
+A_PART = "A part of the design"
 _SEVERAL = re.compile(r"\((\d+)\)|\b(\d+)\s*(?:x|×)\s", re.IGNORECASE)
 
 
@@ -386,6 +400,8 @@ class _Resolver:
         self.fitted: dict[str, tuple[Stand, tuple[str, ...]]] = {}
         self.part_of: dict[str, str] = {}
         self.nuts: list[Vec] = []
+        #: The parts drawn one way round of several, in the order they were met.
+        self.unsettled: dict[str, None] = {}
         self.numbers: Counter[str] = Counter()
         #: How many of each bought part the run records; none where it does not.
         self.counted: dict[str, int | None] = {}
@@ -572,8 +588,13 @@ class _Resolver:
         source: FromRun | WrittenAfter
         if isinstance(one.part, Described):
             given = one.part
+            # The run's own name for it, in the row it is placed by, may say a graver thing.
+            row = one.at.named if isinstance(one.at, InRows) else ""
+            said = (given.judged, judge(row, {}).category)
+            judged = worst(k for k in said if k is not None) or given.judged
             entry = Entry.model_construct(
-                name=given.name, role=given.role, category=given.category, drawing=given.drawing,
+                name=given.name or "", role=given.role,
+                category=given.category, drawing=given.drawing,
                 sizes=given.sizes, page=None, supply=None, body=None, mounts=(), leaves=None,
                 pins={},
             )  # fmt: skip
@@ -589,9 +610,9 @@ class _Resolver:
                 self.say(one.id, str(exc), "unreadable")
                 drawn, shape = None, ()
             part = Part(
-                source=source, id=one.id, name=given.name, role=given.role,
+                source=source, id=one.id, name=_name_of(given, drawn), role=given.role,
                 count=_count(self.counted[one.id]), drawn=drawn, shape=shape,
-                safety=Safety(category=given.judged),
+                safety=Safety(category=judged),
             )  # fmt: skip
             return part, entry
         facts = [f for f in self.collected.shopping if f.part_number == one.part]
@@ -863,12 +884,16 @@ class _Resolver:
             raise PlaceError(msg)
         open_ = None
         if len(clear) > 1:
-            if one.either is None:
+            names = (part.name, str(one.part) if isinstance(one.part, str) else "")
+            if one.either is None or not either_way(self.work, one.either, names):
                 msg = (
-                    f"the pieces made for it meet it in {len(clear)} ways, and no record says which"
+                    f"the pieces made for it meet it in {len(clear)} ways, and no record says "
+                    "which: find out which way round it goes before you put the parts round it "
+                    "together"
                 )
+                self.say(one.id, msg, "not_recorded")
                 raise PlaceError(msg)
-            open_ = f"The design says of it: {quoted(self.work, one.either)}"[:190]
+            open_ = EITHER_WAY
         way, solid = clear[0]
         name = self.put(one.id, solid, drawing, self.source[way.to[0]])
         self.fitted[name] = way, way.to
@@ -1317,6 +1342,7 @@ class _Resolver:
                 continue
             holder = named.get(min(holders), min(holders)).partition(" (")[0]
             for name in body:
+                self.out.held_by[self.part_of[name]] = min(holders)
                 found[name] = f"{holder} holds it, and has no recorded position."
         return found
 
@@ -1325,6 +1351,8 @@ class _Resolver:
         hanging = self.hanging()
         for name, solid in out.solids.items():
             part = self.part_of[name]
+            if self.unsure.get(name) == WHICH_WAY:
+                self.unsettled[part] = None
             source: InstanceSource = FromRun(kind="run", file=self.source[name])
             if name in self.moved:
                 axis, by = self.moved[name]
@@ -1363,6 +1391,8 @@ class _Resolver:
                         + ("" if moved is None else f", then {moved[1]:g} mm along {along}"),
                     )
                 )  # fmt: skip
+        for part in self.unsettled:
+            self.say(part, WHICH_WAY, "conflict")
         self.shared()
         without: dict[tuple[str, str], int] = Counter()
         uncounted: set[str] = set()
@@ -1419,6 +1449,83 @@ def _figures(text: str) -> set[str]:
     """The numbers in a part's name with the letters before them, M3x16 being M3 and 16."""
     split = re.sub(r"(?<=\d)\s*[x×]\s*(?=\d)", " ", text.lower())
     return set(re.findall(r"[a-z]*\d+(?:\.\d+)?", split))
+
+
+def _name_of(given: Described, drawn: Drawn | None) -> str:
+    """A part without a number in words: the reader's own where they are allowed, and its sizes."""
+    own = given.name or ""
+    name = own if own and not unlisted(own) and "{" not in own else ""
+    if not name:
+        name = given.drawing.removeprefix("plain_").replace("_", " ")
+        name = name[0].upper() + name[1:]
+    sizes = {} if drawn is None else drawn.sizes
+    said = [f"{one.replace('_', ' ')} {size.value:g} mm" for one, size in sorted(sizes.items())]
+    return ", ".join((name[:80], *said))[:200]
+
+
+def _strings(held: object) -> Iterable[str]:
+    """Every string an answer holds: not the names of its form's own fields."""
+    if isinstance(held, str):
+        yield held
+    elif isinstance(held, BaseModel):
+        for name in type(held).model_fields:
+            yield from _strings(getattr(held, name))
+    elif isinstance(held, Mapping):
+        for key, one in held.items():
+            yield str(key)
+            yield from _strings(one)
+    elif isinstance(held, list | tuple):
+        for one in held:
+            yield from _strings(one)
+
+
+def _for_the_page(out: Resolved, work: Work, collected: Collected, given: References) -> None:
+    """Take the reader's own words out of what the page will show of the places.
+
+    A single name that stands in the run's files stays: a file, a list, a part number. Everything
+    else that a reason quotes of the answer is for the reader that gave it (``outcomes``).
+    """
+    known = {*work.names, *(one.part_number for one in collected.shopping)}
+    known |= {one.name for one in collected.made}
+    strings = {one for one in _strings(given) if one not in known}
+    held: dict[str, bool] = {}
+    sources = Sources(work)
+    texts = [name for name in work.names if name.endswith(_TEXTS)]
+    whole: list[str] = []
+
+    def of_the_run(text: str) -> bool:
+        if not whole:
+            whole.append("\n".join(line for name in texts for line in sources.lines(name)))
+        if text not in held:
+            held[text] = len(text.split()) == 1 and text in whole[0]
+        return held[text]
+
+    def plain(text: str) -> str:
+        for one in sorted(strings, key=len, reverse=True):
+            # A short plain word of the form itself, such as a kind, is nobody's own text.
+            if len(one) > 3 and one in text and one not in _OF_THE_FORM and not of_the_run(one):
+                text = text.replace(one, LEFT_OUT)
+        return text
+
+    parts = {one.id for one in out.parts}
+    out.gaps = [
+        gap.model_copy(
+            update={
+                "about": A_PART if gap.about in strings - parts else gap.about,
+                "text": plain(gap.text),
+            }
+        )
+        for gap in out.gaps
+    ]
+    out.unplaced = [one.model_copy(update={"why": plain(one.why)}) for one in out.unplaced]
+
+
+def stands_on(one: Placed, other: Placed) -> bool:
+    """Whether ``one`` rests on the top of ``other``."""
+    (ax, ay, low), (bx, by, _) = one.bounds
+    (cx, cy, _), (dx, dy, high) = other.bounds
+    over = min(bx, dx) > max(ax, cx) and min(by, dy) > max(ay, cy)
+    return over and abs(low - high) <= TOUCH_MM and touches(one, other, TOUCH_MM)
 
 
 def _count(value: int | None) -> Count | None:
@@ -1498,4 +1605,6 @@ def resolve(work: Work, collected: Collected, references: References) -> Resolve
     one.count()
     one.bought()
     one.unnamed()
-    return one.finish()
+    out = one.finish()
+    _for_the_page(out, work, collected, references)
+    return out
