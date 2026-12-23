@@ -426,6 +426,16 @@ def worst(held: Iterable[SafetyCategory]) -> SafetyCategory | None:
     return min(held, key=GRAVEST.index, default=None)
 
 
+def _gives_power(wired: tuple[WiredPart, ...], nets: tuple[WiredNet, ...]) -> bool:
+    """Whether a component feeds a net: by its symbol, or by a plus and a minus of its own."""
+    refs = {one.ref for one in wired}
+    pins = [pin for net in nets if len(net.pins) > 1 for pin in net.pins if pin.ref in refs]
+    signs = {(pin.label or "")[:1] for pin in pins}
+    return {"+", "-"} <= signs or any(
+        pin.kind is not None and pin.kind.partition("+")[0] == "power_out" for pin in pins
+    )
+
+
 def judge(
     text: str,
     stated: Stated,
@@ -471,6 +481,10 @@ def judge(
             category = "lithium_battery"
             why = f"{why}; its chemistry is not recorded, so it is warned of as lithium"
     rating, over = rating_of(category, stated, (*texts, coded))
+    if category is None and _gives_power(wired, nets):
+        # Nothing is known of it but that power comes from it. As a supply without a rating it is
+        # never joined, and nobody is told to connect any power.
+        category, why = "supply", "power comes from it, and no record says what it is"
     if category == "fuse" and any(_HOLDER.search(head_of(one)) for one in (text, *also)):
         rating, over, why = None, (), f"{why}; the rating of a fuse holder is not the fuse's"
     legs = {_legs(one, nets) for one in wired} if category == "polarised_capacitor" else set()
