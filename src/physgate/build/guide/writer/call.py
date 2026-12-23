@@ -144,9 +144,11 @@ def open_work(folder: Path) -> None:
         WriterCallError: ``folder`` lies in or beside a run, or that cannot be ruled out.
         OrchestratorError: it holds something already.
     """
-    beside = run_refusal(os.path.abspath(folder), "the guide's work folder")
-    if beside is not None:
-        raise WriterCallError(beside)
+    # As it is written and as it resolves: a link on the way may lead into a run.
+    for path in (os.path.abspath(folder), os.path.realpath(folder)):
+        beside = run_refusal(path, "the guide's work folder")
+        if beside is not None:
+            raise WriterCallError(beside)
     open_folder(folder)
     (folder / CALLS_DIR).mkdir(mode=0o700)
 

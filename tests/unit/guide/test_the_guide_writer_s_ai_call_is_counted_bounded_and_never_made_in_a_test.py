@@ -285,6 +285,13 @@ def test_the_work_folder_is_fresh_and_lies_in_no_run(tmp_path: Path) -> None:
         open_work(run / "guide")
     with pytest.raises(WriterCallError):
         open_work(run.parent / "guide")
+    (tmp_path / "elsewhere").mkdir()
+    linked = tmp_path / "elsewhere" / "short"
+    (run / "sessions").mkdir()
+    linked.symlink_to(run / "sessions")
+    with pytest.raises(WriterCallError):
+        open_work(linked / "guide")
+    assert not (run / "sessions" / "guide").exists()
 
 
 def test_the_real_call_is_the_one_turn_call_with_the_credential_it_was_given(
