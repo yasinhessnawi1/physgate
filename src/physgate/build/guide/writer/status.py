@@ -106,7 +106,7 @@ def _why(state: RunState, chains: list[list[SubtaskState]], restarts: int) -> li
     return found
 
 
-def _open(events: Sequence[Event], place_of: dict[int, Place]) -> list[OpenPointFact]:
+def open_points(events: Sequence[Event], place_of: dict[int, Place]) -> list[OpenPointFact]:
     """What the log leaves open in the design that was merged."""
     found: list[OpenPointFact] = []
     role: dict[str, str] = {}
@@ -184,7 +184,7 @@ def ended(log: bytes, commit: str) -> Ended:
     chains = _chains(state)
     restarts = sum(isinstance(one, SubtaskRestarted) for one in events)
     unfinished = _why(state, chains, restarts)
-    points = _open(events, place_of)
+    points = open_points(events, place_of)
     # Two pieces of work of one role, such as sizing's first and closing pass, are one module.
     merged: dict[str, bool] = {}
     shows: dict[str, str] = {}
@@ -195,6 +195,8 @@ def ended(log: bytes, commit: str) -> Ended:
             shows[name] = _shows(chain)
     gaps: list[Gap] = []
     if state.run_head is not None and state.run_head != commit:
+        # What the log says of how the run ended is not said of this work.
+        unfinished.append("The work read here is not the work the run's log last merged.")
         gaps.append(
             Gap(
                 kind="conflict",

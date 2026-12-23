@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "orchestrator"))
 
@@ -24,10 +25,16 @@ from test_a_person_restarts_a_module_that_ended_without_a_merge import (  # noqa
 )
 from test_at_level5_every_point_a_person_decides_is_a_rule import _emitter  # noqa: E402
 
-from physgate.build.guide.writer.status import Ended, ended  # noqa: E402
+from physgate.build.guide.writer.facts import Place  # noqa: E402
+from physgate.build.guide.writer.status import Ended, ended, open_points  # noqa: E402
 from physgate.orchestrator.autonomy import decide_open_items  # noqa: E402
 from physgate.orchestrator.dispute import Dispute  # noqa: E402
-from physgate.orchestrator.events import read_events  # noqa: E402
+from physgate.orchestrator.events import (  # noqa: E402
+    Merged,
+    ReviewRan,
+    SubtaskPlanned,
+    read_events,
+)
 from physgate.orchestrator.protocols import QuantityRef  # noqa: E402
 from physgate.orchestrator.queue import (  # noqa: E402
     PersonDecision,
@@ -207,7 +214,23 @@ def test_a_log_that_cannot_be_followed_never_reads_as_finished(tmp_path: Path) -
     assert _read(rig).status.state == "finished"
 
 
-def test_work_that_is_not_the_log_s_last_merge_is_said(tmp_path: Path) -> None:
+def test_work_that_is_not_the_log_s_last_merge_never_reads_as_finished(tmp_path: Path) -> None:
     rig = _run(tmp_path)
     end = ended((rig.run_dir / "events.jsonl").read_bytes(), "b" * 40)
     assert [one.kind for one in end.gaps] == ["conflict"]
+    assert end.status.state == "unfinished"
+    assert "not the work the run's log last merged" in end.status.why[0]
+
+
+def test_a_merge_of_an_attempt_no_review_read_is_an_open_point() -> None:
+    planned = SubtaskPlanned.model_construct(seq=1, subtask_id="s1", assigned_role="electrical")
+    passed = SimpleNamespace(verdict="pass")
+    review = ReviewRan.model_construct(seq=2, subtask_id="s1", attempt=1, result=passed)
+    place = {n: Place(file="events.jsonl", line=None, sha256="0" * 64) for n in (1, 2, 3)}
+
+    def points(attempt: int) -> list[str]:
+        merged = Merged.model_construct(seq=3, subtask_id="s1", attempt=attempt)
+        return [one.title for one in open_points((planned, review, merged), place)]
+
+    assert points(1) == []
+    assert points(2) == ["Electrical was merged without a review"]
