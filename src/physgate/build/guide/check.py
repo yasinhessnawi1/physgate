@@ -514,7 +514,7 @@ def _gives(guide: Guide, step: DoStep) -> bool:
 
 
 def _stops(guide: Guide) -> list[str]:
-    """That what must wait says so, and that nothing gives power while a question is open."""
+    """That what must wait says so, and that nothing gives power while a question stands."""
     if guide.schema_ == FIRST_SCHEMA:
         return []
     live = {one.id for one in guide.parts if gives_power(one)}
