@@ -47,7 +47,7 @@ LIMITS = {
     "turned": ("angle", "deg"),
     "rocking": ("angle", "deg"),
     "uneven_motors": ("number", "1"),
-    "part_off_by": ("number", "1"),
+    "part_off_by": ("number", "%"),
 }
 #: Ours, for what a design seldom states; a case that states one is held to its own.
 OURS: dict[str, tuple[float, str]] = {
@@ -58,9 +58,9 @@ OURS: dict[str, tuple[float, str]] = {
     "turned": (10, "a robot told to stand should go on facing the way it was put"),
     "rocking": (5, "a robot that stands still does not rock so that one sees it"),
     "uneven_motors": (1.5, "two like motors that carry one robot share the work"),
-    "part_off_by": (0.2, "more than the makers allow a motor or a sensor"),
+    "part_off_by": (20, "more than the makers allow a motor or a sensor"),
 }
-_SHOWN = {"deg": 180 / math.pi, "ms": 1e3}
+_SHOWN = {"deg": 180 / math.pi, "ms": 1e3, "%": 1e2}
 #: One sample of a trace in this many milliseconds is kept to be drawn.
 EVERY_MS = 10
 #: Drift and rocking are taken over this long at the end of a run.
@@ -173,6 +173,11 @@ class Still:
         return float(np.max(self.high - self.low))
 
 
+def _off(share: float) -> float:
+    """How far a share is from the whole, in percent."""
+    return 100 * abs(share - 1)
+
+
 class Traces:
     """The traces of one run, fed its rows one by one (:data:`loop.ROW_UNITS`)."""
 
@@ -206,20 +211,20 @@ class Traces:
             if says.drives_forward:
                 never(f"drive {side}", SIGNALS, f"the {side} motor turned the other way than the "
                       "firmware meant", points=True)  # fmt: skip
-            check(f"motor {side}", ELECTRICAL, f"how far the {side} motor's current is from what "
-                  "it should take, as a share of it", "part_off_by", points=True)  # fmt: skip
+            check(f"motor {side}", ELECTRICAL, f"the {side} motor's current, against what it "
+                  "should take", "part_off_by", points=True)  # fmt: skip
         if says.mounting is not None:
             check("mounting", SIGNALS, "the way the sensor board sits, against the way the "
                   "firmware takes it", "sensor_difference", points=True)  # fmt: skip
         for name in ENOUGH:
             if name == "current":
                 continue
-            check(f"{name} share", SIGNALS, f"how far the sensor's {name} is from the body's, as "
-                  "a share of it", "part_off_by", points=True)  # fmt: skip
+            check(f"{name} share", SIGNALS, f"the sensor's {name}, against the body's own",
+                  "part_off_by", points=True)  # fmt: skip
             never(f"{name} stuck", SIGNALS, f"the sensor's {name} did not change while the body "
                   "moved", points=True)  # fmt: skip
-        check("gravity", SIGNALS, "how far the sensor's acceleration is from gravity's, held "
-              "still, as a share of it", "part_off_by", points=True)  # fmt: skip
+        check("gravity", SIGNALS, "the pull the sensor feels while held still, against "
+              "gravity", "part_off_by", points=True)  # fmt: skip
         if says.update_period is not None:
             check("update", SIGNALS, "how late a reading of the sensor came", "update_late")
         never("reset", SIGNALS, "the chip reset itself")
@@ -272,7 +277,7 @@ class Traces:
         """Take one millisecond's row; of those before the robot is let go, only its sensor."""
         if not row["released"]:
             given = float(np.linalg.norm(row["accel_g"]["given"]))
-            self._see("gravity", 0, abs(given / float(np.linalg.norm(row["accel_g"]["true"])) - 1))
+            self._see("gravity", 0, _off(given / float(np.linalg.norm(row["accel_g"]["true"]))))
             return
         now = round(row["t"] * 1000)
         told = row.get("firmware_says", {})
@@ -310,7 +315,7 @@ class Traces:
         for side, true, given in zip(SIDES, row["asked_current"], row["current"], strict=True):
             share = self._slopes[side].see(true, given)
             if share is not None:
-                self._see(f"motor {side}", at, abs(share - 1))
+                self._see(f"motor {side}", at, _off(share))
 
     def _body(self, at: int, row: dict[str, Any]) -> None:
         # A hand that lays the robot down tilts it and puts it on the floor: neither is its own.
@@ -359,7 +364,7 @@ class Traces:
                 float(self.taken[:, axis] @ np.asarray(given)),
             )
             if share is not None:
-                self._see(f"{name} share", at, abs(share - 1))
+                self._see(f"{name} share", at, _off(share))
             moved = self._still[name].see(true, given)
             self._see(f"{name} stuck", at, float(moved > STUCK[name]))
 

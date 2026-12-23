@@ -225,6 +225,17 @@ def test_front_and_back_are_exchanged_only_where_both_wheels_roll_against_their_
         assert ask(script, json.dumps(runs)) is turned
 
 
+def test_a_trace_that_only_some_ways_of_modelling_push_out_of_its_limits_is_told_as_such() -> None:
+    script = "from verdict import shared; out(shared(*json.loads(sys.argv[2])))"
+    force, late = ({**left(key, 2, points=False), "made_to": False} for key in ("force", "late"))
+    others = [{"left": {"force": "a", "late": "b"}}, {"left": {"late": "b", "drift": "c"}}]
+    marked, only = ask(script, json.dumps([[force, late], others]))
+    assert [check["in_every_way"] for check in marked] == [False, True]
+    assert only == ["c"]
+    made = {**force, "made_to": True}
+    assert ask(script, json.dumps([[made], others[1:]])) == [[made], ["b", "c"]]
+
+
 def test_a_verdict_that_only_a_choice_of_the_model_decides_is_not_decided() -> None:
     script = "from verdict import agreed; out(agreed(*json.loads(sys.argv[2])))"
     same = {"what": "one", "as_the_design_wants": True}

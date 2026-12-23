@@ -225,7 +225,7 @@ def _why(run: dict[str, Any]) -> str:
 def _otherwise(what: str) -> str:
     for name, words in NAMES.items():
         what = what.replace(name, words)
-    return what.replace(" 1", "", 1) if what.endswith(" 1") else what
+    return what.removesuffix(" 1")
 
 
 def _left(check: dict[str, Any]) -> str:
@@ -233,8 +233,11 @@ def _left(check: dict[str, Any]) -> str:
     if check["limit"]["unit"] == "1" and check["limit"]["value"] == 0:
         numbers = ""
     else:
-        numbers = f" (reached {_quantity(check['worst'])}, limit {_quantity(check['limit'])})"
+        how = "off by" if check["limit"]["unit"] == "%" else "reached"
+        numbers = f" ({how} {_quantity(check['worst'])}, limit {_quantity(check['limit'])})"
     made = ", as the scenario made it" if check["made_to"] else ""
+    if not check.get("in_every_way", True):
+        made = ", but not with every choice of the simulation"
     return (
         f"{escape(check['what'])}{numbers} after "
         f"{_quantity(check['left_its_limit_after_let_go'])}{made}"
@@ -245,7 +248,8 @@ def _pointer(run: dict[str, Any]) -> str:
     """Where to look first, or the traces that left their limits; never nothing where some did."""
     left = [check for check in run["left"] if not check["made_to"]]
     if not left:
-        return ""
+        only = "; ".join(map(escape, run.get("left_only_otherwise", [])))
+        return f"But with other choices of the simulation, out of limits: {only}." if only else ""
     if run["as_the_design_wants"]:
         return f"But: {'; '.join(map(_left, left))}."
     first = run["look_first_at"]
@@ -574,7 +578,12 @@ def _scenes(report: dict[str, Any]) -> str:
             crossed = [f"{escape(c['role'])}: {_left(c)}" for c in run["left"]]
             inside += [
                 _tag("h4", f"{escape(run['firmware'])} firmware"),
-                _tag("p", " ".join(filter(None, [_mark(run), _what_happened(run), _why(run)]))),
+                _tag(
+                    "p",
+                    _mark(run),
+                    "<br>",
+                    " ".join(filter(None, [_what_happened(run), _why(run)])),
+                ),
                 _plots(run, report["limits"]),
                 _tag("p", "Limits it left, in order:") + _list(crossed)
                 if crossed

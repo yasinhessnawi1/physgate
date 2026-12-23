@@ -119,6 +119,19 @@ def test_the_first_to_leave_its_limit_comes_first_and_a_sensor_turned_round_is_s
     assert [check["key"] for check in left] == ["mounting", "tilt"]
 
 
+def test_traces_that_leave_their_limits_together_are_listed_in_the_roles_order(
+    tmp_path: Path,
+) -> None:
+    together = (
+        'row["touching"] = ["front bumper"]; row["tilt"] = -31.0; '
+        'row["current"] = [3.1, 0.0]; row["resets"] = 1'
+    )
+    _, left = _first(tmp_path, together)
+    at = left[0]["left_its_limit_after_let_go"]
+    first = [check["role"] for check in left if check["left_its_limit_after_let_go"] == at]
+    assert first == [SIGNALS, "electrical", "control", "mechanical"]
+
+
 SWINGS = "s = math.sin((ms - 1100) / 80)\n"
 
 

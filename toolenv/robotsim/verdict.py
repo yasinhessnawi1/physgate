@@ -206,6 +206,26 @@ def turned_round(runs: list[dict[str, Any]]) -> bool:
     )
 
 
+def shared(
+    left: list[dict[str, Any]], others: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The traces that left their limits, each with whether they did in all ways of modelling.
+
+    With them, what left its limit only in some of the other ways.
+    """
+    keys = {check["key"] for check in left}
+    only: dict[str, str] = {}
+    for other in others:
+        only |= {key: what for key, what in other["left"].items() if key not in keys}
+    marked = [
+        {**c, "in_every_way": all(c["key"] in other["left"] for other in others)}
+        if not c["made_to"]
+        else c
+        for c in left
+    ]
+    return marked, list(only.values())
+
+
 def agreed(verdict: bool | None, others: list[dict[str, Any]]) -> tuple[bool | None, list[str]]:
     """The verdict all ways of modelling a run come to, and those that come to another.
 

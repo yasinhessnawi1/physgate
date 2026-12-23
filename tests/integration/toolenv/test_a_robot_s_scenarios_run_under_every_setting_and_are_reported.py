@@ -116,8 +116,10 @@ def test_every_shown_run_is_made_again_with_the_model_s_own_choices_made_otherwi
             continue
         assert whats == [
             "the sensor's filter with two poles", "wheels.friction at 0.4 1",
-            "wheels.friction at 1.2 1", "contacts.friction at 0.3 1", "contacts.friction at 1 1",
+            "wheels.friction at 1.2 1", "wheels.rolling_resistance at 0.05 1",
+            "contacts.friction at 0.3 1", "contacts.friction at 1 1",
             "contacts.stiffness_time at 2 ms", "contacts.stiffness_time at 20 ms",
+            "motor.friction_torque at 0.08 N*m",
         ]  # fmt: skip
         assert run["flips_with"] == [] and run["as_the_design_wants"] is True
 
@@ -269,7 +271,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
 def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_cause(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
-    ticked, unclear, falls = (copy.deepcopy(report[0]) for _ in range(3))
+    ticked, unclear, falls, sometimes, hidden = (copy.deepcopy(report[0]) for _ in range(5))
     force = {
         "key": "force", "role": "mechanical", "what": "the floor's force on the body",
         "points": False, "limit": stated(50, "N"), "worst": stated(140, "N"), "made_to": False,
@@ -279,7 +281,11 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     unclear["runs"][0] |= {"left": [force], "as_the_design_wants": False}
     for one in falls["settings"]:
         one["stood_through"] = {"own": []}
-    one, two, three = _pages(tmp_path, ticked, unclear, falls)
+    sometimes["runs"][0]["left"] = [{**force, "in_every_way": False}]
+    hidden["runs"][0]["left_only_otherwise"] = ["the floor's force"]
+    one, two, three, four, five = _pages(tmp_path, ticked, unclear, falls, sometimes, hidden)
+    assert "after 2 s, but not with every choice of the simulation." in four
+    assert "But with other choices of the simulation, out of limits: the floor&#x27;s force" in five
     told = "the floor&#x27;s force on the body (reached 140 N, limit 50 N) after 2 s"
     table = [page.split("What happened in each scenario")[1] for page in (one, two)]
     assert f"But: {told}" in table[0] and "as the design wants" in table[0]

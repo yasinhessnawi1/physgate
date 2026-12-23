@@ -63,6 +63,7 @@ from verdict import (  # noqa: E402
     pointer,
     proven,
     recovered,
+    shared,
     turned_round,
 )
 from wiring import read_wiring  # noqa: E402
@@ -71,9 +72,13 @@ VERSION = 1
 MAX_RUNS = 5000
 #: A run ends this long after a fall: long enough to see the motors cut out.
 AFTER_FALL_S = 2.0
-#: What only the model decides and no source settles: the numbers of a contact, each taken at
-#: both ends of its range, the shape of the sensor's filter, and how firm a hand is.
-CONTACT = ("contacts.stiffness_time", "contacts.friction", "wheels.friction")
+#: What only the model decides and no source settles: how contacts give and what rubs, each
+#: number taken at both ends of its range, the shape of the sensor's filter, and how firm a hand
+#: is.
+UNSETTLED = (
+    "contacts.stiffness_time", "contacts.friction", "wheels.friction",
+    "wheels.rolling_resistance", "motor.friction_torque",
+)  # fmt: skip
 HANDS = (0.5, 2.0)
 #: How often the gap between a value that is fine and one that is not is halved.
 HALVINGS = 6
@@ -368,7 +373,7 @@ def _others(job: Job, ranges: list[dict[str, Any]]) -> list[Job]:
         for shape in FILTER_SHAPES[1:]
     ]
     for entry in ranges:
-        if entry["what"] in CONTACT:
+        if entry["what"] in UNSETTLED:
             found += [
                 replace(
                     job,
@@ -376,6 +381,7 @@ def _others(job: Job, ranges: list[dict[str, Any]]) -> list[Job]:
                     otherwise=f"{entry['what']} at {end:g} {entry['unit']}",
                 )
                 for end in entry["range"]
+                if end != entry["value"]
             ]
     if job.scenario.lay is not None:
         found += [
@@ -483,11 +489,13 @@ def simulate_case(
                     "as_the_design_wants": found["as_the_design_wants"],
                     "why": found["why"],
                     "outcome": found["measured"]["outcome"]["value"],
+                    "left": {c["key"]: c["what"] for c in found["left"] if not c["made_to"]},
                 }
             )
         for at, came_out in others.items():
             told = runs[at]
             told["modelled_otherwise_too"] = came_out
+            told["left"], told["left_only_otherwise"] = shared(told["left"], came_out)
             told["as_the_design_wants"], told["flips_with"] = agreed(
                 told["as_the_design_wants"], came_out
             )
