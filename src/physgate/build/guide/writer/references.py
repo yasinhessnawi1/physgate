@@ -18,6 +18,7 @@ from pydantic import Field, model_validator
 
 from physgate.build.guide.schema import Drawing, SafetyCategory
 from physgate.build.guide.solids import Vec
+from physgate.build.guide.warnings import PICTURED
 from physgate.build.guide.writer import safety
 from physgate.build.guide.writer.catalogue import InRun, Size
 from physgate.build.guide.writer.facts import _Held
@@ -87,14 +88,20 @@ class Described(_Held):
 
     @model_validator(mode="after")
     def _read(self) -> Described:
-        said = safety.by_words(self.name)
-        if said is not None and safety.worst((said, self.category)) != self.category:
-            msg = f"its name says it is of the kind {said}, which has a stronger warning"
-            raise ValueError(msg)
         if any(not isinstance(one.source, InRun) for one in self.sizes.values()):
             msg = "a size of a part without a number is read from the run's files"
             raise ValueError(msg)
         return self
+
+    @property
+    def judged(self) -> SafetyCategory:
+        """What it is to the table of warnings: the reader may raise what is judged, never lower it.
+
+        Its name is judged as a record's is, and its picture may say more than its name.
+        """
+        said = safety.judge(self.name, {}).category
+        held = (self.category, said, PICTURED.get(self.drawing))
+        return safety.worst(one for one in held if one is not None) or self.category
 
 
 class Bought(_Held):

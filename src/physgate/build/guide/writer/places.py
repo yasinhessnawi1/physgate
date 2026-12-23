@@ -530,7 +530,7 @@ class _Resolver:
             part = Part(
                 source=source, id=one.id, name=given.name, role=given.role,
                 count=Count(value=one.count, unit="piece"), drawn=drawn, shape=shape,
-                safety=Safety(category=given.category),
+                safety=Safety(category=given.judged),
             )  # fmt: skip
             return part, entry
         facts = [f for f in self.collected.shopping if f.part_number == one.part]

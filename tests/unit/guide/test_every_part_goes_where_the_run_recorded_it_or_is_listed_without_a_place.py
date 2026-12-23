@@ -16,7 +16,7 @@ from typing import Any
 import guide_writer_rig as rig
 import pytest
 
-from physgate.build.guide.schema import AdjustedAfter, FromRun
+from physgate.build.guide.schema import AdjustedAfter, Drawing, FromRun, SafetyCategory
 from physgate.build.guide.solids import (
     MeshError,
     Triangle,
@@ -541,12 +541,41 @@ def test_angles_give_back_the_turn_they_were_made_from() -> None:
 # -- the reader's word ---------------------------------------------------------------------------
 
 
-def test_a_described_part_has_sizes_of_the_run_only_and_no_softer_kind_than_its_name() -> None:
+def test_a_described_part_has_sizes_of_the_run_only() -> None:
     loose = {**BLOCK.sizes, "width": Size(value=6.0, source=Standard(name="my own"))}
     with pytest.raises(ValueError, match="read from the run"):
         Described(**{**BLOCK.model_dump(), "sizes": loose})
-    with pytest.raises(ValueError, match="stronger warning"):
-        Described(**{**BLOCK.model_dump(), "name": "LiPo battery pack", "sizes": BLOCK.sizes})
+
+
+@pytest.mark.parametrize(
+    ("name", "given", "drawing", "judged"),
+    [
+        ("Foam block", "none", "plain_block", "none"),
+        ("Foam block", "motor", "plain_block", "motor"),
+        ("LiPo battery pack", "none", "plain_block", "lithium_battery"),
+        ("Battery pack", "battery", "plain_block", "lithium_battery"),
+        ("NiMH battery pack", "battery", "plain_block", "battery"),
+        ("3S 2200 mAh pack", "none", "plain_block", "lithium_battery"),
+        ("Block, 230 V", "battery", "plain_block", "mains"),
+        ("Foam roll", "none", "round_cell", "battery"),
+    ],
+)
+def test_a_reader_may_raise_the_kind_of_a_part_and_never_lower_it(
+    name: str, given: SafetyCategory, drawing: Drawing, judged: str
+) -> None:
+    block = Described(name=name, role="bought", category=given, drawing=drawing, sizes=BLOCK.sizes)
+    assert block.judged == judged
+
+
+def test_the_kind_a_part_is_judged_to_be_is_the_one_the_guide_carries() -> None:
+    pack = BLOCK.model_copy(update={"name": "3S 2200 mAh pack"})
+    (part,) = [
+        one
+        for one in _resolved(bought=[Bought(id="pack", part=pack, count=1)]).parts
+        if one.id == "pack"
+    ]
+    assert part.safety is not None
+    assert part.safety.category == "lithium_battery"
 
 
 def test_a_way_forward_that_is_none_is_refused() -> None:
