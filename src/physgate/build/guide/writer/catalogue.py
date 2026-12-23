@@ -131,6 +131,8 @@ class Entry(_Held):
     supply: Supply | None = None
     #: What a run means by the part's middle and its size, where that is not all of its space.
     body: tuple[At, At] | None = None
+    #: The same where the first of its shapes is the part, and the rest are its leads.
+    leads: bool = False
     mounts: tuple[Mount, ...] = ()
     #: Where its own wires or its plug leave it, and which way.
     leaves: Mount | None = None
@@ -246,7 +248,7 @@ _GEARMOTOR = Entry(
     ),
     # Its name gives the gearbox and motor as 25 mm across and 67 mm long, without the shaft.
     body=((0.0, 0.0, -33.5), (25.0, 25.0, 67.0)),
-    mounts=_holes(((0.0, 8.5, 0.0), (0.0, -8.5, 0.0)), _Z),
+    mounts=_holes(((8.5, 0.0, 0.0), (-8.5, 0.0, 0.0)), _Z),
     leaves=Mount(at=(18.4, 0.0, -56.0), way=_X),
     pins={
         "M1_red": "red wire",
@@ -381,6 +383,7 @@ CATALOGUE: Mapping[tuple[str, str], Entry] = {
         name="Battery, LiPo 2S 2200 mAh",
         category="lithium_battery",
         drawing="lipo_2s_xt60",
+        leads=True,
         sizes={
             name: Size(
                 value=None,
@@ -394,6 +397,7 @@ CATALOGUE: Mapping[tuple[str, str], Entry] = {
         name="Battery, LiPo 2S 2200 mAh, hard case",
         category="lithium_battery",
         drawing="lipo_2s_xt60",
+        leads=True,
         sizes=_on(_HARDCASE, width=31.8, length=92.8, height=17.6),
         pins={"+": "red wire", "-": "black wire"},
     ),
@@ -464,6 +468,9 @@ CATALOGUE: Mapping[tuple[str, str], Entry] = {
             url="https://datasheets.raspberrypi.com/camera/camera-module-3-product-brief.pdf",
             sheet=True,
         ),
+        # Its maker gives 25 × 24 × 11.5 mm; the depth is taken from the board's back, which lies
+        # against what it is screwed to.
+        body=((0.0, 0.0, 5.75), (25.0, 24.0, 11.5)),
         mounts=_holes(
             ((-10.5, -9.93, 0.56), (10.5, -9.93, 0.56), (-10.5, 2.57, 0.56), (10.5, 2.57, 0.56)),
             _Z,
@@ -730,7 +737,8 @@ def body_of(entry: Entry | None, shape: tuple[Solid, ...]) -> tuple[At, At]:
     """The middle and the size a run means by the part's."""
     if entry is not None and entry.body is not None:
         return entry.body
-    low, high = Shapes(shape).bounds
+    kept = shape[:1] if entry is not None and entry.leads else shape
+    low, high = Shapes(kept).bounds
     x, y, z = ((a + b) / 2 for a, b in zip(low, high, strict=True))
     w, d, h = (b - a for a, b in zip(low, high, strict=True))
     return (x, y, z), (w, d, h)

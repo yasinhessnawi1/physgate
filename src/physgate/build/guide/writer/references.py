@@ -1,0 +1,217 @@
+"""References to the run's records: what a reader who understands the files says of them.
+
+A reader says where a fact stands: which file, which list, which columns, which name. It never
+says a number. The numbers are read here, at the reference.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from physgate.build.guide.schema import Drawing, SafetyCategory
+from physgate.build.guide.solids import Vec
+from physgate.build.guide.writer import safety
+from physgate.build.guide.writer.catalogue import InRun, Size
+from physgate.build.guide.writer.facts import _Held
+from physgate.build.guide.writer.literals import Literals
+from physgate.build.guide.writer.work import Work, WorkError
+
+Column = str | int
+Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+
+
+class Listed(_Held):
+    """A list of the run: a table by its columns' names, or a list a Python file writes out."""
+
+    file: str
+    #: The list's name in a Python file; none for a table.
+    name: str | None = None
+    #: The column that says what each row is.
+    label: Column
+
+
+class Poses(Listed):
+    """The list of the made pieces in their places."""
+
+    #: The column that names the made piece, or gives the digest of its shape.
+    piece: Column
+    #: One column of three numbers, or three; none where every piece is made in its place.
+    position: tuple[Column, ...] = ()
+    #: The column of three turns in degrees; none where nothing is turned.
+    turn: Column | None = None
+
+
+class Centres(Listed):
+    """A list of parts by their middles."""
+
+    centre: Annotated[tuple[Column, ...], Field(min_length=1)]
+    #: The column of the three sizes, where there is one.
+    size: Column | None = None
+    #: Whether the point is the centre of mass, and not the middle of the box round the part.
+    mass: bool = False
+
+
+class InRows(_Held):
+    """Rows of one list, by the name they all carry."""
+
+    kind: Literal["rows"] = "rows"
+    of: str
+    named: str
+    #: How many parts one row stands for.
+    each: Annotated[int, Field(ge=1)] = 1
+
+
+class InAssembly(_Held):
+    """Solids of the assembly's own file, counted from 0 in its order."""
+
+    kind: Literal["solids"] = "solids"
+    numbers: Annotated[tuple[int, ...], Field(min_length=1)]
+
+
+class Described(_Held):
+    """A part without a part number: its drawing, to sizes the run's own files state."""
+
+    name: str
+    role: Literal["bought", "fastener"]
+    category: SafetyCategory
+    drawing: Drawing
+    sizes: dict[str, Size]
+
+    @model_validator(mode="after")
+    def _read(self) -> Described:
+        said = safety.by_words(self.name)
+        if said is not None and safety.worst((said, self.category)) != self.category:
+            msg = f"its name says it is of the kind {said}, which has a stronger warning"
+            raise ValueError(msg)
+        if any(not isinstance(one.source, InRun) for one in self.sizes.values()):
+            msg = "a size of a part without a number is read from the run's files"
+            raise ValueError(msg)
+        return self
+
+
+class Bought(_Held):
+    """A bought part or a fastener: which one, how many the build takes, and where they stand."""
+
+    id: Name
+    #: Its part number on the shopping list, or what it is.
+    part: str | Described
+    count: Annotated[int, Field(ge=1)]
+    at: Annotated[InRows | InAssembly, Field(discriminator="kind")] | None = None
+
+
+class References(_Held):
+    """Everything a reader of the run's files says about places."""
+
+    poses: tuple[Poses, ...] = ()
+    centres: dict[str, Centres] = {}
+    #: The list that gives the made pieces' centres of mass, for holding their poses to.
+    weighed: str | None = None
+    #: The one file that holds the whole assembly.
+    assembly: str | None = None
+    bought: tuple[Bought, ...] = ()
+    #: Which part without a position holds which: made pieces and parts by id, to that part's id.
+    held_by: dict[str, Name] = {}
+
+
+class PlaceError(ValueError):
+    """A reference does not hold: why, in words a reader can act on."""
+
+
+# -- reading a list ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Row:
+    """One row of a list: its cells, by column, and where it is."""
+
+    cells: Mapping[Column, object]
+    file: str
+    line: int
+
+
+def _cell(text: str) -> object:
+    try:
+        held: object = json.loads(text)
+    except (ValueError, RecursionError):
+        return text
+    return tuple(held) if isinstance(held, list) else held
+
+
+def _table(work: Work, name: str) -> list[Row]:
+    try:
+        text = work.read(name).decode("utf-8")
+        split = "\t" if name.endswith(".tsv") else ","
+        table = csv.reader(io.StringIO(text), delimiter=split, strict=True)
+        header = next(table)
+        rows: list[Row] = []
+        for row in table:
+            # A short row leaves its last columns out: it says nothing there.
+            cells: dict[Column, object] = {}
+            cells.update(zip(header, map(_cell, row), strict=False))
+            rows.append(Row(cells, name, table.line_num))
+    except (UnicodeDecodeError, csv.Error, StopIteration):
+        msg = f"the file {name} is no table"
+        raise PlaceError(msg) from None
+    return rows
+
+
+def rows_of(work: Work, listed: Listed) -> list[Row]:
+    """The rows of a list of the run.
+
+    Raises:
+        PlaceError: there is no such list, or it is not one the file writes out.
+    """
+    try:
+        if listed.name is None:
+            return _table(work, listed.file)
+        read = Literals(work.read(listed.file), listed.file)
+    except WorkError as exc:
+        raise PlaceError(str(exc)) from None
+    if read.changed(listed.name):
+        msg = f"{listed.file} changes {listed.name} after it writes it out, so it is not read"
+        raise PlaceError(msg)
+    rows: list[Row] = []
+    for one in read.rows(listed.name):
+        cells: Mapping[Column, object]
+        if isinstance(one.value, tuple):
+            cells = dict(enumerate(one.value))
+        elif isinstance(one.value, dict):
+            cells = one.value
+        else:
+            continue
+        rows.append(Row(cells, listed.file, one.line))
+    if not rows:
+        msg = f"{listed.file} writes out no list {listed.name}"
+        raise PlaceError(msg)
+    return rows
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
+def three(row: Row, columns: Sequence[Column], what: str) -> Vec:
+    """The three numbers a row gives in one column or three.
+
+    Raises:
+        PlaceError: it gives no such numbers.
+    """
+    held: object = tuple(row.cells.get(one) for one in columns)
+    if len(columns) == 1:
+        held = row.cells.get(columns[0])
+    numbers = [_number(one) for one in held] if isinstance(held, tuple) else []
+    if len(numbers) != 3 or None in numbers:
+        msg = f"line {row.line} of {row.file} gives no {what} of three numbers"
+        raise PlaceError(msg)
+    x, y, z = (0.0 if one is None else one for one in numbers)
+    return x, y, z

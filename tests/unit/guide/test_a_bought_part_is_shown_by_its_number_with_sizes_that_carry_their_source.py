@@ -208,3 +208,14 @@ def test_every_drawing_has_a_space_and_a_screw_goes_through_the_holes_of_one() -
     assert not camera.spans((10.5, 2.57, 0.0), along)
     whole = Shapes(drilled((10, 10, 1), [], 1))
     assert whole.bounds == ((-5.0, -5.0, -0.5), (5.0, 5.0, 0.5))
+
+
+@pytest.mark.parametrize(
+    ("maker", "number"), [("pololu", "1402"), ("raspberry pi", "SC0872"), ("sharp", "GP2Y0A21YK0F")]
+)
+def test_a_part_s_own_screw_holes_are_open_in_its_space(maker: str, number: str) -> None:
+    one = _shown(maker, number)
+    assert one.entry is not None
+    assert one.entry.mounts
+    for mount in one.entry.mounts:
+        assert not Shapes(one.shape).spans(mount.at, mount.way)

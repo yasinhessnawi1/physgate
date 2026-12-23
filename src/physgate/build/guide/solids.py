@@ -443,8 +443,11 @@ def _quick_first(a: Placed, b: Placed) -> tuple[Placed, Placed]:
     return (b, a) if isinstance(a.solid, Mesh) and not isinstance(b.solid, Mesh) else (a, b)
 
 
-def overlap(a: Placed, b: Placed) -> float:
-    """The volume two parts share, in cubic millimetres, by lines along the box's long side."""
+def overlap(a: Placed, b: Placed, enough: float = math.inf) -> float:
+    """The volume two parts share, in cubic millimetres, by lines along the box's long side.
+
+    Once more than ``enough`` is found no more is looked for, and what was found is given.
+    """
     box = shared_box(a, b)
     if box is None:
         return 0.0
@@ -460,6 +463,8 @@ def overlap(a: Placed, b: Placed) -> float:
             for l2, h2 in ours:
                 # Faces that lie on each other share nothing: a hundredth is arithmetic.
                 total += max(0.0, min(high, h2) - max(low, l2) - 0.01)
+        if total * area > enough:
+            break
     return total * area
 
 
