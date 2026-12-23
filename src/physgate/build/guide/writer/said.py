@@ -117,7 +117,7 @@ _OWN_PIN = re.compile(r"(?:plus|minus) leg|leg \S{1,6}|[a-z]+ wire")
 
 def quoted(name: str) -> str:
     """A name of the design's own as a label in a sentence: a net, or what is printed at a pin."""
-    return f"\u201c{name}\u201d"
+    return f"“{name.replace('“', '').replace('”', '')}”"
 
 
 def pin_said(name: str) -> str:

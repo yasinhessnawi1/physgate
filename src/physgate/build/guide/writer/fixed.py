@@ -303,7 +303,11 @@ def step_words(
     else:
         title = "Compare it with the picture"
     if coming:
-        all_shown = not left_out and not any(held.listed.get(kind) for kind in coming.values())
+        all_shown = not (
+            left_out
+            or any(one.unseen for one in did)
+            or any(held.listed.get(kind) for kind in coming.values())
+        )
         right.insert(0, AS_SHOWN if all_shown else AS_FAR_AS_SHOWN)
     right = list(dict.fromkeys(filter(None, right)))
     return StepWords(

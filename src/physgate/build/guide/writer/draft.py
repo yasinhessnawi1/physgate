@@ -63,6 +63,7 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     WiredPin,
 )
+from physgate.build.guide.writer.fixed import ONE_CELL_V
 from physgate.build.guide.writer.names import (
     disagrees,
     is_plain,
@@ -72,7 +73,7 @@ from physgate.build.guide.writer.names import (
 )
 from physgate.build.guide.writer.netlist import returns
 from physgate.build.guide.writer.places import Resolved, safety_of
-from physgate.build.guide.writer.said import SHARED, pin_said, short_name, side
+from physgate.build.guide.writer.said import SHARED, pin_said, quoted, short_name, side
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Work
 
@@ -430,7 +431,7 @@ class _Drafter:
             id=_name_id(f"get_{fact.part_number}", ids),
             group=_group(parts[0]),
             name=f"{parts[0].name} ({fact.part_number})"[:200],
-            why=f"The design's record of it says: {offer.part}"[:1200],
+            why=f"The design's record of it says: {quoted(offer.part[:900])}",
             note=_when(fact) + more[:900],
             price=_price(fact),
             price_each=True,
@@ -450,7 +451,7 @@ class _Drafter:
             id=_name_id(f"get_{fact.part_number}", ids),
             group="Material",
             name=f"{shown(fact, self.work).name} ({fact.part_number})"[:200],
-            why=f"The design's record of it says: {offer.part}"[:1000].rstrip(" .") + use,
+            why=f"The design's record of it says: {quoted(offer.part[:900])}" + use,
             note=_when(fact) + other,
             price=_price(fact),
             shops=_shops(fact),
@@ -658,7 +659,9 @@ class _Drafter:
                     )
                     self.points.append(OpenPoint(title=net.name[:200], text=text, source=source))
                     continue
-                volts = net.volts or (None if gives is None else gives.safety.rating)
+                volts = net.volts
+                if volts is None and gives is not None and not self.one_of_several(gives):
+                    volts = gives.safety.rating
                 figure = None
                 if volts is not None and volts.unit == "V" and volts.value > 0:
                     figure = Volts(value=float(volts.value), unit="V")
@@ -670,6 +673,15 @@ class _Drafter:
                 )  # fmt: skip
         names = Counter(one.name for one in found)
         return tuple(one for one in found if names[one.name] == 1)
+
+    def one_of_several(self, gives: WiredJudged) -> bool:
+        """Whether the voltage stated of a battery is one cell's, and the line may have more."""
+        rating = gives.safety.rating
+        if gives.safety.category != "battery" or rating is None:
+            return False
+        part = next((one for one in self.parts if one.id == self.part_of.get(gives.ref)), None)
+        count = None if part is None else part.count
+        return rating.value <= ONE_CELL_V or (count is not None and count.value > 1)
 
     def probe(self, net: WiredNet) -> str | None:
         """Where a tip of the meter finds a net: a pin of it, best not one of a battery."""
@@ -855,9 +867,8 @@ def _material(piece: MadePiece) -> str | None:
 def _how(piece: MadePiece) -> str:
     if not piece.quotes:
         return "Cut and bend it to this file. The design does not record how it is to be made."
-    return f"Have it made to this file. The design's record of it says: {piece.quotes[0].part}"[
-        :1200
-    ]
+    said = quoted(piece.quotes[0].part[:900])
+    return f"Have it made to this file. The design's record of it says: {said}"
 
 
 def draft(work: Work, collected: Collected, resolved: Resolved) -> Draft:

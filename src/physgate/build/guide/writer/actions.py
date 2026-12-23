@@ -65,6 +65,8 @@ class Told:
     between: frozenset[str] = frozenset()
     #: What has to be done before anything else of the step.
     before: str | None = None
+    #: Whether some of it, as the washers of a joint, is in no picture.
+    unseen: bool = False
 
 
 class ActionError(ValueError):
@@ -533,7 +535,7 @@ def made(making: Making, bench: Bench) -> Told:
         between=frozenset(one for held in joints for one in held.holds[1:-1])
         if first.form == "set"
         else frozenset(),
-        before=before,
+        before=before, unseen=bool(washers),
     )  # fmt: skip
 
 

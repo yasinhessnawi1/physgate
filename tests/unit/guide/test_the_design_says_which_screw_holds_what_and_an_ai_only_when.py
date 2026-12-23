@@ -391,6 +391,8 @@ def test_washers_go_where_the_tables_say_and_the_ones_between_go_in_first() -> N
     assert "do not say where in the joint they lie" in unsaid.text
     words = fixed.step_words(parts, {"deck_1": "deck"}, [metal], [], held)
     assert words.text[0] == metal.before
+    # A picture without the washers is not said to show the whole step.
+    assert "Each part sits as it does in the picture" not in words.right_when
 
 
 def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyPatch) -> None:

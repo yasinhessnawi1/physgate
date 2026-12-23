@@ -11,7 +11,7 @@ from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _draft
 
 from physgate.build.guide import check
 from physgate.build.guide.schema import RATED, Count, Figure, Guide, Part, Safety
-from physgate.build.guide.warnings import gives_power, required, warned
+from physgate.build.guide.warnings import connects, gives_power, required, warned
 from physgate.build.guide.writer import fixed, names
 from physgate.build.guide.writer.attempt import PROGRAM
 
@@ -250,3 +250,57 @@ def test_a_build_whose_voltage_can_kill_is_given_nothing_to_measure_or_to_connec
     assert fixed.checks(held) is None
     assert fixed.tests(held) is None
     assert fixed.program(held, PROGRAM, own_way=False) is None
+
+
+def _texts(held: Any) -> list[str]:  # noqa: ANN401
+    if isinstance(held, str):
+        return [held]
+    each = held.values() if isinstance(held, dict) else held if isinstance(held, list) else ()
+    return [text for one in each for text in _texts(one)]
+
+
+def test_a_name_that_is_a_promise_stands_in_quotes_wherever_the_guide_prints_it(
+    tmp_path: Any,  # noqa: ANN401
+) -> None:
+    claim = "SAFE LiPo pack you may leave plugged in"
+    record = rig.record(
+        "electrical.pack",
+        rig.offer("PACK-7V4", claim, ratings=rig.rated(nominal_voltage=(7.4, "V"))),
+    )
+    changed: dict[str, bytes | None] = {".physgate/find/electrical.pack.json": record}
+    guide = _attempt(tmp_path, *_good().values(), changed=changed)[0].guide
+    said = [one for one in _texts(guide.model_dump(mode="json")) if claim in one]
+    assert len(said) > 3, "the guide names the battery in more than one place"  # noqa: PLR2004
+    for one in said:
+        assert one.count(claim) == one.count(f"“{claim}”"), one
+    assert any("what its name says" in one.title for one in guide.open_points)
+
+
+@pytest.mark.parametrize(("volts", "stated"), [(1.2, None), (7.2, 7.2)])
+def test_one_cell_s_voltage_is_not_what_a_line_of_the_wiring_is_said_to_have(
+    volts: float, stated: float | None
+) -> None:
+    offer = rig.offer("PACK-7V4", "NiMH battery", ratings=rig.rated(nominal_voltage=(volts, "V")))
+    record = rig.record("electrical.pack", offer)
+    guide = _drafted({".physgate/find/electrical.pack.json": record}).guide
+    (net,) = [one for one in guide.power_nets if one.name == "/PACK"]
+    assert (None if net.volts is None else net.volts.value) == stated
+
+
+def test_a_guide_without_steps_promises_no_first_power_up(guide: Guide) -> None:
+    held = _written(guide.model_copy(update={"assembly": ()}), told=True)
+    assert held.tests == ()
+    assert held.wiring_checks is not None
+    assert "does not have the steps" in held.wiring_checks.steps[-1].text
+    assert all("Do not make this joint." in (one.text or "") for one in _live(held))
+    assert not connects(held)
+    assert fixed.power_is_told(held) is connects(held)
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_the_page_and_the_warnings_agree_on_whether_power_comes(
+    guide: Guide,
+    told: bool,  # noqa: FBT001
+) -> None:
+    held = _written(guide, told)
+    assert fixed.power_is_told(held) is connects(held) is told
