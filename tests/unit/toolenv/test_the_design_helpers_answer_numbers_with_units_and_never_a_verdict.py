@@ -33,7 +33,7 @@ from physgate.unit_spelling import require_bounded_spelling
 
 REPO = Path(__file__).resolve().parents[3]
 HELPERS = REPO / "toolenv" / "helpers"
-FILES = ("circuit.py", "geometry.py", "result_file.py", "structure.py")
+FILES = ("assembly_record.py", "circuit.py", "geometry.py", "result_file.py", "structure.py")
 
 
 def _raised(call: Callable[[], object]) -> BaseException | None:
@@ -990,6 +990,7 @@ LIMIT_WORDS = (
 ALLOWED_IMPORTS = {
     "__future__",
     "collections",
+    "dataclasses",
     "datetime",
     "hashlib",
     "importlib",
