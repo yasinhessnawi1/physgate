@@ -10,7 +10,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _at
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
 from physgate.build.guide import check
-from physgate.build.guide.schema import Count, Figure, Guide, Part, Safety
+from physgate.build.guide.schema import RATED, Count, Figure, Guide, Part, Safety
 from physgate.build.guide.warnings import gives_power, required, warned
 from physgate.build.guide.writer import fixed, names
 from physgate.build.guide.writer.attempt import PROGRAM
@@ -218,3 +218,35 @@ def test_a_component_no_page_can_name_is_a_part_and_its_mark() -> None:
     guide = _drafted(_wired(said, nets=nets)).guide
     assert "press" not in guide.model_dump_json()
     assert any(one.left == "Part (X9)" for one in guide.wiring)
+
+
+# -- what the design leaves out, and what no guide leads a person to build -----------------------
+
+
+@pytest.mark.parametrize("category", sorted(RATED))
+def test_a_rating_the_design_does_not_state_ends_the_tests_before_any_power(
+    guide: Guide,
+    category: Any,  # noqa: ANN401
+) -> None:
+    unrated = guide.parts[0].model_copy(
+        update={"id": "unrated", "name": "Thing", "safety": Safety(category=category)}
+    )
+    held = guide.model_copy(update={"parts": (*guide.parts, unrated), "unwired": ()})
+    assert [one for one in fixed.unknown(held) if "the rating of these: Thing" in one]
+    tests = fixed.tests(held)
+    assert tests is not None
+    assert tests.steps[-1].title.startswith("Stop here")
+    assert "the rating of these: Thing" in tests.steps[-1].text
+    assert not any(one.title.startswith("Connect the battery") for one in tests.steps)
+
+
+def test_a_build_whose_voltage_can_kill_is_given_nothing_to_measure_or_to_connect(
+    guide: Guide,
+) -> None:
+    mains = guide.parts[0].model_copy(update={"id": "mains", "safety": Safety(category="mains")})
+    held = guide.model_copy(update={"parts": (*guide.parts, mains)})
+    assert held.wiring
+    assert fixed.checks(guide) is not None
+    assert fixed.checks(held) is None
+    assert fixed.tests(held) is None
+    assert fixed.program(held, PROGRAM, own_way=False) is None

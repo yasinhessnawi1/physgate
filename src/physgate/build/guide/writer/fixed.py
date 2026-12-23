@@ -235,7 +235,7 @@ def step_words(
     if first:
         text.insert(
             0, f"Put {the((parts[kind], n) for kind, n in first.items())} in first, as the picture "
-            "shows: the parts after this cover it.",
+            f"shows: the parts after this cover {'them' if sum(first.values()) > 1 else 'it'}.",
         )  # fmt: skip
     text[:0] = dict.fromkeys(told.before for told in did if told.before is not None)
     if put:
@@ -288,7 +288,7 @@ def step_words(
     if big:
         stops = True
         names = the((one, None if one.count is None else one.count.value) for one in big)
-        more = " Connect nothing of this yet." if any(is_power(one) for one in big) else ""
+        more = " Connect none of these yet." if any(is_power(one) for one in big) else ""
         text.append(
             f"The design does not record the place of {names}.{more} Ask someone who knows the "
             "design before you go on."

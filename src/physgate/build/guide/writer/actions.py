@@ -441,7 +441,7 @@ def lacking(name: str, *, again: bool = False) -> str:
         return f"The {name} is missing here too."
     return (
         f"Each of these holes also takes a {name}, and the design lists none to buy or to make: "
-        "see what it leaves open."
+        "see the open points on the page Overview."
     )
 
 
