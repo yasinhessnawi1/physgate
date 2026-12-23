@@ -313,6 +313,16 @@ def test_a_listed_part_without_a_count_is_an_open_point_and_no_count_is_made_up(
     assert any(one.about == "SCREW-3" and "how many" in one.text for one in found.gaps)
 
 
+def test_another_offer_of_a_part_that_is_used_is_an_open_point_and_not_counted_twice() -> None:
+    needed = rig.rated(quantity_needed=(3, "1"))
+    offers = [rig.offer(number, "Thing to buy", ratings=needed) for number in ("ONE-1", "TWO-2")]
+    files = {".physgate/find/mechanical.thing.json": rig.record("mechanical.thing", *offers)}
+    found = _resolved(bought=[Bought(id="thing", part="ONE-1", count=3)], files=files)
+    assert sum(one.count for one in found.outcomes if "thing" in one.part) == 3
+    assert "part_two_2" not in [one.id for one in found.parts]
+    assert any(one.about == "TWO-2" and "ONE-1" in one.text for one in found.gaps)
+
+
 def test_a_solid_of_the_assembly_nobody_names_is_an_open_point() -> None:
     extra = ring(4, 1, 3, (40, 0, 0))
     found = _resolved(files={ALL: stl([*PLATE, *extra])}, assembly=ALL)

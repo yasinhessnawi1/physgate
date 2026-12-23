@@ -750,6 +750,12 @@ class _Resolver:
         """List what the run buys, and the solids it has, that no reference names."""
         named = {one.part for one in self.given.bought if isinstance(one.part, str)}
         ids = {one.id for one in self.out.parts}
+        used = {
+            offer.place.file: fact.part_number
+            for fact in self.collected.shopping
+            if fact.part_number in named
+            for offer in fact.offers
+        }
         for fact in self.collected.shopping:
             if fact.part_number in named or fact.material_of:
                 continue
@@ -760,6 +766,15 @@ class _Resolver:
                 self.say(
                     fact.part_number,
                     "it is on the run's list, and no record says how many the build takes",
+                    "not_recorded",
+                )
+                continue
+            beside = [used[one.place.file] for one in fact.offers if one.place.file in used]
+            if beside and fact.standing != "wired":
+                self.say(
+                    fact.part_number,
+                    f"its record also offers {beside[0]}, which is used, and does not say whether "
+                    "this one takes its place or goes with it",
                     "not_recorded",
                 )
                 continue
