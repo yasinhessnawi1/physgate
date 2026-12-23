@@ -127,6 +127,7 @@ def test_a_firmware_that_wakes_its_driver_and_commands_nothing_does_not_hold_the
     nets["/STBY"] = [("U1", "20", "A2_(D20_PF5_ADC5)_20"), ("U2", "STBY", "STBY_STBY")]
     found = _measure(tmp_path / "wired", wakes, nets)
     # The board's 66 ms start, then a tenth of a second awake.
+    assert found["let_go_after_power_on"] is not None, "the robot was never let go"
     assert found["let_go_after_power_on"]["value"] == pytest.approx(0.166, abs=0.003)
     # On a drawing that ties the driver awake, awake says nothing: this firmware never acts.
     found = _measure(tmp_path / "tied", wakes, None)

@@ -126,8 +126,14 @@ out({"tilt": tilt, "energy": energy, "touching": touching})
     return found
 
 
+def _landing(fall: dict[str, Any]) -> int:
+    landed = [step for step, touched in enumerate(fall["touching"]) if touched]
+    assert landed, "the body never touched the floor"
+    return landed[0]
+
+
 def test_with_its_motors_off_it_falls_and_rests_on_its_bumper(fall: dict[str, Any]) -> None:
-    hit = next(i for i, touched in enumerate(fall["touching"]) if touched)
+    hit = _landing(fall)
     assert fall["touching"][hit] == fall["touching"][-1] == ["front bumper"]
     assert all(b > a for a, b in zip(fall["tilt"][1:hit], fall["tilt"][2:hit], strict=False))
     # It rests where the bumper's lower outer edge, 60 mm out and 10 mm down, meets the floor:
@@ -140,7 +146,7 @@ def test_with_its_motors_off_it_falls_and_rests_on_its_bumper(fall: dict[str, An
 
 def test_falling_makes_no_energy(fall: dict[str, Any]) -> None:
     energy = fall["energy"]
-    hit = next(i for i, touched in enumerate(fall["touching"]) if touched)
+    hit = _landing(fall)
     lost = energy[0] - energy[-1]
     # What the fall gives up is the weight's drop from two degrees to where it rests.
     drop = BODY * G * HEIGHT * (math.cos(math.radians(2)) - math.cos(fall["tilt"][-1]))
