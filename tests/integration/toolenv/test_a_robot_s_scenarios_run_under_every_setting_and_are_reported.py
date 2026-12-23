@@ -7,6 +7,7 @@ import html
 import json
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +145,35 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
         if f"<b>{html.escape(called.get(e['what'], e['what']))}</b>" in named
     } == felled
     assert ("is far enough off" in page) is bool(felled)
+
+
+def test_a_number_that_alone_makes_it_fall_is_told_first_and_asked_for_on_the_bench(
+    report: tuple[dict[str, Any], str],
+) -> None:
+    found = copy.deepcopy(report[0])
+    whats = [entry["what"] for entry in found["assumed_numbers"]]
+    at = whats.index("motor.friction_torque")
+    # The number becomes the sensor's error at rest, and the robot falls at the most of it.
+    found["assumed_numbers"][at] |= {"what": "imu.gyro_zero.y", "unit": "deg/s"}
+    for run, value in zip(found["sweeps"]["alone"][2 * at :][:2], (3, 17), strict=True):
+        run["setting"]["imu.gyro_zero.y"] = value
+    for part in ("grid", "drawn"):
+        found["sweeps"][part] = []
+    script = """
+import report
+found = json.load(open(sys.argv[2]))
+calm = report.page(found)
+found["sweeps"]["alone"][int(sys.argv[3])]["measured"]["outcome"]["value"] = "fell"
+out([calm, report.page(found)])
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
+        json.dump(found, file)
+        file.flush()
+        pages = ask(script, file.name, str(2 * at + 1))
+    firsts = [page.split("What happened in each scenario")[0] for page in pages]
+    assert "is far enough off" not in firsts[0] and "read at rest?" not in firsts[0]
+    told = "error of the turning-rate sensor at rest, Y axis</b> (stood at 3; not at 17 degrees/s)"
+    assert told in firsts[1] and "What does the sensor read at rest?" in firsts[1]
 
 
 @pytest.mark.parametrize(
