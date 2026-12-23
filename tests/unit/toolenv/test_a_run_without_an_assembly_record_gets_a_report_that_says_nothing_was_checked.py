@@ -50,7 +50,7 @@ def test_a_run_with_no_record_is_told_nothing_was_checked(
     assert all(line in said for line in report["not_covered"]) and report["not_covered"]
     assert "0.02 mm**3" in said and report["tolerances"]["shared_volume"]["value"] == 0.02
     # Before the lists that every report ends with, no word could be taken for a result.
-    assert not _words(said.split("The numbers this check")[0]) & {
+    assert not _words(said.split("Not covered by this check")[0]) & {
         "pass",
         "passed",
         "fail",

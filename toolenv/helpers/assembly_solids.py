@@ -80,13 +80,17 @@ class Body:
 
 @dataclass
 class Finding:
-    """One thing to look at: which check found it, about what, in which poses, in plain words."""
+    """One thing to look at: which check found it, about what, in which poses, in plain words.
+
+    A note has a ``kind`` too: notes of one kind are told together where there are many.
+    """
 
     check: str
     about: tuple[str, ...]
     text: str
     poses: list[str] = field(default_factory=list)
     numbers: dict[str, Any] = field(default_factory=dict)
+    kind: str = ""
 
 
 class KernelRefusedError(Exception):

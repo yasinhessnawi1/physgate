@@ -764,7 +764,8 @@ class Relations:
                         f"{teeth.shared:.2f} mm; the narrower gear is {teeth.narrow:.2f} mm wide."
                     )
                     given = {"together": quantity(round(teeth.shared, 4), "mm")}
-                    self.notes.append(Finding(NOTE, (relation.a, relation.b), text, poses, given))
+                    about = (relation.a, relation.b)
+                    self.notes.append(Finding(NOTE, about, text, poses, given, "teeth"))
 
     def unneeded(self) -> None:
         """A finding for each relation that no pair, in any pose, needed."""
@@ -834,7 +835,7 @@ class Relations:
                 f"{body.id}'s hole for {fastener.id} is open on one side: it goes round "
                 f"{opened:.0%} of the screw."
             )
-            self._say(NOTE, fastener, body.id, text)
+            self._say(NOTE, fastener, body.id, text, "open")
         if body.id == fastener.into and fastener.nut is None:
             self._past(fastener, body.id, shape, seat, axis)
 
@@ -861,7 +862,7 @@ class Relations:
             if out > STICK_OUT * thread.pitch + SIZE_MM:
                 # It may stand in a passage for its key, so this is only told.
                 text = f"{fastener.id} begins {out:.2f} mm before {name}, on the side of its key."
-                self._say(NOTE, fastener, name, text, out=out)
+                self._say(NOTE, fastener, name, text, "before", out=out)
 
     def _sticks_out(self, fastener: Fastener, name: str, out: float) -> None:
         """Say so where ``fastener`` stands more threads out of what holds it than is usual."""
@@ -876,7 +877,7 @@ class Relations:
             )
             self._say(HOLE, fastener, name, text, out=out)
             return
-        self._say(NOTE, fastener, name, f"{text}.", out=out)
+        self._say(NOTE, fastener, name, f"{text}.", "past", out=out)
 
     def _open(self, fastener: Fastener, body: Body, shank: Body, shape: Any, pose: Pose) -> None:  # noqa: ANN401 - the kernel's
         """Say what an opening is that is not one round hole: a slot, or nothing at all."""
@@ -900,9 +901,17 @@ class Relations:
             text = f"{text} It has no thread there."
             self._say(HOLE, fastener, body.id, text, room=room)
             return
-        self._say(NOTE, fastener, body.id, text, room=room)
+        self._say(NOTE, fastener, body.id, text, "slot", room=room)
 
-    def _say(self, check: str, fastener: Fastener, name: str, text: str, **numbers: float) -> None:
+    def _say(
+        self,
+        check: str,
+        fastener: Fastener,
+        name: str,
+        text: str,
+        kind: str = "",
+        **numbers: float,
+    ) -> None:
         given = {key: quantity(round(value, 4), "mm") for key, value in numbers.items()}
         kept = self.notes if check == NOTE else self.findings
         when = list(self._when)
@@ -910,7 +919,7 @@ class Relations:
             if (known.check, known.about, known.text) == (check, (fastener.id, name), text):
                 known.poses += [pose for pose in when if pose not in known.poses]
                 return
-        kept.append(Finding(check, (fastener.id, name), text, when, given))
+        kept.append(Finding(check, (fastener.id, name), text, when, given, kind))
 
     def nut(self, fastener: Fastener) -> None:
         """Say so where ``fastener`` ends inside its nut, or far past it."""
@@ -965,7 +974,7 @@ class Relations:
                 f"passes with {room:.2f} mm of play, and the finest clearance hole of ISO 273 is "
                 f"{least:g} mm."
             )
-            self._say(NOTE, fastener, name, text, hole=narrow.diameter, play=room)
+            self._say(NOTE, fastener, name, text, "close", hole=narrow.diameter, play=room)
         most = thread.clearance["coarse"]
         if narrow.diameter > most + SIZE_MM:
             text = (

@@ -36,10 +36,11 @@ The findings:
 - **freshness**: a file that is missing, unreadable, or not the shape the record was made for.
 
 Beside the findings the report lists what the stated relations covered, with each amount and
-reason, and **notes**: a hole that is close, a slot, an overlap too thin or too small to be a clash,
-a screw of a length its source does not list, and an envelope nearer to something than its own
-uncertainty. A note is no fault by itself. It lists too what the record's author set and the run did
-not (``not_from_run``), for a finding may be about that.
+reason, and **notes**: a hole that is close, a slot, an overlap too thin or too small to be a
+clash, a screw of a length its source does not list, and an envelope nearer to something than its
+own uncertainty. A note is no fault by itself. For a reader, many notes of one kind are one line,
+and the numbers this check decides with come last; the file has every note. It lists too what the
+record's author set and the run did not (``not_from_run``), for a finding may be about that.
 
 What is measured the same way in several poses is one entry, with the least and the most and the
 pose of each. The order in which the record lists its poses changes nothing.
@@ -126,7 +127,7 @@ NOT_COVERED = (
     "the pitch circle and of the tip circle all its teeth take together.",
     "Which of two parts is the soft one in a stated crush: that is taken at the record's word. "
     f"Where the hard one is named by mistake, an overlap of up to {CRUSHED:.0%} of its thickness "
-    "is let pass.",
+    "is excused.",
     "A screw at another place in a slot. It is checked at the one place the record gives it.",
     f"What bridges a stated hold. It is taken at the record's word up to {HOLD_MM:g} mm.",
     "Whether what touches is also fastened: pieces that only rest on each other count as held.",
@@ -500,7 +501,9 @@ class Fit:
                 "shared": quantity(round(shared, 4), "mm**3"),
                 "thickness": quantity(round(thick, 6), "mm"),
             }
-            self.notes.append(Finding(NOTE, (first.a.id, first.b.id), text, poses, numbers))
+            kind = "small" if thick > THIN_MM else "skin"
+            about = (first.a.id, first.b.id)
+            self.notes.append(Finding(NOTE, about, text, poses, numbers, kind))
 
     def close(self) -> None:
         """A note for every envelope that is nearer to something than it is known."""
@@ -522,7 +525,8 @@ class Fit:
             numbers = {"gap": quantity(round(least, 4), "mm"), "out_by": quantity(rough, "mm")}
             if round(most, 2) != round(least, 2):
                 numbers["most_gap"] = quantity(round(most, 4), "mm")
-            self.notes.append(Finding(NOTE, (first.a.id, first.b.id), text, poses, numbers))
+            about = (first.a.id, first.b.id)
+            self.notes.append(Finding(NOTE, about, text, poses, numbers, "near"))
 
     def nearest(self, body: Body, pose: Pose) -> tuple[Pair | None, list[Pair]]:
         """The pair of ``body`` and whatever of another entry lies nearest to it in ``pose``.
@@ -819,7 +823,8 @@ class Fit:
                 text += " One of them is known only roughly, so this is not decided."
             numbers = {"gap": quantity(round(gap, 4), "mm"), "at_least": quantity(wanted, "mm")}
             kept = self.notes if check == NOTE else self.findings
-            kept.append(Finding(check, about, text, poses, numbers))
+            kind = "unasked" if check == NOTE else ""
+            kept.append(Finding(check, about, text, poses, numbers, kind))
 
     def screws(self) -> None:
         """Every screw's nut and holes."""
@@ -834,7 +839,7 @@ class Fit:
                     f"{why}. See that it can be bought."
                 )
                 numbers = {"length": quantity(fastener.length, "mm")}
-                self.notes.append(Finding(NOTE, (fastener.id,), text, [], numbers))
+                self.notes.append(Finding(NOTE, (fastener.id,), text, [], numbers, "length"))
 
     def meshes(self) -> None:
         """Every gear mesh's circles and centre distance."""
@@ -1064,7 +1069,7 @@ def check(
         "parts_list": "compared" if parts_list is not None else "not given, so not compared",
         "findings": [_finding_entry(finding) for finding in findings],
         "covered": fit.relations.covered,
-        "notes": [_finding_entry(note) for note in fit.notes],
+        "notes": [_finding_entry(note) | {"kind": note.kind} for note in fit.notes],
         "pairs": [_pair_entry(pair) for pair in fit.pairs],
         "set_by_author": set_by_author(record),
         "tolerances": dict(TOLERANCES),
@@ -1089,54 +1094,63 @@ def check_run(
 
 
 def as_text(report: Mapping[str, Any]) -> str:
-    """The report as a person reads it."""
+    """The report as a person reads it: what to look at first, and the tables in an appendix."""
     lines = ["Assembly fit check. It advises only: it blocks nothing.", ""]
     if report["state"] == assembly_record.NOT_RECORDED:
         lines += [f"Not recorded: {report['reason']}", "Nothing was checked."]
-        return "\n".join([*lines, *_always(report)]) + "\n"
+        return "\n".join([*lines, *_not_covered(report), *_tables(report)]) + "\n"
+    every = len(report["poses"])
     if report["not_reached"]:
         lines += [f"Not finished. Not reached: {', '.join(report['not_reached'])}.", ""]
     results = report["results"]
     lines.append(
-        f"{report['pieces']['value']} pieces and {report['fasteners']['value']} fasteners, in "
-        f"{len(report['poses'])} poses ({some(report['poses'])})."
+        f"{many(report['pieces']['value'], 'piece')} and "
+        f"{many(report['fasteners']['value'], 'fastener')}, in "
+        f"{many(every, 'pose')} ({some(report['poses'])})."
     )
     counts = ", ".join(f"{results[name]['value']} {name}" for name in results)
-    lines.append(f"Pairs within {LISTED_MM:g} mm of each other: {counts}.")
+    lines.append(
+        f"Pairs within {LISTED_MM:g} mm of each other, one that is alike in several poses counted "
+        f"once: {counts}."
+    )
     smallest = report["smallest_gap"]
     if smallest is not None:
         gap, between = smallest["gap"], " and ".join(smallest["between"])
         lines.append(
             f"Smallest gap, a screw's play in its own holes left out: {gap['value']:g} "
-            f"{gap['unit']}, between {between} "
-            f"{at_pose(smallest['poses'], len(report['poses']))}."
+            f"{gap['unit']}, between {between} {at_pose(smallest['poses'], every)}."
         )
-    lines.append(
-        f"Solids placed and measured: {report['measured']['value']} times, of at most "
-        f"{MEASUREMENTS:g}."
-    )
     lines.append(f"Parts list: {report['parts_list']}.")
     lines += ["", f"To look at ({len(report['findings'])}):"]
     for index, finding in enumerate(report["findings"], start=1):
         lines.append(f"{index}. {finding['check'].upper()}. {finding['text']}")
     if not report["findings"]:
         lines.append("Nothing was found by these checks.")
-    covered = report["covered"]
-    lines += ["", f"Covered by what the record states, so not a finding ({len(covered)}):"]
-    lines += [f"- {_covered_line(one, len(report['poses']))}" for one in covered]
-    notes = _notes(report["notes"])
-    lines += ["", f"Notes, no fault by themselves ({len(report['notes'])}):"]
-    lines += [f"- {line}" for line in notes]
+    lines += _notes(report["notes"])
     own = report["set_by_author"]
     lines += ["", f"Set by whoever wrote the record, and not by the run ({len(own)}):"]
     lines += [f"- {some(one['for'])}: {one['set']}" for one in own]
     if not own:
         lines.append("Nothing, says the record.")
-    return "\n".join([*lines, *_always(report)]) + "\n"
+    lines += _not_covered(report)
+    covered = report["covered"]
+    lines += ["", "Appendix", ""]
+    lines.append(f"Excused by what the record states, so not a finding ({len(covered)}):")
+    lines += [f"- {_covered_line(one, every)}" for one in covered]
+    lines += [
+        "",
+        f"Solids placed and measured: {report['measured']['value']} times, of at most "
+        f"{MEASUREMENTS:g}.",
+    ]
+    return "\n".join([*lines, *_tables(report)]) + "\n"
 
 
-def _always(report: Mapping[str, Any]) -> list[str]:
-    """What every report ends with: the numbers it judges by and what it does not cover."""
+def _not_covered(report: Mapping[str, Any]) -> list[str]:
+    return ["", "Not covered by this check:", *(f"- {line}" for line in report["not_covered"])]
+
+
+def _tables(report: Mapping[str, Any]) -> list[str]:
+    """The numbers every report judges by, and where those of a source are from."""
     lines = ["", "The numbers this check decides with:"]
     for name, one in report["tolerances"].items():
         unit = "" if one["unit"] == "1" else f" {one['unit']}"
@@ -1145,8 +1159,7 @@ def _always(report: Mapping[str, Any]) -> list[str]:
     for one in report["limits"]:
         unit = "" if one["unit"] == "1" else f" {one['unit']}"
         lines.append(f"- {one['limit']}, {one['value']:g}{unit}: {one['source']}.")
-    lines += ["", "Not covered by this check:"]
-    return lines + [f"- {line}" for line in report["not_covered"]]
+    return lines
 
 
 def _covered_line(one: Mapping[str, Any], every: int) -> str:
@@ -1171,20 +1184,107 @@ def _values(given: Mapping[str, Any]) -> str:
     )
 
 
+@dataclass(frozen=True)
+class Kind:
+    """What one line says of many notes of one kind, with the ``worst`` of one ``number`` in it.
+
+    ``who`` says whether the line names both sides of each pair or its screw alone.
+    """
+
+    said: str
+    number: str = ""
+    worst: Callable[..., Any] = min
+    who: str = "both"
+
+
+#: The notes in the groups and the order a reader gets them in. What no kind here names comes last.
+GROUPS: Mapping[str, Mapping[str, Kind]] = {
+    "Parts that may meet": {
+        "near": Kind(
+            "pairs may meet, for an envelope among them is known no better than their gap. The "
+            "smallest gap is {} mm",
+            "gap",
+        ),
+        "unasked": Kind(
+            "pairs are nearer than the record asks, in poses it does not ask it for. The smallest "
+            "gap is {} mm",
+            "gap",
+        ),
+    },
+    "Unusual openings": {
+        "slot": Kind(
+            "openings are not one round hole. Their screws have at least {} mm of room", "room"
+        ),
+        "open": Kind("holes are open on one side"),
+    },
+    "Screw lengths": {
+        "length": Kind(
+            "screws are of a length their source does not list. See that they can be bought",
+            who="screws",
+        ),
+        "past": Kind("screws end past what holds them, at most {} mm", "out", max, "screws"),
+        "before": Kind(
+            "set screws begin before their part, on the side of their key, at most {} mm",
+            "out",
+            max,
+            "screws",
+        ),
+    },
+    "Close holes": {
+        "close": Kind(
+            "holes are narrower than ISO 273's finest. Their screws pass, with at least {} mm of "
+            "play",
+            "play",
+        ),
+    },
+    "Overlaps too small to be a clash": {
+        "skin": Kind("thin overlaps, at most {} mm thick, are taken as touching", "thickness", max),
+        "small": Kind("small overlaps, at most {} mm3, are taken as touching", "shared", max),
+    },
+}
+
+
 def _notes(notes: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The notes as lines; holes of one size for one play are one line, with every place named."""
-    lines: dict[str, list[str]] = {}
-    firsts: dict[str, str] = {}
-    for note in notes:
-        alike = note["text"]
-        if {"play", "out"} & set(note["numbers"]):
-            alike = json.dumps([note["numbers"], note["poses"]])
-        firsts.setdefault(alike, note["text"])
-        lines.setdefault(alike, []).append(" in ".join(note["about"]))
-    return [
-        firsts[alike] + (f" The same for {', '.join(places[1:])}." if places[1:] else "")
-        for alike, places in lines.items()
-    ]
+    """The notes in their groups. Those of one kind are one line, which says how many they are."""
+    lines = ["", f"Notes, no fault by themselves ({len(notes)})."]
+    if notes:
+        lines[-1] += " Many alike are one line here; the JSON report lists each of them."
+    left = list(notes)
+    for group, kinds in GROUPS.items():
+        found = {name: [one for one in notes if one["kind"] == name] for name in kinds}
+        if not any(found.values()):
+            continue
+        lines += ["", f"{group} ({sum(len(alike) for alike in found.values())}):"]
+        lines += [f"- {_alike(kinds[name], alike)}" for name, alike in found.items() if alike]
+        left = [one for one in left if one["kind"] not in kinds]
+    if left:
+        lines += ["", f"Other notes ({len(left)}):", *(f"- {one['text']}" for one in left)]
+    return lines
+
+
+def _alike(kind: Kind, notes: Sequence[Mapping[str, Any]]) -> str:
+    """One line for ``notes``, all of one kind; one that is alone keeps its own sentence."""
+    if not notes[1:]:
+        return str(notes[0]["text"])
+    said = kind.said
+    if kind.number:
+        value = kind.worst(note["numbers"][kind.number]["value"] for note in notes)
+        said = said.format(f"{value:.3g}")
+    about = [note["about"] for note in notes]
+    places = some([names[0] for names in about]) if kind.who == "screws" else _places(about)
+    return f"{len(notes)} {said}: {places}."
+
+
+def _places(about: Sequence[Sequence[str]]) -> str:
+    """The parts of many pairs, each once, with what it is paired with or how often it is."""
+    # Of the two sides of a pair, the one with fewer names: a frame, and not each of its screws.
+    side = min((0, 1), key=lambda one: len({names[one] for names in about}))
+    found: dict[str, list[str]] = {}
+    for names in about:
+        found.setdefault(names[side], []).append(names[1 - side])
+    if about[NAMED:]:
+        return some([f"{one} ({len(others)})" for one, others in found.items()])
+    return "; ".join(f"{one} with {', '.join(others)}" for one, others in found.items())
 
 
 def main(argv: Sequence[str] | None = None) -> int:
