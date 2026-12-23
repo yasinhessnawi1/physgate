@@ -118,6 +118,26 @@ def test_each_filter_setting_has_the_maker_s_bandwidth_and_delay_in_either_shape
     assert found["slow"] == pytest.approx([16384, 13100], rel=0.005)
 
 
+def test_the_two_shapes_differ_where_the_maker_is_silent() -> None:
+    # Well above the bandwidth, where the table says nothing, two poles take more away than one.
+    found = _run("""
+        const size = (shape) => {
+          sensor = make(shape);
+          const wave = (t) => Math.sin(2 * Math.PI * 130 * t);
+          move(500, (t) => [wave(t), 0, 0], () => [0, 0, 0]);
+          write(0x6b, 0); write(0x1a, 3);
+          let most = 0;
+          for (let k = 200; k < 450; k += 1) {
+            most = Math.max(most, Math.abs(words(read(0x3b, 14, k / 1000 + 1e-5))[0]));
+          }
+          return most / 16384;
+        };
+        out(SHAPES.map(size));
+    """)
+    one, two = found
+    assert 0.2 < one < 0.4 and two < 0.75 * one
+
+
 @pytest.mark.parametrize("setting", [0, 5, 6, 7])
 def test_a_filter_setting_the_model_cannot_follow_ends_the_evidence_at_the_first_reading(
     setting: int,
