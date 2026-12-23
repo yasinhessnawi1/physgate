@@ -267,6 +267,7 @@ CASES: dict[str, Any] = {
     "press_8mm": _press(_rod(20, 5, holes=[_hole(4)]), _rod(12, 20), 8),
     "press_too_tight": _press(_rod(20, 5, holes=[_hole(5)]), _rod(5.06, 20), 0.06),
     "press_as_tight_as_made": _press(_rod(20, 5, holes=[_hole(5)]), _rod(5.03, 20), 0.03),
+    "press_past_what_it_states": _press(_rod(20, 5, holes=[_hole(5)]), _rod(5.02, 20), 0.01),
     "press_no_bore": _press(_rod(20, 5), _rod(3, 20), 0.02),
     "press_beside_its_bore": _press(
         _rod(20, 5, holes=[_hole(5)]), _rod(5.02, 20, (0.3, 0, 0)), 0.02
@@ -310,6 +311,17 @@ CASES: dict[str, Any] = {
     "sold_and_not_listed": _screwed(35, 32, {"up": _lid(), "low": _tapped(40)}),
     "open_hole": _screwed(
         8, 5, {"up": _lid(cuts=[_block((1.0, 10, 3), (0, 5, 1.5))]), "low": _tapped()}
+    ),
+    # A hole through the two walls of a rail, open on the same side in each. Neither goes three
+    # quarters round the screw, and two that do not make no one hole that does.
+    "open_in_both_walls": _screwed(
+        16,
+        7,
+        {
+            "up": _lid(9, cuts=[_block((18, 18, 3), (0, 0, 4.5)), _block((3, 10, 9), (0, 5, 4.5))]),
+            "low": _tapped(8),
+        },
+        seat=9,
     ),
     # A hole through a thin round wall: its ends are bent, and it still goes all the way round.
     "hole_in_a_tube": _case(
@@ -508,6 +520,8 @@ def test_the_order_of_the_poses_changes_no_result(told: Told) -> None:
     for name in ("bites", "bites_back"):
         clash = _one(told[name], "clash")
         assert "100.00 mm3 in pose in and 200.00 mm3 in pose deeper" in clash["text"]
+        # The number a reader sorts by is the most they share, and not the least.
+        assert clash["numbers"]["shared"]["value"] == pytest.approx(200)
 
 
 def test_a_screw_is_held_to_its_hole_in_every_pose_and_not_the_first_alone(told: Told) -> None:
@@ -551,6 +565,8 @@ def test_a_plate_buried_in_foam_is_what_the_crush_leaves_as_a_clash(told: Told) 
     [
         ("press_8mm", "0.031 mm"),
         ("press_too_tight", "0.031 mm"),
+        # One that is made, and tighter than this record says.
+        ("press_past_what_it_states", "states an interference of 0.01 mm"),
         ("press_no_bore", "solid material"),
         ("press_beside_its_bore", "beside the middle"),
     ],
@@ -644,6 +660,11 @@ def test_a_length_the_source_does_not_list_and_an_open_hole_are_notes(told: Told
     assert any("M3 x 35" in note and "from 5 to 30 mm" in note for note in sold)
     assert any("open on one side" in note for note in _notes(told["open_hole"]))
     assert any("3.00 mm past low" in note for note in _notes(told["a_little_long"]))
+
+
+def test_walls_that_each_go_part_of_the_way_round_a_screw_make_no_whole_hole(told: Told) -> None:
+    assert findings(told["open_in_both_walls"]) == []
+    assert any("in up around s1 is not one round" in n for n in _notes(told["open_in_both_walls"]))
 
 
 def test_a_hole_that_goes_all_round_is_not_called_open_for_its_bent_ends(told: Told) -> None:
