@@ -12,10 +12,10 @@ the server as the package's own handlers do.
 from __future__ import annotations
 
 import ast
-import re
 import sys
 from pathlib import Path
 
+import pytest
 from ui_rig import swept
 
 import physgate.ui
@@ -293,26 +293,78 @@ def test_the_drawings_routes_import_the_reader_and_the_checker_and_never_the_ker
         assert refused not in source, refused
 
 
-def test_the_guide_s_rules_open_no_file_and_never_import_its_command() -> None:
+#: What the guide's rules may import, wherever in a module the import stands.
+GUIDE_IMPORTS = {
+    "__future__", "collections", "collections.abc", "concurrent.futures", "dataclasses", "datetime",
+    "hashlib", "itertools", "json", "math", "pydantic", "re", "struct", "threading", "typing",
+    "unicodedata",
+    "physgate.build.guide.check", "physgate.build.guide.cutting", "physgate.build.guide.hazards",
+    "physgate.build.guide.quotes", "physgate.build.guide.schema", "physgate.build.guide.solids",
+    "physgate.build.guide.stops", "physgate.build.guide.vocabulary",
+    "physgate.build.guide.warnings",
+    "physgate.build.models3d.glb", "physgate.build.models3d.record",
+}  # fmt: skip
+#: What reads or writes a file, or gets at a module or at code by its name.
+REACHES = {
+    "open", "read_text", "read_bytes", "write_text", "write_bytes", "urlopen", "import_module",
+    "eval", "exec", "globals", "vars", "locals", "sys", "__import__", "__builtins__",
+    "__loader__", "__spec__", "__subclasses__", "__globals__", "Path", "ProcessPoolExecutor",
+}  # fmt: skip
+GUIDE_RULES = (
+    "schema.py", "solids.py", "stops.py", "warnings.py", "vocabulary.py", "hazards.py",
+    "cutting.py", "quotes.py", "check.py", "folder.py", "progress.py",
+)  # fmt: skip
+
+
+def _guide_reaches(text: str) -> list[str]:
+    """What in a module of the guide's rules reaches past its own words and figures."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            found += [one.name for one in node.names if one.name not in GUIDE_IMPORTS]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or node.module not in GUIDE_IMPORTS:
+                found.append(node.module or ".")
+            found += [one.name for one in node.names if one.name in REACHES]
+        elif isinstance(node, ast.Name) and node.id in REACHES:
+            found.append(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr in REACHES:
+            found.append(node.attr)
+    return found
+
+
+@pytest.mark.parametrize("module", GUIDE_RULES)
+def test_the_guide_s_rules_open_no_file_and_never_import_its_command(module: str) -> None:
     """What the route imports reaches only its own package, the 3D readers and plain modules."""
-    package = PACKAGE.parent / "build" / "guide"
-    for module in (
-        "schema.py", "solids.py", "stops.py", "warnings.py", "quotes.py", "check.py", "folder.py",
-        "progress.py",
-    ):  # fmt: skip
-        text = (package / module).read_text(encoding="utf-8")
-        named = set(re.findall(r"^(?:from|import) (physgate[\w.]*)", text, re.M))
-        assert named <= {
-            "physgate.build.guide.check",
-            "physgate.build.guide.quotes",
-            "physgate.build.guide.schema",
-            "physgate.build.guide.solids",
-            "physgate.build.guide.stops",
-            "physgate.build.guide.warnings",
-            "physgate.build.models3d.glb",
-            "physgate.build.models3d.record",
-        }, module
-        assert not re.search(r"\b(?:open|subprocess|socket|os)\b\s*[.(]", text), module
+    text = (PACKAGE.parent / "build" / "guide" / module).read_text(encoding="utf-8")
+    assert _guide_reaches(text) == []
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        "import pathlib\n    return pathlib.Path('/etc/hosts').read_text()",
+        "from pathlib import Path\n    return Path('a').read_bytes()",
+        "return text.read_text()",
+        "import urllib.request\n    return urllib.request.urlopen(text)",
+        "from urllib import request\n    return request",
+        "import importlib\n    return importlib.import_module(text)",
+        "return __import__(text)",
+        "import subprocess\n    return subprocess.run(text)",
+        "import os\n    return os.environ",
+        "import socket\n    return socket.socket()",
+        "return open(text)",
+        "return eval(text)",
+        "from physgate.build.guide.writer import cli\n    return cli",
+        "from concurrent.futures import ProcessPoolExecutor\n    return ProcessPoolExecutor()",
+        "return json.sys.modules",
+        "from . import folder\n    return folder",
+    ],
+)
+def test_what_reaches_out_of_the_guide_s_rules_is_seen_inside_a_function_too(planted: str) -> None:
+    """In the rules on quotes, which read what strangers wrote."""
+    text = (PACKAGE.parent / "build" / "guide" / "quotes.py").read_text(encoding="utf-8")
+    assert _guide_reaches(f"{text}\n\ndef planted(text):\n    {planted}\n") != []
 
 
 def test_the_3d_routes_import_the_readers_and_never_the_converter() -> None:
