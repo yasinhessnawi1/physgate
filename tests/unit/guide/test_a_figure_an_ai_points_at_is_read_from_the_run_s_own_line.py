@@ -217,6 +217,76 @@ def test_a_guide_lists_twelve_figures_and_the_rest_is_recorded_as_left_out(tmp_p
     assert writer.made[-1].left_out == ("figures: a guide lists 12 of them, so 1 is left out",)
 
 
+GAPS = """# Checks
+## Clearances in the balancing pose (nominal; section 15)
+
+| Pair | Shortest distance | Note |
+|---|---|---|
+| ground, upright | 21.9 mm | the lowest edge |
+| hub to mount | 0.5 mm | over the ground |
+
+## Clearances to the ground
+
+| Pair | Shortest distance |
+|---|---|
+| hub to mount | 0.5 mm |
+
+## Tolerances of the clearance
+
+| Pair | Shortest distance |
+|---|---|
+| ground, upright | 0.2 mm |
+"""
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "why"),
+    [
+        (6, "ground, upright", None),
+        (7, "hub to mount", "does not say that it is"),
+        # A title that says it all by itself would make each row of its table the same figure.
+        (13, "hub to mount", "does not say that it is"),
+        (19, "ground, upright", "does not say that it is"),
+    ],
+)
+def test_the_title_of_a_table_is_part_of_what_its_rows_are_called(
+    line: int, name: str, why: str | None
+) -> None:
+    sources = Sources(rig.work({MD: GAPS.encode()}))
+    one = Reading(what="clearance to the ground", file=MD, line=line, name=name,
+                  column="Shortest distance")  # fmt: skip
+    if why is None:
+        assert quantity(sources, one).value.value == 21.9
+    else:
+        with pytest.raises(ReadingError, match=why):
+            quantity(sources, one)
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [
+        ("PACK_VOLTAGE_V = 7.4", ("battery voltage", 7.4, "V")),
+        ("TOTAL_MASS_G = 610", ("mass", 610.0, "g")),
+        ("total_mass_g = 610", ("mass", 610.0, "g")),
+        ("PACK_VOLTAGEV = 7.4", None),
+        ("pack_voltage_v = 7.4", None),
+        ("TOTAL_MASS_A = 3", "not in A"),
+        ("TOTAL_MASS_N = 3", "gives the unit"),
+    ],
+)
+def test_a_constant_in_capitals_may_end_in_a_unit_of_one_letter(line: str, wanted: Any) -> None:  # noqa: ANN401
+    sources = Sources(rig.work({PY: f"{line}\n".encode()}))
+    name = line.partition(" ")[0]
+    what = "battery voltage" if "volt" in name.lower() else "mass"
+    one = Reading(what=what, file=PY, line=1, name=name)
+    if isinstance(wanted, tuple):
+        found = quantity(sources, one).value
+        assert (what, found.value, found.unit) == wanted
+        return
+    with pytest.raises(ReadingError, match=wanted or "gives the unit"):
+        quantity(sources, one)
+
+
 def test_print_settings_of_a_design_that_prints_nothing_are_dropped(tmp_path: Path) -> None:
     setting = whole.fact("LAYER_MM", what="layer height", line=1)
     told = Say(answer=whole.texts(print_settings=[setting]))

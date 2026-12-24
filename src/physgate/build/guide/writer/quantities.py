@@ -30,7 +30,7 @@ from physgate.build.guide.writer.work import Sources, WorkError
 UNITS = {
     "mm": "mm", "cm": "cm", "m": "m", "um": "um", "deg": "deg", "°": "deg", "g": "g", "kg": "kg",
     "n": "N", "nm": "Nm", "n·m": "Nm", "n*m": "Nm", "mnm": "mNm", "mn·m": "mNm", "mn*m": "mNm",
-    "m/s": "m/s", "mm/s": "mm/s", "%": "%", "v": "V", "s": "s", "min": "min", "h": "h",
+    "m/s": "m/s", "mm/s": "mm/s", "%": "%", "v": "V", "a": "A", "s": "s", "min": "min", "h": "h",
     "deg/s": "deg/s", "°/s": "deg/s", "rad/s": "rad/s", "rpm": "rpm",
 }  # fmt: skip
 _NUMBER = r"[-+]?\d+(?:\.\d+)?"
@@ -131,15 +131,21 @@ class ReadingError(ValueError):
     """The place does not hold the figure under that name: why. It may quote the answer."""
 
 
+#: The units of one letter that end the name of a constant in capitals.
+_LAST_LETTERS = frozenset("VGA")
+
+
 def _unit_of(name: str) -> tuple[str, str | None]:
     """What of a name is not its unit, and its unit, where it ends in one."""
     found = re.fullmatch(r"(.+?)(?:[\s_,]+|(?=[\[(]))([\[(]?)([A-Za-z°%·*/]+)[\])]?\s*", name)
     unit = None if found is None else UNITS.get(found[3].lower())
     if found is None or unit is None:
         return name, None
+    of_constant = found[3] in _LAST_LETTERS and name.endswith(f"_{found[3]}")
     if len(found[3]) == 1 and found[3] not in ("g", "m", "°", "%") and not found[2]:
-        # A name may end in N for a number of things, and in M or G for anything.
-        return name, None
+        # A name may end in N for a number of things, and in M or G for anything. The name of a
+        # constant is written with its unit last: MASS_G, SUPPLY_V.
+        return (found[1], unit) if of_constant else (name, None)
     return found[1], unit
 
 
@@ -179,6 +185,16 @@ def _table(lines: list[str], at: int, name: str) -> tuple[list[str], list[str], 
         raise ReadingError(msg)
     rows = [_cells(one) for one in lines[top + 2 : end + 1]]
     return _cells(lines[top]), _cells(lines[at]), rows
+
+
+def _title(lines: list[str], at: int) -> str:
+    """What the heading over the table that line ``at`` is a row of calls it, up to a bracket.
+
+    Each word is without the s of several: a table of clearances gives a clearance in each row.
+    """
+    above = next((one for one in reversed(lines[:at]) if re.match(r"\s*#{1,6}\s", one)), "")
+    words = _words(above.partition("(")[0]).split()
+    return " ".join(re.sub(r"(?<=\w{3})(?<!s)s$", "", one) for one in words)
 
 
 def _constant(sources: Sources, one: Reading) -> str:
@@ -248,6 +264,12 @@ def quantity(sources: Sources, one: Reading, known: Mapping[str, Known] = FIGURE
         bare, unit = _unit_of(column)
         # A row of one part and a column "mass" is that part's mass, so the row's name comes first.
         called = f"{_words(name)} {_words(bare)}"
+        if one.file.endswith(".md") and what.says.search(called) is None:
+            # "ground, upright" in a table of clearances is the clearance to the ground. The title
+            # comes last, and alone it names nothing: else each row of the table would be it.
+            title = _title(lines, at)
+            if what.says.search(title) is None:
+                called = f"{called} {title}"
     if own is not None:
         read = UNITS.get(own.lower())
         if read is None or unit not in (None, read):
