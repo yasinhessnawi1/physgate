@@ -40,8 +40,9 @@ SMALL_POWER = 0.5
 _HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
 #: The ends such a part has.
 _ENDS = 2
-#: What a check found after the run that no person may build past without an answer.
-FOUND_STOPS: frozenset[Found] = frozenset({"clash", "fell", "held_by_nothing"})
+#: What a check of the parts found after the run that no person may build past without an answer.
+#: That the robot fell in a simulation stops no step, and all power: :func:`questions` says so.
+FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
 #: The words of a question that has to be answered first.
 ASK = "Ask someone who knows the design"
 FIRST = "before you go on"
@@ -229,9 +230,6 @@ def questions(guide: Guide) -> tuple[str, ...]:
         )
     if any(one.what == "fell" for one in guide.found_after):
         found.append("In a simulation the robot fell: the page Overview says more.")
-    if any(
-        one.step is None and one.what in FOUND_STOPS and one.what != "fell"
-        for one in guide.found_after
-    ):
+    if any(one.step is None and one.what in FOUND_STOPS for one in guide.found_after):
         found.append("A check found a fault in how the parts fit: the page Overview says which.")
     return tuple(found)

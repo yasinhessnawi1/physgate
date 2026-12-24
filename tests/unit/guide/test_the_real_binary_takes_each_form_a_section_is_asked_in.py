@@ -18,7 +18,7 @@ from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.sections import About, Assembly, Texts, schema_of
 from physgate.collaborator.call import MOST_SAID, own_error
-from physgate.orchestrator.decompose import REDACTED_TEXT
+from physgate.orchestrator.credentials import REDACTED_TEXT
 
 FORMS = (References, Assembly, Texts, About)
 UNKNOWN = (

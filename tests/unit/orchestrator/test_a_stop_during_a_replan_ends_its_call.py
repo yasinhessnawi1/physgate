@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from test_a_person_s_restart_may_re_plan_its_module_once import Endpoint, _rejected, _replan, _store
 
-import physgate.orchestrator.replan as replan
+from physgate.orchestrator import held_call, replan
 from physgate.orchestrator.credentials import LOGIN_FILE
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.processes import started_at
@@ -134,7 +134,7 @@ def test_a_replan_call_stopped_at_its_clock_leaves_nothing_of_its_group_running(
     (tmp_path / "config").mkdir()
     pids: list[int] = []
     try:
-        stdout, code, timed_out = replan.run_to_end(
+        stdout, code, timed_out = held_call.run_to_end(
             [str(fake)],
             cwd=tmp_path,
             env={"PATH": "/usr/bin:/bin"},

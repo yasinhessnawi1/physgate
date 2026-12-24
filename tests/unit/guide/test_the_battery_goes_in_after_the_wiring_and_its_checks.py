@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,10 +17,12 @@ from ui_guide_rig import new_guide_data, plant_new_guide
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import Loaded, load
 from physgate.build.guide.schema import DoList, DoStep, Guide
+from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.stops import BATTERY_IN, MOTORS_UNCHECKED
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.fixed import BY_CODE, Last
 from physgate.build.guide.writer.sections import Assembly, Building, read
+from physgate.build.guide.writer.spaces import box, turn
 
 STRAP = "The pack is held by a 20 mm hook-and-loop strap through the slots.\n"
 
@@ -33,7 +36,8 @@ def _ready(*stops: bool) -> DoList:
 
 
 def _guide(building: Building) -> Guide:
-    return Guide.model_construct(
+    return only(
+        Guide,
         parts=tuple(cart.PARTS),
         instances=tuple(building.resolved.instances),
         assembly=(),
@@ -253,3 +257,27 @@ def test_the_way_the_battery_goes_in_is_worked_out_from_the_solids() -> None:
     assert (how.batteries, how.straps, how.over) == (("pack_1",), (), ())
     assert how.seen_from is not None
     assert only(DoStep, id="x", title="t", text="t").stops is False
+
+
+@pytest.mark.parametrize("roofed", [False, True])
+def test_what_lies_over_the_battery_is_undone_only_where_that_lets_it_in(roofed: bool) -> None:
+    building = cart._building()
+    walls = [
+        box((40, 4, 30), (0, -30, 15)), box((40, 4, 30), (0, 0, 15)),
+        box((4, 34, 30), (-20, -15, 15)), box((4, 34, 30), (20, -15, 15)),
+    ]  # fmt: skip
+    # A roof that is one with the walls lies over nothing: no person can take it off.
+    roof = [box((44, 34, 2), (0, -15, 25))] if roofed else []
+    resolved: Any = building.resolved
+    for name, shape in {
+        "deck_2": (*walls, *roof),
+        "board_2": (box((44, 38, 2), (0, -15, 33)),),
+    }.items():
+        resolved.solids[name] = Placed.put(Shapes(shape), rotation(turn((0, 0, 0))), (0, 0, 0))
+        resolved.instances.append(SimpleNamespace(id=name, part=name[:-2]))
+    step = SimpleNamespace(arrivals=[SimpleNamespace(instances=("board_2",))])
+    guide = _guide(building).model_copy(update={"assembly": (step,)})
+    how = building.last_of_all(guide)
+    assert how is not None
+    assert how.shut
+    assert how.over == (() if roofed else (("board", 1),))
