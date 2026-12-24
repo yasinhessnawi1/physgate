@@ -42,8 +42,8 @@ WORDING = """\
 How to write the title and the summary. They say what the robot is and what it does, and nothing \
 else: not how it is built, powered or used, not how good or safe it is, and no figure, not even \
 as a word. Use only the words in the list below, full stops, commas and hyphens. Each sentence of \
-the summary begins with A, The or It. The word on stands only before a, an, the, its or top, and \
-the title does not begin with stand. Any other word is refused.
+the summary begins with A, The or It. The word on stands only before a, an, the, its, top, or \
+before two or each as below, and the title does not begin with stand. Any other word is refused.
 
 The words:
 {words}
@@ -102,7 +102,8 @@ resistor, a capacitor, a socket or a fuse in its holder, needs no holder here.
 Which parts of the list below you need, by their `standing`: "wired" is in the wiring, "counted" \
 has a number in its record, and "first" stands first in its record, which does not say what was \
 chosen. Each of these gets an entry, with or without a place. "other" is an alternative or an \
-extra: give it an entry only where the design places it. Tools, supplies and what the pieces are \
+extra, and so is a part that its record names as one for the same use as the first: give it an \
+entry only where the design places it. Tools, supplies and what the pieces are \
 printed or cut from have no place, are not in the list, and get no entry. So a tape, a strap or a \
 cable that is in the list is a part and gets one, and one that is not is a supply. Wires, leads \
 and headers with no part number are never an entry, whatever list has a row for them. Screws, \
@@ -127,7 +128,8 @@ that piece. Everything in the list comes in exactly one step, in the order it go
 - Nothing else goes in `brings`. A screw, nut, washer, sleeve or shim that is not in the list \
 comes with the joint it makes: the program reads which one holds what from the design. Batteries, \
 cells and what holds them go in after the wiring, and the program says how.
-- A step is one sitting: two to eight kinds of part.
+- A step is one sitting: two to eight kinds of part. One part that is laid down first, for the \
+others to go onto, may be a step of its own.
 - A part without a place is in the list too, with the reason. Name it in the step it belongs to: \
 the program says there that the design does not record where it goes. What such a part holds \
 comes in the same step or later.
@@ -161,7 +163,8 @@ id.
 already.
   - {"do": "set_on", "part": P, "to": [T]}: P rests on a face of T that looks up. That need not \
 be the highest point of T. "hold_under": P lies against a face of T that looks down.
-  - {"do": "put_against", "part": P, "to": [T]}: P touches T, in any other way.
+  - {"do": "put_against", "part": P, "to": [T]}: P touches T, in any other way. It is also right \
+where the design's shapes do not show which of the two goes round the other.
   - {"do": "slide_into", "part": P, "to": [T]}: P goes into T.
   - {"do": "push_onto", "part": P, "to": [T]}: P goes round T, as a wheel goes onto a shaft.
   - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through each T and out at both \

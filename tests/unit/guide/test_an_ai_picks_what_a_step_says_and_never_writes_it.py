@@ -555,6 +555,10 @@ def test_a_rod_in_a_slot_with_an_open_side_is_put_there_in_words_that_are_true()
     said = _two(rod, slot, "push_through")
     assert said.title == "Put the block and the plate together"
     assert said.open is not None
+    # Asked again, the one who answers knows what the shapes do bear out.
+    onto = _two(rod, slot, "push_onto").open or ""
+    assert onto.endswith("goes round the other: use put_against there")
+    assert _two(rod, slot, "put_against").open is None
 
 
 def test_a_refusal_names_the_one_that_fails_and_what_the_shapes_show_of_it() -> None:
@@ -851,10 +855,15 @@ def test_the_prompts_say_what_the_rehearsals_had_to_guess() -> None:
         "begins it with lay_down of its first part",
         "`to` names everything it goes through and everything that sits on it between these",
         "A push_onto for what `to` names already is a repeat",
+        "One part that is laid down first, for the others to go onto, may be a step of its own",
+        "where the design's shapes do not show which of the two goes round the other",
     ):
         assert word in steps
     said = _wording()
-    for word in ("two wheels", "each arm", "from left to right", "It turns and stops."):
+    for word in (
+        "two wheels", "each arm", "from left to right", "It turns and stops.",
+        "The word on stands only before a, an, the, its, top, or before two or each as below",
+    ):  # fmt: skip
         assert word in said
 
 

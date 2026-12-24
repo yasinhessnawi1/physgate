@@ -1123,7 +1123,7 @@ def _told(action: Action, bench: Bench) -> Told:
                 _mutual(bench.counted(names)),
                 parts=about,
                 open=f"the design's shapes do not show which of {', '.join(names)} goes round the "
-                "other",
+                "other: use put_against there",
             )
     form, how, right = _SAID[action.do]
     if action.do in ("put_against", "set_on") and all(

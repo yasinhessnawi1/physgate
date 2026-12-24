@@ -65,6 +65,14 @@ def find_files(work: Work) -> tuple[str, ...]:
     return tuple(found)
 
 
+#: How a record says of a later offer that it does the work of the first, and is no part beside it.
+_INSTEAD = re.compile(
+    r"\bsame (?:use|job|purpose|function|part)\b|\balternatives?\b|\bequivalent\b"
+    r"|\binstead\b|\bsubstitute\b",
+    re.IGNORECASE,
+)
+
+
 def _page(said: str) -> str | None:
     found = _PAGE.match(said)
     return None if found is None else f"https://{found[1]}"
@@ -184,7 +192,11 @@ def _unsaid(candidates: tuple[tuple[str, str, Offer], ...], *, wired: bool) -> G
     """That a record of several candidates does not say which of them, or whether all, are meant."""
     if wired or len(candidates) == 1:
         return None
-    counted = [number for number, _, offer in candidates if _counted(offer)]
+    counted = [
+        number
+        for at, (number, _, offer) in enumerate(candidates)
+        if _counted(offer) and not (at and _INSTEAD.search(offer.part))
+    ]
     text = (
         f"its record counts {' and '.join(counted)} and does not say if one replaces the other"
         if len(counted) > 1
@@ -336,7 +348,7 @@ def shopping_of(
                 "wired"
                 if number in wired
                 else "other"
-                if wired
+                if wired or (at and _INSTEAD.search(offer.part))
                 else "counted"
                 if counted
                 else "other"

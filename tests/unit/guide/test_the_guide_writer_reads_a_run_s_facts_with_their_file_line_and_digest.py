@@ -209,6 +209,31 @@ def test_a_record_of_several_candidates_none_wired_says_so() -> None:
     assert [_buy(facts, n).standing for n in ("RING-A", "RING-B")] == ["first", "other"]
 
 
+@pytest.mark.parametrize(
+    ("said", "standing"),
+    [
+        ("Locknut of another shop; same use, 4 needed", "other"),
+        ("Alternative: locknut, 4 needed", "other"),
+        ("Locknut, equivalent, 4 needed", "other"),
+        ("Washer for the locknut, 4 needed", "counted"),
+    ],
+)
+def test_what_does_the_work_of_the_first_offer_is_no_part_beside_it(
+    said: str, standing: str
+) -> None:
+    """Both offers may count how many are needed: the build takes one of the two."""
+    needed = rig.rated(quantity_needed=(4, "1"))
+    two = rig.record(
+        "mechanical.nut",
+        rig.offer("NUT-A", "Locknut, 4 needed", ratings=needed),
+        rig.offer("NUT-B", said, ratings=needed),
+    )
+    facts = _facts(rig.work({".physgate/find/mechanical.nut.json": two}))
+    assert [_buy(facts, n).standing for n in ("NUT-A", "NUT-B")] == ["counted", standing]
+    (gap,) = [one for one in facts.gaps if one.about == "mechanical.nut"]
+    assert ("does not say if one replaces the other" in gap.text) == (standing == "counted")
+
+
 def test_a_find_record_that_cannot_be_read_is_a_gap() -> None:
     name = ".physgate/find/electrical.cap.json"
     facts = _facts(rig.work({name: b"{}"}))
