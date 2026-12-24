@@ -64,6 +64,7 @@ from physgate.build.guide.writer.facts import (
     WiredPin,
 )
 from physgate.build.guide.writer.fixed import HEX_KEYS, ONE_CELL_V
+from physgate.build.guide.writer.joints import named_by_joint
 from physgate.build.guide.writer.names import (
     disagrees,
     is_plain,
@@ -75,7 +76,7 @@ from physgate.build.guide.writer.netlist import returns
 from physgate.build.guide.writer.places import Resolved, safety_of
 from physgate.build.guide.writer.said import SHARED, pin_said, quoted, short_name, side
 from physgate.build.guide.writer.shopping import NOT_COUNTED
-from physgate.build.guide.writer.work import Work
+from physgate.build.guide.writer.work import Sources, Work
 
 AFTER = WrittenAfter(kind="written_after_the_run_by_an_ai")
 WIRED_ONLY = "Only the design's wiring list names it, and no record gives it a position."
@@ -185,6 +186,15 @@ class _Drafter:
         }
         self.join()
         self.name()
+        #: What to know of a part number that stands for one of several lengths, by part.
+        self.lengths: dict[str, str] = {}
+        sources = Sources(work)
+        for at, part in enumerate(self.parts):
+            if part.id in {one.part for one in self.unplaced}:
+                named = named_by_joint(part, sources)
+                if named is not None:
+                    self.parts[at] = part.model_copy(update={"name": named[0][:200]})
+                    self.lengths[part.id] = named[1]
 
     def name(self) -> None:
         """Give each part that only the run names a name a sentence can hold."""
@@ -432,7 +442,7 @@ class _Drafter:
             group=_group(parts[0]),
             name=f"{parts[0].name} ({fact.part_number})"[:200],
             why=f"The design's record of it says: {quoted(offer.part[:900])}",
-            note=_when(fact) + more[:900],
+            note=(self.lengths.get(parts[0].id, "") + " " + _when(fact) + more[:800]).strip(),
             price=_price(fact),
             price_each=True,
             shops=_shops(fact),

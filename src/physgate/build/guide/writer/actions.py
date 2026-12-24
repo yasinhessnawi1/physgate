@@ -72,6 +72,8 @@ class Told:
     remarks: tuple[str, ...] = ()
     #: What the design counts on round each screw, and lists nowhere to buy or to make.
     lacks: str | None = None
+    #: How many of it these joints take; 0 where the design's list does not say.
+    lacks_count: int = 0
     #: Whether it does no more than put parts in their place: a part that is stuck on is told of
     #: with its glue instead.
     puts: bool = False
@@ -758,6 +760,7 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         )
         else frozenset(),
         before=before, unseen=bool(washers or remarks), remarks=remarks, lacks=first.lacks,
+        lacks_count=sum(one.lacks_each or 0 for one in joints),
     )  # fmt: skip
 
 

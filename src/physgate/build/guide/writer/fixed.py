@@ -82,7 +82,7 @@ from physgate.build.guide.writer.actions import (
     Told,
     sticking,
 )
-from physgate.build.guide.writer.joints import Held, screws_said
+from physgate.build.guide.writer.joints import Held, asked_of, screws_said
 from physgate.build.guide.writer.said import (
     SHARED,
     begun,
@@ -242,6 +242,11 @@ def _listed(part: Part, one: Listed) -> str:
     )
 
 
+def of_unnamed(them: Iterable[Listed]) -> list[str]:
+    """What is asked of the fasteners a table lists for joints that no part has the name of."""
+    return [_ask(*asked_of(one)) for one in them]
+
+
 def _without_place(left_out: Sequence[Part], said: Collection[str]) -> list[str]:
     """What is asked of the parts a step brings with no recorded place.
 
@@ -310,16 +315,19 @@ def _they(many: bool) -> str:  # noqa: FBT001
     return "they" if many else "it"
 
 
-def lacking(name: str, said_at: int | None, *, keeps: bool) -> str:
+def lacking(name: str, said_at: int | None, *, keeps: bool, count: int = 0) -> str:
     """That the design counts on a ``name`` round each screw, and lists none to buy or to make.
 
     It is said in full once. ``said_at`` is the step that did, and later ones point there.
-    ``keeps`` says whether a table of the design has it so that the plastic is not clamped.
+    ``keeps`` says whether a table of the design has it so that the plastic is not clamped, and
+    ``count`` how many the joints of the step take, where the design's list says it.
     """
     if said_at is not None:
+        if count > 1:
+            return f"The {count} {name}s of these screws are missing here too: see step {said_at}."
         return f"The {name} is missing here too: see step {said_at}."
     return (
-        f"Each screw here also takes a {name} round it"
+        f"Each screw here also takes a {name} round it{f', {count} in all' if count > 1 else ''}"
         f"{', so that the screw does not squeeze the plastic' if keeps else ''}. The design lists "
         f"none to buy or to make. {ASK} what to use in its place. Look at every screw that "
         "takes one before each use of the robot."

@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import product
 from typing import Literal
 
+from physgate.build.guide.quotes import quote_faults
 from physgate.build.guide.schema import Cylinder, Part
 from physgate.build.guide.solids import Placed, Vec, plus, turned
 from physgate.build.guide.stops import drawing_of, is_strap
@@ -35,6 +36,7 @@ from physgate.build.guide.writer.tables import (
     piece_of,
     round_both_ends,
     rows_in,
+    several_in,
     size_said,
     slots_of,
     strap_of,
@@ -82,6 +84,8 @@ class Joint:
     back: int | None = None
     #: A sleeve or the like that the run's list has in it and no part of the guide is.
     lacks: str | None = None
+    #: How many of it the list has for each such screw, where it says so.
+    lacks_each: int | None = None
     #: How deep the hole is that its screw turns into, in mm.
     deep: float | None = None
     #: The gap in mm that what it holds leaves to another part, and that part.
@@ -112,6 +116,11 @@ class Held:
     both_ends: bool = False
     #: The joints a table lists for a part, whose screws have no place.
     listed: Mapping[str, tuple[Listed, ...]] = field(default_factory=dict)
+    #: The joints a table lists whose name no part of the guide has.
+    unnamed: tuple[Listed, ...] = ()
+    #: The screws and nuts without a place that such joints of a table take. Which goes where, and
+    #: how long it is, is said with each joint and never by the name of the part.
+    by_joint: frozenset[str] = frozenset()
     #: The part each placed one is, by the placed one's id.
     kinds: Mapping[str, str] = field(default_factory=dict)
     #: What the design lists nowhere, and has so that a screw does not squeeze the plastic.
@@ -229,14 +238,14 @@ def _in_pocket(nut: Placed, held: Sequence[Placed]) -> bool:
     return False
 
 
+def _words(part: Part) -> str:
+    """The words that say what kind of thing a part is, for a row that names two."""
+    return f"{part.name} {drawing_of(part).replace('_', ' ')}"
+
+
 def _tail(row: str) -> str:
     """Where a row of the run's list has a fastener: what follows its first comma."""
     return row.partition(", ")[2].strip()
-
-
-def _several_of(row: str) -> int:
-    found = re.search(r"\((\d+)\)", row)
-    return 1 if found is None else int(found[1])
 
 
 def _and(names: Sequence[str]) -> str:
@@ -258,9 +267,12 @@ def _placed(resolved: Resolved, of: Mapping[str, Part], rows: Sequence[TableRow]
         if label:
             back, more = turned_back(rows, label), also_fitted(rows, file, label)
             known = any(more is not None and more[0] in one.name.lower() for one in resolved.parts)
+            lacks = None if more is None or known else more[0]
             joint = replace(
-                joint, label=label, back=None if back is None else back[0],
-                lacks=None if more is None or known else more[0],
+                joint, label=label, back=None if back is None else back[0], lacks=lacks,
+                lacks_each=None
+                if lacks is None or more is None
+                else several_in(next(c for c in more[1].cells if c.endswith(label)), lacks),
             )  # fmt: skip
         torque = tightened(rows, label, is_set=joint.form == "set")
         found.append(replace(joint, torque=torque))
@@ -327,6 +339,10 @@ def _with_slots(parts: Iterable[Part], rows: Sequence[TableRow]) -> tuple[str | 
     return strap, leads
 
 
+def _with_count(names: str, count: int) -> str:
+    return f"{names} ({count})" if count else names
+
+
 NO_STRAP = "No strap to buy"
 NO_STRAP_TEXT = "The design\u2019s own table holds the battery by a strap, and no list has one."
 
@@ -351,7 +367,10 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     labels = {one.label for one in joints}
     joined = {of[one].id for joint in joints for one in joint.holds}
     small = {
-        one: (_tail(resolved.rows[one][1]), _several_of(resolved.rows[one][1]))
+        one: (
+            _tail(resolved.rows[one][1]),
+            several_in(resolved.rows[one][1], _words(parts[one])) or 1,
+        )
         for one in {left.part for left in resolved.unplaced}
         if one in resolved.rows and _is_small(parts[one]) and _tail(resolved.rows[one][1]) in labels
     }
@@ -368,8 +387,12 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
             glue[part.id] = by[0]
     solid = {one.id: one.name for one in resolved.parts if one.role != "fastener"}
     listed: dict[str, dict[tuple[object, ...], Listed]] = defaultdict(dict)
-    for one in listed_joints(rows):
+    unnamed: list[Listed] = []
+    in_table = listed_joints(rows)
+    for one in in_table:
         piece = piece_of(one.label, solid)
+        if piece is None:
+            unnamed.append(one)
         if piece is None or piece in joined:
             continue
         # Two switches with two screws each are four alike screws for the switches.
@@ -395,13 +418,131 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
             if drawing_of(one) == "foam_pad" and taller_inside(rows, _names_of(one, resolved))
         ),
         joints=tuple(joints), loose=loose, glue=glue, small=small,
-        both_ends=round_both_ends(rows), listed=them,
+        both_ends=round_both_ends(rows), listed=them, unnamed=tuple(unnamed),
+        by_joint=frozenset(
+            left.part
+            for left in resolved.unplaced
+            if left.part in parts and lengths_for(parts[left.part], in_table) is not None
+        ),
         kinds={one.id: one.part for one in resolved.instances},
         open=(
             *_open(joints, loose, them, of, parts, resolved),
+            *_not_named(unnamed),
+            *_not_listed(in_table, parts.values()),
             *([(NO_STRAP, NO_STRAP_TEXT, strap_in)] if no_strap and strap_in else []),
         ),
     )  # fmt: skip
+
+
+def lengths_for(part: Part, listed: Iterable[Listed]) -> tuple[str, ...] | None:
+    """The lengths that the joints of a table take of the screws one part is, or none of a nut's.
+
+    None where no such joint takes one of its thread: the table then says nothing of the part.
+    """
+    thread = thread_of(part)
+    ours = [one for one in listed if one.thread == thread]
+    if thread is None or not ours:
+        return None
+    if drawing_of(part) in NUTS:
+        return () if any(one.nut for one in ours) else None
+    if drawing_of(part) not in SCREWS:
+        return None
+    return tuple(sorted({size for one in ours for size in one.lengths}, key=float))
+
+
+def thread_of(part: Part) -> str | None:
+    """The thread in a part's name: "3" of "Lock nut M3"."""
+    said = re.search(r"\bM(\d+(?:\.\d+)?)\b", part.name)
+    return None if said is None else said[1]
+
+
+def named_by_joint(part: Part, sources: Sources) -> tuple[str, str] | None:
+    """The name of a screw that a table's joints take in other lengths, and what to know of it.
+
+    One part number stands for one length, and a run may give one for all of them: named by it,
+    each joint would be told to take the same screw.
+    """
+    size = size_said(part.name)
+    if size is None or drawing_of(part) not in SCREWS:
+        return None
+    lengths = lengths_for(part, listed_joints(rows_in(sources)))
+    if not lengths or lengths == (size[1],):
+        return None
+    said = " and ".join(filter(None, (", ".join(lengths[:-1]), lengths[-1])))
+    name = re.sub(
+        rf"\bM{re.escape(size[0])}\s?[x\u00d7]\s?{re.escape(size[1])}", f"M{size[0]}", part.name
+    )
+    others = [one for one in lengths if one != size[1]]
+    rest = " and ".join(filter(None, (", ".join(others[:-1]), others[-1])))
+    return f"{name}, {said} mm long", (
+        f"This part number is the screw that is {size[1]} mm long. The design\u2019s joints also "
+        f"take M{size[0]} screws that are {rest} mm long, and no list of the design has a number "
+        "for those. Each step says which length its joint takes."
+    )
+
+
+def _not_named(unnamed: Sequence[Listed]) -> list[tuple[str, str, str]]:
+    """The joints of a table that are about no part this guide knows by that name."""
+    return [
+        (
+            f"{screws_said(one)}: what they hold"[:200],
+            f"The design\u2019s own table lists them{_called(one)}, and no part of this guide has "
+            "that name.",
+            one.row.file,
+        )
+        for one in unnamed
+    ]
+
+
+def _called(one: Listed) -> str:
+    """The table's own name for a joint, where it is plain words that say nothing to do."""
+    name = " ".join(one.label.replace("_", " ").split())
+    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and not quote_faults(f"The {name} is here.")
+    return f" for the joint \u201c{name}\u201d" if fits else ""
+
+
+def asked_of(one: Listed) -> tuple[str, str]:
+    """What is asked of the fasteners of a joint that no part has the name of, and why."""
+    return (
+        f"what the {screws_said(one)} hold",
+        f"the design\u2019s own table lists them{_called(one)}, and no part here has that name",
+    )
+
+
+def _not_listed(listed: Sequence[Listed], parts: Iterable[Part]) -> list[tuple[str, str, str]]:
+    """The nuts and the spacers that a table's joints take, and that no list of the design has."""
+    have = {thread_of(one) for one in parts if drawing_of(one) in NUTS}
+    nuts: Counter[str] = Counter()
+    spacers: Counter[tuple[str, str]] = Counter()
+    where: dict[object, str] = {}
+    for one in listed:
+        if one.nut and one.thread not in have:
+            nuts[one.thread] += one.count
+            where.setdefault(one.thread, one.row.file)
+        if one.spacer is not None:
+            spacers[one.thread, one.spacer] += one.count
+            where.setdefault((one.thread, one.spacer), one.row.file)
+    tail = "and the shopping list has no line for them"
+    return [
+        *(
+            (
+                f"Nuts M{thread}: {count} to get",
+                f"The design\u2019s own table puts a nut on each of {count} screws "
+                f"M{thread}, {tail}.",
+                where[thread],
+            )
+            for thread, count in nuts.items()
+        ),
+        *(
+            (
+                f"Spacers for M{thread} screws, {long} mm long: {count} to get",
+                f"The design\u2019s own table puts a spacer {long} mm long on each of {count} "
+                f"screws M{thread}, {tail}.",
+                where[thread, long],
+            )
+            for (thread, long), count in spacers.items()
+        ),
+    ]
 
 
 def screws_said(one: Listed) -> str:
@@ -425,16 +566,19 @@ def _open(
     kinds = {one.id: one.part for one in resolved.instances}
     found: list[tuple[str, str, str]] = []
     lacking: dict[str, dict[str, str]] = defaultdict(dict)
+    many: dict[str, Counter[str]] = defaultdict(Counter)
     for joint in joints:
         if joint.lacks is not None:
             names = _and([short_name(of[one]) for one in joint.holds])
             lacking[joint.lacks][names] = resolved.rows[kinds[joint.screw]][0]
+            many[joint.lacks][names] += joint.lacks_each or 0
     for what, where in lacking.items():
         found.append(
             (
                 f"No {what} to buy or to make",
                 f"The design\u2019s own list puts a {what} round the screws of these joints, and "
-                f"no part of the design is one: {'; '.join(where)}.",
+                f"no part of the design is one: "
+                f"{'; '.join(_with_count(name, many[what][name]) for name in where)}.",
                 next(iter(where.values())),
             )
         )

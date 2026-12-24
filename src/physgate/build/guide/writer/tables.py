@@ -57,7 +57,53 @@ _BOTH_ENDS = re.compile(
     r"|\bone at each end\b",
     re.IGNORECASE,
 )
-_FIT = re.compile(r"\b(sleeve|bushing|insert)\b", re.IGNORECASE)
+FIT = re.compile(r"\b(sleeve|bushing|insert)(?:s|es)?\b", re.IGNORECASE)
+_SPACER = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?) (?:mm )?spacer\b", re.IGNORECASE)
+#: How many of a thing a row stands for: "shims (2)", "2 x shim".
+_SEVERAL = re.compile(r"\((\d+)\)|\b(\d+)\s*(?:x|\u00d7)\s", re.IGNORECASE)
+_RINGS = frozenset({"washer", "shim"})
+
+
+def _things(row: str) -> list[tuple[str, frozenset[str]]]:
+    """The things a row of a list names before its first comma, each with what kind it is of.
+
+    One thing where it does not name two kinds that a joint is made of: "M3x6 with patch" is one.
+    """
+    head = row.partition(", ")[0]
+    found = [
+        (one, frozenset(_plain(one).split()) & _KINDS)
+        for one in re.split(r"\s+(?:and|with|\+|&)\s+", head)
+    ]
+    return found if sum(bool(kinds) for _, kinds in found) > 1 else [(row, frozenset())]
+
+
+def names_two(row: str) -> bool:
+    """Whether a row of a list stands for two things: "sleeve and shims (2)"."""
+    return len(_things(row)) > 1
+
+
+def several_in(row: str, what: str = "") -> int | None:
+    """How many of ``what`` one row of a list stands for, by the row's own name.
+
+    A row may name two things, as "sleeve and shims (2)" does. A number is that of the thing it
+    stands with, and the other is there once. None where nothing says which of them is meant.
+    """
+    things = _things(row)
+    words = set(_plain(what).split())
+    if words & _RINGS:
+        words |= _RINGS
+    met = [one for one, kinds in things if kinds & words] if len(things) > 1 else [row]
+    if len(met) != 1:
+        return None
+    said = _SEVERAL.search(met[0])
+    return 1 if said is None else int(said[1] or said[2])
+
+
+#: What a joint is made of, in the words of a list.
+_KINDS = frozenset(
+    {"sleeve", "bushing", "insert", "washer", "shim", "nut", "locknut", "screw", "bolt", "spacer",
+     "standoff", "ring", "pin", "clip"}
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -82,6 +128,8 @@ class Listed:
     lengths: tuple[str, ...]
     nut: bool
     row: TableRow
+    #: How long the spacer is that the row puts there too, in mm.
+    spacer: str | None = None
 
 
 def rows_in(sources: Sources) -> tuple[TableRow, ...]:
@@ -187,7 +235,7 @@ def also_fitted(rows: Sequence[TableRow], file: str, joint: str) -> tuple[str, T
             continue
         for cell in row.cells:
             what, _, where = cell.partition(", ")
-            said = _FIT.search(what)
+            said = FIT.search(what)
             if said is not None and where == joint:
                 return said[1].lower(), row
     return None
@@ -232,6 +280,7 @@ def listed_joints(rows: Sequence[TableRow]) -> tuple[Listed, ...]:
             Listed(
                 label=row.cells[0], count=counts[0], thread=threads.pop(), lengths=lengths,
                 nut=re.search(r"\bnut\b", text) is not None, row=row,
+                spacer=_SPACER.findall(text)[0] if len(set(_SPACER.findall(text))) == 1 else None,
             )
         )  # fmt: skip
     return tuple(found)

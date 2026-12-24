@@ -118,7 +118,7 @@ from physgate.build.guide.writer.references import (
 )
 from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
-from physgate.build.guide.writer.tables import size_said
+from physgate.build.guide.writer.tables import names_two, several_in, size_said
 from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
@@ -293,7 +293,6 @@ LEFT_OUT = "(a name that was given)"
 _TEXTS = (".py", ".md", ".csv", ".tsv", ".json", ".h", ".ini", ".txt")
 _OF_THE_FORM = frozenset({"rows", "solids", "constant", "bought", "fastener", *get_args(Drawing)})
 A_PART = "A part of the design"
-_SEVERAL = re.compile(r"\((\d+)\)|\b(\d+)\s*(?:x|×)\s", re.IGNORECASE)
 
 
 _ZERO: Vec = (0.0, 0.0, 0.0)
@@ -994,9 +993,17 @@ class _Resolver:
             return len({n for n in one.at.numbers if 0 <= n < len(self.solids)}) or None
         try:
             with held():
-                return len(self.named(one.at)) * _several(one.at.named)
+                each = several_in(one.at.named, self.called(one))
+                return None if each is None else len(self.named(one.at)) * each
         except (PlaceError, WorkError):
             return None
+
+    def called(self, one: Bought) -> str:
+        """The words that say which kind of thing a reference is, for a row that names two."""
+        if isinstance(one.part, Described):
+            return f"{one.part.name or ''} {one.part.drawing.replace('_', ' ')}"
+        fact = next((f for f in self.collected.shopping if f.part_number == one.part), None)
+        return "" if fact is None else head_of(fact.offers[0].part)
 
     def closer(self, one: Bought) -> str | None:
         """Why ``one`` is not the part its row names: the shopping list has one that is closer.
@@ -1115,7 +1122,14 @@ class _Resolver:
             msg = f"there is no list {one.at.of}"
             raise PlaceError(msg)
         rows = self.named(one.at)
-        if _several(one.at.named) > 1:
+        each = several_in(one.at.named, self.called(one))
+        if each is None:
+            msg = (
+                f"the row {one.at.named} names two things, and nothing says which of them this is: "
+                "name it in the row's own words"
+            )
+            raise PlaceError(msg)
+        if each > 1 or names_two(one.at.named):
             raise PlaceError(SEVERAL)
         spots: list[_Spot] = []
         for row in rows:
@@ -1554,12 +1568,6 @@ def stands_on(one: Placed, other: Placed) -> bool:
 
 def _count(value: int | None) -> Count | None:
     return None if value is None else Count(value=value, unit="piece")
-
-
-def _several(named: str) -> int:
-    """How many parts one row stands for by its own name: "shims (2)", "2 x shim"."""
-    said = _SEVERAL.search(named)
-    return 1 if said is None else int(said[1] or said[2])
 
 
 def fit_of(one: Drawing | None, other: Drawing | None) -> tuple[float, str] | None:

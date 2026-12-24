@@ -166,6 +166,8 @@ def test_a_sleeve_no_list_gives_is_said_and_left_open() -> None:
     held = _held(rows={"short": "short screw M3x6, motor plate"})
     assert {one.lacks for one in held.joints if one.screw.startswith("short")} == {"sleeve"}
     assert held.open[0][0] == "No sleeve to buy or to make"
+    # The list has two of them, for two screws. The "(2)" of its row is how many shims there are.
+    assert held.open[0][1].endswith("one: Deck and Motor (2).")
 
 
 # -- what the tables say -------------------------------------------------------------------------
@@ -439,7 +441,7 @@ def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyP
     said = [" ".join(one.remarks) for one in steps if "sleeve" in " ".join(one.remarks)]
     assert len(said) == 2  # noqa: PLR2004
     assert "The design lists none to buy or to make" in said[0]
-    assert "The sleeve is missing here too: see step 2." in said[1]
+    assert "The 2 sleeves of these screws are missing here too: see step 2." in said[1]
     assert "The design lists none" not in said[1]
 
 
