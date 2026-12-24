@@ -20,7 +20,6 @@ from physgate.build.guide.schema import (
     AssemblyStep,
     Drawing,
     Found,
-    FromSimulation,
     Guide,
     Part,
     SafetyCategory,
@@ -80,10 +79,9 @@ def batteries_in(guide: Guide) -> frozenset[str]:
 
 
 def motors_unchecked(guide: Guide) -> bool:
-    """Whether the guide has a motor, and no simulation has said what its robot does."""
+    """Whether the guide has a motor. No simulation can see which way a real one turns."""
     kinds = {one.safety.category for one in guide.parts if one.safety is not None}
-    told = any(isinstance(one.source, FromSimulation) for one in guide.found_after)
-    return "motor" in kinds and not told
+    return "motor" in kinds
 
 
 def drawing_of(part: Part) -> str:

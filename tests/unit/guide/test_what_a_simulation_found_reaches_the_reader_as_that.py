@@ -48,12 +48,31 @@ def _run(way: str, outcome: str, scenario: str, **more: Any) -> dict[str, Any]: 
     }  # fmt: skip
 
 
+def _sources(folder: str = "modules/firmware/src/", **changed: str) -> list[dict[str, str]]:
+    work = whole.work()
+    return [
+        {"path": name.removeprefix(folder),
+         "sha256": changed.get(Path(name).stem) or hashlib.sha256(work.read(name)).hexdigest()}
+        for name in work.names if name.startswith(folder)
+    ]  # fmt: skip
+
+
+def _cause(what: str, before: int, after: int, of: int = 2) -> dict[str, Any]:
+    return {"id": "a", "what": what, "about": ["M1"], "changed": "one line",
+            "stood_before": before, "stood_after": after, "of": of}  # fmt: skip
+
+
 def _data(*ways: str, **more: Any) -> dict[str, Any]:  # noqa: ANN401
     """A report on a robot tried in some ways, with what it did in each."""
     netlist = whole.work().read(NETLIST)
-    program = {"is": DELIVERED, "netlist_sha256": hashlib.sha256(netlist).hexdigest()}
+    program = {
+        "is": DELIVERED,
+        "sources": _sources(),
+        "netlist_sha256": hashlib.sha256(netlist).hexdigest(),
+    }
     runs = [_run(f"way {n}", way, one) for n, way in enumerate(ways) for one in STANDS]
     return {
+        "kind": "robot_simulation_report", "version": 1, "proven_causes": [],
         "label": "simulated", "firmwares": {"delivered": program}, "to_stand_through": STANDS,
         "runs": runs, "limits": {"tilt": 1}, **more,
     }  # fmt: skip
@@ -178,9 +197,10 @@ def test_without_a_simulation_nobody_has_checked_which_way_the_motors_turn(
     (tests,) = _written(guide, told=True).tests
     assert (tests.intro or "").startswith(MOTORS_UNCHECKED)
     held, _ = _found(guide, tmp_path, _data("stood"))
-    assert not motors_unchecked(held)
+    # It says what a robot does whose motors turn as assumed. The real ones are still unchecked.
+    assert motors_unchecked(held)
     (tests,) = _written(held, told=True).tests
-    assert MOTORS_UNCHECKED not in (tests.intro or "")
+    assert (tests.intro or "").startswith(MOTORS_UNCHECKED)
 
 
 # -- which report is read ------------------------------------------------------------------------
@@ -190,6 +210,9 @@ def test_without_a_simulation_nobody_has_checked_which_way_the_motors_turn(
     "changed",
     [
         {"label": "measured"},
+        {"kind": "another_report"},
+        {"version": 2},
+        {"proven_causes": None},
         {"runs": []},
         {"firmwares": {}},
         {"to_stand_through": []},
@@ -223,6 +246,56 @@ def test_a_report_on_another_wiring_is_refused(tmp_path: Path) -> None:
     data["firmwares"]["delivered"]["netlist_sha256"] = "0" * 64
     with pytest.raises(SimulationError, match="another wiring"):
         simulated_this_run(_read(tmp_path, data), whole.work())
+
+
+@pytest.mark.parametrize(
+    ("sources", "same"),
+    [
+        (_sources(), True),
+        (_sources("modules/firmware/"), True),
+        (_sources(main="0" * 64), False),
+        ([], False),
+        ([*_sources(), {"path": "more.cpp", "sha256": "0" * 64}], False),
+        # A file of the same bytes at another place is not the run's program.
+        (_sources("modules/"), False),
+    ],
+)
+def test_a_report_is_about_the_program_of_this_run_and_no_other(
+    sources: list[dict[str, str]], same: bool, tmp_path: Path
+) -> None:
+    data = _data("fell")
+    data["firmwares"]["delivered"]["sources"] = sources
+    report = _read(tmp_path, data)
+    if same:
+        simulated_this_run(report, whole.work())
+        return
+    with pytest.raises(SimulationError, match="another program"):
+        simulated_this_run(report, whole.work())
+
+
+def test_a_proven_cause_is_quoted_with_both_counts_and_nothing_is_changed(
+    guide: Guide, tmp_path: Path
+) -> None:
+    cause = _cause("the left wheel's sensor counts backwards", 0, 1)
+    data = _with_fix(_data("fell", "fell", proven_causes=[cause]), "stood", "fell")
+    held, one = _found(guide, tmp_path, data)
+    assert "one cause: \u201cthe left wheel's sensor counts backwards\u201d." in one.text
+    assert "stood in 1 of 2 ways, and before in none." in one.text
+    assert "The program of this guide is not changed." in one.text
+    # The same change is not told twice, as a changed program too.
+    assert "changed program" not in one.text
+    assert held.program == guide.program
+    assert one.what == "fell"
+
+
+@pytest.mark.parametrize(
+    "cause", [_cause("see www.example.org", 0, 1), _cause("a sign", 1, 1), _cause("a sign", 0, 3)]
+)
+def test_a_cause_that_was_not_shown_or_is_no_plain_text_is_not_told(
+    cause: dict[str, Any], guide: Guide, tmp_path: Path
+) -> None:
+    _, one = _found(guide, tmp_path, _data("fell", proven_causes=[cause]))
+    assert "cause" not in one.text
 
 
 def test_a_simulation_and_a_fit_check_each_say_only_their_own(guide: Guide) -> None:

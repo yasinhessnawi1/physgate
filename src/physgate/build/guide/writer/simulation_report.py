@@ -10,9 +10,13 @@ to be that one's. What was changed is quoted, for it is the one thing a person w
 design needs: with the change the robot stood where it had not. The guide's own program is never
 the changed one.
 
-The report has no name or number for its form yet, and states no cause as proven. So what is read
-is held to the shape it has now, a report of another shape is refused before a call is made, and
-where the report only points at what to look at first, nothing is said of it here.
+The report gives its form a name and a number, and lists the source files of each program by their
+digests. One of another form is refused before a call is made, and so is one whose sources are not
+the run's own, for it is about another robot. A cause is told only where the report has it as
+proven: one change that made the robot stand in more ways. Where it only points at what to look at
+first, nothing is said of it here.
+
+No simulation can see which way a real motor turns once it is wired, so none clears that warning.
 """
 
 from __future__ import annotations
@@ -38,6 +42,10 @@ FOUND = FromSimulation(kind="found_after_the_run_by_a_simulation")
 DELIVERED = "the program as the finished design has it"
 #: The longest description of a changed program that is quoted.
 MOST_QUOTED = 300
+#: And the most causes a guide tells of.
+MOST_CAUSES = 5
+#: What of a firmware's folder the program is made of.
+_SOURCE = re.compile(r"(?:src|include|lib)/.+")
 Outcome = Literal["stood", "fell", "not decided"]
 
 
@@ -54,9 +62,23 @@ _Name = Annotated[str, Field(min_length=1, max_length=200)]
 _Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
+class _File(_Read):
+    path: Annotated[str, Field(min_length=1, max_length=1_000)]
+    sha256: _Sha256
+
+
 class _Program(_Read):
-    is_: Annotated[str, Field(alias="is", min_length=1, max_length=2_000)]
+    #: None for a program that the report's case says nothing of.
+    is_: Annotated[str | None, Field(alias="is", min_length=1, max_length=2_000)]
+    sources: Annotated[list[_File], Field(max_length=1_000)]
     netlist_sha256: _Sha256
+
+
+class _Cause(_Read):
+    what: Annotated[str, Field(min_length=1, max_length=2_000)]
+    stood_before: Annotated[int, Field(ge=0)]
+    stood_after: Annotated[int, Field(ge=1)]
+    of: Annotated[int, Field(ge=1)]
 
 
 class _Outcome(_Read):
@@ -79,8 +101,11 @@ class _Run(_Read):
 class SimulationReport(_Read):
     """What is read of one report."""
 
+    kind: Literal["robot_simulation_report"]
+    version: Literal[1]
     label: Literal["simulated"]
     firmwares: Annotated[dict[str, _Program], Field(min_length=1, max_length=20)]
+    proven_causes: Annotated[list[_Cause], Field(max_length=100)]
     to_stand_through: Annotated[list[_Name], Field(min_length=1, max_length=100)]
     runs: Annotated[list[_Run], Field(min_length=1, max_length=20_000)]
 
@@ -143,16 +168,48 @@ def read_simulation(path: Path) -> SimulationReport:
 
 
 def simulated_this_run(report: SimulationReport, work: Work) -> None:
-    """Hold that the report is about the wiring this run made, by the bytes of its netlist.
+    """Hold that the report is about the wiring and the program this run made, by their bytes.
 
     Raises:
-        SimulationError: no netlist of the run is the one that was simulated.
+        SimulationError: no netlist of the run is the one that was simulated, or the sources of
+            the program are not the run's, each of them and no other.
     """
-    want = report.firmwares[report.delivered()].netlist_sha256
+    program = report.firmwares[report.delivered()]
+    want = program.netlist_sha256
     nets = [name for name in work.names if name.endswith(".net")]
     if not any(hashlib.sha256(work.read(name)).hexdigest() == want for name in nets):
         msg = "the simulation report is about another wiring than this run has"
         raise SimulationError(msg)
+    if not _same_sources({one.path: one.sha256 for one in program.sources}, work):
+        msg = "the simulation report is about another program than this run has"
+        raise SimulationError(msg)
+
+
+def _same_sources(given: Mapping[str, str], work: Work) -> bool:
+    """Whether ``given`` are the sources of one firmware of the run, seen from one folder of it."""
+    for settings in work.names:
+        folder = settings.removesuffix("platformio.ini")
+        if folder == settings or not (folder == "" or folder.endswith("/")):
+            continue
+        # The report lists them from the folder it was given: the firmware's own, or its src.
+        for base in (folder, f"{folder}src/"):
+            own = {
+                name.removeprefix(folder)
+                for name in work.names
+                if name.startswith(folder) and _SOURCE.fullmatch(name.removeprefix(folder))
+            }
+            inside = base.removeprefix(folder)
+            if (
+                own
+                and own <= {f"{inside}{path}" for path in given}
+                and all(
+                    f"{base}{path}" in work.names
+                    and hashlib.sha256(work.read(f"{base}{path}")).hexdigest() == sha
+                    for path, sha in given.items()
+                )
+            ):
+                return True
+    return False
 
 
 def _ways(count: int) -> str:
@@ -177,7 +234,7 @@ def _changed(report: SimulationReport, before: Mapping[str, Outcome]) -> list[st
     for name, one in report.firmwares.items():
         after = report.outcomes(name)
         won = [way for way, value in after.items() if value == "stood" != before.get(way)]
-        what = _quoted(one.is_)
+        what = None if one.is_ is None else _quoted(one.is_)
         if name == report.delivered() or not won or what is None:
             continue
         said.append(
@@ -186,6 +243,21 @@ def _changed(report: SimulationReport, before: Mapping[str, Outcome]) -> list[st
             "The program of this guide is not changed."
         )
     return said
+
+
+def _causes(report: SimulationReport) -> list[str]:
+    """What the simulation showed to be wrong: one change each, with both counts."""
+    said: list[str] = []
+    for one in report.proven_causes:
+        what = _quoted(one.what)
+        if what is None or not one.stood_before < one.stood_after <= one.of:
+            continue
+        said.append(
+            f"The simulation showed one cause: {what}. With that one thing changed the simulated "
+            f"robot stood in {one.stood_after} of {_ways(one.of)}, and before in "
+            f"{one.stood_before or 'none'}."
+        )
+    return [*said[:MOST_CAUSES], *(["The program of this guide is not changed."] if said else [])]
 
 
 def with_simulation(guide: Guide, report: SimulationReport) -> Guide:
@@ -200,7 +272,7 @@ def with_simulation(guide: Guide, report: SimulationReport) -> Guide:
         + (", because the design leaves some of its connections open." if many else "."),
         f"It stood in {_in(stood, len(found))}, and fell in {_in(fell, len(found))}.",
         *([f"In {_in(open_, len(found))} the simulation could not say."] if open_ else []),
-        *_changed(report, found),
+        *(_causes(report) or _changed(report, found)),
     ]
     stops = stood == 0 and fell > 0
     if stops:
