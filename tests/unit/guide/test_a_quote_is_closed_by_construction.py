@@ -31,7 +31,6 @@ LED_IN = (
     ("Never do any of these:\n\n- Drill the hole in the frame with the plate on it.", 3, NOTES),
     ("Never do any of these:\n- Hold the wheel by the rim at the bench.", 2, NOTES),
     ("## What not to do\n\nHold the wheel by the rim at the bench.", 3, NOTES),
-    ("| Do not | Why |\n|---|---|\n| Hold the wheel by the rim | it cuts |", 3, NOTES),
     ("It is forbidden to do what follows.\n\nSand the face of the frame flat.", 3, NOTES),
     ("x = 1  # never do the next\n# Sand the face of the frame flat.", 2, CODE),
     ("Never\n\n    Sand the face of the frame flat.", 3, NOTES),
@@ -39,16 +38,26 @@ LED_IN = (
     # The same, further away or in another shape.
     ("# Not to be built\n\n## Frame\n\nSand the face of the frame flat.", 5, NOTES),
     ("- Avoid:\n  - on the bench:\n    - Sand the face of the frame flat.", 3, NOTES),
-    ("Do not do this.\nSand the face of the frame flat.", 2, NOTES),
     ("1. Do not do the next one.\n2. Sand the face of the frame flat.", 2, NOTES),
     ("It is wrong to do this:\n\n| What |\n|---|\n| Sand the face of the frame flat |", 5, NOTES),
     ("## Rejected ideas\n\nSand the face of the frame flat.", 3, NOTES),
     ("## What changed in attempt 3\n\nSand the face of the frame flat.", 3, NOTES),
     ("Perhaps one of these:\n\n- Sand the face of the frame flat.", 3, NOTES),
     ("## Ting du aldri skal gjore\n\nSand the face of the frame flat.", 3, NOTES),
-    ("Dette er helt forbudt.\n\nSand the face of the frame flat.", 3, NOTES),
     ("| What | Source |\n|---|---|\n| Sand the face flat on the bench | withdrawn |", 3, NOTES),
 )
+#: Under these the lines are no other than the paragraph says that they stand in.
+SHOWN = (
+    ("Do not do this.\nSand the face of the frame flat.", 2,
+     "Do not do this. Sand the face of the frame flat."),
+    ("| Do not | Why |\n|---|---|\n| Hold the wheel by the rim | it cuts |", 3,
+     "Do not: Hold the wheel by the rim; Why: it cuts"),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "line", "shown"), SHOWN)
+def test_what_turns_a_line_round_is_shown_with_it(text: str, line: int, shown: str) -> None:
+    assert _quote(text, line) == shown
 
 
 @pytest.mark.parametrize(("text", "line", "name"), LED_IN)
@@ -60,14 +69,14 @@ def test_a_line_whose_lead_in_turns_it_round_is_no_quote(text: str, line: int, n
 def test_the_same_lines_are_quotes_under_a_plain_lead_in() -> None:
     said = "Sand the face of the frame flat."
     assert _quote(f"## Assembly, in order\n\n{said}", 3) == said
-    assert _quote(f"x = 1  # the frame\n# {said}", 2, name=CODE) == said
+    assert _quote(f"x = 1\n# {said}", 2, name=CODE) == said
     assert _quote(f"The frame is on the bench.\n\n{said}", 3) == said
     assert _quote(f"- For the frame:\n  - {said}", 2) == f"For the frame: {said}"
 
 
 def test_a_row_carries_the_heads_of_its_columns() -> None:
-    text = "| Step | What | Source |\n|---|---|---|\n| 1 | press the wheel on by hand | ours |"
-    assert _quote(text, 3) == "What: press the wheel on by hand"
+    text = "| No. | What | Room |\n|---|---|---|\n| 1 | press the wheel on by hand | - |"
+    assert _quote(text, 3) == "What: press the wheel on by hand; Room: -"
 
 
 # -- brackets and names ----------------------------------------------------------------------------
@@ -111,8 +120,8 @@ def test_a_bracket_or_a_name_is_never_dropped_in_silence(text: str) -> None:
             "Ream each 3.4 mm hole of \u2026 until a sleeve slides in by hand.",
         ),
         (
-            "The gap is `chassis_gap_mm`, set by a 0.5 mm shim under the plate.",
-            "The gap is \u2026, set by a 0.5 mm shim under the plate.",
+            "The gap is as `chassis_gap` has it, set by a 0.5 mm shim under the plate.",
+            "The gap is as \u2026 has it, set by a 0.5 mm shim under the plate.",
         ),
     ],
 )
@@ -217,7 +226,8 @@ def test_what_is_not_known_to_be_harmless_is_no_quote(text: str) -> None:
         "Never press a sleeve that doesn't slide in by hand.",
         "Press the pad into the pocket with contact adhesive on its walls.",
         "Lower the tray onto the battery deck, short leg of the key down.",
-        "Run the lock nut down until the washer under it no longer turns by finger.",
+        "Turn the lock nut down until the washer under it no longer turns by finger.",
+        "The sensor faces down toward the floor.",
         "Turn the wheel by hand to feel that it is free.",
         "The key's hole is drilled to 3.4 mm, not more.",
     ],

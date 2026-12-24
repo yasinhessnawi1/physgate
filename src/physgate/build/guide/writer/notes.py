@@ -1,59 +1,65 @@
 """Lines of a design's own documents, made ready to be quoted at the step they belong to.
 
 An AI says where they stand: the file, the first line and the last. It writes no word of them.
-What it points at is read here, out to whole sentences, for half a sentence may say the opposite
-of the whole one. What stands before it is read too: the headings, the head of a column, the
-sentence that begins a list or comes before a paragraph. Where that holds a "not" or a doubt, or is
-no plain English, the lines may mean the opposite of what they say, and are no quote.
+What it points at is read here, out to the whole it is a part of, and that is quoted whole or not
+at all:
 
-The marks of the layout are taken off. The name of a file, of a record or of a symbol is cut, and
-"\u2026" stands in its place. Nothing else is left out: a bracket is quoted as it stands. What is
-left passes the rules of :mod:`physgate.build.guide.quotes`, or it is not shown.
+- a paragraph; an item of a list, with all that is under it, the items it is under and the paragraph
+  that begins the list; or a row of a table, with each cell that is not empty behind the head of
+  its column, and the paragraph that begins the table;
+- the headings above it, but for one that only says which part of a document this is
+  (:func:`_only_structure`);
+- a paragraph before it that ends with a colon, or with no full stop.
+
+What stands beside it and may be about it refuses it, unless it was pointed at too
+(:func:`_beside`). So nothing that could turn the words round is left out in silence. The marks of
+the layout are taken off. The name of a file, of a record or of a symbol is cut, and "\u2026" stands
+in its place: never for a number, and never for a name that says something. What is left passes the
+rules of :mod:`physgate.build.guide.quotes`, or the reader is told where the lines are.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from physgate.build.guide.cutting import comes_before
 from physgate.build.guide.quotes import LEFT_OUT, NO_NAMES, Names, is_electrical, quote_faults
 from physgate.build.guide.schema import DesignNote, FromRun
-from physgate.build.guide.vocabulary import OF_A_HEADING
+from physgate.build.guide.vocabulary import OF_A_DOCUMENT, OF_A_TITLE, SMALL_WORDS
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.work import Sources
 
-#: The most lines one quote is taken from.
+#: The most lines a note points at.
 MOST_LINES = 12
 _FENCE = re.compile(r"^\s*(?:```|~~~)")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,2}[.)])\s+")
-_COMMENT = re.compile(r"^\s*(?:#+|//+)\s?")
+_REMARK = re.compile(r"^\s*(?:#+|//+)\s?")
 #: A remark behind a line of code.
-_BEHIND = re.compile(r"\s(?:#|//)\s*(.*)$")
-#: What marks such a remark: it goes on in no other line.
-_ALONE = "\x00"
+_BEHIND = re.compile(r"\s(?:#|//)")
 _CODE = (".py", ".cpp", ".h", ".hpp", ".ini", ".toml")
+#: The line under a heading that has no sign before it, and a line drawn across the page.
+_RULED = re.compile(r"\s*(?:=+|-{2,}|(?:[-*_] ?){3,})\s*")
+#: Stands in a line that no quote can show, for code, a comment or words of someone else. It is no
+#: sign that a quote may have, so it refuses whatever it is a part of.
+_NO_TEXT = "\x00"
 _MARKS = (
-    (re.compile(r"\[([^\]]+)\]\([^)]*\)"), r"\1"),
+    # Where a link leads is said too, and is cut like any other name.
+    (re.compile(r"\[([^\]]+)\]\(([^)]*)\)"), r"\1 (\2)"),
     (re.compile(r"\*\*(.+?)\*\*"), r"\1"),
     (re.compile(r"(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])"), r"\1"),
+    (re.compile(r"`([^`]*)`"), r"\1"),
     # A product of units, as N*m, is written with the sign for it.
     (re.compile(r"(?<=[A-Za-z])\*(?=[A-Za-z])"), "\u00b7"),
     (re.compile(r"\^2\b"), "\u00b2"),
     (re.compile(r"\^3\b"), "\u00b3"),
     (re.compile(r"\+-"), "\u00b1"),
 )
-_PICTURE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-#: Where a sentence ends. The point of "p. 9" or of "Fig. 3" ends none.
-_ENDS = re.compile(
-    r"(?<=[.!?])(?<!\bp\.)(?<!\bpp\.)(?<!\bNo\.)(?<!\bFig\.)(?<!\be\.g\.)(?<!\bi\.e\.)"
-    r"\s+(?=[A-Z0-9\"\u201c(\u2026])"
-)
 
 # -- names that are cut ----------------------------------------------------------------------------
 
-_RECORD = r"(?:std|standard|TFSR|TM|RP-\d+|section|sec\.|brief|ibid\.?|Table|Fig\.)"
+_PLACE = r"\u00a7 ?\d+(?:\.\d+)*"
 #: The name of a file, a record or a symbol: letters that tell a builder nothing.
 _NAMED = re.compile(
     r"(?<![\w/.:@-])(?:"
@@ -63,27 +69,20 @@ _NAMED = re.compile(
     r"|[A-Za-z][A-Za-z0-9]*(?:\.?[A-Za-z0-9]*_[A-Za-z0-9]+)+(?:\.[A-Za-z_]+)*(?:\(\))?"
     r"|(?:mechanical|electrical|control|firmware|integration|sizing|sensing|simulation)"
     r"(?:\.[a-z][a-z0-9_]*)+"
-    # A place in a document, and what the design calls a joint.
-    rf"|(?:{_RECORD} ?)?(?:\u00a7 ?[\dA-Z][\d.]*)(?: ?(?:,|to|and|-|\u2013) ?\u00a7? ?\d[\d.]*)*"
-    rf"|{_RECORD} (?:p\. ?)?(?:\d[\d.]*|[IVX]+\b)(?:, (?:Table|Fig\.) (?:\d+|[IVX]+))?"
-    r"|RP-\d+|ibid\."
+    # A place in a document, by its sign, and what the design calls a joint.
+    rf"|(?:(?:std|standard) )?{_PLACE}(?:(?:, | to | and |-|\u2013){_PLACE})*"
     r"|J\d{1,2}(?:(?:, | to | and |-)J\d{1,2})*"
-    r")(?![\w/@])",
+    r")(?![\w/@]|\.\d| ?(?:mm|cm|deg|degrees?|N|kg|g|s|min|%)\b)",
 )
-#: What is written as code and has no space in it, where it is no plain word.
-_AS_CODE = re.compile(r"`([^`]*)`")
+_FILE = re.compile(r"[\w/-]+\.[a-z]+")
+#: What the last word of a symbol says where it stands for a figure.
+_UNITS = "mm cm m deg rad n nm mpa gpa kg g s min hz v a w pct percent"
+_FIGURES = frozenset(_UNITS.split())
 _TURNS = re.compile(
     r"\b(?:no|not|none|never|nor|neither|cannot|without|avoid\w*|forbid\w*|prohibit\w*"
-    r"|do_?not|don|dont|except|unless|instead|rather than|stop|skip|omit\w*|refrain|beware"
-    r"|danger\w*|wrong\w*|bad|mistakes?|incorrect\w*|errors?)\b|n['\u2019]t\b",
-    re.IGNORECASE,
-)
-_DOUBTS = re.compile(
-    r"\b(?:assum\w*|maybe|perhaps|possibl[ey]|probabl[ey]|might|could|unverified|unsure|uncertain"
-    r"|unclear|unknown|unresolved|tbd|todo|open (?:items?|points?|questions?|issues?)|propos\w+"
-    r"|consider\w*|alternatives?|options?|ideas?|draft\w*|reject\w*|withdr[ae]w\w*|supersed\w*"
-    r"|dropped|discard\w*|abandon\w*|fail\w*|previous\w*|former\w*|old|earlier|obsolete|attempts?"
-    r"|chang(?:e|es|ed) (?:in|since|from|after)|history|reviewer?s?|findings?|used to)\b",
+    r"|don|dont|except|unless|instead|rather than|stop|skip|omit\w*|refrain|beware"
+    r"|danger\w*|wrong\w*|bad|mistakes?|incorrect\w*|errors?|open (?:points?|items?))\b"
+    r"|n['\u2019]t\b",
     re.IGNORECASE,
 )
 
@@ -91,21 +90,24 @@ _DOUBTS = re.compile(
 def _cut(text: str) -> str:
     """``text`` with "\u2026" for each name of a file, a record or a symbol.
 
-    A name that itself says "not", or that is of something electrical, is no name to leave out in
-    silence. It stays, and the quote is refused with it.
+    A name that says something is no name to leave out in silence: one with a small word in it, as
+    "if" or "before", one that says "not", one of something electrical, and one that stands for a
+    figure. It stays, and the quote is refused with it.
     """
 
-    def left_out(name: str) -> str:
-        said = " ".join(re.split(r"[^A-Za-z]+|(?<=[a-z])(?=[A-Z])", name))
-        return name if _TURNS.search(said) or is_electrical(said) else LEFT_OUT
+    def left_out(found: re.Match[str]) -> str:
+        name = found[0]
+        words = [one.casefold() for one in re.findall(r"[A-Z]?[a-z]+|[A-Z]+", name)]
+        said = " ".join(words)
+        speaks = any(len(one) > 1 and one in SMALL_WORDS for one in words)
+        figure = "_" in name and not _FILE.fullmatch(name) and (
+            words[-1] in _FIGURES or re.search(r"\d", name) is not None
+        )  # fmt: skip
+        lists = re.match(r"J\d|(?:std |standard )?\u00a7", name) is not None
+        turns = _TURNS.search(said) or is_electrical(said)
+        return name if not lists and (speaks or figure or turns) else LEFT_OUT
 
-    def of_code(found: re.Match[str]) -> str:
-        inside = found[1].strip()
-        plain = re.fullmatch(r"[A-Za-z]+(?: .*)?|\d.*", inside) or " " in inside
-        return inside if plain or not inside else left_out(inside)
-
-    text = _AS_CODE.sub(of_code, text)
-    text = _NAMED.sub(lambda found: left_out(found[0]), text)
+    text = _NAMED.sub(left_out, text)
     return re.sub(rf"{LEFT_OUT}(?:(?:,|;| to| and)? {LEFT_OUT})+", LEFT_OUT, text)
 
 
@@ -131,8 +133,6 @@ def _kind(line: str) -> str:
     said = line.strip()
     if not said:
         return "empty"
-    if line.startswith(_ALONE):
-        return "remark"
     if said.startswith("|"):
         return "row"
     if said.startswith("#"):
@@ -140,12 +140,8 @@ def _kind(line: str) -> str:
     return "item" if _ITEM.match(line) else "text"
 
 
-#: The heads of a table's columns that say where a figure is from, and not what to do.
-_FROM = re.compile(r"(?:source|basis|evidence|reference|record|where)s?\b", re.IGNORECASE)
-
-
 def _cells(line: str) -> list[str]:
-    return [one.strip() for one in line.strip().strip("|").split("|")]
+    return [one.strip() for one in line.strip().removeprefix("|").removesuffix("|").split("|")]
 
 
 # -- a document in blocks --------------------------------------------------------------------------
@@ -163,7 +159,13 @@ class _Block:
 
     @property
     def text(self) -> str:
-        return " ".join(self.texts)
+        """The words of it; of a table those of its last row."""
+        return self.texts[-1] if self.kind == "row" else " ".join(self.texts)
+
+    @property
+    def level(self) -> int:
+        """How deep a heading is."""
+        return len(self.texts[0]) - len(self.texts[0].lstrip("#"))
 
 
 def _blocks(lines: list[str]) -> list[_Block]:
@@ -172,246 +174,252 @@ def _blocks(lines: list[str]) -> list[_Block]:
     while at < len(lines):
         kind = _kind(lines[at])
         end = at
-        if kind == "empty":
+        if kind == "empty" or (kind != "row" and _RULED.fullmatch(lines[at])):
             at += 1
             continue
         goes_on = {"row": "row", "item": "text", "text": "text"}.get(kind)
+        under = ""
         while end + 1 < len(lines) and _kind(lines[end + 1]) == goes_on:
             end += 1
-        held = lines[at : end + 1]
-        texts = (
-            held
-            if kind == "row"
-            else [" ".join(_ITEM.sub("", one.lstrip(_ALONE)).split()) for one in held]
-        )
+            if kind != "row" and _RULED.fullmatch(lines[end]):
+                under = "# " if "=" in lines[end] else "## "
+                break
+        held = lines[at : end + 1 - bool(under)]
+        texts = [" ".join(_ITEM.sub("", one).split()) for one in held]
+        if under:
+            kind, texts = "heading", [under + " ".join(texts)]
         indent = len(lines[at]) - len(lines[at].lstrip())
         found.append(_Block(kind, at, end, indent, tuple(texts)))
         at = end + 1
     return found
 
 
-def _last_sentence(block: _Block) -> str:
-    if block.kind == "row":
-        # A table begins nothing, unless a cell of its last row says so.
-        last = _cells(block.texts[-1])[-1]
-        return last if last.endswith(":") else ""
-    return _ENDS.split(block.text)[-1]
+# -- what belongs to a block -----------------------------------------------------------------------
 
-
-#: What says that a sentence is about more than the one right behind it.
-_AHEAD = re.compile(r"\b(?:next|following|follows?|below|these|this|all)\b", re.IGNORECASE)
-
-
-def _leads(blocks: list[_Block], at: int) -> tuple[list[str], list[str]]:
-    """The headings above a block, and the sentences that lead in to it, the furthest first."""
-    heads: list[str] = []
-    said: list[str] = []
-    level = 7
-    inside = blocks[at].indent
-    seeks, near = True, blocks[at].kind != "item"
-    for one in reversed(blocks[:at]):
-        if one.kind == "heading":
-            marks = re.match(r"\s*#+", one.texts[0])
-            depth = 0 if marks is None else len(marks[0].strip())
-            if depth < level:
-                level = depth
-                heads.insert(0, one.texts[0].strip().strip("#").strip())
-            seeks = False
-            continue
-        if not seeks:
-            continue
-        last = _last_sentence(one)
-        if one.kind == "item" and one.indent < inside:
-            # The item that this one is a part of.
-            said.insert(0, last)
-            inside, near = one.indent, False
-        elif near or (one.kind != "item" and one.indent <= inside):
-            # The paragraph before it, or the one that begins its list.
-            said.insert(0, last)
-            near = False
-            seeks = inside > 0
-        elif _AHEAD.search(last):
-            said.insert(0, last)
-    return heads, [one for one in said if one]
-
-
-_ENGLISH = re.compile(
-    r"\b(?:the|an?|each|every|is|are|must|with|on|in|by|and|of|to|for|until|at|its|it|from|this"
-    r"|these|that|be|has|have)\b",
-    re.IGNORECASE,
+#: What a paragraph says that may be about the one right after it.
+_POINTS_ON = re.compile(
+    r"\b(?:below|following|follow|follows|next|these|this|only|if|unless|except)\b", re.IGNORECASE
 )
-_NOT_ENGLISH = re.compile(
-    r"\b(?:og|er|ikke|aldri|det|skal|som|til|av|nicht|nie|der|die|das|und|ist|kein\w*|el|los|las"
-    r"|una?|que|nunca|le|les|pas|jamais|est|et|ne|il|non|mai|niet|nooit|het|een)\b",
+#: What it says of all that comes after it, and what of that sets a condition.
+_POINTS_FAR = re.compile(r"\b(?:below|following|follow|follows|next)\b", re.IGNORECASE)
+_SETS = re.compile(r"\b(?:only|if|unless|except|until|when)\b", re.IGNORECASE)
+#: How a paragraph begins that is about the one before it.
+_POINTS_BACK = re.compile(
+    r"\W*(?:this|that|these|those|it|they|but|however|only|if|unless|except|not|never)\b",
     re.IGNORECASE,
 )
 
 
-def _reads(text: str) -> bool:
-    """Whether ``text``, which is read and never shown, is plain English."""
-    # What has a figure in it is the name of something.
-    words = re.findall(r"[^\W\d_]+(?:['\u2019][a-z]+)?", re.sub(r"\S*\d\S*", " ", text))
-    if not text.isascii() and any(not one.isascii() for one in words):
-        return False
-    if all(re.sub(r"['\u2019]s$", "", one.casefold()) in OF_A_HEADING for one in words):
-        return True
-    return _NOT_ENGLISH.search(text) is None and len(_ENGLISH.findall(text)) * 6 >= len(words)
+def _headings(blocks: list[_Block], at: int) -> list[int]:
+    """The headings that a block stands under, the furthest first."""
+    found: list[int] = []
+    for n in range(at - 1, -1, -1):
+        one = blocks[n]
+        if one.kind == "heading" and (not found or one.level < blocks[found[0]].level):
+            found.insert(0, n)
+    return found
 
 
-def _led_in(heads: list[str], said: list[str]) -> str:
-    """The words before a line that belong to it: a sentence that ends with a colon.
+def _unit(blocks: list[_Block], at: int) -> set[int]:
+    """The blocks that the one at ``at`` is a whole with, but for its headings."""
+    one = blocks[at]
+    found = {at}
+    if one.kind == "item":
+        # All that is under it, and what it is under.
+        for n in range(at + 1, len(blocks)):
+            if blocks[n].kind == "heading" or blocks[n].indent <= one.indent:
+                break
+            found.add(n)
+    begins, inside = at, one.indent
+    if one.kind == "item" or inside:
+        for n in range(at - 1, -1, -1):
+            other = blocks[n]
+            if other.kind == "heading":
+                break
+            if other.kind == "item":
+                if other.indent < inside:
+                    found.add(n)
+                    inside = other.indent
+            elif other.indent < inside or not other.indent:
+                break
+            begins = n
+    before = begins - 1
+    # The paragraph that begins the list or the table, or a label: one with no full stop.
+    while before >= 0 and blocks[before].kind == "text":
+        listed = blocks[before + 1].kind in ("item", "row")
+        if not listed and re.search(r"[.!?)]$", blocks[before].text):
+            break
+        found.add(before)
+        before -= 1
+    return found
+
+
+def _beside(blocks: list[_Block], shown: set[int]) -> None:
+    """Hold that nothing beside the blocks that are ``shown`` is about them, and is not shown.
 
     Raises:
-        NoteError: what stands before the line turns it round, or may.
+        NoteError: something is, or may be.
     """
-    for one in (*heads, *said):
-        plain = _plain(one)
-        why = (
-            "holds a not" if _TURNS.search(plain)
-            else "says that it is open, or was changed" if _DOUBTS.search(plain)
-            else "is not known to be plain English" if not _reads(plain)
-            else None
-        )  # fmt: skip
-        if why is not None:
-            msg = f'what stands before them {why}: "{one[:80]}"'
-            raise NoteError(msg)
-    return " ".join(one for one in said if one.endswith(":"))
+    for at in sorted(shown):
+        if blocks[at].kind == "heading":
+            continue
+        above = {*_headings(blocks, at), -1}
+        own = -1
+        for n in range(at):
+            if blocks[n].kind == "heading":
+                own = n
+            elif own in above and n not in shown:
+                said = blocks[n].text
+                far = _POINTS_FAR.search(said) and (_SETS.search(said) or _TURNS.search(said))
+                if far or (n == at - 1 and _POINTS_ON.search(said)):
+                    msg = f'what stands before them may be about them: "{said[:80]}"'
+                    raise NoteError(msg)
+        after = at + 1
+        if after < len(blocks) and after not in shown and blocks[after].kind != "heading":
+            said_after = blocks[after].text
+            if _POINTS_BACK.match(said_after):
+                msg = f'what stands after them may be about them: "{said_after[:80]}"'
+                raise NoteError(msg)
+
+
+#: What the program that ran the design puts behind the title of a record.
+_SUBTASK = re.compile(r"\s*\(subtask [a-z]+-[0-9a-f]+\)$")
+#: A bracket in a heading that only says where more is: places in a document, and files.
+_MORE_AT = re.compile(
+    rf"\((?:(?:(?:std )?{_PLACE}|`?[\w-]+\.(?:py|md|tsv|csv|json)`?)(?:, | and )?)+\)"
+)
+#: The number of a heading, and the number of what a heading names.
+_NUMBERED = re.compile(r"^\d{1,2}(?:\.\d{1,2})*[.)]\s|\b(?:checklist|section|criterion) \d{1,2}\b")
+
+
+def _only_structure(block: _Block, names: Names) -> bool:
+    """Whether a heading only says which part of a document this is, and nothing of the work.
+
+    That is known where each word of it is one of a short fixed list. The title of a record, in the
+    first line and with the mark of the subtask that wrote it, may name the design's parts too.
+    """
+    text = block.texts[0].strip("#").strip()
+    known = OF_A_DOCUMENT
+    if block.first == 0 and block.level == 1 and _SUBTASK.search(text):
+        text = _SUBTASK.sub("", text)
+        parts = (*names.parts, *names.electrical)
+        known |= OF_A_TITLE | {one for name in parts for one in re.findall(r"[a-z]{3,}", name)}
+        known -= SMALL_WORDS - OF_A_DOCUMENT - OF_A_TITLE
+    text = _MORE_AT.sub(" ", _NUMBERED.sub(" ", text))
+    if re.fullmatch(r"[A-Za-z ,.:;()-]*", text) is None:
+        return False
+    return all(one.casefold() in known for one in re.findall(r"[A-Za-z]+", text))
+
+
+# -- the words of it -------------------------------------------------------------------------------
+
+#: The heads of a column that only counts the rows of its table.
+_COUNTS = frozenset({"#", "no", "no.", "nr", "nr.", "step"})
 
 
 def _row(block: _Block, at: int) -> str:
-    """The cells of a table's row, each behind the head of its column.
+    """The cells of a table's row that are not empty, each behind the head of its column.
 
-    Those on where a figure is from are left out, once they are known to take nothing back.
+    The number of the row is left out, where the column does no more than count from one.
 
     Raises:
-        NoteError: a head, or a cell that is left out, turns the row round.
+        NoteError: the row cannot be read with its heads.
     """
     heads, cells = _cells(block.texts[0]), _cells(block.texts[at])
-    if at == 0 or len(heads) != len(cells):
+    rows = [_cells(one) for one in block.texts[2:]]
+    ruled = len(block.texts) > 1 and re.fullmatch(r"[|:\- ]+", block.texts[1])
+    if at < 2 or not ruled or len(heads) != len(cells):  # noqa: PLR2004 - the head and its line
         msg = "the row cannot be read with the heads of its columns"
         raise NoteError(msg)
-    _led_in(heads, [])
-    kept: list[str] = []
-    for head, one in zip(heads, cells, strict=True):
-        if re.search(r"[A-Za-z]", one) is None:
-            continue
-        if _FROM.match(head):
-            if _TURNS.search(one) or _DOUBTS.search(one):
-                msg = f'its {head.lower()} takes the row back, or may: "{one[:80]}"'
-                raise NoteError(msg)
-            continue
-        kept.append(f"{head}: {one}" if head else one)
+    counts = heads[0].casefold() in _COUNTS and [one[0] for one in rows] == [
+        str(n + 1) for n in range(len(rows))
+    ]
+    kept = [
+        f"{head}: {one}" if head else one
+        for n, (head, one) in enumerate(zip(heads, cells, strict=True))
+        if one and not (n == 0 and counts)
+    ]
     return "; ".join(kept)
 
 
-def around(sources: Sources, one: Pointed) -> str:
-    """The item or the paragraph that the lines of a note are in, with what begins it."""
-    lines = sources.lines(one.file)
-    start = max(0, min(one.first, len(lines)) - 1)
-    while start and _kind(lines[start]) != "heading" and not re.match(r"\d{1,2}[.)]", lines[start]):
-        start -= 1
-    return " ".join(" ".join(lines[start : one.last]).split())
-
-
-def _taken(lines: list[str], first: int, last: int, *, whole: bool) -> str:
-    """What the lines from ``first`` to ``last`` say, in whole sentences and with their lead-in.
-
-    Lines count from 0. Without ``whole``, a sentence that begins before the first of them, or ends
-    after the last, is left out: it may be another one than was meant.
+def _taken(lines: list[str], first: int, last: int, names: Names) -> str:
+    """What the lines from ``first`` to ``last`` are a part of, whole. Lines count from 0.
 
     Raises:
-        NoteError: what stands before them turns them round, or may.
+        NoteError: something that belongs to it cannot stand with it.
     """
     blocks = _blocks(lines)
+    asked = [
+        at for at, one in enumerate(blocks)
+        if one.last >= first and one.first <= last and one.kind != "heading"
+    ]  # fmt: skip
+    shown = {one for at in asked for one in _unit(blocks, at)}
+    _beside(blocks, shown)
+    above = {n for at in shown for n in _headings(blocks, at)}
     found: list[str] = []
-    for at, block in enumerate(blocks):
-        if block.last < first or block.first > last or block.kind == "heading":
-            continue
-        heads, said = _leads(blocks, at)
-        if block.kind == "row":
-            led = _led_in(heads, said)
+    for at in sorted(shown | above):
+        block = blocks[at]
+        if block.kind == "heading":
+            if _only_structure(block, names):
+                continue
+            text = block.texts[0].strip("#").strip()
+            text += "" if re.search(r"[.:!?]$", text) else ":"
+        elif block.kind == "row":
             rows = range(max(first, block.first), min(last, block.last) + 1)
-            text = ". ".join(
-                _row(block, one - block.first)
-                for one in rows
-                if re.search(r"[A-Za-z]", lines[one]) and (one > block.first or len(rows) == 1)
-            )
+            # The heads of the columns are said with each row.
+            held = [one - block.first for one in rows if one - block.first > 1 or len(rows) == 1]
+            text = ". ".join(_row(block, one) for one in held)
         else:
-            text, before = _sentences(
-                list(block.texts),
-                max(first, block.first) - block.first,
-                last - block.first,
-                whole=whole,
-            )
-            if before:
-                # Only what stands right before it, and what says that it is about what follows.
-                said = [one for one in said if one.endswith(":") or _AHEAD.search(one)]
-            led = _led_in(heads, [*said, *before])
-        # A lead-in that was asked for too is in the quote already.
-        text = " ".join(one for one in ("" if found else led, text) if one)
-        if found and re.search(r"[A-Za-z0-9)]$", found[-1]):
-            found[-1] += "." if block.kind != "text" else ""
+            text = block.text
+            if block.kind == "text" and at not in asked and re.search(r"[\w`*\"]$", text):
+                text += ":"
+        if text.endswith(":") and _TURNS.search(_plain(text)):
+            msg = f'what they stand under holds a not: "{text[:80]}"'
+            raise NoteError(msg)
+        if found and re.search(r"[^.,:;!?]$", found[-1]):
+            found[-1] += "."
         found.append(text)
     return " ".join(one for one in found if one)
 
 
-def _sentences(block: list[str], first: int, last: int, *, whole: bool) -> tuple[str, list[str]]:
-    """The sentences that the lines from ``first`` to ``last`` are in, and the one before them."""
-    before = len(" ".join(block[:first])) + (first > 0)
-    upto = len(" ".join(block[: last + 1]))
-    text, at = " ".join(block), 0
-    kept: list[str] = []
-    led: list[str] = []
-    for one in _ENDS.split(text):
-        start = text.index(one, at)
-        at = start + len(one)
-        inside = start < upto and at > before
-        if inside and (whole or (start >= before and at <= upto)):
-            kept.append(one)
-        elif not kept:
-            led = [one]
-    return " ".join(kept), led
-
-
 def _plain(text: str) -> str:
-    """``text`` without the marks of its layout, and with its names cut."""
-    if _PICTURE.search(text):
-        msg = "they have a picture, which a quote cannot show"
-        raise NoteError(msg)
+    """``text`` without the marks of its layout."""
     for pattern, by in _MARKS:
         text = pattern.sub(by, text)
-    return " ".join(_cut(text).split()).strip()
+    return " ".join(text.split())
 
 
-def _remarks(lines: list[str]) -> list[str]:
-    """The remarks of a program, each in its line. One behind a line of code stands alone."""
+def _of_text(lines: Iterable[str]) -> list[str]:
+    """The lines of a document, with those marked that are no words of its own.
+
+    That is code, a picture, what stands in a comment that no page shows, and words of someone else.
+    """
     found: list[str] = []
+    fenced = hidden = False
     for line in lines:
-        if _COMMENT.match(line):
-            found.append(_COMMENT.sub("", line))
-            continue
-        behind = _BEHIND.search(line)
-        found.append("" if behind is None else f"{_ALONE}{behind[1]}")
+        fence = not hidden and _FENCE.match(line) is not None
+        begins = not fenced and not fence and "<!--" in line
+        ends = "-->" in line
+        other = line.lstrip().startswith(">") or "![" in line
+        marked = fence or fenced or hidden or begins or other
+        found.append(_NO_TEXT if marked else line)
+        fenced ^= fence
+        hidden = (hidden or begins) and not (ends and line.rfind("-->") > line.rfind("<!--"))
     return found
 
 
-@dataclass(frozen=True)
-class Quoted:
-    """A quote, and whether it says all that the lines pointed at do."""
-
-    note: DesignNote
-    whole: bool
-
-    @property
-    def text(self) -> str:
-        """The words of it."""
-        return self.note.text
+def _of_code(lines: Iterable[str]) -> list[str]:
+    """The remarks of a program, each in its line. One behind a line of code cannot be shown."""
+    return [
+        _REMARK.sub("", one) if _REMARK.match(one) else _NO_TEXT if _BEHIND.search(one) else ""
+        for one in lines
+    ]
 
 
 def noted(
     sources: Sources, one: Pointed, shown: Collection[str], names: Names = NO_NAMES
-) -> Quoted:
-    """The quote of the lines ``one`` points at.
+) -> DesignNote:
+    """The quote of what the lines ``one`` points at are a part of.
 
     ``shown`` are the files its reader was given, and ``names`` those of the guide's parts.
 
@@ -430,34 +438,20 @@ def noted(
     if one.last - one.first >= MOST_LINES:
         msg = f"{where}: a quote takes {MOST_LINES} lines at the most"
         raise NoteError(msg)
-    fences = [at for at, line in enumerate(lines[: one.last]) if _FENCE.match(line)]
-    if len(fences) % 2 or any(at >= one.first - 1 for at in fences):
-        msg = f"{where}: they are code, and no text"
+    # Of a program only its remarks are words to a reader.
+    lines = _of_code(lines) if one.file.endswith(_CODE) else _of_text(lines)
+    if any(_NO_TEXT in line for line in lines[one.first - 1 : one.last]):
+        msg = f"{where}: they are code or a comment, and no text"
         raise NoteError(msg)
-    if one.file.endswith(_CODE):
-        # Of a program only its remarks are words to a reader.
-        lines = _remarks(lines)
-    refused: NoteError | None = None
-    for whole in (True, False):
-        try:
-            text = _quote_of(lines, one, whole=whole, names=names)
-        except NoteError as exc:
-            # The first reason is of all that was asked for.
-            refused = refused or exc
-            continue
-        note = DesignNote(
-            source=FromRun(kind="run", file=one.file), text=text, before=comes_before(text)
-        )
-        return Quoted(note, whole)
-    msg = f"{where} may not be quoted: {refused}"
-    raise NoteError(msg) from refused
-
-
-def _quote_of(lines: list[str], one: Pointed, *, whole: bool, names: Names) -> str:
-    text = _plain(_taken(lines, one.first - 1, one.last - 1, whole=whole))
-    if text.endswith(":"):
-        msg = "they end before the list that they begin: point at its lines too"
-        raise NoteError(msg)
-    if why := quote_faults(text, names):
-        raise NoteError("; ".join(why))
-    return text
+    try:
+        text = _cut(_plain(_taken(lines, one.first - 1, one.last - 1, names)))
+        if text.endswith(":"):
+            msg = "they end before the list that they begin: point at its lines too"
+            raise NoteError(msg)  # noqa: TRY301
+        if why := quote_faults(text, names):
+            raise NoteError("; ".join(why))  # noqa: TRY301
+    except NoteError as exc:
+        msg = f"{where} may not be quoted: {exc}"
+        raise NoteError(msg) from exc
+    source = FromRun(kind="run", file=one.file)
+    return DesignNote(source=source, text=text, before=comes_before(text))

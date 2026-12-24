@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Any
@@ -24,7 +24,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
-from physgate.build.guide.cutting import CELLS_OUT, cuts, says_kept_out
+from physgate.build.guide.cutting import cuts
 from physgate.build.guide.hazards import dangers
 from physgate.build.guide.quotes import Names, names_of
 from physgate.build.guide.schema import (
@@ -79,7 +79,7 @@ from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together, thread_of
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
-from physgate.build.guide.writer.notes import NoteError, NotThereError, Pointed, around, noted
+from physgate.build.guide.writer.notes import NoteError, NotThereError, Pointed, noted
 from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, side_of, stands_on
 from physgate.build.guide.writer.prompts import shown_for
 from physgate.build.guide.writer.quantities import (
@@ -413,7 +413,7 @@ class Building:
                 try:
                     quoted = noted(self.sources, one, self.quotable, self._names)
                     self._possible(quoted.text)
-                    if quoted.note in ours.quotes:
+                    if quoted in ours.quotes:
                         continue
                     if len(ours.quotes) >= MOST_IN_STEP:
                         msg = f"a step shows {MOST_IN_STEP} quotes at the most"
@@ -428,9 +428,7 @@ class Building:
                     left.append(f"{where}: {exc}")
                     ours.leave(self.sources, one)
                     continue
-                ours.quotes.append(quoted.note)
-                if not quoted.whole:
-                    ours.leave(self.sources, one)
+                ours.quotes.append(quoted)
         return found, left
 
     @cached_property
@@ -455,18 +453,36 @@ class Building:
             msg = "it states a torque, and what the design counts on to take that is in no list"
             raise NoteError(msg)
 
-    def _for_nothing(self, step: Step) -> list[str]:
-        """What to do about work the notes on a step describe for a part nobody can get."""
+    def _for_nothing(self, notes: Iterable[Pointed]) -> list[str]:
+        """The parts nobody can get that ``notes`` describe work for: a hole, or a cut."""
         said = " ".join(
             " ".join(self.sources.lines(one.file)[one.first - 1 : one.last])
-            for one in step.notes
+            for one in notes
             if one.file in self.quotable
         )
         return [
-            fixed.not_for(name)
-            for name, word in self._never_there.items()
-            if cuts(said) and word.search(said)
+            name for name, word in self._never_there.items() if cuts(said) and word.search(said)
         ]
+
+    def _where_it_is_done(
+        self, steps: Sequence[Step], missed: Mapping[str, int]
+    ) -> tuple[Step, ...]:
+        """The steps, with each note on work for a part nobody can get where that part is missed.
+
+        ``missed`` are the numbers of the first steps that fasten something with such a part. Of
+        any other note nothing says which step it is about, so it stays where the answer has it.
+        """
+        found = [list(step.notes) for step in steps]
+        for at, step in enumerate(steps):
+            for one in step.notes:
+                to = min((missed.get(name, 0) - 1 for name in self._for_nothing([one])), default=-1)
+                if to > at and len(found[to]) < MOST_UNSHOWN and one not in found[to]:
+                    found[at].remove(one)
+                    found[to].append(one)
+        return tuple(
+            step.model_copy(update={"notes": tuple(held)})
+            for step, held in zip(steps, found, strict=True)
+        )
 
     @cached_property
     def _clamped(self) -> dict[str, bool]:
@@ -512,21 +528,6 @@ class Building:
             name: min(at, max(told_at[name] - 1, 0)) if name in needed else at
             for name, at in found.items()
         }
-
-    def _cells_first(self, step: Step) -> bool:
-        """Whether the lines a step points at are on drilling or cutting, shown or not.
-
-        What the step itself says is asked once all of it is there (:mod:`..cutting`).
-        """
-        lines = [
-            (around(self.sources, one), self.sources.lines(one.file)[one.first - 1 : one.last])
-            for one in step.notes
-            if one.file in self.quotable
-        ]
-        cells = any(gives_power(one) for one in self.draft.guide.parts)
-        return any(cuts(" ".join(said)) for _, said in lines) and (
-            cells or any(says_kept_out(near) for near, _ in lines)
-        )
 
     @cached_property
     def _held(self) -> Held:
@@ -970,7 +971,7 @@ class Building:
         ready: dict[str, int] = {}
         missed: dict[str, int] = {}
         # First of all, for a step that does too much ends this early, and no note is lost by it.
-        notes, open_ = self._notes(ordered.given.steps)
+        _, open_ = self._notes(ordered.given.steps)
         self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in self._onto_first(ordered, at)}
@@ -1063,7 +1064,6 @@ class Building:
                 keeps = name in self.held.keeps
                 remarks.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
                 missed.setdefault(name, at + 1)
-            remarks += self._for_nothing(step)
             moved, start = self._moved(bench, began, start)
             for since in {began[name] for name in moved}:
                 now = done[since]
@@ -1088,12 +1088,8 @@ class Building:
                     source=AFTER if step.actions and len(refused) == before else BY_CODE,
                     id=f"step_{at + 1}",
                     title=words.title,
-                    before=(CELLS_OUT,) if self._cells_first(step) else (),
                     text=tuple(text),
                     remarks=tuple(remarks),
-                    quotes=tuple(notes[at].quotes),
-                    unshown=tuple(notes[at].unshown),
-                    warning=" ".join(notes[at].dangers) or None,
                     tools=words.tools,
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
@@ -1131,6 +1127,22 @@ class Building:
         done = self._told_apart(done, subjects, ordered.given.front)
         self._first_in = first_in
         self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
+        # What a note is about is known once each step has said what it fastens.
+        moved_to = self._where_it_is_done(ordered.given.steps, missed)
+        notes, _ = self._notes(moved_to)
+        done = [
+            step.model_copy(
+                update={
+                    "remarks": (
+                        *step.remarks, *map(fixed.not_for, self._for_nothing(given.notes))
+                    ),
+                    "quotes": tuple(said.quotes),
+                    "unshown": tuple(said.unshown),
+                    "warning": " ".join(said.dangers) or None,
+                }
+            )
+            for step, given, said in zip(done, moved_to, notes, strict=True)
+        ]  # fmt: skip
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
 

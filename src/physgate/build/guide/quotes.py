@@ -13,8 +13,8 @@ to be harmless:
 - what turns a sentence round is in it whole: a bracket that is open, a "wrong" or an "instead"
   refuses it.
 
-What stands before a line, and can turn it round, is read in the writer's notes. A refused quote is
-not lost: the step says that the design has more to say, and where.
+A quote is a whole paragraph, item or row with its headings: the writer's notes see to that. A
+refused one is not lost: the step says that the design has more to say, and where.
 """
 
 from __future__ import annotations
@@ -126,7 +126,7 @@ _KEPT_OUT = re.compile(
 _FACING_WORDS = (
     "a an all and are as at back be board boards body both breakout camera chip down end ends "
     "face faces facing flat forward forwards front has imu in inward inwards is it its left "
-    "lens lie lies must of on out outward outwards rear right round same sensor sensors side "
+    "floor lens lie lies must of on out outward outwards rear right round same sensor sensors side "
     "sides sit sits stand stands straight the their to top toward towards up upward upwards "
     "upright way with"
 )
@@ -145,9 +145,7 @@ _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     for why, pattern in (
         (
             "it speaks of something that runs or moves by itself",
-            r"(?<!above )\brunning\b(?! torque)"
-            r"|\brun\b(?! (?:the |each |a )?(?:lock ?-?)?nuts? (?:down|up)\b| it down\b)"
-            r"|\bwhile\b[^.;]*\b(?:turn|mov|rotat|swing)(?:s|es|ing|e)\b"
+            r"\bwhile\b[^.;]*\b(?:turn|mov|rotat|swing)(?:s|es|ing|e)\b"
             r"|\bas\b (?:the |it )[^.;]{0,30}\b(?:turn|mov|rotat)(?:s|es|ing|e)\b"
             r"|\b(?:robot|motors?|gearmotors?|it) (?:is |are |be )?(?:on|up)\b(?! (?:the|a|its)\b)"
             r"|\bturn(?:s|ed)? (?:\w+ ){0,3}on\b(?! (?:the|a|its)\b)",
@@ -160,8 +158,7 @@ _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         (
             "it takes away what holds or protects something",
             r"\b(?:no|not|never|without|instead)\b(?:\W+\w+){0,3}?\W+"
-            r"(?:clamp\w*|cover\w*|clean\w*|check\w*|support\w*)\b"
-            r"|\bleaves? (?:\w+ ){1,4}(?:off|out|loose)\b",
+            r"(?:clamp\w*|cover\w*|clean\w*|check\w*|support\w*)\b",
         ),
         ("a bracket in it says no more than a no", r"\((?:\W*(?:no|not|never|was|or|but))\W*\)"),
     )
@@ -179,7 +176,8 @@ _BETWEEN = r"(?: ?(?:x|\u00d7|to|and|or|,|, and|by|\u00b1|-|\u2013|/) ?)"
 _NUMBERS = re.compile(
     rf"(?<![\w.])(?:M\d{{1,2}}(?:\.\d)?(?: ?[x\u00d7] ?\d{{1,3}}(?:\.\d)?)?\b"
     rf"|(?:ISO|DIN|EN) \d{{2,5}}(?:-\d{{1,3}})?\b"
-    rf"|[Ss]teps? \d{{1,2}}\b"
+    # A step is only named to say when something is done, and never what becomes of the step.
+    rf"|\b[Bb]efore step \d{{1,2}}\b|\(step \d{{1,2}}\)"
     rf"|[xyzXYZ](?: (?:=|is|is at|at))? {_NUMBER}(?:{_BETWEEN}{_NUMBER}){{0,3}}"
     rf"(?: ?{_UNIT}(?!\w))?"
     rf"|{_NUMBER}(?:(?: ?{_UNIT})?{_BETWEEN}{_NUMBER}){{0,5}} ?{_UNIT}(?!\w)"
@@ -222,7 +220,9 @@ def _of_parts(names: Names) -> re.Pattern[str] | None:
         and len(one.split()) <= _LONGEST_NAME
         and (not _ELECTRICAL.search(_OF_THE_BENCH.sub("part", one)))
         and not any(pattern.search(one) for _, pattern in _REFUSED)
-        and not re.search(r"\b(?:while|to|not|no|never|and|or|you|it|is|are|runs?)\b", one)
+        and not re.search(
+            r"\b(?:while|to|not|no|never|and|or|you|it|is|are|runs?|starts?|skip)\b", one
+        )
     )
 
 
@@ -281,7 +281,7 @@ def quote_faults(text: str, names: Names = NO_NAMES) -> tuple[str, ...]:
         found.append(f"it has words this guide does not know: {', '.join(strange[:6])}")
     found += [why for why, pattern in _REFUSED if pattern.search(rest)]
     found += _turned_round(asked)
-    if any(cuts(one) and re.search(r"\bh[eo]ld", one, re.IGNORECASE)
+    if any(cuts(one) and re.search(r"\b(?:h[eo]ld|keep|kept)", one, re.IGNORECASE)
            and _BY_HAND.search(one) for one in asked):  # fmt: skip
         found.append("it brings the reader's body to what can hurt it")
     if tells_of_power(text):

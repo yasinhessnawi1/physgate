@@ -22,8 +22,9 @@ from physgate.build.guide.cutting import comes_before
 from physgate.build.guide.schema import DesignNote, FromRun
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.joints import Held
-from physgate.build.guide.writer.notes import NoteError
-from physgate.build.guide.writer.steps import Ordered
+from physgate.build.guide.writer.notes import NoteError, Pointed
+from physgate.build.guide.writer.sections import read
+from physgate.build.guide.writer.steps import Assembly, Ordered, Step
 from physgate.build.guide.writer.tables import Torque
 
 # -- before you start ----------------------------------------------------------------------------
@@ -112,10 +113,52 @@ def test_a_step_says_what_to_do_about_the_holes(tmp_path: Path) -> None:
     building = _without_sleeves()
     building.sources = SimpleNamespace(lines=lambda _: ["Ream each hole until a sleeve goes in."])
     building.__dict__["quotable"] = frozenset({"a.md"})
-    step = SimpleNamespace(notes=[SimpleNamespace(file="a.md", first=1, last=1)])
-    assert building._for_nothing(step) == [said]
+    notes = [Pointed(file="a.md", first=1, last=1)]
+    assert building._for_nothing(notes) == ["sleeve"]
     building.sources = SimpleNamespace(lines=lambda _: ["Put a sleeve in each hole."])
-    assert building._for_nothing(step) == []
+    assert building._for_nothing(notes) == []
+
+
+def test_a_note_on_work_for_what_is_missed_stands_where_it_is_missed_first() -> None:
+    """And one of which nothing says what it is about stays where the answer has it."""
+    building = _without_sleeves()
+    lines = ["Ream each hole until a sleeve goes in.", "Clean the plate."]
+    building.sources = SimpleNamespace(lines=lambda _: lines)
+    building.__dict__["quotable"] = frozenset({"a.md"})
+    ream, clean = (Pointed(file="a.md", first=n, last=n) for n in (1, 2))
+    steps = [Step(brings=("frame",), notes=(ream, clean)), Step(brings=("lid",)),
+             Step(brings=("tray",), notes=(ream,))]  # fmt: skip
+    for missed, notes in (
+        ({"sleeve": 2}, [(clean,), (ream,), (ream,)]),
+        ({"sleeve": 1}, [(ream, clean), (), (ream,)]),
+        ({}, [(ream, clean), (), (ream,)]),
+    ):
+        assert [one.notes for one in building._where_it_is_done(steps, missed)] == notes
+    # None of them is a quote, so a step that already has as many as it shows takes them too.
+    full = (clean,) * 5
+    steps = [Step(brings=("frame",), notes=(ream,)), Step(brings=("lid",), notes=full)]
+    moved = building._where_it_is_done(steps, {"sleeve": 2})
+    assert [one.notes for one in moved] == [(), (*full, ream)]
+
+
+def test_the_page_has_the_pointer_and_the_question_at_the_step_that_misses_the_part() -> None:
+    building = _without_sleeves()
+    rest, ream = building.sources, ["Ream each hole until a sleeve goes in."]
+    building.sources = SimpleNamespace(
+        lines=lambda name: ream if name == "a.md" else rest.lines(name), work=rest.work
+    )
+    building.__dict__["quotable"] = frozenset({"a.md"})
+    steps = cart._good()
+    steps[0]["notes"] = [{"file": "a.md", "first": 1, "last": 1}]
+    answer, why = read(Assembly, {"steps": steps})
+    assert answer is not None, why
+    answer = building._without_later(answer)
+    brings, told, _ = building.brings(answer.steps)
+    _, done, _, _ = building.steps(Ordered(answer, brings, told))
+    asks = fixed.not_for("sleeve")
+    # The first step lays the motor down, and the second fastens the deck to it.
+    assert [n for n, one in enumerate(done) if one.unshown] == [1]
+    assert [n for n, one in enumerate(done) if asks in one.remarks] == [1]
 
 
 # -- what a set screw holds ----------------------------------------------------------------------

@@ -5,7 +5,9 @@ So this is the other way round. These are the plain words of someone who makes, 
 parts at a bench, each written out in every form it may have. A word that is not here refuses the
 quote, however harmless it is, and the reader is told where the design's own line stands.
 
-What is left out on purpose: every word for giving power, heat, fire and chemicals; for computers,
+What is left out on purpose: every word for giving power, heat, fire and chemicals; every word that
+starts something, lets it run or tries it out, or that leaves a step out or goes past it, also where
+it means no more than a nut that is run down; for computers,
 messages and links; for hands, eyes and what protects them, but for "by hand"; for how the design
 came to be; and for this guide's own steps, warnings and stops.
 """
@@ -17,10 +19,10 @@ _SMALL = """
 a about above across after again against all along also among an and any anywhere apart are around
 as aside at away back be because been before behind being below beneath beside between beyond both
 but by can cannot do does doesn't don't down during each either else enough every everything
-exactly few first five for four from fully further goes half has have having here how if in inside
+exactly few first five for four from fully further half has have having here how if in inside
 instead into is isn't it its itself just last later least less long many may more most much must
 neither never next no none nor not nothing now of off on once one only onto or other others
-otherwise out outside over own past per plus rather same second see several should six so some
+otherwise out outside over own per plus rather same second see several should six so some
 still such than that the their them then there these they third this those three through throughout
 to together too toward towards twice two under until unto up upon was well were what when where
 whether which while whole whose why will with within without won't would wrong yet you
@@ -36,21 +38,21 @@ clear cleared clears clip clipped close closed come comes count counter-bore cou
 counterbored counterbores countersink countersunk cover covered covers cut cuts cutting damage
 damages deburr deburred do done draw drawn drill drilled drilling drills drop dropped drops dry
 ease enlarge enter enters even fall falls fasten fastened fastening feel fill fills find fit fits
-fitted fitting fix fixed fixing flex flip fold folded follow give given gives glue glued go grip
+fitted fitting fix fixed fixing flex flip fold folded follow give given gives glue glued grip
 grips guide hang hangs held hold holding holds insert inserted keep keeps kept laid lay lean leans
-leave leaves lie lies lift lifted line lined locate located lock locked locks loosen loosened lower
+lie lies lift lifted line lined locate located lock locked locks loosen loosened lower
 lowered lubricate lubricated made make makes mark marked match matches mate mated mates mating
 measure measured meet meets mesh meshes meshing mill milled modelled mount mounted move moved moves
 note open open-ended opened order pass passed passes patch patched place placed point points
 position positioned press pressed presses prevent prevents print printed printing prints pull
 pulled push pushed pushes put puts raise raises reach reached reaches ream reamed reaming
 reassemble reassembled reassembly received remove removed repeat replace replaced replaces rest
-resting rests reverse reversed rotate rotation round rounded rub run sand sanded saw sawn screw
+resting rests reverse reversed rotate rotation round rounded rub sand sanded saw sawn screw
 screwed screws seat seated seating seats seen separate set sets show shows sit sits sitting slide
 slides sliding slip slips slot slotted smooth space spaced spread square squared squeeze stand
-standing stands start starts stay stays stick sticks stiffen store supplied support supported
-supports swing take taken tap taper tapered tapers tapped test tested thread threaded tighten
-tightened tightening tilt tilted tip tipped tips torque torqued touch touches trim trimmed try turn
+standing stands stay stays stick sticks stiffen store supplied support supported
+supports swing take taken tap taper tapered tapers tapped thread threaded tighten
+tightened tightening tilt tilted tip tipped tips torque torqued touch touches trim trimmed turn
 turned turning turns twist use used uses wait widen wipe wrap
 """
 
@@ -69,7 +71,7 @@ fillet fillets fit flange flanges flat flats floor foam foot frame frames fricti
 gauge gauges gear gearbox gearboxes gearmotor gearmotors gears glass-filled grease groove grooves
 grub guides half halves handle head heads heel height heights hex hexagon hinge hole holes home
 hook hooks hoop horn housing housings hub hubs inch inlet interference item jaw jaws jig joint
-joints key keys keyway kit knife layer layers leg legs length lengths lens level lever levers lid
+joints key keys keyway kit knife layer layers leg legs length lengths lens level lid
 limit lip lips list lock-nut locker locknut locknuts loop lubricant lug lugs machine mandrel margin
 mass mat metal metals middle mm motor motors mounts nose notch notches number nut nuts nylon o oil
 oring pad pads pair pairs panel panels paper part parts pattern peg pegs petg piece pieces pilot
@@ -79,7 +81,7 @@ profile ptfe rack radius rail rails ramp resin rib ribs rim rims ring rings rive
 roller room root row rows rubber rule ruler scale screwdriver screwdrivers section sections shaft
 shafts shank shape sheet shelf shell shells shim shims shoulder shoulders side sides silicone size
 sizes sleeve sleeves slope sloped slopes slots socket-head spacer spacers spacing spanner spanners
-spare spline spot spring springs stack stacks stainless standoff standoffs steel step stock
+spare spline spot spring springs stack stacks stainless standoff standoffs steel stock
 straight strap straps stress stresses strip strips strut stud studs surface surfaces tab table
 tables tabs tang tape teeth thickness thread's thread-lock threadlock threads tolerance tool tools
 tooth top tops track travel tray trays tube tubes tyre tyres underside upright uprights value
@@ -100,7 +102,7 @@ longest longitudinal loose loosely low lowest main maximum mean minimum minute m
 mirrored moderate moulded narrow near nearest nearly new nominal normal normally opposite optional
 order outboard outer outermost outward outwards overall own pan parallel perpendicular pitch plain
 positive prevailing proper properly proud radial rear rectangular remaining remnant required right
-rigid roll rough roughly running seconds service sharp sideways similar single slack slight
+rigid roll rough roughly seconds service sharp sideways similar single slack slight
 slightly slow slowly small smaller smallest snug snugly soft solid spare speed standard steady
 sticky stiff sufficient suitable tall taller tallest thick thicker thin thinner threadless tight
 tightly time times true undamaged undersized uniform unthreaded upper upward upwards usual usually
@@ -117,17 +119,20 @@ WORKSHOP: frozenset[str] = frozenset(
     " ".join((_SMALL, _DOING, _THINGS, _HOW, _GRADES)).split()
 )  # fmt: skip
 
-#: What the headings of a design's documents are made of besides.
-_OF_DOCUMENTS = """
-acceptance access and appendix approach balancing basis bom calculation checklist criteria
-criterion data design details dfm dimensions document drawing drawings evidence fabrication
-fastening files geometry handling hardware installation instructions integration interface
-interfaces introduction layout list loads maintenance making manufacture manufacturing margins
-material materials mechanical mechanics module modules notes overview parts pose postprocessing
-procedure process production properties purpose readme record reference references requirements
-result results room schedule scope sequence skill source sources specification stages strength
-structural structure subtask summary system tolerances tooling workshop
+#: The words that hold a sentence together. A name that has one of them says something.
+SMALL_WORDS: frozenset[str] = frozenset(_SMALL.split())
+
+_DOCUMENT = """
+access and appendix assembly checklist design dfm document files in installation integration
+introduction manufacture manufacturing mechanical module modules notes of order overview procedure
+readme record scope sequence skill specification std summary the tool
 """
 
-#: The words that a heading may have, which is read and never printed.
-OF_A_HEADING: frozenset[str] = WORKSHOP | frozenset(_OF_DOCUMENTS.split())
+#: The words of a heading that says which part of a document this is, and nothing of the work. A
+#: heading of these alone is left out of a quote: so no word is here that names a part, a
+#: condition or a deed.
+OF_A_DOCUMENT: frozenset[str] = frozenset(_DOCUMENT.split())
+#: And those that the title of a record may have besides, with the names of the design's parts.
+OF_A_TITLE: frozenset[str] = frozenset(
+    {"head", "kit", "mass", "on", "parts", "printed", "properties", "robot"}
+)
