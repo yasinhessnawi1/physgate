@@ -21,6 +21,7 @@ from ui_models_rig import STEP, glb_bytes
 
 from physgate.build.guide.cutting import CELLS_OUT, with_cells_out
 from physgate.build.guide.folder import guide_of
+from physgate.build.guide.stops import NO_ASSEMBLY
 from physgate.build.guide.warnings import warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -457,7 +458,7 @@ def guide_data() -> dict[str, Any]:
             {
                 "see": "Nothing happens",
                 "reason": "No power",
-                "fix": "Plug it in.",
+                "fix": "Look for a loose wire.",
                 "source": AFTER,
             }
         ],
@@ -558,7 +559,7 @@ def new_guide_data() -> dict[str, Any]:
             "remarks": ["Its wires hold the capacitor."],
             "quotes": [
                 {
-                    "text": "Ream the bore of the deck to 4.1 mm before the shaft goes in.",
+                    "text": "Ream the bore of the deck to 4.1 mm before the shaft is in.",
                     "before": True,
                     "source": {"kind": "run", "file": "modules/stand/assembly.py"},
                 },
@@ -682,6 +683,8 @@ def unfinished_guide_data() -> dict[str, Any]:
     del held["front"]
     held["found_after"][0]["step"] = None
     held["tests"][0]["steps"][0]["shows"].pop()
+    for one in (*held["program"], *held["tests"]):
+        one["steps"][-1]["text"] = NO_ASSEMBLY
     for one in (*held["making"], *held["power_nets"]):
         one["source"] = AFTER
     return held

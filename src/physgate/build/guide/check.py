@@ -601,6 +601,13 @@ def _stops(guide: Guide) -> list[str]:
                 _gives(guide, one) for one in held.steps if not one.stops
             ):
                 found.append(f"the list {held.id} leads to power, and {asked[0]}")
+            # The one who reads this page alone has to learn of each question there.
+            told = " ".join(one.text for one in held.steps if one.stops)
+            found += [
+                f"the list {held.id} does not say why it stops: {one}"
+                for one in asked
+                if one not in told
+            ]
     waits = bool(asked) or any(one.stops for held in guide.tests for one in held.steps)
     if not waits:
         found += _battery_goes_in(guide)
@@ -628,7 +635,7 @@ def _quoted(guide: Guide) -> list[str]:
     ]
     if guide.schema_ != FIRST_SCHEMA:
         found += [
-            f"the step {one} drills, cuts or files, and does not begin with the cells out"
+            f"the step {one} may drill or cut, and does not begin with the cells out"
             for one in without_cells_out(guide)
         ]
         found += [
@@ -658,6 +665,7 @@ def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
             )
             for one in guide.assembly
         ]
+        said += [("page on troubles", (one.see, one.reason, one.fix)) for one in guide.troubles]
     said += [(f"wiring step {one.id}", (one.title, one.text, one.warning)) for one in guide.wiring]
     lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
     lists += [

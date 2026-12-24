@@ -171,7 +171,7 @@ _LIVE_WORDS = re.compile(
     rf"|\b(?:plug|attach|join|hook|solder|wire|insert|put|push|slide|place|lay|set|clip)\b"
     rf".*{_SOURCE}"
     r"|(?<!the )(?<!that )(?<!its )(?<!a )\bplug\b.*\b(?:in|into|usb|cable|board|computer)\b"
-    r"|\busb\b.*\b(?:in|into)\b"
+    r"|\busb\b.*\b(?:in|into)\b|\b(?:try|use|take|fit) (?:another|a|the|its) (?:\w+ )?usb\b"
     r"|\bgive\b.*\bpower\b"
     r"|\b(?:switch|turn|power)(?: \w+){0,4} (?:on|up)\b(?! (?:the|each|its|a)\b)"
     r"|\b(?:switch|turn|power) (?:on|up)\b"

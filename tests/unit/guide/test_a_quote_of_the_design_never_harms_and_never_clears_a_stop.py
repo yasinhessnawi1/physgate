@@ -21,8 +21,6 @@ from physgate.build.guide.check import check
 from physgate.build.guide.cutting import (
     CELLS_OUT,
     cuts,
-    cutting,
-    says_kept_out,
     with_cells_out,
     without_cells_out,
 )
@@ -36,8 +34,7 @@ from physgate.build.guide.schema import (
     _newer,
 )
 from physgate.build.guide.stops import tells_of_power
-from physgate.build.guide.warnings import gives_power
-from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
+from physgate.build.guide.writer.notes import NoteError, Pointed, noted
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.work import Sources
 
@@ -47,7 +44,7 @@ GOOD = (
     "Ream each hole until a sleeve slides in by hand (3.40 to 3.45 mm). Never press a sleeve in.",
     "Press each pad in, its taller edge inboard, with the contact adhesive on the pocket's walls.",
     "The gears are sharp at their rims: turn the shaft by the collar, and not by the teeth.",
-    "Run the nut down until the washer under it no longer turns by finger; back it off 90 deg.",
+    "Turn the nut down until the washer under it no longer turns by finger; back it off 90 deg.",
     # That the cells come out, or that something is disconnected, is what a builder must read.
     "Remove the battery before you drill the plate, and clamp the plate to the bench.",
     "Take the four AA cells out.",
@@ -165,9 +162,9 @@ def test_letters_and_breaks_do_not_get_a_harmful_line_through(text: str) -> None
 
 
 NOTES = """\
-# The stand
+# Assembly
 
-Some words on the plate. Drill the hole to **3.4 mm** (see `params.py`), by hand
+Clean the plate. Drill the hole to **3.4 mm** (see `params.py`), by hand
 at low speed, and do not
 press the sleeve in until the plate is clean. The rest
 is on the left.
@@ -193,14 +190,15 @@ def _quote(first: int, last: int, text: str = NOTES, name: str = whole.NOTES) ->
 
 def test_a_quote_is_whole_sentences_without_the_marks_of_a_layout() -> None:
     whole_one = (
-        "Drill the hole to 3.4 mm (see \u2026), by hand at low speed, and do not press the sleeve "
-        "in until the plate is clean."
+        "Clean the plate. Drill the hole to 3.4 mm (see \u2026), by hand at low speed, and do not "
+        "press the sleeve in until the plate is clean. The rest is on the left."
     )
-    # Whichever line of the sentence is pointed at, no half of it can turn into its opposite.
-    assert _quote(4, 4) == whole_one
-    assert _quote(5, 5).startswith(whole_one)
-    assert _quote(8, 8) == "Ream the bore to 4.1 mm with the plate in a vice (\u2026)."
-    assert _quote(10, 10) == "Press the block on for 30 s with 2 N\u00b7m."
+    # Whichever line of the paragraph is pointed at, no part of it can turn into its opposite.
+    assert [_quote(n, n) for n in (3, 4, 5, 6)] == [whole_one] * 4
+    # An item of a list has the paragraph with it that begins the list.
+    ream = "Ream the bore to 4.1 mm with the plate in a vice (\u2026)."
+    assert _quote(8, 8) == _quote(9, 9) == f"{whole_one} {ream}"
+    assert _quote(10, 10) == f"{whole_one} Press the block on for 30 s with 2 N\u00b7m."
     assert _quote(14, 14) == "What: press the block on, its long side to the front"
 
 
@@ -276,7 +274,7 @@ def _at(line: int, last: int | None = None, file: str = whole.NOTES) -> dict[str
 
 
 def test_a_quote_stands_at_its_step_with_the_file_it_is_from(tmp_path: Path) -> None:
-    guide = _with_notes(tmp_path, _at(2), text=f"# Stand\n{SAID}\n")[0].guide
+    guide = _with_notes(tmp_path, _at(2), text=f"# Assembly\n{SAID}\n")[0].guide
     (quote,) = guide.assembly[1].quotes
     assert (quote.text, quote.source.file) == (SAID, whole.NOTES)
     assert guide.assembly[0].quotes == ()
@@ -359,25 +357,19 @@ def _served() -> Guide:
     return Guide.model_validate_json(json.dumps(warned_data(new_guide_data())))
 
 
-def test_a_step_that_drills_begins_with_the_cells_out(tmp_path: Path) -> None:
-    """The design has a battery, so the program says it itself, whether or not its text does."""
-    drills = "Drill the hole of the plate to 3.4 mm by hand, at low speed."
-    guide = _with_notes(tmp_path, _at(1), text=f"{drills}\n\n{SAID}\n")[0].guide
+@pytest.mark.parametrize("text", [SAID, "Connect the battery to the board now."])
+def test_a_step_with_a_note_begins_with_the_cells_out(tmp_path: Path, text: str) -> None:
+    """Whether the note is shown or only pointed at, and whatever it speaks of."""
+    guide = _with_notes(tmp_path, _at(1), text=f"{text}\n")[0].guide
+    assert bool(guide.assembly[1].quotes) is (text == SAID)
+    assert bool(guide.assembly[1].unshown) is (text != SAID)
     assert guide.assembly[1].before == (CELLS_OUT,)
     # The first step brings a plate of cut metal, and its warning speaks of files and drills.
     assert guide.assembly[0].before == (CELLS_OUT,)
     assert not tells_of_power(CELLS_OUT)
     (tmp_path / "other").mkdir()
-    other = _with_notes(tmp_path / "other", _at(3), text=f"{drills}\n\n{SAID}\n")[0].guide
+    other = _with_notes(tmp_path / "other", text=f"{text}\n")[0].guide
     assert other.assembly[1].before == ()
-
-
-def test_the_cells_are_out_too_where_the_line_on_drilling_is_not_shown(tmp_path: Path) -> None:
-    text = "Drill the gimbal of the plate to 3.4 mm by hand."
-    step = _with_notes(tmp_path, _at(1), text=text)[0].guide.assembly[1]
-    assert step.quotes == ()
-    assert step.unshown
-    assert step.before == (CELLS_OUT,)
 
 
 @pytest.mark.parametrize(
@@ -400,9 +392,20 @@ def test_the_cells_are_out_too_where_the_line_on_drilling_is_not_shown(tmp_path:
         "File the edge until it is smooth.",
         "Clamp it before you drill, cut or bend it.",
         "Remove the burrs with a file.",
+        "Bore the hub to 6 mm.",
+        "Make a 3 mm hole through the deck.",
+        "Put a slot 3 mm wide in the deck.",
+        "Notch the edge of the deck by 2 mm.",
+        "Bevel the edge of the plate.",
+        "Tap M3 threads into the two holes.",
+        "Thread the two holes of the plate to M3.",
+        "Round off the corner of the plate.",
+        "Taper the end of the shaft by 1 mm.",
+        "Smooth the edge of the plate down by 1 mm.",
+        "Take 1 mm off the end of the shaft.",
     ],
 )
-@pytest.mark.parametrize("where", ["text", "remarks", "warning", "rule_warnings", "quotes"])
+@pytest.mark.parametrize("where", ["text", "remarks", "warning", "rule_warnings"])
 def test_a_step_that_cuts_says_so_first_wherever_its_words_come_from(text: str, where: str) -> None:
     good = _served()
     held: dict[str, Any] = {
@@ -410,7 +413,6 @@ def test_a_step_that_cuts_says_so_first_wherever_its_words_come_from(text: str, 
         "remarks": (text,),
         "warning": text,
         "rule_warnings": (RuleWarning(rule="sharp_metal", text=text),),
-        "quotes": (DesignNote(source=FromRun(kind="run", file="a.md"), text=text),),
     }
     step = good.assembly[0].model_copy(update={where: held[where], "before": ()})
     guide = good.model_copy(update={"assembly": (step, *good.assembly[1:])})
@@ -424,42 +426,17 @@ def test_a_step_that_cuts_says_so_first_wherever_its_words_come_from(text: str, 
     assert twice.assembly[0].before == (CELLS_OUT, "Clear the table.")
 
 
-def test_a_design_without_cells_has_none_to_take_out() -> None:
-    good = _served()
-    parts = tuple(one for one in good.parts if not gives_power(one))
-    step = good.assembly[0].model_copy(update={"text": ("Ream the bore.",), "before": ()})
-    bare = good.model_copy(update={"parts": parts, "assembly": (step,)})
-    assert cutting(bare) == ()
-    out = DesignNote(source=FromRun(kind="run", file="a.md"), text="Take the four AA cells out.")
-    said = bare.model_copy(update={"assembly": (step.model_copy(update={"quotes": (out,)}),)})
-    assert cutting(said) == (step.id,)
-
-
 @pytest.mark.parametrize(
-    "text", ["Press the block on for 30 s.", "The file of the plate is on the left."]
+    "text",
+    [
+        "Press the block on for 30 s.",
+        "The file of the plate is on the left.",
+        "Slide the key into the slot of the hub, and put the screw into the hole.",
+        "The bore is on the left.",
+    ],
 )
 def test_what_cuts_nothing_needs_no_such_line(text: str) -> None:
     assert not cuts(text)
-
-
-def test_the_text_round_a_note_may_say_that_the_cells_come_out() -> None:
-    text = (
-        "3. Drill the frame to match, the kit's cells out:\n   - Lay the plate on the rail.\n"
-        "   - Drill 3.4 mm through both walls.\n4. Ream the bore.\n"
-    )
-    sources = Sources(rig.work({whole.NOTES: text.encode()}))
-    assert says_kept_out(around(sources, Pointed(file=whole.NOTES, first=3, last=3)))
-    assert not says_kept_out(around(sources, Pointed(file=whole.NOTES, first=4, last=4)))
-
-
-def test_a_row_is_quoted_without_the_column_on_where_it_is_from() -> None:
-    text = (
-        "| Step | Value | Source |\n|---|---|---|\n"
-        "| the nut | run it down until the washer is held, then back it off 90 deg | our choice |\n"
-    )
-    assert _quote(3, 3, text) == (
-        "Step: the nut; Value: run it down until the washer is held, then back it off 90 deg"
-    )
 
 
 def _quoting(guide: Guide, text: str, times: int = 1) -> Guide:
@@ -521,11 +498,11 @@ def test_a_hazard_that_is_no_quote_still_reaches_the_reader(
 def test_a_note_that_is_not_shown_is_pointed_at_and_one_that_is_not_there_is_not(
     tmp_path: Path,
 ) -> None:
-    text = f"Connect the battery to the board now.\n\n{SAID}\nThe gimbal is\non the plate.\n"
-    more = [_at(1), _at(1), _at(3), _at(4, 5), _at(9), _at(1, file="modules/other.md")]
+    text = f"Connect the battery to the board now.\n\n{SAID}\n\nThe gimbal is\non the plate.\n"
+    more = [_at(1), _at(1), _at(3), _at(5, 6), _at(9), _at(1, file="modules/other.md")]
     step = _with_notes(tmp_path, *more, text=text)[0].guide.assembly[1]
     assert [one.text for one in step.quotes] == [SAID]
-    assert [(one.first.value, one.last.value) for one in step.unshown] == [(1, 1), (4, 5)]
+    assert [(one.first.value, one.last.value) for one in step.unshown] == [(1, 1), (5, 6)]
     assert step.warning is None
 
 
@@ -534,13 +511,6 @@ def test_a_quote_past_the_most_of_a_step_is_pointed_at(tmp_path: Path) -> None:
     notes = [_at(2 * n + 1) for n in range(7)]
     step = _with_notes(tmp_path, *notes, text=text)[0].guide.assembly[1]
     assert (len(step.quotes), len(step.unshown)) == (5, 2)
-
-
-def test_a_quote_that_begins_later_than_its_lines_is_pointed_at_too(tmp_path: Path) -> None:
-    text = f"The gimbal of the plate is\nmade of brass. {SAID}\n"
-    step = _with_notes(tmp_path, _at(2), text=text)[0].guide.assembly[1]
-    assert [one.text for one in step.quotes] == [SAID]
-    assert [(one.first.value, one.last.value) for one in step.unshown] == [(2, 2)]
 
 
 def test_a_guide_with_such_a_pointer_is_of_the_second_version(tmp_path: Path) -> None:

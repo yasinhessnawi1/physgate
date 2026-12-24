@@ -175,7 +175,7 @@
         ],
         "aside": [],
         "before": [
-          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out while you drill, cut, ream or file."
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out for the whole of this step."
         ],
         "blocked": [],
         "camera": {
@@ -206,7 +206,7 @@
               "file": "modules/stand/assembly.py",
               "kind": "run"
             },
-            "text": "Ream the bore of the deck to 4.1 mm before the shaft goes in."
+            "text": "Ream the bore of the deck to 4.1 mm before the shaft is in."
           },
           {
             "before": false,
@@ -1579,7 +1579,7 @@
     "title": "Build a small stand",
     "troubles": [
       {
-        "fix": "Plug it in.",
+        "fix": "Look for a loose wire.",
         "reason": "No power",
         "see": "Nothing happens",
         "source": {
@@ -1783,6 +1783,6 @@
     }
   },
   "progress": null,
-  "sha256": "0b648eaa7ff45a4261098a4ec2b5dcaddf1aa4ea636ae687421ce42a7d3954f2",
+  "sha256": "01d10c5c5f6556f2014a3970a161539bc86edbf7677724c65f9d94ffdf043901",
   "state": "shown"
 }

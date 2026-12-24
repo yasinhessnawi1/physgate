@@ -968,7 +968,7 @@
     "title": "Build a small stand",
     "troubles": [
       {
-        "fix": "Plug it in.",
+        "fix": "Look for a loose wire.",
         "reason": "No power",
         "see": "Nothing happens",
         "source": {
@@ -1045,6 +1045,6 @@
     }
   },
   "progress": null,
-  "sha256": "464e70b1299ee4cb8f300fbb3725e256d85e021ad63c96c2d4ca7058e4b16b7a",
+  "sha256": "d3feaf784c28da79d13f1ae46f77f70a400228fbbeb273516c928ea761b9f0af",
   "state": "shown"
 }

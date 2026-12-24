@@ -1,9 +1,10 @@
 """Which steps take a tool to something that cuts, and that the cells are out before one does.
 
-A drill, a saw or a file that goes through a cell sets it on fire. So a step that drills, cuts or
-files says first that every battery is out, wherever its words come from: the program's own lines,
-a safety warning beside them, or a quote of the design. The writer puts the sentence there, and the
-checker asks for it again.
+A drill, a saw or a file that goes through a cell sets it on fire. No list of words is known to
+have every way to say that something is cut. So each step that shows a quote of the design, or sends
+its reader to lines that are not shown, says first that every battery is out, whatever those say.
+So does a step whose own lines, or a safety warning beside them, speak of such work. The writer
+puts the sentence there, and the checker asks for it again.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ import re
 from collections.abc import Iterable, Iterator
 
 from physgate.build.guide.schema import AssemblyStep, Guide
-from physgate.build.guide.warnings import gives_power
 
 _VERBS = (
     r"(?:bor(?:e|es|ed|ing) out|chamfer(?:s|ed|ing)?|counter-?bor(?:e|es|ed|ing)"
@@ -24,7 +24,15 @@ _VERBS = (
 )
 _CUTS = re.compile(
     rf"\b{_VERBS}\b|\bfiles?\b(?! of)|\btap (?:the|each|a)\b"
-    r"|\bopen (?:\w+ ){1,4}(?:with|to) (?:a |the )?\d",
+    r"|\bopen (?:\w+ ){1,4}(?:with|to) (?:a |the )?\d"
+    # The same words name a thing too, so they are asked for as something to do.
+    r"|(?:^|[.;:,(] ?|\b(?:and|then|to|must) )(?:bore|slot|notch|bevel|taper|tap|thread|spot)"
+    r" (?:the|each|a|an|both|all|two|three|four|\d+|M\d\S*)\b"
+    r"|\b(?:make|put) (?:an?|the|both|two|three|four|\d+)(?: [\d.]+ ?mm)?(?: \w+)?"
+    r" (?:holes?|slots?|notch(?:es)?|grooves?|threads?)\b"
+    r"|\bround(?:s|ed|ing)? (?:\w+ ){0,4}off\b|\bsmooth(?:s|ed|ing)? (?:the|each|down)\b"
+    r"|\btak(?:e|es|ing) (?:about )?[\d.]+ mm (?:off|from)\b"
+    r"|\bbreak (?:the|each|all) (?:sharp )?edges?\b",
     re.IGNORECASE,
 )
 #: What is said to come before the assembly, and what is cut only once parts are in place.
@@ -40,13 +48,7 @@ _IN_PLACE = re.compile(
 #: Said before anything else of such a step.
 CELLS_OUT = (
     "First see that every battery and every cell is out of the robot, and that nothing has power. "
-    "They stay out while you drill, cut, ream or file."
-)
-_OUT = re.compile(
-    r"\b(?:cells?|batter(?:y|ies)|packs?|power|supply|mains)\b(?: \w+){0,2} (?:out|away|off"
-    r"|removed|unplugged|disconnected)\b|\b(?:remove|disconnect|unplug)\b(?: \w+){0,3}"
-    r" (?:cells?|batter(?:y|ies)|packs?|power|supply|cable)\b",
-    re.IGNORECASE,
+    "They stay out for the whole of this step."
 )
 
 
@@ -65,32 +67,22 @@ def comes_before(text: str) -> bool:
     return cuts(text) and _IN_PLACE.search(text) is None
 
 
-def says_kept_out(text: str) -> bool:
-    """Whether ``text`` says of cells or of power that they are out, or away."""
-    return _OUT.search(text) is not None
-
-
 def _words(step: AssemblyStep) -> Iterator[str]:
-    """All that a step tells its reader, but for the sentence itself."""
+    """All that a step tells its reader in the program's words, but for the sentence itself."""
     yield step.title
     yield from (one for one in (*step.before, *step.text, *step.remarks) if one != CELLS_OUT)
     yield step.right_when
     yield step.warning or ""
     yield from (one.text for one in step.rule_warnings)
-    yield from (one.text for one in step.quotes)
-
-
-def has_cells(guide: Guide) -> bool:
-    """Whether a part of ``guide`` gives power, or a quote says that something comes out of it."""
-    quotes = (one.text for step in guide.assembly for one in step.quotes)
-    return any(gives_power(one) for one in guide.parts) or any(map(says_kept_out, quotes))
 
 
 def cutting(guide: Guide) -> tuple[str, ...]:
     """The steps of ``guide`` that have to say first that the cells are out."""
-    if not has_cells(guide):
-        return ()
-    return tuple(step.id for step in guide.assembly if any(map(cuts, _words(step))))
+    return tuple(
+        step.id
+        for step in guide.assembly
+        if step.quotes or step.unshown or any(map(cuts, _words(step)))
+    )
 
 
 def with_cells_out(guide: Guide) -> Guide:
@@ -112,7 +104,7 @@ def first(before: Iterable[str]) -> tuple[str, ...]:
 
 
 def without_cells_out(guide: Guide) -> list[str]:
-    """The steps that cut and do not say it first."""
+    """The steps that have to say it first and do not."""
     them = set(cutting(guide))
     return [
         one.id for one in guide.assembly if one.id in them and one.before[:1] != (CELLS_OUT,)

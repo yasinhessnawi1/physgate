@@ -1105,15 +1105,9 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
         "folder you unpacked.",
         right="The editor shows a small row of PlatformIO buttons at the bottom.",
     )
-    if own_way:
-        steps.add(
-            "Ask how it is sent",
-            "The settings of this program name their own way to reach the board. Ask someone who "
-            "knows the design before you connect the board to anything.",
-            stops=True,
-        )
-    elif unknown(guide) or questions(guide):
-        # The cable gives the board power too.
+    way = "The settings of this program name their own way to reach the board."
+    if unknown(guide) or questions(guide):
+        # The cable gives the board power too, whichever way the program is sent.
         lacks = (
             ["The design leaves out something about its power: the section Test says what."]
             if unknown(guide)
@@ -1121,8 +1115,15 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
         )
         steps.add(
             "Stop here: do not connect the board",
-            f"The computer's cable gives the board power. {' '.join((*lacks, *questions(guide)))} "
+            f"The computer's cable gives the board power. "
+            f"{' '.join((*lacks, *questions(guide), *([way] if own_way else [])))} "
             "Do not connect the board until someone who knows the design has answered that.",
+            stops=True,
+        )
+    elif own_way:
+        steps.add(
+            "Ask how it is sent",
+            f"{way} Ask someone who knows the design before you connect the board to anything.",
             stops=True,
         )
     else:
@@ -1136,6 +1137,16 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
         )
         steps.add("Take the cable out again", "Disconnect the USB cable before you go on.")
     return DoList(id="program_1", title="Put the program on the board", steps=tuple(steps.held))
+
+
+def _by_cable(guide: Guide) -> bool:
+    """Whether the guide tells to join the board to a computer with its cable."""
+    return any(
+        isinstance(shown, ShownSupply) and shown.supply == "micro_usb_cable"
+        for held in guide.program
+        for step in held.steps
+        for shown in step.shows
+    )
 
 
 def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # noqa: B008 - frozen
@@ -1167,10 +1178,7 @@ def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # no
         wanted.append(
             ("Heat-shrink tube or insulating tape", "To cover the wires\u2019 joints.", "tape")
         )
-    if any(
-        isinstance(shown, ShownSupply) and shown.supply == "micro_usb_cable"
-        for held in guide.program for step in held.steps for shown in step.shows
-    ):  # fmt: skip
+    if _by_cable(guide):
         wanted.append(
             (
                 "USB cable for the board",
@@ -1536,7 +1544,8 @@ def _with_power(guide: Guide) -> list[Trouble]:
                 "rating the design states, and no higher.",
             )
         )
-    if guide.program:
+    if _by_cable(guide):
+        # Only where the page of the program tells to connect the board, and does not stop.
         found.append(
             Trouble(
                 source=BY_CODE,

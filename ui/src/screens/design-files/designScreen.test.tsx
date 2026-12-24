@@ -545,7 +545,7 @@ describe("the other sections", () => {
     ["wire", "Plus and minus must never touch."],
     ["program", "Copy the program"],
     ["test", "Wave at the sensor."],
-    ["fix", "Plug it in."],
+    ["fix", "Look for a loose wire."],
   ])("%s", async (section, words) => {
     await open(`&section=${section}`);
     expect(text()).toContain(words);
@@ -1000,7 +1000,7 @@ describe("a guide of the second version", () => {
     await show(served2, "assemble&step=4");
     const quote = box.querySelector(".pg-guide-before .pg-guide-quotes");
     expect(quote?.querySelector("blockquote")?.textContent).toBe(
-      "Ream the bore of the deck to 4.1 mm before the shaft goes in.",
+      "Ream the bore of the deck to 4.1 mm before the shaft is in.",
     );
     // The step's question comes after it on the page.
     expect(quote?.textContent).toContain("This does not answer the question below.");

@@ -25,6 +25,7 @@ from physgate.build.guide import check
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, FromRun, Guide, PowerNet, Volts
 from physgate.build.guide.stops import MOTORS_UNCHECKED, motors_unchecked, questions
 from physgate.build.guide.warnings import connects, required
+from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.simulation_report import (
     DELIVERED,
     FOUND,
@@ -207,7 +208,73 @@ def test_a_run_that_is_missing_or_was_spoiled_on_purpose_decides_nothing(tmp_pat
     data["runs"][-1]["measured"]["outcome"]["value"] = "fell"
     data["runs"].append(_run("way 9", "fell", "a run that is no test of standing"))
     report = _read(tmp_path, data)
-    assert list(report.outcomes("delivered").values()) == ["not decided", "not decided", "fell"]
+    # A way that only another test speaks of is a way all the same, and nobody knows how it ends.
+    assert report.outcomes("delivered") == {
+        json.dumps({"motor": f"way {n}"}): what
+        for n, what in ((0, "not decided"), (1, "not decided"), (2, "fell"), (9, "not decided"))
+    }
+
+
+@pytest.mark.parametrize(
+    "spoiled",
+    [{"faults": [{"what": "a wheel"}]}, {"modelled_otherwise": "a wheel"}, {"firmware": "other"}],
+)
+def test_a_way_that_was_only_tried_with_a_fault_keeps_the_power_off(
+    guide: Guide, tmp_path: Path, spoiled: dict[str, Any]
+) -> None:
+    """Also where the report names no choice that the design leaves open."""
+    data = _with_fix(_data("stood"), "stood")
+    other = next(one for one in data["firmwares"] if one != "delivered")
+    more = {**spoiled, **({"firmware": other} if "firmware" in spoiled else {})}
+    data["runs"] += [_run("way 5", "stood", one, **more) for one in STANDS]
+    data |= {"choices": [], "settings": []}
+    held, one = _found(guide, tmp_path, data)
+    assert one.what == "may_fall"
+    assert questions(held)
+    written = _written(held, told=True)
+    assert all(done.steps[-1].stops for done in (*written.program, *written.tests))
+
+
+@pytest.mark.parametrize("own_way", [False, True])
+@pytest.mark.parametrize("ways", [("fell", "fell"), ("stood", "not decided")])
+def test_every_page_that_could_give_power_tells_of_it_and_stops(
+    guide: Guide, tmp_path: Path, ways: tuple[str, ...], own_way: bool
+) -> None:
+    held, _ = _found(guide, tmp_path, _data(*ways))
+    written = _written(held, told=True)
+    program = fixed.program(written, "program/firmware.zip", own_way=own_way)
+    assert program is not None
+    written = written.model_copy(update={"program": (program,)})
+    written = written.model_copy(update={"troubles": fixed.troubles(written)})
+    (asked,) = questions(written)
+    for page in (*written.program, *written.tests):
+        assert page.steps[-1].stops
+        assert asked in page.steps[-1].text
+    assert ("their own way" in program.steps[-1].text) is own_way
+    assert check._stops(written) == []
+    # No line on what may go wrong tells to join anything either.
+    assert not any("USB" in one.fix for one in written.troubles)
+    more = written.troubles[0].model_copy(update={"fix": "Try another USB cable."})
+    told = check._stops(written.model_copy(update={"troubles": (more,)}))
+    assert any("the page on troubles tells its reader to give power" in one for one in told)
+    # Taken out by hand, or only silenced, it is missed.
+    for name in ("program", "tests"):
+        (page,) = getattr(written, name)
+        *before, last = page.steps
+        silent = last.model_copy(update={"text": "Ask how it is sent."})
+        for steps in (tuple(before), (*before, silent),
+                      (*before, last.model_copy(update={"stops": False}))):  # fmt: skip
+            edited = written.model_copy(update={name: (page.model_copy(update={"steps": steps}),)})
+            assert any(f"the list {page.id}" in one for one in check._stops(edited)), steps
+
+
+def test_the_line_on_the_cable_stands_where_the_cable_is_told_of(guide: Guide) -> None:
+    written = _written(guide, told=True)
+    assert any("USB" in one.fix for one in fixed.troubles(written))
+    own = fixed.program(written, "program/firmware.zip", own_way=True)
+    assert own is not None
+    asks = written.model_copy(update={"program": (own,)})
+    assert not any("USB" in one.fix for one in fixed.troubles(asks))
 
 
 def test_a_changed_program_that_stood_is_quoted_and_said_not_to_be_this_guide_s(

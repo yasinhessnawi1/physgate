@@ -650,7 +650,7 @@
               "kind": "written_after_the_run_by_an_ai"
             },
             "stops": true,
-            "text": "Step 4 of Assemble stops with a question.",
+            "text": "This guide has no assembly steps, so it cannot say when the robot is whole and may get power.",
             "title": "Stop here: connect no power",
             "warning": null
           }
@@ -1036,7 +1036,7 @@
               "kind": "written_after_the_run_by_an_ai"
             },
             "stops": true,
-            "text": "Step 4 of Assemble stops with a question.",
+            "text": "This guide has no assembly steps, so it cannot say when the robot is whole and may get power.",
             "title": "Stop here: connect no power",
             "warning": null
           }
@@ -1048,7 +1048,7 @@
     "title": "Build a small stand",
     "troubles": [
       {
-        "fix": "Plug it in.",
+        "fix": "Look for a loose wire.",
         "reason": "No power",
         "see": "Nothing happens",
         "source": {
@@ -1186,6 +1186,6 @@
     }
   },
   "progress": null,
-  "sha256": "17d497345a385970b2f6bd3337fdcba20daf3ff65dcafbb1caa652abb151db6c",
+  "sha256": "c919a8928bd7617b5b9fd1e4cabb2b92986196a9056a1801b2d690aff473df50",
   "state": "shown"
 }

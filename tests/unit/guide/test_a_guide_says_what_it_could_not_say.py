@@ -11,6 +11,7 @@ from ui_guide_rig import new_guide_data, plant_new_guide
 
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
+from physgate.build.guide.stops import NO_ASSEMBLY
 
 Data = dict[str, Any]
 
@@ -27,6 +28,8 @@ def _without_steps(data: Data) -> Data:
         data[name] = []
     del data["front"]
     data["tests"][0]["steps"][0]["shows"].pop()
+    for one in (*data["program"], *data["tests"]):
+        one["steps"][-1]["text"] = NO_ASSEMBLY
     return data
 
 
