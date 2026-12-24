@@ -151,6 +151,10 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     held = guide.model_copy(update={"parts": (*parts, holder)})
     assert {fuse.id, "holder"} <= on_wires(held)
     assert fuse.id not in on_wires(held.model_copy(update={"parts": parts}))
+    # How many holders there are is often in no list: a design with one fuse has one.
+    unsaid = holder.model_copy(update={"count": None})
+    counted = held.model_copy(update={"parts": (*held.parts[:-1], unsaid)})
+    assert {fuse.id, "holder"} <= on_wires(counted)
     # A fuse nobody knows the rating of is one a reader has to ask about.
     assert fuse.safety is not None
     unrated = fuse.safety.model_copy(update={"rating": None})

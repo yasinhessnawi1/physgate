@@ -285,6 +285,26 @@ def test_a_part_that_needs_more_than_3_mm_is_listed_and_never_said_to_hang(
     assert why in left.why
 
 
+def test_a_part_that_its_wires_hold_loses_its_place_and_that_is_no_fault() -> None:
+    can = BLOCK.model_copy(
+        update={
+            "drawing": "capacitor",
+            "sizes": {"radius": _constant("H"), "length": _constant("W")},
+        }
+    )
+    one = Bought(id="block", part=can, at=InRows(of="spots", named="can"))
+    found = _resolved("can,0,0,20\n", [one])
+    assert [part.part for part in found.instances] == ["plate"]
+    assert _kinds(found, "block") == [("not_recorded", 1)]
+
+
+@pytest.mark.parametrize("row", ["foam and divider", "foam and tape and strap"])
+def test_a_row_that_lumps_things_together_places_none_of_them(row: str) -> None:
+    found = _resolved(f"{row},0,0,3\n", [_at(row, "spots")])
+    assert [part.part for part in found.instances] == ["plate"]
+    assert "One recorded point stands for several" in found.unplaced[0].why
+
+
 def test_a_size_that_is_not_the_part_s_places_nothing() -> None:
     found = _resolved('foam,0,0,3,"[30, 8, 2]"\n', [_at("foam")])
     assert _kinds(found, "block") == [("not_recorded", 1)]

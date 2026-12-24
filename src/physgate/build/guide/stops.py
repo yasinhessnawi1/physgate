@@ -26,7 +26,7 @@ from physgate.build.guide.schema import (
 )
 
 #: The parts that wires alone may hold: what is soldered or clamped into a line.
-_ON_WIRES: frozenset[Drawing] = frozenset(
+ON_WIRES: frozenset[Drawing] = frozenset(
     {"capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor", "xt60_socket"}
 )
 #: The kinds of danger that a part in the air may have: a joint that is covered makes it safe. A
@@ -132,7 +132,7 @@ def on_wires(guide: Guide) -> frozenset[str]:
     def hangs(part: Part) -> bool:
         # A capacitor of no recorded size has no picture, and is a capacitor all the same.
         kind = None if part.safety is None else part.safety.category
-        return drawing_of(part) in _ON_WIRES or (
+        return drawing_of(part) in ON_WIRES or (
             part.drawn is None and kind == "polarised_capacitor"
         )
 
@@ -144,7 +144,9 @@ def on_wires(guide: Guide) -> frozenset[str]:
         # A bare fuse that goes into nothing is nothing a reader can join.
         found -= {one.id for one in fuses}
     alone = [one for one in small if drawing_of(one) == "fuse_holder" and one.id not in ends]
-    if len(alone) == len(fuses) == 1 and fuses[0].id in found and alone[0].count == fuses[0].count:
+    # A holder is often in no list with a count: one fuse sits in one holder.
+    counts = (None, fuses[0].count) if fuses else ()
+    if len(alone) == len(fuses) == 1 and fuses[0].id in found and alone[0].count in counts:
         # The wiring list knows the fuse, and its wires go to the holder it sits in.
         found.add(alone[0].id)
     return frozenset(found)

@@ -70,6 +70,7 @@ from physgate.build.guide.solids import (
     touches,
     turned,
 )
+from physgate.build.guide.stops import ON_WIRES
 from physgate.build.guide.writer.catalogue import (
     CATALOGUE,
     Entry,
@@ -118,7 +119,7 @@ from physgate.build.guide.writer.references import (
 )
 from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
-from physgate.build.guide.writer.tables import names_two, several_in, size_said
+from physgate.build.guide.writer.tables import in_one, names_two, several_in, size_said
 from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
@@ -1129,7 +1130,7 @@ class _Resolver:
                 "name it in the row's own words"
             )
             raise PlaceError(msg)
-        if each > 1 or names_two(one.at.named):
+        if each > 1 or names_two(one.at.named) or len(in_one(one.at.named)) > 1:
             raise PlaceError(SEVERAL)
         spots: list[_Spot] = []
         for row in rows:
@@ -1290,7 +1291,14 @@ class _Resolver:
         return there, axis, round(way * best, 4)
 
     def settle(self, names: list[str]) -> None:
-        """Slide what floats or runs into something, and take out what still does."""
+        """Slide what floats or runs into something, and take out what still does.
+
+        A small part that its wires hold is asked first: where a list has it in the air or in
+        another part, it has no place of its own, and that is no fault of the reader's. The part
+        it was drawn into then keeps its place.
+        """
+        hung = {name for name in names if self.drawing[name] in ON_WIRES}
+        names = sorted(names, key=lambda name: name not in hung)
         for name in names:
             solid = self.out.solids[name]
             into = self.shares(solid, self.drawing[name], name)
@@ -1325,7 +1333,7 @@ class _Resolver:
                     continue
                 del self.out.solids[name]
                 self.moved.pop(name, None)
-                self.lost(self.part_of[name], 1, "refused", why)
+                self.lost(self.part_of[name], 1, "not_recorded" if name in hung else "refused", why)
 
     def holder(self, part: str) -> str | None:
         """The part without a position that holds ``part``, by a reader's word."""

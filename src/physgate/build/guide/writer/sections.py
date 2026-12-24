@@ -211,7 +211,9 @@ class Placing:
         kept: list[Bought] = []
         left: list[str] = []
         for one in given.bought:
-            if _is_fit(one):
+            if _no_part(one) is not None:
+                left.append(f"{one.id}: {_no_part(one)}")
+            elif _is_fit(one):
                 left.append(f"{one.id}: the program reads it from the row of its joint")
             elif one.at is None and isinstance(one.part, str) and one.part in other:
                 left.append(
@@ -220,7 +222,9 @@ class Placing:
             else:
                 kept.append(one)
         self.left_out = tuple(left)
-        return given.model_copy(update={"bought": tuple(kept)}) if left else given
+        gone = {one.id for one in given.bought} - {one.id for one in kept}
+        held = {part: by for part, by in given.held_by.items() if not {part, by} & gone}
+        return given.model_copy(update={"bought": tuple(kept), "held_by": held}) if left else given
 
     def judge(self, answer: object) -> tuple[str, ...]:
         """Why the references are sent back; empty where they hold.
@@ -273,11 +277,34 @@ def _is_fit(one: Bought) -> bool:
     return isinstance(one.part, Described) and tables.FIT.search(one.part.name or "") is not None
 
 
+def _no_part(one: Bought) -> str | None:
+    """Why an entry that the answer describes is no part that a reader could take in the hand."""
+    if not isinstance(one.part, Described) or not one.part.name:
+        return None
+    name = one.part.name
+    if tables.only_wires(name):
+        return (
+            "wires, leads and headers are no part: the program tells of every wire by the wiring "
+            "list. Leave the entry out, in held_by too: a small part that its wires alone hold "
+            "needs no holder"
+        )
+    things = tables.in_one(name)
+    if len(things) > 1:
+        return (
+            f"its name stands for several things ({', '.join(things)}): give each an entry of its "
+            "own, and each its own place or none"
+        )
+    return None
+
+
 def _unknown(given: References, collected: Collected) -> list[str]:
     """The names in ``given`` that nothing has: what they stand for would be lost without a word."""
     found: list[str] = []
     for one in given.bought:
         if not isinstance(one.part, Described) or _is_fit(one):
+            continue
+        if (why := _no_part(one)) is not None:
+            found.append(f"{one.id}: {why}")
             continue
         takes = DRAWN_SIZES.get(one.part.drawing, ())
         odd = [name for name in one.part.sizes if name not in takes]

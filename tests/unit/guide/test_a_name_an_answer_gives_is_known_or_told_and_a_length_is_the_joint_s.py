@@ -22,7 +22,7 @@ from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.joints import asked_of, held_together, named_by_joint
 from physgate.build.guide.writer.references import Bought
 from physgate.build.guide.writer.sections import Building, Placing
-from physgate.build.guide.writer.tables import listed_joints, names_two, rows_in, several_in
+from physgate.build.guide.writer.tables import in_one, listed_joints, names_two, rows_in, several_in
 from physgate.build.guide.writer.work import Sources
 
 # -- names in the answer about places ------------------------------------------------------------
@@ -82,6 +82,58 @@ def test_a_sleeve_gets_no_entry_and_the_record_says_so(placing: Placing) -> None
     assert placing.left_out == ("sleeve: the program reads it from the row of its joint",)
     assert placing.best is not None
     assert "sleeve" not in {one.id for one in placing.best.parts}
+
+
+@pytest.mark.parametrize(
+    ("name", "why"),
+    [
+        # A rehearsal's entry for a row of wires was printed as "the block".
+        ("Wiring", "wires, leads and headers are no part"),
+        ("Wiring, headers and leads", "wires, leads and headers are no part"),
+        ("Bypass capacitor and divider", "bypass capacitor, divider"),
+        ("Divider/capacitor", "several things"),
+    ],
+)
+def test_an_entry_that_is_no_one_part_is_refused_and_never_kept(
+    placing: Placing, name: str, why: str
+) -> None:
+    given = whole.places(held_by={"plate": "block"})
+    given["bought"][0]["part"]["name"] = name
+    del given["bought"][0]["at"]
+    for _ in range(3):
+        # It is a slip however often it comes: the reader would look for a part that is not there.
+        said = placing.judge(given)
+        assert any(one.startswith("block: ") and why.lower() in one.lower() for one in said), said
+    assert placing.best is not None
+    assert "block" not in {one.id for one in placing.best.parts}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Foam block", "Screw terminal", "Fuse with holder", "Hook and loop strap",
+     "Left and right cover", "Wire clamp", "Cable gland", "Lead screw", "Header board"],
+)  # fmt: skip
+def test_one_thing_with_two_words_is_one_part(placing: Placing, name: str) -> None:
+    given = whole.places()
+    given["bought"][0]["part"]["name"] = name
+    assert not [one for one in placing.judge(given) if one.startswith("block: ")]
+
+
+@pytest.mark.parametrize(
+    ("row", "many"),
+    [
+        ("bypass capacitor and divider", 2),
+        ("capacitor + resistor, on the wires", 2),
+        ("fuse and holder and socket", 3),
+        ("screw M3x16, lid and deck", 1),
+        ("screw from tray to frame and deck", 1),
+        ("motor driver TB6612/DRV8833", 1),
+        ("ISO 4762 M3/16", 1),
+        ("left and right wheel", 1),
+    ],
+)
+def test_a_row_places_none_of_the_things_it_lumps_together(row: str, many: int) -> None:
+    assert len(in_one(row)) == many
 
 
 def test_the_prompt_lists_each_drawing_with_the_names_of_its_sizes(placing: Placing) -> None:

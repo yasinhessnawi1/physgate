@@ -82,6 +82,40 @@ def names_two(row: str) -> bool:
     return len(_things(row)) > 1
 
 
+#: What only says which one of a thing is meant: "left and right" is no two things.
+_WHICH = frozenset(
+    {"left", "right", "front", "rear", "back", "upper", "lower", "top", "bottom", "inner", "outer",
+     "first", "second"}
+)  # fmt: skip
+_ONE_THING = re.compile(r"\b(?:hook and loop|rack and pinion|ball and socket)\b", re.IGNORECASE)
+#: What a part is joined with, and is no part of its own.
+_WIRES = frozenset(
+    {"wire", "wiring", "lead", "header", "cable", "cabling", "harnes", "harness", "jumper", "loom"}
+)
+
+
+#: Where a name goes on with what it is for or where it goes: "screw, lid and deck" is one screw.
+_WHERE = re.compile(r"[(,;:]|\b(?:at|between|for|from|in|into|of|on|over|to|under|with)\b", re.I)
+
+
+def in_one(name: str) -> tuple[str, ...]:
+    """The things that one name stands for at once: "bypass capacitor and divider" has two.
+
+    One thing with what it comes with, as "fuse with holder", is one.
+    """
+    head = _ONE_THING.sub("one", _WHERE.split(name, maxsplit=1)[0])
+    items = [one for one in re.split(r"\s+(?:and|\+|&)\s+|/", head) if one.strip()]
+    told = [one for one in items if set(re.findall(r"\b[a-z]{3,}\b", one.lower())) - _WHICH]
+    return tuple(told) if len(told) == len(items) > 1 else (name,)
+
+
+def only_wires(name: str) -> bool:
+    """Whether a name is that of the wires alone: "wiring, headers and leads"."""
+    items = re.split(r"\s+(?:and|\+|&)\s+|[/,]", name.partition("(")[0])
+    said = [_plain(one).split() for one in items if one.strip()]
+    return bool(said) and all(one and one[-1] in _WIRES for one in said)
+
+
 def several_in(row: str, what: str = "") -> int | None:
     """How many of ``what`` one row of a list stands for, by the row's own name.
 
