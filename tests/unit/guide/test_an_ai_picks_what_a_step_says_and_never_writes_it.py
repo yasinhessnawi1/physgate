@@ -484,6 +484,13 @@ def test_a_part_lies_on_the_face_that_carries_it_and_not_on_the_highest_point() 
         _two(frame, mount, "set_on")
 
 
+def test_two_alike_pieces_are_one_and_the_other() -> None:
+    both = {"block": _box((60, 60, 4), (0, 0, 4)), "more": _box((60, 60, 4), (0, 0, 0))}
+    bench = Bench(PARTS, both, {"block": "plate"}, dict.fromkeys(("more",), "plate"), HELD)
+    said = told(Action(do="set_on", part="block", to=("more",)), bench)
+    assert said.title == "Set one plate on the other"
+
+
 def test_a_part_beside_another_does_not_lie_on_it() -> None:
     beside = _box((10, 10, 40), (35, 0, 18))
     for do in ("set_on", "hold_under"):

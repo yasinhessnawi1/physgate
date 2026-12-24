@@ -192,6 +192,14 @@ def test_a_bracket_that_may_turn_the_sentence_round_is_not_dropped_in_silence(br
         _quote(1, 1, f"Drill the hole on the right by hand {bracket} at low speed.\n")
 
 
+def test_a_line_that_begins_a_list_is_quoted_with_the_list_or_not_at_all() -> None:
+    text = "Drill the plate by hand, in this order:\n\n- the hole on the left;\n- the bore.\n"
+    with pytest.raises(NoteError, match="before the list"):
+        _quote(1, 1, text)
+    whole_one = "Drill the plate by hand, in this order: the hole on the left; the bore."
+    assert _quote(1, 4, text) == whole_one
+
+
 def test_of_a_program_only_its_remarks_are_words() -> None:
     code = "# Ream the bore to 4.1 mm in the plate.\nW = 6.0\nsay('the plate is on the left')\n"
     assert _quote(1, 1, code, "modules/mechanical/a.py").startswith("Ream the bore")

@@ -158,6 +158,9 @@ def noted(sources: Sources, one: Pointed, shown: Collection[str]) -> DesignNote:
         # Of a program only its remarks are words to a reader.
         lines = [_COMMENT.sub("", line) if _COMMENT.match(line) else "" for line in lines]
     text = _plain(" ".join(_blocks(lines, one.first - 1, one.last - 1)))
+    if text.endswith(":"):
+        msg = f"{where} end before the list that they begin: point at its lines too"
+        raise NoteError(msg)
     why = quote_faults(text)
     if why:
         msg = f"{where} may not be quoted: {'; '.join(why)}"

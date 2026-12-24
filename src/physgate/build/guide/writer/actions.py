@@ -903,6 +903,9 @@ def told(action: Action, bench: Bench) -> Told:
     form, how, right = _SAID[action.do]
     to = bench.counted(action.to) if action.to else ""
     them = bench.counted(names if action.do == "set_teeth" else [action.part])
+    if action.do != "set_teeth" and them == to and them.startswith("the "):
+        # Two alike pieces of one part have one name.
+        them, to = f"one {them.removeprefix('the ')}", "the other"
     title = form.format(part=them + _with_all(ours, joined, bench), to=to)
     if action.do == "lay_down" and set(ours) <= bench.apart:
         title += ", beside what you have built"

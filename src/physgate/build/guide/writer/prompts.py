@@ -167,8 +167,9 @@ Leave an action out rather than guess at one.
 action says: a hole to drill or ream first, a turn to try out, a sharp edge. Give the file, the \
 first and the last line. The program prints those sentences as a quote of the design. At most 3 \
 for a step and 8 in all, so take only what would make the build go wrong if nobody read it. Take \
-whole sentences on the work. A line is left out where it speaks of batteries, power, wires or \
-fuses, of files, records and reviews, or of why the design is as it is.
+whole sentences on the work, and with a line that begins a list the list too. A line is left out \
+where it speaks of batteries, power, wires or fuses, of files, records and reviews, or of why the \
+design is as it is.
 
 Two steps of another guide, as an example:
 {"brings": ["side_wall", "hinge"], "actions": [{"do": "lay_down", "part": "side_wall"}, {"do": \
