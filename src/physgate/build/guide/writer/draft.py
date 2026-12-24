@@ -288,8 +288,10 @@ class _Drafter:
         name = _name_id(f"wired_{first.ref}", self.taken)
         count = Count(value=len(components), unit="piece")
         judged = safety_of(self.judged[first.place.file, first.ref].safety)
+        meets = self.by_what_it_joins(first) if refs == [value] else None
+        said = self.called(value, refs, judged) if meets is None else f"{meets} ({value})"
         part = Part(
-            source=source, id=name, name=self.called(value, refs, judged), role="bought",
+            source=source, id=name, name=said, role="bought",
             count=count, safety=judged,
         )  # fmt: skip
         found = open_name(short_name(part), value, disagrees(value, judged))
@@ -644,9 +646,38 @@ class _Drafter:
     def component(self, one: WiredPart) -> str:
         names = {part.id: part.name for part in self.parts}
         name = names.get(self.part_of.get(one.ref, ""))
+        harmless = self.judged[one.place.file, one.ref].safety.category == "none"
+        if name is None and one.value in (None, one.ref) and harmless:
+            name = self.by_what_it_joins(one)
         if name is None:
             return self.called(one.value or one.ref, [one.ref], self.safety(one))
         return (name if one.ref in name else f"{name[:150]} ({one.ref})")[:200]
+
+    def by_what_it_joins(self, one: WiredPart) -> str | None:
+        """A name for a component that the list only marks: the part that it is there for.
+
+        A plug that meets each pin of a sensor and nothing more is the sensor's. So it is named
+        only after the one part that has a plain name and is on the very same nets.
+        """
+        wiring = next(held for held in self.collected.wiring if one in held.parts)
+
+        def nets(ref: str) -> set[str]:
+            return {
+                net.name
+                for net in wiring.nets
+                if len(net.pins) > 1 and any(pin.ref == ref for pin in net.pins)
+            }
+
+        own = nets(one.ref)
+        same = [held for held in wiring.parts if held.ref != one.ref and nets(held.ref) == own]
+        if len(own) < 2 or len(same) != 1:  # noqa: PLR2004 - one net alone is no sign of it
+            return None
+        names = {part.id: part.name for part in self.parts}
+        name = names.get(self.part_of.get(same[0].ref, "")) or same[0].value or same[0].ref
+        if name == same[0].ref or not is_plain(name, self.safety(same[0])):
+            return None
+        noun = "Plug" if re.match(r"[JP]\d", one.ref) else "Part"
+        return f"{noun} for the {name[:1].lower()}{name[1:140]}"
 
     def power_nets(self) -> tuple[PowerNet, ...]:
         """The nets that feed something, a battery's own among them, each with its return."""

@@ -74,7 +74,7 @@ from physgate.build.guide.stops import (
     on_wires,
     questions,
 )
-from physgate.build.guide.warnings import dangerous, gives_power
+from physgate.build.guide.warnings import connects, dangerous, gives_power
 from physgate.build.guide.writer.actions import (
     AS_FAR_AS_SHOWN,
     AS_SHOWN,
@@ -1293,7 +1293,15 @@ def notes(guide: Guide) -> tuple[Note, ...]:
         return ()
     found: list[tuple[str, str]] = []
     kinds = {one.safety.category for one in guide.parts if one.safety is not None}
-    if guide.wiring:
+    if guide.wiring and not connects(guide):
+        # Nothing of a guide that ends before any power speaks of the first time there is some.
+        found.append(
+            (
+                "Get help with soldering",
+                "If you have never done it, ask someone who works with electronics to show you.",
+            )
+        )
+    elif guide.wiring:
         found.append(
             (
                 "Get help with two things",
@@ -1324,7 +1332,8 @@ def notes(guide: Guide) -> tuple[Note, ...]:
     found.append(
         (
             "If you get stuck",
-            "Stop, disconnect the power, and look at what may go wrong at the end of this guide. "
+            f"Stop{', disconnect the power,' if connects(guide) else ''} and look at what may go "
+            "wrong at the end of this guide. "
             "Nothing is lost by waiting a day and asking someone.",
         )
     )

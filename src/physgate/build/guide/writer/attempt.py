@@ -187,9 +187,12 @@ def finished_by_code(
     """``guide`` with its tests, what to know first and what may go wrong, and the way on."""
     tests = fixed.tests(guide)
     battery = None if tests is None or last is None else fixed.battery_in(guide, tests, held, last)
+    # What to know first depends on whether the tests end in power.
+    guide = guide.model_copy(
+        update={"tests": tuple(one for one in (battery, tests) if one is not None)}
+    )
     guide = guide.model_copy(
         update={
-            "tests": tuple(one for one in (battery, tests) if one is not None),
             "troubles": fixed.troubles(guide),
             "notes": fixed.notes(guide),
             "shopping": fixed.to_get(guide, held),

@@ -221,6 +221,37 @@ def test_a_component_no_page_can_name_is_a_part_and_its_mark() -> None:
     assert any(one.left == "Part (X9)" for one in guide.wiring)
 
 
+def test_a_plug_that_the_list_only_marks_is_named_after_the_part_it_is_there_for() -> None:
+    def joined(*refs: str) -> str:
+        pins = [[(ref, str(n), None, "passive") for ref in refs] for n in (1, 2)]
+        return "".join(rig.net(f"/S{n}", *them) for n, them in enumerate(pins))
+
+    parts = rig.comp("J9", "J9", "Connector:Conn") + rig.comp("S9", "Switch", "lib:Switch")
+    named = _drafted(_wired(parts, nets=joined("J9", "S9"))).guide
+    assert {"Plug for the switch (J9)"} <= {one.left for one in named.wiring}
+    # Two parts on the same nets: nothing says which of them it is there for.
+    more = parts + rig.comp("S8", "Switch", "lib:Switch")
+    open_ = _drafted(_wired(more, nets=joined("J9", "S9", "S8"))).guide
+    assert "Part (J9)" in {one.left for one in open_.wiring}
+
+
+def test_no_note_speaks_of_the_first_power_where_the_guide_ends_before_it(guide: Guide) -> None:
+    whole_ = _written(guide, told=True)
+    told = fixed.notes(whole_)
+    assert connects(whole_)
+    assert "gets power for the first time" in " ".join(one.text for one in told)
+    last = whole_.tests[-1]
+    stopped = (*last.steps[:-1], last.steps[-1].model_copy(update={"stops": True}))
+    halted = whole_.model_copy(
+        update={"tests": (*whole_.tests[:-1], last.model_copy(update={"steps": stopped}))}
+    )
+    for held in (halted, whole_.model_copy(update={"tests": ()})):
+        said = " ".join(f"{one.title} {one.text}" for one in fixed.notes(held))
+        assert "first time" not in said
+        assert "disconnect the power" not in said
+        assert "Get help with soldering" in said
+
+
 # -- what the design leaves out, and what no guide leads a person to build -----------------------
 
 
