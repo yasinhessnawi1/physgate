@@ -470,8 +470,10 @@ def test_a_failed_call_says_so_and_blames_no_design(
 ) -> None:
     run_dir = whole.plant(tmp_path)
     failed = Say(result={"is_error": True, **result})
-    code, _ = _write(tmp_path, run_dir, *[failed] * 6)
+    code, session = _write(tmp_path, run_dir, *[failed] * 6)
     assert code == 2
+    # A refused login refuses every call. A service that is busy may answer the next one.
+    assert (len(session.prompts) == 1) is (why == "login was refused")
     status = _status(run_dir)
     assert status.state == "failed"
     assert [one.section for one in status.failed] == ["assembly", "texts"]
