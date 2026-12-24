@@ -131,7 +131,7 @@ class Endpoint:
     def caller(self, config: RunConfig) -> Callable[[str, Path, str], Called]:
         def make(prompt: str, workdir: Path, session_id: str) -> Called:
             def ran(argv: list[str], **kwargs: Any) -> tuple[str, int | None, bool]:  # noqa: ANN401
-                # The call's spawn and wait (``replan._run``), its binary's output scripted.
+                # The call's spawn and wait (``run_to_end``), its binary's output scripted.
                 assert argv[0] == FAKE
                 login = workdir / "config" / LOGIN_FILE
                 self.sent.append({"argv": argv, "input": kwargs["prompt"], "login": login.exists()})
@@ -143,7 +143,7 @@ class Endpoint:
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(replan, "claude_binary", lambda: FAKE)
                 patch.setattr(replan, "binary_version", lambda binary=None: config.claude_version)
-                patch.setattr(replan, "_run", ran)
+                patch.setattr(replan, "run_to_end", ran)
                 patch.setattr(replan, "traffic_refusal", lambda *a, **k: None)
                 patch.setattr(replan, "drift", lambda *a, **k: None)
                 return replan.invoke(

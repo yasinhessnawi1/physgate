@@ -8,7 +8,8 @@ and cost stays in the work folder, which lies outside every folder runs are made
 The exit status is 0 when the guide is whole; 1 when it is not: a section no answer passed for is
 left out and named, or no guide could be placed; the waiting status a run halted on the account's
 usage limit ends with, when that limit ended this; and 2 when the command was refused before any
-call, or a call could not be made.
+call, a call could not be made, or a section is missing because its calls failed: the page then
+says so, and says nothing of the design.
 
 A run that did not finish gets a guide of its parts and its wiring, and needs no credential.
 """
@@ -231,17 +232,19 @@ def _ready_to_write(args: argparse.Namespace, run_dir: Path, folder: Path) -> No
     if min(args.tokens, args.tries, args.calls) < 1 or not 0 < args.time_s <= 1e6:
         msg = "the tokens, the tries, the calls and the time are each more than none"
         raise _RefusedError(msg)
-    if being_written(run_dir, now_utc()):
-        msg = (
-            "another writer is at work on this run's guide, by its status file; one that was "
-            "killed is believed until its time is up"
-        )
-        raise _RefusedError(msg)
+    # First of all: the credential a killed writer left must not wait until its time is up. This
+    # one holds the writer's lock, and the sweep leaves a folder whose own writer still runs.
     left = sweep(folder.parent, OWN, CALLS_DIR)
     if left:
         msg = (
             "what a killed writer left of its credential, in a folder beside the work folder, "
             f"could not all be removed: a person looks at those folders ({left} calls)"
+        )
+        raise _RefusedError(msg)
+    if being_written(run_dir, now_utc()):
+        msg = (
+            "another writer is at work on this run's guide, by its status file; one that was "
+            "killed is believed until its time is up"
         )
         raise _RefusedError(msg)
 
@@ -352,6 +355,9 @@ def _written(
             place(run_dir, folder, made.files, whole.model_copy(update={"kept": False}))
             placed = True
             code = EXIT_NOT_WHOLE if made.failed else EXIT_WHOLE
+        if made.call_failed is not None:
+            print(json.dumps({"error": made.call_failed}, sort_keys=True), file=sys.stderr)
+            code = EXIT_REFUSED
         _say(run_dir, folder, made, writer)
     except StoppedError as exc:
         why = str(exc)

@@ -134,7 +134,7 @@ def test_a_replan_call_stopped_at_its_clock_leaves_nothing_of_its_group_running(
     (tmp_path / "config").mkdir()
     pids: list[int] = []
     try:
-        stdout, code, timed_out = replan._run(
+        stdout, code, timed_out = replan.run_to_end(
             [str(fake)],
             cwd=tmp_path,
             env={"PATH": "/usr/bin:/bin"},

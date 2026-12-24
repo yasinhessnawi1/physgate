@@ -24,6 +24,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +57,15 @@ CALLS = 12
 TIME_S = 3600.0
 #: No text of these files has more bytes to a token, so a count made with it is the least.
 BYTES_A_TOKEN = 5
+
+#: A failure of a call that the binary reports as any other error, and a person can put right.
+LOGIN_REFUSED = "login_refused"
+_LOGIN = re.compile(
+    r"\b40[13]\b|authenticat|unauthori[sz]ed|/login"
+    r"|\b(?:invalid|expired|revoked|wrong)\b.{0,40}\b(?:token|api key|login)\b"
+    r"|\b(?:token|api key|login)\b.{0,40}\b(?:invalid|expired|revoked|wrong)\b",
+    re.IGNORECASE | re.DOTALL,
+)
 
 REPAIR = """\
 
@@ -136,6 +146,8 @@ class Written:
     refusals: tuple[str, ...]
     #: The bound that ended the guide, where one did: no other section is asked for after it.
     stopped_on: Stop | None
+    #: Why the last try gave nothing to judge: the call failed, and the design has no part in it.
+    call_failed: str | None = None
 
 
 def open_work(folder: Path) -> None:
@@ -239,6 +251,7 @@ class Writer:
         """
         prompt = section.prompt
         why: tuple[str, ...] = ("no call was made for it",)
+        failed: str | None = None
         tries = self.limits.tries_per_section.value
         for attempt in range(1, min(tries, section.tries or tries) + 1):
             if self.stopped_on is None and (over := self._over()) is not None:
@@ -257,7 +270,9 @@ class Writer:
             if call.cause is not None:
                 # Nothing of the section was judged, so the same prompt is sent again.
                 why = (f"the call gave no answer: {call.cause}",)
+                failed = LOGIN_REFUSED if self._login_refused(call) else call.cause
                 continue
+            failed = None
             if call.state == "accepted":
                 return Written(answered.answer, (), None)
             why = call.refusals
@@ -265,7 +280,16 @@ class Writer:
                 reasons="\n".join(f"- {one}" for one in why),
                 answer=json.dumps(answered.answer, ensure_ascii=False, sort_keys=True),
             )
-        return Written(None, why, self.stopped_on)
+        return Written(None, why, self.stopped_on, failed)
+
+    def _login_refused(self, call: CallMade) -> bool:
+        """Whether a call that ended on an error says that its login was not accepted."""
+        stream = self.folder / CALLS_DIR / f"{call.index:02d}" / STREAM_NAME
+        result, _, _ = read_stream(stream.read_text(encoding="utf-8", errors="replace"))
+        if call.cause != "error_result" or result is None:
+            return False
+        said = f"{result.get('api_error_status')} {result.get('result')}"
+        return _LOGIN.search(said) is not None
 
     def _call(self, section: Section, attempt: int, prompt: str) -> tuple[CallMade, Answered]:
         """Make one call, and record it before and after."""

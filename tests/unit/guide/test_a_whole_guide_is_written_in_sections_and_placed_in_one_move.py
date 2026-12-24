@@ -444,6 +444,48 @@ def test_a_guide_with_a_section_missing_is_placed_and_says_so(tmp_path: Path) ->
     assert _guide(run_dir).shopping
 
 
+TOKEN = "sk-ant-dummy-not-a-credential"  # noqa: S105 - a dummy
+
+
+@pytest.mark.parametrize(
+    ("result", "why"),
+    [
+        ({"api_error_status": 401, "result": f"Invalid bearer token {TOKEN}"}, "login was refused"),
+        ({"result": f"OAuth token has expired: {TOKEN}"}, "login was refused"),
+        ({"result": f"Overloaded {TOKEN}", "num_turns": 401}, "service answered with an error"),
+    ],
+)
+def test_a_failed_call_says_so_and_blames_no_design(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], result: dict[str, Any], why: str
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    failed = Say(result={"is_error": True, **result})
+    code, _ = _write(tmp_path, run_dir, *[failed] * 6)
+    assert code == 2
+    status = _status(run_dir)
+    assert status.state == "failed"
+    assert [one.section for one in status.failed] == ["assembly", "texts"]
+    said = " ".join(line for one in status.failed for line in one.why)
+    assert said.count("The call of the AI failed") == 2
+    assert why in said
+    assert not any(line in said for line in LEFT_OUT.values())
+    out = capsys.readouterr()
+    assert why in out.err
+    for text in (out.out, out.err, said, (run_dir / "build_guide" / GUIDE_FILE).read_text()):
+        assert TOKEN not in text
+
+
+def test_a_call_that_failed_before_answers_that_were_refused_is_not_the_reason(
+    tmp_path: Path,
+) -> None:
+    run_dir = whole.plant(tmp_path)
+    failed, bad = Say(result={"is_error": True}), Say(answer={"steps": []})
+    good = _good()
+    code, _ = _write(tmp_path, run_dir, good["places"], failed, bad, bad, good["texts"])
+    assert code == 1
+    assert _status(run_dir).failed[0].why == (LEFT_OUT["assembly"],)
+
+
 def _anew(run_dir: Path, tmp_path: Path) -> tuple[int, bytes]:
     """A second good guide with another title over the first: how it ended, and the first."""
     assert _write(tmp_path, run_dir, *_good().values())[0] == 0

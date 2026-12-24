@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +59,7 @@ from physgate.orchestrator.credentials import (
     write_login,
 )
 from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.held_call import run_to_end
 from physgate.orchestrator.invocation import claude_binary, decomposition_argv, isolated_env
 from physgate.orchestrator.managed import answering_models
 from physgate.orchestrator.run_config import Effort
@@ -323,23 +323,14 @@ def ask(
             # The kind of place a one-turn call with no tool is made in; this folder is
             # cleared by the interview's own command, at its end and after a kill.
             write_login(workdir / "config", credential.secret, place="plan_call")
-        try:
-            done = subprocess.run(
-                argv,
-                cwd=workdir / "cwd",
-                env=env,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=False,
-                timeout=settings.wall_clock_s,
-            )
-            stdout, exit_code, timed_out = done.stdout, done.returncode, False
-        except subprocess.TimeoutExpired as exc:
-            raw = exc.stdout or b""
-            stdout = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-            exit_code, timed_out = None, True
+        stdout, exit_code, timed_out = run_to_end(
+            argv,
+            cwd=workdir / "cwd",
+            env=env,
+            prompt=prompt,
+            timeout=settings.wall_clock_s,
+            login_dir=workdir / "config",
+        )
     finally:
         # The credential, and every file named like the log (which may hold it), are removed
         # whichever way the call ended, a failure to start included.

@@ -31,7 +31,7 @@ from physgate.build.guide.schema import Bytes, Guide, Listed, Missing
 from physgate.build.guide.solids import Placed
 from physgate.build.guide.warnings import dangerous, warned
 from physgate.build.guide.writer import fixed, prompts
-from physgate.build.guide.writer.call import Section, Writer, Written
+from physgate.build.guide.writer.call import LOGIN_REFUSED, Section, Writer, Written
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import Draft, draft, without_steps
 from physgate.build.guide.writer.fit_report import FitReport, of_this_run, with_findings
@@ -69,6 +69,19 @@ LEFT_OUT: Mapping[str, str] = {
     "places": "The design's files gave no part a place that could be read, so there are no steps.",
     "texts": "No answer for it passed the rules.",
 }
+#: Why a call gave nothing to judge, by its cause. Never the service's own words: they may hold
+#: what no page should show.
+CALL_FAILED: Mapping[str, str] = {
+    "declined": "the AI declined to answer.",
+    "error_result": "the AI's service answered with an error.",
+    "forged_tail": "its record held more than one call can give.",
+    LOGIN_REFUSED: "the login was refused. The token may be wrong, or no longer valid.",
+    "model_mismatch": "another AI answered than the one that was asked.",
+    "no_result": "it ended without an answer.",
+    "no_structured_output": "its answer was not in the form that was asked for.",
+    "schema_refused": "its answer was not in the form that was asked for.",
+    "wall_clock": "it took longer than one call may take.",
+}
 NOT_PASSED = "The finished guide did not pass the rules of the page."
 
 
@@ -88,6 +101,8 @@ class Made:
     files: Mapping[str, bytes]
     guide: Guide
     failed: tuple[Failed, ...]
+    #: That a section is missing because its calls failed, and why; none where they did not.
+    call_failed: str | None = None
 
 
 class StoppedError(Exception):
@@ -184,6 +199,7 @@ class _Attempt:
     def __post_init__(self) -> None:
         self.sources = Sources(self.work)
         self.failed: list[Failed] = []
+        self.call_failed: str | None = None
         self.solids: dict[str, Placed] = {}
 
     def ask(self, section: Section) -> Written:
@@ -202,6 +218,10 @@ class _Attempt:
     def missing(self, section: str, asked: Written, said: str) -> None:
         """Say that ``section`` is left out: in fixed words, whatever the answers held."""
         why = [LEFT_OUT[said]]
+        if asked.call_failed is not None:
+            # No answer was judged, so nothing is said of the design.
+            self.call_failed = f"The call of the AI failed: {CALL_FAILED[asked.call_failed]}"
+            why = [self.call_failed]
         if asked.stopped_on is not None:
             why.insert(0, STOPPED[asked.stopped_on])
         elif self.writer is None:
@@ -315,7 +335,7 @@ class _Attempt:
         )
         if loaded is None or loaded.guide is None:
             raise GuideRefusedError(() if loaded is None else loaded.checked.reasons)
-        return Made(held, guide, tuple(self.failed))
+        return Made(held, guide, tuple(self.failed), self.call_failed)
 
 
 def _capped(data: bytes | None, most: int) -> bytes | None:

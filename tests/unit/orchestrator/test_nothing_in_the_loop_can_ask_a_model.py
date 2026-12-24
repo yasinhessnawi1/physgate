@@ -50,7 +50,7 @@ DYNAMIC_IMPORT = {"import_module", "__import__"}
 #: The modules whose job is a process: sessions, the one call, a person's re-plan of a
 #: module they restart, git, and the installer that builds the hooks' read-only installation,
 #: and the process table a stop reads. None of them routes.
-MAY_SPAWN = {"dispatch.py", "decompose.py", "replan.py", "git.py", "install.py", "processes.py"}
+MAY_SPAWN = {"dispatch.py", "decompose.py", "held_call.py", "git.py", "install.py", "processes.py"}
 MAY_NAME_THE_BINARY = {"invocation.py"}
 
 

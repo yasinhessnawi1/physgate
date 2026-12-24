@@ -1,10 +1,9 @@
 """A rig for the collaborator's tests: the real command and the real call over a stand-in binary.
 
 Nothing here stands in for the command, the call, the record or a check. Only the binary is
-replaced, at the place the call spawns it (``subprocess.run`` for the binary's path, every other
-command passed on), by one that records what it was given, looks at what lay in its
-configuration directory when it was spawned, and answers with a stream written here. No model is
-called and no credential is read: every secret is a dummy.
+replaced, at the place the call spawns it (``run_to_end``), by one that records what it was
+given, looks at what lay in its configuration directory when it was spawned, and answers with a
+stream written here. No model is called and no credential is read: every secret is a dummy.
 """
 
 from __future__ import annotations
@@ -153,17 +152,24 @@ def stand_in_binary(
     """
     binary = Binary(list(answers), leaves=leaves)
     reported = list(versions)
-    real = subprocess.run
 
-    def ran(argv: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 - subprocess's own
-        if not isinstance(argv, list) or not argv or argv[0] != BINARY:
-            return real(argv, *args, **kwargs)
+    def ran(
+        argv: list[str],
+        *,
+        prompt: str,
+        timeout: float,
+        **kwargs: Any,  # noqa: ANN401 - paths
+    ) -> tuple[str, int | None, bool]:
+        assert argv[0] == BINARY
         assert len(binary.spawns) < len(binary.answers), "a call was made that nothing answers"
         config = Path(kwargs["env"]["CLAUDE_CONFIG_DIR"])
+        assert kwargs["login_dir"] == config
         login = config / LOGIN_FILE
         binary.spawns.append(
             {
                 "argv": list(argv),
+                "input": prompt,
+                "timeout": timeout,
                 **kwargs,
                 "login": login.read_text() if login.exists() else None,
                 "workdir": config.parent,
@@ -172,9 +178,11 @@ def stand_in_binary(
         if binary.leaves is not None:
             binary.leaves(config.parent)
         answer = binary.answers[len(binary.spawns) - 1]
+        if isinstance(answer, subprocess.TimeoutExpired):
+            return (answer.output or b"").decode(), None, True
         if isinstance(answer, BaseException):
             raise answer
-        return subprocess.CompletedProcess(argv, 0, stdout=answer, stderr="")
+        return answer, 0, False
 
     monkeypatch.setattr(call, "claude_binary", lambda: BINARY)
     monkeypatch.setattr(
@@ -182,7 +190,7 @@ def stand_in_binary(
         "binary_version",
         lambda binary=None: reported.pop(0) if len(reported) > 1 else reported[0],
     )
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(call, "run_to_end", ran)
     return binary
 
 
