@@ -20,6 +20,9 @@ from typing import Any, NoReturn
 
 #: The most bytes a description, a parts list or a netlist may hold.
 MAX_BYTES = 8 << 20
+#: The most bytes of one file, and the most files of one folder, that are hashed.
+MAX_HASHED_BYTES = 64 << 20
+MAX_HASHED_FILES = 5000
 
 #: Each unit a description may use: its dimension and its size in SI.
 UNITS: dict[str, tuple[str, float]] = {
@@ -67,11 +70,17 @@ def read_text(path: str, what: str) -> str:
 
 
 def digest(path: str, what: str) -> str:
-    """The SHA-256 of a regular file; anything else, a pipe or a broken link, is refused."""
+    """The SHA-256 of a regular file, bounded; a pipe or a broken link is refused."""
     if not os.path.isfile(path):
         raise RobotError(f"{what} is no regular file")
+    found, read = hashlib.sha256(), 0
     with open(path, "rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
+        while piece := file.read(1 << 20):
+            read += len(piece)
+            if read > MAX_HASHED_BYTES:
+                raise RobotError(f"{what} is larger than {MAX_HASHED_BYTES} bytes")
+            found.update(piece)
+    return found.hexdigest()
 
 
 def digests_under(folder: str, where: str, *, links: bool = False) -> dict[str, str]:
@@ -92,6 +101,8 @@ def digests_under(folder: str, where: str, *, links: bool = False) -> dict[str, 
             inside = os.path.relpath(path, folder)
             if not links and os.path.islink(path):
                 raise RobotError(f"{where}: {inside} is a link")
+            if len(found) >= MAX_HASHED_FILES:
+                raise RobotError(f"{where} holds more than {MAX_HASHED_FILES} files")
             if name in names:
                 found[inside] = digest(path, f"{where}: {inside}")
     if not found:

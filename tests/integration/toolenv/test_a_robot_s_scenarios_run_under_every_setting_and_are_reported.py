@@ -215,6 +215,8 @@ except RobotError as error:
         ("unreadable folder", "cannot be read"),
         ("pipe", "is no regular file"),
         ("empty", "holds no files"),
+        ("many", "holds more than 5000 files"),
+        ("large", "is larger than 67108864 bytes"),
     ],
 )
 def test_a_list_of_hashed_files_is_whole_or_refused(
@@ -236,6 +238,12 @@ def test_a_list_of_hashed_files_is_whole_or_refused(
         top.symlink_to(tmp_path / "moved")
     elif spoil == "unreadable folder":
         (top / "more").mkdir(mode=0)
+    elif spoil == "many":
+        for number in range(5001):
+            (top / f"{number}.h").touch()
+    elif spoil == "large":
+        with (top / "more.cpp").open("wb") as file:
+            file.truncate((64 << 20) + 1)
     elif spoil == "pipe":
         os.mkfifo(top / "more.cpp")
     at = tmp_path / "case.json" if whose == "sources" else top / "bin" / "avrsim"
