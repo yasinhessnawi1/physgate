@@ -129,10 +129,14 @@ BATTERY_FIRE = (
 
 
 #: Said once, where something moves: a first run is a thing of its own, and no record has its steps.
-NO_MOVES = (
-    "This guide ends before the robot moves by itself, such as the first balancing or driving: "
-    "the design gives no steps for that."
-)
+def _no_moves(guide: Guide) -> str:
+    """Where the tests end: only of what has wheels is it said that it does not drive yet."""
+    rolls = any(re.search(r"\bwheels?\b", one.name, re.IGNORECASE) for one in guide.parts)
+    drives = ", such as the first balancing or driving" if rolls else ""
+    return (
+        f"This guide ends before the robot moves by itself{drives}: the design gives no steps "
+        "for that."
+    )
 
 
 #: The line of the shopping list that has the keys for every screw.
@@ -1053,7 +1057,8 @@ def tests(guide: Guide) -> DoList | None:
                 "Its wheels and moving parts still touch nothing. Keep a hand near the switch, "
                 "and switch it on.",
                 right="Nothing gets hot, smells or smokes.",
-                warning="If it does, switch it off and disconnect the power at once.",
+                warning="If anything gets hot, smells or smokes, switch it off and disconnect the "
+                "power at once.",
                 shows=_shows([one.id for one in switch][:2]),
             )
         for one in guide.power_nets:
@@ -1063,11 +1068,12 @@ def tests(guide: Guide) -> DoList | None:
                 f"Measure the supply “{one.name}”",
                 "Set the multimeter to direct voltage. Hold its red tip on "
                 f"{_net_at(one.name, one.at)}, and its black tip on "
-                f"{_net_at(one.returns, one.returns_at)}. Let the tips touch nothing else. It "
-                f"should show about {one.volts.value:g} V. If a joint there is covered, leave the "
-                "cover on, and use another bare end of the same line, such as a pin of a board.",
+                f"{_net_at(one.returns, one.returns_at)}. Let the tips touch nothing else. If "
+                "a joint there is covered, leave the cover on, and use another bare "
+                "end of the same line, such as a pin of a board.",
                 right=f"The multimeter shows about {one.volts.value:g} V, with no minus sign.",
-                warning="If it does not, disconnect the power and go through the wiring again.",
+                warning="If it shows anything else, disconnect the power and go through the "
+                "wiring again.",
                 shows=_shows([], "multimeter_volts"),
             )
         steps.add(
@@ -1079,7 +1085,7 @@ def tests(guide: Guide) -> DoList | None:
         return None
     title = "First power-up" if live and not lacks else "First tests"
     return DoList(
-        id="test_1", title=title, intro=NO_MOVES if moves else None, steps=tuple(steps.held)
+        id="test_1", title=title, intro=_no_moves(guide) if moves else None, steps=tuple(steps.held)
     )
 
 

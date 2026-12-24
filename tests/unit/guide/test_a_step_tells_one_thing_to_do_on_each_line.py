@@ -48,11 +48,14 @@ def test_a_joint_is_made_hand_by_hand_in_the_order_it_is_done() -> None:
         "Set the lid on the deck.",
         "Take the 2 screws M3 × 16 and the 2 lock nuts M3. They fasten the lid to the deck.",
         "Put each screw through its hole, as the picture shows.",
-        "Turn a nut onto each screw with your fingers until it just touches.",
+        "Turn a nut onto each screw with your fingers.",
+        # A lock nut grips the screw: fingers do not turn it all the way.
+        "Hold the nut with the 5.5 mm spanner, and turn the screw with the 2.5 mm hex key until "
+        "the nut just touches.",
         "Turn each nut back a quarter turn.",
     ]
     assert [next(n for n, line in enumerate(lid) if line.startswith(one)) for one in order] == [
-        0, 1, 2, 3, 4,
+        0, 1, 2, 3, 4, 5,
     ]  # fmt: skip
 
 
@@ -134,3 +137,5 @@ def test_the_first_power_up_is_told_in_short_steps(tmp_path: Path) -> None:
     assert all(_sentences(one.text) <= 4 for one in held.steps), [
         one.text for one in held.steps if _sentences(one.text) > 4
     ]
+    # A warning stands above what is right, so it says itself what it warns of.
+    assert not [one.warning for one in held.steps if (one.warning or "").startswith("If it does")]

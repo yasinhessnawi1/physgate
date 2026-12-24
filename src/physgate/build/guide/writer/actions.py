@@ -660,7 +660,10 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
     if first.back is not None and first.form == "nut":
         how = (
             *how[: how.index(_NUTS_ON)],
-            "Turn a nut onto each screw with your fingers until it just touches.",
+            _NUTS_ON,
+            # A lock nut grips the screw: fingers do not turn it all the way.
+            "Hold the nut with {spanner}, and turn the screw with {key} until the nut just "
+            "touches.",
             f"Turn each nut back {_turn_back(first.back)}. The design leaves this joint a little "
             "loose on purpose, so that nothing is squeezed.",
         )

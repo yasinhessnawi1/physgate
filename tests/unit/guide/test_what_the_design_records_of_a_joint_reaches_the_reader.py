@@ -275,6 +275,13 @@ def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: G
     held = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor)}))
     assert held is not None
     assert held.intro == (
+        "This guide ends before the robot moves by itself: the design gives no steps for that."
+    )
+    # Only what has wheels is told that it does not drive yet.
+    wheel = board.model_copy(update={"id": "wheel", "name": "Wheel"})
+    rolls = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor, wheel)}))
+    assert rolls is not None
+    assert rolls.intro == (
         "This guide ends before the robot moves by itself, such as the first balancing or driving: "
         "the design gives no steps for that."
     )
@@ -293,11 +300,13 @@ def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
     listed = fixed.tests(guide.model_copy(update={"power_nets": (net, pack)}))
     assert listed is not None
     said = {
-        one.title: one.text for one in listed.steps if one.title.startswith("Measure the supply")
+        one.title: one.right_when or ""
+        for one in listed.steps
+        if one.title.startswith("Measure the supply")
     }
     assert list(said) == [f"Measure the supply “{net.name}”", "Measure the supply “PACK”"]
     assert "3.3 V" not in said[f"Measure the supply “{net.name}”"]
-    assert "It should show about 3.3 V." in said["Measure the supply “PACK”"]
+    assert "shows about 3.3 V" in said["Measure the supply “PACK”"]
 
 
 def test_what_there_is_to_do_comes_before_what_there_is_to_ask() -> None:
