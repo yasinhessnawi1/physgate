@@ -48,6 +48,7 @@ from physgate.build.guide.writer.actions import (
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import draft
 from physgate.build.guide.writer.joints import Held
+from physgate.build.guide.writer.meets import lies_on
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
@@ -473,6 +474,7 @@ MAST = _solid(((60, 60, 4), (0, 0, 0)), ((6, 6, 200), (25, 25, 100)))
 
 
 def test_a_part_lies_on_the_face_that_carries_it_and_not_on_the_highest_point() -> None:
+    assert lies_on(_box((10, 10, 6), (0, 0, 5)), MAST) is True
     assert _two(_box((10, 10, 6), (0, 0, 5)), MAST, "set_on").title.startswith("Set the block on")
     # A frame whose lower plate lies on a mount that reaches further up beside it.
     frame = _solid(((60, 60, 4), (0, 0, 20)), ((4, 60, 40), (28, 0, 0)))
@@ -491,6 +493,7 @@ def test_a_part_beside_another_does_not_lie_on_it() -> None:
 
 def test_what_lies_over_and_under_at_once_is_not_refused_and_the_record_says_so() -> None:
     shaft = _solid(((40, 6, 6), (0, 0, 0)))
+    assert lies_on(shaft, _framed((-3, 3), 3.0)) is None
     said = _two(shaft, _framed((-3, 3), 3.0), "set_on")
     assert said.title == "Put the block and the plate together"
     assert said.open is not None

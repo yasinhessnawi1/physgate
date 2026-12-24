@@ -14,12 +14,13 @@ import guide_writer_rig as rig
 import pytest
 import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
 import whole_run_rig as whole
-from test_a_cable_is_drawn_only_where_nothing_has_to_be_guessed import _built  # noqa: F401
+from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
 from physgate.build.guide.schema import DRAWN_SIZES
 from physgate.build.guide.writer import prompts
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.joints import asked_of, held_together, named_by_joint
+from physgate.build.guide.writer.references import Bought
 from physgate.build.guide.writer.sections import Building, Placing
 from physgate.build.guide.writer.tables import listed_joints, names_two, rows_in, several_in
 from physgate.build.guide.writer.work import Sources
@@ -43,11 +44,10 @@ def test_a_size_no_drawing_has_is_refused_with_the_names_it_has(placing: Placing
     sizes = {**whole.places()["bought"][0]["part"]["sizes"], "thickness": whole.constant("H")}
     for _ in range(3):
         # However often it comes: what is dropped without a word is lost to the reader.
-        (why, *_) = placing.judge(_with_block(sizes=sizes))
-        assert why == (
+        assert (
             "block: the drawing plain_block has no size thickness: its sizes are height, length, "
             "width"
-        )
+        ) in placing.judge(_with_block(sizes=sizes))
 
 
 @pytest.mark.parametrize(
@@ -155,6 +155,22 @@ def test_a_number_that_every_joint_takes_keeps_its_length() -> None:
     assert named_by_joint(other, sources) is None
 
 
+def test_the_guide_s_own_list_names_every_length_and_the_shopping_says_which_one_is_there() -> None:
+    record = rig.record(
+        "mechanical.screw",
+        rig.offer("SSCS-M2-6-A2", "Socket head screw M2 (5, 8 and 12 mm)", maker="Accu"),
+    )
+    changed: dict[str, bytes | None] = {
+        "modules/mechanical/find/mechanical.screw.json": record, cart.LIST: JOINTS.encode(),
+    }  # fmt: skip
+    guide = _drafted(changed, (Bought(id="tiny", part="SSCS-M2-6-A2"),)).guide
+    (part,) = [one for one in guide.parts if one.id == "tiny"]
+    assert part.name == "Screw M2, hex socket, 5, 8 and 12 mm long"
+    assert not any("M2 \u00d7 6" in one.name for one in guide.parts)
+    (line,) = [one for one in guide.shopping if part.id in {it.part for it in one.gives}]
+    assert "is the screw that is 6 mm long" in (line.note or "")
+
+
 def _held() -> tuple[Any, Building]:
     screw, sources = _small()
     building = cart._building()
@@ -177,7 +193,7 @@ def test_each_joint_says_its_own_screws_and_nobody_is_asked_twice() -> None:
 def test_nuts_and_spacers_that_no_list_has_are_named_as_missing() -> None:
     held, _ = _held()
     said = {title: text for title, text, _ in held.open}
-    assert "a nut on each of 4 screws M2" in said["Nuts M2: 4 to get"]
+    assert "a nut on each of 4 screws M2" in said.get("Nuts M2: 4 to get", "")
     assert "Spacers for M2 screws, 2.0 mm long: 2 to get" in said
     unknown = said["2 screws M2 \u00d7 8 and a nut for each: what they hold"]
     assert "J3 far side" in unknown

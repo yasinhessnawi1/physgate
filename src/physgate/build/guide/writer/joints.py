@@ -434,6 +434,22 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     )  # fmt: skip
 
 
+def _is_screw(part: Part) -> bool:
+    """Whether a part is a screw: by its picture, or by its name where it has none."""
+    return drawing_of(part) in SCREWS or (
+        part.drawn is None and re.search(r"\bscrew\b", part.name, re.IGNORECASE) is not None
+    )
+
+
+def _is_nut(part: Part) -> bool:
+    """Whether a part is a nut: by its picture, or by its name where it has none."""
+    return drawing_of(part) in NUTS or (
+        part.drawn is None
+        and not _is_screw(part)
+        and re.search(r"\bnuts?\b", part.name, re.IGNORECASE) is not None
+    )
+
+
 def lengths_for(part: Part, listed: Iterable[Listed]) -> tuple[str, ...] | None:
     """The lengths that the joints of a table take of the screws one part is, or none of a nut's.
 
@@ -443,9 +459,9 @@ def lengths_for(part: Part, listed: Iterable[Listed]) -> tuple[str, ...] | None:
     ours = [one for one in listed if one.thread == thread]
     if thread is None or not ours:
         return None
-    if drawing_of(part) in NUTS:
+    if _is_nut(part):
         return () if any(one.nut for one in ours) else None
-    if drawing_of(part) not in SCREWS:
+    if not _is_screw(part):
         return None
     return tuple(sorted({size for one in ours for size in one.lengths}, key=float))
 
@@ -463,7 +479,7 @@ def named_by_joint(part: Part, sources: Sources) -> tuple[str, str] | None:
     each joint would be told to take the same screw.
     """
     size = size_said(part.name)
-    if size is None or drawing_of(part) not in SCREWS:
+    if size is None or not _is_screw(part):
         return None
     lengths = lengths_for(part, listed_joints(rows_in(sources)))
     if not lengths or lengths == (size[1],):
@@ -511,7 +527,7 @@ def asked_of(one: Listed) -> tuple[str, str]:
 
 def _not_listed(listed: Sequence[Listed], parts: Iterable[Part]) -> list[tuple[str, str, str]]:
     """The nuts and the spacers that a table's joints take, and that no list of the design has."""
-    have = {thread_of(one) for one in parts if drawing_of(one) in NUTS}
+    have = {thread_of(one) for one in parts if _is_nut(one)}
     nuts: Counter[str] = Counter()
     spacers: Counter[tuple[str, str]] = Counter()
     where: dict[object, str] = {}
@@ -595,7 +611,7 @@ def _open(
     have = {
         size
         for part in parts.values()
-        if drawing_of(part) in SCREWS and (size := size_said(part.name)) is not None
+        if _is_screw(part) and (size := size_said(part.name)) is not None
     }
     for piece, them in listed.items():
         for one in them:
