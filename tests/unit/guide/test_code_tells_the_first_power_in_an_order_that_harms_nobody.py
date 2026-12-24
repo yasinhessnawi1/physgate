@@ -175,3 +175,29 @@ def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(
         assert checks is not None
         looked = [one.title for one in checks.steps if "fuse" in one.title.lower()]
         assert looked == [f"Look at the {one}" for one in wanted]
+
+
+def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
+    fuse = next(one.id for one in guide.parts if one.safety and one.safety.category == "fuse")
+
+    def told(drawing: str) -> list[str]:
+        parts = tuple(
+            one.model_copy(update={"drawn": Drawn.model_construct(name=drawing, sizes={})})
+            if one.id == fuse
+            else one
+            for one in guide.parts
+        )
+        changed = guide.model_copy(update={"parts": parts})
+        return [
+            fixed.wiring_words(changed, one)
+            for one in guide.wiring
+            if fuse in (one.left_part, one.right_part)
+        ]
+
+    loose = told("cartridge_fuse")
+    assert loose
+    for said in loose:
+        assert "The wires go to its holder: solder nothing to the fuse itself." in said
+    # One with wires of its own has no holder, and a holder is no fuse.
+    for own in ("pigtail_fuse", "fuse_holder"):
+        assert not any("solder nothing" in said for said in told(own))

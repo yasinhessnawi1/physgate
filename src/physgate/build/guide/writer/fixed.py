@@ -424,7 +424,10 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         )
     text = f"Put {them} in {'their places' if many else 'its place'}, as the picture shows."
     if last.shut and not last.over:
-        text += f" There is no straight way in: tilt {it}, and do not force {it}."
+        text += (
+            " The arrow points at the place, and is not the way in. There is no straight way in: "
+            f"tilt {it}, and do not force {it}."
+        )
     if any(drawing_of(one) == "round_cell" for one, _ in live):
         text += " The plus end of each goes to the mark + of its holder."
     if held.leads is not None:
@@ -733,6 +736,10 @@ def _wires(step: WiringStep) -> str:
     return "; ".join(said)
 
 
+#: Said wherever a wire goes to a fuse that has none of its own: heat spoils it.
+TO_ITS_HOLDER = "The wires go to its holder: solder nothing to the fuse itself."
+
+
 def wiring_words(guide: Guide, step: WiringStep) -> str:
     """What stands beside one picture of the wiring."""
     drawn = {one.id: one.drawn.name for one in guide.parts if one.drawn is not None}
@@ -741,17 +748,18 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     if "lipo_2s_xt60" in ends and live and _plugged(guide):
         # The wires of this picture are the battery's own, so nothing is said of joining them.
         return f"{NOT_YET if told else NEVER_YET} {KEEP_PLUG}"
+    fuse = f" {TO_ITS_HOLDER}" if "cartridge_fuse" in ends else ""
     said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
     if live and not told:
         return f"{NEVER_YET} {said}"[:1200]
     if live:
-        return f"{NOT_YET} {said} What goes together then: {_wires(step)}."[:1200]
+        return f"{NOT_YET} {said} What goes together then: {_wires(step)}.{fuse}"[:1200]
     if len(step.wires) > MOST_WIRES:
         return (
             f"{said} Join each pin on the left to the one beside it on the right, with a wire in "
             "the colour between them, one at a time."
         )[:1200]
-    return f"{said} Join {_wires(step)}."[:1200]
+    return f"{said} Join {_wires(step)}.{fuse}"[:1200]
 
 
 def _socket_minus(guide: Guide, returns: str) -> str | None:

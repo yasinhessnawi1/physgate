@@ -197,8 +197,9 @@ def finished_by_code(
     )
     if not guide.assembly or guide.assembly[-1].link is not None or guide.assembly[-1].stops:
         return guide
-    then: Literal["program", "test"] | None = (
-        "program" if guide.program else "test" if guide.tests else None
+    # The page of the wiring comes next, also where a step before this one led there already.
+    then: Literal["wire", "program", "test"] | None = (
+        "wire" if guide.wiring else "program" if guide.program else "test" if guide.tests else None
     )
     end = guide.assembly[-1].model_copy(update={"link": then})
     return guide.model_copy(update={"assembly": (*guide.assembly[:-1], end)})

@@ -122,7 +122,10 @@ def test_what_covers_the_place_is_undone_and_put_back_by_its_own_step() -> None:
     said = [one.text for one in steps]
     assert "Undo what step 4 of Assemble did there" in said[1]
     assert said[-1] == "Put the lid back, the way step 4 of Assemble shows."
-    assert "tilt it" in _text(_put_in("", shut=True, over=()))
+    tilted = _text(_put_in("", shut=True, over=()))
+    assert "tilt it" in tilted
+    assert "The arrow points at the place, and is not the way in." in tilted
+    assert "arrow" not in _text(steps)
 
 
 def test_the_battery_stays_out_where_a_test_stops() -> None:

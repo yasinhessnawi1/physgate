@@ -52,6 +52,7 @@ from physgate.build.guide.writer.attempt import (
     Made,
     StoppedError,
     attempt,
+    finished_by_code,
 )
 from physgate.build.guide.writer.call import Writer, limits, open_work
 from physgate.build.guide.writer.fixed import BY_CODE
@@ -308,6 +309,16 @@ def test_the_rest_of_the_words_are_held_to_the_design(
     assert said in session.prompts[3].partition("refused your last answer")[2]
     assert made.guide.summary == "A small lamp that stands on a flat side."
     assert [(one.label, one.value.value) for one in made.guide.facts] == [("Height", 6.0)]
+
+
+def test_after_the_last_step_comes_the_wiring_and_not_the_program(tmp_path: Path) -> None:
+    guide = whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
+    last = guide.assembly[-1].model_copy(update={"link": None})
+    guide = guide.model_copy(update={"assembly": (*guide.assembly[:-1], last)})
+    assert guide.wiring
+    assert guide.program
+    assert finished_by_code(guide).assembly[-1].link == "wire"
+    assert finished_by_code(guide.model_copy(update={"wiring": ()})).assembly[-1].link == "program"
 
 
 # -- runs that get less --------------------------------------------------------------------------
