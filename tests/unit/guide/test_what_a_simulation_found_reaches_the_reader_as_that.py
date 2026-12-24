@@ -251,13 +251,16 @@ def test_a_report_on_another_wiring_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("sources", "same"),
     [
+        # From the program's own folder, the firmware's, and the design's.
         (_sources(), True),
         (_sources("modules/firmware/"), True),
+        (_sources(""), True),
+        ([*_sources("modules/firmware/"), {"path": "build/a.o", "sha256": "0" * 64}], True),
         (_sources(main="0" * 64), False),
         ([], False),
         ([*_sources(), {"path": "more.cpp", "sha256": "0" * 64}], False),
-        # A file of the same bytes at another place is not the run's program.
-        (_sources("modules/"), False),
+        # The same bytes at another place are not the run's program.
+        ([{**one, "path": f"other/{one['path']}"} for one in _sources("")], False),
     ],
 )
 def test_a_report_is_about_the_program_of_this_run_and_no_other(
@@ -269,7 +272,7 @@ def test_a_report_is_about_the_program_of_this_run_and_no_other(
     if same:
         simulated_this_run(report, whole.work())
         return
-    with pytest.raises(SimulationError, match="another program"):
+    with pytest.raises(SimulationError, match="another program|does not list the sources"):
         simulated_this_run(report, whole.work())
 
 

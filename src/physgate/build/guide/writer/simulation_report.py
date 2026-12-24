@@ -180,34 +180,38 @@ def simulated_this_run(report: SimulationReport, work: Work) -> None:
     if not any(hashlib.sha256(work.read(name)).hexdigest() == want for name in nets):
         msg = "the simulation report is about another wiring than this run has"
         raise SimulationError(msg)
+    if not program.sources:
+        msg = "the simulation report does not list the sources of the run's own program"
+        raise SimulationError(msg)
     if not _same_sources({one.path: one.sha256 for one in program.sources}, work):
         msg = "the simulation report is about another program than this run has"
         raise SimulationError(msg)
 
 
 def _same_sources(given: Mapping[str, str], work: Work) -> bool:
-    """Whether ``given`` are the sources of one firmware of the run, seen from one folder of it."""
+    """Whether ``given`` are the sources of one firmware of the run, seen from one folder of it.
+
+    A report lists them from the folder it was given: the whole design, the firmware, or its src.
+    A file that is no part of the program, such as what a build left behind, says nothing.
+    """
     for settings in work.names:
         folder = settings.removesuffix("platformio.ini")
         if folder == settings or not (folder == "" or folder.endswith("/")):
             continue
-        # The report lists them from the folder it was given: the firmware's own, or its src.
-        for base in (folder, f"{folder}src/"):
-            own = {
-                name.removeprefix(folder)
-                for name in work.names
-                if name.startswith(folder) and _SOURCE.fullmatch(name.removeprefix(folder))
+        own = {
+            name: hashlib.sha256(work.read(name)).hexdigest()
+            for name in work.names
+            if name.startswith(folder) and _SOURCE.fullmatch(name.removeprefix(folder))
+        }
+        above = [folder[: at + 1] for at, letter in enumerate(folder) if letter == "/"]
+        for base in ("", *above, f"{folder}src/"):
+            told = {
+                f"{base}{path}": sha
+                for path, sha in given.items()
+                if f"{base}{path}".startswith(folder)
+                and _SOURCE.fullmatch(f"{base}{path}".removeprefix(folder))
             }
-            inside = base.removeprefix(folder)
-            if (
-                own
-                and own <= {f"{inside}{path}" for path in given}
-                and all(
-                    f"{base}{path}" in work.names
-                    and hashlib.sha256(work.read(f"{base}{path}")).hexdigest() == sha
-                    for path, sha in given.items()
-                )
-            ):
+            if own and told == own:
                 return True
     return False
 
