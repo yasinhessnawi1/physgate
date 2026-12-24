@@ -8,6 +8,7 @@ was pushed through everything before the collars that sit between its bearings c
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
 
@@ -67,6 +68,13 @@ def _drawing(kind: str) -> str | None:
 
 
 do, step = whole.action, whole.step
+
+
+def _one(said: Iterable[str]) -> str:
+    """The one reason there is."""
+    found = list(said)
+    assert len(found) == 1, found
+    return found[0]
 
 
 # -- one kind, one text --------------------------------------------------------------------------
@@ -231,39 +239,52 @@ def _on_the_shaft(*to: str, more: tuple[dict[str, Any], ...] = ()) -> Any:  # no
 DISC = do("push_onto", "disc", "axle")
 
 
-@pytest.mark.parametrize("back", [False, True])
-def test_a_shaft_takes_each_part_in_the_order_in_which_it_sits_on_it(back: bool) -> None:
-    (_, on), why = _on_the_shaft(*(IN_ORDER[::-1] if back else IN_ORDER), more=(DISC,))
+@pytest.mark.parametrize("to", [IN_ORDER, IN_ORDER[::-1]])
+def test_a_shaft_takes_each_part_in_the_order_in_which_it_sits_on_it(to: tuple[str, ...]) -> None:
+    (_, on), why = _on_the_shaft(*to, more=(DISC,))
     assert why == []
     assert on.title == "Push the axle through the fork"
-    # From either end each part comes in the order in which it sits there.
-    first, second, third = ("arm", "collar", "cam") if back else ("cam", "collar", "arm")
+    # The picture has it come in from the high end, whichever end the answer counts from.
     assert on.text[:4] == (
-        f"Push the axle through the side of the fork next to the {first} in the picture. Push "
-        "straight and evenly, and force nothing.",
-        f"Put the {first} and then the {second} and then the {third} onto the end that has come "
-        "out.",
+        "Push the axle through the side of the fork next to the arm in the picture. Push straight "
+        "and evenly, and force nothing.",
+        "Put the arm and then the collar and then the cam onto the end that has come out.",
         "Push it on through the other side of the fork.",
         "Push the disc onto the axle. Push straight and evenly, and force nothing.",
     )
 
 
+@pytest.mark.parametrize(("wall", "first"), [(-34.0, "arm"), (34.0, "cam")])
+def test_a_shaft_goes_in_from_the_end_that_is_free_as_in_the_picture(
+    wall: float, first: str
+) -> None:
+    solids = {k: v for k, v in SHAFT.items() if k != "disc"}
+    # A wall of the frame that stands before one end of it.
+    shapes = [*FORK, box((4, 20, 24), (wall, 0, -2)), box((40, 8, 4), (wall / 2, 0, -14))]
+    solids["fork"] = Placed.put(Shapes(shapes), rotation(None), (0, 0, 0))
+    through = do("push_through", "axle", *IN_ORDER)
+    on = step("axle", "cam", "collar", "arm", actions=[through])
+    (_, put), why = _built(solids, BEFORE, on)
+    assert why == []
+    assert put.text[0].startswith(f"Push the axle through the side of the fork next to the {first}")
+
+
 def test_an_order_the_shapes_contradict_is_refused_with_the_right_one() -> None:
     _, why = _on_the_shaft("fork", "collar", "cam", "arm", more=(DISC,))
-    (told,) = (one for one in why if "another order" in one)
+    told = _one(one for one in why if "another order" in one)
     assert told.endswith("from one end of axle to the other come fork, cam, collar, arm, fork")
 
 
 def test_what_sits_between_and_is_not_named_is_told_with_its_place() -> None:
     _, why = _on_the_shaft("fork", "arm", more=(DISC,))
-    (told,) = (one for one in why if "nothing can be put there once" in one)
+    told = _one(one for one in why if "nothing can be put there once" in one)
     assert "cam, collar: on the shaft between these" in told
     assert told.endswith("come fork, cam, collar, arm, fork")
 
 
 def test_a_part_the_shaft_put_on_already_is_a_repeat_when_it_comes_again() -> None:
     _, why = _on_the_shaft(*IN_ORDER, more=(do("push_onto", "collar", "axle"), DISC))
-    (told,) = (one for one in why if "repeat" in one)
+    told = _one(one for one in why if "repeat" in one)
     assert "collar is on axle already" in told
     assert "leave it out" in told
 
@@ -286,7 +307,7 @@ def test_nothing_goes_between_two_parts_that_are_on_the_shaft() -> None:
     )
     late = step("collar", actions=[do("push_onto", "collar", "axle")])
     _, why = _built(solids, alone, ends, late)
-    (told,) = (one for one in why if "cannot be put there after them" in one)
+    told = _one(one for one in why if "cannot be put there after them" in one)
     assert told.partition(" between ")[2].startswith("cam and arm")
     # In their order each has its way on.
     middle = step("collar", actions=[do("push_onto", "collar", "axle")])

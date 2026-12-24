@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from physgate.build.guide.check import TOUCH_MM
+from physgate.build.guide.check import OVERLAP_MM3, TOUCH_MM
 from physgate.build.guide.schema import Id, Part
 from physgate.build.guide.solids import Placed, touches
 from physgate.build.guide.stops import drawing_of, is_washer
@@ -38,6 +38,7 @@ from physgate.build.guide.writer.meets import (
 from physgate.build.guide.writer.meshes import sides_of
 from physgate.build.guide.writer.places import NUTS
 from physgate.build.guide.writer.said import begun, in_sentence, is_power, short_name, the
+from physgate.build.guide.writer.views import way_in
 
 Verb = Literal[
     "lay_down", "set_on", "hold_under", "put_against", "slide_into", "push_onto", "push_through",
@@ -336,6 +337,8 @@ class Bench:
     strung: dict[str, set[str]] = field(default_factory=dict)
     #: The stretches of each shaft that a part closes round, once they were asked for.
     rounds: dict[tuple[str, str], tuple[tuple[float, float], ...]] = field(default_factory=dict)
+    #: How much a part may share with another while it comes in, as the pictures have it.
+    allowed: Callable[[str, str], float] = lambda *_: OVERLAP_MM3
     #: The words of each action that holds: what comes after it does not change them.
     words: dict[Action, Told] = field(default_factory=dict)
 
@@ -360,6 +363,13 @@ class Bench:
             if one != shaft:
                 held[one] = self.rounds[shaft, one]
         return list(along(held))
+
+    def comes_from(self, shaft: str, on_it: Iterable[str]) -> float:
+        """The side ``shaft`` comes in from, along itself: more than 0 for its high end."""
+        there = {one: self.solids[one] for one in (*self.there, *on_it, shaft)}
+        start, _ = way_in(shaft, there, self.allowed)
+        sides = sides_of(self.solids[shaft].bounds)
+        return start[max(range(3), key=lambda at: sides[at])]
 
     def join(self, action: Action) -> None:
         """Put what lies beside the build onto it, where ``action`` says so.
@@ -1212,8 +1222,9 @@ def _along(action: Action, row: Sequence[str], bench: Bench) -> Told:
         )
         raise ActionError(msg)
     single = [held[0] for held in given if len(held) == 1]
-    ways = [way for way in (list(row), list(reversed(row))) if _follows(single, way)]
-    if not ways:
+    # From which end the answer counts says nothing of the end that goes in.
+    ways = [list(row), list(reversed(row))]
+    if not any(_follows(single, way) for way in ways):
         msg = f"`to` has them in another order than the shaft: {_in_order(shaft, row)}"
         raise ActionError(msg)
     full = bench.order([shaft], [*named, *on])
@@ -1231,8 +1242,10 @@ def _along(action: Action, row: Sequence[str], bench: Bench) -> Told:
                 f"{_in_order(shaft, full)}"
             )
             raise ActionError(msg)
-    # It begins with something that holds it, where one end has that.
-    ways.sort(key=lambda way: way[0] in bench.coming)
+    # It begins with something that holds it, where one end has that, and at the end from which
+    # the picture has it come in: there the way is free.
+    comes = bench.comes_from(shaft, [*named, *on])
+    ways.sort(key=lambda way: (way[0] in bench.coming, (way == list(row)) is (comes > 0)))
     way = ways[0]
     them = bench.counted([shaft]) + _with_all([shaft], bench.joins.get(action), bench)
     lines = _slid(shaft, way, them, bench)

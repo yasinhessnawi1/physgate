@@ -850,7 +850,7 @@ class Building:
             bench = Bench(
                 parts, self.resolved.solids, coming, site, self.held, made, self._asked,
                 beside=[one for one in bodies if one is not site], apart=apart, strung=strung,
-                rounds=self._rounds,
+                rounds=self._rounds, allowed=on_the_way(self.resolved),
             )  # fmt: skip
             hold: list[Action | Making] = []
             before = len(refused)
