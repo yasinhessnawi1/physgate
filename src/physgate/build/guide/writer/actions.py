@@ -1032,16 +1032,17 @@ def _can_get_there(action: Action, bench: Bench) -> None:
             row = bench.order([shaft], [*on, one])
             at = row.index(one) if one in row else 0
             if 0 < at < len(row) - 1:
-                # All that this step has to put there, so that one answer can set it right.
-                ours = [
-                    n for n, kind in bench.coming.items() if bench.parts[kind].role != "fastener"
-                ]
+                # All that goes there, so that one answer can set it right: what is there, what this
+                # step brings, and what lies beside it on the table.
+                near = {name: kind for body in (bench.there, bench.coming, *bench.beside)
+                        for name, kind in body.items()}  # fmt: skip
+                ours = [n for n, kind in near.items() if bench.parts[kind].role != "fastener"]
                 whole = bench.order([shaft], [*on, *ours, one])
                 msg = (
                     f"{one} sits on {shaft} between {row[at - 1]} and {row[at + 1]}, which are "
                     "on it already, and cannot be put there after them: "
                     f"{_in_order(shaft, whole)}. Name them all in the `to` of the push_through, "
-                    "in this order"
+                    "in this order, and leave out the push_onto of each"
                 )
                 raise ActionError(msg)
 
