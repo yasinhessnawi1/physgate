@@ -58,6 +58,7 @@ from loop import (  # noqa: E402
     MAX_SECONDS,
     NOT_SHOWN,
     STOOD,
+    UPRIGHT_DEG,
     Lay,
     Lift,
     Pack,
@@ -483,14 +484,22 @@ def _fine(
 
 
 def _moved(run: dict[str, Any], after_s: float) -> dict[str, Any]:
-    """How far a robot was from where it was let go ``after_s`` later, and whether it stood."""
+    """How far a robot was from where it was let go ``after_s`` later, and whether it stood.
+
+    The motors count as off only once they went off and stayed off: a balanced robot's are given
+    nothing each time the program's answer passes through zero.
+    """
     series, fell = run["series"], run["measured"]["body_first_touched_the_floor"]
     at = min(range(len(series["t"])), key=lambda i: abs(series["t"][i] - after_s), default=None)
     seen = at is not None and abs(series["t"][at] - after_s) < 0.05
+    off = run["measured"]["motors_last_went_off"]
     return {
         "after": {"value": after_s, "unit": "s"},
         "moved": {"value": series["moved"][at], "unit": "m"} if seen else None,
-        "stands": seen and (fell is None or fell["value"] > after_s) and series["motors_on"][at],
+        "stands": seen
+        and not run["measured"]["spoiled_by"]
+        and all(went is None or went["value"] > after_s for went in (fell, off))
+        and abs(series["tilt"][at]) <= UPRIGHT_DEG,
     }
 
 

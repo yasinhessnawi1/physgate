@@ -94,11 +94,6 @@ FIRST_UNSEEN = {
 }
 UNITS = {"1": "", "deg": "degrees", "deg/s": "degrees/s", "m/s**2": "m/s\u00b2",
          "N*m": "N\u00b7m", "kg*m**2": "kg\u00b7m\u00b2"}  # fmt: skip
-#: What a tick in the details lacks against one on the first page.
-_ONCE = (
-    "Each is a single run with the usual value for all else that nobody has settled, so a tick "
-    "here is less sure than one in the table above."
-)
 STOOD, FELL = "stood", "fell"
 _PLOT = (330, 150)
 #: Slower than this, in m/s, a robot is told to have come to rest: 6 cm in a minute.
@@ -120,6 +115,25 @@ def said(what: str, value: str) -> str:
 
 def _setting(setting: dict[str, str]) -> str:
     return "; ".join(said(what, str(value)) for what, value in setting.items())
+
+
+def _usual(report: dict[str, Any]) -> str:
+    """The usual settings by name, and what is kinder in them than in any real robot."""
+    frictionless = any(
+        entry["what"] == "motor.friction_torque" and entry["value"] == 0
+        for entry in report["assumed_numbers"]
+    )
+    return "the usual settings" + (
+        " (with no friction in the motors, which no real motor has)" if frictionless else ""
+    )
+
+
+def _once(report: dict[str, Any]) -> str:
+    """What a tick in the details lacks against one on the first page."""
+    return (
+        f"Each is a single run in {_usual(report)} for all else that nobody has settled, so a "
+        "tick here is less sure than one in the table above."
+    )
 
 
 def _number(value: float, digits: int = 3) -> str:
@@ -454,10 +468,10 @@ def _verdict(report: dict[str, Any], name: str) -> str:
             else "the robot balances in the simulation."
         )
     told = (
-        f"In the usual settings it stood in {len(usual)} of the {ways} ways it may be put "
+        f"In {_usual(report)} it stood in {len(usual)} of the {ways} ways it may be put "
         f"together: {which}."
         if ways > 1
-        else "In the usual settings it stood."
+        else f"In {_usual(report)} it stood."
     )
     hanging = [
         run
@@ -476,6 +490,42 @@ def _verdict(report: dict[str, Any], name: str) -> str:
         [f"{_tag('b', 'not decided.')} {told}"]
         + [f"But it {' or '.join(does)} when {escape(when)}." for when, does in wrong.items()]
     )
+
+
+def _kindest(report: dict[str, Any]) -> list[str]:
+    """That the usual settings are no middle case, where they take the motors for free of friction.
+
+    And what each program that stood there did with friction in between, where the case ran them
+    side by side.
+    """
+    entry = next(
+        (e for e in report["assumed_numbers"] if e["what"] == "motor.friction_torque"), None
+    )
+    if entry is None or entry["value"]:
+        return []
+    least, most = entry["range"]
+    told = (
+        "The usual settings (with no friction in the motors, which no real motor has) are "
+        "the kindest case, not a middle one."
+    )
+    between = [
+        run
+        for run in report["side_by_side"]
+        if list(run["set"]) == [entry["what"]]
+        and least < run["set"][entry["what"]] < most
+        and _full(report, run["firmware"], "usually_stood_through")
+    ]
+    if not between:
+        return [told]
+    return [
+        f"{told} With friction between none and the most it can be (our choice of values), left "
+        "alone:"
+        + _list([
+            f"{escape(_with_unit(run['set'][entry['what']], entry['unit']))}, "
+            f"{_program(run['firmware'])}: {_went(run)}"
+            for run in between
+        ])
+    ]  # fmt: skip
 
 
 def _goes_wrong(other: dict[str, Any]) -> str:
@@ -506,7 +556,7 @@ def _proven(report: dict[str, Any]) -> list[str]:
     for cause in report["proven_causes"]:
         told = (
             f"{_tag('b', 'A fault was found:')} {escape(cause['what'])} Only this was changed: "
-            f"{escape(cause['changed'])}. In the usual settings the robot stood in "
+            f"{escape(cause['changed'])}. In {_usual(report)} the robot stood in "
             f"{cause['stood_before']} of {cause['of']} ways before and in {cause['stood_after']} "
             f"after. Whatever is taken for what nobody has settled, it stood in "
             f"{cause['stood_surely_before']} before and in {cause['stood_surely_after']} after."
@@ -548,7 +598,7 @@ def _pairs(report: dict[str, Any]) -> str:
             for name, value in pair["set"].items()
         )
         bad = [run for run in pair["runs"] if run["as_the_design_wants"] is not True]
-        ends = "; ".join(
+        ends = " ".join(
             f"&#8220;{escape(_says(report, run['scenario']))}&#8221;: " + _what_happened(run)
             for run in bad or pair["runs"]
         )
@@ -566,7 +616,7 @@ def _blind(report: dict[str, Any]) -> list[str]:
 
 
 def _short_answer(report: dict[str, Any]) -> str:
-    out = ["Does it balance?" + _list(_verdicts(report)), *_proven(report)]
+    out = ["Does it balance?" + _list(_verdicts(report)), *_kindest(report), *_proven(report)]
     out += _drawn_briefly(report)
     fine = sorted(report["sweeps"]["fine"], key=lambda one: "gyro_zero" not in one["what"])
     first = [one for one in fine if "gyro_zero" in one["what"]]
@@ -736,7 +786,7 @@ def _bench(report: dict[str, Any]) -> str:
                 if value not in good:
                     good.append(value)
         only = (
-            f" In the usual settings the robot stood only where "
+            f" In {_usual(report)} the robot stood only where "
             f"{escape(said(choice['what'], good[0]))}."
             if len(good) == 1
             else ""
@@ -813,7 +863,9 @@ def _settings(report: dict[str, Any]) -> str:
     asked = ", ".join(escape(s["says"].lower()) for s in report["scenarios"] if s["name"] in wanted)
     return (
         _tag("p", f"Each firmware ran every scenario in every row. Counted here are the "
-               f"{len(wanted)} it has to stand through: {asked}.")
+               f"{len(wanted)} it has to stand through: {asked}. Each number is for "
+               f"{_usual(report)}; not surely means that it did not stand under every other "
+               "choice too.")
         + _table(head, rows)
     )  # fmt: skip
 
@@ -821,7 +873,8 @@ def _settings(report: dict[str, Any]) -> str:
 def _scenes(report: dict[str, Any]) -> str:
     out = [
         _tag("p", "These runs are for the way of building it that stood in most runs: "
-             + escape(_setting(report["shown_setting"])) + ". Time counts from the moment the "
+             + escape(_setting(report["shown_setting"])) + f". They are in {_usual(report)}. "
+             "Time counts from the moment the "
              "robot is let go. Each role has its plots; a dashed line is a limit. For the "
              "current and the voltage it holds over a whole second, so a short spike past it is "
              "allowed. What a hand does to the robot does not count either."),
@@ -903,7 +956,7 @@ def _faults(report: dict[str, Any]) -> str:
     return (
         _tag("p", f"The {_program(report['tested_further'])} ran the scenario "
                f"&#8220;{escape(_fault_scene(report))}&#8221; again with one part at a time broken "
-               f"on purpose. {told} {_ONCE}")
+               f"on purpose. {told} {_once(report)}")
         + _table(["Broken on purpose", "The report says", "What happened", "Where it points"],
                  rows)
     )  # fmt: skip
@@ -962,7 +1015,7 @@ def _sweeps(report: dict[str, Any]) -> str:
         _tag("p", f"One run, &#8220;{escape(_swept(report))}&#8221;, again with other values "
              "for what nobody has measured. It ran with the "
              f"{_program(report['tested_further'])}, put together in the one way shown, and "
-             f"says nothing of the other scenarios or ways. {_ONCE}"),
+             f"says nothing of the other scenarios or ways. {_once(report)}"),
     ]  # fmt: skip
     if sweeps["grid"]:
         (down, across) = sweeps["grid_of"]
@@ -1107,7 +1160,8 @@ def page(report: dict[str, Any]) -> str:
         _tag("h2", "The short answer"), _short_answer(report), _bench(report),
         _not_covered(report),
         _tag("h2", "What happened in each scenario"),
-        _tag("p", "Built this way: " + escape(_setting(report["shown_setting"])) + "."),
+        _tag("p", "Built this way: " + escape(_setting(report["shown_setting"]))
+             + f". Run in {_usual(report)}."),
         _tag("p", "A tick means that the whole run went as the design wants, and that it still "
              "did when what nobody has settled was taken otherwise. &#8220;Look first "
              "at&#8221; is a hint and no proof of whose fault it is."),

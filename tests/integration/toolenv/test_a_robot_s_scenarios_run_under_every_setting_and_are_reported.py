@@ -515,7 +515,7 @@ def test_a_tick_that_a_choice_of_the_model_decides_is_taken_back(
         assert (stood, verdict, flips) == ([[], ["push"]], None, [flipping])
         assert "so it is open" in page and "not decided" in page
         first = page.split("Check these before")[0]
-        assert "<b>not decided.</b> In the usual settings it stood in " in first
+        assert "<b>not decided.</b> In the usual settings (with no friction in the motors" in first
         assert "the robot balances" not in first
         assert "it stood in none" not in first, "it did stand, and that is told"
         assert "1 of them not surely" in page and fine, "what it hangs on is looked into"
@@ -679,11 +679,48 @@ def test_no_way_that_surely_stands_is_told_as_not_decided_and_never_as_balancing
                 other |= {"as_the_design_wants": False, "outcome": outcome, "left": trace}
     for page, does in zip(_pages(tmp_path, rolls, falls), ("rolls away", "falls"), strict=True):
         first = page.split("Check these before")[0]
-        assert "<b>not decided.</b> In the usual settings it stood in 1 of the 2 ways" in first
+        assert "<b>not decided.</b> In the usual settings (with no friction" in first
+        assert "it stood in 1 of the 2 ways" in first
         assert (
             f"But it {does} when the friction in the motor and its gears is high (0.08 N\u00b7m)."
         ) in first
         assert "the robot balances" not in page
+
+
+def test_usual_settings_without_friction_are_told_as_the_kindest_case_wherever_they_are_named(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    without, some = (copy.deepcopy(report[0]) for _ in range(2))
+    for found, value in ((without, 0), (some, 0.03)):
+        for one in found["settings"]:
+            one["stood_through"] = {"own": []}
+        for entry in found["assumed_numbers"]:
+            if entry["what"] == "motor.friction_torque":
+                entry["value"] = value
+    kind = "with no friction in the motors, which no real motor has"
+    row: dict[str, Any] = {
+        "firmware": "own", "let_go_after_power_on": stated(7, "s"), "drift_at_the_end": None,
+        "after": [], "fell_after": stated(0.7, "s"), "says": "some",
+    }  # fmt: skip
+    for found in (without, some):
+        found["side_by_side"] = [
+            {**row, "set": {"motor.friction_torque": much}, "says": f"{much}"}
+            for much in (0, 0.03, 0.08)
+        ]
+    page, other = _pages(tmp_path, without, some)
+    assert page.lower().count("usual settings") == page.count(f"usual settings ({kind})") >= 5
+    first = page.split("Check these before")[0]
+    assert f"In the usual settings ({kind}) it stood in 1 of the 2 ways" in first
+    assert "the kindest case, not a middle one" in first
+    assert "(our choice of values)" in first and "0.03 N\u00b7m, own firmware: Fell after" in first
+    assert "0.08 N\u00b7m, own firmware" not in first, "the most it can be is no middle value"
+    assert "usual value for all else" not in page, "no other word for the same thing"
+    none = copy.deepcopy(without)
+    for one in none["settings"]:
+        one["usually_stood_through"] = {"own": []}
+    (never,) = _pages(tmp_path, none)
+    assert "kindest" in never and "our choice of values" not in never, "it stood nowhere at all"
+    assert kind not in other and "kindest" not in other and "usual settings it stood" in other
 
 
 def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_answer(
@@ -692,7 +729,7 @@ def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_a
     found = copy.deepcopy(report[0])
     pair = {"motor.friction_torque": 0.02, "motor.gear_play": 1}
     rolls = copy.deepcopy(found["runs"][0]) | {"as_the_design_wants": False}
-    found["sweeps"]["together"] = [{"set": pair, "runs": [rolls, found["runs"][0]]}]
+    found["sweeps"]["together"] = [{"set": pair, "runs": [rolls, rolls]}]
     borne = copy.deepcopy(found)
     borne["sweeps"]["together"] = [{"set": pair, "runs": [found["runs"][0]]}]
     page, other = _pages(tmp_path, found, borne)
@@ -703,6 +740,7 @@ def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_a
     assert "Two numbers near their ends at once can already spoil it. Get each as near to" in first
     assert "friction in the motor and its gears 0.02 N\u00b7m and play in the gears 1" in first
     assert "<b>spoiled</b>" in first and "not spoiled" not in first
+    assert ".;" not in first
     for part in (first, rest.split("<h2>Details</h2>")[0]):
         assert f"{HEAVY} (it still gets a tick)" in part[0:].replace("Body", "body")
 
@@ -759,8 +797,9 @@ def test_programs_are_set_side_by_side_with_how_far_each_rolled_and_how_it_was_s
         "lifted_over": stated(1, "s"), "held": stated(1, "s"),
     }  # fmt: skip
     row = {
-        "firmware": "own", "says": "much friction", "let_go_after_power_on": stated(7, "s"),
-        "fell_after": None, "drift_at_the_end": stated(0.13, "m/s"),
+        "firmware": "own", "says": "much friction", "set": {},
+        "let_go_after_power_on": stated(7, "s"), "fell_after": None,
+        "drift_at_the_end": stated(0.13, "m/s"),
         "after": [{"after": stated(10, "s"), "moved": stated(0.8, "m"), "stands": True}],
     }  # fmt: skip
     fell = {**row, "says": "little", "fell_after": stated(0.7, "s")}
@@ -769,6 +808,28 @@ def test_programs_are_set_side_by_side_with_how_far_each_rolled_and_how_it_was_s
     first = page.split("<h2>Details</h2>")[0]
     assert "After 10 s: 0.8 m away, still standing; still moving at 0.13 m/s at the end." in first
     assert "Fell after 0.7 s." in first and "still for 5 s, lifted upright over 1 s" in first
+
+
+MOVED = """
+import scenarios
+def stands(tilt=1.0, on=False, fell=None, off=None, spoiled=()):
+    run = {
+        "series": {"t": [9.99, 10.0], "moved": [0.1, 0.2], "tilt": [0, tilt],
+                   "motors_on": [on] * 2},
+        "measured": {
+            "body_first_touched_the_floor": fell and {"value": fell},
+            "motors_last_went_off": off and {"value": off}, "spoiled_by": list(spoiled),
+        },
+    }
+    return scenarios._moved(run, 10)["stands"]
+out([stands(), stands(on=True), stands(off=12), stands(fell=12),
+     stands(off=9), stands(fell=9), stands(tilt=-11.0), stands(spoiled=["the chip reset"])])
+"""
+
+
+def test_a_robot_stands_at_a_time_though_its_motors_are_given_nothing_just_then() -> None:
+    # A balanced robot's motors get no command each time the answer passes through zero.
+    assert ask(MOVED) == [True] * 4 + [False] * 4
 
 
 def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any], str]) -> None:
