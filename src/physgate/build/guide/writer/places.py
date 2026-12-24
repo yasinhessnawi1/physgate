@@ -1358,6 +1358,16 @@ class _Resolver:
             for name in body:
                 self.out.held_by[self.part_of[name]] = min(holders)
                 found[name] = f"{holder} holds it, and has no recorded position."
+        # A gear on a motor's shaft may touch the rest too, through the gear it turns: what holds
+        # it is still the motor. Where one of its kind stands apart, the word is about that one.
+        apart = set(self.out.held_by)
+        for body in self.bodies()[:1]:
+            for name in body:
+                by = self.holder(self.part_of[name])
+                if by is not None and self.part_of[name] not in apart:
+                    holder = named.get(by, by).partition(" (")[0]
+                    self.out.held_by[self.part_of[name]] = by
+                    found[name] = f"{holder} holds it, and has no recorded position."
         return found
 
     def finish(self) -> Resolved:

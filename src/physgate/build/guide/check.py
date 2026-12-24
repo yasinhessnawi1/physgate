@@ -763,8 +763,6 @@ def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
         new = [name for move in step.arrivals for name in move.instances]
         there += new
         for name in new:
-            if name in hangs:
-                continue
             met = False
             for other in there:
                 if other == name or (met and root(other) == root(name)):
@@ -773,7 +771,7 @@ def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
                     met = True
                     group[root(name)] = root(other)
             # The one part on the table is what the next ones are built onto.
-            if not met and len(set(there) - set(step.aside)) > 1:
+            if not met and name not in hangs and len(set(there) - set(step.aside)) > 1:
                 found.append(f"{name} floats: nothing there at the end of {step.id} touches it")
     for name in sorted(later, key=lambda one: one not in batteries):
         # A battery lies in the build, and its strap and its screws at the battery.

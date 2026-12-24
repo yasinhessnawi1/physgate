@@ -22,7 +22,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from physgate.build.guide.check import TOUCH_MM, Checked, check, touching
+from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
 from physgate.build.guide.schema import (
     Angle,
     AssemblyStep,
@@ -244,6 +244,9 @@ class Building:
     resolved: Resolved
     sources: Sources
     guide: Guide | None = None
+    #: What the design's shapes leave open of the last answer's actions, for the record.
+    left_out: tuple[str, ...] = ()
+    _asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
     #: The last answer whose order holds and one of whose actions does not, for :meth:`plain`.
     _acted_ill: _Ordered | None = None
 
@@ -304,6 +307,17 @@ class Building:
                 kept = {"brings": brings, "actions": tuple(actions)}
                 steps.append(step.model_copy(update=kept))
         return given.model_copy(update={"steps": tuple(steps)}) if steps else given
+
+    def _by_piece(self, given: Assembly) -> Assembly:
+        """The answer with its front named by the piece, where it names a part of one piece."""
+        front = given.front
+        if front is None or front.at in self.resolved.solids:
+            return given
+        them = [one.id for one in self.resolved.instances if one.part == front.at]
+        if len(them) != 1:
+            return given
+        front = front.model_copy(update={"at": them[0]})
+        return given.model_copy(update={"front": front})
 
     def last_of_all(self, guide: Guide) -> fixed.Last | None:
         """How the battery goes into the finished build of ``guide``; none where it has no place."""
@@ -425,7 +439,7 @@ class Building:
         given, why = read(Assembly, answer)
         if given is None:
             return why
-        given = self._without_later(given)
+        given = self._by_piece(self._without_later(given))
         brings, told, reasons = self.brings(given.steps)
         ordered = _Ordered(given, brings, told)
         reasons += self.out_of_order(ordered)
@@ -438,7 +452,9 @@ class Building:
             self._acted_ill = _Ordered(given, brings, told)
         reasons += refused
         if reasons:
-            return tuple(reasons[:MOST_REASONS])
+            # What stands on what is told too, so that one try can mend it with the rest.
+            reasons += touching(self.built(ordered, steps), self.resolved.solids)
+            return tuple(dict.fromkeys(reasons))[:MOST_REASONS]
         guide, why = self.pictured(ordered, steps)
         self.guide = guide if not why else self.guide
         return why
@@ -478,16 +494,19 @@ class Building:
             return []
         solids = self.resolved.solids
         if front.at not in solids:
-            return [f"the front is at {front.at}, which is no placed part"]
+            return [f"the front is at {front.at}: name one piece with a place, by its own id"]
         if self.forward is not None and front.forward != self.forward:
             return [f"the design's own files say that {self.forward} is forward"]
         axis, sign = "xy".index(front.forward[1]), 1 if front.forward[0] == "+" else -1
         low = min(one.bounds[0][axis] for one in solids.values())
         high = max(one.bounds[1][axis] for one in solids.values())
         at = middle_of(solids[front.at].bounds)[axis]
-        if (at - (low + high) / 2) * sign > 0:
+        if (at - (low + high) / 2) * sign >= AT_FRONT * (high - low) / 2:
             return []
-        return [f"{front.at} does not lie on the {front.forward} side of the build"]
+        return [
+            f"{front.at} does not lie clearly to the {front.forward} side of the build: name a "
+            "piece that does, or leave `front` out"
+        ]
 
     def out_of_order(self, ordered: _Ordered) -> list[str]:
         """What comes before something it stands on or hangs from."""
@@ -517,7 +536,10 @@ class Building:
         found += self._power_before_last(ordered, when)
         for name, at in when.items():
             by = self.resolved.held_by.get(part_of[name])
-            if by is not None and ordered.told.get(by, len(ordered.brings)) > at:
+            # What rests on something else too, as the first plate does, waits for nothing.
+            beside = [one for one, then in when.items() if then <= at and one != name]
+            rests = name == first or any(self._touch(name, one) for one in beside)
+            if by is not None and not rests and ordered.told.get(by, len(ordered.brings)) > at:
                 found.append(
                     f"step {at + 1} brings {name}, which {by} holds: name {by} in the brings of "
                     "that step or of one before it"
@@ -588,9 +610,10 @@ class Building:
         brings: list[list[str]] = []
         ready: dict[str, int] = {}
         missed: dict[str, int] = {}
+        open_: list[str] = []
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in self._onto_first(ordered, at)}
-            bench = Bench(parts, self.resolved.solids, coming, there, self.held, made)
+            bench = Bench(parts, self.resolved.solids, coming, there, self.held, made, self._asked)
             hold: list[Action | Making] = []
             before = len(refused)
             named = {name for one in step.actions for name in (one.part, *one.to)}
@@ -628,6 +651,7 @@ class Building:
             for one in bench.ready():
                 ready.setdefault(one.screw, at)
             did = in_words(hold, bench)
+            open_ += [f"step {at + 1}: {one.open}" for one in did if one.open is not None]
             labels = {
                 joint.label for one in hold if isinstance(one, Making) for joint in one.joints
             }
@@ -687,6 +711,7 @@ class Building:
                 f"no step fastens {holds}, which {one.screw} holds together: add a fasten to step "
                 f"{at} or to a later one"
             )
+        self.left_out = tuple(open_[:MOST_REASONS])
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
 

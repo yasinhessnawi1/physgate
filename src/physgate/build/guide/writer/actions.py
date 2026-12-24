@@ -14,7 +14,7 @@ import contextlib
 import math
 import re
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Literal
 
@@ -22,29 +22,24 @@ from pydantic import Field
 
 from physgate.build.guide.check import TOUCH_MM
 from physgate.build.guide.schema import Id, Part
-from physgate.build.guide.solids import Bounds, Placed, shared_box, touches
+from physgate.build.guide.solids import Placed, touches
 from physgate.build.guide.stops import drawing_of, is_washer
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.joints import Form, Held, Joint
-from physgate.build.guide.writer.meshes import sides_of
-from physgate.build.guide.writer.places import NUTS, stands_on
+from physgate.build.guide.writer.meets import (
+    as_seen,
+    goes_round,
+    goes_through,
+    lies_on,
+    reaches_into,
+)
+from physgate.build.guide.writer.places import NUTS
 from physgate.build.guide.writer.said import begun, in_sentence, is_power, short_name, the
 
 Verb = Literal[
     "lay_down", "set_on", "hold_under", "put_against", "slide_into", "push_onto", "push_through",
     "stretch_round", "set_teeth", "fasten", "stick",
 ]  # fmt: skip
-#: How far one part must reach into another for it to go into, onto or through it.
-_INTO_MM = 0.5
-#: How finely a part is cut to see how far it reaches: this many lines each way.
-_CUTS = 6
-#: And into how many slices, to find the short stretch where one part is a ring round another.
-_SLICES = 12
-#: In how many directions one part is looked for round another, and the share that may miss it.
-_AROUND = 8
-_ODD_ONES = 0.1
-#: How many times as many slices must have one part round the other as the other way round.
-_CLEARLY = 3
 
 
 class Action(_Held):
@@ -82,6 +77,8 @@ class Told:
     puts: bool = False
     #: Whether neither of its parts is known to go round the other.
     mutual: bool = False
+    #: What the design's shapes leave open of it, for the record of the call.
+    open: str | None = None
 
 
 class ActionError(ValueError):
@@ -306,6 +303,8 @@ class Bench:
     #: How the build is held together, and the screws of the joints that are made by now.
     held: Held = field(default_factory=Held)
     made: set[str] = field(default_factory=set)
+    #: What was asked of two placed parts before, for the shapes of a build never change.
+    asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
 
     def ones(self, name: str) -> list[str]:
         """The placed parts ``name`` stands for: itself, or those of its kind, this step's first."""
@@ -332,43 +331,69 @@ class Bench:
         """Whether two placed parts touch in the finished build."""
         return touches(self.solids[one], self.solids[other], TOUCH_MM)
 
-    def reaches_into(self, one: str, other: str) -> bool:
+    def _ask(
+        self, what: Callable[[Placed, Placed], bool | None], one: str, other: str
+    ) -> bool | None:
+        key = what.__name__, one, other
+        if key not in self.asked:
+            self.asked[key] = what(self.solids[one], self.solids[other])
+        return self.asked[key]
+
+    def reaches_into(self, one: str, other: str) -> bool | None:
         """Whether two placed parts take up the same stretch in every direction, and touch."""
-        box = shared_box(self.solids[one], self.solids[other])
-        return box is not None and min(sides_of(box)) >= _INTO_MM and self.touch(one, other)
+        return self._ask(reaches_into, one, other)
 
-    def goes_through(self, one: str, other: str) -> bool:
-        """Whether ``one`` reaches into ``other`` and out of it again at both ends."""
-        if not self.reaches_into(one, other):
-            return False
-        a, b = self.solids[one].bounds, self.solids[other].bounds
-        return any(
-            a[0][i] <= b[0][i] + TOUCH_MM
-            and a[1][i] >= b[1][i] - TOUCH_MM
-            and all(
-                a[0][j] >= b[0][j] - TOUCH_MM and a[1][j] <= b[1][j] + TOUCH_MM
-                for j in range(3)
-                if j != i
-            )
-            for i in range(3)
-        )
+    def goes_through(self, one: str, other: str) -> bool | None:
+        """Whether ``one`` goes through ``other``; none where the shapes do not show it."""
+        return self._ask(goes_through, one, other)
 
-    def _every(self, action: Action, fits: str) -> bool:
-        """Whether each of the part, and each kind it goes to, has one it ``fits`` to."""
+    def goes_round(self, one: str, other: str) -> bool | None:
+        """Whether ``one`` goes round ``other`` where they meet; none where neither does."""
+        return self._ask(goes_round, one, other)
+
+    def rests_on(self, one: str, other: str) -> bool | None:
+        """Whether ``one`` lies on a face of ``other``; none where the shapes do not show it."""
+        return self._ask(lies_on, one, other)
+
+    def lies_under(self, one: str, other: str) -> bool | None:
+        """Whether ``other`` lies on a face of ``one``; none where the shapes do not show it."""
+        return self._ask(lies_on, other, one)
+
+    def fits(self, action: Action, asks: str) -> tuple[list[tuple[str, str]], bool]:
+        """Which pairs of the action the shapes speak against, and whether they leave one open.
+
+        Each of the part must have one it fits to, and so must each thing it goes to: four feet
+        go on one plate, and one plate on four feet.
+        """
+        test = getattr(self, asks)
         ours = self.ones(action.part)
-        theirs = [self.ones(name) for name in action.to]
-        test = getattr(self, fits)
-        return all(any(test(a, b) for held in theirs for b in held if a != b) for a in ours) and (
-            all(any(test(a, b) for a in ours for b in held if a != b) for held in theirs)
-        )
+        against: list[tuple[str, str]] = []
+        open_ = False
+        met: dict[str, list[bool | None]] = {one: [] for one in ours}
+        for name in action.to:
+            pairs = [(one, other) for other in self.ones(name) for one in ours if one != other]
+            found = {pair: test(*pair) for pair in pairs}
+            for (one, _), answer in found.items():
+                met[one].append(answer)
+            if True in found.values():
+                continue
+            if None in found.values():
+                open_ = True
+                continue
+            seen = "" if not pairs else f" ({self._seen(pairs)})"
+            against.append((action.part, f"{name}{seen}"))
+        if not against:
+            against = [
+                (one, f"any of {', '.join(action.to)}")
+                for one, had in met.items()
+                if all(answer is False for answer in had)
+            ]
+        return against, open_
 
-    def rests_on(self, one: str, other: str) -> bool:
-        """Whether ``one`` lies on the top of ``other``."""
-        return stands_on(self.solids[one], self.solids[other])
-
-    def lies_under(self, one: str, other: str) -> bool:
-        """Whether ``other`` lies on the top of ``one``."""
-        return stands_on(self.solids[other], self.solids[one])
+    def _seen(self, pairs: Sequence[tuple[str, str]]) -> str:
+        """How the first of ``pairs`` that touch do lie, for the one who gave the action."""
+        one, other = next((pair for pair in pairs if self.touch(*pair)), pairs[0])
+        return as_seen(one, other, (self.solids[one], self.solids[other]))
 
     def is_there(self, one: str) -> bool:
         """Whether a placed part has been brought."""
@@ -422,16 +447,6 @@ class Bench:
             for one in self.held.joints
         )
 
-    def goes_round(self, one: str, other: str) -> bool | None:
-        """Whether ``one`` goes round ``other`` where they meet; none where neither does."""
-        a, b = self.solids[one], self.solids[other]
-        box = shared_box(a, b)
-        if box is None:
-            return None
-        ways = {_wider(a, b, box, axis) for axis in range(3)} - {None}
-        # Where one is a ring round the other on a short stretch only, each slice is asked alone.
-        return ways.pop() if len(ways) == 1 else _ringed(a, b, box) if not ways else None
-
     def stuck_by(self, action: Action) -> str:
         """What the design's tables say the part is stuck on with.
 
@@ -446,91 +461,9 @@ class Bench:
         return by
 
 
-def _section(
-    solid: Placed, cuts: Sequence[float], lines: int | None, axis: int, across: int
-) -> tuple[float, float] | None:
-    """How far a part reaches along ``across`` at the ``cuts`` along ``axis``.
-
-    It is looked for on so many ``lines``, and on one in each millimetre where none are given.
-    """
-    third = 3 - axis - across
-    low, high = solid.bounds
-    lines = lines or max(_CUTS, math.ceil(high[third] - low[third]))
-    ends: list[float] = []
-    for at in cuts:
-        for m in range(lines):
-            start = [0.0, 0.0, 0.0]
-            start[axis] = at
-            start[third] = low[third] + (high[third] - low[third]) * (m + 0.5) / lines
-            way = tuple(1.0 if one == across else 0.0 for one in range(3))
-            spans = solid.spans((start[0], start[1], start[2]), (way[0], way[1], way[2]))
-            ends += [at for span in spans for at in span]
-    return (min(ends), max(ends)) if ends else None
-
-
-def _slices(box: Bounds, axis: int, many: int) -> list[float]:
-    low, high = box[0][axis], box[1][axis]
-    return [low + (high - low) * (n + 0.5) / many for n in range(many)]
-
-
-def _votes(
-    a: Placed, b: Placed, cuts: Sequence[float], axis: int, lines: int | None = None
-) -> tuple[int, int]:
-    """On how many sides ``a`` is the outer one across ``axis``, and on how many ``b`` is.
-
-    Seen from the middle of the thinner one, the outer one is the last thing met on a side.
-    """
-    sides = [one for one in range(3) if one != axis]
-    sections = [[_section(one, cuts, lines, axis, across) for across in sides] for one in (a, b)]
-    wide = [[one for one in held if one is not None] for held in sections]
-    if any(len(held) < len(sides) for held in wide):
-        return 0, 0
-    thin = min(wide, key=lambda held: math.prod(high - low for low, high in held))
-    middle = [0.0, 0.0, 0.0]
-    for across, (low, high) in zip(sides, thin, strict=True):
-        middle[across] = (low + high) / 2
-    met = [0, 0]
-    for at in cuts:
-        middle[axis] = at
-        start = middle[0], middle[1], middle[2]
-        for turn in range(_AROUND):
-            way = [0.0, 0.0, 0.0]
-            way[sides[0]] = math.cos(2 * math.pi * turn / _AROUND)
-            way[sides[1]] = math.sin(2 * math.pi * turn / _AROUND)
-            ends = [
-                max((end for _, end in one.spans(start, (way[0], way[1], way[2]))), default=0.0)
-                for one in (a, b)
-            ]
-            if max(ends) > 0:
-                met[ends[1] > ends[0]] += 1
-    return met[0], met[1]
-
-
-def _wider(a: Placed, b: Placed, box: Bounds, axis: int) -> bool | None:
-    """Whether ``a`` lies all round ``b`` across ``axis`` where both are, or ``b`` round ``a``."""
-    ours, theirs = _votes(a, b, _slices(box, axis, _CUTS), axis, _CUTS)
-    if not ours + theirs or min(ours, theirs) > _ODD_ONES * (ours + theirs):
-        return None
-    return ours > theirs
-
-
-def _ringed(a: Placed, b: Placed, box: Bounds) -> bool | None:
-    """Whether ``a`` is all round ``b`` in the slices of ``box`` where one is, or ``b`` round ``a``.
-
-    A part that only lies beside another is met on some sides and not on others, and has no vote.
-    None where neither is, or where each is often enough: a slice at the edge of a part may have
-    no more than a sliver of it, which anything goes round.
-    """
-    votes = [_votes(a, b, [at], axis) for axis in range(3) for at in _slices(box, axis, _SLICES)]
-    ours, theirs = (sum(one[n] == _AROUND for one in votes) for n in (0, 1))
-    if ours == theirs or min(ours, theirs) * _CLEARLY > max(ours, theirs):
-        return None
-    return ours > theirs
-
-
 #: What of the design's shapes each action asks for.
 _ASKS: Mapping[Verb, tuple[str, str]] = {
-    "set_on": ("rests_on", "lie on the top of"),
+    "set_on": ("rests_on", "lie on"),
     "hold_under": ("lies_under", "lie under"),
     "put_against": ("touch", "touch"),
     "slide_into": ("reaches_into", "reach into"),
@@ -811,7 +744,9 @@ def in_words(actions: Sequence[Action | Making], bench: Bench) -> list[Told]:
         about = frozenset(part for one, *_ in each for part in one.parts)
         if any(one.mutual for one, *_ in each):
             names = [*(part for _, part, _ in each), *first.to]
-            said.append(replace(_mutual(bench.counted(names)), parts=about, tools=each[0][0].tools))
+            left = next((one.open for one, *_ in each if one.open is not None), None)
+            both = _mutual(bench.counted(names))
+            said.append(replace(both, parts=about, tools=each[0][0].tools, open=left))
             continue
         said.append(replace(each[0][0], title=title, lines=_lines(title, how), parts=about))
     return said
@@ -876,18 +811,31 @@ def told(action: Action, bench: Bench) -> Told:
     ):
         msg = f"{action.part} is no rubber ring"
         raise ActionError(msg)
-    if action.do in _ASKS and not bench._every(action, _ASKS[action.do][0]):
-        msg = (
-            f"in the design's shapes {action.part} does not {_ASKS[action.do][1]} "
-            f"{', '.join(action.to)}"
-        )
-        raise ActionError(msg)
     about = frozenset(one for held in ones.values() for one in held)
+    if action.do in _ASKS:
+        asks, words = _ASKS[action.do]
+        against, open_ = bench.fits(action, asks)
+        if against:
+            said = "; ".join(f"{one} does not {words} {what}" for one, what in against)
+            msg = f"in the design's shapes {said}"
+            raise ActionError(msg)
+        if open_:
+            why = f"the design's shapes do not show whether {action.part} does {words} "
+            why += ", ".join(action.to)
+            if action.do == "push_through" or bench.fits(action, "reaches_into") == ([], False):
+                return replace(_mutual(bench.counted(names)), parts=about, open=why)
+            against_it = told(action.model_copy(update={"do": "put_against"}), bench)
+            return replace(against_it, open=why)
     if action.do in _ROUND:
         theirs = [one for name in action.to for one in ones[name]]
         known = _right_way_round(action, bench, ours, theirs)
         if not known and action.do != "stretch_round":
-            return replace(_mutual(bench.counted(names)), parts=about)
+            return replace(
+                _mutual(bench.counted(names)),
+                parts=about,
+                open=f"the design's shapes do not show which of {', '.join(names)} goes round the "
+                "other",
+            )
     form, how, right = _SAID[action.do]
     to = bench.counted(action.to) if action.to else ""
     title = form.format(part=bench.counted([action.part]), to=to)

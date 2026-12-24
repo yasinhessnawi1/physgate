@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,11 +44,12 @@ from physgate.build.guide.writer.actions import (
     tool_for,
 )
 from physgate.build.guide.writer.collect import collect
+from physgate.build.guide.writer.draft import draft
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
-from physgate.build.guide.writer.sections import Assembly, Building, _Ordered
+from physgate.build.guide.writer.sections import Assembly, Building, Placing, _Ordered
 from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
 from physgate.build.guide.writer.work import Sources
 
@@ -405,7 +407,7 @@ def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
     ("given", "why"),
     [
         # What is not so in the finished build.
-        ({"do": "set_on", "part": "block", "to": ("far",)}, "does not lie on the top of"),
+        ({"do": "set_on", "part": "block", "to": ("far",)}, "does not lie on"),
         ({"do": "hold_under", "part": "block", "to": ("plate",)}, "does not lie under"),
         ({"do": "put_against", "part": "far", "to": ("plate",)}, "does not touch"),
         ({"do": "put_against", "part": "block", "to": ("plate", "far")}, "does not touch"),
@@ -432,6 +434,106 @@ def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
 def test_an_action_the_design_does_not_bear_out_is_refused(given: dict[str, Any], why: str) -> None:
     with pytest.raises(ActionError, match=re.escape(why)):
         _told(**given)
+
+
+def _solid(*boxes: tuple[tuple[float, float, float], tuple[float, float, float]]) -> Placed:
+    """A part of several boxes, each by its size and its middle, in the build's own frame."""
+    shapes = [
+        Box(kind="box", size=Sides(value=size, unit="mm"), centre=Position(value=at, unit="mm"))
+        for size, at in boxes
+    ]
+    return Placed.put(Shapes(shapes), rotation(None), (0, 0, 0))
+
+
+def _framed(x: tuple[float, float], half: float, *more: Any) -> Placed:  # noqa: ANN401
+    """A sheet across x with a square hole of ``half`` a side to each side of the axis."""
+    wide, middle = x[1] - x[0], (x[0] + x[1]) / 2
+    side = 10 - half
+    return _solid(
+        ((wide, side, 20), (middle, half + side / 2, 0)),
+        ((wide, side, 20), (middle, -half - side / 2, 0)),
+        ((wide, 2 * half, side), (middle, 0, half + side / 2)),
+        ((wide, 2 * half, side), (middle, 0, -half - side / 2)),
+        *more,
+    )
+
+
+def _two(part: Placed, to: Placed, do: str, **more: Placed) -> Any:  # noqa: ANN401
+    """What is said of ``part`` that comes to ``to``: "block" and "plate" in the words."""
+    solids = {"block": part, "plate": to, **more}
+    bench = Bench(PARTS, solids, {"block": "block"}, dict.fromkeys(("plate", *more), "plate"), HELD)
+    return told(Action(do=do, part="block", to=("plate",)), bench)
+
+
+MAST = _solid(((60, 60, 4), (0, 0, 0)), ((6, 6, 200), (25, 25, 100)))
+
+
+def test_a_part_lies_on_the_face_that_carries_it_and_not_on_the_highest_point() -> None:
+    assert _two(_box((10, 10, 6), (0, 0, 5)), MAST, "set_on").title.startswith("Set the block on")
+    # A frame whose lower plate lies on a mount that reaches further up beside it.
+    frame = _solid(((60, 60, 4), (0, 0, 20)), ((4, 60, 40), (28, 0, 0)))
+    mount = _solid(((20, 20, 4), (0, 0, 24)), ((4, 20, 60), (0, 0, 52)))
+    assert _two(frame, mount, "hold_under").title.startswith("Hold the block under")
+    with pytest.raises(ActionError, match=r"does not lie on plate \(block lies under plate\)"):
+        _two(frame, mount, "set_on")
+
+
+def test_a_part_beside_another_does_not_lie_on_it() -> None:
+    beside = _box((10, 10, 40), (35, 0, 18))
+    for do in ("set_on", "hold_under"):
+        with pytest.raises(ActionError, match=r"\(block touches plate from the side\)"):
+            _two(beside, _box((60, 60, 4), (0, 0, 0)), do)
+
+
+def test_what_lies_over_and_under_at_once_is_not_refused_and_the_record_says_so() -> None:
+    shaft = _solid(((40, 6, 6), (0, 0, 0)))
+    said = _two(shaft, _framed((-3, 3), 3.0), "set_on")
+    assert said.title == "Put the block and the plate together"
+    assert said.open is not None
+    assert "do not show whether block does lie on plate" in said.open
+
+
+def test_a_shaft_goes_through_the_arm_of_a_bracket_that_is_longer_than_the_shaft() -> None:
+    shaft = _solid(((30, 6, 6), (15, 0, 0)))
+    # The arm is a sheet round the shaft near its end; the rest reaches far past that end.
+    bracket = _framed((2, 4), 3.0, ((60, 20, 2), (-20, 0, -11)))
+    assert _two(shaft, bracket, "push_through").title.startswith("Push the block through")
+    assert _two(bracket, shaft, "push_onto").title.startswith("Push the block onto")
+    with pytest.raises(ActionError, match="block goes round plate, not the other way"):
+        _two(bracket, shaft, "slide_into")
+
+
+def test_a_shaft_in_a_hole_with_a_bottom_goes_into_it_and_not_through_it() -> None:
+    shaft = _solid(((30, 6, 6), (15, 0, 0)))
+    blind = _framed((0, 6), 3.0, ((2, 20, 20), (-1, 0, 0)))
+    with pytest.raises(ActionError, match="does not go through plate"):
+        _two(shaft, blind, "push_through")
+    # The same with a hole that goes on past the end of the shaft.
+    with pytest.raises(ActionError, match="does not go through plate"):
+        _two(shaft, _framed((-6, 6), 3.0), "push_through")
+    # Level with the far side is through.
+    assert _two(shaft, _framed((0, 6), 3.0), "push_through").title.startswith("Push the block")
+    assert _two(shaft, blind, "slide_into").title.startswith("Slide the block into")
+
+
+def test_a_rod_in_a_slot_with_an_open_side_is_put_there_in_words_that_are_true() -> None:
+    rod = _solid(((40, 6, 6), (0, 0, 0)))
+    slot = _solid(((4, 7, 20), (0, 6.5, 0)), ((4, 7, 20), (0, -6.5, 0)), ((4, 20, 7), (0, 0, -6.5)))
+    said = _two(rod, slot, "push_through")
+    assert said.title == "Put the block and the plate together"
+    assert said.open is not None
+
+
+def test_a_refusal_names_the_one_that_fails_and_what_the_shapes_show_of_it() -> None:
+    """Of three things a shaft goes through one is a post beside it: only that one is named."""
+    ring = _framed((2, 4), 3.0)
+    solids = {"block": _solid(((30, 6, 6), (15, 0, 0))), "plate": ring,
+              "far": _solid(((4, 4, 20), (20, 5.2, 0)))}  # fmt: skip
+    bench = Bench(PARTS, solids, {"block": "block"}, {"plate": "plate", "far": "far"}, HELD)
+    with pytest.raises(ActionError) as refused:
+        told(Action(do="push_through", part="block", to=("plate", "far")), bench)
+    assert "block does not go through far (block touches far from the side)" in str(refused.value)
+    assert "plate" not in str(refused.value)
 
 
 def test_a_part_is_held_under_what_is_there() -> None:
@@ -627,3 +729,43 @@ def test_what_holds_a_part_is_told_of_no_later_than_the_part() -> None:
     for steps in ((("table",), ("lamp",), ("clamp",)), (("table",), ("lamp",))):
         found = _order(*steps, held_by=held)
         assert ["step 2 brings lamp, which clamp holds" in one for one in found] == [True]
+    # What stands on the build as well needs no word of the other thing that holds it.
+    assert _order(("table",), ("post_a",), held_by={"post_a": "clamp"}) == []
+
+
+# -- what a refused answer is told ---------------------------------------------------------------
+
+
+def _building() -> Building:
+    """The lamp of the whole run, its plate and its foam block in their places."""
+    work = whole.work()
+    collected = collect(work, whole.log_of(Path(tempfile.mkdtemp())))
+    placing = Placing(work, collected)
+    assert placing.judge(whole.places()) == ()
+    assert placing.best is not None
+    return Building(draft(work, collected, placing.best), placing.best, Sources(work))
+
+
+def test_a_refused_answer_is_told_of_all_that_is_wrong_with_it_at_once() -> None:
+    """What floats was told only once the rest held: a try went by for each."""
+    building = _building()
+    solids = building.resolved.solids
+    solids["block_1"] = solids["block_1"].moved((60, 0, 0))
+    first, second = whole.assembly()["steps"]
+    second = {**second, "actions": [whole.action("set_on", "block", "plate")]}
+    why = building.judge({"steps": [first, second], "front": {"at": "nothing", "forward": "+x"}})
+    assert [any(word in one for one in why) for word in ("does not lie on", "floats", "front")] == [
+        True, True, True,
+    ]  # fmt: skip
+
+
+def test_the_front_is_named_by_its_part_where_that_has_one_piece() -> None:
+    building = _building()
+    steps = whole.assembly()["steps"]
+    assert building.judge({"steps": steps, "front": {"at": "block", "forward": "+x"}}) == ()
+    assert building.guide is not None
+    assert building.guide.front is not None
+    assert building.guide.front.at == "block_1"
+    # What the page's own rule asks is asked here, with the way out of it.
+    (why,) = building.judge({"steps": steps, "front": {"at": "plate", "forward": "+x"}})
+    assert "leave `front` out" in why

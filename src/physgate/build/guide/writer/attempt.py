@@ -323,6 +323,7 @@ class _Attempt:
                 ),
                 schema=schema_of(Assembly),
                 judge=building.judge,
+                left_out=lambda: building.left_out,
             )
         )
         guide = building.guide if asked.answer is not None else _or_none(building.plain)

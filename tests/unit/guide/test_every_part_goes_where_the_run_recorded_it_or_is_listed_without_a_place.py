@@ -614,6 +614,10 @@ def test_what_stands_apart_is_placed_only_where_a_part_without_a_place_holds_it(
     assert ("refused", 1) in _kinds(alone, "plate")
     held = _resolved(foam, [at, kit], placed=both, held_by={"plate": "kit"})
     assert [one.hangs is None for one in held.instances] == [True, False, True]
+    # A gear on a motor's shaft touches the build too, through the gear it turns.
+    touching = _resolved(foam, [at, kit], held_by={"block": "kit"})
+    assert touching.held_by == {"block": "kit"}
+    assert [one.hangs is None for one in touching.instances] == [True, False]
     # A holder that has its own place holds nothing up by word alone.
     placed = _resolved(foam, [at], placed=both, held_by={"plate": "block"})
     assert ("refused", 1) in _kinds(placed, "plate")
