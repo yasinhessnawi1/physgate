@@ -189,6 +189,8 @@ class Fit:
         self.pairs: list[Pair] = []
         self.bodies: list[Body] = []
         self.not_reached: list[str] = []
+        #: The digest of every file a shape was read from, by its name in the run.
+        self.files: dict[str, str] = {}
         self._named = {
             fastener.id: {*fastener.through, fastener.into} - {None}
             for fastener in record.fasteners
@@ -255,14 +257,15 @@ class Fit:
         if not found:
             return None
         shape = Compound(found) if found[1:] else found[0]
+        with open(path, "rb") as handle:
+            self.files[wanted.file] = hashlib.file_digest(handle, "sha256").hexdigest()
         self._fresh(wanted, path, shape)
         return shape
 
     def _fresh(self, wanted: Exact, path: str, shape: Any) -> None:  # noqa: ANN401 - the kernel's
         """Say so where the file is not the shape the record names, or that cannot be told."""
         if wanted.sha256 is not None:
-            with open(path, "rb") as handle:
-                now = hashlib.file_digest(handle, "sha256").hexdigest()
+            now = self.files[wanted.file]
         else:
             try:
                 now = geometry.geometry_hash(shape)
@@ -1056,6 +1059,8 @@ def check(
     return {
         "format": FORMAT,
         "state": IN_PART if fit.not_reached else CHECKED,
+        # What was read, so that a reader can tell which design the report is about.
+        "files": [{"file": name, "sha256": fit.files[name]} for name in sorted(fit.files)],
         "not_reached": fit.not_reached,
         "advice": "for a person to read; it blocks nothing and proves nothing works",
         "poses": [pose.id for pose in record.poses],

@@ -424,6 +424,18 @@ def test_a_file_that_changed_is_named_once_and_a_missing_or_spoilt_one_for_its_p
     assert {one["about"][0] for one in found} == {"exports/cube.step", "gone", "spoilt"}
 
 
+def test_the_report_names_each_file_it_read_by_its_digest(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    """So that whoever reads the report can tell which design it is about."""
+    (ball,) = told["by_digest"]["report"]["files"]
+    assert ball["file"] == "exports/ball.step"
+    lost = lone(findings(told["by_digest"], "freshness"))
+    assert f"the file is {ball['sha256']}." in lost["text"]
+    # What could not be read is not named: nothing is said of its shape.
+    assert [one["file"] for one in told["stale"]["report"]["files"]] == ["exports/cube.step"]
+
+
 def test_a_shape_that_gets_no_geometry_hash_is_held_by_its_file_s_digest(
     told: dict[str, dict[str, Any]],
 ) -> None:
