@@ -225,3 +225,53 @@ def test_three_refused_answers_are_no_failed_call(tmp_path: Path) -> None:
     good, bad = _good(), Say(answer=_bad())
     made = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])[0]
     assert (made.failed, made.call_failed) == ((), None)
+
+
+# -- a step of which nothing is left --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        ("push_through", "lid", "deck"),
+        ("slide_into", "board", "hub"),
+        ("stretch_round", "hub", "motor"),
+        ("fasten", "motor", "lid"),
+        ("fasten", "board", "hub"),
+    ],
+)
+@pytest.mark.parametrize("at", [2, 4, 5])
+def test_a_step_with_nothing_but_a_faulty_action_leaves_a_stop_behind(
+    monkeypatch: pytest.MonkeyPatch, act: tuple[str, str, str], at: int
+) -> None:
+    """The step itself is gone, and with it what would have said that something is not known."""
+    steps = _mended(
+        monkeypatch, _changed(lambda s: s.insert(at, cart._step(do=(cart._act(*act),))))
+    )
+    # The battery is in no step here, so that its own is gone too.
+    assert len(steps) == len(cart._good()) - 1
+    assert [one.stops for one in steps] == [n == at - 1 for n in range(len(steps))]
+
+
+def test_such_a_step_before_all_others_stops_the_first_of_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wrong = cart._step(do=(cart._act("push_through", "lid", "deck"),))
+    steps = _mended(monkeypatch, _changed(lambda s: s.insert(0, wrong)))
+    assert [one.stops for one in steps] == [n == 0 for n in range(len(steps))]
+
+
+def test_the_notes_of_a_step_that_is_gone_stand_at_the_one_before(tmp_path: Path) -> None:
+    good, text = _good(), "Press the block on for 30 s, with the plate on the bench."
+    steps = copy.deepcopy(whole.assembly()["steps"])
+    steps.append(
+        whole.step(actions=[whole.action("push_through", "block", "plate")])
+        | {"notes": [{"file": whole.NOTES, "first": 1, "last": 1}]}
+    )
+    bad = Say(answer={"steps": steps})
+    made = _attempt(
+        tmp_path, good["places"], bad, bad, bad, good["texts"], changed={whole.NOTES: text.encode()}
+    )[0]
+    assert len(made.guide.assembly) == 2
+    assert made.guide.assembly[-1].stops
+    assert [one.text for one in made.guide.assembly[-1].quotes] == [text]

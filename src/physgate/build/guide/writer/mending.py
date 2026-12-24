@@ -45,6 +45,8 @@ class _Part:
     notes: tuple[Pointed, ...] = ()
     #: Whether something of it was wrong, so that it stops.
     doubt: bool = False
+    #: Whether an action of it was left out: some step has to stop for that.
+    wrong: bool = False
     #: Whether it was in the answer.
     given: bool = True
     #: The kinds that were given a step of their own for its picture.
@@ -74,6 +76,26 @@ def mended(building: Building, given: Assembly) -> Guide | None:
         return None
 
 
+def _without_empty(steps: Sequence[_Part]) -> list[_Part]:
+    """``steps`` without those that say nothing.
+
+    One whose only action was wrong said something, and it did not hold. So the step before it
+    stops in its place, or the one after it where it was the first, and has its notes.
+    """
+    kept: list[_Part] = []
+    begun = _Part([], [], [])
+    for one in steps:
+        if one.brings or one.told or one.actions:
+            one.doubt, one.notes = one.doubt or begun.wrong, begun.notes + one.notes
+            begun = _Part([], [], [])
+            kept.append(one)
+            continue
+        into = kept[-1] if kept else begun
+        into.wrong, into.notes = into.wrong or one.wrong, into.notes + one.notes
+        into.doubt = into.doubt or one.wrong
+    return kept
+
+
 @dataclass
 class _Mend:
     building: Building
@@ -99,7 +121,7 @@ class _Mend:
         """
         building = self.building
         for _ in range(_MOST_MENDS):
-            self.steps = [one for one in self.steps if one.brings or one.told or one.actions]
+            self.steps = _without_empty(self.steps)
             ordered = self.ordered()
             doubt = {at for at, one in enumerate(self.steps) if one.doubt}
             try:
@@ -147,7 +169,7 @@ class _Mend:
             step = self.steps[one.at]
             if one.action is not None and one.action < len(step.actions):
                 del step.actions[one.action]
-                step.doubt = True
+                step.doubt = step.wrong = True
         return bool(faults)
 
     def later(self, faults: Sequence[Fault]) -> bool:
@@ -174,6 +196,10 @@ class _Mend:
         step.actions = [one for one in step.actions if one not in gone]
         step.doubt = step.doubt or bool(gone)
         to.doubt = True
+        if not (step.brings or step.told or step.actions):
+            # What it said was of that part, and so are its notes: the stop is where the part is.
+            to.notes, step.notes = step.notes + to.notes, ()
+            to.wrong, step.wrong = to.wrong or step.wrong, False
 
     def about(self, action: Action, step: _Part) -> bool:
         """Whether a step still brings what an action of it is done with."""
@@ -215,6 +241,7 @@ class _Mend:
         before.notes = step.notes
         for half in (before, after):
             half.doubt, half.given, half.shown = step.doubt, step.given, step.shown | one_half
+            half.wrong = step.wrong
         self.steps[at : at + 1] = [before, after]
 
     def hidden(self, why: Sequence[str]) -> None:
