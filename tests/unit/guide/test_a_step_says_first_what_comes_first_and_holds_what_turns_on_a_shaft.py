@@ -132,6 +132,7 @@ def _words(clamped: dict[str, bool]) -> Any:  # noqa: ANN401
 
 def test_a_part_with_a_set_screw_is_made_fast_in_words() -> None:
     said = _words({"collar_1": True, "collar_2": True, "gear_1": True})
+    assert sum("set screw" in one for one in said.text) == 2
     find, turn = said.text[-2:]
     assert "small set screw in the side of each of the 2 shaft collars" in find
     assert "miter gear" in find
