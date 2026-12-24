@@ -23,6 +23,7 @@ from physgate.build.guide.schema import (
     Drawn,
     FromMaker,
     FromRun,
+    RatedPower,
     Resistance,
     SafetyCategory,
     Solid,
@@ -709,6 +710,19 @@ def _ohm(ratings: Ratings) -> Resistance:
     return Resistance(value=float(said.value), unit="ohm")
 
 
+def _power(ratings: Ratings) -> RatedPower | None:
+    """What the find records say a resistor may give off, where they say one thing."""
+    said = {
+        (float(one.value), one.unit)
+        for name in ("power", "power_rating", "rated_power")
+        for one in ratings.get(name, ())
+    }
+    if len(said) != 1:
+        return None
+    ((value, unit),) = said
+    return RatedPower(value=value, unit="W") if unit == "W" and value > 0 else None
+
+
 def drawn_of(
     entry: Entry, work: Work, text: str = "", ratings: Ratings | None = None
 ) -> tuple[Drawn, tuple[Solid, ...], dict[str, Size]]:
@@ -732,6 +746,7 @@ def drawn_of(
             sizes={name: length(value) for name, value in found.items()},
             datasheet=None if entry.page is None or not entry.page.sheet else entry.page.source(),
             resistance=_ohm(ratings or {}) if entry.drawing == "resistor" else None,
+            power=_power(ratings or {}) if entry.drawing == "resistor" else None,
         )
     except (ValueError, ArithmeticError, LookupError) as exc:
         if isinstance(exc, SizeError):

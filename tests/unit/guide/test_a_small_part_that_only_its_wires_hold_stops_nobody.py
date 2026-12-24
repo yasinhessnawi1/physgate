@@ -10,8 +10,8 @@ from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
 from physgate.build.guide import check
-from physgate.build.guide.schema import Drawn, Guide
-from physgate.build.guide.stops import on_wires
+from physgate.build.guide.schema import RATED, Drawn, Figure, Guide, RatedPower, SafetyCategory
+from physgate.build.guide.stops import is_washer, on_wires
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.joints import Held
 
@@ -30,8 +30,21 @@ def _with(guide: Guide, name: str, **changed: Any) -> Guide:  # noqa: ANN401
     return guide.model_copy(update={"parts": parts})
 
 
-def _drawn(guide: Guide, kind: str) -> Guide:
-    return _with(guide, CAPACITOR, drawn=only(Drawn, name=kind, sizes={}))
+def _drawn(guide: Guide, kind: str, watt: float | None = 0.25) -> Guide:
+    power = None if watt is None else RatedPower(value=watt, unit="W")
+    drawn = only(Drawn, name=kind, sizes={}, power=power if kind == "resistor" else None)
+    return _with(guide, CAPACITOR, drawn=drawn)
+
+
+def _judged(guide: Guide, category: SafetyCategory) -> Guide:
+    (part,) = (one for one in guide.parts if one.id == CAPACITOR)
+    assert part.safety is not None
+    unit = RATED.get(category)
+    rating = None if unit is None else Figure(value=2, unit=unit)
+    safety = part.safety.model_copy(
+        update={"category": category, "rating": rating, "polarity": None}
+    )
+    return _with(guide, CAPACITOR, safety=safety)
 
 
 def test_the_step_lays_it_aside_and_says_how_to_hold_it(guide: Guide) -> None:
@@ -141,3 +154,36 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     words = fixed.step_words({}, {}, (), [holder, one], Held(), {fuse.id, "holder"})
     assert words.text[0] == "Put the fuse 2 A glass into the fuse holder."
     assert not words.stops
+
+
+@pytest.mark.parametrize("category", ["battery", "lithium_battery", "mains", "motor", "supply"])
+@pytest.mark.parametrize("kind", BY_WIRES)
+def test_a_source_or_a_motor_never_hangs_on_its_wires_whatever_it_is_drawn_as(
+    guide: Guide, kind: str, category: SafetyCategory
+) -> None:
+    assert CAPACITOR not in on_wires(_judged(_drawn(guide, kind), category))
+
+
+def test_a_board_hangs_on_no_wires_though_its_record_calls_it_a_capacitor(guide: Guide) -> None:
+    assert CAPACITOR in on_wires(guide)
+    assert CAPACITOR not in on_wires(_drawn(guide, "driver_board"))
+
+
+@pytest.mark.parametrize(
+    ("watt", "hangs"), [(0.25, True), (0.5, True), (0.6, False), (25, False), (None, False)]
+)
+def test_a_resistor_hangs_only_where_its_power_is_recorded_as_small(
+    guide: Guide,
+    watt: float | None,
+    hangs: bool,  # noqa: FBT001
+) -> None:
+    held = _judged(_drawn(guide, "resistor", watt), "none")
+    assert (CAPACITOR in on_wires(held)) is hangs
+
+
+def test_a_washer_is_known_by_what_it_is_and_not_by_a_word_of_its_name(guide: Guide) -> None:
+    (part,) = (one for one in guide.parts if one.id == CAPACITOR)
+    named = part.model_copy(update={"name": "AA battery with shim contacts"})
+    assert not is_washer(named)
+    ring = only(Drawn, name="washer", sizes={})
+    assert is_washer(part.model_copy(update={"name": "Ring", "drawn": ring}))

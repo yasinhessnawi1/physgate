@@ -571,6 +571,13 @@ class Resistance(_Held):
         return self
 
 
+class RatedPower(_Held):
+    """The most heat a resistor is made to give off."""
+
+    value: Annotated[float, Field(gt=0, le=1e4, allow_inf_nan=False)]
+    unit: Literal["W"]
+
+
 class Drawn(_Held):
     """A picture the app draws, with the sizes that vary from one part to another.
 
@@ -583,6 +590,9 @@ class Drawn(_Held):
     datasheet: FromMaker | None = None
     #: What a resistor's rings are drawn for, and only a resistor's.
     resistance: Resistance | None = None
+    #: What the run's record says a resistor may give off; None where no record says it, or two
+    #: of them say two things.
+    power: RatedPower | None = None
 
     @model_validator(mode="after")
     def _its_sizes(self) -> Self:
@@ -592,6 +602,9 @@ class Drawn(_Held):
             raise ValueError(msg)
         if (self.resistance is not None) != (self.name == "resistor"):
             msg = "a resistor's picture says its resistance, and no other does"
+            raise ValueError(msg)
+        if self.power is not None and self.name != "resistor":
+            msg = "a picture says the power of a resistor, and of nothing else"
             raise ValueError(msg)
         return self
 
@@ -1161,6 +1174,7 @@ _ADDED = frozenset(
         "making_note",
         "missing",
         "open_points",
+        "power",
         "power_nets",
         "rule_warnings",
         "remarks",

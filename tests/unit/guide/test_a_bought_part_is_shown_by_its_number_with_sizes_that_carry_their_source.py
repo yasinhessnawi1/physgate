@@ -268,3 +268,23 @@ def test_a_part_s_own_screw_holes_are_open_in_its_space(maker: str, number: str)
     assert one.entry.mounts
     for mount in one.entry.mounts:
         assert not Shapes(one.shape).spans(mount.at, mount.way)
+
+
+@pytest.mark.parametrize(
+    ("ratings", "power"),
+    [
+        ({"power": (0.25, "W")}, 0.25),
+        ({"power": (0.25, "W"), "power_rating": (0.25, "W")}, 0.25),
+        ({"power": (0.25, "W"), "rated_power": (3, "W")}, None),
+        ({"power": (250, "mW")}, None),
+        ({}, None),
+    ],
+)
+def test_a_resistor_carries_the_power_its_record_states(
+    ratings: dict[str, tuple[float, str]], power: float | None
+) -> None:
+    one = _shown(
+        "vishay dale", "CMF5510K000BEEB", ratings={"resistance": (10_000, "ohm"), **ratings}
+    )
+    assert one.drawn is not None
+    assert (None if one.drawn.power is None else one.drawn.power.value) == power

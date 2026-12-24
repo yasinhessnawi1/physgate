@@ -15,12 +15,26 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from physgate.build.guide.schema import RATED, AssemblyStep, Drawing, Found, Guide, Part
+from physgate.build.guide.schema import (
+    RATED,
+    AssemblyStep,
+    Drawing,
+    Found,
+    Guide,
+    Part,
+    SafetyCategory,
+)
 
 #: The parts that wires alone may hold: what is soldered or clamped into a line.
 _ON_WIRES: frozenset[Drawing] = frozenset(
     {"capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor", "xt60_socket"}
 )
+#: The kinds of danger that a part in the air may have: a joint that is covered makes it safe. A
+#: source, a motor or a mains part is held by more than its wires.
+_HARMLESS: frozenset[SafetyCategory] = frozenset({"none", "fuse", "polarised_capacitor"})
+#: The most a resistor may be made to give off, in watt, for its wires to hold it. Such a one is a
+#: bead of a few millimetres; a bigger one is made to get hot, and must be fastened clear of things.
+SMALL_POWER = 0.5
 #: What a loose fuse goes into.
 _HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
 #: The ends such a part has.
@@ -42,11 +56,8 @@ def drawing_of(part: Part) -> str:
 
 
 def is_washer(part: Part) -> bool:
-    """Whether a part is a washer or a shim."""
-    return (
-        drawing_of(part) == "washer"
-        or re.search(r"\b(?:washer|shim)s?\b", part.name, re.IGNORECASE) is not None
-    )
+    """Whether a part is a washer or a shim: by what it is drawn as, and never by its name."""
+    return drawing_of(part) == "washer"
 
 
 def _joined(guide: Guide) -> dict[str, dict[str, set[str]]]:
@@ -66,8 +77,12 @@ def on_wires(guide: Guide) -> frozenset[str]:
 
     def known(part: Part) -> bool:
         safety = part.safety
-        if safety is None or part.id in guide.unwired:
+        if safety is None or safety.category not in _HARMLESS or part.id in guide.unwired:
             return False
+        if part.drawn is not None and part.drawn.name == "resistor":
+            power = part.drawn.power
+            if power is None or power.value > SMALL_POWER:
+                return False
         if safety.category in RATED and safety.rating is None:
             return False
         return safety.category != "polarised_capacitor" or safety.polarity is not None
@@ -83,7 +98,9 @@ def on_wires(guide: Guide) -> frozenset[str]:
     def hangs(part: Part) -> bool:
         # A capacitor of no recorded size has no picture, and is a capacitor all the same.
         kind = None if part.safety is None else part.safety.category
-        return drawing_of(part) in _ON_WIRES or kind == "polarised_capacitor"
+        return drawing_of(part) in _ON_WIRES or (
+            part.drawn is None and kind == "polarised_capacitor"
+        )
 
     small = [one for one in guide.parts if hangs(one) and known(one)]
     found = {one.id for one in small if whole(one)}
