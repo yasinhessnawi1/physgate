@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from avrsim_rig import EMPTY, INI, build, environment
+from avrsim_rig import EMPTY, build, environment
 from robot_fixture import ROBOT, SKETCH, said, stated, write_robot
 from robotsim_rig import ask, python
 
@@ -151,6 +151,25 @@ CAUSE = {
     "changed": "how the program reads the left wheel's two wires",
     "before": "old", "after": "new",
 }  # fmt: skip
+
+
+def test_two_programs_that_are_not_built_or_started_alike_prove_no_cause(tmp_path: Path) -> None:
+    for at, (what, other, words) in enumerate((
+        ("environment", {"project": ".", "environment": "stack"}, "not built alike"),
+        ("start", {"rests_at": stated(-30, "deg"), "still": stated(1, "s"),
+                   "lifted_over": stated(1, "s"), "held": stated(1, "s")}, "not started alike"),
+    )):  # fmt: skip
+        files = {"main.cpp": "int a;", "platformio.ini": ""}
+        path = _with_a_cause(tmp_path / str(at), {**files, "wheel.cpp": "int c;"})
+        (path.parent / "old" / "platformio.ini").write_text("", encoding="utf-8")
+        case = json.loads(path.read_text(encoding="utf-8"))
+        for one in case["firmwares"].values():
+            one["build"] = {"project": ".", "environment": "micro"}
+        path.write_text(json.dumps(case), encoding="utf-8")
+        assert ask(REFUSE, path) is None
+        case["firmwares"]["new"]["build" if what == "environment" else what] = other
+        path.write_text(json.dumps(case), encoding="utf-8")
+        assert words in ask(REFUSE, path)
 
 
 def _with_a_cause(where: Path, new: dict[str, str] | None = None, **changed: Any) -> Path:
@@ -348,59 +367,94 @@ def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_i
 
 
 PROGRAMS = """
-import scenarios
-scenarios.build = lambda program, name, where: f"built {name}"
-case = scenarios.Case("", "", [], {}, None, None,
-                      firmwares={"old": 1, "new": 2})
-asked = dict(scenarios._firmware(text) for text in json.loads(sys.argv[2]))
+import os, tempfile
+import causes, scenarios
+case = scenarios.Case("", "", [], {}, None, None)
 try:
-    out(scenarios._programs(case, asked, sys.argv[3], lambda text: None))
+    given = causes.read_programs(json.load(open(sys.argv[2]))["firmwares"], sys.argv[2])
+    case = scenarios.Case("", "", [], {}, None, None, firmwares=given)
+    asked = dict(scenarios._firmware(text) for text in json.loads(sys.argv[4]))
+    with tempfile.TemporaryDirectory() as where:
+        paths, built = scenarios._programs(case, asked, sys.argv[3], where)
+        out([{name: open(path, "rb").read().decode() for name, path in paths.items()}, built])
 except RobotError as error:
     out(str(error))
 """
 
 
-def test_only_a_program_that_was_built_here_counts_as_built_from_its_sources(
+def _built(where: Path) -> tuple[Path, dict[str, Any]]:
+    """A case of one program, and the harness's record of building it."""
+    main = where / "program" / "src" / "main.cpp"
+    main.parent.mkdir(parents=True)
+    main.write_text("int a;", encoding="utf-8")
+    (where / "program" / "platformio.ini").write_text("[env:micro]", encoding="utf-8")
+    how = {"project": ".", "environment": "micro"}
+    told = {"own": {"is": "a", "sources": "program", "build": how}}
+    (where / "case.json").write_text(json.dumps({"firmwares": told}), encoding="utf-8")
+    (where / "0.elf").write_text("built", encoding="utf-8")
+    texts = {"elf": "built", "ini": "[env:micro]", "main": "int a;"}
+    sha = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in texts.items()}
+    entry = {"elf": "0.elf", "elf_sha256": sha["elf"], **how,
+             "sources": {"platformio.ini": sha["ini"], "src/main.cpp": sha["main"]}}  # fmt: skip
+    record = {"kind": "robot_programs", "version": 1, "toolchain": {}, "programs": {"own": entry}}
+    return where / "case.json", record
+
+
+def test_only_a_program_the_record_binds_to_its_sources_counts_as_built_from_them(
     tmp_path: Path,
 ) -> None:
-    elf = tmp_path / "given.elf"
-    elf.write_bytes(b"any")
-    assert ask(PROGRAMS, json.dumps([f"old={elf}", "new"]), tmp_path) == [
-        {"old": str(elf), "new": "built new"},
-        ["new"],
-    ]
-    assert "no program file is given for other" in ask(PROGRAMS, '["other"]', tmp_path)
+    case, record = _built(tmp_path)
+    at = tmp_path / "programs.json"
+    at.write_text(json.dumps(record), encoding="utf-8")
+    assert ask(PROGRAMS, case, at, '["own"]') == [{"own": "built"}, ["own"]]
+    given = tmp_path / "given.elf"
+    given.write_text("any", encoding="utf-8")
+    assert ask(PROGRAMS, case, at, json.dumps([f"own={given}"])) == [{"own": "any"}, []]
+    assert "no program file is given for other" in ask(PROGRAMS, case, at, '["other"]')
 
 
-BUILD = """
-import hashlib, os, tempfile
-import causes
-program = causes.read_programs(json.loads(sys.argv[2]), sys.argv[3])["own"]
-if len(sys.argv) > 4:
-    open(sys.argv[4], "a").write(" ")
-try:
-    with tempfile.TemporaryDirectory() as where:
-        out(["built", open(causes.build(program, "own", where), "rb").read(4).hex()])
-except RobotError as error:
-    out(["refused", str(error)])
-"""
-
-
-def test_a_program_is_built_from_the_sources_that_are_listed_or_refused(tmp_path: Path) -> None:
-    main = tmp_path / "program" / "src" / "main.cpp"
-    main.parent.mkdir(parents=True)
-    main.write_text(SKETCH, encoding="utf-8")
-    (tmp_path / "program" / "platformio.ini").write_text(
-        INI.format(board="micro"), encoding="utf-8"
-    )
-    how = {"project": ".", "environment": "balboa"}
-    programs = json.dumps({"own": {"is": "a sketch", "sources": "program", "build": how}})
-    case = tmp_path / "case.json"
-    assert ask(BUILD, programs, case) == ["built", "7f454c46"]
-    assert "changed while they were read" in ask(BUILD, programs, case, main)[1]
-    main.write_text("int main( {", encoding="utf-8")
-    assert "own does not build from its sources" in ask(BUILD, programs, case)[1]
-    assert sorted(p.name for p in main.parents[1].iterdir()) == ["platformio.ini", "src"]
+@pytest.mark.parametrize(
+    ("spoil", "words"),
+    [
+        ("sources", "from other sources than"),
+        ("record", "from other sources than"),
+        ("environment", "otherwise than the case says"),
+        ("project", "otherwise than the case says"),
+        ("elf", "is not the file that was built"),
+        ("link", "cannot be read as a plain file"),
+        ("two names", "no regular file of one name"),
+        ("pipe", "no regular file of one name"),
+        ("elsewhere", "beside the description"),
+        ("kind", "no record of built programs"),
+    ],
+)
+def test_a_record_that_does_not_fit_the_case_or_its_file_is_refused(
+    tmp_path: Path, spoil: str, words: str
+) -> None:
+    case, record = _built(tmp_path)
+    entry, elf = record["programs"]["own"], tmp_path / "0.elf"
+    if spoil == "sources":
+        (tmp_path / "program" / "src" / "main.cpp").write_text("int b;", encoding="utf-8")
+    elif spoil == "record":
+        del entry["sources"]["src/main.cpp"]
+    elif spoil in ("environment", "project"):
+        entry[spoil] = "other"
+    elif spoil == "elf":
+        elf.write_text("other", encoding="utf-8")
+    elif spoil == "link":
+        elf.rename(tmp_path / "moved.elf")
+        elf.symlink_to(tmp_path / "moved.elf")
+    elif spoil == "two names":
+        os.link(elf, tmp_path / "second.elf")
+    elif spoil == "pipe":
+        elf.unlink()
+        os.mkfifo(elf)
+    elif spoil == "elsewhere":
+        entry["elf"] = "../0.elf"
+    else:
+        record["kind"] = "other"
+    (tmp_path / "programs.json").write_text(json.dumps(record), encoding="utf-8")
+    assert words in ask(PROGRAMS, case, tmp_path / "programs.json", '["own"]')
 
 
 SCRIPTED = """
@@ -774,6 +828,16 @@ else:
             ("firmwares", "own", "build"),
             {"project": ".", "environment": "micro"},
             "holds no platformio.ini of the sources",
+        ),
+        (
+            ("firmwares", "own", "start"),
+            {
+                "rests_at": stated(-30, "deg"),
+                "still": stated(61, "s"),
+                "lifted_over": stated(1, "s"),
+                "held": stated(1, "s"),
+            },
+            "lasts 61.0 s, not 0 to 60 s",
         ),
         (("sweeps", "together"), [{"motor.gear_play": "much"}], "is not assumed numbers"),
         (

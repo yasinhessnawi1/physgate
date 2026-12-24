@@ -131,6 +131,13 @@ def test_a_turned_sensor_reads_the_tilt_the_other_way(tmp_path: Path) -> None:
     [
         ("seconds=1, pack=(loop.Pack(1.0, 6.0),)", "the change of the pack 1 s after"),
         ("seconds=1, lay=loop.Lay(0.2, 0.5, 0.4, 0.5)", "the hand's letting go 1.1 s after"),
+        ("seconds=1, lift=loop.Lift(-0.5, 61, 1, 1)", "leaning still lasts 61 s, not 0 to 60 s"),
+        ("seconds=1, lift=loop.Lift(-0.5, 1, math.inf, 1)", "the lift lasts inf s"),
+        ("seconds=1, lift=loop.Lift(-0.5, 1, 1, math.nan)", "the steadying lasts nan s"),
+        ("seconds=1, lift=loop.Lift(-0.5, 1, 0, 1)", "not lifted in no time at all"),
+        # The bound on a run holds for all of it.
+        ("seconds=599, lift=loop.Lift(-0.5, 1, 1, 1)", "at most 600.0 s, its lift included"),
+        ("seconds=601", "at most 600.0 s"),
         ('seconds=1, faults=("middle motor",)', "middle motor is not one of accelerometer dead"),
     ],
 )

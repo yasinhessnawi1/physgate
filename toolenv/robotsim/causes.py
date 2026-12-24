@@ -1,9 +1,9 @@
 """What a case says of its programs: their sources, how each is started, and proven causes.
 
-A program is built here from the sources the case gives. Where a finished binary is given
-beside them nothing binds the two, and the report says so.
+The harness builds a program from the sources the case gives, contained, and its record binds
+the two. Where a finished binary is given without one nothing does, and the report says so.
 
-A cause is one thing changed between two programs built here. It is told as proven only where
+A cause is one thing changed between two programs bound so. It is told as proven only where
 the robot stood in no way before, whatever was taken for what nobody has settled, and stands in
 some after that change alone. That is another matter than a trace that says where to look
 first, which is a hint (:mod:`verdict`).
@@ -11,22 +11,27 @@ first, which is a hint (:mod:`verdict`).
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
-import shutil
-import subprocess
-import sys
+import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from loop import Lift
-from quantities import Reader, RobotError, beside, digests_under, fields, read_text
+from quantities import (
+    MAX_BYTES,
+    Reader,
+    RobotError,
+    beside,
+    digests_under,
+    fields,
+    read_json,
+    read_text,
+)
 from wiring import Netlist
-
-#: A build that takes longer than this is given up.
-BUILD_S = 600
 
 
 @dataclass(frozen=True)
@@ -35,8 +40,7 @@ class Program:
 
     says: str
     sources: dict[str, str] = field(default_factory=dict)
-    #: The folder of the sources, and in it the PlatformIO project and its environment to build.
-    folder: str | None = None
+    #: In the sources, the PlatformIO project and its environment that are built.
     project: str | None = None
     environment: str | None = None
     #: How a hand starts the robot with it; None holds it upright until its motors start.
@@ -83,9 +87,7 @@ def read_programs(raw: Any, case: str) -> dict[str, Program]:
         if "sources" in given:
             place = f"{where}.sources"
             sources = _sources(case, given["sources"], place)
-            program = replace(
-                program, sources=sources, folder=beside(case, given["sources"], place)
-            )
+            program = replace(program, sources=sources)
         if "build" in given:
             build = fields(given["build"], f"{where}.build", ("project", "environment"))
             project, named = (
@@ -112,56 +114,56 @@ def _start(given: dict[str, Any], where: str) -> Lift | None:
     )
     if reader.assumed:
         raise RobotError(f"{reader.assumed[0]['what']} is assumed: how it is started is chosen")
-    if lift.over_s <= 0:
-        raise RobotError(f"{where}.lifted_over is no time at all")
     return lift
 
 
-def build(program: Program, name: str, where: str) -> str:
-    """Build ``program`` from a copy of its sources in the empty folder ``where``; the ELF.
+def read_built(path: str, programs: dict[str, Program], where: str) -> dict[str, str]:
+    """The programs the harness built from the case's own sources: a copy of each in ``where``.
 
-    PlatformIO runs offline on the tool environment's own packages, with nothing of the caller's
-    environment, and the copy is held to the digests the report will give.
+    ``path`` is the record of ``python -m physgate.build.firmware.programs``, which builds in a
+    sandbox; nothing is built here, since a project's configuration can name code to run. Every
+    program in it is held to the case: the same source files by their digests, the same project
+    and environment, and an ELF of the digest the record gives, which is copied as it is read.
     """
-    if program.folder is None or program.project is None or program.environment is None:
-        raise RobotError(f"no program file is given for {name}, and the case does not build it")
-    copy, core = os.path.join(where, "sources"), os.path.join(where, "core")
-    shutil.copytree(program.folder, copy, symlinks=True)
-    if digests_under(copy, f"the sources of {name}") != program.sources:
-        raise RobotError(f"the sources of {name} changed while they were read")
-    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "platformio")
-    os.mkdir(core)
-    os.mkdir(os.path.join(where, "home"))
-    for part in ("platforms", "packages", "lib"):
-        if os.path.exists(os.path.join(tools, part)):
-            os.symlink(os.path.join(tools, part), os.path.join(core, part))
-    nowhere = "http://127.0.0.1:9"
+    raw = fields(read_json(path, "built"), "built", ("kind", "version", "toolchain", "programs"))
+    if (raw["kind"], raw["version"]) != ("robot_programs", 1):
+        raise RobotError("built is no record of built programs")
+    if not isinstance(raw["programs"], dict):
+        raise RobotError("built.programs is not an object")
+    copies = {}
+    for at, (name, entry) in enumerate(raw["programs"].items()):
+        place = f"built.programs.{name}"
+        fields(entry, place, ("elf", "elf_sha256", "project", "environment", "sources"))
+        program = programs.get(name)
+        if program is None or not program.sources:
+            raise RobotError(f"{place} is no program of the case with sources")
+        if entry["sources"] != program.sources:
+            raise RobotError(f"{place} was built from other sources than the case's")
+        if (entry["project"], entry["environment"]) != (program.project, program.environment):
+            raise RobotError(f"{place} was built otherwise than the case says")
+        data = _elf(beside(path, entry["elf"], f"{place}.elf"), place)
+        if hashlib.sha256(data).hexdigest() != entry["elf_sha256"]:
+            raise RobotError(f"{place}.elf is not the file that was built")
+        copies[name] = os.path.join(where, f"{at}.elf")
+        with open(copies[name], "xb") as file:
+            file.write(data)
+    return copies
+
+
+def _elf(path: str, where: str) -> bytes:
+    """The bytes of one regular file of one name, opened through no link."""
     try:
-        done = subprocess.run(  # noqa: S603 - the tool environment's own program, no shell
-            [os.path.join(os.path.dirname(sys.executable), "pio"), "run", "-j", "2",
-             "-d", os.path.join(copy, program.project), "-e", program.environment],
-            cwd=where, capture_output=True, text=True, timeout=BUILD_S, check=False,
-            env={
-                "PATH": "/usr/bin:/bin", "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1",
-                "HOME": os.path.join(where, "home"),
-                "PLATFORMIO_CORE_DIR": core,
-                "PLATFORMIO_BUILD_DIR": os.path.join(where, "build"),
-                "PLATFORMIO_WORKSPACE_DIR": os.path.join(where, "workspace"),
-                "PLATFORMIO_CACHE_DIR": os.path.join(where, "cache"),
-                "PLATFORMIO_SETTING_ENABLE_TELEMETRY": "no",
-                "PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL": "36500",
-                "PLATFORMIO_NO_ANSI": "true",
-                "PLATFORMIO_DISABLE_PROGRESSBAR": "true",
-                "HTTP_PROXY": nowhere, "HTTPS_PROXY": nowhere, "ALL_PROXY": nowhere,
-            },
-        )  # fmt: skip
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise RobotError(f"{name} cannot be built here: {type(error).__name__}") from None
-    elf = os.path.join(where, "build", program.environment, "firmware.elf")
-    if done.returncode or not os.path.isfile(elf):
-        last = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()][-3:]
-        raise RobotError(f"{name} does not build from its sources: {' / '.join(last)[:500]}")
-    return elf
+        opened = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise RobotError(f"{where}.elf cannot be read as a plain file") from None
+    with os.fdopen(opened, "rb") as file:
+        held = os.fstat(file.fileno())
+        if not stat.S_ISREG(held.st_mode) or held.st_nlink != 1:
+            raise RobotError(f"{where}.elf is no regular file of one name")
+        data = file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise RobotError(f"{where}.elf is larger than {MAX_BYTES} bytes")
+    return data
 
 
 def read_causes(raw: Any, programs: dict[str, Program], netlist: str) -> list[Cause]:
@@ -195,6 +197,9 @@ def read_causes(raw: Any, programs: dict[str, Program], netlist: str) -> list[Ca
             raise RobotError(f"{where}: {len(differ)} source files differ, so it is not one change")
         if programs[given["before"]].start != programs[given["after"]].start:
             raise RobotError(f"{where}: the two are not started alike, so it is not one change")
+        if len({(programs[given[k]].project, programs[given[k]].environment)
+                for k in ("before", "after")}) != 1:  # fmt: skip
+            raise RobotError(f"{where}: the two are not built alike, so it is not one change")
         found.append(
             Cause(given["id"], what, tuple(about), _text(given["changed"], f"{where}.changed"),
                   given["before"], given["after"])

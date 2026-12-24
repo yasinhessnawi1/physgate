@@ -44,6 +44,8 @@ from quantities import RobotError, digest, digests_under  # noqa: E402
 from wiring import read_wiring  # noqa: E402
 
 MAX_SECONDS = 600.0
+#: The longest a robot leans still, is lifted, or is steadied by the hand that starts it, each.
+MAX_LIFT_S = 60.0
 #: How long at the end "at the end" is.
 LAST_S = 1.0
 #: A robot must have been free this long to be called standing, which is as long as its drift is
@@ -139,6 +141,15 @@ class Lift:
     still_s: float
     over_s: float
     held_s: float
+
+    def __post_init__(self) -> None:
+        """Refuse a hand that takes no time to lift, or longer than a person would."""
+        for what, lasts in (("leaning still", self.still_s), ("lift", self.over_s),
+                            ("steadying", self.held_s)):  # fmt: skip
+            if not 0 <= lasts <= MAX_LIFT_S:
+                raise RobotError(f"the {what} lasts {lasts} s, not 0 to {MAX_LIFT_S:g} s")
+        if self.over_s == 0:
+            raise RobotError("a robot is not lifted in no time at all")
 
     @property
     def lasts_s(self) -> float:
@@ -335,19 +346,16 @@ def simulate(
     Returns:
         The measurements, each with its unit.
     """
-    if not 0 < seconds <= MAX_SECONDS:
-        raise RobotError(f"a run lasts more than 0 and at most {MAX_SECONDS} s")
+    asked_s = seconds
+    seconds += lift.lasts_s if lift is not None else 0
+    if not asked_s > 0 or not seconds <= MAX_SECONDS:
+        raise RobotError(f"a run lasts more than 0 and at most {MAX_SECONDS} s, its lift included")
     planned = [("push", push.at_s) for push in pushes]
     planned += [("change of the pack", change.at_s) for change in pack]
     if lay is not None:
         planned.append(("hand's letting go", lay.at_s + lay.over_s + lay.held_s))
     for what, at_s in planned:
-        _within(what, at_s, 0, seconds)
-    asked_s = seconds
-    if lift is not None:
-        if lift.over_s <= 0:
-            raise RobotError("a robot is not lifted in no time at all")
-        seconds += lift.lasts_s
+        _within(what, at_s, 0, asked_s)
     it = broken(robot, wiring, faults)
     robot, wiring = it.robot, it.wiring
     says = robot.firmware

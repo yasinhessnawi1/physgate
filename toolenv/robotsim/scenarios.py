@@ -10,11 +10,12 @@ the drawn ones from a fixed seed.
 
 Run on the tool environment's interpreter::
 
-    python -B -I scenarios.py --case case.json --firmware delivered \
-        --firmware corrected --out report
+    python -B -I scenarios.py --case case.json --built built/programs.json \
+        --firmware delivered --firmware corrected --out report
 
-A program the case gives sources and a build for is built from them here; ``NAME=ELF`` takes a
-finished one instead, and nothing then binds it to any sources.
+``--built`` is the record of the harness's contained build of the case's programs
+(``python -m physgate.build.firmware.programs``); nothing is built here. ``NAME=ELF`` takes a
+finished program instead, and nothing then binds it to any sources.
 
 It writes ``report.json`` for machines and ``report.html`` for people. Everything in them is
 simulated: they advise a person and prove nothing of the built robot. It imports nothing of the
@@ -45,8 +46,8 @@ from body import read_robot  # noqa: E402 - the line above finds it
 from causes import (  # noqa: E402
     Cause,
     Program,
-    build,
     proven_causes,
+    read_built,
     read_causes,
     read_programs,
 )
@@ -500,7 +501,7 @@ def simulate_case(
     tell: Any = lambda text: None,
     built: Collection[str] = (),
 ) -> dict[str, Any]:
-    """Run a whole case; the report's data. ``built`` were built here from their sources."""
+    """Run a whole case; the report's data. ``built`` are bound to their sources."""
     robot = read_robot(case.robot)
     read_wiring(case.netlist, robot.motors)
     choices = [entry for entry in robot.assumed if "options" in entry]
@@ -790,12 +791,14 @@ def simulate_case(
                 ],
                 "sources_checked": name in built,
                 "sources_note": (
-                    "built here from these sources"
+                    "built from these sources in the harness's sandbox"
                     if name in built
                     else "the sources were given, not checked"
                     if name in case.firmwares and case.firmwares[name].sources
                     else "no sources were given"
                 ),
+                "project": case.firmwares[name].project if name in case.firmwares else None,
+                "environment": case.firmwares[name].environment if name in case.firmwares else None,
                 "started": _told(case.firmwares[name].start) if name in case.firmwares else None,
                 **digests(robot, case.robot, case.netlist, elf),
             }
@@ -861,24 +864,21 @@ def _firmware(text: str) -> tuple[str, str | None]:
 
 
 def _programs(
-    case: Case, asked: dict[str, str | None], where: str, tell: Any
+    case: Case, asked: dict[str, str | None], record: str | None, where: str
 ) -> tuple[dict[str, str], list[str]]:
-    """Each program's file, and the names of those built here from the case's sources."""
-    firmwares, built = {}, []
-    for at, (name, path) in enumerate(asked.items()):
+    """Each program's file, and the names of those the record binds to the case's sources."""
+    copies = {} if record is None else read_built(record, case.firmwares, where)
+    firmwares = {}
+    for name, path in asked.items():
         if path is None:
-            if name not in case.firmwares:
-                raise RobotError(f"no program file is given for {name}")
-            here = os.path.join(where, str(at))
-            os.mkdir(here)
-            path = build(case.firmwares[name], name, here)
-            built.append(name)
-            tell(f"{name} built from its sources")
+            if name not in copies:
+                raise RobotError(f"no program file is given for {name}, and no record has one")
+            path = copies[name]
         else:
             with open(path, "rb"):
                 pass
         firmwares[name] = path
-    return firmwares, built
+    return firmwares, [name for name, path in asked.items() if path is None]
 
 
 def main(argv: list[str]) -> int:
@@ -891,8 +891,9 @@ def main(argv: list[str]) -> int:
         type=_firmware,
         action="append",
         metavar="NAME[=ELF]",
-        help="a program of the case, built from its sources there, or a finished one",
+        help="a program of the case as --built has it, or a finished one",
     )
+    parser.add_argument("--built", help="the record of the programs the harness built (JSON)")
     parser.add_argument("--out", required=True, help="the folder the report is written to")
     parser.add_argument("--workers", type=int, default=2, choices=range(1, 17), metavar="N")
     given = parser.parse_args(argv)
@@ -906,7 +907,7 @@ def main(argv: list[str]) -> int:
             raise RobotError("two firmwares have one name")
         case = read_case(given.case)
         with tempfile.TemporaryDirectory() as where:
-            firmwares, built = _programs(case, asked, where, tell)
+            firmwares, built = _programs(case, asked, given.built, where)
             found = simulate_case(case, firmwares, given.workers, tell, built)
         os.makedirs(given.out, exist_ok=True)
         with open(os.path.join(given.out, "report.json"), "w", encoding="utf-8") as file:

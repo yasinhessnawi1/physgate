@@ -415,7 +415,7 @@ def _answer(argv: list[str]) -> str:
     return lines[0].strip() if lines else ""
 
 
-def _pins(root: Path) -> tuple[str, ...]:
+def pinned(root: Path) -> tuple[str, ...]:
     """The PlatformIO platform, tools and libraries the root's record of provisioning pins."""
     path = root / PROVISIONED_FILE
     try:
@@ -460,7 +460,7 @@ def toolchain(run_dir: Path, root: Path | None = None) -> Found:
             msg = "the run's recorded interpreter lies in none of its recorded roots"
             raise RunError(msg)
         roots = (*roots[:at], os.path.realpath(root), *roots[at + 1 :])
-    pio, pio_root = _pio(roots)
+    pio, pio_root = program_of(roots)
     compilers = [tool for tool in recorded.native_tools if tool.name == COMPILER]
     versions = [one.version for one in recorded.distributions if one.name.lower() == PLATFORMIO]
     if not compilers or not versions:
@@ -480,7 +480,7 @@ def toolchain(run_dir: Path, root: Path | None = None) -> Found:
         msg = f"the environment holds {PLATFORMIO} {holds!r}, not the version the run recorded"
         raise RunError(msg)
     try:
-        identity = Toolchain(pio=f"{PLATFORMIO} {holds}", avr_gcc=said, platformio=_pins(pio_root))
+        identity = Toolchain(pio=f"{PLATFORMIO} {holds}", avr_gcc=said, platformio=pinned(pio_root))
     except ValidationError as exc:
         msg = "the toolchain's answers are not ones a record can hold"
         raise RunError(msg) from exc
@@ -488,7 +488,7 @@ def toolchain(run_dir: Path, root: Path | None = None) -> Found:
     return Found(environment, roots, pio, identity)
 
 
-def _pio(roots: tuple[str, ...]) -> tuple[Path, Path]:
+def program_of(roots: tuple[str, ...]) -> tuple[Path, Path]:
     """PlatformIO's program as the first root's session file that names it gives it, and the root.
 
     Raises:
@@ -621,6 +621,30 @@ def _collected(work: Path, build: tuple[str, ...]) -> tuple[str, bytes, bytes]:
             os.close(descriptor)
 
 
+def _held_to_given(project: Path, files: Mapping[str, bytes]) -> None:
+    """Hold the project after its build to the bytes it was given, no file more or less.
+
+    Raises:
+        BuildError: something in it was changed, added, removed or put behind a link.
+    """
+    msg = "the build changed the project it was given, so its image is not of those sources"
+    left: set[str] = set()
+    for top, folders, names in os.walk(project):
+        if any(os.path.islink(os.path.join(top, name)) for name in folders):
+            raise BuildError(msg)
+        descriptor = os.open(top, _FOLDER)
+        try:
+            for name in names:
+                inside = (Path(top) / name).relative_to(project).as_posix()
+                left.add(inside)
+                if inside not in files or _left(descriptor, name) != files[inside]:
+                    raise BuildError(msg)
+        finally:
+            os.close(descriptor)
+    if left != set(files):
+        raise BuildError(msg)
+
+
 def build_roots(found: Found, platform: str = sys.platform) -> list[str]:
     """The places a build is given to read and run: the environment's roots, and the system's."""
     places = MACOS_BUILD_PLACES if platform == "darwin" else ()
@@ -633,12 +657,17 @@ def built(
     name: str,
     environment: str | None,
     runner: Runner | None = None,
+    *,
+    unchanged: bool = False,
 ) -> tuple[str, bytes, bytes]:
     """Build ``files`` as the project ``name`` with PlatformIO, contained: env, ELF and HEX.
 
+    With ``unchanged`` the project is held to ``files`` again after the build.
+
     Raises:
         BuildError: the build cannot be contained here, passed a bound, ran out of time, ended
-            with an error, or left not exactly one environment's ELF and HEX.
+            with an error, or left not exactly one environment's ELF and HEX; or, asked for
+            that, it left another project than it was given.
     """
     run = default_runner() if runner is None else runner
     work = Path(
@@ -690,6 +719,8 @@ def built(
         if code != 0:
             msg = "the build ended with an error and made no image"
             raise BuildError(msg)
+        if unchanged:
+            _held_to_given(project, files)
         return _collected(work, build)
     finally:
         _remove(work)
