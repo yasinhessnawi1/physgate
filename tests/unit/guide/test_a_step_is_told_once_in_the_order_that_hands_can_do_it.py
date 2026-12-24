@@ -20,6 +20,7 @@ from test_an_ai_picks_what_a_step_says_and_never_writes_it import _box, _part
 from physgate.build.guide.check import touching
 from physgate.build.guide.schema import Box, Cylinder
 from physgate.build.guide.solids import Placed, Shapes, rotation
+from physgate.build.guide.stops import tells_of_power
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import Told
 from physgate.build.guide.writer.joints import Held
@@ -184,9 +185,12 @@ def test_a_title_names_what_sticks_on_with_the_rest_too() -> None:
         "switch": _box((10, 10, 2), (0, -12, 3)),
     }
     held = Held(glue=dict.fromkeys(("board", "switch"), GLUE))
-    (_, on), why = _built(solids, ON_TABLE, both, held=held)
+    names = {"switch": "power switch"}
+    (_, on), why = _built(solids, ON_TABLE, both, held=held, names=names)
     assert why == []
-    assert on.title == "Stick the board and the switch on"
+    assert on.title == "Stick the board and the power switch in place"
+    # "Stick the power switch on" would tell to give power, by the checker's own rule.
+    assert not tells_of_power(on.title)
 
 
 CART = {

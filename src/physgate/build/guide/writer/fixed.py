@@ -787,11 +787,11 @@ def step_words(
             # What sticks on where no action says, sticks on all the same.
             them = counted(one for one in coming.values() if one in held.glue)
             if glued:
-                title = f"Stick {the(them)} on"
+                title = f"Stick {the(them)} in place"
     elif main or put:
         title = f"Put {_some(main or put)} in place"
     elif glued:
-        title = f"Stick {_some([one for them in glued.values() for one in them])} on"
+        title = f"Stick {_some([one for them in glued.values() for one in them])} in place"
     elif left_out:
         title = f"Ask where to put {_some([(one, None) for one in left_out])}"
     elif small:
