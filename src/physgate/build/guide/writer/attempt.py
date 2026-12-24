@@ -111,7 +111,8 @@ class Made:
     files: Mapping[str, bytes]
     guide: Guide
     failed: tuple[Failed, ...]
-    #: That a section is missing because its calls failed, and why; none where they did not.
+    #: That a section is missing, or short, because its calls failed, and why; none where they did
+    #: not.
     call_failed: str | None = None
     #: The program's own line on it, for the person at the command and for no page.
     said: str | None = None
@@ -221,6 +222,8 @@ class _Attempt:
     def __post_init__(self) -> None:
         self.sources = Sources(self.work)
         self.failed: list[Failed] = []
+        #: The sections that stand, by an answer before the one that was not to be had.
+        self.short: list[Failed] = []
         self.call_failed: str | None = None
         self.said: str | None = None
         self.solids: dict[str, Placed] = {}
@@ -242,7 +245,21 @@ class _Attempt:
 
     def missing(self, section: str, asked: Written, said: str) -> None:
         """Say that ``section`` is left out: in fixed words, whatever the answers held."""
-        why = [LEFT_OUT[said]]
+        why = self.cause(asked) or [NOT_ASKED if self.writer is None else LEFT_OUT[said]]
+        self.failed.append(Failed.model_validate({"section": section, "why": tuple(why)}))
+
+    def stands(self, section: str, asked: Written) -> None:
+        """Say why ``section`` had no more tries, where a part of an answer before it stands.
+
+        The guide has the section, so its page misses nothing. Whoever asked for it has to know
+        that a call failed all the same: it was never asked again what was wrong.
+        """
+        if asked.answer is None and (why := self.cause(asked)):
+            self.short.append(Failed.model_validate({"section": section, "why": tuple(why)}))
+
+    def cause(self, asked: Written) -> list[str]:
+        """What ended the tries of a section but an answer that was refused, in fixed words."""
+        why: list[str] = []
         if asked.call_failed is not None:
             # No answer was judged, so nothing is said of the design.
             self.call_failed = f"The call of the AI failed: {CALL_FAILED[asked.call_failed]}"
@@ -250,12 +267,10 @@ class _Attempt:
             why = [self.call_failed]
         if asked.stopped_on is not None:
             # It may never have been asked for, so nothing is said of an answer either.
-            why = [STOPPED[asked.stopped_on], *why[: asked.call_failed is not None]]
+            why = [STOPPED[asked.stopped_on], *why]
             if asked.stopped_on == "call_refused" and self.call_failed is not None:
                 why = [self.call_failed, STOPPED[asked.stopped_on]]
-        elif self.writer is None:
-            why = [NOT_ASKED]
-        self.failed.append(Failed.model_validate({"section": section, "why": tuple(why)}))
+        return why
 
     def made(self) -> Made:
         self.tell("reading")
@@ -286,6 +301,7 @@ class _Attempt:
             guide, files = without_steps(first.guide), first.files
         else:
             # Where no answer held whole, the best one stands: what it could not place is listed.
+            self.stands("assembly", asked)
             held = draft(self.work, collected, placing.best)
             guide, files = self.assembled(held, Building(held, placing.best, self.sources))
         # What the check found may stop a step, and every page after this asks which steps stop.
@@ -336,6 +352,7 @@ class _Attempt:
         if guide is None:
             self.missing("assembly", asked, "assembly")
             return without_steps(held.guide), held.files
+        self.stands("assembly", asked)
         self.solids = building.resolved.solids
         self.held = building.held
         self.last = building.last_of_all(guide)
@@ -358,6 +375,7 @@ class _Attempt:
         if told is None:
             self.missing("texts", asked, "texts")
             return guide
+        self.stands("texts", asked)
         return told
 
     def checked(self, guide: Guide, files: Mapping[str, bytes]) -> Made:
@@ -379,7 +397,8 @@ class _Attempt:
         )
         if loaded is None or loaded.guide is None:
             raise GuideRefusedError(() if loaded is None else loaded.checked.reasons)
-        return Made(held, guide, tuple(self.failed), self.call_failed, self.said)
+        failed = (*self.failed, *self.short)
+        return Made(held, guide, failed, self.call_failed, self.said)
 
 
 def _capped(data: bytes | None, most: int) -> bytes | None:

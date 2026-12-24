@@ -194,3 +194,34 @@ def test_a_mended_step_keeps_all_power_off(tmp_path: Path) -> None:
     assert guide.assembly[0].title == "Lay the plate on the table"
     for held in (*guide.program, *guide.tests):
         assert held.steps[-1].stops
+
+
+def _bad() -> Any:  # noqa: ANN401
+    """The good answer of the lamp's stand with one action that no shape bears out."""
+    bad = copy.deepcopy(whole.assembly())
+    bad["steps"][-1]["actions"].append(whole.action("slide_into", "nothing_here", "plate"))
+    return bad
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_a_refused_answer_and_then_calls_that_fail_tell_why_they_failed(
+    tmp_path: Path, before: bool
+) -> None:
+    """What is sound of the answer stands. That it was never asked again is told all the same."""
+    good, late = _good(), Say(timed_out=True)
+    script = [Say(answer=_bad()), late, late] if before else [late, Say(answer=_bad()), late]
+    made = _attempt(tmp_path, good["places"], *script, good["texts"])[0]
+    assert len(made.guide.assembly) == 2
+    assert made.guide.assembly[-1].stops
+    # The guide has its steps, so its page misses none.
+    assert made.guide.missing == ()
+    assert "took longer than one call may take" in (made.call_failed or "")
+    (short,) = made.failed
+    assert short.section == "assembly"
+    assert "took longer" in " ".join(short.why)
+
+
+def test_three_refused_answers_are_no_failed_call(tmp_path: Path) -> None:
+    good, bad = _good(), Say(answer=_bad())
+    made = _attempt(tmp_path, good["places"], bad, bad, bad, good["texts"])[0]
+    assert (made.failed, made.call_failed) == ((), None)
