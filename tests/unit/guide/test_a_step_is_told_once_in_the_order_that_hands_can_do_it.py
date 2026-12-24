@@ -13,13 +13,14 @@ from typing import Any
 
 import guide_writer_rig as rig
 import pytest
-import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
 import whole_run_rig as whole
 from test_an_ai_picks_what_a_step_says_and_never_writes_it import _box, _part
 
 from physgate.build.guide.check import touching
 from physgate.build.guide.schema import Box, Cylinder
 from physgate.build.guide.solids import Placed, Shapes, rotation
+from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer.actions import Told
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.sections import Building
 from physgate.build.guide.writer.spaces import bar, box
@@ -102,8 +103,9 @@ def test_four_pads_of_one_glue_are_told_of_once_with_every_detail(
     assert [one for one in text if GLUE in one] == [
         f"Put {GLUE} on the 4 foam pads, as its maker says."
     ]
-    (edge,) = (n for n, one in enumerate(text) if "taller edge" in one)
-    assert text[edge] == "Turn each so that its taller edge points to the middle of the robot."
+    turn = "Turn each so that its taller edge points to the middle of the robot."
+    assert [one for one in text if "taller edge" in one] == [turn]
+    edge = text.index(turn)
     # Which way round it goes is read before it sticks.
     (put,) = (n for n, one in enumerate(text) if "as the picture shows" in one)
     assert edge < put
@@ -121,16 +123,16 @@ def test_a_pad_with_no_taller_edge_is_not_told_of_with_those_that_have_one() -> 
 
 
 def test_what_is_seen_at_the_end_of_two_joints_is_said_once() -> None:
-    steps = cart._good()
-    # The lid is fastened with nuts in the step that sets the motor's hub on too.
-    steps[2]["brings"] += steps[3]["brings"]
-    steps[2]["actions"] += steps[3]["actions"]
-    del steps[3]
-    done, why, _ = cart._judged(steps)
-    assert why == []
-    for one in done:
-        said = [part.strip() for part in one.right_when.split(". ")]
-        assert len(said) == len(set(said)), one.right_when
+    parts = {one: _part(one) for one in ("lid", "deck", "motor")}
+    metal, nuts = (
+        Told(f"Fasten the lid to the {to}", (f"Turn it at the {to}.",), right,
+             frozenset({"lid", to}), do="fasten", to=frozenset({to}))
+        for to, right in (("motor", "The head lies flat."),
+                          ("deck", "The head lies flat. The end comes out of the nut."))
+    )  # fmt: skip
+    words = fixed.step_words(parts, {"lid": "lid"}, (metal, nuts), [], Held())
+    assert words.right_when.endswith("The head lies flat. The end comes out of the nut.")
+    assert words.right_when.count("The head lies flat.") == 1
 
 
 # -- titles --------------------------------------------------------------------------------------
