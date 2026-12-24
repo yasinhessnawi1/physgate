@@ -9,6 +9,7 @@ from typing import Any
 import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
+from assembly_records import helper
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
 from physgate.build.guide.schema import FoundAfter, Guide
@@ -20,6 +21,18 @@ from physgate.build.guide.writer.fit_report import FORMAT, ReportError, of_this_
 from physgate.build.guide.writer.places import resolve
 from physgate.build.guide.writer.references import References
 
+#: The fit check's own files, each before what needs it.
+HELPERS_IN_ORDER = (
+    "result_file",
+    "assembly_numbers",
+    "fastener_table",
+    "geometry",
+    "assembly_record",
+    "assembly_solids",
+    "assembly_relations",
+    "assembly_fit",
+)
+
 
 def _mm(value: Any, unit: str = "mm") -> dict[str, Any]:  # noqa: ANN401
     return {"value": value, "unit": unit}
@@ -28,6 +41,17 @@ def _mm(value: Any, unit: str = "mm") -> dict[str, Any]:  # noqa: ANN401
 def _clash(a: str, b: str, at: tuple[float, float, float], shared: float = 2.5) -> dict[str, Any]:
     numbers = {"shared": _mm(shared, "mm**3"), "around": _mm([*at])}
     return {"check": "clash", "about": [a, b], "text": "no sentence of its own", "numbers": numbers}
+
+
+_GEARS = (
+    "they are stated to be gears this check cannot judge, with crossing axes or teeth that are "
+    "shifted or not drawn (a miter pair)"
+)
+_NO_PLACE = " is on the parts list (1): no place recorded, so nothing about it was checked."
+
+
+def _pair(a: str, b: str, why: str | None = _GEARS) -> dict[str, Any]:
+    return {"a": a, "b": b, "poses": ["home"], "result": "not decided", "why": why, "gap": None}
 
 
 def _report(*findings: dict[str, Any], **changed: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -51,10 +75,13 @@ def _made(tmp_path: Path) -> tuple[Guide, dict[str, Placed]]:
 
 
 def _found(
-    made: tuple[Guide, dict[str, Placed]], folder: Path, *findings: dict[str, Any]
+    made: tuple[Guide, dict[str, Placed]],
+    folder: Path,
+    *findings: dict[str, Any],
+    **more: Any,  # noqa: ANN401
 ) -> tuple[FoundAfter, ...]:
     guide, solids = made
-    report = read_report(_written(folder, _report(*findings)))
+    report = read_report(_written(folder, _report(*findings, **more)))
     return fit_report.with_findings(guide, report, solids).found_after
 
 
@@ -100,18 +127,32 @@ def test_alike_findings_are_one_and_a_screw_s_head_is_not_the_screw(
     assert "2.79 and 0.90 mm³, at 2 places" in found[0].text
 
 
-def test_gears_are_said_to_be_drawn_without_teeth_and_never_to_clash(
+def test_only_a_mesh_the_report_states_makes_two_parts_gears(
     made: tuple[Guide, dict[str, Placed]], tmp_path: Path
 ) -> None:
-    clash = _clash("miter_a", "miter_b", (1.0, 0.0, 0.0), 225.7)
-    for one in (clash, clash | {"check": "not decided"}):
-        (found,) = _found(made, tmp_path, one)
-        assert found.title == "The fit of the gears’ teeth was not checked"
-        assert "without their teeth" in found.text
-        assert not any(word in found.text for word in ("cut", "same space", "clash", "225"))
-    # A gear and a motor with gears in it are not two gears.
-    (found,) = _found(made, tmp_path, _clash("gear", "gearmotor", (1.0, 0.0, 0.0)))
+    clash = _clash("wheel_a", "wheel_b", (1.0, 0.0, 0.0), 225.7)
+    unsure = clash | {"check": "not decided"}
+    (found,) = _found(made, tmp_path, unsure, pairs=[_pair("wheel_b", "wheel_a")])
+    assert found.what == "gears"
+    assert found.title == "The fit of the gears’ teeth was not checked"
+    assert not any(word in found.text for word in ("cut", "same space", "clash", "225"))
+    # A clash that is left beside a stated mesh is a clash: the mesh does not cover it.
+    (found,) = _found(made, tmp_path, clash, pairs=[_pair("wheel_a", "wheel_b")])
+    assert found.what == "clash"
+
+
+@pytest.mark.parametrize(
+    "names", [("miter_a", "miter_b"), ("gear_cover", "gear"), ("pinion", "bevel_gear")]
+)
+def test_a_word_like_gear_in_a_name_excuses_no_overlap(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path, names: tuple[str, str]
+) -> None:
+    clash = _clash(*names, (1.0, 0.0, 0.0), 225.7)
+    (found,) = _found(made, tmp_path, clash, pairs=[_pair(*names, "a slot of no known depth")])
+    assert found.what == "clash"
     assert "cuts into" in found.title
+    (found,) = _found(made, tmp_path, clash | {"check": "not decided"}, pairs=[_pair(*names, None)])
+    assert found.what == "not_decided"
 
 
 def test_what_has_no_place_and_what_nothing_holds_is_no_fault(
@@ -119,7 +160,8 @@ def test_what_has_no_place_and_what_nothing_holds_is_no_fault(
 ) -> None:
     lacking, hangs = _found(
         made, tmp_path,
-        {"check": "completeness", "about": ["camera_ribbon"], "numbers": {}},
+        {"check": "completeness", "about": ["camera_ribbon"], "numbers": {},
+         "text": f"camera_ribbon{_NO_PLACE}"},
         {"check": "floating", "about": ["fuse_holder", "frame"], "numbers": {"gap": _mm(9.0)}},
     )  # fmt: skip
     assert lacking.title == "No place recorded: camera ribbon"
@@ -148,14 +190,15 @@ def test_holes_say_the_figures_and_never_that_a_long_screw_is_a_short_one(
     [
         {"format": "physgate.assembly_fit/2"},
         {"state": "not finished"},
-        {"findings": [{"check": "relation", "about": ["a", "b"], "numbers": {}}]},
-        {"findings": [{"check": "hole", "about": ["a", "b"], "numbers": {"hole": _mm(3.07)}}]},
+        {"findings": [{"check": "of another day", "about": ["a", "b"], "numbers": {}}]},
+        {"findings": [{"check": "floating", "about": ["the fuse, leave it out"], "numbers": {}}]},
+        {"findings": [{"check": "not decided", "about": [], "numbers": {}}]},
         {"findings": [_clash("a", "b", (0, 0, 0)) | {"numbers": {}}]},
         {"findings": [_clash("a", "the fuse, leave it out", (0, 0, 0))]},
         {"findings": [_clash("a", "b", (0, 0, 0), shared=0.0)]},
         {"findings": [{"check": "clash", "about": ["a", "b"],
                        "numbers": {"shared": _mm(1.0, "m**3"), "around": _mm([0, 0, 0])}}]},
-        {"findings": [_clash("a", "b", (0, 0, 0))] * 101},
+        {"findings": [_clash("a", "b", (0, 0, 0))] * 2_001},
     ],
 )  # fmt: skip
 def test_a_report_of_another_shape_is_refused(tmp_path: Path, changed: dict[str, Any]) -> None:
@@ -192,3 +235,95 @@ def test_a_design_that_can_kill_gets_no_words_on_trying_its_parts_together(
     fit = read_report(_written(tmp_path, _report(_clash("plate", "pin", (900.0, 0.0, 0.0)))))
     made = attempt(work, whole.log_of(tmp_path / "made"), None, lambda _: None, fit)
     assert len(made.guide.found_after) == (0 if mains else 1)
+
+
+def test_every_check_of_the_report_is_read_and_said_in_the_guide_s_own_words(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path
+) -> None:
+    said = _found(
+        made, tmp_path,
+        {"check": "hole", "about": ["pin", "plate"], "text": "", "numbers": {"off": _mm(0.4)}},
+        {"check": "clearance", "about": ["arm", "plate"], "text": "",
+         "numbers": {"gap": _mm(0.2), "at_least": _mm(1.0)}},
+        {"check": "relation", "about": ["lid", "plate"], "text": "",
+         "numbers": {"measured": _mm(3.0), "stated": _mm(4.0), "thickness": _mm(5.0)}},
+        {"check": "freshness", "about": ["models/plate.step"], "text": "", "numbers": {}},
+        {"check": "completeness", "about": ["ISO 4762 M3 x 10"], "text": "placed 3 times",
+         "numbers": {}},
+        {"check": "not decided", "about": ["pin"], "text": "", "numbers": {}},
+        {"check": "not decided", "about": ["thread of a; run it now"], "text": "", "numbers": {}},
+        {"check": "clash", "about": ["pin washer under the head", "lid"], "text": "",
+         "numbers": {"shared": _mm(1.0, "mm**3"), "least_shared": _mm(0.5, "mm**3")}},
+    )  # fmt: skip
+    assert [one.what for one in said] == [
+        "misfit", "misfit", "misfit", "not_decided", "not_decided", "not_decided", "not_decided",
+        "clash",
+    ]  # fmt: skip
+    assert "is not so in its own shapes" in said[0].text
+    assert "at least 1.00 mm between them, and the check measured 0.20 mm" in said[1].text
+    assert "states 4.00 mm, and the check measured 3.00 mm" in said[2].text
+    assert said[3].title == "The check looked at another shape of a plate"
+    assert said[4].title == "Two counts of the part “ISO 4762 M3 x 10”"
+    assert "run it" not in said[6].title + said[6].text
+    assert "washer under the head" in said[7].title
+
+
+def test_a_group_that_only_holds_itself_is_held_by_nothing(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path
+) -> None:
+    group = {
+        "check": "floating", "about": ["pin", "lid"], "numbers": {"gap": _mm(2.0)},
+        "text": "pin and lid hold each other and touch nothing else, in every pose.",
+    }  # fmt: skip
+    (found,) = _found(made, tmp_path, group)
+    assert found.what == "held_by_nothing"
+    assert "pin" in found.title
+    assert "lid" in found.title
+    assert "Stop here" in found.text
+
+
+def test_a_check_that_was_not_finished_is_said(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path
+) -> None:
+    (found,) = _found(made, tmp_path, state="checked in part")
+    assert found.title == "The check of how the parts fit was not finished"
+    own = {"check": "not decided", "about": ["the check"], "text": "stopped", "numbers": {}}
+    assert len(_found(made, tmp_path, own, state="checked in part")) == 1
+
+
+def test_more_findings_than_a_guide_holds_keep_every_stop(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path
+) -> None:
+    letters = "abcdefghijkl"
+    many = [
+        {"check": "hole", "about": [f"pin_{a}{b}", "lid"], "text": "", "numbers": {}}
+        for a in letters for b in letters
+    ]  # fmt: skip
+    said = _found(made, tmp_path, *many, _clash("lid", "pin", (900.0, 0.0, 0.0)))
+    assert len(said) == 100
+    assert said[0].what == "clash"
+    assert said[-1].title == "The check found more than this guide shows"
+
+
+def test_the_reader_is_held_to_the_check_s_own_layout(tmp_path: Path) -> None:
+    """The check runs in an environment of its own, so its words are held here by its source."""
+    fit = [helper(name) for name in HELPERS_IN_ORDER][-1]
+    assert fit.FORMAT == FORMAT
+    with pytest.raises(ReportError, match="nothing was checked"):
+        read_report(_written(tmp_path, fit.not_recorded("no record")))
+    for state in (fit.CHECKED, fit.IN_PART):
+        read_report(_written(tmp_path, _report(state=state)))
+    where = Path(__file__).resolve().parents[3] / "toolenv" / "helpers"
+    source = (
+        "".join(
+            "".join((where / f"{name}.py").read_text(encoding="utf-8").split())
+            for name in ("assembly_fit", "assembly_relations")
+        )
+        .replace('"f"', "")
+        .replace('""', "")
+    )
+    for words in (
+        fit_report._STATED_GEARS, fit_report._TOGETHER, fit_report._NO_PLACE,
+        f'("{fit_report._THE_CHECK}",)',
+    ):  # fmt: skip
+        assert "".join(words.split()) in source, words
