@@ -12,10 +12,11 @@ It imports nothing of the harness.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
-from typing import Any
+from typing import Any, NoReturn
 
 #: The most bytes a description, a parts list or a netlist may hold.
 MAX_BYTES = 8 << 20
@@ -63,6 +64,39 @@ def read_text(path: str, what: str) -> str:
         return data.decode("utf-8")
     except UnicodeDecodeError:
         raise RobotError(f"the {what} is not UTF-8 text") from None
+
+
+def digest(path: str, what: str) -> str:
+    """The SHA-256 of a regular file; anything else, a pipe or a broken link, is refused."""
+    if not os.path.isfile(path):
+        raise RobotError(f"{what} is no regular file")
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def digests_under(folder: str, where: str, *, links: bool = False) -> dict[str, str]:
+    """Every file in or under ``folder`` by its digest; refused where one could go missing.
+
+    With ``links`` what a link leads to is hashed as if it lay there; without, a link is refused.
+    """
+
+    def refuse(error: OSError) -> NoReturn:
+        raise RobotError(f"{where} cannot be read: {error.strerror}")
+
+    if not links and os.path.islink(folder):
+        raise RobotError(f"{where} is a link")
+    found = {}
+    for here, inner, names in os.walk(folder, onerror=refuse, followlinks=links):
+        for name in sorted([*inner, *names]):
+            path = os.path.join(here, name)
+            inside = os.path.relpath(path, folder)
+            if not links and os.path.islink(path):
+                raise RobotError(f"{where}: {inside} is a link")
+            if name in names:
+                found[inside] = digest(path, f"{where}: {inside}")
+    if not found:
+        raise RobotError(f"{where} holds no files")
+    return dict(sorted(found.items()))
 
 
 def read_json(path: str, what: str) -> Any:

@@ -7,18 +7,14 @@ than a trace that says where to look first, which is a hint (:mod:`verdict`).
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from quantities import RobotError, beside, fields
+from quantities import RobotError, beside, digests_under, fields, read_text
 from wiring import Netlist
-
-MAX_SOURCES = 1000
-MAX_SOURCE_BYTES = 10_000_000
 
 
 @dataclass(frozen=True)
@@ -47,22 +43,14 @@ def _text(raw: Any, where: str) -> str:
     return raw
 
 
-def _sources(folder: str, where: str) -> dict[str, str]:
-    """Every file in or under ``folder`` by its digest, so that none can be left out."""
-    found = {}
-    for here, inner, names in os.walk(folder):
-        inner.sort()
-        for name in sorted(names):
-            path = os.path.join(here, name)
-            if os.path.islink(path) or os.path.getsize(path) > MAX_SOURCE_BYTES:
-                raise RobotError(f"{where} holds a link or a file too large for a source")
-            with open(path, "rb") as file:
-                found[os.path.relpath(path, folder)] = hashlib.sha256(file.read()).hexdigest()
-            if len(found) > MAX_SOURCES:
-                raise RobotError(f"{where} holds more than {MAX_SOURCES} files")
-    if not found:
-        raise RobotError(f"{where} is no folder with files in it")
-    return found
+def _sources(case: str, name: Any, where: str) -> dict[str, str]:
+    """Every file in or under the folder ``name`` beside the case, by its digest."""
+    folder = os.path.normpath(beside(case, name, where))
+    beneath = os.path.relpath(folder, os.path.dirname(os.path.abspath(case)))
+    real = os.path.realpath(os.path.dirname(os.path.abspath(case)))
+    if os.path.realpath(folder) != os.path.normpath(os.path.join(real, beneath)):
+        raise RobotError(f"{where} is a link or lies behind one")
+    return digests_under(folder, where)
 
 
 def read_programs(raw: Any, case: str) -> dict[str, Program]:
@@ -76,7 +64,7 @@ def read_programs(raw: Any, case: str) -> dict[str, Program]:
         sources = {}
         if "sources" in given:
             place = f"{where}.sources"
-            sources = _sources(beside(case, given["sources"], place), place)
+            sources = _sources(case, given["sources"], place)
         found[name] = Program(_text(given["is"], f"{where}.is"), sources)
     return found
 
@@ -85,8 +73,7 @@ def read_causes(raw: Any, programs: dict[str, Program], netlist: str) -> list[Ca
     """The case's ``causes``, each held to be one change between programs of known sources."""
     if not isinstance(raw, list):
         raise RobotError("causes is not a list")
-    with open(netlist, encoding="utf-8") as file:
-        wiring = Netlist(file.read())
+    wiring = Netlist(read_text(netlist, "netlist"))
     known = {*wiring.values, *wiring.nets}
     found: list[Cause] = []
     for at, given in enumerate(raw):

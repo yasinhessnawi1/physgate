@@ -6,6 +6,7 @@ import copy
 import hashlib
 import html
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -184,6 +185,67 @@ def test_a_cause_that_is_not_one_known_change_is_refused(
 ) -> None:
     answer = ask(REFUSE, _with_a_cause(tmp_path / "a", new, **changed))
     assert answer is not None and words in answer
+
+
+HASH = """
+import signal
+signal.alarm(20)
+if sys.argv[2] == "sources":
+    from causes import read_programs
+    ask = lambda: read_programs({"own": {"is": "a", "sources": "program"}}, sys.argv[3])
+else:
+    import loop
+    loop.AVRSIM = sys.argv[3]
+    ask = loop.simulation_files
+try:
+    out(["read", len(ask())])
+except RobotError as error:
+    out(["refused", str(error)])
+"""
+
+
+@pytest.mark.parametrize("whose", ["sources", "simulation"])
+@pytest.mark.parametrize(
+    ("spoil", "words"),
+    [
+        ("nothing", None),
+        ("linked folder", "is a link"),
+        ("linked file", "is a link"),
+        ("linked top", "is a link"),
+        ("unreadable folder", "cannot be read"),
+        ("pipe", "is no regular file"),
+        ("empty", "holds no files"),
+    ],
+)
+def test_a_list_of_hashed_files_is_whole_or_refused(
+    tmp_path: Path, whose: str, spoil: str, words: str | None
+) -> None:
+    """A folder or file that is passed over in silence would leave a list that looks complete."""
+    top, other = tmp_path / "program", tmp_path / "other"
+    (top / "bin").mkdir(parents=True)
+    other.mkdir()
+    (other / "main.cpp").write_text("int a;", encoding="utf-8")
+    if spoil != "empty":
+        (top / "bin" / "main.cpp").write_text("int a;", encoding="utf-8")
+    if spoil == "linked folder":
+        (top / "more").symlink_to(other)
+    elif spoil == "linked file":
+        (top / "more.cpp").symlink_to(other / "main.cpp")
+    elif spoil == "linked top":
+        top.rename(tmp_path / "moved")
+        top.symlink_to(tmp_path / "moved")
+    elif spoil == "unreadable folder":
+        (top / "more").mkdir(mode=0)
+    elif spoil == "pipe":
+        os.mkfifo(top / "more.cpp")
+    at = tmp_path / "case.json" if whose == "sources" else top / "bin" / "avrsim"
+    said, told = ask(HASH, whose, at)
+    # The simulation may lie behind links in a tool environment: what they lead to is hashed.
+    if words is None or (whose == "simulation" and words == "is a link"):
+        assert said == "read"
+        assert whose == "sources" or (told > 10) is True
+    else:
+        assert said == "refused" and words in told
 
 
 TWO_PROGRAMS = """
@@ -487,7 +549,7 @@ else:
         (("sweeps", "fine_scenario"), "drive", "fine_scenario is not the name of a simulated"),
         (("firmwares", "own"), "", "firmwares.own is not an object"),
         (("firmwares", "own", "is"), "", "firmwares.own.is is not a few words"),
-        (("firmwares", "own", "sources"), "nowhere", "sources is no folder with files in it"),
+        (("firmwares", "own", "sources"), "nowhere", "sources cannot be read"),
         (("firmwares", "own", "sources"), "../program", "beside the description"),
         (("robot",), "../robot.json", "beside the description"),
     ],

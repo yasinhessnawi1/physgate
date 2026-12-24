@@ -40,7 +40,7 @@ from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line a
 from body import SIDES, Robot, read_robot  # noqa: E402
 from faults import FAULTS, broken  # noqa: E402
 from machine import Machine, PackError  # noqa: E402
-from quantities import RobotError  # noqa: E402
+from quantities import RobotError, digest, digests_under  # noqa: E402
 from wiring import read_wiring  # noqa: E402
 
 MAX_SECONDS = 600.0
@@ -612,21 +612,16 @@ def _row(
     return row
 
 
-def _digest(path: str) -> str:
-    with open(path, "rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
-
-
 def digests(robot: Robot, description: str, netlist: str, elf: str) -> dict[str, Any]:
     """The bytes a run rests on: the robot's files, its drawing, its firmware, the simulation."""
-    files = {os.path.basename(description): _digest(description)}
-    files |= {name: _digest(path) for name, path in sorted(robot.files.items())}
+    files = {os.path.basename(description): digest(description, "the description")}
+    files |= {name: digest(path, name) for name, path in sorted(robot.files.items())}
     code = simulation_files()
     return {
         "robot_files": files,
         "robot_sha256": _together(files),
-        "netlist_sha256": _digest(netlist),
-        "elf_sha256": _digest(elf),
+        "netlist_sha256": digest(netlist, "the netlist"),
+        "elf_sha256": digest(elf, "the firmware"),
         "simulation_files": code,
         "simulation_sha256": _together(code),
     }
@@ -636,13 +631,11 @@ def simulation_files() -> dict[str, str]:
     """Every file of the simulation by its digest: this code, the simulated board, its library."""
     here = os.path.dirname(os.path.abspath(__file__))
     board = os.path.dirname(os.path.dirname(AVRSIM))
-    found = {f"robotsim/{n}": os.path.join(here, n) for n in os.listdir(here) if n.endswith(".py")}
-    for folder, inner, names in os.walk(board, followlinks=True):
-        inner.sort()
-        for name in names:
-            path = os.path.join(folder, name)
-            found[f"avrsim/{os.path.relpath(path, board)}"] = path
-    return {name: _digest(path) for name, path in sorted(found.items())}
+    own = [name for name in os.listdir(here) if name.endswith(".py")]
+    found = {f"robotsim/{name}": digest(os.path.join(here, name), name) for name in own}
+    # In a tool environment the board or its library may lie behind a link.
+    under = digests_under(board, "the simulated board", links=True)
+    return dict(sorted({**found, **{f"avrsim/{name}": sha for name, sha in under.items()}}.items()))
 
 
 def _together(files: dict[str, str]) -> str:
