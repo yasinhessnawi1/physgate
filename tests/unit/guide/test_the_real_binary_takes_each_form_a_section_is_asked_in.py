@@ -101,6 +101,11 @@ def test_the_program_s_own_line_is_kept_short_and_without_a_token() -> None:
     other = "sk-ant-api03-another"
     said = own_error(f"Error: token {DUMMY} or {other} or Bearer abc.def-ghi", DUMMY) or ""
     assert said == f"Error: token {REDACTED_TEXT} or {REDACTED_TEXT} or {REDACTED_TEXT}"
+    # The call's own token is hidden whatever it looks like.
+    assert (
+        own_error("Error: not taken: dummy.odd", "dummy.odd")
+        == f"Error: not taken: {REDACTED_TEXT}"
+    )
     long = own_error("Error: " + "word " * 200, DUMMY) or ""
     assert len(long) == MOST_SAID
     assert "\x1b" not in (own_error("Error: \x1b[31mred", DUMMY) or "")
