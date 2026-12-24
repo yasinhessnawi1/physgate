@@ -237,7 +237,7 @@ def test_a_shaft_takes_each_part_in_the_order_in_which_it_sits_on_it(back: bool)
     # From either end each part comes in the order in which it sits there.
     first, second, third = ("arm", "collar", "cam") if back else ("cam", "collar", "arm")
     assert on.text[:4] == (
-        f"Push the axle through the side of the fork that has the {first} next to it. Push "
+        f"Push the axle through the side of the fork next to the {first} in the picture. Push "
         "straight and evenly, and force nothing.",
         f"Put the {first} and then the {second} and then the {third} onto the end that has come "
         "out.",
@@ -264,6 +264,16 @@ def test_a_part_the_shaft_put_on_already_is_a_repeat_when_it_comes_again() -> No
     (told,) = (one for one in why if "repeat" in one)
     assert "collar is on axle already" in told
     assert "leave it out" in told
+
+
+def test_each_part_that_comes_too_late_is_told_with_the_whole_order() -> None:
+    """Four refusals had each only their own part in the row, and no answer could be made of it."""
+    late = tuple(do("push_onto", one, "axle") for one in ("cam", "collar", "arm", "disc"))
+    _, why = _on_the_shaft("fork", more=late)
+    told = [one for one in why if "cannot be put there after them" in one]
+    assert len(told) == 3
+    for one in told:
+        assert "come fork, cam, collar, arm, fork, disc. Name them all" in one
 
 
 def test_nothing_goes_between_two_parts_that_are_on_the_shaft() -> None:

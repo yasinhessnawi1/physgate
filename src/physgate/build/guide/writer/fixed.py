@@ -986,7 +986,8 @@ def checks(guide: Guide) -> DoList | None:
     battery = any(_is(one, _BATTERY) for one in live)
     # Last, for a tip of the meter does not reach a joint that is covered.
     hung = on_wires(guide) & {one.part for one in guide.unplaced}
-    small = [(one, one.count.value) for one in guide.parts if one.id in hung and one.count]
+    # A holder that no list counts is the one that the fuse sits in.
+    small = [(one, one.count.value if one.count else 1) for one in guide.parts if one.id in hung]
     if small:
         steps.add(
             "Hold the small parts in place",

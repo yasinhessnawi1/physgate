@@ -1022,10 +1022,16 @@ def _can_get_there(action: Action, bench: Bench) -> None:
             row = bench.order([shaft], [*on, one])
             at = row.index(one) if one in row else 0
             if 0 < at < len(row) - 1:
+                # All that this step has to put there, so that one answer can set it right.
+                ours = [
+                    n for n, kind in bench.coming.items() if bench.parts[kind].role != "fastener"
+                ]
+                whole = bench.order([shaft], [*on, *ours, one])
                 msg = (
                     f"{one} sits on {shaft} between {row[at - 1]} and {row[at + 1]}, which are "
-                    f"on it already, and cannot be put there after them: {_in_order(shaft, row)}. "
-                    "Name them all in the `to` of the push_through, in this order"
+                    "on it already, and cannot be put there after them: "
+                    f"{_in_order(shaft, whole)}. Name them all in the `to` of the push_through, "
+                    "in this order"
                 )
                 raise ActionError(msg)
 
@@ -1280,7 +1286,7 @@ def _slid(shaft: str, way: Sequence[str], them: str, bench: Bench) -> tuple[str,
         beside = way[at + 1] if at + 1 < len(way) else None
         if beside is None or beside == one:
             return f"one side of the {names[one]}"
-        return f"the side of the {names[one]} that has the {names[beside]} next to it"
+        return f"the side of the {names[one]} next to the {names[beside]} in the picture"
 
     runs: list[tuple[bool, list[int]]] = []
     for at, one in enumerate(way):

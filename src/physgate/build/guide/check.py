@@ -631,7 +631,7 @@ def _quoted(guide: Guide) -> list[str]:
         "the cells out"
         for step in guide.assembly
         if cells_first((one.text for one in step.quotes), cells=cells)
-        and CELLS_OUT not in step.text
+        and step.text[:1] != (CELLS_OUT,)
     ]
     if sum(len(step.quotes) for step in guide.assembly) > MOST_IN_GUIDE:
         found.append(f"the guide has more than {MOST_IN_GUIDE} quotes of its design")

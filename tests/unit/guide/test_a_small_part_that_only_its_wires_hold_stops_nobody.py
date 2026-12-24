@@ -155,6 +155,12 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     unsaid = holder.model_copy(update={"count": None})
     counted = held.model_copy(update={"parts": (*held.parts[:-1], unsaid)})
     assert {fuse.id, "holder"} <= on_wires(counted)
+    # It has the bare joints, so the checks before any power name it too.
+    aside = guide.unplaced[0].model_copy(update={"part": "holder", "count": None})
+    checked = fixed.checks(counted.model_copy(update={"unplaced": (*guide.unplaced, aside)}))
+    assert checked is not None
+    (told,) = (one for one in checked.steps if one.title == "Hold the small parts in place")
+    assert "the fuse holder" in told.text
     # A fuse nobody knows the rating of is one a reader has to ask about.
     assert fuse.safety is not None
     unrated = fuse.safety.model_copy(update={"rating": None})
