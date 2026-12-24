@@ -104,6 +104,8 @@ ON_TABLE = step("frame", actions=[do("lay_down", "frame")])
         [do("stick", "pada", "frame")],
         # It sticks on each by itself.
         [do("stick", one, "frame") for one in PAD_KINDS],
+        # It puts each in its place first: the glue goes on before that.
+        [do(how, one, "frame") for one in PAD_KINDS for how in ("set_on", "stick")],
         [],
     ],
 )
@@ -123,6 +125,7 @@ def test_four_pads_of_one_glue_are_told_of_once_with_every_detail(
     # Which way round it goes is read before it sticks.
     (put,) = (n for n, one in enumerate(text) if "as the picture shows" in one)
     assert edge < put
+    assert not any(one.startswith(("Set the", "Slide the")) for one in text)
     assert "4 foam pads" in text[put]
     assert "the 4 foam pads" in on.title
 

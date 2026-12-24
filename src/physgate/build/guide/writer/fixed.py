@@ -402,6 +402,22 @@ def _it(many: bool) -> str:  # noqa: FBT001
     return "them" if many else "it"
 
 
+def _glue_first(did: Sequence[Told]) -> tuple[Told, ...]:
+    """The actions without those that put a part where another of them sticks it.
+
+    What sticks a part on says where it goes too, and the glue is on it before it goes there.
+    """
+    return tuple(
+        one
+        for one in did
+        if one.do not in ("set_on", "hold_under", "put_against", "slide_into")
+        or not any(
+            glue.by is not None and one.parts - one.to <= glue.parts - glue.to and one.to <= glue.to
+            for glue in did
+        )
+    )
+
+
 def _on_with(
     glued: Mapping[tuple[str, bool], Sequence[tuple[Part, int]]],
     did: Sequence[Told],
@@ -651,6 +667,7 @@ def step_words(
     def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
         return [(parts[kind], n) for kind, n in Counter(kinds).items()]
 
+    did = _glue_first(did)
     # That the teeth of a gear meet another's says nothing of where the gear goes.
     about = {one for told in did for one in told.parts if told.do != "set_teeth"}
     teeth = {one for told in did if told.do == "set_teeth" for one in told.parts}
