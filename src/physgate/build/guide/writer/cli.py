@@ -64,6 +64,11 @@ from physgate.build.guide.writer.folder_in import (
     worse,
 )
 from physgate.build.guide.writer.record import COST_NAME
+from physgate.build.guide.writer.simulation_report import (
+    SimulationError,
+    SimulationReport,
+    read_simulation,
+)
 from physgate.build.guide.writer.status import LOG, ended
 from physgate.build.guide.writer.work import WorkError, committed
 from physgate.collaborator.call import (
@@ -141,6 +146,12 @@ def add_parser(subparsers: Any) -> None:
         type=Path,
         help="what a separate check of the assembled parts found after the run: its findings are "
         "shown as found after the run, and never as the run's own record",
+    )
+    write.add_argument(
+        "--simulation-report",
+        type=Path,
+        help="what a separate simulation of the robot found after the run: whether it stood or "
+        "fell is shown as found by a simulation, and a robot that only fell gets no power",
     )
     write.set_defaults(func=run)
 
@@ -267,6 +278,9 @@ def write(
         if not run_dir.is_dir():
             return _fail("there is no run folder there")
         fit = None if args.fit_report is None else read_report(args.fit_report)
+        simulation = (
+            None if args.simulation_report is None else read_simulation(args.simulation_report)
+        )
         with _nobody_drives(run_dir), _alone(run_dir):
             _ready_to_write(args, run_dir, folder)
             work, log, config = _run_of(run_dir)
@@ -295,8 +309,10 @@ def write(
                     check=material_check(config),
                     clock=clock,
                 )
-            return _written(args, run_dir, folder, work, log, writer, fit)
-    except (_RefusedError, ReportError, PlacingError, OrchestratorError, OSError) as exc:
+            return _written(args, run_dir, folder, work, log, writer, fit, simulation)
+    except (
+        _RefusedError, ReportError, SimulationError, PlacingError, OrchestratorError, OSError,
+    ) as exc:  # fmt: skip
         return _fail(str(exc))
 
 
@@ -308,6 +324,7 @@ def _written(
     log: bytes,
     writer: Writer | None,
     fit: FitReport | None,
+    simulation: SimulationReport | None,
 ) -> int:
     """Write it, telling the run's guide folder how it stands from the first moment to the last."""
     # What stands there from before: until this attempt is placed, the page says that it does,
@@ -343,7 +360,7 @@ def _written(
             removing_on_stop(folder, CALLS_DIR, lambda: tell(run_dir, last)),
         ):
             try:
-                made = attempt(work, log, writer, at, fit)
+                made = attempt(work, log, writer, at, fit, simulation)
             finally:
                 uncleared = remove_own(folder, CALLS_DIR)
         if before is not None and worse(made.guide, before):

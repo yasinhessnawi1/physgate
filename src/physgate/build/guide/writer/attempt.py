@@ -45,6 +45,11 @@ from physgate.build.guide.writer.sections import (
     Telling,
     schema_of,
 )
+from physgate.build.guide.writer.simulation_report import (
+    SimulationReport,
+    simulated_this_run,
+    with_simulation,
+)
 from physgate.build.guide.writer.work import Sources, Work
 from physgate.orchestrator.exceptions import OrchestratorError
 
@@ -201,6 +206,7 @@ class _Attempt:
     writer: Writer | None
     tell: Tell
     fit: FitReport | None
+    simulation: SimulationReport | None = None
 
     def __post_init__(self) -> None:
         self.sources = Sources(self.work)
@@ -241,6 +247,8 @@ class _Attempt:
         collected = collect(self.work, self.log)
         if self.fit is not None:
             of_this_run(self.fit, [one.name for one in collected.made])
+        if self.simulation is not None:
+            simulated_this_run(self.simulation, self.work)
         first = draft(self.work, collected, resolve(self.work, collected, References()))
         if collected.status.state == "unfinished":
             guide = self.found(without_steps(first.guide))
@@ -283,8 +291,10 @@ class _Attempt:
         return self.checked(guide, files)
 
     def found(self, guide: Guide) -> Guide:
-        """``guide`` with what a separate check found of the design, where there is one."""
-        return guide if self.fit is None else with_findings(guide, self.fit, self.solids)
+        """``guide`` with what a separate check and a simulation found, where there are any."""
+        if self.fit is not None:
+            guide = with_findings(guide, self.fit, self.solids)
+        return guide if self.simulation is None else with_simulation(guide, self.simulation)
 
     def assembled(self, held: Draft, building: Building) -> tuple[Guide, Mapping[str, bytes]]:
         """The draft with its steps, or without any."""
@@ -363,14 +373,17 @@ def attempt(
     writer: Writer | None,
     tell: Tell,
     fit: FitReport | None = None,
+    simulation: SimulationReport | None = None,
 ) -> Made:
     """Write one guide of the run whose work and log these are. ``tell`` hears each stage.
 
-    ``fit`` is what a separate check found of the design after the run.
+    ``fit`` is what a separate check found of the design after the run, and
+    ``simulation`` what a simulation of the robot did.
 
     Raises:
         ReportError: ``fit`` is of another design.
+        SimulationError: ``simulation`` is.
         StoppedError: the usage limit was reached, or a text showed a canary.
         GuideRefusedError: what was made does not pass the rules the page is held to.
     """
-    return _Attempt(work, log, writer, tell, fit).made()
+    return _Attempt(work, log, writer, tell, fit, simulation).made()
