@@ -154,6 +154,27 @@ def test_what_is_seen_at_the_end_of_two_joints_is_said_once() -> None:
 
 # -- titles --------------------------------------------------------------------------------------
 
+
+@pytest.mark.parametrize(
+    ("last", "title"),
+    [
+        ("bracket", "Fasten the tray, the bracket and the sensor to the frame"),
+        ("mast", "Fasten the tray, the bracket and the sensor to what you have built"),
+    ],
+)
+def test_a_title_names_all_that_the_step_fastens(last: str, title: str) -> None:
+    """Also what is fastened to a part that this step brings, and nothing that only lies there."""
+    parts = {one: _part(one) for one in ("tray", "bracket", "sensor", "frame", "mast", "plate")}
+    did = [
+        Told(f"Fasten the {one} to the {to}", (f"Fasten the {one}.",), "It is tight.",
+             frozenset({one, to}), do="fasten", to=frozenset({to}))
+        for one, to in (("tray", "frame"), ("bracket", "frame"), ("sensor", last))
+    ]  # fmt: skip
+    coming = {one: one for one in ("plate", "tray", "bracket", "sensor")}
+    words = fixed.step_words(parts, coming, did, [], Held())
+    assert (words.title, words.subject) == (title, "tray")
+
+
 CART = {
     "frame": _box((80, 40, 4), (0, 0, 0)),
     "motor_1": _box((10, 10, 10), (0, 12, 7)),

@@ -627,11 +627,19 @@ def _title(
     onto = [one for one in did if one.to - set(coming) and one.do is not None]
     if onto:
         best = min(onto, key=rank)
-        if best.do != "fasten" or not ours or ours[0] in best.parts:
+        if best.do != "fasten" or not ours:
             return best.title, next((one for one in ours if one in best.parts), None)
-        # What was put together in this step is fastened as a whole: its first part names it.
+        # All that a screw of this step holds, whether to what was there or to one another.
+        by = [one for one in did if one.do == "fasten"]
+        held = {name for one in by for name in one.parts - one.between}
+        them = [one for one in ours if one in held]
+        if not them:
+            return best.title, None
         _, _, to = best.title.rpartition(" to ")
-        return f"Fasten {the([(parts[coming[ours[0]]], 1)])} to {to}", ours[0]
+        if any(one.to - set(coming) != best.to - set(coming) for one in onto if one.do == "fasten"):
+            to = "what you have built"
+        named = Counter(coming[one] for one in them)
+        return f"Fasten {the((parts[kind], n) for kind, n in named.items())} to {to}", them[0]
     best = min(did, key=rank)
     begun_with = next((one for one in did if one.do == "lay_down"), None)
     kinds = list(dict.fromkeys(coming[one] for one in ours))
