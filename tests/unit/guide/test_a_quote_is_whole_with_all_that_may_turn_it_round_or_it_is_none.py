@@ -161,6 +161,8 @@ def test_a_remark_behind_a_line_of_code_is_no_text(code: str) -> None:
         "`after_glue.step`", "`onlyIf_loose`", "`mechanical.not_this`", "`without_clamp.py`",
         # What stands for a figure.
         "`hub_bore_mm`", "`depth_4`", "`-3`", "`>4`",
+        # Which joint is meant, and so which screws.
+        "J4", "`J1 to J3`",
     ],
 )  # fmt: skip
 def test_a_name_that_says_something_is_not_cut(name: str) -> None:

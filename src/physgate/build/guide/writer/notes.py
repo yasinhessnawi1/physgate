@@ -69,9 +69,8 @@ _NAMED = re.compile(
     r"|[A-Za-z][A-Za-z0-9]*(?:\.?[A-Za-z0-9]*_[A-Za-z0-9]+)+(?:\.[A-Za-z_]+)*(?:\(\))?"
     r"|(?:mechanical|electrical|control|firmware|integration|sizing|sensing|simulation)"
     r"(?:\.[a-z][a-z0-9_]*)+"
-    # A place in a document, by its sign, and what the design calls a joint.
+    # A place in a document, by its sign.
     rf"|(?:(?:std|standard) )?{_PLACE}(?:(?:, | to | and |-|\u2013){_PLACE})*"
-    r"|J\d{1,2}(?:(?:, | to | and |-)J\d{1,2})*"
     r")(?![\w/@]|\.\d| ?(?:mm|cm|deg|degrees?|N|kg|g|s|min|%)\b)",
 )
 _FILE = re.compile(r"[\w/-]+\.[a-z]+")
@@ -92,7 +91,8 @@ def _cut(text: str) -> str:
 
     A name that says something is no name to leave out in silence: one with a small word in it, as
     "if" or "before", one that says "not", one of something electrical, and one that stands for a
-    figure. It stays, and the quote is refused with it.
+    figure. Nor is the number of a joint, as "J4": it tells which screws are meant. Such a name
+    stays, and the quote is refused with it.
     """
 
     def left_out(found: re.Match[str]) -> str:
@@ -103,9 +103,9 @@ def _cut(text: str) -> str:
         figure = "_" in name and not _FILE.fullmatch(name) and (
             words[-1] in _FIGURES or re.search(r"\d", name) is not None
         )  # fmt: skip
-        lists = re.match(r"J\d|(?:std |standard )?\u00a7", name) is not None
+        place = re.match(r"(?:std |standard )?\u00a7", name) is not None
         turns = _TURNS.search(said) or is_electrical(said)
-        return name if not lists and (speaks or figure or turns) else LEFT_OUT
+        return name if not place and (speaks or figure or turns) else LEFT_OUT
 
     text = _NAMED.sub(left_out, text)
     return re.sub(rf"{LEFT_OUT}(?:(?:,|;| to| and)? {LEFT_OUT})+", LEFT_OUT, text)

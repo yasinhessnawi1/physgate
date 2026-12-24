@@ -116,10 +116,6 @@ def test_a_bracket_or_a_name_is_never_dropped_in_silence(text: str) -> None:
             "the shaft.",
         ),
         (
-            "Ream each 3.4 mm hole of J1 to J4 until a sleeve slides in by hand.",
-            "Ream each 3.4 mm hole of \u2026 until a sleeve slides in by hand.",
-        ),
-        (
             "The gap is as `chassis_gap` has it, set by a 0.5 mm shim under the plate.",
             "The gap is as \u2026 has it, set by a 0.5 mm shim under the plate.",
         ),
