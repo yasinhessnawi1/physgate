@@ -55,7 +55,7 @@ def test_a_driver_put_to_sleep_on_the_way_is_reported_though_it_wakes(tmp_path: 
     asleep = {"a": {"standby": 1}, "b": {"standby": 1}}
     awake = {"a": {"brake": 1}, "b": {"brake": 1}}
     changes = [(700, asleep), (800, awake)]
-    found, _, _ = play(tmp_path, write_robot(tmp_path), changes, "seconds=1.5")
+    found, _, _ = play(tmp_path, write_robot(tmp_path), changes, "seconds=2.5")
     assert found["driver_first_put_to_sleep"] == {"value": 0.7, "unit": "s"}
     assert found["outcome"]["value"] == "stood"
 

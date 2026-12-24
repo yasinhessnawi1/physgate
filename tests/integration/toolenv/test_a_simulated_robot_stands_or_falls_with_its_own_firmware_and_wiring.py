@@ -250,6 +250,7 @@ def test_the_answer_holds_what_was_asked_and_the_bytes_it_rests_on(
     first = answer(tmp_path / "a")
     assert first["measured"]["asked"] == {
         "seconds": {"value": 0.5, "unit": "s"},
+        "lifted": None,
         "tilt": {"value": pytest.approx(-3), "unit": "deg"},
         "pushes": [
             {
