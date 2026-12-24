@@ -299,6 +299,24 @@ def test_each_part_that_comes_too_late_is_told_with_the_whole_order() -> None:
         assert "come fork, cam, collar, arm, fork, disc. Name them all" in one
 
 
+@pytest.mark.parametrize("beside", [False, True])
+def test_the_order_names_what_an_earlier_step_brought_as_well(beside: bool) -> None:
+    """The arm is in the build or beside it on the table, and the shaft has to go through it."""
+    solids = {name: one for name, one in SHAFT.items() if name != "disc"}
+    lays = [step("fork", actions=[do("lay_down", "fork")]),
+            step("arm", actions=[do("lay_down", "arm")])]  # fmt: skip
+    if not beside:
+        lays = [step("fork", "arm", actions=[do("lay_down", "fork"), do("set_on", "arm", "fork")])]
+    late = [do("push_onto", one, "axle") for one in ("cam", "collar")]
+    on = step("axle", "cam", "collar", actions=[do("push_through", "axle", "fork"), *late])
+    _, why = _built(solids, *lays, on)
+    told = [one for one in why if "cannot be put there after them" in one]
+    assert len(told) == 2
+    for one in told:
+        assert "come fork, cam, collar, arm, fork. Name them all" in one
+        assert "leave out the push_onto of each" in one
+
+
 def test_nothing_goes_between_two_parts_that_are_on_the_shaft() -> None:
     solids = {name: one for name, one in SHAFT.items() if name not in ("fork", "disc")}
     alone = step("axle", actions=[do("lay_down", "axle")])
