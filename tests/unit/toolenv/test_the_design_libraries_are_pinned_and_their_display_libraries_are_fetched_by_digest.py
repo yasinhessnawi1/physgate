@@ -628,8 +628,8 @@ def test_the_robot_simulation_is_copied_into_the_environment_byte_for_byte(tmp_p
     dest = tmp_path / "env"
     dest.mkdir()
     copied = provision._robot_simulation(dest)
-    assert copied == ["board.py", "body.py", "loop.py", "machine.py", "quantities.py", "report.py",
-                      "scenarios.py", "traces.py", "wiring.py"]  # fmt: skip
+    assert copied == ["board.py", "body.py", "faults.py", "loop.py", "machine.py", "quantities.py",
+                      "report.py", "scenarios.py", "traces.py", "verdict.py", "wiring.py"]  # fmt: skip
     assert sorted(p.name for p in (dest / "robotsim").iterdir()) == copied
     for name in copied:
         assert (dest / "robotsim" / name).read_bytes() == (TOOLENV / "robotsim" / name).read_bytes()
