@@ -36,7 +36,8 @@ In order, and each a sentence when it fails:
    part it brings has no recorded place, where a check found two parts in one place or one that
    nothing holds, and where its own words send the reader to someone first (:mod:`.stops`). A small
    part that its own wires hold is no such question. While a step stops, no way on stands beside
-   it, and no program and no test leads to power.
+   it, and no program and no test leads to power, by what it shows or by what it says. A guide
+   that has no assembly stops in the same way. No page of the wiring ever tells to give power.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -87,7 +88,7 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
-from physgate.build.guide.stops import is_washer, must_stop, on_wires, questions
+from physgate.build.guide.stops import is_washer, must_stop, on_wires, questions, tells_of_power
 from physgate.build.guide.warnings import dangerous, faults, gives_power
 from physgate.build.models3d.glb import GlbError, read_glb
 
@@ -536,16 +537,47 @@ def _stops(guide: Guide) -> list[str]:
             for one in guide.unplaced
             if one.step is None and one.part not in hung and not is_washer(parts[one.part])
         ]
-    if questions(guide):
+    asked = questions(guide)
+    if asked:
         for held in (*guide.program, *guide.tests):
             if not held.steps[-1].stops or any(
                 _gives(guide, one) for one in held.steps if not one.stops
             ):
-                found.append(
-                    f"the list {held.id} leads to power, and a step of the assembly stops with a "
-                    "question"
-                )
-    return found
+                found.append(f"the list {held.id} leads to power, and {asked[0]}")
+    return found + _told_of_power(guide, waits=bool(asked))
+
+
+def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
+    """What a step's own words tell of power where none may be given.
+
+    Pictures say what a step is about, and its words say what is done: a line that connects the
+    battery passes no rule by showing nothing.
+    """
+    waits = waits or any(one.stops for held in guide.tests for one in held.steps)
+    said: list[tuple[str, Iterable[str | None]]] = []
+    if waits:
+        said += [
+            (f"step {one.id}", (one.title, *one.text, *one.remarks, one.right_when, one.warning))
+            for one in guide.assembly
+        ]
+    said += [(f"wiring step {one.id}", (one.title, one.text, one.warning)) for one in guide.wiring]
+    lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists += [
+        one for one in (*guide.program, *guide.tests)
+        if waits or any(step.stops for step in one.steps)
+    ]  # fmt: skip
+    for held in lists:
+        said.append((f"list {held.id}", (held.title, held.intro, held.warning)))
+        said += [
+            (f"step {one.id}", (one.title, one.text, one.right_when, one.warning))
+            for one in held.steps
+        ]
+    return [
+        f"the {where} tells its reader to give power, and that has to wait: {line[:80]}"
+        for where, lines in said
+        for line in lines
+        if line is not None and tells_of_power(line)
+    ]
 
 
 def _counts(guide: Guide) -> list[str]:

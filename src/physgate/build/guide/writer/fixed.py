@@ -956,11 +956,11 @@ def _shows_volts(batteries: Sequence[Part]) -> str:
 
 def tests(guide: Guide) -> DoList | None:
     """The first tests, from the safest on; the power is connected once all before it is right."""
-    if dangerous(guide) or not guide.assembly:
+    if dangerous(guide) or not (guide.assembly or guide.wiring or guide.program):
         return None
     steps = _Steps("test_1")
     live = [one for one in guide.parts if gives_power(one)]
-    moves = any(_is(one, frozenset({"motor"})) for one in guide.parts)
+    moves = bool(guide.assembly) and any(_is(one, frozenset({"motor"})) for one in guide.parts)
     if moves:
         steps.add(
             "Look at what will move",

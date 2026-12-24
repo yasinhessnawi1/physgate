@@ -290,7 +290,7 @@ def test_one_cell_s_voltage_is_not_what_a_line_of_the_wiring_is_said_to_have(
 
 def test_a_guide_without_steps_promises_no_first_power_up(guide: Guide) -> None:
     held = _written(guide.model_copy(update={"assembly": ()}), told=True)
-    assert held.tests == ()
+    assert [one.title for one in held.tests[0].steps] == ["Stop here: do not connect the power"]
     assert held.wiring_checks is not None
     assert "does not have the steps" in held.wiring_checks.steps[-1].text
     assert all("Do not make this joint." in (one.text or "") for one in _live(held))

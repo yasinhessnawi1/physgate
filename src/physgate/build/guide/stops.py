@@ -1,9 +1,9 @@
 """Which steps of a guide stop with a question, and what of the guide waits for the answer.
 
-A robot whose parts are not all fastened, or cut into each other, must not get power: something
-may come off, or a wire may be crushed. So where one step of the assembly stops, no page tells its
-reader to connect anything. The writer asks this module, and the checker asks it again of what was
-written, so a guide that forgot is refused.
+A robot whose parts are not all fastened, or cut into each other, must not get power: something may
+come off, or a wire may be crushed. So where one step of the assembly stops, or the guide has no
+assembly at all, no page tells its reader to connect anything. The writer asks this module, and the
+checker asks it again of what was written, so a guide that forgot is refused.
 
 A small part that hangs on its own wires is no such question. A resistor needs no place to work: it
 needs its joints covered, and to be kept from what moves. That is so only where the wiring says how
@@ -30,6 +30,10 @@ FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
 #: The words of a question that has to be answered first.
 ASK = "Ask someone who knows the design"
 FIRST = "before you go on"
+#: Said where a guide has no steps, whether they were refused or never written.
+NO_ASSEMBLY = (
+    "This guide has no assembly steps, so it cannot say when the robot is whole and may get power."
+)
 
 
 def drawing_of(part: Part) -> str:
@@ -96,8 +100,48 @@ def on_wires(guide: Guide) -> frozenset[str]:
 
 
 def is_question(line: str) -> bool:
-    """Whether a line sends its reader to someone before the next step."""
-    return ASK in line and FIRST in line
+    """Whether a line sends its reader to someone before the next step, in whatever letters."""
+    said = line.casefold()
+    return ASK.casefold() in said and FIRST in said
+
+
+#: What holds a battery is none.
+_HOLDS_ONE = re.compile(
+    r"\bbattery[ -](?:tray|strap|holder|box|bracket|case|clip|cover|deck|lid|mount|slot)s?\b"
+)
+_SOURCE = r"\b(?:batter(?:y|ies)|cells?|packs?|accumulators?)\b"
+_POWER = rf"(?:{_SOURCE}|\b(?:power|supply|charger|mains|adapter|usb|computer|laptop)\b)"
+#: What gives power, by what is done and with what.
+_LIVE_WORDS = re.compile(
+    rf"\b(?:re)?connect(?:ing|s)?\b.*{_POWER}"
+    rf"|{_POWER}.*\b(?:re)?connect\b"
+    rf"|\b(?:plug|attach|join|hook|solder|wire|insert|put|push|slide|place|lay|set|clip)\b"
+    rf".*{_SOURCE}"
+    r"|(?<!the )(?<!that )(?<!its )(?<!a )\bplug\b.*\b(?:in|into|usb|cable|board|computer)\b"
+    r"|\busb\b.*\b(?:in|into)\b"
+    r"|\bgive\b.*\bpower\b"
+    r"|\b(?:switch|turn|power)(?: \w+){0,4} (?:on|up)\b(?! (?:the|each|its|a)\b)"
+    r"|\b(?:switch|turn|power) (?:on|up)\b"
+    r"|\b(?:press|click|choose|push)\b.*\bupload\b"
+)
+#: What takes it back, before the verb it stands with, and the one that stands behind it.
+_NOT_DONE = re.compile(r"\b(?:not|never|nothing|cannot|ask|asked)\b|\bno (?!longer)|n['\u2019]t\b")
+_CLAUSES = re.compile(r"[.;:!?\n]+|,? (?:and then|then|but|and)\b|, ")
+
+
+def tells_of_power(line: str) -> bool:
+    """Whether a line tells its reader to give the build power, or to put its battery in.
+
+    Each clause is asked by itself, so that no "do not" in one of them covers the next. A name in
+    quotes is the design's own label and no word of the line.
+    """
+    said = re.sub(r"\u201c[^\u201d]*\u201d", "it", line.casefold())
+    for clause in _CLAUSES.split(_HOLDS_ONE.sub("part", said)):
+        found = _LIVE_WORDS.search(clause)
+        if found is None or _NOT_DONE.search(clause[: found.end()]):
+            continue
+        return True
+    return False
 
 
 def must_stop(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
@@ -117,7 +161,12 @@ def must_stop(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
 
 
 def questions(guide: Guide) -> tuple[str, ...]:
-    """What the assembly leaves to be answered before anything gets power, each as a sentence."""
+    """What the assembly leaves to be answered before anything gets power, each as a sentence.
+
+    A guide without its assembly leaves all of it: nobody has said when the robot is whole.
+    """
+    if not guide.assembly:
+        return (NO_ASSEMBLY,)
     numbers = [str(at + 1) for at, one in enumerate(guide.assembly) if one.stops]
     found: list[str] = []
     if len(numbers) == 1:

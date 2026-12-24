@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 import whole_run_rig as whole
-from scripted_session import SETTINGS, Clock, ScriptedSession
+from scripted_session import SETTINGS, Clock, Say, ScriptedSession
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import (
     NONE,
     _attempt,
@@ -21,6 +21,7 @@ from ui_guide_rig import new_guide_data
 
 from physgate.build.guide import check
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
+from physgate.build.guide.stops import tells_of_power
 from physgate.build.guide.warnings import connects, gives_power, warned
 from physgate.build.guide.writer.attempt import attempt
 from physgate.build.guide.writer.call import Writer, limits, open_work
@@ -156,3 +157,104 @@ def test_a_clash_of_the_fit_check_reaches_the_step_and_the_power(tmp_path: Path)
 def test_a_stop_has_no_way_on_beside_it(guide: Guide) -> None:
     linked = _first(guide, stops=True, link="wire", text=(QUESTION,))
     assert any("has a way on beside it" in one for one in check._stops(warned(linked)))
+
+
+def _without_steps(guide: Guide) -> Guide:
+    """``guide`` with its assembly left out, as where no order of the steps passed the rules."""
+    return guide.model_copy(
+        update={"assembly": (), "instances": (), "fits": (), "cables": (), "front": None}
+    )
+
+
+def test_a_guide_without_its_assembly_gives_no_cable_and_no_power(guide: Guide) -> None:
+    held = _written(_without_steps(guide), told=True)
+    assert held.program
+    assert held.tests
+    for one in (*held.program, *held.tests):
+        assert one.steps[-1].title.startswith("Stop here")
+        assert "This guide has no assembly steps" in one.steps[-1].text
+    words = " ".join(step.text for one in (*held.program, *held.tests) for step in one.steps)
+    for never in ("Connect the board to the computer", "push the plug", "Upload"):
+        assert never not in words
+    assert check._stops(held) == []
+
+
+def test_the_checker_refuses_power_in_a_guide_without_its_assembly(guide: Guide) -> None:
+    found = check._stops(_without_steps(_written(guide, told=True)))
+    assert any("the list program_1 leads to power" in one for one in found)
+    assert any("the list test_1 leads to power" in one for one in found)
+
+
+def test_an_answer_whose_steps_are_all_refused_ends_in_a_guide_that_stops(tmp_path: Path) -> None:
+    refused = [whole.assembly(whole.step("plate", "nothing_like_it"))] * 3
+    answers = [Say(answer=one) for one in (whole.places(), *refused, whole.texts())]
+    guide = _attempt(tmp_path, *answers)[0].guide
+    assert [one.section for one in guide.missing] == ["assembly"]
+    assert guide.program[0].steps[-1].stops
+    assert guide.tests[0].steps[-1].stops
+
+
+POWER = (
+    "Connect the battery and switch on.",
+    "Do not wait, connect the battery.",
+    "The battery is connected now, so switch the robot on.",
+    "Connect the board to the computer with its USB cable.",
+    "Put the cells into the holder.",
+    "Plug the USB cable into the board.",
+    "Press the button that is called Upload.",
+    "Turn it on.",
+)
+NO_POWER = (
+    "Stop here: connect no power.",
+    "Do not connect the battery until someone who knows the design has answered that.",
+    "Connect nothing to the power switch yet: those wires come later in this guide.",
+    "Push the battery tray into the frame.",
+    "Leave the battery out, and let no metal touch its ends.",
+    "Turn each screw with the 2 mm hex key.",
+    "Turn a nut onto each screw with your fingers.",
+    "The computer's cable gives the board power.",
+    "Join “battery” on the left to “USB” on the right.",
+)
+
+
+@pytest.mark.parametrize("line", POWER)
+def test_words_that_give_power_are_known(line: str) -> None:
+    assert tells_of_power(line)
+
+
+@pytest.mark.parametrize("line", NO_POWER)
+def test_words_that_keep_the_power_off_are_no_such_words(line: str) -> None:
+    assert not tells_of_power(line)
+
+
+@pytest.mark.parametrize("where", ["tests", "program"])
+def test_a_line_that_gives_power_and_shows_nothing_is_refused(guide: Guide, where: str) -> None:
+    held = _written(_asking(guide), told=True)
+    (one,) = getattr(held, where)
+    first = one.steps[0].model_copy(update={"text": POWER[0], "shows": (), "stops": False})
+    edited = one.model_copy(update={"steps": (first, *one.steps[1:])})
+    found = check._stops(held.model_copy(update={where: (edited,)}))
+    assert any("tells its reader to give power" in line for line in found), found
+
+
+def test_a_line_of_the_assembly_that_gives_power_beside_a_question_is_refused(guide: Guide) -> None:
+    held = _written(_asking(guide), told=True)
+    edited = _first(held, text=(POWER[0], *held.assembly[0].text))
+    assert any("the step step_1 tells its reader to give power" in one
+               for one in check._stops(edited))  # fmt: skip
+
+
+def test_a_check_of_the_wiring_never_gives_power(guide: Guide) -> None:
+    held = _written(guide, told=True)
+    assert check._stops(held) == []
+    checks = held.wiring_checks
+    assert checks is not None
+    first = checks.steps[0].model_copy(update={"text": POWER[0]})
+    edited = checks.model_copy(update={"steps": (first, *checks.steps[1:])})
+    found = check._stops(held.model_copy(update={"wiring_checks": edited}))
+    assert any("tells its reader to give power" in one for one in found)
+
+
+def test_a_question_is_known_in_whatever_letters_it_is_written(guide: Guide) -> None:
+    low = _first(guide, text=(QUESTION.lower(),))
+    assert any("does not stop" in one for one in check._stops(low))
