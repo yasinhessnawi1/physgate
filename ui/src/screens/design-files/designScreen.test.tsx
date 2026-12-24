@@ -981,6 +981,41 @@ describe("a guide of the second version", () => {
     expect(box.querySelector(".pg-guide-know")?.textContent).toBe("Its wires hold the capacitor.");
   });
 
+  it("prints the design's own notes as a quote, under the steps, and names their file", async () => {
+    await show(served2, "assemble&step=4");
+    const quote = box.querySelector(".pg-guide-quotes");
+    expect(quote?.querySelector("figcaption")?.textContent).toBe("The design's own notes say");
+    expect(
+      [...(quote?.querySelectorAll("blockquote") ?? [])].map((one) => one.textContent),
+    ).toEqual(["Ream the bore of the deck to 4.1 mm before the shaft goes in."]);
+    expect(quote?.textContent).toContain("Where they differ from this guide, follow the guide.");
+    // It is none of the things to do, and comes after them.
+    expect(box.querySelector(".pg-guide-do")?.textContent).not.toContain("Ream");
+    const lines = box.querySelector(".pg-guide-do");
+    expect(
+      lines !== null && quote !== null
+        ? lines.compareDocumentPosition(quote) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).not.toBe(0);
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
+      "modules/stand/assembly.py",
+    );
+    await show(served2, "assemble&step=1");
+    expect(box.querySelector(".pg-guide-quotes")).toBeNull();
+  });
+
+  it("shows a quote as plain text, whatever it holds", async () => {
+    const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
+    const text_ = "<img src=x onerror=alert(1)> <a href='https://example.org'>go</a>";
+    Object.assign(guide.guide.assembly[3] ?? {}, {
+      quotes: [{ text: text_, source: { kind: "run", file: "a.md" } }],
+    });
+    await show(guide, "assemble&step=4");
+    const quote = box.querySelector(".pg-guide-quotes blockquote");
+    expect(quote?.textContent).toBe(text_);
+    expect(quote?.children).toHaveLength(0);
+  });
+
   it.each([true, false])(
     "offers a way on beside a step only where it does not stop (%s)",
     async (stops) => {

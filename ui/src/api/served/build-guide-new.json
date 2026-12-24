@@ -45,6 +45,7 @@
         "id": "plate_down",
         "link": null,
         "moves": [],
+        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -97,6 +98,7 @@
         "id": "screws_in",
         "link": null,
         "moves": [],
+        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -142,6 +144,7 @@
         "id": "sensor_on",
         "link": "wire",
         "moves": [],
+        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -187,6 +190,15 @@
         "id": "bracket_on",
         "link": null,
         "moves": [],
+        "quotes": [
+          {
+            "source": {
+              "file": "modules/stand/assembly.py",
+              "kind": "run"
+            },
+            "text": "Ream the bore of the deck to 4.1 mm before the shaft goes in."
+          }
+        ],
         "remarks": ["Its wires hold the capacitor."],
         "right_when": "It lies flat.",
         "rule_warnings": [
@@ -1737,6 +1749,6 @@
     }
   },
   "progress": null,
-  "sha256": "ac0870bf059a7bae16caa9063021e8ff52dae9bd84850780078be543a36dbb9a",
+  "sha256": "0658a4fc89f32122e42c539dca73d99b23e4f1e144e638981fa1dbd8c17da484",
   "state": "shown"
 }

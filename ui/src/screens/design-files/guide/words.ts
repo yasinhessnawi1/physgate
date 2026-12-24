@@ -77,6 +77,8 @@ export const GUIDE_COPY = {
     count === null ? `${name}: count not recorded` : `${String(count)} × ${name}`,
   tools: "Tools",
   rightWhen: "Right when",
+  designSays: "The design's own notes say",
+  guideFirst: "These are the design's words. Where they differ from this guide, follow the guide.",
   done: "Done",
   newParts:
     "New parts stand out in a bright colour. Drag to turn the picture. The left and right arrow keys change the step.",

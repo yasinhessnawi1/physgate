@@ -242,6 +242,11 @@ export interface RunEnd {
   readonly why: readonly string[];
 }
 
+/** Sentences of the design's own notes, word by word: a quote, and none of the guide's words. */
+export interface DesignNote extends Sourced {
+  readonly text: string;
+}
+
 export interface AssemblyStep extends Sourced {
   readonly id: string;
   readonly title: string;
@@ -249,6 +254,7 @@ export interface AssemblyStep extends Sourced {
   readonly text: readonly string[];
   /** What to know beside it, and nothing to do. */
   readonly remarks: readonly string[];
+  readonly quotes: readonly DesignNote[];
   readonly tools: readonly string[];
   readonly rightWhen: string;
   readonly warning: string | null;
@@ -717,6 +723,10 @@ function assembly(raw: unknown): AssemblyStep {
     title: text(held.title, "a step's title"),
     text: list(held.text, "a step's text").map((v) => text(v, "a step's text")),
     remarks: list(held.remarks, "a step's remarks").map((v) => text(v, "a step's remark")),
+    quotes: list(held.quotes, "a step's quotes").map((raw_) => {
+      const quote = object(raw_, "a quote of the design");
+      return { text: text(quote.text, "a quote's text"), source: source(quote.source) };
+    }),
     tools: list(held.tools, "a step's tools").map((v) => text(v, "a tool")),
     rightWhen: text(held.right_when, "when a step is right"),
     warning: maybe(held.warning, "a step's warning"),

@@ -554,6 +554,12 @@ def new_guide_data() -> dict[str, Any]:
             "title": "Bracket on the sensor",
             "text": ["Lay it on.", "Lay it on."],
             "remarks": ["Its wires hold the capacitor."],
+            "quotes": [
+                {
+                    "text": "Ream the bore of the deck to 4.1 mm before the shaft goes in.",
+                    "source": {"kind": "run", "file": "modules/stand/assembly.py"},
+                }
+            ],
             "right_when": "It lies flat.",
             "arrivals": [{"instances": ["bracket"], "start": at(0, 0, 40)}],
             "camera": held["assembly"][0]["camera"],

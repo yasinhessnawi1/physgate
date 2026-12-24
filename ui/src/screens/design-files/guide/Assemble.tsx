@@ -238,6 +238,15 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </div>
         )}
+        {step.quotes.length > 0 && (
+          <figure className="pg-guide-quotes">
+            <figcaption>{COPY.designSays}</figcaption>
+            {step.quotes.map((one) => (
+              <blockquote key={one.text}>{one.text}</blockquote>
+            ))}
+            <p>{COPY.guideFirst}</p>
+          </figure>
+        )}
         {step.link !== null && !step.stops && (
           <p>
             <a className="pg-btn pg-btn-browse" href={to(step.link)}>
@@ -291,6 +300,7 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
+            ...step.quotes.map((one) => one.source),
             ...found.map((one) => one.source),
             ...arrangedIn(guide, step),
             ...missing.map((one) => one.source),
