@@ -248,6 +248,17 @@ def test_a_list_of_hashed_files_is_whole_or_refused(
         assert said == "refused" and words in told
 
 
+def test_sources_that_lie_behind_a_linked_folder_are_refused(tmp_path: Path) -> None:
+    (tmp_path / "other" / "program").mkdir(parents=True)
+    (tmp_path / "other" / "program" / "main.cpp").write_text("int a;", encoding="utf-8")
+    (tmp_path / "way").symlink_to(tmp_path / "other")
+    script = HASH.replace('"sources": "program"', '"sources": "way/program"')
+    said, told = ask(script, "sources", tmp_path / "case.json")
+    assert said == "refused" and "lies behind one" in told
+    straight = HASH.replace('"sources": "program"', '"sources": "other/program"')
+    assert ask(straight, "sources", tmp_path / "case.json")[0] == "read"
+
+
 TWO_PROGRAMS = """
 from concurrent.futures import ThreadPoolExecutor
 import scenarios
