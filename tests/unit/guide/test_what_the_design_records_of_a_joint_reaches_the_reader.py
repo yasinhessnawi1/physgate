@@ -122,6 +122,29 @@ def test_a_gap_that_the_places_of_the_parts_do_not_have_is_not_asked_for() -> No
     assert not any("gap" in one for one in _told(GAPS.replace("0.5", "1.5"), "grub").lines)
 
 
+def test_a_washer_of_another_height_measures_no_gap() -> None:
+    held, bench = _held(GAPS)
+    shim = cart._part("shim", "fastener", "washer", name="Washer, height 0.8 mm, outer 6 mm")
+    grub = tuple(one for one in held.joints if one.screw == "grub_1")
+    lines = made(Making(grub), replace(bench, parts={**bench.parts, "shim": shim})).lines
+    assert "Leave a gap of 0.5 mm between the hub and the deck." in lines
+    assert not any("washer" in one or "Take out" in one for one in lines)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"back": 90}, {"deep": 8.0}, {"torque": Torque(0.1, above=False)}, {"lacks": "sleeve"},
+        {"past": True},
+    ],
+)  # fmt: skip
+def test_joints_that_are_made_in_another_way_are_told_apart(other: dict[str, Any]) -> None:
+    held, bench = _held("")
+    (one, *_) = held.joints
+    assert len(alike([one, one], bench)) == 1
+    assert [len(each.joints) for each in alike([one, replace(one, **other)], bench)] == [1, 1]
+
+
 def test_a_washer_of_that_height_measures_the_gap() -> None:
     held, bench = _held(GAPS)
     shim = cart._part("shim", "fastener", "washer", name="Washer, height 0.5 mm, outer 6 mm")

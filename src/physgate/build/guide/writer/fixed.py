@@ -621,7 +621,7 @@ def step_words(
         remarks=tuple(dict.fromkeys(remarks)),
         right_when=" ".join(right) or "You know where each of them goes.",
         tools=tuple(dict.fromkeys(tools)),
-        stops=any(map(is_question, text)) or any(one.stops for one in did),
+        stops=any(map(is_question, text)),
     )
 
 

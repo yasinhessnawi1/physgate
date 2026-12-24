@@ -65,8 +65,6 @@ class Told:
     right_when: str
     parts: frozenset[str]
     tools: tuple[str, ...] = ()
-    #: Whether the reader is to ask someone before going on.
-    stops: bool = False
     #: The parts between those a joint is said to hold together: they go in before the rest.
     between: frozenset[str] = frozenset()
     #: What those go into, where the design's shapes show it.

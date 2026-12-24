@@ -151,6 +151,12 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     held = guide.model_copy(update={"parts": (*parts, holder)})
     assert {fuse.id, "holder"} <= on_wires(held)
     assert fuse.id not in on_wires(held.model_copy(update={"parts": parts}))
+    # A fuse nobody knows the rating of is one a reader has to ask about.
+    assert fuse.safety is not None
+    unrated = fuse.safety.model_copy(update={"rating": None})
+    asked = one.model_copy(update={"safety": unrated})
+    parts = tuple(asked if part.id == fuse.id else part for part in held.parts)
+    assert fuse.id not in on_wires(held.model_copy(update={"parts": parts}))
     words = fixed.step_words({}, {}, (), [holder, one], Held(), {fuse.id, "holder"})
     assert words.text[0] == "Put the fuse 2 A glass into the fuse holder."
     assert not words.stops
