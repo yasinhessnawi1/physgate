@@ -145,9 +145,9 @@ def run(verdict: bool | None = False, *traces: Any, **more: Any) -> dict[str, An
 
 COUNT, MOTOR = left("count left", 0.2), left("motor left", 0.1, ELECTRICAL)
 POINT = """
-from verdict import pointer, proven
+from verdict import may_point, pointer
 faults, one = json.loads(sys.argv[2])
-may = proven(faults)
+may = may_point(faults)
 out([may, (pointer(one, may) or {}).get("key")])
 """
 

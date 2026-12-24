@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import html
 import json
 import re
@@ -37,7 +38,7 @@ def _case() -> dict[str, Any]:
             "tilt": stated(30, "deg"),
             "pack_voltage_least": stated(7.0, "V"),
         },
-        "firmwares": {"own": "a sketch of <the tests>"},
+        "firmwares": {"own": {"is": "a sketch of <the tests>"}},
         "faults": {"scenario": "push"},
         "sweeps": {
             "scenario": "push",
@@ -59,7 +60,11 @@ def report(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], st
         robot["motor"][name] = said("counterclockwise")
     robot["imu"]["mounting"]["options"] = ["x forward, z up", "x back, z up"]
     write_robot(where, robot)
-    (where / "case.json").write_text(json.dumps(_case()), encoding="utf-8")
+    case = _case()
+    case["firmwares"]["own"]["sources"] = "program"
+    (where / "program" / "src").mkdir(parents=True)
+    (where / "program" / "src" / "sketch.cpp").write_text(SKETCH, encoding="utf-8")
+    (where / "case.json").write_text(json.dumps(case), encoding="utf-8")
     elf = build(environment(), where / "sketch", SKETCH, "micro")
     done = subprocess.run(
         [python(), "-B", "-I", str(environment() / "robotsim" / "scenarios.py"),
@@ -122,6 +127,107 @@ def test_every_shown_run_is_made_again_with_the_model_s_own_choices_made_otherwi
             "motor.friction_torque at 0.08 N*m",
         ]  # fmt: skip
         assert run["flips_with"] == [] and run["as_the_design_wants"] is True
+
+
+def test_the_report_says_what_it_is_and_what_each_program_was_built_from(
+    report: tuple[dict[str, Any], str],
+) -> None:
+    found, _ = report
+    assert (found["kind"], found["version"]) == ("robot_simulation_report", 1)
+    sha = hashlib.sha256(SKETCH.encode()).hexdigest()
+    assert found["firmwares"]["own"]["sources"] == [{"path": "src/sketch.cpp", "sha256": sha}]
+    assert found["proven_causes"] == [], "no change was tried, whatever the traces hint at"
+
+
+CAUSE = {
+    "id": "left-wheel-backwards",
+    "what": "The program saw the left wheel turn the wrong way.",
+    "about": ["M1", "U1"],
+    "changed": "how the program reads the left wheel's two wires",
+    "before": "old", "after": "new",
+}  # fmt: skip
+
+
+def _with_a_cause(where: Path, new: dict[str, str] | None = None, **changed: Any) -> Path:
+    """A case of two programs that differ in one source file, and what that change is to prove."""
+    write_robot(where)
+    for name, files in (
+        ("old", {"main.cpp": "int a;", "wheel.cpp": "int b;"}),
+        ("new", new or {"main.cpp": "int a;", "wheel.cpp": "int c;"}),
+    ):
+        (where / name).mkdir()
+        for file, text in files.items():
+            (where / name / file).write_text(text, encoding="utf-8")
+    case = _case()
+    case["firmwares"] = {n: {"is": f"the {n} one", "sources": n} for n in ("old", "new")}
+    case["causes"] = [{**CAUSE, **changed}]
+    del case["faults"], case["sweeps"]
+    (where / "case.json").write_text(json.dumps(case), encoding="utf-8")
+    return where / "case.json"
+
+
+@pytest.mark.parametrize(
+    ("changed", "new", "words"),
+    [
+        ({}, {"main.cpp": "int d;", "wheel.cpp": "int c;"}, "2 source files differ, so it is not"),
+        ({}, {"main.cpp": "int a;", "wheel.cpp": "int b;"}, "0 source files differ, so it is not"),
+        ({}, {"main.cpp": "int a;", "wheel.cpp": "int c;", "more.h": ""}, "2 source files differ"),
+        ({"what": "Pins 2 and 3 are exchanged."}, None, "what holds a figure"),
+        ({"about": ["M9"]}, None, "about names something that is not in the wiring"),
+        ({"about": []}, None, "about names something that is not in the wiring"),
+        ({"before": "older"}, None, "before is no firmware whose sources are given"),
+        ({"id": "Left Wheel"}, None, "id is not small letters"),
+    ],
+)
+def test_a_cause_that_is_not_one_known_change_is_refused(
+    tmp_path: Path, changed: dict[str, Any], new: dict[str, str] | None, words: str
+) -> None:
+    answer = ask(REFUSE, _with_a_cause(tmp_path / "a", new, **changed))
+    assert answer is not None and words in answer
+
+
+TWO_PROGRAMS = """
+from concurrent.futures import ThreadPoolExecutor
+import scenarios
+scenarios.ProcessPoolExecutor = lambda workers, mp_context: ThreadPoolExecutor(1)
+true_run = json.load(open(sys.argv[3]))
+stands = json.loads(sys.argv[4])
+def run(job):
+    good = job.setting["imu.mounting"] in stands[job.firmware]
+    return {**json.loads(json.dumps(true_run)), "firmware": job.firmware, "setting": job.setting,
+            "scenario": job.scenario.name, "faults": [], "whose": None,
+            "as_the_design_wants": good, "as_usually_modelled": good, "flips_with": [],
+            "modelled_otherwise": job.otherwise}
+scenarios.run = run
+case = scenarios.read_case(sys.argv[2])
+found = scenarios.simulate_case(case, {name: sys.argv[2] for name in stands}, 1)
+out([found["proven_causes"], len(found["settings"])])
+"""
+
+
+def test_a_cause_is_proven_only_where_its_change_alone_made_the_robot_stand_in_more_ways(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    case = _with_a_cause(tmp_path / "a")
+    robot = json.loads((case.parent / "robot.json").read_text(encoding="utf-8"))
+    ways = ["x forward, z up", "x back, z up", "x left, z up"]
+    robot["imu"]["mounting"]["options"] = ways
+    (case.parent / "robot.json").write_text(json.dumps(robot), encoding="utf-8")
+    (tmp_path / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+
+    def proven(old: list[str], new: list[str]) -> Any:
+        stands = json.dumps({"old": old, "new": new})
+        causes, of = ask(TWO_PROGRAMS, case, tmp_path / "run.json", stands)
+        assert of % 3 == 0
+        return [(c["stood_before"] * 3 // of, c["stood_after"] * 3 // of) for c in causes], causes
+
+    counts, causes = proven(ways[:1], ways[:2])
+    assert counts == [(1, 2)]
+    said = {key: CAUSE[key] for key in ("id", "what", "about", "changed")}
+    assert {key: causes[0][key] for key in said} == said
+    assert set(causes[0]) == {*said, "stood_before", "stood_after", "of"}
+    for old, new in (([], []), (ways[:1], ways[1:2]), (ways[:2], ways[:1])):
+        assert proven(old, new) == ([], []), "it stood in no more ways than before"
 
 
 SCRIPTED = """
@@ -379,7 +485,10 @@ else:
         (("sweeps", "alone"), 1, "from 2 to 9"),
         (("sweeps", "random", "seed"), 1.5, "are not whole numbers"),
         (("sweeps", "fine_scenario"), "drive", "fine_scenario is not the name of a simulated"),
-        (("firmwares", "own"), "", "firmwares.own is not a few words"),
+        (("firmwares", "own"), "", "firmwares.own is not an object"),
+        (("firmwares", "own", "is"), "", "firmwares.own.is is not a few words"),
+        (("firmwares", "own", "sources"), "nowhere", "sources is no folder with files in it"),
+        (("firmwares", "own", "sources"), "../program", "beside the description"),
         (("robot",), "../robot.json", "beside the description"),
     ],
 )

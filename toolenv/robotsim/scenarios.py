@@ -38,6 +38,7 @@ import mujoco
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from body import read_robot  # noqa: E402 - the line above finds it
+from causes import Cause, Program, proven_causes, read_causes, read_programs  # noqa: E402
 from faults import FAULTS, broken  # noqa: E402
 from loop import (  # noqa: E402
     FELL,
@@ -59,9 +60,9 @@ from verdict import (  # noqa: E402
     crossed,
     fell_before,
     judge,
+    may_point,
     notices,
     pointer,
-    proven,
     recovered,
     shared,
     turned_round,
@@ -69,6 +70,8 @@ from verdict import (  # noqa: E402
 from wiring import read_wiring  # noqa: E402
 
 VERSION = 1
+#: What report.json is, for a program that reads it; a change of its form gets a new version.
+REPORT_KIND, REPORT_VERSION = "robot_simulation_report", 1
 MAX_RUNS = 5000
 #: A run ends this long after a fall: long enough to see the motors cut out.
 AFTER_FALL_S = 2.0
@@ -116,8 +119,9 @@ class Case:
     seed: int = 0
     #: A second scenario in which a number must be fine too, beside the swept one.
     fine: str | None = None
-    #: What a firmware is, in a few words, for the page.
-    firmwares: dict[str, str] = field(default_factory=dict)
+    #: What each firmware is, and what it was built from.
+    firmwares: dict[str, Program] = field(default_factory=dict)
+    causes: list[Cause] = field(default_factory=list)
 
 
 def _text(raw: Any, where: str) -> str:
@@ -216,7 +220,7 @@ def read_case(path: str) -> Case:
         read_json(path, "case"),
         "case",
         ("robotsim_case", "robot", "netlist", "scenarios", "limits"),
-        ("faults", "sweeps", "firmwares"),
+        ("faults", "sweeps", "firmwares", "causes"),
     )
     if raw["robotsim_case"] != VERSION:
         raise RobotError(f"case.robotsim_case is not {VERSION}")
@@ -267,9 +271,11 @@ def read_case(path: str) -> Case:
             drawn, seed = chance["runs"], chance["seed"]
             if type(drawn) is not int or type(seed) is not int or not 0 < drawn <= MAX_RUNS:
                 raise RobotError("sweeps.random.runs and seed are not whole numbers")
+    netlist = beside(path, raw["netlist"], "case.netlist")
+    programs = read_programs(raw.get("firmwares", {}), path)
     return Case(
         beside(path, raw["robot"], "case.robot"),
-        beside(path, raw["netlist"], "case.netlist"),
+        netlist,
         found,
         read_limits(raw["limits"], Reader()),
         fault,
@@ -279,14 +285,9 @@ def read_case(path: str) -> Case:
         drawn,
         seed,
         fine,
-        _notes(raw.get("firmwares", {})),
+        programs,
+        read_causes(raw.get("causes", []), programs, netlist),
     )
-
-
-def _notes(raw: Any) -> dict[str, str]:
-    if not isinstance(raw, dict):
-        raise RobotError("firmwares is not a few words for each")
-    return {name: _text(words, f"firmwares.{name}") for name, words in raw.items()}
 
 
 @dataclass(frozen=True)
@@ -438,6 +439,10 @@ def simulate_case(
         if not 0 < scenario.seconds <= MAX_SECONDS:
             raise RobotError(f"{scenario.name} lasts more than 0 and at most {MAX_SECONDS} s")
 
+    for cause in case.causes:
+        if not {cause.before, cause.after} <= set(firmwares):
+            raise RobotError(f"causes: {cause.id} is about a firmware that is not run")
+
     to_stand = [s.name for s in simulated if s.expect and s.expect.get("outcome") == STOOD]
 
     def job(name: str, scenario: Scenario, setting: dict[str, Any], *faults: str) -> Job:
@@ -567,7 +572,7 @@ def simulate_case(
                 {e["what"]: chance.uniform(*e["range"]) for e in ranges} for _ in range(case.drawn)
             ]
             drawn = every([job(best, swept, {**shown, **draw}) for draw in draws], "drawn")
-    may = proven(faults)
+    may = may_point(faults)
     for found in (*runs, *faults, *grid, *alone, *drawn):
         found["look_first_at"] = pointer(found, may)
     for found in (*(r for r in runs if r["setting"] != shown), *faults, *grid, *alone, *drawn):
@@ -576,13 +581,46 @@ def simulate_case(
     def of(name: str, setting: dict[str, Any]) -> list[dict[str, Any]]:
         return [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)]
 
+    ways = [
+        {
+            "setting": setting,
+            # Surely, with the model's choices as usual, and at all.
+            **{
+                called: {name: through(name, setting, how) for name in firmwares}
+                for called, how in (
+                    ("stood_through", lambda r: r["as_the_design_wants"] is True),
+                    ("usually_stood_through", usual),
+                    ("upright_through", lambda r: r["measured"]["outcome"]["value"] == STOOD),
+                )
+            },
+            "forward_is_back_for": [
+                name
+                for name in firmwares
+                if turned_round([r for r in of(name, setting) if r["scenario"] in to_stand])
+            ],
+            "never_started_for": [
+                name
+                for name in firmwares
+                if all(r["measured"]["let_go_after_power_on"] is None for r in of(name, setting))
+            ],
+        }
+        for setting in settings
+    ]
     return {
+        "kind": REPORT_KIND,
+        "version": REPORT_VERSION,
         "label": "simulated",
         "robot": robot.name,
         "mujoco": mujoco.__version__,
         "firmwares": {
             name: {
-                "is": case.firmwares.get(name),
+                "is": case.firmwares[name].says if name in case.firmwares else None,
+                "sources": [
+                    {"path": path, "sha256": sha}
+                    for path, sha in (
+                        case.firmwares[name].sources.items() if name in case.firmwares else ()
+                    )
+                ],
                 **digests(robot, case.robot, case.netlist, elf),
             }
             for name, elf in firmwares.items()
@@ -600,33 +638,8 @@ def simulate_case(
             }
             for s in case.scenarios
         ],
-        "settings": [
-            {
-                "setting": setting,
-                # Surely, with the model's choices as usual, and at all.
-                **{
-                    called: {name: through(name, setting, how) for name in firmwares}
-                    for called, how in (
-                        ("stood_through", lambda r: r["as_the_design_wants"] is True),
-                        ("usually_stood_through", usual),
-                        ("upright_through", lambda r: r["measured"]["outcome"]["value"] == STOOD),
-                    )
-                },
-                "forward_is_back_for": [
-                    name
-                    for name in firmwares
-                    if turned_round([r for r in of(name, setting) if r["scenario"] in to_stand])
-                ],
-                "never_started_for": [
-                    name
-                    for name in firmwares
-                    if all(
-                        r["measured"]["let_go_after_power_on"] is None for r in of(name, setting)
-                    )
-                ],
-            }
-            for setting in settings
-        ],
+        "settings": ways,
+        "proven_causes": proven_causes(case.causes, ways, to_stand),
         "to_stand_through": to_stand,
         "shown_setting": shown,
         "tested_further": best if stands else None,

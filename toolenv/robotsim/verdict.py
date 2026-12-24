@@ -147,7 +147,7 @@ def _signs(run: dict[str, Any]) -> list[dict[str, Any]]:
     return [check for check in run["left"] if check["points"] and check["unsound"]]
 
 
-def proven(faults: list[dict[str, Any]]) -> list[str]:
+def may_point(faults: list[dict[str, Any]]) -> list[str]:
     """The traces that may say where to look, from the runs with a part broken on purpose.
 
     A trace may where it spoke for a fault of its own role in at least one of them and never for
@@ -162,7 +162,7 @@ def proven(faults: list[dict[str, Any]]) -> list[str]:
 def pointer(run: dict[str, Any], may: list[str]) -> dict[str, Any] | None:
     """The trace that says where to look first, or None where the cause is not clear.
 
-    Only one of ``may`` (:func:`proven`) says it, and only where all that do agree on the role.
+    Only one of ``may`` (:func:`may_point`) says it, and only where all that do agree on the role.
     """
     if run["as_the_design_wants"]:
         return None
