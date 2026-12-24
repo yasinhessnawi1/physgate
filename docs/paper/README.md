@@ -5,7 +5,7 @@
 University of Agder, Grimstad, Norway
 
 > [!NOTE]
-> **Version:** the authors' manuscript as it stood on 23 December 2026, prepared for submission to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027). It has not been peer reviewed yet.
+> **Version:** the authors' manuscript as it stood on 23 December 2026, the day the paper was submitted to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027). It has not been peer reviewed yet.
 >
 > **Rights:** the paper belongs to its four authors. Its text, tables and figures are not covered by this repository's [MIT licence](../../LICENSE). Please ask the authors before you reuse them.
 >

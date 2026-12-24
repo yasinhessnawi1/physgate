@@ -151,7 +151,7 @@ Each experiment fixed its question and measures before it ran, with a pass mark 
 
 The full text is in [`docs/paper`](docs/paper/README.md).
 
-*Gates, Reviewers and Whole Runs: Coding Agents for Mechatronic Design Projects*, by Yasin Hessnawi, Ole Tobias Næss, Linga Reddy Cenkeramaddi and Daniel Hagen. The paper was prepared for submission to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027) and has not been peer reviewed yet.
+*Gates, Reviewers and Whole Runs: Coding Agents for Mechatronic Design Projects*, by Yasin Hessnawi, Ole Tobias Næss, Linga Reddy Cenkeramaddi and Daniel Hagen. The paper was submitted to the 13th International Conference on Mechatronics and Robotics Engineering (ICMRE 2027) on 23 December 2026 and has not been peer reviewed yet.
 
 The paper numbers its experiments E1 to E10. Each one maps to these folders:
 
