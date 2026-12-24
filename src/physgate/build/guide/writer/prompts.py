@@ -313,6 +313,14 @@ def _assemblies(work: Work) -> str:
     return "".join(said)
 
 
+#: What the names of the sizes mean, where the word alone would be a guess.
+SIZES = """\
+The sizes each drawing takes. One that is not here takes none. `outer`, `inner` and `bore` are \
+diameters. The `height` of a ring, a washer or a nut is its thickness. The top of a foam_pad is \
+`width` by `depth`, and it is `tall_inside` high at one end of its width and `tall_outside` at the \
+other."""
+
+
 def places(work: Work, collected: Collected, sources: Sources) -> str:
     """What the reader of the places is sent."""
     facts = _json(
@@ -335,7 +343,7 @@ def places(work: Work, collected: Collected, sources: Sources) -> str:
             for one in collected.made
         ),
     )
-    drawings = "\nThe sizes each drawing takes. One that is not here takes none:\n" + "".join(
+    drawings = f"\n{SIZES}\n" + "".join(
         f"- {name}: {', '.join(sizes)}\n" for name, sizes in DRAWN_SIZES.items()
     )
     return (

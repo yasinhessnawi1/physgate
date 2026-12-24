@@ -178,6 +178,20 @@ def test_lines_that_are_not_there_or_are_no_text_are_refused(
         noted(sources, one, [whole.NOTES])
 
 
+@pytest.mark.parametrize(
+    "bracket",
+    [
+        "(not the left one, see params.py)",
+        "(3.1 mm, see params.py)",
+        "(only until the last review)",
+        "(never with the battery in)",
+    ],
+)
+def test_a_bracket_that_may_turn_the_sentence_round_is_not_dropped_in_silence(bracket: str) -> None:
+    with pytest.raises(NoteError, match="may not be quoted"):
+        _quote(1, 1, f"Drill the hole on the right by hand {bracket} at low speed.\n")
+
+
 def test_of_a_program_only_its_remarks_are_words() -> None:
     code = "# Ream the bore to 4.1 mm in the plate.\nW = 6.0\nsay('the plate is on the left')\n"
     assert _quote(1, 1, code, "modules/mechanical/a.py").startswith("Ream the bore")

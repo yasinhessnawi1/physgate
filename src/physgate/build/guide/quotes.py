@@ -116,6 +116,13 @@ _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ),
     )
 )  # fmt: skip
+#: The faults of a bracket that only names records, which may go so that the rest is quoted.
+OF_ITS_RECORDS = frozenset({
+    "it speaks of how the design came to be",
+    "it names a record or a file of the design",
+    "it has signs that are not plain text",
+    "it is not a sentence of English",
+})  # fmt: skip
 #: Words that a sentence of English has: a note in another language is not known to say no harm.
 _ENGLISH = re.compile(
     r"\b(?:the|an?|each|every|is|are|must|with|on|in|by|and|of|to|for|until|at|its|from|not)\b",

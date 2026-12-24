@@ -15,7 +15,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from physgate.build.guide.quotes import quote_faults
+from physgate.build.guide.quotes import OF_ITS_RECORDS, quote_faults
 from physgate.build.guide.schema import DesignNote, FromRun
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.work import Sources
@@ -109,13 +109,27 @@ def _sentences(block: list[str], first: int, last: int) -> str:
     return " ".join(kept)
 
 
+def _is_talk(inside: str) -> bool:
+    """Whether a bracket does no more than name a record, or say how the design came to be.
+
+    One with a "not" or a figure of its own may turn what stands before it round. It stays, and
+    the quote is refused with it.
+    """
+    found = set(quote_faults(f"{inside} is on the part."))
+    turns = re.search(
+        r"\b(?:not|no|never|only|except|unless|until|but|without|before|after)\b"
+        r"|\d ?(?:mm|cm|deg|g|kg|%|N)\b",
+        inside,
+        re.IGNORECASE,
+    )
+    return bool(found) and found <= OF_ITS_RECORDS and turns is None
+
+
 def _plain(text: str) -> str:
     """``text`` without the marks of its layout, and without brackets that name a record."""
     for pattern, by in _MARKS:
         text = pattern.sub(by, text)
-    text = _BRACKETS.sub(
-        lambda one: "" if quote_faults(f"{one[0].strip(' ()')} is on the part.") else one[0], text
-    )
+    text = _BRACKETS.sub(lambda one: "" if _is_talk(one[0].strip(" ()")) else one[0], text)
     return " ".join(text.split()).strip()
 
 
