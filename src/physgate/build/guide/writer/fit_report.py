@@ -219,29 +219,25 @@ def of_this_run(report: FitReport, work: Work, made: Iterable[MadePiece]) -> Non
     nothing of the design. A name is no proof either, for a part that was changed keeps its own.
 
     Raises:
-        ReportError: the report names no files, or a file of the run as it is not now, or a part
-            the run made whose file it did not read.
+        ReportError: the report names no files, or a file of the run as it is not now, or not each
+            part that the run made.
     """
     if report.files is None:
         msg = "the fit report does not say which files of the design it read: make it again"
         raise ReportError(msg)
-    own, read = set(work.names), {one.file: one.sha256 for one in report.files}
-    for name, sha256 in read.items():
+    own, read = set(work.names), {one.file for one in report.files}
+    for name, sha256 in ((one.file, one.sha256) for one in report.files):
         if name in own and hashlib.sha256(work.read(name)).hexdigest() != sha256:
             msg = f"the fit report read another {name.rsplit('/', 1)[-1]} than this run has"
             raise ReportError(msg)
-    about = {_base(name) for one in report.findings for name in one.about}
-    about |= {_base(name) for one in report.pairs for name in (one.a, one.b)}
-    shapes = {
-        one.name: {export.file for export in one.exports if _FILE.fullmatch(export.file)}
-        for one in made
-    }
-    if not any(files & set(read) for files in shapes.values()):
-        msg = "the fit report read no part that this run made"
+    parts = tuple(made)
+    if not parts:
+        msg = "the fit report is about a run that made no part"
         raise ReportError(msg)
-    for name, files in shapes.items():
-        if _base(name) in about and files and not files & set(read):
-            msg = f"the fit report speaks of {name}, and did not read the file this run has of it"
+    for one in parts:
+        shapes = {export.file for export in one.exports if _FILE.fullmatch(export.file)}
+        if not shapes & read & own:
+            msg = f"the fit report did not read the file this run has of the part {one.name}"
             raise ReportError(msg)
 
 

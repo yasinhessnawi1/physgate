@@ -243,33 +243,37 @@ def test_a_report_of_another_design_is_refused(tmp_path: Path) -> None:
     held({"file": name, "sha256": right}, drawn)
     for files, why in (
         ([{"file": name, "sha256": "2" * 64}], "read another plate.step than this run has"),
-        ([{"file": "plate.step", "sha256": right}], "no part that this run made"),
-        ([drawn], "no part that this run made"),
-        ([], "no part that this run made"),
+        ([{"file": name, "sha256": "2" * 64}, {"file": name, "sha256": right}], "read another"),
+        ([{"file": "plate.step", "sha256": right}], "did not read the file .* of the part plate"),
+        ([drawn], "did not read the file .* of the part plate"),
+        ([], "did not read the file .* of the part plate"),
     ):
         with pytest.raises(ReportError, match=why):
             held(*files)
     with pytest.raises(ReportError, match="does not say which files"):
         of_this_run(read_report(_written(tmp_path, _report(clash, files=None))), work, made)
+    with pytest.raises(ReportError, match="made no part"):
+        of_this_run(read_report(_written(tmp_path, _report(clash))), work, ())
 
 
-def test_a_part_the_report_speaks_of_is_one_whose_file_it_read(tmp_path: Path) -> None:
-    work = whole.work()
+def test_the_report_has_read_each_part_that_the_run_made(tmp_path: Path) -> None:
+    """Whether it speaks of the other one or not: of a part it never read it can find nothing."""
+    name, other = PLATE, "modules/mechanical/exports/lid.step"
+    work = whole.work({other: whole.work().read(name)})
     (plate,) = [one for one in collect(work, b"").made if one.name == "plate"]
-    file = "modules/mechanical/exports/lid.step"
     lid = plate.model_copy(
-        update={"name": "lid", "exports": (plate.exports[0].model_copy(update={"file": file}),)}
+        update={"name": "lid", "exports": (plate.exports[0].model_copy(update={"file": other}),)}
     )
-    name = "modules/mechanical/exports/plate.step"
-    files = [{"file": name, "sha256": hashlib.sha256(work.read(name)).hexdigest()}]
-    for other, right in (("pin", True), ("lid_2", False)):
-        clash = _clash("plate", other, (0, 0, 0))
-        report = read_report(_written(tmp_path, _report(clash, files=files)))
-        if right:
-            of_this_run(report, work, [plate, lid])
-            continue
-        with pytest.raises(ReportError, match="speaks of lid, and did not read"):
-            of_this_run(report, work, [plate, lid])
+    bare = lid.model_copy(update={"exports": ()})
+    read = [{"file": one, "sha256": hashlib.sha256(work.read(one)).hexdigest()}
+            for one in (name, other)]  # fmt: skip
+    clash = _clash("plate", "pin", (0, 0, 0))
+    whole_one = read_report(_written(tmp_path, _report(clash, files=read)))
+    of_this_run(whole_one, work, [plate, lid])
+    half = read_report(_written(tmp_path, _report(clash, files=read[:1])))
+    for report, made in ((half, [plate, lid]), (half, [lid, plate]), (whole_one, [plate, bare])):
+        with pytest.raises(ReportError, match="did not read the file this run has of the part lid"):
+            of_this_run(report, work, made)
 
 
 @pytest.mark.parametrize("mains", [False, True])

@@ -128,10 +128,14 @@ class SimulationReport(_Read):
     settings: Annotated[list[_Setting], Field(max_length=MOST_WAYS)] = []
 
     def ways(self) -> frozenset[str]:
-        """Every way the report itself says the design leaves open, whether it was tried or not."""
+        """Every way the report itself speaks of, whether the robot was tried in it or not.
+
+        A run with a fault put in, or of another program, shows no less that there is such a way.
+        """
         of_all = [[(one.what, option) for option in one.options] for one in self.choices]
         made = [dict(one) for one in product(*of_all)] if of_all else []
         made += [one.setting for one in self.settings]
+        made += [one.setting for one in self.runs]
         return frozenset(json.dumps(one, sort_keys=True) for one in made)
 
     def delivered(self) -> str:
