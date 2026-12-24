@@ -230,6 +230,10 @@ def questions(guide: Guide) -> tuple[str, ...]:
         )
     if any(one.what == "fell" for one in guide.found_after):
         found.append("In a simulation the robot fell: the page Overview says more.")
+    if any(one.what == "may_fall" for one in guide.found_after):
+        found.append(
+            "A simulation could not say that the robot stands: the page Overview says more."
+        )
     if any(one.step is None and one.what in FOUND_STOPS for one in guide.found_after):
         found.append("A check found a fault in how the parts fit: the page Overview says which.")
     return tuple(found)

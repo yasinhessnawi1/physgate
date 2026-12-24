@@ -276,7 +276,7 @@ class _Attempt:
         self.tell("reading")
         collected = collect(self.work, self.log)
         if self.fit is not None:
-            of_this_run(self.fit, [one.name for one in collected.made])
+            of_this_run(self.fit, self.work, collected.made)
         if self.simulation is not None:
             simulated_this_run(self.simulation, self.work)
         first = draft(self.work, collected, resolve(self.work, collected, References()))

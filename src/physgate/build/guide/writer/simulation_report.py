@@ -26,12 +26,14 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import product
+from math import prod
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from physgate.build.guide.schema import FoundAfter, FromSimulation, Guide
+from physgate.build.guide.schema import Found, FoundAfter, FromSimulation, Guide
 from physgate.build.guide.stops import ASK, FIRST
 from physgate.build.guide.writer.work import Work
 
@@ -42,6 +44,10 @@ FOUND = FromSimulation(kind="found_after_the_run_by_a_simulation")
 DELIVERED = "the program as the finished design has it"
 #: The longest description of a changed program that is quoted.
 MOST_QUOTED = 300
+#: How long the text of a finding is at most.
+MOST_LETTERS = 1200
+#: The most ways a robot may be put together that a report can be about.
+MOST_WAYS = 4096
 #: And the most causes a guide tells of.
 MOST_CAUSES = 5
 #: What of a firmware's folder the program is made of.
@@ -98,6 +104,15 @@ class _Run(_Read):
     measured: _Measured
 
 
+class _Choice(_Read):
+    what: _Name
+    options: Annotated[list[_Name], Field(min_length=1, max_length=50)]
+
+
+class _Setting(_Read):
+    setting: dict[str, str]
+
+
 class SimulationReport(_Read):
     """What is read of one report."""
 
@@ -108,6 +123,16 @@ class SimulationReport(_Read):
     proven_causes: Annotated[list[_Cause], Field(max_length=100)]
     to_stand_through: Annotated[list[_Name], Field(min_length=1, max_length=100)]
     runs: Annotated[list[_Run], Field(min_length=1, max_length=20_000)]
+    #: What the design leaves open of how the robot is put together, and the ways that gives.
+    choices: Annotated[list[_Choice], Field(max_length=20)] = []
+    settings: Annotated[list[_Setting], Field(max_length=MOST_WAYS)] = []
+
+    def ways(self) -> frozenset[str]:
+        """Every way the report itself says the design leaves open, whether it was tried or not."""
+        of_all = [[(one.what, option) for option in one.options] for one in self.choices]
+        made = [dict(one) for one in product(*of_all)] if of_all else []
+        made += [one.setting for one in self.settings]
+        return frozenset(json.dumps(one, sort_keys=True) for one in made)
 
     def delivered(self) -> str:
         """The name the report gives the program of the run."""
@@ -117,7 +142,8 @@ class SimulationReport(_Read):
         """What the robot did with ``program``, by each way it may be put together.
 
         It stood where it stood through all it was to stand through, and fell where it fell in any
-        of that. A test that is missing, or that was made with a fault put in, decides nothing.
+        of that. A test that is missing, or that was made with a fault put in, decides nothing. Nor
+        does anything say of a way that nobody tried how the robot would do in it.
         """
         ways: dict[str, dict[str, list[Outcome]]] = defaultdict(lambda: defaultdict(list))
         for one in self.runs:
@@ -137,7 +163,19 @@ class SimulationReport(_Read):
                 if whole and said == {"stood"}
                 else "not decided"
             )
-        return found
+        if not found:
+            return found
+        untried: dict[str, Outcome] = dict.fromkeys(self.ways() - set(found), "not decided")
+        return dict(sorted((untried | found).items()))
+
+    def tried(self, program: str) -> int:
+        """In how many of its ways the robot was tried with ``program``."""
+        given = {
+            json.dumps(one.setting, sort_keys=True)
+            for one in self.runs
+            if one.firmware == program and one.scenario in self.to_stand_through
+        }
+        return len(given & set(self.outcomes(program)))
 
 
 def read_simulation(path: Path) -> SimulationReport:
@@ -160,6 +198,9 @@ def read_simulation(path: Path) -> SimulationReport:
         raise SimulationError(msg) from None
     if sum(one.is_ == DELIVERED for one in report.firmwares.values()) != 1:
         msg = "the simulation report does not say which program is the run's own"
+        raise SimulationError(msg)
+    if prod(len(one.options) for one in report.choices) > MOST_WAYS:
+        msg = "the simulation report leaves more ways open than anyone can try"
         raise SimulationError(msg)
     if not report.outcomes(report.delivered()):
         msg = "the simulation report has no outcome of the run's own program"
@@ -264,36 +305,51 @@ def _causes(report: SimulationReport) -> list[str]:
     return [*said[:MOST_CAUSES], *(["The program of this guide is not changed."] if said else [])]
 
 
+def _whole(lines: Sequence[str]) -> str:
+    """The sentences as one text; of a long one those before the last give way, whole ones."""
+    held = [*lines]
+    while len(" ".join(held)) > MOST_LETTERS and held[2:]:
+        del held[-2]
+    return " ".join(held)
+
+
 def with_simulation(guide: Guide, report: SimulationReport) -> Guide:
     """``guide`` with what the simulation found, first among what was found after the run."""
     found = report.outcomes(report.delivered())
     count = {what: list(found.values()).count(what) for what in ("stood", "fell", "not decided")}
     stood, fell, open_ = count["stood"], count["fell"], count["not decided"]
-    many = len(found) > 1
+    many, tried = len(found) > 1, report.tried(report.delivered())
     lines: Sequence[str] = [
         "This was found by a simulation, and not on a real robot.",
-        f"The simulated robot was tried in {_ways(len(found))} that it may be put together"
+        f"The simulated robot was tried in {_ways(tried)} that it may be put together"
         + (", because the design leaves some of its connections open." if many else "."),
+        *([f"{len(found) - tried} more of them were not tried."] if tried < len(found) else []),
         f"It stood in {_in(stood, len(found))}, and fell in {_in(fell, len(found))}.",
         *([f"In {_in(open_, len(found))} the simulation could not say."] if open_ else []),
         *(_causes(report) or _changed(report, found)),
     ]
-    stops = stood == 0 and fell > 0
-    if stops:
-        title = "In a simulation the robot fell"
+    # A robot that falls in one of the ways it may be put together may be put together that way.
+    what: Found
+    if fell:
+        some = "" if fell == len(found) else f" in {fell} of {_ways(len(found))}"
+        what, title = "fell", f"In a simulation the robot fell{some}"
+    elif open_:
+        some = "" if open_ == len(found) else f" in {open_} of {_ways(len(found))}"
+        what, title = "may_fall", f"A simulation could not say whether the robot stands{some}"
+    else:
+        what = "simulated"
+        title = f"In a simulation the robot stood in {stood} of {_ways(len(found))}"
+    if many and stood < len(found):
+        lines = [*lines, "Nobody has checked which of these ways a real robot has."]
+    if what != "simulated":
         lines = [
             *lines,
             f"Keep the battery out. {ASK} what has to change, {FIRST} to any power.",
         ]
-    elif stood:
-        title = f"In a simulation the robot stood in {stood} of {_ways(len(found))}"
-        lines = [*lines, "Nobody has checked which of these ways a real robot has."]
-    else:
-        title = "A simulation could not say whether the robot stands"
     one = FoundAfter(
-        what="fell" if stops else "simulated",
+        what=what,
         title=title,
-        text=" ".join(lines)[:1200],
+        text=_whole(lines),
         source=FOUND,
     )
     # The first, so that no long list of findings can push it out.

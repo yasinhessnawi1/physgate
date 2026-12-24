@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,16 @@ def _pair(a: str, b: str, why: str | None = _GEARS) -> dict[str, Any]:
 
 
 def _report(*findings: dict[str, Any], **changed: Any) -> dict[str, Any]:  # noqa: ANN401
-    return {"format": FORMAT, "state": "checked", "findings": [*findings], "more": 1} | changed
+    held = {"format": FORMAT, "state": "checked", "findings": [*findings], "more": 1}
+    return held | {"files": [_read_of(PLATE)]} | changed
+
+
+PLATE = "modules/mechanical/exports/plate.step"
+
+
+def _read_of(name: str) -> dict[str, str]:
+    """What the check says of a file of the run it read."""
+    return {"file": name, "sha256": hashlib.sha256(whole.work().read(name)).hexdigest()}
 
 
 def _written(folder: Path, report: object) -> Path:
@@ -220,10 +230,46 @@ def test_a_report_that_is_no_file_of_its_own_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_report_of_another_design_is_refused(tmp_path: Path) -> None:
-    report = read_report(_written(tmp_path, _report(_clash("plate_1", "pin", (0, 0, 0)))))
-    of_this_run(report, ["plate"])
-    with pytest.raises(ReportError, match="no piece of this run"):
-        of_this_run(report, ["frame"])
+    """By the bytes of the parts: a part that was changed keeps its name."""
+    work = whole.work()
+    made = collect(work, b"").made
+    clash, name = _clash("plate_1", "pin", (0, 0, 0)), "modules/mechanical/exports/plate.step"
+    right = hashlib.sha256(work.read(name)).hexdigest()
+    drawn = {"file": "modules/integration/shapes/pin.step", "sha256": "1" * 64}
+
+    def held(*files: dict[str, str]) -> None:
+        of_this_run(read_report(_written(tmp_path, _report(clash, files=[*files]))), work, made)
+
+    held({"file": name, "sha256": right}, drawn)
+    for files, why in (
+        ([{"file": name, "sha256": "2" * 64}], "read another plate.step than this run has"),
+        ([{"file": "plate.step", "sha256": right}], "no part that this run made"),
+        ([drawn], "no part that this run made"),
+        ([], "no part that this run made"),
+    ):
+        with pytest.raises(ReportError, match=why):
+            held(*files)
+    with pytest.raises(ReportError, match="does not say which files"):
+        of_this_run(read_report(_written(tmp_path, _report(clash, files=None))), work, made)
+
+
+def test_a_part_the_report_speaks_of_is_one_whose_file_it_read(tmp_path: Path) -> None:
+    work = whole.work()
+    (plate,) = [one for one in collect(work, b"").made if one.name == "plate"]
+    file = "modules/mechanical/exports/lid.step"
+    lid = plate.model_copy(
+        update={"name": "lid", "exports": (plate.exports[0].model_copy(update={"file": file}),)}
+    )
+    name = "modules/mechanical/exports/plate.step"
+    files = [{"file": name, "sha256": hashlib.sha256(work.read(name)).hexdigest()}]
+    for other, right in (("pin", True), ("lid_2", False)):
+        clash = _clash("plate", other, (0, 0, 0))
+        report = read_report(_written(tmp_path, _report(clash, files=files)))
+        if right:
+            of_this_run(report, work, [plate, lid])
+            continue
+        with pytest.raises(ReportError, match="speaks of lid, and did not read"):
+            of_this_run(report, work, [plate, lid])
 
 
 @pytest.mark.parametrize("mains", [False, True])

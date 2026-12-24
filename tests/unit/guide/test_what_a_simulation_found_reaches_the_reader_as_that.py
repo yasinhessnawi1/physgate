@@ -22,9 +22,9 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import (
 from test_no_page_promises_power_that_another_page_stops import _written
 
 from physgate.build.guide import check
-from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide
+from physgate.build.guide.schema import FoundAfter, FromFitCheck, FromRun, Guide, PowerNet, Volts
 from physgate.build.guide.stops import MOTORS_UNCHECKED, motors_unchecked, questions
-from physgate.build.guide.warnings import connects
+from physgate.build.guide.warnings import connects, required
 from physgate.build.guide.writer.simulation_report import (
     DELIVERED,
     FOUND,
@@ -139,9 +139,11 @@ def test_the_checker_refuses_power_for_a_robot_that_fell(guide: Guide, tmp_path:
     [
         (("fell", "not decided"), "fell",
          "It stood in none, and fell in 1. In 1 the simulation could not say."),
-        (("stood", "fell"), "simulated", "It stood in 1, and fell in 1."),
+        (("stood", "fell"), "fell", "It stood in 1, and fell in 1."),
+        (("stood", "not decided"), "may_fall",
+         "It stood in 1, and fell in none. In 1 the simulation could not say."),
         (("stood",), "simulated", "It stood in all of them, and fell in none."),
-        (("not decided",), "simulated", "In all of them the simulation could not say."),
+        (("not decided",), "may_fall", "In all of them the simulation could not say."),
     ],
 )  # fmt: skip
 def test_each_outcome_is_counted_as_the_report_has_it(
@@ -150,8 +152,52 @@ def test_each_outcome_is_counted_as_the_report_has_it(
     held, one = _found(guide, tmp_path, _data(*ways))
     assert one.what == what
     assert said in one.text
-    assert ("Keep the battery out" in one.text) == (what == "fell")
-    assert bool(questions(held)) == (what == "fell")
+    assert ("Keep the battery out" in one.text) == (what != "simulated")
+    assert bool(questions(held)) == (what != "simulated")
+    assert connects(_written(held, told=not questions(held))) == (what == "simulated")
+
+
+@pytest.mark.parametrize("by", ["choices", "settings"])
+def test_a_way_the_report_leaves_open_and_nobody_tried_keeps_the_power_off(
+    by: str, guide: Guide, tmp_path: Path
+) -> None:
+    """Every way it was tried in went well, and the robot may be put together in another."""
+    ways = [f"way {n}" for n in range(3)]
+    listed: dict[str, Any] = {
+        "choices": [{"what": "motor", "options": ways, "why": "nobody says"}],
+        "settings": [{"setting": {"motor": one}, "stood_through": {}} for one in ways],
+    }
+    _, whole_one = _found(guide, tmp_path, _data("stood", "stood", "stood", **{by: listed[by]}))
+    assert whole_one.what == "simulated"
+    held, one = _found(guide, tmp_path, _data("stood", "stood", **{by: listed[by]}))
+    assert one.what == "may_fall"
+    assert one.title.endswith("stands in 1 of 3 ways")
+    assert "was tried in 2 ways" in one.text
+    assert "1 more of them were not tried." in one.text
+    assert any("could not say that the robot stands" in line for line in questions(held))
+
+
+def test_a_report_with_more_ways_than_can_be_tried_is_refused(tmp_path: Path) -> None:
+    many = [{"what": f"choice {n}", "options": ["a", "b"]} for n in range(13)]
+    with pytest.raises(SimulationError, match="more ways open"):
+        _read(tmp_path, _data("stood", choices=many))
+
+
+def test_a_guide_that_stops_speaks_of_no_time_when_it_has_power(
+    guide: Guide, tmp_path: Path
+) -> None:
+    net = PowerNet.model_construct(
+        source=FromRun(kind="run", file=NETLIST),
+        name="VBAT", at="J1", returns="GND", returns_at="J1", volts=Volts(value=7.4, unit="V"),
+    )  # fmt: skip
+    held, _ = _found(guide, tmp_path, _data("stood", "fell"))
+    for one, told in ((held, False), (guide, True)):
+        made = _written(one, told=told).model_copy(update={"power_nets": (net,)})
+        said = json.dumps([w.text for each in required(made).values() for w in each])
+        assert ("Once it is powered" in said) == told
+        assert ("The first time it has power" in said) == told
+        assert ("Its motors can turn as soon as anything gives them power" in said) != told
+        assert "Before any power is connected, check with a multimeter" in said
 
 
 def test_a_run_that_is_missing_or_was_spoiled_on_purpose_decides_nothing(tmp_path: Path) -> None:

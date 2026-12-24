@@ -124,14 +124,21 @@ def _polarity(name: str, safety: Safety) -> str:
     )
 
 
-def _power_check(net: PowerNet) -> str:
+def _power_check(net: PowerNet, told: bool) -> str:
+    """What to measure at ``net``; with power on it only where the guide leads to power."""
     check = (
         f"Before any power is connected, check with a multimeter that {_net(net.name, net.at)} "
         f"and {_net(net.returns, net.returns_at)} are not joined. If it beeps, find the fault "
         "first."
     )
     if net.volts is None:
-        return f"{check} The design does not record which voltage to expect between them."
+        return (
+            check
+            if not told
+            else f"{check} The design does not record which voltage to expect between them."
+        )
+    if not told:
+        return check
     return (
         f"{check} Once it is powered, the multimeter should show about {net.volts.value:g} V "
         "between them. If it does not, disconnect the power."
@@ -141,6 +148,11 @@ def _power_check(net: PowerNet) -> str:
 FIRST_POWER_UP = (
     "The first time it has power, hold it so that its wheels and moving parts touch nothing, and "
     "keep a hand near the switch. Keep fingers, hair and cables away from what turns."
+)
+#: The same where the guide leads to no power: it speaks of no time when it has some.
+NO_POWER_YET = (
+    "Its motors can turn as soon as anything gives them power, a cable from a computer too. "
+    "Connect nothing until every question of this guide is answered."
 )
 SOLDER = (
     "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder "
@@ -260,7 +272,7 @@ def _judge(
         # A step lays it aside and joins neither leg.
         asked.at(wiring, "polarity", _polarity(name, safety))
     if category == "motor" and powered:
-        asked.at(first, "first_power_up", FIRST_POWER_UP)
+        asked.at(first, "first_power_up", FIRST_POWER_UP if told else NO_POWER_YET)
     if category == "cut_metal":
         asked.cut((*lists, *steps), name)
     if category in RATED and safety.rating is None:
@@ -363,7 +375,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
     # Beside the checks that go with it, where the guide has any.
     measured = wiring if guide.wiring_checks is None else (("list", guide.wiring_checks.id),)
     for net in guide.power_nets if powered else ():
-        asked.at(measured, "power_check", _power_check(net))
+        asked.at(measured, "power_check", _power_check(net, told))
     # Wires whose joints the design does not record may well be soldered.
     if guide.wiring and guide.joints != "plugged":
         asked.at(wiring, "solder", SOLDER)

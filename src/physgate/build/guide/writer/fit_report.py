@@ -1,8 +1,9 @@
 """What a separate check of how the parts fit found, after the run and beside its record.
 
 The report is the assembly fit check's, another program of this repository. Of it are read its
-format, whether the check was made, whole or in part, of each finding its kind, the parts it names,
-its figures and its point, and of each pair whether the design states that the two are gears.
+format, whether the check was made, whole or in part, the digest of each file it
+read, of each finding its kind, the parts it names, its figures and its point, and of each pair
+whether the design states that the two are gears.
 Anything of another shape is refused before a call is made.
 The report's own sentences are never shown: the page's are written here, from the names and the
 figures.
@@ -13,6 +14,7 @@ part it is about is there. Where that step cannot be told, it stands in the over
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import defaultdict
 from collections.abc import Iterable
@@ -24,8 +26,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from physgate.build.guide.schema import Found, FoundAfter, FromFitCheck, Guide
 from physgate.build.guide.solids import Placed, Vec
 from physgate.build.guide.stops import ASK, FIRST, FOUND_STOPS, on_wires
+from physgate.build.guide.writer.facts import MadePiece
 from physgate.build.guide.writer.said import several
 from physgate.build.guide.writer.words import is_known
+from physgate.build.guide.writer.work import Work
 
 FORMAT = "physgate.assembly_fit/1"
 MAX_BYTES = 4 * 1024 * 1024
@@ -138,11 +142,19 @@ class _Pair(_Read):
     why: str | None = None
 
 
+class _ReadFile(_Read):
+    file: Annotated[str, Field(min_length=1, max_length=1_000)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class FitReport(_Read):
     """What is read of one report."""
 
     format: Literal["physgate.assembly_fit/1"]
     state: Literal["checked", "checked in part"]
+    #: The files of shapes it read, by the names they have in the run. None in a report that does
+    #: not say: nobody can tell which design that one is about.
+    files: Annotated[list[_ReadFile], Field(max_length=10_000)] | None = None
     findings: Annotated[list[Finding], Field(max_length=2_000)]
     pairs: Annotated[list[_Pair], Field(max_length=200_000)] = []
 
@@ -200,18 +212,37 @@ def read_report(path: Path) -> FitReport:
         raise ReportError(msg) from None
 
 
-def of_this_run(report: FitReport, pieces: Iterable[str]) -> None:
-    """Hold that the report names a piece this run made.
+def of_this_run(report: FitReport, work: Work, made: Iterable[MadePiece]) -> None:
+    """Hold that the report is about the parts this run made, by the bytes of their files.
+
+    A shape that is no file of the run is one the record's author drew of a bought part: it says
+    nothing of the design. A name is no proof either, for a part that was changed keeps its own.
 
     Raises:
-        ReportError: it names none, so it is of another design.
+        ReportError: the report names no files, or a file of the run as it is not now, or a part
+            the run made whose file it did not read.
     """
-    names = {_base(one) for one in pieces} | set(pieces)
-    said = [name for one in report.findings for name in one.about if name != _THE_CHECK]
-    said += [name for one in report.pairs for name in (one.a, one.b)]
-    if said and not any(_base(one) in names for one in said):
-        msg = "the fit report names no piece of this run"
+    if report.files is None:
+        msg = "the fit report does not say which files of the design it read: make it again"
         raise ReportError(msg)
+    own, read = set(work.names), {one.file: one.sha256 for one in report.files}
+    for name, sha256 in read.items():
+        if name in own and hashlib.sha256(work.read(name)).hexdigest() != sha256:
+            msg = f"the fit report read another {name.rsplit('/', 1)[-1]} than this run has"
+            raise ReportError(msg)
+    about = {_base(name) for one in report.findings for name in one.about}
+    about |= {_base(name) for one in report.pairs for name in (one.a, one.b)}
+    shapes = {
+        one.name: {export.file for export in one.exports if _FILE.fullmatch(export.file)}
+        for one in made
+    }
+    if not any(files & set(read) for files in shapes.values()):
+        msg = "the fit report read no part that this run made"
+        raise ReportError(msg)
+    for name, files in shapes.items():
+        if _base(name) in about and files and not files & set(read):
+            msg = f"the fit report speaks of {name}, and did not read the file this run has of it"
+            raise ReportError(msg)
 
 
 def _said(name: str) -> str:

@@ -1082,7 +1082,8 @@ class OpenPoint(_Held):
 #: What a check after the run can find: two parts in one place, a screw of another size than its
 #: hole, a part that nothing holds or that hangs on its own wires, a screw longer than it needs to
 #: be, gears drawn without teeth, a part it could not look at, and what it could not decide. Of a
-#: simulation: that the robot fell and stood in no way it was tried, or any other outcome.
+#: simulation: that the robot fell in a way it may be put together, that no way is known in which it
+#: does not, or that it stood in each of them.
 Found = Literal[
     "clash",
     "fell",
@@ -1090,12 +1091,13 @@ Found = Literal[
     "hangs_on_wires",
     "held_by_nothing",
     "long",
+    "may_fall",
     "misfit",
     "not_decided",
     "not_placed",
     "simulated",
 ]
-_SIMULATED: frozenset[str] = frozenset({"fell", "simulated"})
+_SIMULATED: frozenset[str] = frozenset({"fell", "may_fall", "simulated"})
 
 
 class FoundAfter(_Held):
