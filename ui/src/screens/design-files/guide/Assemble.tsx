@@ -124,6 +124,23 @@ function Stepped({ index, children }: { readonly index: number; readonly childre
   );
 }
 
+/** What the design's own notes say of the step, or of what comes before its first line. */
+function Quotes({ of: step, before }: { readonly of: AssemblyStep; readonly before: boolean }) {
+  const quotes = step.quotes.filter((one) => one.before === before);
+  if (quotes.length === 0) return null;
+  return (
+    <figure className={`pg-guide-quotes${step.stops ? " is-apart" : ""}`}>
+      <figcaption>{COPY.designSays}</figcaption>
+      {step.stops && <p>{before ? COPY.noAnswerBelow : COPY.noAnswer}</p>}
+      {quotes.some((one) => OWN_NUMBERS.test(one.text)) && <p>{COPY.ownNumbers}</p>}
+      {quotes.map((one) => (
+        <blockquote key={one.text}>{one.text}</blockquote>
+      ))}
+      <p>{COPY.guideFirst}</p>
+    </figure>
+  );
+}
+
 export function Assemble({ index }: { readonly index: number }) {
   const { guide, to } = useWorld();
   const ticks = useTicks();
@@ -230,12 +247,13 @@ export function Assemble({ index }: { readonly index: number }) {
           <Warning key={one.title}>{COPY.foundHere(one.title, one.text)}</Warning>
         ))}
         {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
-        {step.before.length > 0 && (
+        {(step.before.length > 0 || step.quotes.some((one) => one.before)) && (
           <section className="pg-guide-before" aria-label={COPY.beforeYouStart}>
             <h3>{COPY.beforeYouStart}</h3>
             {step.before.map((one) => (
               <p key={one}>{one}</p>
             ))}
+            <Quotes of={step} before />
           </section>
         )}
         <ol className="pg-guide-do">
@@ -250,17 +268,7 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </div>
         )}
-        {step.quotes.length > 0 && (
-          <figure className={`pg-guide-quotes${step.stops ? " is-apart" : ""}`}>
-            <figcaption>{COPY.designSays}</figcaption>
-            {step.stops && <p>{COPY.noAnswer}</p>}
-            {step.quotes.some((one) => OWN_NUMBERS.test(one.text)) && <p>{COPY.ownNumbers}</p>}
-            {step.quotes.map((one) => (
-              <blockquote key={one.text}>{one.text}</blockquote>
-            ))}
-            <p>{COPY.guideFirst}</p>
-          </figure>
-        )}
+        <Quotes of={step} before={false} />
         {step.unshown.length > 0 && <p className="pg-guide-more">{COPY.moreNotes}</p>}
         {step.link !== null && !step.stops && (
           <p>

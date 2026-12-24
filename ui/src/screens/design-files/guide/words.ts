@@ -80,6 +80,7 @@ export const GUIDE_COPY = {
   beforeYouStart: "Before you start",
   designSays: "The design's own notes say",
   noAnswer: "This does not answer the question above. Ask that first.",
+  noAnswerBelow: "This does not answer the question below. Ask that first.",
   ownNumbers:
     "Numbers such as “step 1” or “J1” in these words are the design's own. They are not the steps or the pictures of this guide.",
   moreNotes:

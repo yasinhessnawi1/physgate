@@ -119,7 +119,7 @@ def _building(
     wiring = tuple(
         SimpleNamespace(left_part=one, left=one, right_part=None, wires=()) for one in wired
     )
-    guide = SimpleNamespace(parts=PARTS, unplaced=(), wiring=wiring, unwired=())
+    guide = SimpleNamespace(parts=PARTS, unplaced=(), wiring=wiring, unwired=(), shopping=())
     sources = Sources(rig.work({TABLE: said.encode(), LIST: ROWS.encode()}))
     return Building(SimpleNamespace(guide=guide), resolved, sources)  # type: ignore[arg-type]
 

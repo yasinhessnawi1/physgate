@@ -346,6 +346,11 @@ def _files(given: References) -> set[str]:
 # -- assembly ------------------------------------------------------------------------------------
 
 
+#: A torque, however it is written.
+_TORQUE = re.compile(r"\d\s*(?:N\s*[\u00b7*\u22c5.]?\s*c?m)\b")
+_SET_SCREW = re.compile(r"(?<!no )(?<!without )\bset[- ]?screw", re.IGNORECASE)
+
+
 @dataclass
 class _Noted:
     """What the design's documents say of one step, by the lines its answer points at."""
@@ -407,6 +412,7 @@ class Building:
                 where = f"step {at + 1}, note {n + 1}"
                 try:
                     quoted = noted(self.sources, one, self.quotable, self._names)
+                    self._possible(quoted.text)
                     if quoted.note in ours.quotes:
                         continue
                     if len(ours.quotes) >= MOST_IN_STEP:
@@ -426,6 +432,86 @@ class Building:
                 if not quoted.whole:
                     ours.leave(self.sources, one)
         return found, left
+
+    @cached_property
+    def _never_there(self) -> dict[str, re.Pattern[str]]:
+        """What the design's joints count on and no list has, each with the word for it."""
+        them = {one.lacks for one in self.held.joints if one.lacks is not None}
+        return {one: re.compile(rf"\b{re.escape(one)}s?\b", re.IGNORECASE) for one in sorted(them)}
+
+    def _possible(self, text: str) -> None:
+        """Hold that nobody is told to do what the guide itself says cannot be done.
+
+        Raises:
+            NoteError: it cuts or drills for a part that is not to be had, or turns a screw as
+                tight as only that part could take.
+        """
+        for name, word in self._never_there.items():
+            if cuts(text) and word.search(text):
+                msg = f"it cuts or drills for a {name}, and the design lists none to get"
+                raise NoteError(msg)
+        crushes = any(one.lacks is not None and one.torque for one in self.held.joints)
+        if crushes and _TORQUE.search(text):
+            msg = "it states a torque, and what the design counts on to take that is in no list"
+            raise NoteError(msg)
+
+    def _for_nothing(self, step: Step) -> list[str]:
+        """What to do about work the notes on a step describe for a part nobody can get."""
+        said = " ".join(
+            " ".join(self.sources.lines(one.file)[one.first - 1 : one.last])
+            for one in step.notes
+            if one.file in self.quotable
+        )
+        return [
+            fixed.not_for(name)
+            for name, word in self._never_there.items()
+            if cuts(said) and word.search(said)
+        ]
+
+    @cached_property
+    def _clamped(self) -> dict[str, bool]:
+        """The placed parts that only a set screw of their own holds on a shaft.
+
+        Each with whether the design says that it has one. What a joint's screw goes into is held
+        by that one, as a collar in the hub of a wheel is.
+        """
+        by_joint = [one for one in self._held.joints if one.form == "set"]
+        parts = {one.id: one for one in self.draft.guide.parts}
+        says = {
+            given.part
+            for item in self.draft.guide.shopping
+            if _SET_SCREW.search(f"{item.name} {item.why or ''}")
+            for given in item.gives
+        }
+        found: dict[str, bool] = {}
+        for one in self.resolved.instances:
+            drawn = parts[one.part].drawn
+            if parts[one.part].role == "fastener" or drawn is None:
+                continue
+            if fixed.HELD_BY_SET_SCREW.fullmatch(drawn.name) is None:
+                continue
+            if not any(one.id in j.holds or self._touch(one.id, j.screw) for j in by_joint):
+                found[one.id] = one.part in says
+        return found
+
+    def _asked_first(self, ordered: Ordered, told_at: Mapping[str, int]) -> dict[str, int]:
+        """The steps that ask for the parts without a place that others are held by.
+
+        What such a part holds cannot be put on before anybody knows where it goes. So its
+        question ends the step before the first that needs it.
+        """
+        part_of = {one.id: one.part for one in self.resolved.instances}
+        found = dict(told_at)
+        for at, names in enumerate(ordered.brings):
+            for name in names:
+                by = self.resolved.held_by.get(part_of[name])
+                if by is not None and by in told_at:
+                    found[by] = min(found[by], max(at - 1, 0))
+        needed = set(self.resolved.held_by.values())
+        return {
+            name: min(at, max(told_at[name] - 1, 0)) if name in needed else at
+            for name, at in found.items()
+        }
 
     def _cells_first(self, step: Step) -> bool:
         """Whether the lines a step points at are on drilling or cutting, shown or not.
@@ -867,7 +953,7 @@ class Building:
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
         told_at = {one: at for one, at in ordered.told.items() if one not in self._told_by_joint}
-        told_at = self._never_named(ordered, told_at) | told_at
+        told_at = self._asked_first(ordered, self._never_named(ordered, told_at) | told_at)
         end, lists = self._before_power(ordered), self.held.listed
         when: dict[str, int] = {}
         # What lies apart on the table, the build and what is put together beside it, and the step
@@ -956,7 +1042,9 @@ class Building:
             ]
             for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
                 when.setdefault(part, at)
-            words = fixed.step_words(parts, coming, did, left, self.held, self.hung, self._sizes)
+            words = fixed.step_words(
+                parts, coming, did, left, self.held, self.hung, self._sizes, self._clamped
+            )
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
             unnamed = self.held.unnamed if at == end else ()
             text += fixed.of_unnamed(unnamed)
@@ -975,6 +1063,7 @@ class Building:
                 keeps = name in self.held.keeps
                 remarks.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
                 missed.setdefault(name, at + 1)
+            remarks += self._for_nothing(step)
             moved, start = self._moved(bench, began, start)
             for since in {began[name] for name in moved}:
                 now = done[since]

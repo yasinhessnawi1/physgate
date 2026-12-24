@@ -27,6 +27,16 @@ _CUTS = re.compile(
     r"|\bopen (?:\w+ ){1,4}(?:with|to) (?:a |the )?\d",
     re.IGNORECASE,
 )
+#: What is said to come before the assembly, and what is cut only once parts are in place.
+_BEFORE = re.compile(
+    r"\bbefore (?:step \d|(?:the |any )?(?:first step|assembly|build)\b|assembling|building"
+    r"|you (?:start|begin|assemble|build))|\bbeforehand\b|\bafter printing\b",
+    re.IGNORECASE,
+)
+_IN_PLACE = re.compile(
+    r"\b(?:in place|together|assembled|mounted|fitted|fastened|with the \w+ on|once|after)\b",
+    re.IGNORECASE,
+)
 #: Said before anything else of such a step.
 CELLS_OUT = (
     "First see that every battery and every cell is out of the robot, and that nothing has power. "
@@ -43,6 +53,16 @@ _OUT = re.compile(
 def cuts(text: str) -> bool:
     """Whether ``text`` speaks of a tool that takes chips off something, or cuts it."""
     return _CUTS.search(text) is not None
+
+
+def comes_before(text: str) -> bool:
+    """Whether ``text`` is about work that is done before parts are put together.
+
+    A part is drilled or cut on the bench, unless the words say that something is there by then.
+    """
+    if _BEFORE.search(text) is not None:
+        return True
+    return cuts(text) and _IN_PLACE.search(text) is None
 
 
 def says_kept_out(text: str) -> bool:

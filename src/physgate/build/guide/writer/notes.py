@@ -17,6 +17,7 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from physgate.build.guide.cutting import comes_before
 from physgate.build.guide.quotes import LEFT_OUT, NO_NAMES, Names, is_electrical, quote_faults
 from physgate.build.guide.schema import DesignNote, FromRun
 from physgate.build.guide.vocabulary import OF_A_HEADING
@@ -444,7 +445,9 @@ def noted(
             # The first reason is of all that was asked for.
             refused = refused or exc
             continue
-        note = DesignNote(source=FromRun(kind="run", file=one.file), text=text)
+        note = DesignNote(
+            source=FromRun(kind="run", file=one.file), text=text, before=comes_before(text)
+        )
         return Quoted(note, whole)
     msg = f"{where} may not be quoted: {refused}"
     raise NoteError(msg) from refused

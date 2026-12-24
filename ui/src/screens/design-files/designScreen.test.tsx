@@ -973,6 +973,9 @@ describe("a guide of the second version", () => {
     expect(pictures).not.toContainEqual({ kind: "part", part: "battery" });
   });
 
+  /** The quotes under the lines of a step, and not those before them. */
+  const AFTER = ".pg-guide-do ~ .pg-guide-quotes";
+
   it("numbers what is to be done, and puts what is only to be known beside it", async () => {
     await show(served2, "assemble&step=4");
     const lines = [...box.querySelectorAll(".pg-guide-do > li")].map((one) => one.textContent);
@@ -993,16 +996,40 @@ describe("a guide of the second version", () => {
     expect(box.querySelector(".pg-guide-know")?.textContent).toBe("Its wires hold the capacitor.");
   });
 
+  it("puts what the design says of work before the assembly before the first line", async () => {
+    await show(served2, "assemble&step=4");
+    const quote = box.querySelector(".pg-guide-before .pg-guide-quotes");
+    expect(quote?.querySelector("blockquote")?.textContent).toBe(
+      "Ream the bore of the deck to 4.1 mm before the shaft goes in.",
+    );
+    // The step's question comes after it on the page.
+    expect(quote?.textContent).toContain("This does not answer the question below.");
+    expect(quote?.textContent).not.toContain("question above");
+    // Before the quote it says that the cells are out.
+    expect(box.querySelector(".pg-guide-before > p")?.textContent).toContain("every cell is out");
+  });
+
+  it.each([
+    [{ before: [] }, "Before you start"],
+    [{ quotes: [] }, "Before you start"],
+    [{ before: [], quotes: [] }, undefined],
+  ])("has the heading for a quote or a line of its own: %j", async (gone, head) => {
+    const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
+    Object.assign(guide.guide.assembly[3] ?? {}, gone);
+    await show(guide, "assemble&step=4");
+    expect(box.querySelector(".pg-guide-before h3")?.textContent).toBe(head);
+  });
+
   it("prints the design's own notes as a quote, under the steps, and names their file", async () => {
     await show(served2, "assemble&step=4");
-    const quote = box.querySelector(".pg-guide-quotes");
+    const quote = box.querySelector(AFTER);
     expect(quote?.querySelector("figcaption")?.textContent).toBe("The design's own notes say");
     expect(
       [...(quote?.querySelectorAll("blockquote") ?? [])].map((one) => one.textContent),
-    ).toEqual(["Ream the bore of the deck to 4.1 mm before the shaft goes in."]);
+    ).toEqual(["Press the shaft in straight, with the deck on the bench."]);
     expect(quote?.textContent).toContain("Where they differ from this guide, follow the guide.");
     // It is none of the things to do, and comes after them.
-    expect(box.querySelector(".pg-guide-do")?.textContent).not.toContain("Ream");
+    expect(box.querySelector(".pg-guide-do")?.textContent).not.toContain("Press the shaft");
     const lines = box.querySelector(".pg-guide-do");
     expect(
       lines !== null && quote !== null
@@ -1042,7 +1069,7 @@ describe("a guide of the second version", () => {
 
   it("sets a quote apart from a question, and says that it does not answer it", async () => {
     await show(served2, "assemble&step=4");
-    expect(box.querySelector(".pg-guide-quotes.is-apart")?.textContent).toContain(
+    expect(box.querySelector(`${AFTER}.is-apart`)?.textContent).toContain(
       "This does not answer the question above. Ask that first.",
     );
   });
@@ -1052,7 +1079,7 @@ describe("a guide of the second version", () => {
     const quotes = served2.guide.assembly[3]?.quotes;
     Object.assign(guide.guide.assembly[1] ?? {}, { quotes });
     await show(guide, "assemble&step=2");
-    expect(box.querySelectorAll(".pg-guide-quotes blockquote")).toHaveLength(1);
+    expect(box.querySelectorAll(".pg-guide-quotes blockquote")).toHaveLength(2);
     expect(box.querySelector(".pg-guide-quotes")?.textContent).not.toContain("the question above");
     expect(box.querySelector(".pg-guide-quotes.is-apart")).toBeNull();
   });

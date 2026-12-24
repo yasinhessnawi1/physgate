@@ -208,7 +208,8 @@ def test_a_warning_says_the_design_s_own_figures() -> None:
     assert "Never bridge it" in said["fuse"]
     assert "plus leg goes to “+5V” and the minus leg to “GND”" in said["polarity"]
     assert "“+5V” and “GND” are not joined" in said["power_check"]
-    assert "about 5 V" in said["power_check"]
+    # The guide stops before any power, so it says nothing of what to measure with power on.
+    assert "about 5 V" not in said["power_check"]
     assert held["shopping.tape"][0]["text"].startswith("No safety rule covers this part")
 
 

@@ -753,6 +753,8 @@ class DesignNote(_Sourced):
         str,
         StringConstraints(min_length=SHORTEST_QUOTE, max_length=LONGEST_QUOTE, pattern=r"\S"),
     ]
+    #: Whether it is about work that comes before the first line of its step (:mod:`.cutting`).
+    before: bool = False
 
 
 class Unshown(_Sourced):

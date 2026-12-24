@@ -815,7 +815,13 @@ def test_what_floats_is_told_with_what_it_does_touch() -> None:
         solids=solids, held_by={}, parts=parts, unplaced=(), rows={}, instances=instances
     )
     guide = SimpleNamespace(
-        parts=parts, unplaced=(), wiring=(), instances=instances, tests=(), schema_="2"
+        parts=parts,
+        unplaced=(),
+        wiring=(),
+        instances=instances,
+        tests=(),
+        schema_="2",
+        shopping=(),
     )
     building = Building(SimpleNamespace(guide=guide), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     steps = tuple(
@@ -901,7 +907,13 @@ def _beside(*steps: dict[str, Any]) -> tuple[tuple[Any, ...], list[str]]:
         solids=MAST_SOLIDS, held_by={}, parts=parts, unplaced=(), rows={}, instances=instances
     )
     guide = SimpleNamespace(
-        parts=parts, unplaced=(), wiring=(), instances=instances, tests=(), schema_="2"
+        parts=parts,
+        unplaced=(),
+        wiring=(),
+        instances=instances,
+        tests=(),
+        schema_="2",
+        shopping=(),
     )
     draft_ = SimpleNamespace(guide=guide)
     building = Building(draft_, resolved, Sources(rig.work({})))  # type: ignore[arg-type]

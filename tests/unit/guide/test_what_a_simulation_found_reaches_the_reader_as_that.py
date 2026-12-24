@@ -194,7 +194,7 @@ def test_a_guide_that_stops_speaks_of_no_time_when_it_has_power(
     for one, told in ((held, False), (guide, True)):
         made = _written(one, told=told).model_copy(update={"power_nets": (net,)})
         said = json.dumps([w.text for each in required(made).values() for w in each])
-        assert ("Once it is powered" in said) == told
+        assert ("Once it is powered, the multimeter should show about 7.4 V" in said) == told
         assert ("The first time it has power" in said) == told
         assert ("Its motors can turn as soon as anything gives them power" in said) != told
         assert "Before any power is connected, check with a multimeter" in said

@@ -559,8 +559,13 @@ def new_guide_data() -> dict[str, Any]:
             "quotes": [
                 {
                     "text": "Ream the bore of the deck to 4.1 mm before the shaft goes in.",
+                    "before": True,
                     "source": {"kind": "run", "file": "modules/stand/assembly.py"},
-                }
+                },
+                {
+                    "text": "Press the shaft in straight, with the deck on the bench.",
+                    "source": {"kind": "run", "file": "modules/stand/assembly.py"},
+                },
             ],
             "unshown": [
                 {

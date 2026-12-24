@@ -368,6 +368,32 @@ def lacking(name: str, said_at: int | None, *, keeps: bool, count: int = 0) -> s
     )
 
 
+def not_for(name: str) -> str:
+    """What to do where the design's notes cut or drill for a ``name`` that nobody can get."""
+    return (
+        f"The design’s notes on this step also speak of work for the {name}s: holes that are made "
+        f"wider for them, or {name}s that are cut. The design lists none. {ASK} what takes their "
+        "place, and change no hole for them until then."
+    )
+
+
+CLAMPED = "Nothing with a set screw slides on its shaft when you pull it lightly."
+#: What a part that a set screw holds on its shaft is, by its drawing.
+HELD_BY_SET_SCREW = re.compile(r"shaft_collar|(?:[a-z]+_)?gear(?:_\w+)?|pulley\w*|coupl\w*")
+
+
+def _set_screws(them: Sequence[tuple[Part, int]]) -> tuple[str, ...]:
+    """How the set screws that parts are bought with are made tight on a shaft."""
+    each = "each of " if sum(n for _, n in them) > 1 else ""
+    return (
+        f"Find the small set screw in the side of {each}{the(them)}. If the shaft there has a flat "
+        "side, the screw must face it: turn the part until it does.",
+        "Once each part sits where the picture shows it, turn its set screw with the hex key that "
+        "fits it until the end touches the shaft. Then turn it a little further, until the part no "
+        "longer slides when you pull it lightly. Do not force the key.",
+    )
+
+
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -611,12 +637,15 @@ def step_words(
     held: Held,
     hung: Collection[str] = (),
     sizes: Mapping[str, float] = MappingProxyType({}),
+    clamped: Mapping[str, bool] = MappingProxyType({}),
 ) -> StepWords:
     """The words of a step that brings ``coming``, its placed parts each with its kind.
 
     ``did`` are the actions that hold. What none of them is about is said here: solid parts to be
     put in place, the parts of the power, and those the design gives no place. ``hung`` are the
     kinds of these that their wires alone may hold, and ``sizes`` how much room each part takes.
+    ``clamped`` are the placed parts that nothing but a screw of their own can hold on their shaft,
+    each with whether the design says that it has one.
     """
 
     def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
@@ -681,6 +710,16 @@ def step_words(
         for one in loosely
         if drawing_of(one[0]) == "slide_switch_board"
     ]
+    tight = counted(kind for one, kind in coming.items() if clamped.get(one) is True)
+    if tight:
+        text += _set_screws(tight)
+    text += [
+        _ask(
+            f"how {the([one])} {'are' if one[1] > 1 else 'is'} held on the shaft",
+            "the design does not record it, and what is loose there slides or turns",
+        )
+        for one in counted(kind for one, kind in coming.items() if clamped.get(one) is False)
+    ]
     remarks = [one for told in did for one in told.remarks]
     small = [one for one in left_out if one.id in hung]
     left_out = [one for one in left_out if one.id not in hung]
@@ -711,7 +750,9 @@ def step_words(
     # Nobody reads on past a stop, so what there is to do comes before what there is to ask.
     text.sort(key=is_question)
     right = [*(one.right_when for one in did), *([STUCK] if glued else [])]
+    right += [CLAMPED] if tight else []
     tools = [*(tool for one in did for tool in one.tools), *(begun(by) for by, _ in glued)]
+    tools += ["Small hex keys"] if tight else []
     main = [one for one in (*put, *others, *live) if one[0].role != "fastener"]
     subject = None
     if did:

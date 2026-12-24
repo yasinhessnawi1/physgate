@@ -58,7 +58,7 @@ from itertools import combinations
 
 from pydantic import BaseModel
 
-from physgate.build.guide.cutting import without_cells_out
+from physgate.build.guide.cutting import comes_before, without_cells_out
 from physgate.build.guide.quotes import names_of, quote_faults
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
@@ -631,6 +631,12 @@ def _quoted(guide: Guide) -> list[str]:
             f"the step {one} drills, cuts or files, and does not begin with the cells out"
             for one in without_cells_out(guide)
         ]
+        found += [
+            f"the step {step.id} does not show a quote on work before the assembly as that"
+            for step in guide.assembly
+            for one in step.quotes
+            if one.before != comes_before(one.text)
+        ]
     if sum(len(step.quotes) for step in guide.assembly) > MOST_IN_GUIDE:
         found.append(f"the guide has more than {MOST_IN_GUIDE} quotes of its design")
     return found
@@ -646,7 +652,10 @@ def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
     said: list[tuple[str, Iterable[str | None]]] = []
     if waits:
         said += [
-            (f"step {one.id}", (one.title, *one.text, *one.remarks, one.right_when, one.warning))
+            (
+                f"step {one.id}",
+                (one.title, *one.before, *one.text, *one.remarks, one.right_when, one.warning),
+            )
             for one in guide.assembly
         ]
     said += [(f"wiring step {one.id}", (one.title, one.text, one.warning)) for one in guide.wiring]
