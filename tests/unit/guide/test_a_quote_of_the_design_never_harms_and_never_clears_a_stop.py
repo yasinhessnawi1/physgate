@@ -17,7 +17,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _at
 
 from physgate.build.guide.check import check
 from physgate.build.guide.quotes import CELLS_OUT, cells_first, quote_faults, says_kept_out
-from physgate.build.guide.schema import LONGEST_QUOTE, DesignNote, FromRun, Guide
+from physgate.build.guide.schema import LONGEST_QUOTE, DesignNote, FromRun, Guide, _newer
 from physgate.build.guide.stops import tells_of_power
 from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
 from physgate.build.guide.writer.prompts import ASSEMBLY
@@ -409,3 +409,64 @@ def test_the_checker_asks_the_same_of_a_guide_that_was_changed(tmp_path: Path) -
     many = made.guide.model_copy(update={"assembly": (*made.guide.assembly, *more)})
     assert "20 quotes" in why(_quoting(many, SAID, 5))
     assert "does not begin with the cells out" in why(_quoting(made.guide, "Ream the bore first."))
+
+
+# -- what is not shown is not lost ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Never put your fingers between the gears of the motor.", "Keep fingers, hair"),
+        ("Never pierce or crush the battery in the tray.", "Never pierce, crush, bend or cut"),
+        ("Do not solder with the pack in the robot.", "Never solder while a battery"),
+        ("Wear eye protection: the spring in the hub can fly into your eye.", "eye protection"),
+        ("Take care, the edges of the plate cut a finger.", "Edges and burrs here can cut"),
+        ("Never short the two wires of the pack.", "Never let metal or a wire join"),
+        # One that tells to do the harm brings the sentence that says never to.
+        ("Pierce the pouch with the drill to let the gas out.", "Never pierce, crush, bend or cut"),
+    ],
+)
+def test_a_hazard_that_is_no_quote_still_reaches_the_reader(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    step = _with_notes(tmp_path, _at(3), text=f"# Stand\n\n{text}\n")[0].guide.assembly[1]
+    assert step.quotes == ()
+    (left,) = step.unshown
+    assert (left.source.file, left.first.value, left.last.value) == (whole.NOTES, 3, 3)
+    # What the guide says of it are its own words, and none of the design's.
+    assert said in (step.warning or "")
+    assert text not in step.model_dump_json()
+
+
+def test_a_note_that_is_not_shown_is_pointed_at_and_one_that_is_not_there_is_not(
+    tmp_path: Path,
+) -> None:
+    text = f"Connect the battery to the board now.\n\n{SAID}\nThe gimbal is\non the plate.\n"
+    more = [_at(1), _at(1), _at(3), _at(4, 5), _at(9), _at(1, file="modules/other.md")]
+    step = _with_notes(tmp_path, *more, text=text)[0].guide.assembly[1]
+    assert [one.text for one in step.quotes] == [SAID]
+    assert [(one.first.value, one.last.value) for one in step.unshown] == [(1, 1), (4, 5)]
+    assert step.warning is None
+
+
+def test_a_quote_past_the_most_of_a_step_is_pointed_at(tmp_path: Path) -> None:
+    text = "\n\n".join(f"The {n} mm hole is on the left of the plate." for n in range(7))
+    notes = [_at(2 * n + 1) for n in range(7)]
+    step = _with_notes(tmp_path, *notes, text=text)[0].guide.assembly[1]
+    assert (len(step.quotes), len(step.unshown)) == (5, 2)
+
+
+def test_a_quote_that_begins_later_than_its_lines_is_pointed_at_too(tmp_path: Path) -> None:
+    text = f"The gimbal of the plate is\nmade of brass. {SAID}\n"
+    step = _with_notes(tmp_path, _at(2), text=text)[0].guide.assembly[1]
+    assert [one.text for one in step.quotes] == [SAID]
+    assert [(one.first.value, one.last.value) for one in step.unshown] == [(2, 2)]
+
+
+def test_a_guide_with_such_a_pointer_is_of_the_second_version(tmp_path: Path) -> None:
+    text = "Connect the battery to the board now."
+    guide = _with_notes(tmp_path, _at(1), text=text)[0].guide
+    raw = guide.assembly[1].model_dump(mode="json")
+    assert raw["unshown"][0]["first"] == {"value": 1, "unit": "line"}
+    assert "unshown" in _newer(guide)

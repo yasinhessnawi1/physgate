@@ -253,6 +253,7 @@ export function Assemble({ index }: { readonly index: number }) {
             <p>{COPY.guideFirst}</p>
           </figure>
         )}
+        {step.unshown.length > 0 && <p className="pg-guide-more">{COPY.moreNotes}</p>}
         {step.link !== null && !step.stops && (
           <p>
             <a className="pg-btn pg-btn-browse" href={to(step.link)}>
@@ -313,6 +314,7 @@ export function Assemble({ index }: { readonly index: number }) {
             ...partsOf(guide, step).flatMap(([id]) => guide.parts.get(id)?.source ?? []),
           ]}
           notes={drawing(guide, step, missing)}
+          unshown={step.unshown}
         />
       </article>
     </div>

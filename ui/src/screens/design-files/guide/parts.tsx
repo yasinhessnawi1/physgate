@@ -19,6 +19,7 @@ import type {
   RuleWarnings,
   Shown,
   Source,
+  UnshownNote,
 } from "../../../api/buildGuide";
 import { guideFileRoute, hasPicture, isPlain } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
@@ -250,12 +251,14 @@ function sourceKey(source: Source): string {
 export function Sources({
   of,
   notes = [],
+  unshown = [],
 }: {
   readonly of: readonly Source[];
   readonly notes?: readonly string[];
+  readonly unshown?: readonly UnshownNote[];
 }) {
   const each = [...new Map(of.map((one) => [sourceKey(one), one])).values()];
-  if (each.length + notes.length === 0) return null;
+  if (each.length + notes.length + unshown.length === 0) return null;
   return (
     <details className="pg-details pg-guide-sources">
       <summary>{COPY.sources}</summary>
@@ -291,6 +294,12 @@ export function Sources({
             ) : (
               COPY.written
             )}
+          </li>
+        ))}
+        {unshown.map((one) => (
+          <li key={`${sourceKey(one.source)} ${String(one.first)} ${String(one.last)}`}>
+            {COPY.unshown(one.first, one.last)}{" "}
+            {one.source.kind === "run" && <span className="mono">{one.source.file}</span>}
           </li>
         ))}
         {[...new Set(notes)].map((one) => (

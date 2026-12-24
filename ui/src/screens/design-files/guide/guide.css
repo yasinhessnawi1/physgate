@@ -410,6 +410,11 @@
   content: close-quote;
 }
 
+.pg-guide-more {
+  max-width: 72ch;
+  color: var(--color-text-2);
+}
+
 .pg-guide-quotes p {
   color: var(--color-text-2);
 }

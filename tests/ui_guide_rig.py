@@ -561,6 +561,13 @@ def new_guide_data() -> dict[str, Any]:
                     "source": {"kind": "run", "file": "modules/stand/assembly.py"},
                 }
             ],
+            "unshown": [
+                {
+                    "source": {"kind": "run", "file": "modules/stand/assembly.py"},
+                    "first": {"value": 12, "unit": "line"},
+                    "last": {"value": 14, "unit": "line"},
+                }
+            ],
             "right_when": "It lies flat.",
             "arrivals": [{"instances": ["bracket"], "start": at(0, 0, 40)}],
             "camera": held["assembly"][0]["camera"],

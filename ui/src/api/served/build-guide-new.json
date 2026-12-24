@@ -56,6 +56,7 @@
         "text": ["Do this first.", "Then do that."],
         "title": "Plate on the table",
         "tools": [],
+        "unshown": [],
         "warning": null
       },
       {
@@ -109,6 +110,7 @@
         "text": ["Do this first.", "Then do that."],
         "title": "Screws in",
         "tools": ["Hex key 2.5 mm"],
+        "unshown": [],
         "warning": "Do not use a longer screw."
       },
       {
@@ -155,6 +157,7 @@
         "text": ["Do this first.", "Then do that."],
         "title": "Sensor on the plate",
         "tools": [],
+        "unshown": [],
         "warning": null
       },
       {
@@ -230,6 +233,22 @@
         ],
         "title": "Bracket on the sensor",
         "tools": [],
+        "unshown": [
+          {
+            "first": {
+              "unit": "line",
+              "value": 12
+            },
+            "last": {
+              "unit": "line",
+              "value": 14
+            },
+            "source": {
+              "file": "modules/stand/assembly.py",
+              "kind": "run"
+            }
+          }
+        ],
         "warning": null
       }
     ],
@@ -1753,6 +1772,6 @@
     }
   },
   "progress": null,
-  "sha256": "6cd995815ac5f813d5e1872c09c32314c39ff4c1b293a04021c1366b561f449a",
+  "sha256": "da0a050a03ae05502082b7a60b13022e6a506d218bd7974713b5ddb307968933",
   "state": "shown"
 }

@@ -247,6 +247,12 @@ export interface DesignNote extends Sourced {
   readonly text: string;
 }
 
+/** Lines of the design's own notes on a step that the guide does not show. */
+export interface UnshownNote extends Sourced {
+  readonly first: number;
+  readonly last: number;
+}
+
 export interface AssemblyStep extends Sourced {
   readonly id: string;
   readonly title: string;
@@ -255,6 +261,7 @@ export interface AssemblyStep extends Sourced {
   /** What to know beside it, and nothing to do. */
   readonly remarks: readonly string[];
   readonly quotes: readonly DesignNote[];
+  readonly unshown: readonly UnshownNote[];
   readonly tools: readonly string[];
   readonly rightWhen: string;
   readonly warning: string | null;
@@ -726,6 +733,14 @@ function assembly(raw: unknown): AssemblyStep {
     quotes: list(held.quotes, "a step's quotes").map((raw_) => {
       const quote = object(raw_, "a quote of the design");
       return { text: text(quote.text, "a quote's text"), source: source(quote.source) };
+    }),
+    unshown: list(held.unshown, "a step's notes that are not shown").map((raw_) => {
+      const note = object(raw_, "a note that is not shown");
+      return {
+        source: source(note.source),
+        first: measure(note.first, "line", "a note's first line"),
+        last: measure(note.last, "line", "a note's last line"),
+      };
     }),
     tools: list(held.tools, "a step's tools").map((v) => text(v, "a tool")),
     rightWhen: text(held.right_when, "when a step is right"),

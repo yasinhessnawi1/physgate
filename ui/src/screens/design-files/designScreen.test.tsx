@@ -1047,6 +1047,18 @@ describe("a guide of the second version", () => {
     expect(box.querySelector(".pg-guide-quotes.is-apart")).toBeNull();
   });
 
+  it("says that the design has more notes than are shown, and where they are", async () => {
+    await show(served2, "assemble&step=4");
+    expect(box.querySelector(".pg-guide-more")?.textContent).toMatch(
+      /^The design has more notes on this step that this guide does not show\./,
+    );
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
+      "A note that is not shown here, lines 12 to 14 of modules/stand/assembly.py",
+    );
+    await show(served2, "assemble&step=1");
+    expect(box.querySelector(".pg-guide-more")).toBeNull();
+  });
+
   it("shows a quote as plain text, whatever it holds", async () => {
     const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
     const text_ = "<img src=x onerror=alert(1)> <a href='https://example.org'>go</a>";

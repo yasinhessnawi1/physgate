@@ -121,6 +121,10 @@ class NoteError(ValueError):
     """The lines may not be quoted: why, for the record of the call."""
 
 
+class NotThereError(NoteError):
+    """There are no such lines, so nobody can be sent to them either."""
+
+
 def _kind(line: str) -> str:
     """Whether a line is empty, or a heading, a row of a table, a list's item or running text."""
     said = line.strip()
@@ -411,16 +415,17 @@ def noted(
     ``shown`` are the files its reader was given, and ``names`` those of the guide's parts.
 
     Raises:
-        NoteError: they are no text it was shown, or they may not stand in a guide.
+        NotThereError: they are no lines it was shown.
+        NoteError: they may not stand in a guide.
     """
     where = f"lines {one.first} to {one.last} of {one.file}"
     if one.file not in shown:
         msg = f"{one.file} is no document that this prompt shows"
-        raise NoteError(msg)
+        raise NotThereError(msg)
     lines = sources.lines(one.file)
     if not 1 <= one.first <= one.last <= len(lines):
         msg = f"the design has no {where}"
-        raise NoteError(msg)
+        raise NotThereError(msg)
     if one.last - one.first >= MOST_LINES:
         msg = f"{where}: a quote takes {MOST_LINES} lines at the most"
         raise NoteError(msg)

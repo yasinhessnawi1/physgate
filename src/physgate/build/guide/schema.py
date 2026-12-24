@@ -738,6 +738,8 @@ MOST_LINES = 40
 SHORTEST_QUOTE, LONGEST_QUOTE = 12, 900
 #: The most quotes one step has, and the whole guide.
 MOST_IN_STEP, MOST_IN_GUIDE = 5, 20
+#: The most notes that one step says it does not show.
+MOST_UNSHOWN = 20
 
 
 class DesignNote(_Sourced):
@@ -753,6 +755,17 @@ class DesignNote(_Sourced):
     ]
 
 
+class Unshown(_Sourced):
+    """Lines of the design's own documents on a step, which the guide does not show.
+
+    Nobody knows that they do no harm as a quote. Their reader is told that they are there.
+    """
+
+    source: FromRun
+    first: LineNumber
+    last: LineNumber
+
+
 class AssemblyStep(_Sourced):
     """One step: what arrives and from where, what to do, and when it is right."""
 
@@ -764,6 +777,8 @@ class AssemblyStep(_Sourced):
     remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
     #: What the design's own documents say of it, that a builder has to know.
     quotes: Annotated[tuple[DesignNote, ...], Field(max_length=MOST_IN_STEP)] = ()
+    #: Where they say more of it, which is not shown.
+    unshown: Annotated[tuple[Unshown, ...], Field(max_length=MOST_UNSHOWN)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None
@@ -1221,6 +1236,7 @@ _ADDED = frozenset(
         "sized",
         "stops",
         "unplaced",
+        "unshown",
         "unsure",
         "unwired",
         "wiring_rule_warnings",
