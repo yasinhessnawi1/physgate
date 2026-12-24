@@ -37,7 +37,7 @@ _HARMLESS: frozenset[SafetyCategory] = frozenset({"none", "fuse", "polarised_cap
 #: bead of a few millimetres; a bigger one is made to get hot, and must be fastened clear of things.
 SMALL_POWER = 0.5
 #: What a loose fuse goes into.
-_HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
+HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
 #: The ends such a part has.
 _ENDS = 2
 #: What a check of the parts found after the run that no person may build past without an answer.
@@ -141,7 +141,7 @@ def on_wires(guide: Guide) -> frozenset[str]:
     small = [one for one in guide.parts if hangs(one) and known(one)]
     found = {one.id for one in small if whole(one)}
     fuses = [one for one in small if drawing_of(one) == "cartridge_fuse"]
-    holders = [one for one in guide.parts if drawing_of(one) in _HOLDERS]
+    holders = [one for one in guide.parts if drawing_of(one) in HOLDERS]
     if not holders:
         # A bare fuse that goes into nothing is nothing a reader can join.
         found -= {one.id for one in fuses}

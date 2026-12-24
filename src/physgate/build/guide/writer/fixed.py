@@ -63,6 +63,7 @@ from physgate.build.guide.stops import (
     ASK,
     BATTERY_IN,
     FIRST,
+    HOLDERS,
     MOTORS_UNCHECKED,
     batteries_in,
     drawing_of,
@@ -737,7 +738,8 @@ def _wires(step: WiringStep) -> str:
 
 
 #: Said wherever a wire goes to a fuse that has none of its own: heat spoils it.
-TO_ITS_HOLDER = "The wires go to its holder: solder nothing to the fuse itself."
+NO_SOLDER = "Solder nothing to the fuse itself."
+TO_ITS_HOLDER = f"The wires go to its holder. {NO_SOLDER}"
 
 
 def wiring_words(guide: Guide, step: WiringStep) -> str:
@@ -748,7 +750,11 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     if "lipo_2s_xt60" in ends and live and _plugged(guide):
         # The wires of this picture are the battery's own, so nothing is said of joining them.
         return f"{NOT_YET if told else NEVER_YET} {KEEP_PLUG}"
-    fuse = f" {TO_ITS_HOLDER}" if "cartridge_fuse" in ends else ""
+    fuse = ""
+    if "cartridge_fuse" in ends:
+        # A design may name no holder: then none is spoken of as if it were there.
+        held = any(drawing_of(one) in HOLDERS for one in guide.parts)
+        fuse = f" {TO_ITS_HOLDER if held else NO_SOLDER}"
     said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
     if live and not told:
         return f"{NEVER_YET} {said}"[:1200]

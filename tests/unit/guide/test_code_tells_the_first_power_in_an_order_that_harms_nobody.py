@@ -180,13 +180,16 @@ def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(
 def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
     fuse = next(one.id for one in guide.parts if one.safety and one.safety.category == "fuse")
 
-    def told(drawing: str) -> list[str]:
+    def told(drawing: str, holder: str | None = "fuse_holder") -> list[str]:
         parts = tuple(
             one.model_copy(update={"drawn": only(Drawn, name=drawing, sizes={})})
             if one.id == fuse
             else one
             for one in guide.parts
         )
+        if holder is not None:
+            its = only(Drawn, name=holder, sizes={})
+            parts += (parts[0].model_copy(update={"id": "its_holder", "drawn": its}),)
         changed = guide.model_copy(update={"parts": parts})
         return [
             fixed.wiring_words(changed, one)
@@ -194,10 +197,13 @@ def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
             if fuse in (one.left_part, one.right_part)
         ]
 
-    loose = told("cartridge_fuse")
-    assert loose
-    for said in loose:
-        assert "The wires go to its holder: solder nothing to the fuse itself." in said
+    for holder in ("fuse_holder", "fuse_clip", None):
+        loose = told("cartridge_fuse", holder)
+        assert loose
+        for said in loose:
+            assert "Solder nothing to the fuse itself." in said
+            # A holder that the design does not have is not spoken of as if it were there.
+            assert ("The wires go to its holder." in said) is (holder is not None)
     # One with wires of its own has no holder, and a holder is no fuse.
     for own in ("pigtail_fuse", "fuse_holder"):
-        assert not any("solder nothing" in said for said in told(own))
+        assert not any("Solder nothing" in said for said in told(own))
