@@ -136,7 +136,7 @@ def _plain(schema: dict[str, Any]) -> dict[str, Any]:
     """
     kept: dict[str, Any] = {}
     for word, held in schema.items():
-        if word == "discriminator" and "oneOf" in schema:
+        if word == "discriminator":
             continue
         if word in ("properties", "$defs"):
             kept[word] = {name: _plain(one) for name, one in held.items()}

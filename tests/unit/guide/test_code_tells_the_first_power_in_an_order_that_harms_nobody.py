@@ -182,7 +182,7 @@ def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
 
     def told(drawing: str) -> list[str]:
         parts = tuple(
-            one.model_copy(update={"drawn": Drawn.model_construct(name=drawing, sizes={})})
+            one.model_copy(update={"drawn": only(Drawn, name=drawing, sizes={})})
             if one.id == fuse
             else one
             for one in guide.parts

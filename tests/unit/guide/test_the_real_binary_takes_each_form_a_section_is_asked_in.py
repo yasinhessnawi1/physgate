@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 import whole_run_rig as whole
+from pydantic import BaseModel
 from scripted_session import KEYWORDS, Say, keywords_of
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _good, _guide, _write
 
@@ -32,7 +33,17 @@ def test_a_schema_holds_only_words_that_json_schema_has(form: Any) -> None:  # n
     assert keywords_of(json.loads(schema_of(form))) <= KEYWORDS
 
 
+class _Named(BaseModel):
+    discriminator: str
+
+
 def test_a_field_may_be_called_what_no_keyword_may() -> None:
+    schema = json.loads(schema_of(_Named))
+    assert list(schema["properties"]) == ["discriminator"]
+    assert schema["required"] == ["discriminator"]
+
+
+def test_which_form_it_is_stays_told_without_the_keyword() -> None:
     raw = References.model_json_schema()
     assert "discriminator" in keywords_of(raw)
     # Which of the forms it is stays told by the constant in each.
