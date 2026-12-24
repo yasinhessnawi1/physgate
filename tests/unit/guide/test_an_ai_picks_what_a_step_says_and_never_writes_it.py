@@ -881,7 +881,10 @@ def test_the_build_may_be_put_into_what_was_built_beside_it() -> None:
     through = whole.step(actions=[whole.action("push_through", "shaft", "bracket")])
     (*_, on, last), why = _beside(BASE, HEAD, through, whole.step("lens"))
     assert why == []
-    assert on.title == "Push the shaft, with all that you have built onto it, through the bracket"
+    assert on.title == "Push the shaft through the bracket"
+    assert on.text[0].startswith(
+        "Push the shaft, with all that you have built onto it, through the bracket."
+    )
     # What was begun first is the build, whichever of the two the hands move.
     assert [set(move.instances) for move in on.moves] == [{"bracket", "lamp"}]
     assert last.aside == ()

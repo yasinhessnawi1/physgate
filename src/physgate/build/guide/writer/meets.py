@@ -11,7 +11,7 @@ An answer is yes, no, or none where the shapes decide neither.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from physgate.build.guide.check import TOUCH_MM
 from physgate.build.guide.solids import AXES, Bounds, Placed, Vec, shared_box, touches
@@ -211,6 +211,46 @@ def goes_through(one: Placed, other: Placed) -> bool | None:
             return True
         open_sided = True
     return None if open_sided else False
+
+
+#: How far apart the slices are in which a shaft is looked at, and the most of them.
+_THIN_MM, _MOST_THIN = 0.5, 160
+
+
+def closed_round(shaft: Placed, one: Placed) -> tuple[tuple[float, float], ...]:
+    """The stretches of ``shaft`` that ``one`` closes round, measured along it."""
+    sides = sides_of(shaft.bounds)
+    axis = max(range(3), key=lambda at: sides[at])
+    box = shared_box(shaft, one)
+    if box is None:
+        return ()
+    low, high = box[0][axis], box[1][axis]
+    many = min(_MOST_THIN, max(_SLICES, math.ceil((high - low) / _THIN_MM)))
+    step = (high - low) / many
+    runs: list[tuple[float, float]] = []
+    for n in range(many):
+        at = low + step * (n + 0.5)
+        if not _rings(one, shaft, axis, at):
+            continue
+        if runs and at - runs[-1][1] <= 1.5 * step:
+            runs[-1] = (runs[-1][0], at)
+        else:
+            runs.append((at, at))
+    return tuple(runs)
+
+
+def along(stretches: Mapping[str, Sequence[tuple[float, float]]]) -> tuple[str, ...]:
+    """What closes round a shaft, by name, from one end of it to the other.
+
+    A part with two sides, as a fork with something between them, is there twice. One with a hole
+    across, as a collar with its set screw, is there once.
+    """
+    found = [(start + end, name) for name, held in stretches.items() for start, end in held]
+    row: list[str] = []
+    for _, name in sorted(found):
+        if not row or row[-1] != name:
+            row.append(name)
+    return tuple(row)
 
 
 def as_seen(one: str, other: str, solids: Sequence[Placed]) -> str:

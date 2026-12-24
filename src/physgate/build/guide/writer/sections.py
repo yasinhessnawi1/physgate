@@ -15,6 +15,7 @@ stand, and the rest of the step says only which parts to put where. Nothing here
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -42,7 +43,7 @@ from physgate.build.guide.schema import (
     Setting,
     Text,
 )
-from physgate.build.guide.solids import touches
+from physgate.build.guide.solids import Vec, touches
 from physgate.build.guide.stops import (
     BATTERY_IN,
     drawing_of,
@@ -61,6 +62,7 @@ from physgate.build.guide.writer.actions import (
     Making,
     alike,
     in_words,
+    size_of,
     together,
     told,
 )
@@ -73,7 +75,7 @@ from physgate.build.guide.writer.joints import Held, Joint, held_together, threa
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
-from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, stands_on
+from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, side_of, stands_on
 from physgate.build.guide.writer.prompts import shown_for
 from physgate.build.guide.writer.quantities import (
     FIGURES,
@@ -352,6 +354,7 @@ class Building:
     _no_front: tuple[str, ...] = ()
     left_out: tuple[str, ...] = ()
     _asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
+    _rounds: dict[tuple[str, str], tuple[tuple[float, float], ...]] = field(default_factory=dict)
     #: The step in which what each part is first built into was begun.
     _first_in: Mapping[str, int] = field(default_factory=dict)
     #: The answers that were in their form and did not hold, each with how much was wrong.
@@ -574,6 +577,11 @@ class Building:
     def hung(self) -> frozenset[str]:
         """The small parts that their wires alone may hold."""
         return on_wires(self.draft.guide)
+
+    @cached_property
+    def _sizes(self) -> dict[str, float]:
+        """How much room each placed part takes."""
+        return {name: size_of(solid) for name, solid in self.resolved.solids.items()}
 
     @cached_property
     def boards(self) -> frozenset[str]:
@@ -811,6 +819,8 @@ class Building:
         began: dict[str, int] = {}
         first_in: dict[str, int] = {}
         made: set[str] = set()
+        strung: dict[str, set[str]] = {}
+        subjects: list[str | None] = []
         done: list[AssemblyStep] = []
         refused: list[Fault] = []
         brings: list[list[str]] = []
@@ -825,7 +835,8 @@ class Building:
             start = min((began[name] for name in site), default=at)
             bench = Bench(
                 parts, self.resolved.solids, coming, site, self.held, made, self._asked,
-                beside=[one for one in bodies if one is not site], apart=apart,
+                beside=[one for one in bodies if one is not site], apart=apart, strung=strung,
+                rounds=self._rounds,
             )  # fmt: skip
             hold: list[Action | Making] = []
             before = len(refused)
@@ -888,7 +899,7 @@ class Building:
             ]
             for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
                 when.setdefault(part, at)
-            words = fixed.step_words(parts, coming, did, left, self.held, self.hung)
+            words = fixed.step_words(parts, coming, did, left, self.held, self.hung, self._sizes)
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
             unnamed = self.held.unnamed if at == end else ()
             text += fixed.of_unnamed(unnamed)
@@ -947,6 +958,7 @@ class Building:
                     stops=words.stops or at in doubt or bool(unnamed),
                 )
             )
+            subjects.append(words.subject)
             bodies = [one for one in ({**site, **coming}, *bench.beside) if one]
             brings.append(list(coming))
         never = [one for one in self.held.joints if one.screw not in made]
@@ -969,10 +981,69 @@ class Building:
                 acts = ordered.given.steps[at].actions
                 laid = next(n for n, one in enumerate(acts) if one.do == "lay_down")
                 refused.append(Fault(at, why, action=laid))
+        done = self._told_apart(done, subjects, ordered.given.front)
         self._first_in = first_in
         self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
+
+    def _told_apart(
+        self, steps: Sequence[AssemblyStep], subjects: Sequence[str | None], front: Front | None
+    ) -> list[AssemblyStep]:
+        """The steps with no two titles alike: the left one and the right one, or first and second.
+
+        Left and right are of the build seen from behind, so only where its front is known.
+        """
+        found = list(steps)
+        same: dict[str, list[int]] = {}
+        for at, step in enumerate(steps):
+            same.setdefault(step.title, []).append(at)
+        solids = self.resolved.solids
+        low = [min(one.bounds[0][i] for one in solids.values()) for i in range(3)] if solids else []
+        high = [max(one.bounds[1][i] for one in solids.values()) for i in range(3)] if low else []
+        if front is not None and front.at not in solids:
+            front = None
+        parts = {one.id: one for one in self.draft.guide.parts}
+        part_of = {one.id: one.part for one in self.resolved.instances}
+        for title, them in same.items():
+            if len(them) == 1:
+                continue
+            names = [subjects[at] for at in them]
+            sides = [
+                side_of(solids[one].bounds, (_vec(low), _vec(high)), front.forward)
+                if one is not None and front is not None
+                else "middle"
+                for one in names
+            ]
+            by_side = sorted(sides) == ["left", "right"]
+            for n, (at, one) in enumerate(zip(them, names, strict=True)):
+                which = sides[n] if by_side else fixed.nth(n)
+                called = None if one is None else the([(parts[part_of[one]], 1)])
+                if called is None or called not in title:
+                    new = f"{title}, the {which} time"
+                else:
+                    new = title.replace(called, f"the {which} {called.removeprefix('the ')}", 1)
+                update: dict[str, Any] = {"title": new}
+                if by_side and front is not None:
+                    seen = fixed.sides_said(the([(parts[part_of[front.at]], 1)]))
+                    if self._called_otherwise(steps[at], which):
+                        other = "right" if which == "left" else "left"
+                        seen = f"{seen} {fixed.OTHER_SIDE.format(side=other)}"
+                    update["remarks"] = (seen, *steps[at].remarks)
+                found[at] = steps[at].model_copy(update=update)
+        return found
+
+    def _called_otherwise(self, step: AssemblyStep, side: str) -> bool:
+        """Whether the design's own list calls a part of ``step`` by the other side's name."""
+        part_of = {one.id: one.part for one in self.resolved.instances}
+        kinds = {part_of[name] for move in step.arrivals for name in move.instances}
+        words = {
+            word
+            for kind in kinds
+            if kind in self.resolved.rows
+            for word in re.findall(r"[a-z]+", self.resolved.rows[kind][1].lower())
+        }
+        return ({"left", "right"} - {side}).pop() in words and side not in words
 
     def _site(
         self, step: Step, coming: Mapping[str, str], bodies: Sequence[dict[str, str]]
@@ -1128,6 +1199,10 @@ class Building:
                 "open_points": points,
             }
         )
+
+
+def _vec(one: Sequence[float]) -> Vec:
+    return one[0], one[1], one[2]
 
 
 _ANY_CAMERA = Camera(

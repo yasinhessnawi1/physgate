@@ -35,6 +35,7 @@ import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from physgate.build.guide.schema import (
     MOST_LINES,
@@ -79,13 +80,17 @@ from physgate.build.guide.writer.actions import (
     AS_FAR_AS_SHOWN,
     AS_SHOWN,
     STUCK,
+    WITH_ALL,
     Told,
+    Verb,
     sticking,
+    turning,
 )
 from physgate.build.guide.writer.joints import Held, asked_of, screws_said
 from physgate.build.guide.writer.said import (
     SHARED,
     begun,
+    in_sentence,
     is_power,
     pin_said,
     quoted,
@@ -200,6 +205,8 @@ class StepWords:
     tools: tuple[str, ...]
     #: Whether the reader is to ask someone before going on.
     stops: bool
+    #: The placed part the title names first, where an action gave the title.
+    subject: str | None = None
 
 
 #: Said once, before the first step.
@@ -220,12 +227,39 @@ PUT_ON_LATER = "This part of the robot is built by itself. Step {at} puts it ont
 FRONT = "Mark the side with {part} with a piece of tape: it is the front."
 
 
+#: Said where the design's own list has the other word for a side.
+OTHER_SIDE = "The design's own list calls this side the {side} one. Go by the picture."
+_NTH = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")
+
+
+def nth(at: int) -> str:
+    """The word for a place in a row, counted from none."""
+    return _NTH[at] if at < len(_NTH) else f"{at + 1}th"
+
+
+def sides_said(front: str) -> str:
+    """Which side is left: ``front`` is the part that lies at the front."""
+    return (
+        "Left and right are as you see the robot from behind, looking the way its front faces. "
+        f"Its front is the side where {front} goes."
+    )
+
+
 def _put(placed: str, many: bool) -> str:
     if many and not re.search(r",| and ", placed):
         return f"Put {placed} in their places, as the picture shows."
     if many:
         return f"Put these in their places, as the picture shows: {placed}."
     return f"Put {placed} in its place, as the picture shows."
+
+
+def _in_place(
+    part: Part, coming: Mapping[str, str], about: Collection[str], parts: Mapping[str, Part]
+) -> str:
+    """That a gear goes where the picture has it: the other one, where one of its name is on."""
+    name = in_sentence(part)
+    had = any(one in about and in_sentence(parts[kind]) == name for one, kind in coming.items())
+    return _put(f"the {'other ' if had else ''}{name}", many=False)
 
 
 def _ask(what: str, why: str) -> str:
@@ -342,43 +376,48 @@ def _it(many: bool) -> str:  # noqa: FBT001
     return "them" if many else "it"
 
 
-_EDGE = "Turn it so that its taller edge points to the middle of the robot."
-_EDGES = "Turn each so that its taller edge points to the middle of the robot."
-
-
 def _on_with(
-    glued: Mapping[str, Sequence[tuple[Part, int]]],
+    glued: Mapping[tuple[str, bool], Sequence[tuple[Part, int]]],
     did: Sequence[Told],
     where: Mapping[str, str],
-    inside: Collection[str],
-) -> tuple[list[str], set[int]]:
-    """How the parts of a step are stuck on, and which of the actions that says already.
+    parts: Mapping[str, Part],
+) -> tuple[dict[tuple[str, bool], tuple[str, ...]], set[int]]:
+    """How the parts of a step are stuck on, by each glue, and which actions that says already.
 
     An action that only puts such parts in their place is told with its tape or its glue: that
-    goes on first.
+    goes on first. ``glued`` are the parts that no action sticks on, by their glue and by whether
+    they stand with their taller edge to the middle. Those an action does stick on are told of
+    with them, so that no glue is told of twice.
     """
-    lines: list[str] = []
     said: set[int] = set()
-    for by, them in glued.items():
+    found: dict[tuple[str, bool], tuple[str, ...]] = {}
+    for (by, edged), them in glued.items():
         kinds = {part.id for part, _ in them}
         there: list[tuple[str, bool]] = []
         told: set[str] = set()
+        stuck: Counter[str] = Counter()
         for at, one in enumerate(did):
-            ours = {where[name] for name in one.parts if where.get(name) in kinds}
+            ours = [where[name] for name in one.parts if where.get(name) in kinds]
+            if one.by == by and one.edged is edged:
+                there += one.there
+                stuck.update(kind for name, kind in where.items() if name in one.parts - one.to)
+                continue
             others = {where[name] for name in one.parts if name in where} - kinds
             if one.puts and ours and not others:
-                there.append((one.title, sum(where.get(name) in kinds for name in one.parts) > 1))
+                there.append((one.title, len(ours) > 1))
                 said.add(at)
-                told |= ours
+                told |= set(ours)
         rest = [(part, n) for part, n in them if part.id not in told]
-        if rest:
+        every = [*((parts[kind], n) for kind, n in stuck.items()), *them]
+        if {in_sentence(parts[kind]) for kind in stuck} & {in_sentence(part) for part, _ in rest}:
+            # A reader cannot tell one of four alike from the other three.
+            there = [(f"Put {the(every)} in their places", True)]
+        elif rest:
             many = sum(n for _, n in rest) > 1
             there.append((f"Put {the(rest)} in {'their places' if many else 'its place'}", many))
-        # Said of all that is stuck on with one glue, so only where it holds for all of it.
-        many = sum(n for _, n in them) > 1
-        turned = [_EDGES if many else _EDGE] if kinds <= set(inside) else []
-        lines += sticking(by, the(them), there, turned=turned)
-    return lines, said
+        turned = turning(sum(n for _, n in every)) if edged else ()
+        found[by, edged] = sticking(by, the(every), there, turned=turned)
+    return found, said
 
 
 @dataclass(frozen=True)
@@ -520,6 +559,50 @@ def _inner(
     return list(dict.fromkeys(lines))
 
 
+#: What a step is named after, the strongest first: what holds a part says more than what lays it.
+_NAMED_AFTER: tuple[Verb, ...] = (
+    "fasten", "stick", "push_through", "push_onto", "slide_into", "stretch_round", "set_on",
+    "hold_under", "put_against", "set_teeth", "lay_down",
+)  # fmt: skip
+
+
+def _title(
+    did: Sequence[Told],
+    coming: Mapping[str, str],
+    parts: Mapping[str, Part],
+    sizes: Mapping[str, float],
+) -> tuple[str, str | None]:
+    """What a step builds, and the placed part that the title names first.
+
+    That is what its strongest action does to what was there before. A step that begins something
+    of its own is named after that.
+    """
+
+    def rank(one: Told) -> int:
+        return len(_NAMED_AFTER) if one.do is None else _NAMED_AFTER.index(one.do)
+
+    ours = [name for name, kind in coming.items() if parts[kind].role != "fastener"]
+    onto = [one for one in did if one.to - set(coming) and one.do is not None]
+    if onto:
+        best = min(onto, key=rank)
+        if best.do != "fasten" or not ours or ours[0] in best.parts:
+            return best.title, next((one for one in ours if one in best.parts), None)
+        # What was put together in this step is fastened as a whole: its first part names it.
+        _, _, to = best.title.rpartition(" to ")
+        return f"Fasten {the([(parts[coming[ours[0]]], 1)])} to {to}", ours[0]
+    best = min(did, key=rank)
+    begun_with = next((one for one in did if one.do == "lay_down"), None)
+    kinds = list(dict.fromkeys(coming[one] for one in ours))
+    if best.do in ("fasten", "stick") or len(kinds) <= 2:  # noqa: PLR2004
+        return best.title, next((one for one in ours if one in best.parts), None)
+    laid = begun_with.parts if begun_with is not None else frozenset()
+    first = next((one for one in ours if one in laid), None)
+    first = first or max(ours, key=lambda one: sizes.get(one, 0.0))
+    rest = Counter(coming[one] for one in ours if coming[one] != coming[first])
+    others = _some([(parts[kind], n) for kind, n in rest.items()])
+    return f"Put {the([(parts[coming[first]], 1)])} together with {others}", first
+
+
 def step_words(
     parts: Mapping[str, Part],
     coming: Mapping[str, str],
@@ -527,34 +610,37 @@ def step_words(
     left_out: Sequence[Part],
     held: Held,
     hung: Collection[str] = (),
+    sizes: Mapping[str, float] = MappingProxyType({}),
 ) -> StepWords:
     """The words of a step that brings ``coming``, its placed parts each with its kind.
 
     ``did`` are the actions that hold. What none of them is about is said here: solid parts to be
     put in place, the parts of the power, and those the design gives no place. ``hung`` are the
-    kinds of these that their wires alone may hold.
+    kinds of these that their wires alone may hold, and ``sizes`` how much room each part takes.
     """
 
     def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
         return [(parts[kind], n) for kind, n in Counter(kinds).items()]
 
-    about = {one for told in did for one in told.parts}
+    # That the teeth of a gear meet another's says nothing of where the gear goes.
+    about = {one for told in did for one in told.parts if told.do != "set_teeth"}
+    teeth = {one for told in did if told.do == "set_teeth" for one in told.parts}
     acted = {one for told in did if not told.between for one in told.parts}
     first = Counter(
         coming[one] for told in did for one in told.between if one in coming and one not in acted
     )
-    rest = {one: k for one, k in coming.items() if one not in about and not is_power(parts[k])}
+    rest = {
+        one: kind
+        for one, kind in coming.items()
+        if one not in about and one not in teeth and not is_power(parts[kind])
+    }
     loose = counted(kind for one, kind in rest.items() if one in held.loose)
-    glued: dict[str, list[tuple[Part, int]]] = {}
-    for part, n in counted(k for k in coming.values() if held.glue.get(k)):
-        stuck_on = any(
-            told.title.startswith("Stick") and one in told.parts
-            for told in did
-            for one, kind in coming.items()
-            if kind == part.id
-        )
-        if not stuck_on:
-            glued.setdefault(held.glue[part.id], []).append((part, n))
+    glued: dict[tuple[str, bool], list[tuple[Part, int]]] = {}
+    stuck_on = {one for told in did if told.by is not None for one in told.parts - told.to}
+    for part, n in counted(
+        k for one, k in coming.items() if one not in stuck_on and k in held.glue
+    ):
+        glued.setdefault((held.glue[part.id], part.id in held.inside), []).append((part, n))
     stuck = {part.id for them in glued.values() for part, _ in them}
     put = counted(k for one, k in rest.items() if one not in held.loose and k not in stuck)
     live = counted(kind for kind in coming.values() if gives_power(parts[kind]))
@@ -565,14 +651,24 @@ def step_words(
         )
         if not gives_power(part)
     ]
-    sticks, said_so = _on_with(glued, did, coming, held.inside)
-    text = list(dict.fromkeys(told.before for told in did if told.before is not None))
+    sticks, said_so = _on_with(glued, did, coming, parts)
+    # What goes round the holes of a part goes there once that part lies on the table.
+    laid = next((n for n, one in enumerate(did) if one.do != "lay_down"), len(did))
+    text = [line for one in did[:laid] for line in one.lines]
+    text += dict.fromkeys(told.before for told in did if told.before is not None)
     if first:
         text += _inner(parts, coming, did, first)
-    text += [line for at, one in enumerate(did) if at not in said_so for line in one.lines]
+    meshing = [(one, kind) for one, kind in coming.items() if one in teeth - about]
+    for at, one in enumerate(did[laid:], start=laid):
+        # What an action sticks on is told of once, with all that the same glue holds.
+        if one.do == "set_teeth":
+            text += [_in_place(parts[kind], coming, about, parts) for _, kind in meshing]
+            meshing = []
+        with_it = sticks.pop((one.by, one.edged), one.lines) if one.by else one.lines
+        text += with_it if at not in said_so else ()
     if put:
         text.append(_put(the(put), sum(n for _, n in put) > 1))
-    text += sticks
+    text += [line for lines in sticks.values() for line in lines]
     loosely = [one for one in others if one[0].id not in stuck]
     if loosely:
         text.append(_put(the(loosely), sum(n for _, n in loosely) > 1))
@@ -615,10 +711,19 @@ def step_words(
     # Nobody reads on past a stop, so what there is to do comes before what there is to ask.
     text.sort(key=is_question)
     right = [*(one.right_when for one in did), *([STUCK] if glued else [])]
-    tools = [*(tool for one in did for tool in one.tools), *map(begun, glued)]
+    tools = [*(tool for one in did for tool in one.tools), *(begun(by) for by, _ in glued)]
     main = [one for one in (*put, *others, *live) if one[0].role != "fastener"]
+    subject = None
     if did:
-        title = did[0].title
+        title, subject = _title(did, coming, parts, sizes)
+        title = title.replace(WITH_ALL, "")
+        if title.startswith("Stick ") and subject is not None:
+            alike = [
+                (part, n) for part, n in counted(one for one in coming.values() if one in held.glue)
+                if in_sentence(part) == in_sentence(parts[coming[subject]])
+            ]  # fmt: skip
+            if any((part, n) in them for them in glued.values() for part, n in alike):
+                title = f"Stick {the(alike)} on"
     elif main or put:
         title = f"Put {_some(main or put)} in place"
     elif glued:
@@ -632,9 +737,13 @@ def step_words(
     if coming or did:
         all_shown = not (left_out or small or any(one.unseen for one in did) or lists)
         right.insert(0, AS_SHOWN if all_shown else AS_FAR_AS_SHOWN)
-    right = list(dict.fromkeys(filter(None, right)))
+    # Two joints of a step end alike: what is then to be seen is said once.
+    right = list(
+        dict.fromkeys(line for one in right for line in re.split(r"(?<=\.) ", one) if line)
+    )
     return StepWords(
         title=title[:200],
+        subject=subject,
         text=within(text)
         or ("This step brings no new part. Hold what you have beside the picture.",),
         remarks=tuple(dict.fromkeys(remarks)),

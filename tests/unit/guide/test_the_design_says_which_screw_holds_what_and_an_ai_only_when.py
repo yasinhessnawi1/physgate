@@ -411,14 +411,14 @@ def test_washers_go_where_the_tables_say_and_the_ones_between_go_in_first() -> N
     joints = {one.screw: replace(one, label="a") for one in held.joints}
     metal = made(Making((replace(joints["short_1"], lacks="sleeve"),)), bench)
     assert metal.before == "Lay one washer round each screw hole of the motor."
-    assert "Put another such washer on each screw, up against its head." in metal.lines
+    assert "Put another washer on each screw, up against its head." in metal.lines
     nut = made(Making((replace(joints["long_1"], lacks=None),)), bench)
     assert nut.before is None
     under, over = (
         nut.lines.index(one)
         for one in (
             "Put one washer on each screw, up against its head.",
-            "Put another such washer over the end of each screw that comes out.",
+            "Put another washer over the end of each screw that comes out.",
         )
     )
     # One washer goes on before the screw is in its hole, and one after it.

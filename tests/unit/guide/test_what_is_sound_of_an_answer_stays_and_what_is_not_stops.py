@@ -89,7 +89,7 @@ def test_a_faulty_action_is_left_out_and_its_step_alone_stops(
 
     _, deck, _, lid, board = _mended(monkeypatch, _changed(wrong))
     assert [one.stops for one in (deck, lid, board)] == [False, True, False]
-    assert lid.title == "Set the lid on the deck"
+    assert lid.title == "Fasten the lid to the deck"
     assert any("nuts" in one for one in lid.text)
     assert not any("hrough" in one and "lid" in one for one in lid.text)
 

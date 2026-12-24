@@ -27,12 +27,15 @@ from physgate.build.guide.stops import drawing_of, is_washer
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.joints import Form, Held, Joint
 from physgate.build.guide.writer.meets import (
+    along,
     as_seen,
+    closed_round,
     goes_round,
     goes_through,
     lies_on,
     reaches_into,
 )
+from physgate.build.guide.writer.meshes import sides_of
 from physgate.build.guide.writer.places import NUTS
 from physgate.build.guide.writer.said import begun, in_sentence, is_power, short_name, the
 
@@ -47,7 +50,7 @@ class Action(_Held):
 
     do: Verb
     part: Id
-    to: Annotated[tuple[Id, ...], Field(max_length=6)] = ()
+    to: Annotated[tuple[Id, ...], Field(max_length=16)] = ()
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,14 @@ class Told:
     mutual: bool = False
     #: What the design's shapes leave open of it, for the record of the call.
     open: str | None = None
+    #: What is done, and of its parts those it is done to; none for what the program says itself.
+    do: Verb | None = None
+    to: frozenset[str] = frozenset()
+    #: The glue or the tape it is stuck on with, and where each part goes; whether several do.
+    by: str | None = None
+    there: tuple[tuple[str, bool], ...] = ()
+    #: Whether what is stuck on stands with its taller edge to the middle.
+    edged: bool = False
 
 
 class ActionError(ValueError):
@@ -118,6 +129,8 @@ _SAID: Mapping[Verb, tuple[str, tuple[str, ...], str]] = {
     "fasten": ("Fasten {part} to {to}", _PLAIN, ""),
     "stick": ("Stick {part} to {to}", _PLAIN, STUCK),
 }  # fmt: skip
+#: Where the design's shapes show that the screws are that long.
+PAST = "The end of each screw that has a nut comes out of it."
 AS_SHOWN = "Each part sits as it does in the picture."
 #: The same where the picture lacks a part of the step.
 AS_FAR_AS_SHOWN = "What the picture shows sits the same way in front of you."
@@ -261,6 +274,12 @@ def sticking(
     )
 
 
+def turning(many: int) -> tuple[str, ...]:
+    """Which way round the parts go that stand with their taller edge to the middle."""
+    each = "each" if many > 1 else "it"
+    return (f"Turn {each} so that its taller edge points to the middle of the robot.",)
+
+
 #: The key or the spanner each fastener takes. Socket head screws: ISO 4762. Button head screws:
 #: ISO 7380-1. Set screws with a socket: ISO 4026 to 4029. Nuts: ISO 4032 and DIN 985.
 _TOOL: Mapping[tuple[str, str], str] = {
@@ -313,6 +332,34 @@ class Bench:
     joins: dict[Action, tuple[str, ...]] = field(default_factory=dict)
     #: The parts that begin something of their own on the table, beside what is there.
     apart: frozenset[str] = frozenset()
+    #: What is on each shaft by now, for what goes on between two of them can not get there.
+    strung: dict[str, set[str]] = field(default_factory=dict)
+    #: The stretches of each shaft that a part closes round, once they were asked for.
+    rounds: dict[tuple[str, str], tuple[tuple[float, float], ...]] = field(default_factory=dict)
+    #: The words of each action that holds: what comes after it does not change them.
+    words: dict[Action, Told] = field(default_factory=dict)
+
+    @property
+    def edged(self) -> frozenset[str]:
+        """The kinds that a table of the design turns with their taller edge to the middle."""
+        return frozenset(self.held.inside)
+
+    def order(self, ours: Sequence[str], theirs: Iterable[str]) -> list[str]:
+        """What sits round the one shaft ``ours``, from one end of it to the other.
+
+        A part with two sides, as a fork, is there twice.
+        """
+        if len(ours) != 1:
+            return []
+        shaft = ours[0]
+        held: dict[str, tuple[tuple[float, float], ...]] = {}
+        for one in theirs:
+            if one != shaft and (shaft, one) not in self.rounds:
+                found = closed_round(self.solids[shaft], self.solids[one])
+                self.rounds[shaft, one] = found
+            if one != shaft:
+                held[one] = self.rounds[shaft, one]
+        return list(along(held))
 
     def join(self, action: Action) -> None:
         """Put what lies beside the build onto it, where ``action`` says so.
@@ -332,6 +379,17 @@ class Bench:
             return
         names, body = {name for name, _ in away}, away[0][1]
         coming = any(action.part in one for one in self.coming.items())
+        if (
+            action.do == "push_through"
+            and coming
+            and all(one is body for _, one in away)
+            and any(name in one for name in action.to for one in self.there.items())
+        ):
+            # A shaft that goes through both puts the one onto the other.
+            self.there.update(body)
+            self.beside.remove(body)
+            self.joins[action] = tuple(body)
+            return
         if (
             action.do not in _JOINS
             or coming
@@ -561,6 +619,8 @@ class Making:
     """Joints of one kind between parts of the same names, made in one go."""
 
     joints: tuple[Joint, ...]
+    #: What they are alike in.
+    key: tuple[object, ...] = ()
 
 
 def alike(joints: Sequence[Joint], bench: Bench) -> list[Making]:
@@ -583,7 +643,7 @@ def alike(joints: Sequence[Joint], bench: Bench) -> list[Making]:
             gap,
         )
         groups.setdefault(key, []).append(one)
-    return [Making(tuple(held)) for held in groups.values()]
+    return [Making(tuple(held), key) for key, held in groups.items()]
 
 
 def _turn_back(degrees: int) -> str:
@@ -609,9 +669,9 @@ def _washers(making: Making, bench: Bench) -> tuple[dict[str, str], tuple[str, .
         if held.both_ends and first.form in ("nut", "nut_in_pocket") and each == 2:  # noqa: PLR2004
             lines["head"] = f"Put one {name} on each screw, up against its head."
             lines["nut"] = (
-                "Put another such washer over the end of each screw that comes out."
+                f"Put another {name} over the end of each screw that comes out."
                 if first.form == "nut"
-                else "Lay one more such washer in each pocket."
+                else f"Lay another {name} in each pocket."
             )
         elif held.both_ends and first.form == "metal" and first.lacks and each == 2:  # noqa: PLR2004
             # What goes round the screw ends where the thread begins: at the part behind.
@@ -620,7 +680,7 @@ def _washers(making: Making, bench: Bench) -> tuple[dict[str, str], tuple[str, .
             )
             them = the((bench.parts[kind], n) for kind, n in behind.items())
             before = f"Lay one {name} round each screw hole of {them}."
-            lines["head"] = "Put another such washer on each screw, up against its head."
+            lines["head"] = f"Put another {name} on each screw, up against its head."
         else:
             said.append(
                 f"The design has {each} of these for each screw: {name}. Its tables do not say "
@@ -705,7 +765,7 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
             f"Turn each nut back {_turn_back(first.back)}. The design leaves this joint a little "
             "loose on purpose, so that nothing is squeezed.",
         )
-        right = "The nuts are on and squeeze nothing"
+        right = "Each nut that you turned back is on, and squeezes nothing"
     washers, remarks, before = _washers(making, bench)
     if first.deep is not None:
         remarks = (
@@ -732,6 +792,8 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         "stop": stop,
         "first": f"the {in_sentence(bench.parts[bench.kind(heads[0])])}",
     }
+    if first.form == "set" and len(joints) == len(first.fasteners) == 1:
+        how = tuple(one.replace("each set screw", "the set screw") for one in how)
     said = [f"{take}. {it} {counted(heads)} to {ends}.", *(one.format(**names) for one in how)]
     if first.form == "set" and first.torque is None:
         # It holds by its grip alone, so how far is far enough is felt on what it holds, and
@@ -741,13 +803,13 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
             f"Pull {names['first']} lightly. If it slides on the shaft, turn the set screw a "
             "little further, and pull again.",
         )
-    right = right.format(right=seen)
+    right = f"{right.format(right=seen)}."
     if first.past:
-        right += ", and the end of each screw comes out of its nut"
+        right += f" {PAST}"
     fasteners = [bench.parts[bench.kind(one)] for held in joints for one in held.fasteners]
     tools = [one for one in map(tool_for, fasteners) if one is not None]
     return Told(
-        title, tuple(filter(None, said)), f"{right}.",
+        title, tuple(filter(None, said)), right,
         frozenset(one for held in joints for one in (*held.holds, *held.fasteners)),
         tuple(dict.fromkeys(tools)),
         between=frozenset(one for held in joints for one in held.holds[1:-1])
@@ -761,48 +823,141 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         else frozenset(),
         before=before, unseen=bool(washers or remarks), remarks=remarks, lacks=first.lacks,
         lacks_count=sum(one.lacks_each or 0 for one in joints),
+        do="fasten", to=frozenset(one for held in others for one in held),
     )  # fmt: skip
 
 
 def in_words(actions: Sequence[Action | Making], bench: Bench) -> list[Told]:
-    """The actions of one step that hold, each told once: what is done alike in one sentence."""
-    said: list[Told] = []
+    """The actions of one step that hold, each told once: what is done alike in one sentence.
+
+    What is done alike is told where it is done first, unless something of the later one is used
+    in between.
+    """
     held: list[list[Action | Making]] = []
+    keys: list[tuple[object, ...]] = []
+    used: dict[str, int] = {}
     for one in actions:
-        last = held[-1][0] if held else None
-        if (
-            isinstance(one, Action)
-            and isinstance(last, Action)
-            and one.do in _TOGETHER
-            and (one.do, one.to) == (last.do, last.to)
-        ):
-            held[-1].append(one)
-        else:
-            held.append([one])
+        key = _alike(one, bench)
+        about = _about(one, bench)
+        soonest = max((used.get(name, 0) for name in about), default=0)
+        at = next((n for n, had in enumerate(keys) if had == key and n >= soonest), len(keys))
+        if at == len(keys) and held and _goes_with(one, held[-1][-1], bench):
+            at -= 1
+        elif at == len(keys):
+            held.append([])
+            keys.append(key)
+        if one not in held[at]:
+            held[at].append(one)
+        used.update(dict.fromkeys(about, at))
+    said: list[Told] = []
     for same in held:
         put = {part for had in said for part in had.parts}
-        each = [
-            (made(one, bench, put), "", "") if isinstance(one, Making)
-            else (told(one, bench), one.part, one.do) for one in same
-        ]  # fmt: skip
-        first = same[0]
-        if len(same) == 1 or isinstance(first, Making):
-            said += [one for one, *_ in each if one.lines not in [had.lines for had in said]]
-            continue
-        form, how, _ = _SAID[first.do]
-        title = form.format(
-            part=bench.counted([part for _, part, _ in each]),
-            to=bench.counted(first.to) if first.to else "",
-        )
-        about = frozenset(part for one, *_ in each for part in one.parts)
-        if any(one.mutual for one, *_ in each):
-            names = [*(part for _, part, _ in each), *first.to]
-            left = next((one.open for one, *_ in each if one.open is not None), None)
-            both = _mutual(bench.counted(names))
-            said.append(replace(both, parts=about, tools=each[0][0].tools, open=left))
-            continue
-        said.append(replace(each[0][0], title=title, lines=_lines(title, how), parts=about))
+        makings = [one for one in same if isinstance(one, Making)]
+        acts = [one for one in same if isinstance(one, Action)]
+        if makings:
+            joints = tuple(joint for one in makings for joint in one.joints)
+            said.append(made(replace(makings[0], joints=joints), bench, put))
+        else:
+            said.append(_as_one(acts, bench))
     return said
+
+
+def _goes_with(one: Action | Making, last: Action | Making, bench: Bench) -> bool:
+    """Whether ``one`` does with another part what was done just before, to the same thing."""
+    return (
+        isinstance(one, Action)
+        and isinstance(last, Action)
+        and (one.do, one.to) == (last.do, last.to)
+        and one.do in _TOGETHER
+        and one.do != "push_through"
+        and not {one, last} & set(bench.joins)
+    )
+
+
+def _about(one: Action | Making, bench: Bench) -> set[str]:
+    """The placed parts of this step that an action or a joint is about."""
+    if isinstance(one, Making):
+        names = {name for joint in one.joints for name in joint.holds}
+    else:
+        names = {name for given in (one.part, *one.to) for name in bench.ones(given)}
+    return names & set(bench.coming)
+
+
+def _alike(one: Action | Making, bench: Bench) -> tuple[object, ...]:
+    """What two actions have in common that one sentence is true of."""
+    if isinstance(one, Making):
+        return ("fasten", *one.key)
+    ours = bench.ones(one.part)
+    if one in bench.joins:
+        return ("join", one.do, one.part, one.to)
+    if one.do == "stick":
+        return (one.do, bench.stuck_by(one), {bench.kind(name) for name in ours} <= bench.edged)
+    if one.do not in _TOGETHER:
+        return (one.do, one.part, one.to)
+
+    def called(names: Iterable[str]) -> tuple[str, ...]:
+        return tuple(sorted({short_name(bench.parts[bench.kind(name)]) for name in names}))
+
+    theirs = [name for given in one.to for name in bench.ones(given)]
+    if one.do == "push_through" and len(bench.order(ours, theirs)) > 1:
+        # Its own words name each thing it goes through.
+        return (one.do, one.part, one.to)
+    # Of two pieces with one name, the one goes on the other: that is said by itself.
+    return (one.do, called(ours), called(theirs), set(ours) <= bench.apart)
+
+
+def _as_one(same: Sequence[Action], bench: Bench) -> Told:
+    """What is done alike with each of the parts, in one sentence, with all there is to know."""
+    each = [told(one, bench) for one in same]
+    first = same[0]
+    if first.do == "stick":
+        return _stuck(same, each, bench)
+    if len(same) == 1:
+        return each[0]
+    about = frozenset(part for one in each for part in one.parts)
+    left = next((one.open for one in each if one.open is not None), None)
+    if any(one.mutual for one in each):
+        names = [*(one.part for one in same), *(name for one in same for name in one.to)]
+        both = _mutual(bench.counted(names))
+        return replace(both, parts=about, tools=each[0].tools, open=left)
+    form, how, _ = _SAID[each[0].do or first.do]
+    ours = [bench.ones(one.part) for one in same]
+    theirs = [tuple(name for given in one.to for name in bench.ones(given)) for one in same]
+    to = bench.counted([name for held in theirs for name in held]) if first.to else ""
+    part = bench.counted([name for held in ours for name in held])
+    apiece = {len(held) for held in ours}
+    if len(set(theirs)) == len(same) and {len(held) for held in theirs} == {1} == {len(apiece)}:
+        # One for each: which goes on which is as the picture shows, for they are alike.
+        many = the([(bench.parts[bench.kind(ours[0][0])], len(ours[0]))]).removeprefix("the ")
+        part = many if len(ours[0]) > 1 else f"one {many}"
+        to = f"each {in_sentence(bench.parts[bench.kind(theirs[0][0])])}"
+    beside = ", beside what you have built" if each[0].title.endswith(_BESIDE) else ""
+    title = form.format(part=part, to=to) + beside
+    return replace(
+        each[0], title=title, lines=_lines(title, how), parts=about, open=left,
+        to=frozenset(name for one in each for name in one.to),
+    )  # fmt: skip
+
+
+def _stuck(same: Sequence[Action], each: Sequence[Told], bench: Bench) -> Told:
+    """How the parts that one glue holds are stuck on: the glue is told of once for all."""
+    ours = [name for one in same for name in bench.ones(one.part)]
+    where: dict[str, list[str]] = {}
+    for one in same:
+        to = bench.counted(one.to)
+        where.setdefault(to, []).extend(bench.ones(one.part))
+    there = tuple((f"Put {bench.counted(names)} against {to}", len(names) > 1)
+                  for to, names in where.items())  # fmt: skip
+    title = f"Stick {bench.counted(ours)} to {bench.counted([t for one in same for t in one.to])}"
+    by = each[0].by or ""
+    edged = {bench.kind(name) for name in ours} <= bench.edged
+    turned = turning(len(ours)) if edged else ()
+    return replace(
+        each[0], title=title, there=there,
+        lines=sticking(by, bench.counted(ours), there, turned=turned),
+        parts=frozenset(part for one in each for part in one.parts),
+        to=frozenset(name for one in each for name in one.to), edged=edged,
+    )  # fmt: skip
 
 
 def _mutual(them: str) -> Told:
@@ -829,6 +984,53 @@ def told(action: Action, bench: Bench) -> Told:
         ActionError: a part of it is not there, is the program's to write about, or does not
             stand as the action says.
     """
+    if action not in bench.words:
+        bench.words[action] = _told(action, bench)
+        for shaft, them in _on_shafts(action, bench):
+            bench.strung.setdefault(shaft, set()).update(them)
+    return bench.words[action]
+
+
+def _on_shafts(action: Action, bench: Bench) -> list[tuple[str, list[str]]]:
+    """What ``action`` puts onto what, where it puts one round the other."""
+    ours = bench.ones(action.part)
+    theirs = [one for name in action.to for one in bench.ones(name)]
+    if action.do == "push_onto":
+        return [(shaft, ours) for shaft in theirs]
+    if action.do in ("push_through", "slide_into"):
+        return [(shaft, theirs) for shaft in ours]
+    return []
+
+
+def _can_get_there(action: Action, bench: Bench) -> None:
+    """Hold that what goes onto a shaft is not on it, and does not sit between two that are.
+
+    Raises:
+        ActionError: it is, or it does.
+    """
+    if action.do != "push_onto":
+        return
+    for shaft, them in _on_shafts(action, bench):
+        on = bench.strung.get(shaft, set())
+        for one in them:
+            if one in on:
+                msg = (
+                    f"{one} is on {shaft} already: the action that names it with the shaft puts "
+                    "it there, so this one is a repeat, leave it out"
+                )
+                raise ActionError(msg)
+            row = bench.order([shaft], [*on, one])
+            at = row.index(one) if one in row else 0
+            if 0 < at < len(row) - 1:
+                msg = (
+                    f"{one} sits on {shaft} between {row[at - 1]} and {row[at + 1]}, which are "
+                    f"on it already, and cannot be put there after them: {_in_order(shaft, row)}. "
+                    "Name them all in the `to` of the push_through, in this order"
+                )
+                raise ActionError(msg)
+
+
+def _told(action: Action, bench: Bench) -> Told:
     bench.join(action)
     names = (action.part, *action.to)
     ones = {name: bench.ones(name) for name in names}
@@ -876,6 +1078,12 @@ def told(action: Action, bench: Bench) -> Told:
         msg = f"{action.part} is no rubber ring"
         raise ActionError(msg)
     about = frozenset(one for held in ones.values() for one in held)
+    _can_get_there(action, bench)
+    row = [] if action.do != "push_through" else bench.order(
+        ours, [one for name in action.to for one in ones[name]]
+    )  # fmt: skip
+    if action.do == "push_through" and len(row) > 1 and _threads(row, ours[0], bench):
+        return _along(action, row, bench)
     if action.do in _ASKS:
         asks, words = _ASKS[action.do]
         against, open_ = bench.fits(action, asks)
@@ -901,21 +1109,199 @@ def told(action: Action, bench: Bench) -> Told:
                 "other",
             )
     form, how, right = _SAID[action.do]
+    if action.do in ("put_against", "set_on") and all(
+        any(bench.goes_round(other, one) for name in action.to for other in ones[name])
+        for one in ours
+    ):
+        # It goes into what closes round it, as a collar into the pocket of a wheel.
+        form = "Put {part} into {to}"
     to = bench.counted(action.to) if action.to else ""
     them = bench.counted(names if action.do == "set_teeth" else [action.part])
     if action.do != "set_teeth" and them == to and them.startswith("the "):
         # Two alike pieces of one part have one name.
         them, to = f"one {them.removeprefix('the ')}", "the other"
+    onto = frozenset(one for name in action.to for one in ones[name])
+    main = None if joined is None else _main_of(joined, bench)
     title = form.format(part=them + _with_all(ours, joined, bench), to=to)
-    if action.do == "lay_down" and set(ours) <= bench.apart:
-        title += ", beside what you have built"
     lines = _lines(title, how)
+    if (
+        action.do in _PUTS
+        and main is not None
+        and main not in ours
+        and set(ours) <= set(joined or ())
+    ):
+        # A reader knows what was built by its largest part, and not by what is under it.
+        whole = bench.counted([main])
+        put = f"Put {whole}{_with_all([main], joined, bench)} in its place"
+        lines = _lines(f"{put}: {_low(form.format(part=them, to=to))}", how)
+        title = f"Put {whole} onto {to}"
+    if action.do == "lay_down" and (set(ours) <= bench.apart or bench.there):
+        title += _BESIDE
+        lines = _lines(title, how)
     tools: tuple[str, ...] = ()
+    by = None
     if action.do == "stick":
-        by, them = bench.stuck_by(action), bench.counted([action.part])
-        there = f"Put {them} against {to}"
-        lines, tools = sticking(by, them, [(there, len(ours) > 1)]), (begun(by),)
-    return Told(title, lines, right, about, tools, puts=action.do in _PUTS)
+        by = bench.stuck_by(action)
+        tools = (begun(by),)
+    one = Told(
+        title, lines, right, about, tools, puts=action.do in _PUTS, do=action.do, to=onto, by=by
+    )
+    return _stuck((action,), (one,), bench) if action.do == "stick" else one
+
+
+#: Of what was built by itself, when it goes onto the rest.
+WITH_ALL = ", with all that you have built onto it,"
+_BESIDE = ", beside what you have built"
+
+
+def _low(text: str) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def size_of(solid: Placed) -> float:
+    """How much room a placed part takes, by the box round it."""
+    return math.prod(sides_of(solid.bounds))
+
+
+def _main_of(names: Collection[str], bench: Bench) -> str | None:
+    """The part by which a reader knows what was built: the largest of it."""
+    them = [one for one in names if bench.parts[bench.kind(one)].role != "fastener"]
+    return max(them, key=lambda one: size_of(bench.solids[one]), default=None)
+
+
+def _threads(row: Sequence[str], shaft: str, bench: Bench) -> bool:
+    """Whether the shaft goes through one of them at least, or sits in it all the way."""
+    return any(bench.goes_through(shaft, one) for one in dict.fromkeys(row))
+
+
+def _along(action: Action, row: Sequence[str], bench: Bench) -> Told:
+    """How a shaft goes through several things, in the order in which they sit on it.
+
+    What is there already is gone through; what this step brings is put onto the end that has come
+    out, before the shaft goes on.
+
+    Raises:
+        ActionError: one of them is not on the shaft, or the answer has them in another order.
+    """
+    shaft = bench.ones(action.part)[0]
+    given = [bench.ones(name) for name in action.to]
+    named = {one for held in given for one in held}
+    off = [one for one in named if one not in row]
+    if off:
+        msg = f"in the design's shapes {shaft} does not go through {', '.join(sorted(off))}"
+        raise ActionError(msg)
+    on = bench.strung.get(shaft, set()) - named
+    between = [
+        one for one in bench.order([shaft], [*named, *on, *bench.coming])
+        if bench.parts[bench.kind(one)].role != "fastener"
+    ]  # fmt: skip
+    ends = [n for n, one in enumerate(between) if one in named]
+    late = [one for one in between[min(ends) : max(ends) + 1] if one not in named | on]
+    if late:
+        first, last = min(ends), max(ends)
+        msg = (
+            f"{', '.join(dict.fromkeys(late))}: on the shaft between these, and nothing can be "
+            "put there once the shaft has gone through. Name them all in `to`, in this order (a "
+            f"part with two sides may be named once): {_in_order(shaft, between[first : last + 1])}"
+        )
+        raise ActionError(msg)
+    single = [held[0] for held in given if len(held) == 1]
+    ways = [way for way in (list(row), list(reversed(row))) if _follows(single, way)]
+    if not ways:
+        msg = f"`to` has them in another order than the shaft: {_in_order(shaft, row)}"
+        raise ActionError(msg)
+    full = bench.order([shaft], [*named, *on])
+    if on:
+        # What is on it stays at the end that does not go in.
+        rows = (full, full[::-1])
+        ways = [
+            way
+            for way in ways
+            if any([*(one for one in had if one in on), *way] == had for had in rows)
+        ]
+        if not ways:
+            msg = (
+                f"{', '.join(sorted(on))} is on the shaft already and is in the way: "
+                f"{_in_order(shaft, full)}"
+            )
+            raise ActionError(msg)
+    # It begins with something that holds it, where one end has that.
+    ways.sort(key=lambda way: way[0] in bench.coming)
+    way = ways[0]
+    them = bench.counted([shaft]) + _with_all([shaft], bench.joins.get(action), bench)
+    lines = _slid(shaft, way, them, bench)
+    through = [one for one in dict.fromkeys(way) if one not in bench.coming] or way[:1]
+    return Told(
+        f"Push {them} through {bench.counted(through)}", lines, ON_SHAFT,
+        frozenset({shaft, *named}), do=action.do, to=frozenset(named),
+    )  # fmt: skip
+
+
+ON_SHAFT = "Each part on the shaft sits where the picture shows it."
+
+
+def _in_order(shaft: str, row: Sequence[str]) -> str:
+    return f"from one end of {shaft} to the other come {', '.join(row)}"
+
+
+def _follows(given: Sequence[str], row: Sequence[str]) -> bool:
+    """Whether ``given`` are in ``row`` in this order, with others between them or not."""
+    left = iter(row)
+    return all(one in left for one in given)
+
+
+def _slid(shaft: str, way: Sequence[str], them: str, bench: Bench) -> tuple[str, ...]:
+    """The lines that bring a shaft through everything in ``way``, one after the other."""
+    names = {one: in_sentence(bench.parts[bench.kind(one)]) for one in way}
+    alike = Counter(
+        in_sentence(bench.parts[kind]) for one, kind in bench.coming.items() if one != shaft
+    )
+    had: Counter[str] = Counter()
+
+    def called(one: str) -> str:
+        """A loose part, told from those of the same name: "one of the 3 shaft collars"."""
+        name = names[one]
+        many = the([(bench.parts[bench.kind(one)], alike[name])])
+        ours = len({other for other in way if names[other] == name})
+        had[name] += 1
+        if alike[name] == 1:
+            return f"the {name}"
+        if had[name] == 1:
+            return f"one of {many}" if many.startswith("the 2") or ours == 1 else f"one {name}"
+        return f"the last {name}" if had[name] == ours == alike[name] else f"the next {name}"
+
+    def gone(at: int) -> str:
+        """What is there already; one of two sides of it, where the shaft goes through both."""
+        one = way[at]
+        if way.count(one) == 1:
+            return f"the {names[one]}"
+        if one in way[:at]:
+            return f"the other side of the {names[one]}"
+        beside = way[at + 1] if at + 1 < len(way) else None
+        if beside is None or beside == one:
+            return f"one side of the {names[one]}"
+        return f"the side of the {names[one]} that has the {names[beside]} next to it"
+
+    runs: list[tuple[bool, list[int]]] = []
+    for at, one in enumerate(way):
+        # Nothing that is there to hold it: then it begins with the first of the loose ones.
+        loose = one in bench.coming and at > 0
+        if runs and runs[-1][0] is loose:
+            runs[-1][1].append(at)
+        else:
+            runs.append((loose, [at]))
+    lines: list[str] = []
+    for loose, held in runs:
+        if loose:
+            said = " and then ".join(called(way[at]) for at in held)
+            lines.append(f"Put {said} onto the end that has come out.")
+        elif not lines:
+            said = " and then through ".join(gone(at) for at in held)
+            lines.append(f"Push {them} through {said}.{_GENTLY[0]}")
+        else:
+            said = " and then through ".join(gone(at) for at in held)
+            lines.append(f"Push it on through {said}.")
+    return tuple(lines)
 
 
 def _with_all(ours: Collection[str], joined: Collection[str] | None, bench: Bench) -> str:
@@ -925,7 +1311,7 @@ def _with_all(ours: Collection[str], joined: Collection[str] | None, bench: Benc
     rest = [one for one in joined if one not in ours and bench.parts[bench.kind(one)].role != (
         "fastener"
     )]  # fmt: skip
-    return ", with all that you have built onto it," if rest else ""
+    return WITH_ALL if rest else ""
 
 
 #: Whether the part of an action goes round what it goes to.
