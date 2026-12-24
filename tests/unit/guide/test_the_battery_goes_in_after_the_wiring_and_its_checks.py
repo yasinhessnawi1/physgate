@@ -21,8 +21,9 @@ from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.stops import BATTERY_IN, MOTORS_UNCHECKED
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.fixed import BY_CODE, Last
-from physgate.build.guide.writer.sections import Assembly, Building, read
+from physgate.build.guide.writer.sections import Building, read
 from physgate.build.guide.writer.spaces import box, turn
+from physgate.build.guide.writer.steps import Assembly
 
 STRAP = "The pack is held by a 20 mm hook-and-loop strap through the slots.\n"
 

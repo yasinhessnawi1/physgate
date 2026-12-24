@@ -22,8 +22,9 @@ from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import Bench, Making, made
 from physgate.build.guide.writer.joints import Held, held_together
 from physgate.build.guide.writer.said import several
-from physgate.build.guide.writer.sections import Building, _Ordered
+from physgate.build.guide.writer.sections import Building, read
 from physgate.build.guide.writer.spaces import bar, box, drilled, turn
+from physgate.build.guide.writer.steps import Assembly, Ordered
 from physgate.build.guide.writer.tables import (
     forward_of,
     glued_with,
@@ -267,17 +268,15 @@ def _good() -> list[dict[str, Any]]:
 
 def _judged(steps: list[dict[str, Any]], **given: Any) -> tuple[Any, list[str], Building]:  # noqa: ANN401
     """The steps of an answer, and every reason that code has against them."""
-    from physgate.build.guide.writer.sections import Assembly, read
-
     building = _building(**given)
     answer, why = read(Assembly, {"steps": steps})
     assert answer is not None, why
     answer = building._without_later(answer)
     brings, told, reasons = building.brings(answer.steps)
-    ordered = _Ordered(answer, brings, told)
+    ordered = Ordered(answer, brings, told)
     reasons += building.out_of_order(ordered)
     _, done, refused, _ = building.steps(ordered)
-    return done, [*reasons, *refused], building
+    return done, [*reasons, *(one.why for one in refused)], building
 
 
 def test_the_program_brings_each_screw_with_its_own_joint() -> None:
@@ -375,7 +374,7 @@ def test_joints_no_answer_makes_are_made_by_the_program_as_soon_as_they_can_be()
     bare = [_step(*one["brings"]) for one in _good()]
     _, why, building = _judged(bare)
     assert len(why) == 5
-    answer = _Ordered(*_read(building, bare))
+    answer = Ordered(*_read(building, bare))
     never = building.steps(answer)[3]
     _, done, refused, left = building.steps(answer, itself=never)
     assert (refused, left) == ([], [])
@@ -384,7 +383,6 @@ def test_joints_no_answer_makes_are_made_by_the_program_as_soon_as_they_can_be()
 
 
 def _read(building: Building, steps: list[dict[str, Any]]) -> tuple[Any, Any, Any]:
-    from physgate.build.guide.writer.sections import Assembly
 
     answer = Assembly.model_validate({"steps": steps}, strict=False)
     brings, told, _ = building.brings(answer.steps)

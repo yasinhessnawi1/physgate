@@ -185,8 +185,8 @@ def test_the_checker_refuses_power_in_a_guide_without_its_assembly(guide: Guide)
     assert any("the list test_1 leads to power" in one for one in found)
 
 
-def test_an_answer_whose_steps_are_all_refused_ends_in_a_guide_that_stops(tmp_path: Path) -> None:
-    refused = [whole.assembly(whole.step("plate", "nothing_like_it"))] * 3
+def test_an_answer_with_no_step_of_use_ends_in_a_guide_without_an_assembly(tmp_path: Path) -> None:
+    refused = [whole.assembly(whole.step("nothing_like_it"))] * 3
     answers = [Say(answer=one) for one in (whole.places(), *refused, whole.texts())]
     guide = _attempt(tmp_path, *answers)[0].guide
     assert [one.section for one in guide.missing] == ["assembly"]

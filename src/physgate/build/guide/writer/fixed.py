@@ -209,6 +209,11 @@ WASHERS_UNSAID = NO_WASHERS + (
     "Where the design's tables say where they lie, the step says it. Otherwise, a washer usually "
     "lies under the head of a screw, or under a nut."
 )
+#: The line that stops a step of which something did not hold, and was left out.
+DOUBT = (
+    f"Stop here. {ASK} how the parts of this step go together, {FIRST}: this guide could not check "
+    "this step."
+)
 #: Said where something is begun beside the build.
 PUT_ON_LATER = "This part of the robot is built by itself. Step {at} puts it onto the rest."
 #: Said in the step that brings the part at the front, where the design says which way that is.

@@ -39,6 +39,7 @@ from physgate.build.guide.writer.actions import (
     Action,
     ActionError,
     Bench,
+    Verb,
     in_words,
     together,
     told,
@@ -50,7 +51,8 @@ from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
-from physgate.build.guide.writer.sections import Assembly, Building, Placing, _Ordered
+from physgate.build.guide.writer.sections import Building, Placing
+from physgate.build.guide.writer.steps import Assembly, Ordered
 from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
 from physgate.build.guide.writer.work import Sources
 
@@ -460,7 +462,7 @@ def _framed(x: tuple[float, float], half: float, *more: Any) -> Placed:  # noqa:
     )
 
 
-def _two(part: Placed, to: Placed, do: str, **more: Placed) -> Any:  # noqa: ANN401
+def _two(part: Placed, to: Placed, do: Verb, **more: Placed) -> Any:  # noqa: ANN401
     """What is said of ``part`` that comes to ``to``: "block" and "plate" in the words."""
     solids = {"block": part, "plate": to, **more}
     bench = Bench(PARTS, solids, {"block": "block"}, dict.fromkeys(("plate", *more), "plate"), HELD)
@@ -711,7 +713,7 @@ def _order(*steps: tuple[str, ...], held_by: dict[str, str] | None = None) -> li
     building = Building(draft, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     told = {one: at for at, step in enumerate(steps) for one in step if one not in solids}
     brings = [[one for one in step if one in solids] for step in steps]
-    return building.out_of_order(_Ordered(only(Assembly, steps=()), brings, told))
+    return building.out_of_order(Ordered(only(Assembly, steps=()), brings, told))
 
 
 @pytest.mark.parametrize(
@@ -817,10 +819,10 @@ def _beside(*steps: dict[str, Any]) -> tuple[tuple[Any, ...], list[str]]:
     building.__dict__["_held"] = Held(kinds={one: one for one in MAST_SOLIDS})
     given = Assembly.model_validate_json(json.dumps({"steps": steps}))
     brings, named, why = building.brings(given.steps)
-    ordered = _Ordered(given, brings, named)
+    ordered = Ordered(given, brings, named)
     _, done, refused, _ = building.steps(ordered)
     guide.assembly = done
-    why += refused + building.out_of_order(ordered)
+    why += [one.why for one in refused] + building.out_of_order(ordered)
     return done, why + touching(guide, MAST_SOLIDS)  # type: ignore[arg-type]
 
 

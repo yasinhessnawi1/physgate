@@ -17,7 +17,8 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _go
 
 from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.references import References
-from physgate.build.guide.writer.sections import About, Assembly, Texts, schema_of
+from physgate.build.guide.writer.sections import About, Texts, schema_of
+from physgate.build.guide.writer.steps import Assembly
 from physgate.collaborator.call import MOST_SAID, own_error
 from physgate.orchestrator.credentials import REDACTED_TEXT
 

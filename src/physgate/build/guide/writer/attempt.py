@@ -39,7 +39,6 @@ from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.places import resolve
 from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.sections import (
-    Assembly,
     Building,
     Placing,
     Telling,
@@ -50,6 +49,7 @@ from physgate.build.guide.writer.simulation_report import (
     simulated_this_run,
     with_simulation,
 )
+from physgate.build.guide.writer.steps import Assembly
 from physgate.build.guide.writer.work import Sources, Work
 from physgate.orchestrator.exceptions import OrchestratorError
 
