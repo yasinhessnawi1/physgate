@@ -124,8 +124,8 @@ _SAID: Mapping[Verb, tuple[str, tuple[str, ...], str]] = {
 AS_SHOWN = "Each part sits as it does in the picture."
 #: The same where the picture lacks a part of the step.
 AS_FAR_AS_SHOWN = "What the picture shows sits the same way in front of you."
-#: What a screw is turned to: no person without a gauge can be told more.
-_TIGHT = "until it no longer turns easily. Stop there."
+#: How far from the screw a finger presses on the key, in metre, and what one kilogram weighs.
+_ARM_M, _NEWTON = 0.05, 9.81
 _NUTS_ON = "Turn a nut onto each screw with your fingers."
 #: How each kind of joint is made, a line for each thing done, and what is then to be seen. Each
 #: holds for every one of its kind: what depends on the design is said only where the design was
@@ -139,9 +139,10 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
             "Put each screw through its hole, as the picture shows.",
             "{nut}",
             _NUTS_ON,
-            f"Hold the nut with {{spanner}}, and turn the screw with {{key}} {_TIGHT}",
+            "Hold the nut with {spanner}, and turn the screw with {key} until its head and the nut "
+            "touch what is between them.{stop}",
         ),
-        "Nothing you have fastened wobbles",
+        "{right}",
     ),
     "nut_in_pocket": (
         (
@@ -150,9 +151,9 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
             "Lay each nut in its pocket. The pocket keeps it from turning.",
             "{hold}",
             "Hold the nut there with a finger, and put its screw through.",
-            f"Turn each screw with {{key}} {_TIGHT}",
+            "Turn each screw with {key} until its head touches what is under it.{stop}",
         ),
-        "Nothing you have fastened wobbles",
+        "{right}",
     ),
     "metal": (
         (
@@ -160,9 +161,9 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
             "{hold}",
             "Start each screw with your fingers, so that it goes in straight. There is no nut: the "
             "thread is in the metal behind.",
-            f"Turn each screw with {{key}} {_TIGHT}",
+            "Turn each screw with {key} until its head touches what is under it.{stop}",
         ),
-        "The head of each screw lies flat, and nothing you have fastened wobbles",
+        "{right}",
     ),
     "plastic": (
         (
@@ -179,16 +180,57 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
             "Look at the shaft. If it has a flat side, the hole for the set screw must face it.",
             "Put each set screw into its hole in the side of {first}. It has no head: the end with "
             "the hole for the key stays outside.",
-            "Turn the set screw with {key} until its end presses on the shaft, and then "
-            f"{_TIGHT}",
+            "Turn the set screw with {key} until its end touches the shaft.{stop}",
         ),
         "What you have fastened does not slide on its shaft when you pull it lightly",
     ),
     "unknown": (
-        ("{head}", "{hold}", f"Turn each screw with {{key}} {_TIGHT}"),
-        "Nothing you have fastened wobbles",
+        (
+            "{head}",
+            "{hold}",
+            "Turn each screw with {key} until its head touches what is under it.{stop}",
+        ),
+        "{right}",
     ),
 }
+
+
+def tight(joint: Joint, *, plastic: bool) -> tuple[str, str, tuple[str, ...]]:
+    """How a screw that touches is made tight: the end of that line, what is seen, what to know.
+
+    A torque a table states is said as it is, and as a weight a person can feel. It is not used
+    where the design counts on a sleeve that nobody can get: the sleeve would have taken it, and
+    without one the screw crushes the plastic. Where no table has one the screw stops as it
+    touches: a loose screw is seen and can be turned again, and a crushed part cannot.
+    """
+    known = joint.torque if joint.lacks is None else None
+    if known is None:
+        about: tuple[str, ...] = ()
+        if joint.torque is not None:
+            about = (
+                f"The design turns these screws with {joint.torque.value:g} N\u00b7m, and counts "
+                f"on the {joint.lacks} to take it. Without the {joint.lacks} that is too much: it "
+                "squeezes the plastic.",
+            )
+        if plastic and joint.form != "set":
+            stop = " Then stop: turned further, it squeezes the plastic."
+        else:
+            stop = " Then stop."
+        return stop, "The head of each screw touches all the way round, and squeezes nothing", about
+    grams = known.value / _ARM_M / _NEWTON * 1000
+    # Two figures are all that a finger can feel.
+    grams = round(grams, 1 - math.floor(math.log10(grams)))
+    weight = f"{grams / 1000:g} kg" if grams >= 1000 else f"{grams:g} g"  # noqa: PLR2004
+    more = " more than it took to turn it before that" if known.above else ""
+    return (
+        f" Then tighten it with {known.value:g} N\u00b7m{more}, as the design states.",
+        "Nothing you have fastened wobbles",
+        (
+            f"{known.value:g} N\u00b7m is a small torque tool\u2019s figure. Without such a tool: "
+            f"press on the key 5 cm from the screw, as hard as {weight} weighs, and then stop. "
+            f"To feel how hard that is, press on a kitchen scale until it shows {weight}.",
+        ),
+    )
 
 
 def sticking(
@@ -213,6 +255,8 @@ def sticking(
         )
     return (
         "Read what the maker of the glue says: where it goes, and how long it needs to dry.",
+        "Work where there is fresh air, as its maker says: open a window, and do not breathe in "
+        "what rises from the glue.",
         f"Put {by} on {them}, as its maker says.",
         *turned,
         *(f"{one}, as the picture shows." for one, _ in placed),
@@ -543,7 +587,18 @@ def alike(joints: Sequence[Joint], bench: Bench) -> list[Making]:
         names = tuple(short_name(bench.parts[bench.kind(held)]) for held in one.holds)
         screws = tuple(short_name(bench.parts[bench.kind(held)]) for held in one.fasteners)
         gap = None if one.gap is None else (bench.kind(one.gap[0]), one.gap[1])
-        key = names, screws, one.form, one.back, one.lacks, one.past, one.label, one.deep, gap
+        key = (
+            names,
+            screws,
+            one.form,
+            one.back,
+            one.lacks,
+            one.past,
+            one.label,
+            one.deep,
+            one.torque,
+            gap,
+        )
         groups.setdefault(key, []).append(one)
     return [Making(tuple(held)) for held in groups.values()]
 
@@ -675,6 +730,10 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
             "Use no longer screws here, even if they fit: the design records that the hole behind "
             f"them is {first.deep:g} mm deep.",
         )
+    plastic = any(bench.parts[bench.kind(one)].role == "printed" for one in first.holds)
+    stop, seen, about = tight(first, plastic=plastic)
+    if any("{stop}" in one for one in how):
+        remarks = (*remarks, *about)
     if first.gap is not None:
         how = _with_gap(how, first.gap, heads, bench)
     turned = {
@@ -687,9 +746,19 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         "nut": washers.get("nut", ""),
         "key": _with(turned.get("key"), "its key"),
         "spanner": _with(turned.get("nut"), "a spanner"),
+        "stop": stop,
         "first": f"the {in_sentence(bench.parts[bench.kind(heads[0])])}",
     }
     said = [f"{take}. {it} {counted(heads)} to {ends}.", *(one.format(**names) for one in how)]
+    if first.form == "set" and first.torque is None:
+        # It holds by its grip alone, so how far is far enough is felt on what it holds, and
+        # before what measured the gap is taken out.
+        said.insert(
+            len(said) - said[-1].startswith("Take out"),
+            f"Pull {names['first']} lightly. If it slides on the shaft, turn the set screw a "
+            "little further, and pull again.",
+        )
+    right = right.format(right=seen)
     if first.past:
         right += ", and the end of each screw comes out of its nut"
     fasteners = [bench.parts[bench.kind(one)] for held in joints for one in held.fasteners]

@@ -39,15 +39,19 @@ from dataclasses import dataclass
 from physgate.build.guide.schema import (
     MOST_LINES,
     RATED,
+    Above,
+    Angle,
     DoList,
     DoStep,
     Guide,
     Note,
     Part,
+    PointArrow,
     Safety,
     SafetyCategory,
     ShoppingItem,
     Shown,
+    ShownBuild,
     ShownPart,
     ShownSupply,
     Supply,
@@ -57,10 +61,15 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.stops import (
     ASK,
+    BATTERY_IN,
     FIRST,
+    MOTORS_UNCHECKED,
+    batteries_in,
     drawing_of,
     is_question,
+    is_strap,
     is_washer,
+    motors_unchecked,
     on_wires,
     questions,
 )
@@ -72,7 +81,7 @@ from physgate.build.guide.writer.actions import (
     Told,
     sticking,
 )
-from physgate.build.guide.writer.joints import Held, is_strap, screws_said
+from physgate.build.guide.writer.joints import Held, screws_said
 from physgate.build.guide.writer.said import (
     SHARED,
     begun,
@@ -309,6 +318,10 @@ def lacking(name: str, said_at: int | None, *, keeps: bool) -> str:
     )
 
 
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _it(many: bool) -> str:  # noqa: FBT001
     return "them" if many else "it"
 
@@ -352,30 +365,116 @@ def _on_with(
     return lines, said
 
 
-def _battery_in(
-    parts: Mapping[str, Part], live: Sequence[tuple[Part, int]], held: Held
-) -> tuple[list[str], list[str]]:
-    """How the battery goes into its place, with the strap and the slots the design records."""
-    them, many = the(live), sum(n for _, n in live) > 1
-    lines = [_put(them, many)]
-    if many or not _is(live[0][0], _BATTERY):
-        return lines, []
+@dataclass(frozen=True)
+class Last:
+    """How the battery goes into the finished build, by the places and the shapes of the design."""
+
+    #: The placed batteries, and the kinds of the straps that have a place over them.
+    batteries: tuple[str, ...]
+    straps: tuple[str, ...] = ()
+    #: Whether no straight way in was found, and what lies over them: each kind, with its step.
+    shut: bool = False
+    over: tuple[tuple[str, int], ...] = ()
+    #: The joints that hold them.
+    did: tuple[Told, ...] = ()
+    #: Where the finished build is seen from so that they are seen in it.
+    seen_from: tuple[Angle, Angle] | None = None
+
+
+def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | None:
+    """How the battery goes into the robot: after the wiring and its checks, and still unplugged.
+
+    None where ``tests`` stop: then it stays out.
+    """
+    if any(one.stops for one in tests.steps):
+        return None
+    parts = {one.id: one for one in guide.parts}
+    kinds = Counter(one.part for one in guide.instances if one.id in last.batteries)
+    live = [(parts[kind], n) for kind, n in sorted(kinds.items())]
+    them, many = the(live), sum(kinds.values()) > 1
+    it = _it(many)
+    steps = _Steps(BATTERY_IN)
+    steps.add(
+        "See that nothing is left to solder",
+        f"{_capital(them)} {'go' if many else 'goes'} into the robot now, and "
+        f"{'are' if many else 'is'} connected later. Before that, every wire is in its place, "
+        "every check of the wiring is right, and the soldering iron is off.",
+        warning="Never solder while a battery is in the robot.",
+        shows=_shows([], "soldering_iron") if guide.joints != "plugged" else (),
+    )
+    if last.over:
+        over = the((parts[kind], None) for kind, _ in last.over)
+        ns = [str(n) for n in dict.fromkeys(n for _, n in last.over)]
+        where = f"step{'' if len(ns) == 1 else 's'} {several(ns)} of Assemble"
+        steps.add(
+            "Open the way in",
+            f"{_capital(over)} {'covers' if len(last.over) == 1 else 'cover'} the place. Undo "
+            f"what {where} did there, so that {them} can go in.",
+            shows=_shows([kind for kind, _ in last.over]),
+        )
+    straps = [(parts[kind], None) for kind in last.straps]
+    strap = the(straps) if straps else "the strap"
     if held.strapped and held.slots is not None:
-        walls = f"the slots in the walls of {the([(parts[held.slots], None)])}"
-        lines.insert(0, f"Pull a strap through {walls}, and leave it open.")
+        one = strap if straps or held.strap or any(map(is_strap, parts.values())) else "a strap"
+        steps.add(
+            "Lay the strap ready",
+            f"Pull {one} through the slots in the walls of {the([(parts[held.slots], None)])}, "
+            "and leave it open.",
+            shows=_shows([held.slots], *(("strap",) if held.strap is not None else ())),
+        )
+    text = f"Put {them} in {'their places' if many else 'its place'}, as the picture shows."
+    if last.shut and not last.over:
+        text += f" There is no straight way in: tilt {it}, and do not force {it}."
+    if any(drawing_of(one) == "round_cell" for one, _ in live):
+        text += " The plus end of each goes to the mark + of its holder."
     if held.leads is not None:
-        lines.append(
-            "Lead its wires out through the slot in the end wall of "
+        text += (
+            " Lead the wires out through the slot in the end wall of "
             f"{the([(parts[held.leads], None)])}."
         )
-    if not held.strapped:
-        return lines, []
-    lines.append(f"Close the strap over {them}, so that it cannot slide.")
-    if any(map(is_strap, parts.values())):
-        return lines, []
-    return lines, [
-        f"The design holds {them} with a strap, and lists no strap to buy. {ASK} which one fits."
-    ]
+    build: tuple[Shown, ...] = ()
+    if last.seen_from is not None:
+        round_it, over_it = last.seen_from
+        arrow = PointArrow(kind="points_at", at=last.batteries[0])
+        up = Above(value=over_it.value, unit="deg")
+        build = (ShownBuild(kind="build", azimuth=round_it, elevation=up, arrows=(arrow,)),)
+    steps.add(
+        f"Put {them} in",
+        text,
+        right=f"{'They lie' if many else 'It lies'} in place, and no wire is caught under {it}.",
+        warning=f"Leave {it} unplugged, and let no metal touch the ends.",
+        shows=(*_shows(list(kinds)[:3]), *build),
+    )
+    glues = [held.glue[one.id] for one, _ in live if held.glue.get(one.id)]
+    if glues:
+        steps.add(
+            "Stick it on",
+            " ".join(sticking(glues[0], them, [(f"Put {them} in place", many)])),
+        )
+    for told in last.did:
+        lines = " ".join(told.lines)
+        need = f" You need: {several(list(told.tools))}." if told.tools else ""
+        steps.add(told.title, f"{lines}{need}", right=told.right_when)
+    if held.strapped or straps:
+        unknown_one = not straps and held.strap is None and not any(map(is_strap, parts.values()))
+        steps.add(
+            "Close the strap",
+            f"Close {strap} over {them}."
+            + (f" The design lists no strap to buy. {ASK} which one fits." if unknown_one else ""),
+            right=f"{_capital(them)} {'do' if many else 'does'} not slide when you tilt the robot.",
+            shows=_shows(list(last.straps)),
+        )
+    elif not (glues or last.did or last.over):
+        steps.add(
+            "See that it stays there",
+            "Tilt the robot a little to each side, with a hand under it.",
+            right=f"{_capital(them)} {'do' if many else 'does'} not slide.",
+            warning=f"If {'they slide' if many else 'it slides'}, take {it} out again. The design "
+            f"does not say what holds {it}: ask someone who knows it.",
+        )
+    if last.over:
+        steps.add("Close it again", f"Put {over} back, the way {where} shows.")
+    return DoList(id=BATTERY_IN, title="Put the battery in", steps=tuple(steps.held))
 
 
 def _inner(
@@ -478,9 +577,7 @@ def step_words(
             f"Connect nothing to {the(others)} yet: those wires come later in this guide."
         )
     if live:
-        placed, known = _battery_in(parts, live, held)
-        text += placed
-        remarks += known
+        text.append(_put(the(live), sum(n for _, n in live) > 1))
         text.append("Leave it unplugged, and let no metal touch its ends.")
     if loose:
         many = sum(n for _, n in loose) > 1
@@ -761,9 +858,13 @@ def checks(guide: Guide) -> DoList | None:
             right="No bare metal shows, and none of them moves when you turn the robot about.",
             shows=_shows([one.id for one, _ in small]),
         )
-    title = "Leave the battery unplugged" if battery else "Leave the power off"
+    title = "Leave the battery out" if battery else "Leave the power off"
     if power_is_told(guide):
-        text = f"{LAST if battery else LAST_POWER} The section Test says when and how."
+        text = (
+            f"{LAST} The section Test says when it goes in, and how it is connected."
+            if battery
+            else f"{LAST_POWER} The section Test says when and how."
+        )
     else:
         text = NEVER_CONNECTED.format(what="the battery" if battery else "any power")
     steps.add(title, text, stops=True)
@@ -830,7 +931,7 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
     else:
         steps.add(
             "Send it to the board",
-            "Leave the battery unplugged, and see that every check of the wiring is right. Connect "
+            "Leave the battery out, and see that every check of the wiring is right. Connect "
             "the board to the computer with its USB cable. Press the button with the arrow to the "
             "right, which is called Upload.",
             right="The text at the bottom ends with the word SUCCESS.",
@@ -840,7 +941,7 @@ def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
     return DoList(id="program_1", title="Put the program on the board", steps=tuple(steps.held))
 
 
-def to_get(guide: Guide) -> tuple[ShoppingItem, ...]:
+def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # noqa: B008 - frozen
     """The shopping list with what the work itself asks for: known once every step is written."""
     asked: dict[str, list[str]] = {}
     for at, step in enumerate(guide.assembly):
@@ -881,6 +982,17 @@ def to_get(guide: Guide) -> tuple[ShoppingItem, ...]:
             )
         )
     have = {one.name for one in items}
+    if held.strap is not None:
+        items.append(
+            ShoppingItem(
+                source=BY_CODE, id="work_strap", group="Screws and small parts", name=held.strap,
+                why="To hold the battery in its place. The design states its kind and its width, "
+                "and no length: take one that goes round the battery and through the slots, with "
+                "some left to close it.",
+                supplies=("strap",),
+                safety=Safety(category="none"),
+            )
+        )  # fmt: skip
     items += [
         ShoppingItem(
             source=BY_CODE, id=f"work_{at + 1}", group="Tools", name=name, why=why, lab=True,
@@ -997,7 +1109,7 @@ def tests(guide: Guide) -> DoList | None:
             )
             steps.add(
                 "Find plus and minus of the battery",
-                _loose(battery)
+                ("" if batteries_in(guide) else _loose(battery))
                 + (
                     "The ends of the battery are the two metal contacts in its plug: plus is the "
                     "one its red wire goes to, and minus the one of its black wire. "
@@ -1017,8 +1129,8 @@ def tests(guide: Guide) -> DoList | None:
                 "and do not push it in yet. The plus end you measured must face the contact of the "
                 "socket marked +, and the minus end the one marked \u2212."
                 if plug
-                else "Hold the battery beside what it is to be joined to, and do not join them "
-                f"yet. By {where} of the wiring: {joints}.",
+                else "Hold the ends of the battery beside what they are to be joined to, and do "
+                f"not join them yet. By {where} of the wiring: {joints}.",
                 right="The plus end you measured meets the plus side, and the minus end the minus "
                 "side.",
                 warning="A battery the wrong way round can destroy the electronics at once. If you "
@@ -1035,7 +1147,8 @@ def tests(guide: Guide) -> DoList | None:
         steps.add(
             "Hold the robot up",
             "Have someone hold the robot, or stand it on a box, so that its wheels and moving "
-            "parts touch nothing.",
+            "parts are off the ground and touch nothing."
+            + (f" {MOTORS_UNCHECKED}" if motors_unchecked(guide) else ""),
             right="It cannot fall, and what turns touches nothing.",
         )
         steps.add(
@@ -1046,6 +1159,11 @@ def tests(guide: Guide) -> DoList | None:
                 f"of {where} of the wiring. It goes in one way round only: do not force it."
                 if plug
                 else f"Then make the joints of {where} of the wiring: {joints}."
+                + (
+                    " Do not solder them, for the battery is in the robot: use a plug or a clamp."
+                    if battery and guide.joints != "plugged"
+                    else ""
+                )
             ),
             right="Nothing gets hot, smells or smokes.",
             warning=f"{STOP_AT_ONCE} {BATTERY_FIRE}" if battery else STOP_AT_ONCE,
@@ -1079,14 +1197,16 @@ def tests(guide: Guide) -> DoList | None:
         steps.add(
             "Disconnect it again",
             "Disconnect the power before you change anything, and whenever nobody is watching the "
-            "robot.",
+            "robot."
+            + (" Take the battery out before you solder anything again." if battery else ""),
         )
     if not steps.held:
         return None
     title = "First power-up" if live and not lacks else "First tests"
-    return DoList(
-        id="test_1", title=title, intro=_no_moves(guide) if moves else None, steps=tuple(steps.held)
-    )
+    intro = _no_moves(guide) if moves else None
+    if guide.assembly and motors_unchecked(guide):
+        intro = f"{MOTORS_UNCHECKED} {intro or ''}".strip()
+    return DoList(id="test_1", title=title, intro=intro, steps=tuple(steps.held))
 
 
 def troubles(guide: Guide) -> tuple[Trouble, ...]:
@@ -1157,8 +1277,9 @@ def notes(guide: Guide) -> tuple[Note, ...]:
             (
                 "The battery is the greatest danger here",
                 "A lithium battery can catch fire if its two ends touch, or if it is charged "
-                "wrongly. Keep it unplugged until the guide says so. Stop using it if it smells, "
-                f"leaks, or changes its colour or its shape. {BATTERY_FIRE}",
+                "wrongly. Keep it out of the robot, and unplugged, until the guide says so. "
+                "Stop using it if it smells, leaks, or changes its colour or its shape. "
+                f"{BATTERY_FIRE}",
             )
         )
     if "battery" in kinds:

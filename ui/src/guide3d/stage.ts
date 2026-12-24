@@ -214,7 +214,8 @@ export class GuideStage implements Stage {
         at,
         turn,
         twists: part.role === "fastener" && part.drawn?.name !== "washer",
-        step: arrives.get(one.id) ?? 0,
+        // One that no step brings, such as a battery, is only in the finished build.
+        step: arrives.get(one.id) ?? this.guide.assembly.length,
         apart: one.apart === null ? (came.get(one.id) ?? new Vector3()) : vec(one.apart),
       });
     }

@@ -112,6 +112,7 @@ export const SUPPLIES = [
   "solder",
   "soldering_iron",
   "spanner",
+  "strap",
   "tape",
   "wire_spools",
 ] as const;
@@ -136,6 +137,7 @@ export type Source =
   | { readonly kind: "written_after_the_run_by_an_ai" }
   | { readonly kind: "written_after_the_run_by_code" }
   | { readonly kind: "found_after_the_run_by_a_fit_check" }
+  | { readonly kind: "found_after_the_run_by_a_simulation" }
   | { readonly kind: "arranged_after_the_run" }
   | {
       readonly kind: "adjusted_after_the_run";
@@ -396,7 +398,7 @@ export interface Guide {
   readonly missing: ReadonlyMap<GuideSection, readonly string[]>;
   /** What the run's own records leave open in the design. */
   readonly openPoints: readonly GuideNote[];
-  /** What a separate check found after the run, each with the step it is about where known. */
+  /** What a separate check or a simulation found after the run, each with the step it is about where known. */
   readonly foundAfter: readonly (GuideNote & { readonly step: string | null })[];
   readonly ruleWarnings: RuleWarnings;
   readonly facts: readonly (Sourced & { readonly label: string; readonly value: Quantity })[];
@@ -543,6 +545,7 @@ function source(value: unknown): Source {
       "written_after_the_run_by_an_ai",
       "written_after_the_run_by_code",
       "found_after_the_run_by_a_fit_check",
+      "found_after_the_run_by_a_simulation",
       "arranged_after_the_run",
       "adjusted_after_the_run",
       "fitted_after_the_run",

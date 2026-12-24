@@ -5,9 +5,11 @@ import type {
   DoList,
   DoStep,
   Guide,
+  GuideNote,
   RunEnd,
   ShoppingItem,
   Shown,
+  Source,
   WiringStep,
 } from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
@@ -190,19 +192,14 @@ export function Overview() {
           </ul>
         </section>
       )}
-      {guide.foundAfter.length > 0 && (
-        <section aria-label={COPY.foundAfter}>
-          <h3>{COPY.foundAfter}</h3>
-          <ul className="pg-guide-notes">
-            {guide.foundAfter.map((one) => (
-              <li key={one.title}>
-                <h4>{one.title}</h4>
-                <p>{one.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Found
+        title={COPY.simulated}
+        of={guide.foundAfter.filter((one) => bySimulation(one.source))}
+      />
+      <Found
+        title={COPY.foundAfter}
+        of={guide.foundAfter.filter((one) => !bySimulation(one.source))}
+      />
       {guide.unplaced.length > 0 && (
         <section aria-label={COPY.noPosition}>
           <h3>{COPY.noPosition}</h3>
@@ -253,6 +250,25 @@ export function Overview() {
         ].map((one) => one.source)}
       />
     </>
+  );
+}
+
+const bySimulation = (from: Source): boolean => from.kind === "found_after_the_run_by_a_simulation";
+
+function Found({ title, of }: { readonly title: string; readonly of: readonly GuideNote[] }) {
+  if (of.length === 0) return null;
+  return (
+    <section aria-label={title}>
+      <h3>{title}</h3>
+      <ul className="pg-guide-notes">
+        {of.map((one) => (
+          <li key={one.title}>
+            <h4>{one.title}</h4>
+            <p>{one.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

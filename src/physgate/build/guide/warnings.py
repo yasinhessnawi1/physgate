@@ -31,6 +31,7 @@ from physgate.build.guide.schema import (
     Safety,
     SafetyCategory,
 )
+from physgate.build.guide.stops import BATTERY_IN, is_battery
 
 #: The highest voltages a guide may lead a person to build with: alternating current, and direct
 #: current. Where a net does not say which it is, the lower one holds.
@@ -81,12 +82,12 @@ def _lithium(name: str) -> str:
 def _unplugged(name: str, *, told: bool) -> str:
     if not told:
         return (
-            f"Leave {name} unplugged. This guide does not have the steps that must come before it "
-            "is connected."
+            f"Keep {name} out of the robot and unplugged. This guide does not have the steps that "
+            "must come before it is connected."
         )
     return (
-        f"Leave {name} unplugged until the first power-up step. Do not build or wire anything "
-        "while it is connected."
+        f"Keep {name} out of the robot until the wiring is done and checked, and unplugged until "
+        "the first power-up step. Do not build, wire or solder anything while it is in the robot."
     )
 
 
@@ -299,9 +300,15 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
     for left in guide.unplaced:
         if left.step is not None:
             comes(left.part, left.step)
+    into = next((one.id for one in guide.tests if one.id == BATTERY_IN), None)
+    for part in guide.parts:
+        # A battery goes in by a list of its own, once the wiring is done.
+        if into is not None and is_battery(part):
+            steps[part.id].append(("list", into))
     wiring = (WIRING,) if guide.wiring else ()
     # Power comes first from the computer's cable, and then from the battery: each has its list.
-    first = tuple(("list", one.id) for one in (*guide.program[:1], *guide.tests[:1]))
+    power = [one for one in guide.tests if one.id != into]
+    first = tuple(("list", one.id) for one in (*guide.program[:1], *power[:1]))
     told = connects(guide)
     # A fuse and the holder it goes into are one thing to warn of in the step that brings both.
     fused = {

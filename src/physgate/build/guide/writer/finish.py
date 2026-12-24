@@ -6,12 +6,13 @@ found here from the solids, so no angle and no distance is ever an author's.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from physgate.build.guide.schema import (
     ArrangedAfter,
     AssemblyStep,
     Cable,
+    Drawing,
     Guide,
     Length,
     Move,
@@ -38,6 +39,22 @@ CABLE_MM = 1.2
 STRETCHES = frozenset({"o_ring"})
 
 
+def _drawings(resolved: Resolved) -> dict[str, Drawing | None]:
+    return {one.id: None if one.drawn is None else one.drawn.name for one in resolved.parts}
+
+
+def on_the_way(resolved: Resolved) -> Callable[[str, str], float]:
+    """How much two placed parts may share while one of them comes in."""
+    kinds = {one.id: one.part for one in resolved.instances}
+    drawing = _drawings(resolved)
+
+    def allowed(one: str, other: str) -> float:
+        fit = fit_of(drawing[kinds[one]], drawing[kinds[other]])
+        return LEAST_SHARED_MM3 if fit is None else fit[0] + ON_THE_WAY_MM3
+
+    return allowed
+
+
 def with_views(
     guide: Guide, resolved: Resolved, brings: Sequence[Sequence[str]]
 ) -> tuple[Guide, tuple[str, ...]]:
@@ -46,12 +63,8 @@ def with_views(
     ``brings`` is the placed parts each step brings, in the order they come in.
     """
     kinds = {one.id: one.part for one in resolved.instances}
-    drawing = {one.id: None if one.drawn is None else one.drawn.name for one in resolved.parts}
-
-    def allowed(one: str, other: str) -> float:
-        fit = fit_of(drawing[kinds[one]], drawing[kinds[other]])
-        return LEAST_SHARED_MM3 if fit is None else fit[0] + ON_THE_WAY_MM3
-
+    drawing = _drawings(resolved)
+    allowed = on_the_way(resolved)
     there: dict[str, Placed] = {}
     steps: list[AssemblyStep] = []
     unseen: list[str] = []
@@ -68,6 +81,9 @@ def with_views(
                 unseen.append(step.id)
         moves.append(coming)
         steps.append(step.model_copy(update=changed))
+    # What goes in after the last step, with the battery, is there in the finished build.
+    late = [one.id for one in guide.instances if one.id not in there]
+    moves.append(moves_in(late, there, resolved.solids, kinds, allowed)[0])
     apart = pulled_apart(moves, resolved.solids)
     placed = tuple(one.model_copy(update={"apart": apart.get(one.id)}) for one in guide.instances)
     return guide.model_copy(update={"assembly": tuple(steps), "instances": placed}), tuple(unseen)
@@ -93,22 +109,24 @@ def with_cables(guide: Guide, resolved: Resolved) -> Guide:
 
     A pair is drawn only where one placed part is each side: of two motors of one kind, nothing
     tells which the wiring means. A cable no way is found for is left out: it is a picture only.
+    So is the battery's: it is not there in any step.
     """
     of_part: dict[str, list[str]] = {}
     for one in guide.instances:
         of_part.setdefault(one.part, []).append(one.id)
-    counts = {part: resolved.numbers.get(part) for part in of_part}
-    alone = {
-        part: names[0]
-        for part, names in of_part.items()
-        if len(names) == 1
-        and (counts[part] is None or list(counts.values()).count(counts[part]) == 1)
-    }
     when = {
         name: at
         for at, step in enumerate(guide.assembly)
         for move in step.arrivals
         for name in move.instances
+    }
+    counts = {part: resolved.numbers.get(part) for part in of_part}
+    alone = {
+        part: names[0]
+        for part, names in of_part.items()
+        if len(names) == 1
+        and names[0] in when
+        and (counts[part] is None or list(counts.values()).count(counts[part]) == 1)
     }
     pairs = {
         frozenset((alone[a], alone[b])): (alone[a], alone[b], a, b, one)

@@ -176,6 +176,7 @@ Supply = Literal[
     "solder",
     "soldering_iron",
     "spanner",
+    "strap",
     "tape",
     "wire_spools",
 ]
@@ -315,6 +316,12 @@ class FromFitCheck(_Held):
     """Found after the run by a separate check of how the parts fit. Never the run's own record."""
 
     kind: Literal["found_after_the_run_by_a_fit_check"]
+
+
+class FromSimulation(_Held):
+    """Found after the run by a simulation of the robot, and not on a real one."""
+
+    kind: Literal["found_after_the_run_by_a_simulation"]
 
 
 class ArrangedAfter(_Held):
@@ -1038,9 +1045,11 @@ class OpenPoint(_Held):
 
 #: What a check after the run can find: two parts in one place, a screw of another size than its
 #: hole, a part that nothing holds or that hangs on its own wires, a screw longer than it needs to
-#: be, gears drawn without teeth, a part it could not look at, and what it could not decide.
+#: be, gears drawn without teeth, a part it could not look at, and what it could not decide. Of a
+#: simulation: that the robot fell and stood in no way it was tried, or any other outcome.
 Found = Literal[
     "clash",
+    "fell",
     "gears",
     "hangs_on_wires",
     "held_by_nothing",
@@ -1048,7 +1057,9 @@ Found = Literal[
     "misfit",
     "not_decided",
     "not_placed",
+    "simulated",
 ]
+_SIMULATED: frozenset[str] = frozenset({"fell", "simulated"})
 
 
 class FoundAfter(_Held):
@@ -1058,9 +1069,16 @@ class FoundAfter(_Held):
 
     title: Line
     text: Text
-    source: FromFitCheck
+    source: Annotated[FromFitCheck | FromSimulation, Field(discriminator="kind")]
     #: The first step in which every part it is about is there; none where that is not known.
     step: Id | None = None
+
+    @model_validator(mode="after")
+    def _of_its_own_check(self) -> Self:
+        if isinstance(self.source, FromSimulation) != (self.what in _SIMULATED):
+            msg = "an outcome of a simulation is what a simulation finds, and nothing else is"
+            raise ValueError(msg)
+        return self
 
 
 class Missing(_Held):

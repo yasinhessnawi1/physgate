@@ -18,13 +18,14 @@ from typing import Literal
 
 from physgate.build.guide.schema import Cylinder, Part
 from physgate.build.guide.solids import Placed, Vec, plus, turned
-from physgate.build.guide.stops import drawing_of
+from physgate.build.guide.stops import drawing_of, is_strap
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import NUTS, SCREWS, Resolved
 from physgate.build.guide.writer.said import is_power, short_name
 from physgate.build.guide.writer.tables import (
     Listed,
     TableRow,
+    Torque,
     also_fitted,
     deep_behind,
     gap_between,
@@ -36,8 +37,10 @@ from physgate.build.guide.writer.tables import (
     rows_in,
     size_said,
     slots_of,
+    strap_of,
     strapped,
     taller_inside,
+    tightened,
     turned_back,
 )
 from physgate.build.guide.writer.work import Sources
@@ -85,6 +88,8 @@ class Joint:
     gap: tuple[str, float] | None = None
     #: Whether the end of the screw stands out of its nut.
     past: bool = False
+    #: How tight the design turns its screw, where a table says it.
+    torque: Torque | None = None
 
     @property
     def fasteners(self) -> tuple[str, ...]:
@@ -113,6 +118,8 @@ class Held:
     keeps: frozenset[str] = frozenset()
     #: Whether a strap holds the battery, and the parts with slots for it and for its wires.
     strapped: bool = False
+    #: What strap it is, by its kind and its width, where the design says both.
+    strap: str | None = None
     slots: str | None = None
     leads: str | None = None
     #: The parts whose taller edge points to the middle of the build.
@@ -255,7 +262,8 @@ def _placed(resolved: Resolved, of: Mapping[str, Part], rows: Sequence[TableRow]
                 joint, label=label, back=None if back is None else back[0],
                 lacks=None if more is None or known else more[0],
             )  # fmt: skip
-        found.append(joint)
+        torque = tightened(rows, label, is_set=joint.form == "set")
+        found.append(replace(joint, torque=torque))
     return found
 
 
@@ -323,11 +331,6 @@ NO_STRAP = "No strap to buy"
 NO_STRAP_TEXT = "The design\u2019s own table holds the battery by a strap, and no list has one."
 
 
-def is_strap(part: Part) -> bool:
-    """Whether a part is a strap, by its name."""
-    return re.search(r"\bstrap\b", part.name, re.IGNORECASE) is not None
-
-
 def _names_of(part: Part, resolved: Resolved) -> list[str]:
     """What a table of the run may call a part: its name, its id, and its row in the run's list."""
     row = [resolved.rows[part.id][1]] if part.id in resolved.rows else []
@@ -378,11 +381,14 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     strap, leads = _with_slots(resolved.parts, rows)
     strap_in = strapped(rows)
     # The one thing a reader has to get that no list of the design has.
-    no_strap = strap_in is not None and not any(map(is_strap, resolved.parts))
+    listed_one = any(map(is_strap, resolved.parts))
+    strap_is = None if strap_in is None or listed_one else strap_of(sources)
+    no_strap = strap_in is not None and not listed_one and strap_is is None
     lacks = {one.lacks for one in joints if one.lacks is not None}
     return Held(
         keeps=frozenset(one for one in lacks if kept_from_squeezing(rows, one)),
-        strapped=strap_in is not None, slots=strap, leads=leads,
+        strapped=strap_in is not None, strap=None if strap_is is None else strap_is[0],
+        slots=strap, leads=leads,
         inside=frozenset(
             one.id
             for one in resolved.parts

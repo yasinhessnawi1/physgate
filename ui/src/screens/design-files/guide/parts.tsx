@@ -286,6 +286,8 @@ export function Sources({
               COPY.byCode
             ) : one.kind === "found_after_the_run_by_a_fit_check" ? (
               COPY.byFitCheck
+            ) : one.kind === "found_after_the_run_by_a_simulation" ? (
+              COPY.bySimulation
             ) : (
               COPY.written
             )}

@@ -20,6 +20,7 @@ from physgate.build.guide.schema import (
     AssemblyStep,
     Drawing,
     Found,
+    FromSimulation,
     Guide,
     Part,
     SafetyCategory,
@@ -40,7 +41,7 @@ _HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
 #: The ends such a part has.
 _ENDS = 2
 #: What a check found after the run that no person may build past without an answer.
-FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
+FOUND_STOPS: frozenset[Found] = frozenset({"clash", "fell", "held_by_nothing"})
 #: The words of a question that has to be answered first.
 ASK = "Ask someone who knows the design"
 FIRST = "before you go on"
@@ -48,6 +49,40 @@ FIRST = "before you go on"
 NO_ASSEMBLY = (
     "This guide has no assembly steps, so it cannot say when the robot is whole and may get power."
 )
+
+
+#: The list that puts the battery into the robot: after the wiring and its checks, and before the
+#: first power-up.
+BATTERY_IN = "battery_in"
+_BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
+#: Said of a design whose motors no simulation has turned.
+MOTORS_UNCHECKED = (
+    "Nobody has checked which way its motors turn. They may turn the other way than its program "
+    "expects."
+)
+
+
+def is_battery(part: Part) -> bool:
+    """Whether a part is a battery or a cell."""
+    return part.safety is not None and part.safety.category in _BATTERIES
+
+
+def is_strap(part: Part) -> bool:
+    """Whether a part is a strap, by its picture or its name."""
+    return drawing_of(part) == "strap" or bool(re.search(r"\bstrap\b", part.name, re.IGNORECASE))
+
+
+def batteries_in(guide: Guide) -> frozenset[str]:
+    """The placed batteries of a guide."""
+    them = {one.id for one in guide.parts if is_battery(one)}
+    return frozenset(one.id for one in guide.instances if one.part in them)
+
+
+def motors_unchecked(guide: Guide) -> bool:
+    """Whether the guide has a motor, and no simulation has said what its robot does."""
+    kinds = {one.safety.category for one in guide.parts if one.safety is not None}
+    told = any(isinstance(one.source, FromSimulation) for one in guide.found_after)
+    return "motor" in kinds and not told
 
 
 def drawing_of(part: Part) -> str:
@@ -192,6 +227,11 @@ def questions(guide: Guide) -> tuple[str, ...]:
         found.append(
             f"Steps {', '.join(numbers[:-1])} and {numbers[-1]} of Assemble stop with a question."
         )
-    if any(one.step is None and one.what in FOUND_STOPS for one in guide.found_after):
+    if any(one.what == "fell" for one in guide.found_after):
+        found.append("In a simulation the robot fell: the page Overview says more.")
+    if any(
+        one.step is None and one.what in FOUND_STOPS and one.what != "fell"
+        for one in guide.found_after
+    ):
         found.append("A check found a fault in how the parts fit: the page Overview says which.")
     return tuple(found)

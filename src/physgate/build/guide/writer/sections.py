@@ -39,7 +39,15 @@ from physgate.build.guide.schema import (
     Text,
 )
 from physgate.build.guide.solids import touches
-from physgate.build.guide.stops import drawing_of, is_question, is_washer, on_wires
+from physgate.build.guide.stops import (
+    BATTERY_IN,
+    drawing_of,
+    is_battery,
+    is_question,
+    is_strap,
+    is_washer,
+    on_wires,
+)
 from physgate.build.guide.warnings import gives_power
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import (
@@ -55,7 +63,7 @@ from physgate.build.guide.writer.actions import (
 from physgate.build.guide.writer.catalogue import shown
 from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
-from physgate.build.guide.writer.finish import finished
+from physgate.build.guide.writer.finish import finished, on_the_way
 from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together
 from physgate.build.guide.writer.meshes import middle_of
@@ -65,6 +73,7 @@ from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.said import is_power, the
 from physgate.build.guide.writer.spaces import length, position
 from physgate.build.guide.writer.tables import forward_of
+from physgate.build.guide.writer.views import camera_of, moves_in
 from physgate.build.guide.writer.words import unlisted
 from physgate.build.guide.writer.work import Sources, Work
 
@@ -208,9 +217,105 @@ class Building:
     _acted_ill: _Ordered | None = None
 
     @cached_property
-    def held(self) -> Held:
-        """How the design holds its parts together."""
+    def _held(self) -> Held:
         return held_together(self.resolved, self.sources, self.boards)
+
+    @cached_property
+    def held(self) -> Held:
+        """How the design holds its parts together, but for what holds its battery."""
+        late = {one.screw for one in self._last_joints}
+        return replace(
+            self._held, joints=tuple(one for one in self._held.joints if one.screw not in late)
+        )
+
+    @cached_property
+    def _batteries(self) -> frozenset[str]:
+        them = {one.id for one in self.draft.guide.parts if is_battery(one)}
+        return frozenset(one.id for one in self.resolved.instances if one.part in them)
+
+    @cached_property
+    def _last_joints(self) -> tuple[Joint, ...]:
+        return tuple(one for one in self._held.joints if self._batteries & set(one.holds))
+
+    @cached_property
+    def later(self) -> frozenset[str]:
+        """The placed parts that go in after the wiring: the battery, its strap and its screws.
+
+        Nobody wires or solders beside a battery, so no step of the assembly brings one.
+        """
+        parts = {one.id: one for one in self.draft.guide.parts}
+        straps = {
+            one.id
+            for one in self.resolved.instances
+            if one.id in self.resolved.solids
+            and is_strap(parts[one.part])
+            and any(self._touch(one.id, battery) for battery in self._batteries)
+        }
+        screws = {name for joint in self._last_joints for name in joint.fasteners}
+        return self._batteries | straps | screws
+
+    def _touch(self, one: str, other: str) -> bool:
+        return touches(self.resolved.solids[one], self.resolved.solids[other], TOUCH_MM)
+
+    def _without_later(self, given: Assembly) -> Assembly:
+        """The answer without what no step brings: a step that was about nothing else goes too."""
+        here = {one.part for one in self.resolved.instances if one.id not in self.later}
+        them = self.later | {one.part for one in self.resolved.instances} - here
+        steps: list[Step] = []
+        for step in given.steps:
+            brings = tuple(one for one in step.brings if one not in them)
+            actions: list[Action] = []
+            for one in step.actions:
+                to = tuple(name for name in one.to if name not in them)
+                if one.part not in them and (to or not one.to):
+                    actions.append(one.model_copy(update={"to": to}))
+            if brings or actions or not step.brings:
+                kept = {"brings": brings, "actions": tuple(actions)}
+                steps.append(step.model_copy(update=kept))
+        return given.model_copy(update={"steps": tuple(steps)}) if steps else given
+
+    def last_of_all(self, guide: Guide) -> fixed.Last | None:
+        """How the battery goes into the finished build of ``guide``; none where it has no place."""
+        if not self._batteries:
+            return None
+        solids = self.resolved.solids
+        kinds = {one.id: one.part for one in self.resolved.instances}
+        parts = {one.id: one for one in guide.parts}
+        there = {name: solid for name, solid in solids.items() if name not in self.later}
+        them, allowed = sorted(self._batteries), on_the_way(self.resolved)
+        coming, shut = moves_in(them, there, solids, kinds, allowed)
+        camera, seen = camera_of(BATTERY_IN, coming, solids, kinds)
+        over = {
+            name
+            for name in there
+            if parts[kinds[name]].role != "fastener"
+            and any(self._covers(name, one) for one in shut)
+        }
+        # Only what the battery goes in without is worth undoing.
+        bare = {name: solid for name, solid in there.items() if name not in over}
+        if moves_in(them, bare, solids, kinds, allowed)[1]:
+            over = set()
+        at = {
+            kinds[name]: n + 1
+            for n, step in enumerate(guide.assembly)
+            for move in step.arrivals
+            for name in move.instances
+            if name in over
+        }
+        bench = Bench(
+            parts, solids, {name: kinds[name] for name in self.later},
+            {name: kinds[name] for name in there}, self._held,
+        )  # fmt: skip
+        return fixed.Last(
+            batteries=tuple(sorted(self._batteries)),
+            straps=tuple(sorted({kinds[one] for one in self.later if is_strap(parts[kinds[one]])})),
+            shut=bool(shut),
+            over=tuple(sorted(at.items(), key=lambda one: (one[1], one[0]))),
+            did=tuple(in_words(alike(self._last_joints, bench), bench)),
+            seen_from=(camera.azimuth, camera.elevation)
+            if seen and camera.elevation.value > 0
+            else None,
+        )
 
     @cached_property
     def forward(self) -> str | None:
@@ -257,7 +362,7 @@ class Building:
         # A placed part named alone goes with its own step, whichever step names its kind.
         alone = {name for step in steps for name in step.brings if name in part_of}
         # What fastens a joint comes with it, in whatever step that is made.
-        with_joint = {name for joint in self.held.joints for name in joint.fasteners}
+        with_joint = {name for joint in self.held.joints for name in joint.fasteners} | self.later
         by_code = {part_of[name] for name in with_joint} | set(self.held.small)
         part_of = {name: part for name, part in part_of.items() if name not in with_joint}
         for at, step in enumerate(steps):
@@ -289,6 +394,7 @@ class Building:
         given, why = read(Assembly, answer)
         if given is None:
             return why
+        given = self._without_later(given)
         brings, told, reasons = self.brings(given.steps)
         ordered = _Ordered(given, brings, told)
         reasons += self.out_of_order(ordered)
@@ -423,11 +529,12 @@ class Building:
 
     def _keeps(self, name: str, source: str) -> bool:
         """Whether a part lies against a source of power, or over it, as a strap or a lid does."""
-        one, other = self.resolved.solids[name], self.resolved.solids[source]
-        if touches(one, other, TOUCH_MM):
-            return True
-        (low, high), (under, top) = one.bounds, other.bounds
-        over = all(low[i] < top[i] and high[i] > under[i] for i in (0, 1))
+        return self._touch(name, source) or self._covers(name, source)
+
+    def _covers(self, name: str, under: str) -> bool:
+        """Whether a part lies over another."""
+        (low, high), (start, top) = (self.resolved.solids[one].bounds for one in (name, under))
+        over = all(low[i] < top[i] and high[i] > start[i] for i in (0, 1))
         return over and low[2] >= top[2] - TOUCH_MM
 
     def steps(

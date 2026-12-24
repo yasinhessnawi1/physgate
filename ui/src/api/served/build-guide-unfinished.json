@@ -158,6 +158,7 @@
         "drawn": {
           "datasheet": null,
           "name": "screw_socket",
+          "power": null,
           "resistance": null,
           "sizes": {
             "length": {
@@ -224,6 +225,7 @@
         "drawn": {
           "datasheet": null,
           "name": "washer",
+          "power": null,
           "resistance": null,
           "sizes": {
             "height": {
@@ -284,6 +286,7 @@
         "drawn": {
           "datasheet": null,
           "name": "nut",
+          "power": null,
           "resistance": null,
           "sizes": {
             "across_flats": {
@@ -340,6 +343,7 @@
         "drawn": {
           "datasheet": null,
           "name": "tb6612_carrier",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -397,6 +401,7 @@
         "drawn": {
           "datasheet": null,
           "name": "xt60_socket",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -994,7 +999,7 @@
     "tests": [
       {
         "id": "try",
-        "intro": null,
+        "intro": "Nobody has checked which way its motors turn. They may turn the other way than its program expects.",
         "rule_warnings": [
           {
             "rule": "first_power_up",
@@ -1155,7 +1160,7 @@
     "wiring_rule_warnings": [
       {
         "rule": "battery_unplugged",
-        "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
+        "text": "Keep LiPo battery out of the robot and unplugged. This guide does not have the steps that must come before it is connected."
       },
       {
         "rule": "fuse",
@@ -1181,6 +1186,6 @@
     }
   },
   "progress": null,
-  "sha256": "79d886e5aebda38cc6b2d279e51a68d3db1031b188c575b04c06dac11c95c6b4",
+  "sha256": "26921a9e8027c0b2a07c084cdec39e6efe166600a275c824a315a426a2128666",
   "state": "shown"
 }

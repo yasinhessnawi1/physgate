@@ -476,6 +476,7 @@
         "drawn": {
           "datasheet": null,
           "name": "screw_socket",
+          "power": null,
           "resistance": null,
           "sizes": {
             "length": {
@@ -538,6 +539,7 @@
         "drawn": {
           "datasheet": null,
           "name": "washer",
+          "power": null,
           "resistance": null,
           "sizes": {
             "height": {
@@ -594,6 +596,7 @@
         "drawn": {
           "datasheet": null,
           "name": "nut",
+          "power": null,
           "resistance": null,
           "sizes": {
             "across_flats": {
@@ -646,6 +649,7 @@
         "drawn": {
           "datasheet": null,
           "name": "tb6612_carrier",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -699,6 +703,7 @@
         "drawn": {
           "datasheet": null,
           "name": "xt60_socket",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -904,7 +909,7 @@
     "tests": [
       {
         "id": "try",
-        "intro": null,
+        "intro": "Nobody has checked which way its motors turn. They may turn the other way than its program expects.",
         "rule_warnings": [],
         "steps": [
           {
@@ -1031,6 +1036,6 @@
     }
   },
   "progress": null,
-  "sha256": "1eb00255ecc0304538e98aa775188273983bd1f88bb71b320c78038c8e682206",
+  "sha256": "464e70b1299ee4cb8f300fbb3725e256d85e021ad63c96c2d4ca7058e4b16b7a",
   "state": "shown"
 }

@@ -35,6 +35,7 @@ from physgate.build.guide.writer.call import LOGIN_REFUSED, Section, Writer, Wri
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import Draft, draft, without_steps
 from physgate.build.guide.writer.fit_report import FitReport, of_this_run, with_findings
+from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.places import resolve
 from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.sections import (
@@ -168,15 +169,20 @@ def sent_its_own_way(program: bytes) -> bool:
     return re.search(r"(?m)^\s*upload_(?:protocol|command)\s*=", settings) is not None
 
 
-def finished_by_code(guide: Guide) -> Guide:
+def finished_by_code(
+    guide: Guide,
+    held: Held = Held(),  # noqa: B008 - frozen
+    last: fixed.Last | None = None,
+) -> Guide:
     """``guide`` with its tests, what to know first and what may go wrong, and the way on."""
     tests = fixed.tests(guide)
+    battery = None if tests is None or last is None else fixed.battery_in(guide, tests, held, last)
     guide = guide.model_copy(
         update={
-            "tests": () if tests is None else (tests,),
+            "tests": tuple(one for one in (battery, tests) if one is not None),
             "troubles": fixed.troubles(guide),
             "notes": fixed.notes(guide),
-            "shopping": fixed.to_get(guide),
+            "shopping": fixed.to_get(guide, held),
         }
     )
     if not guide.assembly or guide.assembly[-1].link is not None or guide.assembly[-1].stops:
@@ -184,8 +190,8 @@ def finished_by_code(guide: Guide) -> Guide:
     then: Literal["program", "test"] | None = (
         "program" if guide.program else "test" if guide.tests else None
     )
-    last = guide.assembly[-1].model_copy(update={"link": then})
-    return guide.model_copy(update={"assembly": (*guide.assembly[:-1], last)})
+    end = guide.assembly[-1].model_copy(update={"link": then})
+    return guide.model_copy(update={"assembly": (*guide.assembly[:-1], end)})
 
 
 @dataclass
@@ -201,6 +207,8 @@ class _Attempt:
         self.failed: list[Failed] = []
         self.call_failed: str | None = None
         self.solids: dict[str, Placed] = {}
+        self.held = Held()
+        self.last: fixed.Last | None = None
 
     def ask(self, section: Section) -> Written:
         """One section's answer.
@@ -262,7 +270,7 @@ class _Attempt:
         if program is not None:
             steps = fixed.program(guide, PROGRAM, own_way=sent_its_own_way(program))
             guide = guide.model_copy(update={"program": () if steps is None else (steps,)})
-        guide = finished_by_code(guide)
+        guide = finished_by_code(guide, self.held, self.last)
         if program is not None and guide.program:
             files = {**files, PROGRAM: program}
             listed = Listed(
@@ -285,7 +293,12 @@ class _Attempt:
             Section(
                 name="assembly",
                 prompt=prompts.assembly(
-                    self.work, held.guide, building.resolved, self.sources, building.held
+                    self.work,
+                    held.guide,
+                    building.resolved,
+                    self.sources,
+                    building.held,
+                    building.later,
                 ),
                 schema=schema_of(Assembly),
                 judge=building.judge,
@@ -296,6 +309,8 @@ class _Attempt:
             self.missing("assembly", asked, "assembly")
             return without_steps(held.guide), held.files
         self.solids = building.resolved.solids
+        self.held = building.held
+        self.last = building.last_of_all(guide)
         return guide, held.files
 
     def told(self, guide: Guide) -> Guide:
@@ -343,7 +358,11 @@ def _capped(data: bytes | None, most: int) -> bytes | None:
 
 
 def attempt(
-    work: Work, log: bytes, writer: Writer | None, tell: Tell, fit: FitReport | None = None
+    work: Work,
+    log: bytes,
+    writer: Writer | None,
+    tell: Tell,
+    fit: FitReport | None = None,
 ) -> Made:
     """Write one guide of the run whose work and log these are. ``tell`` hears each stage.
 

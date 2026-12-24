@@ -319,6 +319,93 @@ def strapped(rows: Sequence[TableRow]) -> str | None:
     )
 
 
+#: The one thing read from a sentence, or from a comment of a program of the design, and not from
+#: a cell: how wide the strap is. It says what to buy, and nobody does anything by it.
+_STRAP = re.compile(
+    r"\b(\d{1,3}(?:\.\d)?) mm (?:wide )?(hook[- ]and[- ]loop|webbing|rubber) strap\b", re.IGNORECASE
+)
+_REFUSED = re.compile(r"\b(?:no|not|never|nor|neither|cannot|without|instead)\b", re.IGNORECASE)
+
+
+def strap_of(sources: Sources) -> tuple[str, str] | None:
+    """The strap the design holds its battery by, "Hook-and-loop strap, 20 mm wide", and the file.
+
+    None where no file says its kind and its width, or two of them say two things.
+    """
+    found: dict[str, str] = {}
+    for name in sources.work.names:
+        if not (name.startswith("modules/") and name.endswith((".md", ".py"))):
+            continue
+        for line in sources.lines(name):
+            for said in _STRAP.finditer(line):
+                # One that is only one of two counts too: then there are two, and none is taken.
+                if _REFUSED.search(line[: said.start()].rpartition(". ")[2]):
+                    continue
+                kind = "-".join(re.split(r"[- ]", said[2].lower()))
+                found.setdefault(f"{kind.capitalize()} strap, {said[1]} mm wide", name)
+    return next(iter(found.items())) if len(found) == 1 else None
+
+
+@dataclass(frozen=True)
+class Torque:
+    """How tight a table says a screw is turned."""
+
+    #: In newton metre.
+    value: float
+    #: Whether it is what is added to what turns the screw before it is tight.
+    above: bool
+
+
+_NM = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s?(c?)N\s?[*\u00b7\u22c5.]?\s?m\b")
+_CODE = r"\b([A-Z])(\d{1,2})\b"
+
+
+def _codes(text: str) -> set[str]:
+    """The joints a text names by a letter and a number: "J1 to J4" is four of them."""
+    found = {a + b for a, b in re.findall(_CODE, text)}
+    for a, low, b, high in re.findall(_CODE + r"\s?(?:to|-|\u2013)\s?" + _CODE, text):
+        if a == b:
+            found |= {f"{a}{n}" for n in range(int(low), int(high) + 1)}
+    return found
+
+
+def tightened(rows: Sequence[TableRow], joint: str, *, is_set: bool) -> Torque | None:
+    """How tight a table says the screws of ``joint`` are turned; none where two say two things.
+
+    A row about the tightening torque names the joints a figure is for, by their name, by a letter
+    and a number that another table gives them, or as the set screws. Each part of a cell between
+    two semicolons is read alone.
+    """
+    label = re.escape(joint)
+    codes = {
+        said[1]
+        for row in rows
+        for cell in row.cells
+        if joint
+        for said in re.finditer(
+            rf"{label}(?: \([^()]*\))?,? ?\(?(?:\d+, )?([A-Z]\d{{1,2}})\b", cell
+        )
+    }
+    found: set[Torque] = set()
+    for row in rows:
+        first = row.cells[0].lower()
+        if "torque" not in first or "tighten" not in first:
+            continue
+        for clause in (one for cell in row.cells[1:] for one in cell.split(";")):
+            said = _NM.search(clause)
+            if said is None or _NOT_SO.search(clause):
+                continue
+            who = clause[: said.start()]
+            of_set = "set screw" in who.lower()
+            meant = of_set if is_set else not of_set and (
+                (bool(joint) and _plain(joint) in _plain(who)) or bool(codes & _codes(who))
+            )  # fmt: skip
+            if meant:
+                value = float(said[1]) / (100 if said[2] else 1)
+                found.add(Torque(value=value, above="above running" in first))
+    return found.pop() if len(found) == 1 else None
+
+
 def slots_of(rows: Sequence[TableRow], name: str) -> tuple[bool, bool]:
     """Whether a table gives the part ``name`` slots for a strap, and one for wires."""
     cells = [

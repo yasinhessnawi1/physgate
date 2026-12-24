@@ -87,6 +87,7 @@ export const GUIDE_COPY = {
   written: "Written after the run by an AI",
   byCode: "Written after the run by this program, from the design's own tables",
   byFitCheck: "Found after the run by a separate check of how the parts fit",
+  bySimulation: "Found after the run by a simulation, and not on a real robot",
   arranged: "Arranged after the run: the design gives it no position",
   adjusted: (axis: string, by: number) =>
     `Adjusted after the run: moved ${String(Math.round(Math.abs(by) * 100) / 100)} mm along ${by < 0 ? "−" : "+"}${axis}`,
@@ -101,6 +102,7 @@ export const GUIDE_COPY = {
   noAssembly: "This guide has no assembly steps.",
   openPoints: "Open points in this design",
   foundAfter: "Open points found after the run, by a separate check of the fit",
+  simulated: "Found after the run, by a simulation of the robot",
   foundHere: (title: string, text: string) =>
     `Open point, found after the run by a separate check of the fit. ${title}. ${text}`,
   runEnd: {

@@ -88,7 +88,18 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
-from physgate.build.guide.stops import is_washer, must_stop, on_wires, questions, tells_of_power
+from physgate.build.guide.stops import (
+    BATTERY_IN,
+    MOTORS_UNCHECKED,
+    batteries_in,
+    is_strap,
+    is_washer,
+    motors_unchecked,
+    must_stop,
+    on_wires,
+    questions,
+    tells_of_power,
+)
 from physgate.build.guide.warnings import dangerous, faults, gives_power
 from physgate.build.models3d.glb import GlbError, read_glb
 
@@ -488,8 +499,16 @@ def _steps(guide: Guide) -> list[str]:
         for move in step.arrivals:
             for name in move.instances:
                 arrives[name].append(at)
+    batteries = frozenset() if guide.schema_ == FIRST_SCHEMA else batteries_in(guide)
+    with_battery = _comes_later(guide)
     for name, at_steps in arrives.items():
-        if not at_steps:
+        if name in batteries:
+            if at_steps:
+                found.append(
+                    f"the battery {name} arrives in a step of the assembly, and it goes in after "
+                    "the wiring"
+                )
+        elif not at_steps and name not in with_battery:
             found.append(f"the placed part {name} arrives in no step")
         elif len(at_steps) > 1:
             found.append(f"the placed part {name} arrives in {len(at_steps)} steps, not one")
@@ -502,6 +521,41 @@ def _steps(guide: Guide) -> list[str]:
         both = {n for move in step.moves for n in move.instances} & set(step.aside)
         found += [f"{n} both moves and is laid aside in the step {step.id}" for n in sorted(both)]
     return found
+
+
+def _comes_later(guide: Guide) -> frozenset[str]:
+    """What arrives in no step because it goes in with the battery: it, its strap, its screws.
+
+    That these lie at the battery is asked where the solids are read.
+    """
+    if guide.schema_ == FIRST_SCHEMA or not (batteries := batteries_in(guide)):
+        return frozenset()
+    with_it = {one.id for one in guide.parts if one.role == "fastener" or is_strap(one)}
+    there = {name for step in guide.assembly for move in step.arrivals for name in move.instances}
+    return batteries | {
+        one.id for one in guide.instances if one.part in with_it and one.id not in there
+    }
+
+
+def _battery_goes_in(guide: Guide) -> list[str]:
+    """That a battery with a place is put in before the power, by a list that says so."""
+    batteries = {one.part for one in guide.instances if one.id in batteries_in(guide)}
+    lists = [one.id for one in guide.tests]
+    if BATTERY_IN in lists[1:]:
+        return ["the battery is put in after something that needs it"]
+    if not batteries or not lists:
+        return []
+    if lists[0] != BATTERY_IN:
+        return [f"{', '.join(sorted(batteries))} has a place, and nothing says when it goes in"]
+    if len(lists) == 1:
+        return ["the battery is put in, and nothing says how it is connected"]
+    shown = {
+        one.part
+        for step in guide.tests[0].steps
+        for one in step.shows
+        if isinstance(one, ShownPart)
+    }
+    return [f"nothing puts {one} in" for one in sorted(batteries - shown)]
 
 
 def _gives(guide: Guide, step: DoStep) -> bool:
@@ -544,6 +598,16 @@ def _stops(guide: Guide) -> list[str]:
                 _gives(guide, one) for one in held.steps if not one.stops
             ):
                 found.append(f"the list {held.id} leads to power, and {asked[0]}")
+    waits = bool(asked) or any(one.stops for held in guide.tests for one in held.steps)
+    if not waits:
+        found += _battery_goes_in(guide)
+    if (
+        guide.tests
+        and guide.assembly
+        and motors_unchecked(guide)
+        and not any(MOTORS_UNCHECKED in (one.intro or "") for one in guide.tests)
+    ):
+        found.append("the guide has motors, and does not say that nobody checked their way")
     return found + _told_of_power(guide, waits=bool(asked))
 
 
@@ -685,6 +749,8 @@ def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     found: list[str] = []
     hangs = {one.id for one in guide.instances if one.hangs is not None}
     there: list[str] = []
+    later = _comes_later(guide)
+    batteries = batteries_in(guide) & later
     group = {one.id: one.id for one in guide.instances}
 
     def root(name: str) -> str:
@@ -709,6 +775,18 @@ def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
             # The one part on the table is what the next ones are built onto.
             if not met and len(set(there) - set(step.aside)) > 1:
                 found.append(f"{name} floats: nothing there at the end of {step.id} touches it")
+    for name in sorted(later, key=lambda one: one not in batteries):
+        # A battery lies in the build, and its strap and its screws at the battery.
+        round_it = [
+            one
+            for one in (*there, *batteries - {name})
+            if touches(placed[name], placed[one], TOUCH_MM)
+        ]
+        at = there if name in batteries else batteries
+        if name not in hangs and not set(round_it) & set(at):
+            found.append(f"{name} floats: nothing touches it where it goes in")
+        for one in round_it:
+            group[root(name)] = root(one)
     bodies = Counter(root(one.id) for one in guide.instances if one.id not in hangs)
     if not found and len(bodies) > 1:
         main = bodies.most_common(1)[0][0]

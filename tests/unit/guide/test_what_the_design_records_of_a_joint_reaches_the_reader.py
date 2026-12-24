@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import guide_writer_rig as rig
 import pytest
 import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
 import whole_run_rig as whole
@@ -21,17 +22,21 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _go
 from physgate.build.guide.schema import Drawn, Guide, Safety, Wire
 from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import fixed
-from physgate.build.guide.writer.actions import Bench, Making, made, sticking
+from physgate.build.guide.writer.actions import Bench, Making, alike, made, sticking
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.places import WHICH_WAY
 from physgate.build.guide.writer.tables import (
+    Torque,
     deep_behind,
     gap_between,
     kept_from_squeezing,
     slots_of,
+    strap_of,
     strapped,
     taller_inside,
+    tightened,
 )
+from physgate.build.guide.writer.work import Sources
 
 DEEP = (
     "| 9 | Reach = 6 mm length - (shim 0.5) = 5.50 mm into the hole, against 8 mm: margin | met |"
@@ -109,7 +114,7 @@ def test_what_slides_on_a_shaft_is_set_at_its_recorded_gap_before_the_screw_is_t
     lines = _told(GAPS, "grub").lines
     (at,) = [n for n, one in enumerate(lines) if "0.5 mm" in one]
     assert lines[at] == "Leave a gap of 0.5 mm between the hub and the deck."
-    assert at < next(n for n, one in enumerate(lines) if "presses on the shaft" in one)
+    assert at < next(n for n, one in enumerate(lines) if "touches the shaft" in one)
     assert not any("gap" in one for one in _told("", "grub").lines)
 
 
@@ -160,29 +165,6 @@ def test_a_strap_and_its_slots_are_read_from_cells_of_their_own() -> None:
         False,
         False,
     )
-
-
-def test_the_battery_is_put_in_over_its_strap_and_the_strap_closed_last() -> None:
-    held, bench = _held(TRAY)
-    said = fixed.step_words(bench.parts, {"pack_1": "pack"}, (), [], held)
-    order = [
-        "Pull a strap through the slots in the walls of the lid, and leave it open.",
-        "Put the pack in its place, as the picture shows.",
-        "Lead its wires out through the slot in the end wall of the lid.",
-        "Close the strap over the pack, so that it cannot slide.",
-        "Leave it unplugged, and let no metal touch its ends.",
-    ]
-    assert list(said.text) == order
-    assert any("lists no strap to buy" in one for one in said.remarks)
-    assert not said.stops
-    bare = fixed.step_words(
-        bench.parts,
-        {"pack_1": "pack"},
-        (),
-        [],
-        replace(held, strapped=False, slots=None, leads=None),
-    )
-    assert not any("strap" in one or "slot" in one for one in (*bare.text, *bare.remarks))
 
 
 # -- which way round -----------------------------------------------------------------------------
@@ -275,13 +257,16 @@ def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: G
     held = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor)}))
     assert held is not None
     assert held.intro == (
+        "Nobody has checked which way its motors turn. They may turn the other way than its "
+        "program expects. "
         "This guide ends before the robot moves by itself: the design gives no steps for that."
     )
     # Only what has wheels is told that it does not drive yet.
     wheel = board.model_copy(update={"id": "wheel", "name": "Wheel"})
     rolls = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor, wheel)}))
     assert rolls is not None
-    assert rolls.intro == (
+    assert rolls.intro is not None
+    assert rolls.intro.endswith(
         "This guide ends before the robot moves by itself, such as the first balancing or driving: "
         "the design gives no steps for that."
     )
@@ -386,3 +371,126 @@ def test_a_strap_that_no_list_has_is_an_open_point() -> None:
 
     assert "No strap to buy" in titles(cart.SAID)
     assert "No strap to buy" not in titles(cart.SAID.replace("; the pack by its strap", ""))
+
+
+# -- how tight a screw is turned -----------------------------------------------------------------
+
+TIGHT = "| Tightening torque, above running | {} | this module's choice |"
+CODED = "| M3x16 | 2 | lid to deck (4, J2), tray to frame (2, J3) |\n"
+
+
+@pytest.mark.parametrize(
+    ("cell", "deck", "of_set"),
+    [
+        ("lid to deck: 0.4 N*m", 0.4, None),
+        ("J1 to J4: 0.1 N*m, on metal; hub set screw 0.2 N\u00b7m", 0.1, 0.2),
+        ("J3: 0.1 N*m", None, None),
+        ("J1, J2: 40 cN*m", 0.4, None),
+        ("J2: 0.1 N*m; J2: 0.2 N*m", None, None),
+        ("J2: never 0.1 N*m", None, None),
+        ("set screws 0.3 N m", None, 0.3),
+        ("J2: about 0.1 N", None, None),
+    ],
+)
+def test_a_torque_is_read_only_for_the_joint_the_row_names(
+    cell: str, deck: float | None, of_set: float | None
+) -> None:
+    rows = cart._rows(CODED + "\n" + TIGHT.format(cell) + "\n")
+    found = tightened(rows, "lid to deck", is_set=False)
+    assert (None if found is None else found.value) == deck
+    assert found is None or found.above
+    found = tightened(rows, "", is_set=True)
+    assert (None if found is None else found.value) == of_set
+
+
+def test_a_torque_of_another_table_is_no_tightening() -> None:
+    rows = cart._rows("| Stall torque | lid to deck: 0.4 N*m | motor |\n")
+    assert tightened(rows, "lid to deck", is_set=False) is None
+
+
+def _joint(form: str, **changed: Any) -> Any:  # noqa: ANN401
+    held, bench = _held("")
+    one = next(one for one in held.joints if one.form == form)
+    return made(Making((replace(one, **{"back": None, **changed}),)), bench)
+
+
+@pytest.mark.parametrize("form", ["nut", "metal"])
+def test_without_a_torque_a_screw_stops_as_its_head_touches(form: str) -> None:
+    said = _joint(form)
+    (line,) = [one for one in said.lines if "Then stop" in one]
+    assert "until its head" in line
+    assert "touch" in line
+    assert "squeezes nothing" in said.right_when
+    assert "wobbles" not in said.right_when
+    for text in (*said.lines, *said.remarks, said.right_when):
+        assert "no longer turns easily" not in text
+
+
+def test_a_set_screw_without_a_torque_is_turned_until_what_it_holds_stops_sliding() -> None:
+    lines = _joint("set").lines
+    assert lines[-2].endswith("until its end touches the shaft. Then stop.")
+    assert lines[-1].startswith("Pull the hub lightly. If it slides on the shaft, turn")
+    known = _joint("set", torque=Torque(value=0.1, above=True)).lines
+    assert not any("Pull the hub" in one for one in known)
+
+
+def test_a_recorded_torque_is_said_with_its_unit_and_in_plain_words() -> None:
+    said = _joint("nut", torque=Torque(value=0.1, above=True))
+    (line,) = [one for one in said.lines if "N\u00b7m" in one]
+    assert "touch what is between them. Then tighten it with 0.1 N\u00b7m more than it took" in line
+    (plain,) = [one for one in said.remarks if "Without such a tool" in one]
+    assert "5 cm from the screw, as hard as 200 g weighs" in plain
+    big = _joint("set", torque=Torque(value=1.0, above=False))
+    assert any("as hard as 2 kg weighs" in one for one in big.remarks)
+    assert any("tighten it with 1 N\u00b7m, as the design" in one for one in big.lines)
+
+
+def test_a_torque_that_counts_on_a_missing_sleeve_is_not_given_to_the_plastic() -> None:
+    said = _joint("nut", torque=Torque(value=0.1, above=True), lacks="sleeve")
+    assert not any("N\u00b7m" in one for one in said.lines)
+    assert any("Then stop" in one for one in said.lines)
+    (why,) = [one for one in said.remarks if "0.1 N\u00b7m" in one]
+    assert "Without the sleeve that is too much" in why
+
+
+def test_joints_of_two_torques_are_told_apart() -> None:
+    held, bench = _held("")
+    first, second = [one for one in held.joints if one.form == "nut"]
+    torque = Torque(value=0.1, above=True)
+    assert len(alike([first, second], bench)) == 1
+    assert len(alike([replace(first, torque=torque), second], bench)) == 2
+
+
+# -- the strap to buy ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("said", "strap"),
+    [
+        ("The pack is held by a 20 mm hook-and-loop strap through the slots.\n",
+         "Hook-and-loop strap, 20 mm wide"),
+        ("A 20 mm hook and loop strap. It is not a 25 mm hook-and-loop strap.\n",
+         "Hook-and-loop strap, 20 mm wide"),
+        ("A 20 mm hook-and-loop strap, or a 25 mm hook-and-loop strap.\n", None),
+        ("A strap of 20 mm.\n", None),
+    ],
+)  # fmt: skip
+def test_a_strap_is_known_where_the_design_says_its_kind_and_its_width(
+    said: str, strap: str | None
+) -> None:
+    found = strap_of(Sources(rig.work({cart.TABLE: said.encode()})))
+    assert (None if found is None else found[0]) == strap
+
+
+def test_a_known_strap_is_on_the_shopping_list_once(tmp_path: Path) -> None:
+    guide = _attempt(tmp_path, *_lamp().values())[0].guide
+    name = "Hook-and-loop strap, 20 mm wide"
+    (line,) = [one for one in fixed.to_get(guide, Held(strap=name)) if one.name == name]
+    assert "hold the battery" in line.why
+    assert not [one for one in fixed.to_get(guide) if "strap" in one.name]
+
+
+def test_glue_is_used_where_there_is_fresh_air() -> None:
+    glue = sticking("contact adhesive", "the pad", [("Put it on", False)])
+    assert any("fresh air" in one for one in glue)
+    assert not any("fresh air" in one for one in sticking("foam tape", "it", [("Put it", False)]))

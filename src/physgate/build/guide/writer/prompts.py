@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 from physgate.build.guide.schema import Guide
 from physgate.build.guide.solids import Bounds, MeshError, bounds_of
@@ -94,8 +94,9 @@ what a later part would cover goes on first.
 - A step is one sitting: two to eight kinds of part.
 - Which screw, nut and washer holds which parts is not yours to say: the program reads it from \
 the design's places and shapes, and brings them with the joint. Leave them out of `brings`.
-- What gives the build its power, a battery or a supply, comes last, in a step of its own. Only a \
-strap, a lid or the like, which lies on it, may come with it or after it.
+- The battery and its strap are in none of your steps, and not in the lists below: the program \
+has them put in after the wiring. A supply that gives the build its power comes last, in a step of \
+its own. Only a lid or the like, which lies on it, may come with it or after it.
 - A part that lies on another comes after it. Begin with what stands on the table.
 - A part without a place may be named in the step it belongs to: the program then says there that \
 the design does not record where it goes. A part that such a part holds comes in the same step or \
@@ -247,7 +248,9 @@ def places(work: Work, collected: Collected, sources: Sources) -> str:
     return TASK + PLACES + DATA + facts + _assemblies(work) + sources_for("places", work, sources)
 
 
-def _parts(guide: Guide) -> str:
+def _parts(guide: Guide, later: Collection[str] = ()) -> str:
+    here = {one.part for one in guide.instances if one.id not in later}
+    gone = {one.part for one in guide.instances} - here
     return _json(
         "The guide's parts:",
         (
@@ -258,6 +261,7 @@ def _parts(guide: Guide) -> str:
                 **({"program only": True} if is_power(one) else {}),
             }
             for one in guide.parts
+            if one.id not in gone
         ),
     )
 
@@ -271,13 +275,21 @@ def _joints(held: Held) -> str:
     return said + _json("What its tables say is glued or taped:", sorted(held.glue))
 
 
-def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources, held: Held) -> str:
-    """What the writer of the steps is sent."""
+def assembly(
+    work: Work,
+    guide: Guide,
+    resolved: Resolved,
+    sources: Sources,
+    held: Held,
+    later: Collection[str] = (),
+) -> str:
+    """What the writer of the steps is sent. ``later`` are the pieces that no step brings."""
     placed = _json(
         "The pieces with a place, with the middle and the size of the box round each (z is up):",
         (
             {"id": one.id, "part": one.part, **_box(resolved.solids[one.id].bounds)}
             for one in guide.instances
+            if one.id not in later
         ),
     )
     left = _json(
@@ -289,7 +301,7 @@ def assembly(work: Work, guide: Guide, resolved: Resolved, sources: Sources, hel
         + ASSEMBLY
         + DATA
         + _joints(held)
-        + _parts(guide)
+        + _parts(guide, later)
         + placed
         + left
         + sources_for("assembly", work, sources)

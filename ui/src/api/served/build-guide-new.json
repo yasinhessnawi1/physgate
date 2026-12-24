@@ -200,7 +200,7 @@
           },
           {
             "rule": "battery_unplugged",
-            "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
+            "text": "Keep LiPo battery out of the robot and unplugged. This guide does not have the steps that must come before it is connected."
           },
           {
             "rule": "fuse",
@@ -627,6 +627,7 @@
         "drawn": {
           "datasheet": null,
           "name": "screw_socket",
+          "power": null,
           "resistance": null,
           "sizes": {
             "length": {
@@ -693,6 +694,7 @@
         "drawn": {
           "datasheet": null,
           "name": "washer",
+          "power": null,
           "resistance": null,
           "sizes": {
             "height": {
@@ -753,6 +755,7 @@
         "drawn": {
           "datasheet": null,
           "name": "nut",
+          "power": null,
           "resistance": null,
           "sizes": {
             "across_flats": {
@@ -809,6 +812,7 @@
         "drawn": {
           "datasheet": null,
           "name": "tb6612_carrier",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -866,6 +870,7 @@
         "drawn": {
           "datasheet": null,
           "name": "xt60_socket",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -1459,7 +1464,7 @@
     "tests": [
       {
         "id": "try",
-        "intro": null,
+        "intro": "Nobody has checked which way its motors turn. They may turn the other way than its program expects.",
         "rule_warnings": [
           {
             "rule": "first_power_up",
@@ -1706,7 +1711,7 @@
     "wiring_rule_warnings": [
       {
         "rule": "battery_unplugged",
-        "text": "Leave LiPo battery unplugged. This guide does not have the steps that must come before it is connected."
+        "text": "Keep LiPo battery out of the robot and unplugged. This guide does not have the steps that must come before it is connected."
       },
       {
         "rule": "fuse",
@@ -1732,6 +1737,6 @@
     }
   },
   "progress": null,
-  "sha256": "720ed0386b51f0fc004122c1f30f0daeb4abfd100684a828fc92bf665f4e64b1",
+  "sha256": "ac0870bf059a7bae16caa9063021e8ff52dae9bd84850780078be543a36dbb9a",
   "state": "shown"
 }

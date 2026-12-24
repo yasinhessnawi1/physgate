@@ -1038,6 +1038,29 @@ describe("a guide of the second version", () => {
     expect(text()).not.toContain("Open point, found after the run");
   });
 
+  it("says of what a simulation found that it was no real robot, apart from the fit check", async () => {
+    const guide = structuredClone(served2);
+    guide.guide.found_after.unshift({
+      ...guide.guide.found_after[0],
+      what: "fell",
+      title: "In a simulation the robot fell",
+      text: "Keep the battery out.",
+      step: null,
+      source: { kind: "found_after_the_run_by_a_simulation" },
+    } as never);
+    await show(guide, "overview");
+    const found = box.querySelector(
+      'section[aria-label="Found after the run, by a simulation of the robot"]',
+    );
+    expect(found?.textContent).toContain("In a simulation the robot fell");
+    expect(found?.textContent).not.toContain("The holes of a plate do not meet its screw");
+    const fit = box.querySelector(
+      'section[aria-label="Open points found after the run, by a separate check of the fit"]',
+    );
+    expect(fit?.textContent).not.toContain("In a simulation");
+    expect(text()).toContain("Found after the run by a simulation, and not on a real robot");
+  });
+
   it("shows a run that did not finish as that, with its wiring and no assembly", async () => {
     await show(unfinished, "overview");
     expect(text()).toContain("This run did not finish, so the design is not complete.");

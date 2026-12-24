@@ -359,14 +359,14 @@ def test_a_canary_in_an_answer_ends_the_whole_guide(tmp_path: Path) -> None:
 
 
 def _write(
-    tmp_path: Path, run_dir: Path, *script: Say, again: str = ""
+    tmp_path: Path, run_dir: Path, *script: Say, again: str = "", more: tuple[str, ...] = ()
 ) -> tuple[int, ScriptedSession]:
     parser = argparse.ArgumentParser()
     cli.add_parser(parser.add_subparsers())
     work = tmp_path / "guide-work" / f"lamp{again}"
     args = parser.parse_args(
         ["build-guide", "write", "--run-dir", str(run_dir), "--work-dir", str(work),
-         "--tokens", "100000", "--seed", "7"]
+         "--tokens", "100000", "--seed", "7", *more]
     )  # fmt: skip
     clock = Clock()
     session = ScriptedSession(clock, *script)

@@ -7,6 +7,7 @@ stuck to the deck, and a battery.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
@@ -271,6 +272,7 @@ def _judged(steps: list[dict[str, Any]], **given: Any) -> tuple[Any, list[str], 
     building = _building(**given)
     answer, why = read(Assembly, {"steps": steps})
     assert answer is not None, why
+    answer = building._without_later(answer)
     brings, told, reasons = building.brings(answer.steps)
     ordered = _Ordered(answer, brings, told)
     reasons += building.out_of_order(ordered)
@@ -329,14 +331,30 @@ def _swapped(step: int) -> list[dict[str, Any]]:
             [*_good()[:2], _step("hub", do=(_act("slide_into", "hub", "motor"),)), *_good()[3:]],
             "hub_1 goes round motor_1, not the other way",
         ),
-        ([*_good()[:4], _good()[5], _good()[4]], "step 5 brings pack_1, a source of power"),
-        ([*_good()[:4], _step("board", "pack")], "bring it last, in a step of its own"),
-        ([_good()[0], _good()[5], *_good()[1:5]], "step 2 brings pack_1, a source of power"),
     ],
 )
 def test_a_joint_never_made_or_an_order_that_cannot_be_is_sent_back(
     steps: list[dict[str, Any]], why: str
 ) -> None:
+    assert any(why in one for one in _judged(steps)[1]), _judged(steps)[1]
+
+
+@pytest.mark.parametrize(
+    ("steps", "why"),
+    [
+        ([*_good()[:4], _good()[5], _good()[4]], "step 5 brings pack_1, a source of power"),
+        ([*_good()[:4], _step("board", "pack")], "bring it last, in a step of its own"),
+        ([_good()[0], _good()[5], *_good()[1:5]], "step 2 brings pack_1, a source of power"),
+    ],
+)
+def test_a_supply_comes_last_of_the_assembly(
+    steps: list[dict[str, Any]], why: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    supply = _part("pack", "bought", category="supply")
+    monkeypatch.setattr(
+        sys.modules[__name__], "PARTS", [supply if one.id == "pack" else one for one in PARTS]
+    )
+    assert _judged(_good())[1] == []
     assert any(why in one for one in _judged(steps)[1]), _judged(steps)[1]
 
 

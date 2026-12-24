@@ -424,6 +424,10 @@ def guide_data() -> dict[str, Any]:
             {
                 "id": "try",
                 "title": "Try it",
+                "intro": (
+                    "Nobody has checked which way its motors turn. They may turn the other way "
+                    "than its program expects."
+                ),
                 "steps": [
                     {
                         "id": "wave",
