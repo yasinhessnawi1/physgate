@@ -175,6 +175,20 @@ def test_a_title_names_all_that_the_step_fastens(last: str, title: str) -> None:
     assert (words.title, words.subject) == (title, "tray")
 
 
+def test_a_title_names_what_sticks_on_with_the_rest_too() -> None:
+    """A part that no action is about is glued in the same step, and the title says so."""
+    both = step("board", "switch", actions=[do("stick", "board", "frame")])
+    solids = {
+        "frame": _box((80, 40, 4), (0, 0, 0)),
+        "board": _box((10, 10, 2), (0, 12, 3)),
+        "switch": _box((10, 10, 2), (0, -12, 3)),
+    }
+    held = Held(glue=dict.fromkeys(("board", "switch"), GLUE))
+    (_, on), why = _built(solids, ON_TABLE, both, held=held)
+    assert why == []
+    assert on.title == "Stick the board and the switch on"
+
+
 CART = {
     "frame": _box((80, 40, 4), (0, 0, 0)),
     "motor_1": _box((10, 10, 10), (0, 12, 7)),

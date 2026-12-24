@@ -784,12 +784,10 @@ def step_words(
         title, subject = _title(did, coming, parts, sizes)
         title = title.replace(WITH_ALL, "")
         if title.startswith("Stick ") and subject is not None:
-            alike = [
-                (part, n) for part, n in counted(one for one in coming.values() if one in held.glue)
-                if in_sentence(part) == in_sentence(parts[coming[subject]])
-            ]  # fmt: skip
-            if any((part, n) in them for them in glued.values() for part, n in alike):
-                title = f"Stick {the(alike)} on"
+            # What sticks on where no action says, sticks on all the same.
+            them = counted(one for one in coming.values() if one in held.glue)
+            if glued:
+                title = f"Stick {the(them)} on"
     elif main or put:
         title = f"Put {_some(main or put)} in place"
     elif glued:
