@@ -247,6 +247,8 @@ class Building:
     #: What the design's shapes leave open of the last answer's actions, for the record.
     left_out: tuple[str, ...] = ()
     _asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
+    #: The step in which what each part is first built into was begun.
+    _first_in: Mapping[str, int] = field(default_factory=dict)
     #: The last answer whose order holds and one of whose actions does not, for :meth:`plain`.
     _acted_ill: _Ordered | None = None
 
@@ -442,12 +444,15 @@ class Building:
         given = self._by_piece(self._without_later(given))
         brings, told, reasons = self.brings(given.steps)
         ordered = _Ordered(given, brings, told)
-        reasons += self.out_of_order(ordered)
-        reasons += self._front(given.front)
+        self._first_in = {}
         try:
             ordered, steps, refused, _ = self.steps(ordered)
         except fixed.TooMuchError as exc:
+            reasons += [*self.out_of_order(ordered), *self._front(given.front)]
             return (*reasons, f"a step {exc}: split it into two or more")[-MOST_REASONS:]
+        # Asked of the parts as the answer brings them: no screw stands on anything.
+        reasons += self.out_of_order(_Ordered(given, brings, told))
+        reasons += self._front(given.front)
         if not reasons and refused:
             self._acted_ill = _Ordered(given, brings, told)
         reasons += refused
@@ -525,6 +530,8 @@ class Building:
                 if one != name
                 and part_of[one] not in small
                 and stands_on(solids[name], solids[one])
+                # What is put together beside the build stands on it only once it is put there.
+                and self._first_in.get(one, 0) == self._first_in.get(name, 0)
             ]
             # The very first part lies on the table alone, so what it stands on comes before it.
             # A later one may be held by its side, or have one of several supports to come.
@@ -603,7 +610,11 @@ class Building:
         told_at = {one: at for one, at in ordered.told.items() if one not in self.held.small}
         told_at = self._never_named(ordered, told_at) | told_at
         when: dict[str, int] = {}
-        there: dict[str, str] = {}
+        # What lies apart on the table, the build and what is put together beside it, and the step
+        # in which the first of what each part belongs to was laid down.
+        bodies: list[dict[str, str]] = []
+        began: dict[str, int] = {}
+        first_in: dict[str, int] = {}
         made: set[str] = set()
         done: list[AssemblyStep] = []
         refused: list[str] = []
@@ -613,7 +624,12 @@ class Building:
         open_: list[str] = []
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in self._onto_first(ordered, at)}
-            bench = Bench(parts, self.resolved.solids, coming, there, self.held, made, self._asked)
+            site, apart = self._site(step, coming, bodies)
+            start = min((began[name] for name in site), default=at)
+            bench = Bench(
+                parts, self.resolved.solids, coming, site, self.held, made, self._asked,
+                beside=[one for one in bodies if one is not site], apart=apart,
+            )  # fmt: skip
             hold: list[Action | Making] = []
             before = len(refused)
             named = {name for one in step.actions for name in (one.part, *one.to)}
@@ -639,6 +655,7 @@ class Building:
                         raise ActionError(msg)  # noqa: TRY301
                     hold += together(action, said, bench, named)
                 except ActionError as exc:
+                    bench.undo(action)
                     refused.append(f"step {at + 1}, action {n + 1}: {exc}")
             # What holds a part of the power is in no answer's hands.
             make(
@@ -677,6 +694,13 @@ class Building:
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
                 remarks.append(fixed.lacking(name, missed.get(name), keeps=name in self.held.keeps))
                 missed.setdefault(name, at + 1)
+            moved, start = self._moved(bench, began, start)
+            for since in {began[name] for name in moved}:
+                now = done[since]
+                puts = fixed.PUT_ON_LATER.format(at=at + 1)
+                done[since] = now.model_copy(update={"remarks": (puts, *now.remarks)})
+            first_in.update(dict.fromkeys(coming, start))
+            began.update(dict.fromkeys((*site, *coming), start))
             if at == 0 and self.washers is not None:
                 remarks.insert(0, self.washers)
             front = ordered.given.front
@@ -697,11 +721,13 @@ class Building:
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
                     if coming
                     else (),
+                    moves=(Move(instances=moved, start=position((0, 0, 1))),) if moved else (),
+                    aside=tuple(name for body in bench.beside for name in body),
                     camera=_ANY_CAMERA,
                     stops=words.stops,
                 )
             )
-            there = {**there, **coming}
+            bodies = [one for one in ({**site, **coming}, *bench.beside) if one]
             brings.append(list(coming))
         never = [one for one in self.held.joints if one.screw not in made]
         for one in never:
@@ -711,9 +737,64 @@ class Building:
                 f"no step fastens {holds}, which {one.screw} holds together: add a fasten to step "
                 f"{at} or to a later one"
             )
+        refused += [
+            f"step {at + 1} lays {next(iter(body))} on the table beside the build, and no later "
+            "step puts it onto the rest: add an action that does"
+            for body in bodies
+            if (at := began[next(iter(body))]) != min(began.values())
+        ]
+        self._first_in = first_in
         self.left_out = tuple(open_[:MOST_REASONS])
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
+
+    def _site(
+        self, step: Step, coming: Mapping[str, str], bodies: Sequence[dict[str, str]]
+    ) -> tuple[dict[str, str], frozenset[str]]:
+        """What ``step`` works on, of what lies on the table; and the parts that begin a new one."""
+        if not bodies:
+            return {}, frozenset()
+
+        def of(name: str) -> dict[str, str] | None:
+            if any(name in one for one in coming.items()):
+                return None
+            return next((body for body in bodies if any(name in one for one in body.items())), None)
+
+        named = [body for one in step.actions for name in (*one.to, one.part) if (body := of(name))]
+        laid = frozenset(
+            name
+            for one in step.actions
+            for name, kind in coming.items()
+            if one.do == "lay_down" and one.part in (name, kind)
+        )
+        if named:
+            # What is laid down to be built on, and put onto the rest in the same step.
+            put = {
+                one.part for one in step.actions if one.do != "lay_down" and any(map(of, one.to))
+            }
+            both = {name for name in laid if put & {name, coming[name]}}
+            return named[0], frozenset(both)
+        if laid:
+            return {}, laid
+        # With no word of it, a step goes on with what its parts touch, and first with the build.
+        return next(
+            (body for body in bodies if any(self._touch(a, b) for a in coming for b in body)),
+            bodies[0],
+        ), frozenset()
+
+    def _moved(
+        self, bench: Bench, began: Mapping[str, int], start: int
+    ) -> tuple[tuple[str, ...], int]:
+        """What of an earlier step moves in this one, and where what it is now part of began.
+
+        Of two things that are put together, the one that was begun first is the build.
+        """
+        joined = [name for names in bench.joins.values() for name in names]
+        if not joined:
+            return (), start
+        first = min(start, *(began[name] for name in joined))
+        ours = [name for name in bench.there if name not in joined]
+        return tuple(name for name in (*ours, *joined) if began[name] != first), first
 
     def _onto_first(self, ordered: _Ordered, at: int) -> list[str]:
         """The parts step ``at`` brings, each after those that its actions put it onto or into."""

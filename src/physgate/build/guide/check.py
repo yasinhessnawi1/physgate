@@ -762,17 +762,30 @@ def touching(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     for step in guide.assembly:
         new = [name for move in step.arrivals for name in move.instances]
         there += new
+        # What is put together beside the build touches it only once it moves into its place.
+        here = [name for name in there if name not in step.aside]
+        moved = [name for move in step.moves for name in move.instances]
         for name in new:
             met = False
-            for other in there:
+            for other in here:
                 if other == name or (met and root(other) == root(name)):
                     continue
                 if touches(placed[name], placed[other], TOUCH_MM):
                     met = True
                     group[root(name)] = root(other)
             # The one part on the table is what the next ones are built onto.
-            if not met and name not in hangs and len(set(there) - set(step.aside)) > 1:
+            if not met and name not in hangs and len(here) > 1:
                 found.append(f"{name} floats: nothing there at the end of {step.id} touches it")
+        meets = [
+            (name, other)
+            for name in moved
+            for other in here
+            if other not in moved and touches(placed[name], placed[other], TOUCH_MM)
+        ]
+        for name, other in meets:
+            group[root(name)] = root(other)
+        if moved and not meets and len(here) > len(moved):
+            found.append(f"what moves into its place in {step.id} floats: nothing touches it there")
     for name in sorted(later, key=lambda one: one not in batteries):
         # A battery lies in the build, and its strap and its screws at the battery.
         round_it = [

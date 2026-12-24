@@ -209,6 +209,8 @@ WASHERS_UNSAID = NO_WASHERS + (
     "Where the design's tables say where they lie, the step says it. Otherwise, a washer usually "
     "lies under the head of a screw, or under a nut."
 )
+#: Said where something is begun beside the build.
+PUT_ON_LATER = "This part of the robot is built by itself. Step {at} puts it onto the rest."
 #: Said in the step that brings the part at the front, where the design says which way that is.
 FRONT = "Mark the side with {part} with a piece of tape: it is the front."
 
@@ -614,7 +616,7 @@ def step_words(
         title = f"Lay {_some([(one, None) for one in small])} aside"
     else:
         title = "Compare it with the picture"
-    if coming:
+    if coming or did:
         all_shown = not (left_out or small or any(one.unseen for one in did) or lists)
         right.insert(0, AS_SHOWN if all_shown else AS_FAR_AS_SHOWN)
     right = list(dict.fromkeys(filter(None, right)))

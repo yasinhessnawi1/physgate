@@ -167,6 +167,39 @@ def moves_in(
     return best
 
 
+def body_in(
+    names: Sequence[str],
+    there: Mapping[str, Placed],
+    solids: Mapping[str, Placed],
+    allowed: Allowed = _none,
+) -> Move:
+    """How parts that are together already come in as one: the way on which they meet the least."""
+    low, high = bounds_of(p for name in names for p in solids[name].bounds)
+    others = {name: one for name, one in there.items() if name not in names}
+    best: tuple[float, int, Vec] | None = None
+    ways = list(dict.fromkeys(way for name in names for way in _ways(solids[name])))
+    for order, way in enumerate(ways):
+        size = sum(abs(one) * (b - a) for one, a, b in zip(way, low, high, strict=True))
+        far = min(MOST_START_MM, max(LEAST_START_MM, size + 15))
+        into = 0.0
+        for i in range(1, ON_THE_WAY + 1):
+            by = _long(way, far * i / ON_THE_WAY)
+            for name in names:
+                here = solids[name].moved(by)
+                for other, one in others.items():
+                    shared = overlap(here, one)
+                    into += shared if shared > allowed(name, other) else 0.0
+        if best is None or (round(into, 1), order) < best[:2]:
+            best = (round(into, 1), order, _long(way, far))
+        if into == 0:
+            break
+    if best is None:
+        msg = "no parts are to come in"
+        raise ValueError(msg)
+    x, y, z = best[2]
+    return Move(instances=tuple(names), start=position((round(x, 1), round(y, 1), round(z, 1))))
+
+
 def _in_order(
     order: Sequence[str],
     before: Mapping[str, Placed],
@@ -220,10 +253,12 @@ def camera_of(
     moves: Sequence[Move],
     shown: Mapping[str, Placed],
     kinds: Mapping[str, str],
+    also: Sequence[Move] = (),
 ) -> tuple[Camera, bool]:
     """A camera that shows what comes in, by the checker's own test, and whether it does.
 
-    ``shown`` is every solid of the picture in its place, what comes in included.
+    ``shown`` is every solid of the picture in its place, what comes in included. ``also`` are the
+    parts of earlier steps that move into their place in this one.
     """
     coming = dict(shown)
     arriving: dict[str, list[str]] = {}
@@ -232,6 +267,10 @@ def camera_of(
             coming[name] = shown[name].moved(move.start.value)
             arriving.setdefault(kinds[name], []).append(name)
     names = [name for held in arriving.values() for name in held]
+    for move in also:
+        for name in move.instances:
+            coming[name] = shown[name].moved(move.start.value)
+            names.append(name)
     if not names:
         names = list(shown)
     points = [p for name in names for one in (shown, coming) for p in _corners(one[name].bounds)]

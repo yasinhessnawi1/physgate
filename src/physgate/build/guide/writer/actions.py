@@ -299,12 +299,58 @@ class Bench:
     solids: Mapping[str, Placed]
     #: The placed parts this step brings, and those of the steps before it: each with its kind.
     coming: Mapping[str, str]
-    there: Mapping[str, str]
+    there: dict[str, str]
     #: How the build is held together, and the screws of the joints that are made by now.
     held: Held = field(default_factory=Held)
     made: set[str] = field(default_factory=set)
     #: What was asked of two placed parts before, for the shapes of a build never change.
     asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
+    #: What was put together by itself and lies beside what this step works on, and the actions of
+    #: the step that put the two together.
+    beside: list[dict[str, str]] = field(default_factory=list)
+    joins: dict[Action, tuple[str, ...]] = field(default_factory=dict)
+    #: The parts that begin something of their own on the table, beside what is there.
+    apart: frozenset[str] = frozenset()
+
+    def join(self, action: Action) -> None:
+        """Put what lies beside the build onto it, where ``action`` says so.
+
+        Raises:
+            ActionError: the action is about both, and does not put one onto the other.
+        """
+        here = {**self.coming, **self.there}
+        away = [
+            (name, body)
+            for name in (action.part, *action.to)
+            if not any(name in one for one in here.items())
+            for body in self.beside
+            if any(name in one for one in body.items())
+        ]
+        if not away:
+            return
+        names, body = {name for name, _ in away}, away[0][1]
+        coming = any(action.part in one for one in self.coming.items())
+        if (
+            action.do not in _JOINS
+            or coming
+            or any(one is not body for _, one in away)
+            or (action.part in names) == (set(action.to) <= names)
+        ):
+            msg = (
+                f"{', '.join(sorted(names))} lies on the table by itself, beside what this step "
+                "works on: first put the one onto the other, with an action whose `part` is in "
+                "the one and whose `to` is in the other"
+            )
+            raise ActionError(msg)
+        self.there.update(body)
+        self.beside.remove(body)
+        self.joins[action] = tuple(body)
+
+    def undo(self, action: Action) -> None:
+        """Take back what ``action`` put together, where it does not hold."""
+        names = self.joins.pop(action, None)
+        if names is not None:
+            self.beside.append({name: self.there.pop(name) for name in names})
 
     def ones(self, name: str) -> list[str]:
         """The placed parts ``name`` stands for: itself, or those of its kind, this step's first."""
@@ -474,6 +520,10 @@ _ASKS: Mapping[Verb, tuple[str, str]] = {
 }
 
 
+#: What puts something built beside the robot onto it.
+_JOINS: frozenset[Verb] = frozenset(
+    {"set_on", "hold_under", "put_against", "slide_into", "push_onto", "push_through"}
+)
 #: What is said of several parts in one sentence, where the same is done with each.
 _TOGETHER: frozenset[Verb] = frozenset(
     {"set_on", "hold_under", "put_against", "slide_into", "push_onto", "push_through",
@@ -776,6 +826,7 @@ def told(action: Action, bench: Bench) -> Told:
         ActionError: a part of it is not there, is the program's to write about, or does not
             stand as the action says.
     """
+    bench.join(action)
     names = (action.part, *action.to)
     ones = {name: bench.ones(name) for name in names}
     kinds = {bench.kind(one) for held in ones.values() for one in held}
@@ -787,24 +838,34 @@ def told(action: Action, bench: Bench) -> Told:
             msg = f"the program itself brings {kind}, with the joint it is for"
             raise ActionError(msg)
     ours = ones[action.part]
-    if action.do != "fasten" and not all(one in bench.coming for one in ours):
+    joined = bench.joins.get(action)
+    if action.do != "fasten" and joined is None and not all(one in bench.coming for one in ours):
         msg = f"this step does not bring {action.part}, so nothing is done with it here"
         raise ActionError(msg)
-    alone = action.do in ("lay_down", "set_teeth")
-    if alone == bool(action.to):
-        msg = f"{action.do} takes {'no' if alone else 'a'} `to`"
+    if action.do != "set_teeth" and (action.do == "lay_down") == bool(action.to):
+        msg = f"{action.do} takes {'no' if action.do == 'lay_down' else 'a'} `to`"
         raise ActionError(msg)
-    if action.do == "lay_down" and any(
-        bench.touch(one, other) for one in ours for other in bench.there
+    if (
+        action.do == "lay_down"
+        and not set(ours) <= bench.apart
+        and any(bench.touch(one, other) for one in ours for other in bench.there)
     ):
-        msg = f"{action.part} goes onto what is there, not on the table"
+        msg = (
+            f"{action.part} goes onto what is there, not on the table: to build something beside "
+            "it, lay its first part down in a step of its own"
+        )
         raise ActionError(msg)
+    # Two gears are the pieces of one part, or a part of their own each.
+    gears = list(dict.fromkeys(one for held in ones.values() for one in held))
     if action.do == "set_teeth" and not (
-        all("gear" in drawing_of(bench.parts[bench.kind(one)]) for one in ours)
-        and len(ours) == 2  # noqa: PLR2004
-        and bench.touch(*ours)
+        all("gear" in drawing_of(bench.parts[bench.kind(one)]) for one in gears)
+        and len(gears) == 2  # noqa: PLR2004
+        and bench.touch(*gears)
     ):
-        msg = f"{action.part} is not two gears that meet"
+        msg = (
+            f"{' and '.join(names)} {'is' if len(names) == 1 else 'are'} not two gears that meet: "
+            "name both, one as `part` and one in `to`, or the one part that has two pieces"
+        )
         raise ActionError(msg)
     if action.do == "stretch_round" and any(
         drawing_of(bench.parts[bench.kind(one)]) != "o_ring" for one in ours
@@ -838,7 +899,10 @@ def told(action: Action, bench: Bench) -> Told:
             )
     form, how, right = _SAID[action.do]
     to = bench.counted(action.to) if action.to else ""
-    title = form.format(part=bench.counted([action.part]), to=to)
+    them = bench.counted(names if action.do == "set_teeth" else [action.part])
+    title = form.format(part=them + _with_all(ours, joined, bench), to=to)
+    if action.do == "lay_down" and set(ours) <= bench.apart:
+        title += ", beside what you have built"
     lines = _lines(title, how)
     tools: tuple[str, ...] = ()
     if action.do == "stick":
@@ -846,6 +910,16 @@ def told(action: Action, bench: Bench) -> Told:
         there = f"Put {them} against {to}"
         lines, tools = sticking(by, them, [(there, len(ours) > 1)]), (begun(by),)
     return Told(title, lines, right, about, tools, puts=action.do in _PUTS)
+
+
+def _with_all(ours: Collection[str], joined: Collection[str] | None, bench: Bench) -> str:
+    """That what was built on a part goes on with it."""
+    if joined is None or not set(ours) <= set(joined):
+        return ""
+    rest = [one for one in joined if one not in ours and bench.parts[bench.kind(one)].role != (
+        "fastener"
+    )]  # fmt: skip
+    return ", with all that you have built onto it," if rest else ""
 
 
 #: Whether the part of an action goes round what it goes to.

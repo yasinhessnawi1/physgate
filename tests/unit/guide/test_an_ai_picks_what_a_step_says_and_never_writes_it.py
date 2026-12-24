@@ -21,6 +21,7 @@ from guide_writer_rig import only
 from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
+from physgate.build.guide.check import touching
 from physgate.build.guide.folder import GUIDE_FILE
 from physgate.build.guide.schema import (
     Box,
@@ -415,7 +416,8 @@ def test_an_action_the_design_bears_out_is_said_in_the_guide_s_own_words(
         ({"do": "push_onto", "part": "far", "to": ("plate",)}, "does not reach over"),
         ({"do": "push_through", "part": "block", "to": ("plate",)}, "does not go through"),
         ({"do": "stretch_round", "part": "block", "to": ("plate",)}, "no rubber ring"),
-        ({"do": "set_teeth", "part": "block"}, "not two gears"),
+        ({"do": "set_teeth", "part": "block"}, "is not two gears"),
+        ({"do": "set_teeth", "part": "gear_1"}, "name both"),
         ({"do": "lay_down", "part": "block"}, "not on the table"),
         # A joint is the design's, and so are its screws.
         ({"do": "set_on", "part": "nut", "to": ("plate",)}, "the program itself brings nut"),
@@ -539,6 +541,19 @@ def test_a_refusal_names_the_one_that_fails_and_what_the_shapes_show_of_it() -> 
 def test_a_part_is_held_under_what_is_there() -> None:
     said = _told(("block",), do="hold_under", part="plate", to=("block",)).lines[0]
     assert said == "Hold the plate under the block."
+
+
+def test_two_gears_that_are_parts_of_their_own_mesh_as_the_pieces_of_one_do() -> None:
+    parts = PARTS | {
+        one: _part(one, "miter_gear_20", name=name)
+        for one, name in (("gear_a", "Miter gear, 5 mm bore"), ("gear_b", "Miter gear, D bore"))
+    }
+    solids = {"gear_a": SOLIDS["gear_1"], "gear_b": SOLIDS["gear_2"], "far": SOLIDS["far"]}
+    bench = Bench(parts, solids, {"gear_b": "gear_b"}, {"gear_a": "gear_a", "far": "far"})
+    said = told(Action(do="set_teeth", part="gear_b", to=("gear_a",)), bench)
+    assert said.title == "Set the teeth of the 2 miter gears between each other"
+    with pytest.raises(ActionError, match="are not two gears that meet"):
+        told(Action(do="set_teeth", part="gear_b", to=("far",)), bench)
 
 
 def test_an_action_is_about_something_its_step_brings() -> None:
@@ -769,3 +784,142 @@ def test_the_front_is_named_by_its_part_where_that_has_one_piece() -> None:
     # What the page's own rule asks is asked here, with the way out of it.
     (why,) = building.judge({"steps": steps, "front": {"at": "plate", "forward": "+x"}})
     assert "leave `front` out" in why
+
+
+# -- what is put together beside the build -------------------------------------------------------
+
+#: A shaft that stands in a base, a bracket that goes round it at the top, and a lamp and a lens on
+#: the bracket's side, away from the base.
+MAST_SOLIDS = {
+    "base": _box((60, 60, 6), (0, 0, 0)),
+    "shaft": _box((6, 6, 60), (0, 0, 33)),
+    "bracket": _solid(
+        ((20, 7, 4), (0, 6.5, 50)), ((20, 7, 4), (0, -6.5, 50)), ((7, 6, 4), (6.5, 0, 50)),
+        ((7, 6, 4), (-6.5, 0, 50)),
+    ),
+    "lamp": _box((8, 8, 8), (14, 0, 50)),
+    "lens": _box((4, 8, 8), (20, 0, 50)),
+}  # fmt: skip
+
+
+def _beside(*steps: dict[str, Any]) -> tuple[tuple[Any, ...], list[str]]:
+    """The steps of that lamp's answer as the page has them, and all that is wrong with it."""
+    parts = tuple(_part(one) for one in MAST_SOLIDS)
+    instances = tuple(SimpleNamespace(id=one, part=one, hangs=None) for one in MAST_SOLIDS)
+    resolved = SimpleNamespace(
+        solids=MAST_SOLIDS, held_by={}, parts=parts, unplaced=(), rows={}, instances=instances
+    )
+    guide = SimpleNamespace(
+        parts=parts, unplaced=(), wiring=(), instances=instances, tests=(), schema_="2"
+    )
+    draft_ = SimpleNamespace(guide=guide)
+    building = Building(draft_, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
+    building.__dict__["_held"] = Held(kinds={one: one for one in MAST_SOLIDS})
+    given = Assembly.model_validate_json(json.dumps({"steps": steps}))
+    brings, named, why = building.brings(given.steps)
+    ordered = _Ordered(given, brings, named)
+    _, done, refused, _ = building.steps(ordered)
+    guide.assembly = done
+    why += refused + building.out_of_order(ordered)
+    return done, why + touching(guide, MAST_SOLIDS)  # type: ignore[arg-type]
+
+
+BASE = whole.step(
+    "base", "shaft",
+    actions=[whole.action("lay_down", "base"), whole.action("set_on", "shaft", "base")],
+)  # fmt: skip
+HEAD = whole.step(
+    "bracket", "lamp",
+    actions=[whole.action("lay_down", "bracket"), whole.action("put_against", "lamp", "bracket")],
+)  # fmt: skip
+PUT_ON = whole.step(actions=[whole.action("push_onto", "bracket", "shaft")])
+
+
+def test_a_part_of_the_robot_is_built_on_the_table_and_put_on_later() -> None:
+    (_, head, on), why = _beside(BASE, HEAD, whole.step("lens", **{"actions": PUT_ON["actions"]}))
+    assert why == []
+    assert head.text[0] == "Lay the bracket on the table, beside what you have built."
+    assert head.aside == ("base", "shaft")
+    assert head.remarks[0] == (
+        "This part of the robot is built by itself. Step 3 puts it onto the rest."
+    )
+    assert on.text[0] == (
+        "Push the bracket, with all that you have built onto it, onto the shaft. Push straight and "
+        "evenly, and force nothing."
+    )
+    assert on.aside == ()
+    assert [set(move.instances) for move in on.moves] == [{"bracket", "lamp"}]
+    assert "It is on as far as the picture shows." in on.right_when
+
+
+def test_the_build_may_be_put_into_what_was_built_beside_it() -> None:
+    through = whole.step(actions=[whole.action("push_through", "shaft", "bracket")])
+    (*_, on, last), why = _beside(BASE, HEAD, through, whole.step("lens"))
+    assert why == []
+    assert on.title == "Push the shaft, with all that you have built onto it, through the bracket"
+    # What was begun first is the build, whichever of the two the hands move.
+    assert [set(move.instances) for move in on.moves] == [{"bracket", "lamp"}]
+    assert last.aside == ()
+
+
+def test_a_step_goes_on_with_what_its_parts_belong_to() -> None:
+    steps, why = _beside(BASE, HEAD, whole.step("lens"), PUT_ON)
+    assert why == []
+    assert [set(one.aside) for one in steps] == [
+        set(), {"base", "shaft"}, {"base", "shaft"}, set(),
+    ]  # fmt: skip
+
+
+def test_what_is_laid_down_and_put_on_in_one_step_lies_nowhere_after_it() -> None:
+    both = whole.step("bracket", "lamp", actions=[*HEAD["actions"], *PUT_ON["actions"]])
+    (_, on, _), why = _beside(BASE, both, whole.step("lens"))
+    assert why == []
+    assert (on.aside, on.moves) == ((), ())
+    assert on.text[0].startswith("Lay the bracket on the table, beside")
+
+
+@pytest.mark.parametrize(
+    ("steps", "says"),
+    [
+        # It is never put on, so the robot is two things.
+        ((BASE, HEAD, whole.step("lens")), "no later step puts it onto the rest"),
+        # A part goes on the one and against the other, before the two are together.
+        (
+            (
+                BASE,
+                HEAD,
+                whole.step("lens", actions=[whole.action("put_against", "lens", "lamp", "shaft")]),
+                PUT_ON,
+            ),
+            "lies on the table by itself",
+        ),
+        # The design's shapes hold for what is put together so, as for all else.
+        (
+            (BASE, HEAD, whole.step(actions=[whole.action("push_onto", "lamp", "base")]), PUT_ON),
+            "lamp does not reach over base",
+        ),
+        # What lies there already is not brought again by an action on nothing new.
+        (
+            (BASE, whole.step(actions=[whole.action("set_on", "shaft", "base")]), HEAD, PUT_ON),
+            "does not bring shaft",
+        ),
+    ],
+)
+def test_what_is_built_beside_the_robot_is_held_to_the_design_too(
+    steps: tuple[dict[str, Any], ...], says: str
+) -> None:
+    why = _beside(*steps)[1]
+    assert any(says in one for one in why), why
+
+
+def test_the_checker_finds_what_moves_into_a_place_where_nothing_touches_it() -> None:
+    steps, _ = _beside(BASE, HEAD, PUT_ON, whole.step("lens"))
+    far = MAST_SOLIDS | {
+        name: MAST_SOLIDS[name].moved((0, 0, 90)) for name in ("bracket", "lamp", "lens")
+    }
+    instances = tuple(SimpleNamespace(id=one, part=one, hangs=None) for one in far)
+    guide = SimpleNamespace(
+        parts=tuple(_part(one) for one in far), instances=instances, assembly=steps, tests=(),
+        schema_="2",
+    )  # fmt: skip
+    assert any("what moves into its place in step_3" in one for one in touching(guide, far))  # type: ignore[arg-type]

@@ -25,6 +25,7 @@ from physgate.build.guide.writer.places import Resolved, fit_of
 from physgate.build.guide.writer.views import (
     End,
     Room,
+    body_in,
     cable_between,
     camera_of,
     moves_in,
@@ -70,12 +71,19 @@ def with_views(
     unseen: list[str] = []
     moves: list[tuple[Move, ...]] = []
     for step, names in zip(guide.assembly, brings, strict=True):
-        coming, blocked = moves_in(names, there, resolved.solids, kinds, allowed)
+        # Where a step works on one thing, what lies beside it is neither seen nor in the way.
+        here = {name: one for name, one in there.items() if name not in step.aside}
+        coming, blocked = moves_in(names, here, resolved.solids, kinds, allowed)
         blocked = tuple(one for one in blocked if drawing[kinds[one]] not in STRETCHES)
         there |= {name: resolved.solids[name] for name in names}
-        changed: dict[str, object] = {"arrivals": coming, "blocked": blocked}
-        if there:
-            camera, whole = camera_of(step.id, coming, there, kinds)
+        # What was put together beside the build goes on before the parts of this step do.
+        joined = tuple(
+            body_in(move.instances, here, resolved.solids, allowed) for move in step.moves
+        )
+        here |= {name: resolved.solids[name] for name in names}
+        changed: dict[str, object] = {"arrivals": coming, "blocked": blocked, "moves": joined}
+        if here:
+            camera, whole = camera_of(step.id, coming, here, kinds, joined)
             changed["camera"] = camera
             if not whole:
                 unseen.append(step.id)
@@ -120,6 +128,9 @@ def with_cables(guide: Guide, resolved: Resolved) -> Guide:
         for move in step.arrivals
         for name in move.instances
     }
+    # No wire is drawn to a part that lies beside the build and is in no picture.
+    for at, held in enumerate(guide.assembly[:-1]):
+        when.update({name: max(when[name], at + 1) for name in held.aside if name in when})
     counts = {part: resolved.numbers.get(part) for part in of_part}
     alone = {
         part: names[0]
