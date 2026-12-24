@@ -61,6 +61,22 @@ NAMES = frozenset(f"{_KINDS}{_SIZES}{_ROBOT}{_PARTS}{_PRINTER}".split())
 _NOT_SAID = frozenset({"body", "foot", "head", "left", "right"})
 WORDS = frozenset(f"{_KINDS}{_ROBOT}{_DOES}{_BETWEEN}".split()) - _NOT_SAID
 
+#: The words that are let in only as they stand here. "Each wheel" says which, and "each" alone may
+#: count anything; "turns and stops" is what a robot does, and "stops by itself" a promise.
+_THINGS = " ".join(("arms wheels legs sides motors sensors cameras grippers tracks", _ROBOT))
+_SO = re.compile(
+    rf"\b(?:two|each) (?=(?:{'|'.join(dict.fromkeys(_THINGS.split()))})\b)"
+    r"|\bfrom left to right\b|\bleft (?:and|or) right\b|\b(?:to|on) the (?:left|right)\b"
+    r"|\b(?:left|right) (?=(?:arm|wheel|side|motor|foot)\b)"
+    r"|\bstops(?= and\b| or\b|\s*[.,]|\s*$)"
+)
+#: The same for the one who writes.
+SO_ONLY = (
+    '"two" and "each" right before a part of a robot ("two wheels", "each arm"); "left" and '
+    '"right" as "to the left", "on the right", "from left to right", "left and right" or "left '
+    'side"; "stops" where the clause ends, or before "and" ("It turns and stops.")'
+)
+
 _LETTERS = f"{string.ascii_letters} ,.-"
 _BEGINS = re.compile(r"(?:A|An|The|It|Its) ")
 MOST_NAMED = 12
@@ -75,7 +91,9 @@ def unlisted(text: str, *, sentences: bool) -> tuple[str, ...]:
     strange = sorted(set(text) - set(_LETTERS))
     if strange:
         return (f"a figure or a sign that is no plain letter: {' '.join(strange[:MOST_NAMED])}",)
-    words = re.findall(r"[a-z]+", text.lower())
+    # "On two wheels" says what it is on, as "on the wheels" does.
+    plain = _SO.sub(lambda one: " the " if one[0].strip() in ("two", "each") else " ", text.lower())
+    words = re.findall(r"[a-z]+", plain)
     found = [one for one in words if one not in WORDS] or ([] if words else ["no word at all"])
     # A lamp on a stand is a thing, and "stand on it" is an order: the only such word there is.
     if words[:1] == ["stand"]:

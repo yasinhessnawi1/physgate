@@ -653,7 +653,7 @@ class Building:
         reasons += [one.why for one in faults]
         if reasons:
             # What stands on what is told too, so that one try can mend it with the rest.
-            reasons += touching(self.built(ordered, steps), self.resolved.solids)
+            reasons += self._floating(self.built(ordered, steps))
             self._tries.append((len(reasons), given))
             return tuple(dict.fromkeys(reasons))[:MOST_REASONS]
         guide, why = self.pictured(ordered, steps)
@@ -680,11 +680,25 @@ class Building:
         """The guide with these steps and their pictures, and why it does not pass."""
         guide = self.built(ordered, steps)
         # What stands on what is quick to ask; the pictures of the steps are not.
-        reasons = touching(guide, self.resolved.solids)
+        reasons = self._floating(guide)
         if reasons:
             return guide, tuple(reasons[:MOST_REASONS])
         guide, _ = finished(guide, self.resolved, ordered.brings)
         return guide, passes(guide, self.draft.files).reasons[:MOST_REASONS]
+
+    def _floating(self, guide: Guide) -> list[str]:
+        """What touches nothing when it is put on, and what it does touch in the finished build."""
+        said: list[str] = []
+        for why in touching(guide, self.resolved.solids):
+            name = why.partition(" floats: nothing there")[0]
+            meets = [
+                one for one in self.resolved.solids
+                if name != why and one != name and one not in self.unasked
+                and self._touch(name, one)
+            ]  # fmt: skip
+            hint = f". It touches {', '.join(meets[:4])}: bring it with that or after it"
+            said.append(why + (hint if meets else ""))
+        return said
 
     def front_faults(self, front: Front | None) -> list[str]:
         """Why the front does not hold: its part must lie on the side the build is said to face."""

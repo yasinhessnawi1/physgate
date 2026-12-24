@@ -49,7 +49,7 @@ from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import draft
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.meets import lies_on
-from physgate.build.guide.writer.prompts import ASSEMBLY
+from physgate.build.guide.writer.prompts import ASSEMBLY, PLACES, _wording
 from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
 from physgate.build.guide.writer.sections import Building, Placing
@@ -138,7 +138,12 @@ SENTENCES = (
     "The arm lifts 50 %.",
     "Use eight screws.",
     "Set it to 230 VAC.",
-    "A robot with two wheels.",
+    "It has two.",
+    "It takes two hours.",
+    "It turns each screw.",
+    "It stops at the edge.",
+    "It is left.",
+    "It is right to the end.",
     "It takes \u0662 screws.",
     "It takes \u2167 screws.",
     # Other languages, and letters that look like ours.
@@ -340,6 +345,20 @@ def _box(size: tuple[float, float, float], at: tuple[float, float, float]) -> Pl
         kind="box", size=Sides(value=size, unit="mm"), centre=Position(value=(0, 0, 0), unit="mm")
     )
     return Placed.put(Shapes([shape]), rotation(None), at)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "A robot with two wheels that turns to the left and to the right.",
+        "The camera turns from left to right.",
+        "It rolls on two wheels, turns and stops.",
+        "It moves each arm.",
+        "Its left wheel turns.",
+    ],
+)
+def test_a_plain_sentence_about_two_wheels_and_two_sides_is_let_in(said: str) -> None:
+    assert unlisted(said, sentences=True) == ()
 
 
 PARTS = {
@@ -784,6 +803,53 @@ def test_a_refused_answer_is_told_of_all_that_is_wrong_with_it_at_once() -> None
     assert [any(word in one for one in why) for word in ("does not lie on", "floats", "front")] == [
         True, True, True,
     ]  # fmt: skip
+
+
+def test_what_floats_is_told_with_what_it_does_touch() -> None:
+    """A gear that only its motor holds was refused with no word of what would hold it."""
+    # The lens touches the lamp alone, and comes before it.
+    solids = {**MAST_SOLIDS, "lens": _box((4, 8, 8), (20, 0, 50))}
+    parts = tuple(_part(one) for one in solids)
+    instances = tuple(SimpleNamespace(id=one, part=one, hangs=None) for one in solids)
+    resolved = SimpleNamespace(
+        solids=solids, held_by={}, parts=parts, unplaced=(), rows={}, instances=instances
+    )
+    guide = SimpleNamespace(
+        parts=parts, unplaced=(), wiring=(), instances=instances, tests=(), schema_="2"
+    )
+    building = Building(SimpleNamespace(guide=guide), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
+    steps = tuple(
+        SimpleNamespace(
+            id=f"step_{n}", arrivals=(SimpleNamespace(instances=names),), aside=(), moves=()
+        )
+        for n, names in enumerate((("base", "shaft", "bracket"), ("lens",), ("lamp",)), start=1)
+    )
+    guide.assembly = steps
+    (told,) = building._floating(guide)  # type: ignore[arg-type]
+    assert told.startswith("lens floats: nothing there")
+    assert told.endswith("It touches lamp: bring it with that or after it")
+
+
+def test_the_prompts_say_what_the_rehearsals_had_to_guess() -> None:
+    places, steps = (one.replace("\\\n", "") for one in (PLACES, ASSEMBLY))
+    for word in (
+        "`named` is the whole label of one row",
+        "take the largest",
+        "that sits on something without a place",
+        "one that is not is a supply",
+        "Nor does a nut with no part number",
+    ):
+        assert word in places
+    for word in (
+        "What the first step lays down is the robot",
+        "begins it with lay_down of its first part",
+        "`to` names everything it goes through and everything that sits on it between these",
+        "A push_onto for what `to` names already is a repeat",
+    ):
+        assert word in steps
+    said = _wording()
+    for word in ("two wheels", "each arm", "from left to right", "It turns and stops."):
+        assert word in said
 
 
 def test_the_front_is_named_by_its_part_where_that_has_one_piece() -> None:

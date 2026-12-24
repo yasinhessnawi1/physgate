@@ -24,7 +24,7 @@ from physgate.build.guide.writer.meshes import (
 from physgate.build.guide.writer.places import Resolved
 from physgate.build.guide.writer.quantities import FIGURES, SETTINGS, Known
 from physgate.build.guide.writer.said import is_power
-from physgate.build.guide.writer.words import WORDS
+from physgate.build.guide.writer.words import SO_ONLY, WORDS
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 #: The most of the run's files one section is sent.
@@ -43,10 +43,12 @@ How to write the title and the summary. They say what the robot is and what it d
 else: not how it is built, powered or used, not how good or safe it is, and no figure, not even \
 as a word. Use only the words in the list below, full stops, commas and hyphens. Each sentence of \
 the summary begins with A, The or It. The word on stands only before a, an, the, its or top, and \
-the title does not begin with stand. Any other word is refused, and the list is all there is.
+the title does not begin with stand. Any other word is refused.
 
 The words:
 {words}
+
+And five more, each only so: {so}.
 """
 
 DATA = """\
@@ -80,7 +82,11 @@ of a size is taken. A size is the constant that states it (kind "constant": file
 path into it), in mm. `less` takes a second constant from it, and `times` 0.5 makes a radius of a \
 diameter. `at` says where the part stands: the rows of one of your centres that carry its name, \
 or the numbers of its solids in the assembly file. Leave `at` out where no record places it. \
-Parts with one part number that the design places in different joints get an entry each.
+Parts with one part number that the design places in different joints get an entry each. `named` \
+is the whole label of one row. A beginning that several rows share is the name of none: each such \
+row gets an entry of its own. A row that lumps several things together, such as "capacitor and \
+divider", records the place of none of them, so an entry with it gets no place. Where a file \
+states a smallest and a largest size of a hole, take the largest.
 - either: only where a sentence of the design names the part and says that either way round is \
 right. Quote it exactly, with its file and line. A sentence that says that the way must still be \
 found is not one.
@@ -88,17 +94,23 @@ found is not one.
 A smaller group beside it is refused, unless something without a place holds it, as a motor does \
 that the files do not place and whose shaft has a fan on it. Then name one part of that group \
 and its holder. The part is an `id` of your `bought` or the name of a piece made for this design. \
-The holder is an `id` of your `bought` with no `at`.
+The holder is an `id` of your `bought` with no `at`. Name it too for a part that sits on something \
+without a place and else meets only parts that come on after it, such as the first of two gears, \
+on the shaft of a motor that no file places. A small part that its wires alone hold, such as a \
+resistor, a capacitor, a socket or a fuse in its holder, needs no holder here.
 
 Which parts of the list below you need, by their `standing`: "wired" is in the wiring, "counted" \
 has a number in its record, and "first" stands first in its record, which does not say what was \
 chosen. Each of these gets an entry, with or without a place. "other" is an alternative or an \
 extra: give it an entry only where the design places it. Tools, supplies and what the pieces are \
-printed or cut from have no place, are not in the list, and get no entry. Screws, nuts, washers \
-and shims get one like every other part, also where they have no part number and only a row in a \
-table of places. A sleeve, bushing or insert with no part number gets none: the program reads it \
-from the row of its joint. Where one row names two things, such as nuts and washers, each gets an \
-entry at that row, and its name says which of the two it is.
+printed or cut from have no place, are not in the list, and get no entry. So a tape, a strap or a \
+cable that is in the list is a part and gets one, and one that is not is a supply. Wires, leads \
+and headers with no part number are never an entry, whatever list has a row for them. Screws, \
+nuts, washers and shims get one like every other part, also where they have no part number and \
+only a row in a table of places. A sleeve, bushing or insert with no part number gets none: the \
+program reads it from the row of its joint. Nor does a nut with no part number and no row in a \
+table of places: the program counts it from its joint. Where one row names two things, such as \
+nuts and washers, each gets an entry at that row, and its name says which of the two it is.
 
 Never say how many there are: a program counts them in the records. A category you give a part \
 can make its warning stronger and never weaker.
@@ -127,10 +139,13 @@ The order:
 each tool must reach: what a later part would cover goes on first.
 - Each part, when it is put on, touches something that is there. The first one lies on the table \
 alone.
-- Something may be built beside the robot and put onto it later. A step begins it with lay_down, \
-the same step or later ones build on it, and one later action puts it onto the robot with all \
-that is on it: name one part of it that touches the robot, with set_on, hold_under, put_against, \
-slide_into, push_onto or push_through.
+- What the first step lays down is the robot, and all else is put onto it. Lay down first what \
+the rest is built on.
+- Something may be built beside the robot and put onto it later. A step of its own begins it with \
+lay_down of its first part, which touches nothing that is there. The same step or later ones \
+build on it, and one later action puts it onto the robot with all that is on it: name one part of \
+it that touches the robot, with set_on, hold_under, put_against, slide_into, push_onto or \
+push_through. A shaft that this step pushes through both puts it on too.
 - Follow the design's own order where it records one. Where that order builds something apart, do \
 the same. Where it goes against a rule here, the rule holds.
 
@@ -150,7 +165,11 @@ be the highest point of T. "hold_under": P lies against a face of T that looks d
   - {"do": "slide_into", "part": P, "to": [T]}: P goes into T.
   - {"do": "push_onto", "part": P, "to": [T]}: P goes round T, as a wheel goes onto a shaft.
   - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through each T and out at both \
-ends.
+ends. For a shaft, `to` names everything it goes through and everything that sits on it between \
+these, in the order from one end of it to the other: a fork, then the collar, the cam and the arm \
+between its sides. The program tells the reader to put each on in turn. A part with two sides is \
+named once. What sits on the shaft past the last of them, as a gear on its end, has a push_onto \
+after this. A push_onto for what `to` names already is a repeat, and is refused.
   - {"do": "stretch_round", "part": P, "to": [T]}: P is a rubber ring round T.
   - {"do": "set_teeth", "part": P, "to": [T]}: the teeth of the gears P and T meet. P is the one \
 this step brings. Leave `to` out where P is one part with two pieces.
@@ -243,7 +262,7 @@ _FIRST = {
 
 
 def _wording() -> str:
-    return WORDING.replace("{words}", " ".join(sorted(WORDS)))
+    return WORDING.replace("{words}", " ".join(sorted(WORDS))).replace("{so}", SO_ONLY)
 
 
 def _numbered(name: str, lines: Sequence[str]) -> str:

@@ -136,6 +136,18 @@ def test_a_row_places_none_of_the_things_it_lumps_together(row: str, many: int) 
     assert len(in_one(row)) == many
 
 
+def test_the_prompt_says_which_rows_name_no_one_part() -> None:
+    said = prompts.PLACES.replace("\\\n", "")
+    for word in (
+        "A row that lumps several things together",
+        "records the place of none of them",
+        "that its wires alone hold, such as a resistor",
+        "needs no holder here",
+        "Wires, leads and headers with no part number are never an entry",
+    ):
+        assert word in said
+
+
 def test_the_prompt_lists_each_drawing_with_the_names_of_its_sizes(placing: Placing) -> None:
     said = prompts.places(placing.work, placing.collected, Sources(placing.work))
     for name, sizes in DRAWN_SIZES.items():
