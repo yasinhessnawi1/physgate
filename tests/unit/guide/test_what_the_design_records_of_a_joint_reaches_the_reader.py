@@ -79,11 +79,11 @@ def test_the_depth_behind_a_screw_is_the_one_a_table_gives(row: str, deep: float
 
 
 def test_a_joint_warns_of_a_longer_screw_only_where_the_depth_is_recorded() -> None:
-    (known,) = [one for one in _told(DEEP, "short").remarks if "longer" in one]
-    assert known == (
+    known = [one for one in _told(DEEP, "short").remarks if "longer" in one]
+    assert known == [
         "Use no longer screws here, even if they fit: the design records that the hole behind "
         "them is 8 mm deep."
-    )
+    ]
     assert not any("longer" in one for one in _told("", "short").remarks)
     # The depth is that of the thread in the metal, and no other joint's.
     assert not any("longer" in one for one in _told(DEEP, "long").remarks)

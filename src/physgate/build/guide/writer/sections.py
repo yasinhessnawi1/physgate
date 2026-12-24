@@ -68,7 +68,15 @@ from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, stands_on
-from physgate.build.guide.writer.quantities import Quantity, Reading, ReadingError, quantity
+from physgate.build.guide.writer.quantities import (
+    FIGURES,
+    SETTINGS,
+    Known,
+    Quantity,
+    Reading,
+    ReadingError,
+    quantity,
+)
 from physgate.build.guide.writer.references import References
 from physgate.build.guide.writer.said import is_power, the
 from physgate.build.guide.writer.spaces import length, position
@@ -79,6 +87,8 @@ from physgate.build.guide.writer.work import Sources, Work
 
 #: The most reasons sent back at once.
 MOST_REASONS = 40
+#: The most figures a guide lists.
+MOST_FIGURES = 12
 #: And the most open points a guide lists.
 MOST_POINTS = 100
 _NO_NAME = ("title", "description", "$id", "$comment")
@@ -113,14 +123,35 @@ class Texts(About):
     """What the design is, and its figures, each by the place the run states it at."""
 
     #: The figures of the finished build the page lists.
-    figures: Annotated[tuple[Reading, ...], Field(max_length=12)] = ()
+    figures: tuple[Reading, ...] = ()
     #: The settings of the printer, for a design with printed parts.
-    print_settings: Annotated[tuple[Reading, ...], Field(max_length=20)] = ()
+    print_settings: tuple[Reading, ...] = ()
+
+
+def _plain(schema: dict[str, Any]) -> dict[str, Any]:
+    """``schema`` without the one keyword of pydantic's that JSON Schema does not know.
+
+    The binary refuses a whole call for it. It only repeats what the ``oneOf`` beside it says, for
+    each form in there has its own constant. Names of fields are not keywords, and stay.
+    """
+    kept: dict[str, Any] = {}
+    for word, held in schema.items():
+        if word == "discriminator" and "oneOf" in schema:
+            continue
+        if word in ("properties", "$defs"):
+            kept[word] = {name: _plain(one) for name, one in held.items()}
+        elif isinstance(held, dict):
+            kept[word] = _plain(held)
+        elif word in ("oneOf", "anyOf", "allOf", "prefixItems"):
+            kept[word] = [_plain(one) for one in held]
+        else:
+            kept[word] = held
+    return kept
 
 
 def schema_of(model: type[BaseModel]) -> str:
     """The JSON schema of an answer, unnamed at its root."""
-    schema = {k: v for k, v in model.model_json_schema().items() if k not in _NO_NAME}
+    schema = {k: v for k, v in _plain(model.model_json_schema()).items() if k not in _NO_NAME}
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 
@@ -798,6 +829,8 @@ class Telling:
     #: Whether the design has a voltage that can kill: nothing but what it is may then be said.
     dangerous: bool
     written: Guide | None = None
+    #: The figures of the last answer that are not shown, and why.
+    left_out: tuple[str, ...] = ()
     _last: Texts | About | None = None
 
     @property
@@ -806,12 +839,20 @@ class Telling:
         return About if self.dangerous else Texts
 
     def judge(self, answer: object) -> tuple[str, ...]:
-        """Why the texts are sent back; empty where they hold."""
+        """Why the texts are sent back; empty where they hold.
+
+        A figure that does not hold is left out, and costs no more than itself. Only where an
+        answer pointed at figures and none of them holds is it asked for again.
+        """
+        self.left_out = ()
         given, why = read(self.form, answer)
         if given is None:
             return why
         self._last = given
-        guide, reasons = self.told(given)
+        guide, reasons, left = self.told(given)
+        self.left_out = tuple(left[:MOST_REASONS])
+        if isinstance(given, Texts) and given.figures and not guide.facts:
+            reasons += self.left_out
         if not reasons:
             self.written = guide
         return tuple(reasons[:MOST_REASONS])
@@ -820,10 +861,11 @@ class Telling:
         """The guide with what of the last answer passes; the rest of it is left out."""
         return None if self._last is None else self.told(self._last)[0]
 
-    def told(self, given: About) -> tuple[Guide, list[str]]:
-        """``guide`` with what of ``given`` holds, and why the rest does not."""
+    def told(self, given: About) -> tuple[Guide, list[str], list[str]]:
+        """``guide`` with what of ``given`` holds: why its words do not, and why which figures."""
         changed: dict[str, Any] = {}
         why: list[str] = []
+        left: list[str] = []
         for name, text in (("title", given.title), ("summary", given.summary)):
             found = unlisted(text, sentences=name == "summary")
             if found:
@@ -833,24 +875,29 @@ class Telling:
         if isinstance(given, Texts):
             changed["facts"] = tuple(
                 Fact(source=FromRun(kind="run", file=one.file), label=one.label, value=one.value)
-                for one in self._read("figures", given.figures, why)
+                for one in self._read("figures", given.figures, FIGURES, left)[:MOST_FIGURES]
             )
             settings = given.print_settings
             if settings and not self.guide.prints:
-                why.append("nothing of this design is printed, so it has no print settings")
+                left.append("nothing of this design is printed, so it has no print settings")
                 settings = ()
             changed["print_settings"] = tuple(
                 Setting(source=FromRun(kind="run", file=one.file), name=one.label, value=one.value)
-                for one in self._read("print_settings", settings, why)
+                for one in self._read("print_settings", settings, SETTINGS, left)
             )
-        return self.guide.model_copy(update=changed), why
+        return self.guide.model_copy(update=changed), why, left
 
-    def _read(self, what: str, given: Sequence[Reading], why: list[str]) -> list[Quantity]:
-        """The figures an answer points at; those that are not there are said in ``why``."""
-        found: list[Quantity] = []
+    def _read(
+        self, what: str, given: Sequence[Reading], known: Mapping[str, Known], why: list[str]
+    ) -> list[Quantity]:
+        """The figures an answer points at, one of each name; ``why`` says what of the rest."""
+        found: dict[str, Quantity] = {}
         for at, one in enumerate(given):
             try:
-                found.append(quantity(self.sources, one))
+                read = quantity(self.sources, one, known)
             except ReadingError as exc:
                 why.append(f"{what}, number {at + 1}: {exc}")
-        return list(dict.fromkeys(found))
+                continue
+            if found.setdefault(read.label, read) != read:
+                why.append(f"{what}, number {at + 1}: an earlier one is the {one.what} already")
+        return list(found.values())

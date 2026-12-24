@@ -49,6 +49,7 @@ ALLOWED = {
     "physgate.orchestrator.decompose": "the binary's version and the stream's reader",
     "physgate.orchestrator.default_ignorable": "the code points that show nothing",
     "physgate.orchestrator.exceptions": "errors",
+    "physgate.orchestrator.held_call": "the one-turn call's process, which ends with this one",
     "physgate.orchestrator.invocation": "the one-turn call's arguments and environment",
     "physgate.orchestrator.managed": "which model answered",
     "physgate.orchestrator.processes": "a killed call's process, by its settings file",
@@ -87,6 +88,17 @@ def _imported(path: Path) -> set[str]:
             found.add(node.module)
             found |= {f"{node.module}.{alias.name}" for alias in node.names}
     return {name for name in found if name == "physgate" or name.startswith("physgate.")}
+
+
+def _imports(path: Path) -> set[str]:
+    """The top names of everything ``path`` imports."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found |= {alias.name.partition(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module.partition(".")[0])
+    return found
 
 
 def _modules(names: set[str]) -> set[str]:
@@ -131,8 +143,9 @@ def test_no_module_of_the_collaborator_imports_by_a_name_it_computes_or_runs_a_p
             if isinstance(node, ast.Call)
         }
         assert not called & {"import_module", "__import__", "eval", "exec", "system", "Popen"}
-        # The one program a module starts is the pinned binary, in the call.
-        assert ("run" in called and "subprocess" in path.read_text()) == (path.name == "call.py")
+        # The one program a module starts is the pinned binary, in the call, and not by itself.
+        assert ("run_to_end" in called) == (path.name == "call.py")
+        assert "subprocess" not in _imports(path)
 
 
 def test_a_prompt_is_the_instructions_and_the_interview_s_own_record_and_nothing_else(

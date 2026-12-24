@@ -1,37 +1,37 @@
-"""A figure of the run, read by code at the place an AI points at: its name, its value, its unit.
+"""A figure of the run, read by code at the place an AI points at: its value and its unit.
 
-An AI never writes a figure. It says where one stands, and what the run itself calls it there. Two
-kinds of place are read, because in both the name, the value and the unit are bound together by the
-way the file is written, and not by what a sentence seems to say:
+An AI never writes a figure. It says where one stands, and which of a closed list of plain names
+it is: a run calls its figures ``com_height`` or ``model_wheel_track``, and no reader should have
+to. Each name has the units it may have and the words the run's own name must hold, so a true
+figure under a wrong name is not shown.
+
+Two kinds of place are read, because in both the name, the value and the unit are bound together
+by the way the file is written, and not by what a sentence seems to say:
 
 - a constant, ``WHEEL_RADIUS_MM = 35.0``, whose own name ends in its unit;
 - a cell of a table, by its row's name and its column's, where the head or the cell has the unit.
 
-A figure in a sentence is not read: nothing but a reader's guess says what it is about. Only
-lengths, angles, weights, forces and speeds are read. What a guide says of volts, amperes and heat
-comes from the wiring list and the table of warnings.
+A figure in a sentence is not read: nothing but a reader's guess says what it is about.
 """
 
 from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated
-
-from pydantic import Field
 
 from physgate.build.guide.schema import Figure
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.literals import Literals
-from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, WorkError
 
 #: Each unit as a file may write it, in small letters, and as the guide does.
 UNITS = {
     "mm": "mm", "cm": "cm", "m": "m", "um": "um", "deg": "deg", "°": "deg", "g": "g", "kg": "kg",
     "n": "N", "nm": "Nm", "n·m": "Nm", "n*m": "Nm", "mnm": "mNm", "mn·m": "mNm", "mn*m": "mNm",
-    "m/s": "m/s", "mm/s": "mm/s", "%": "%",
+    "m/s": "m/s", "mm/s": "mm/s", "%": "%", "v": "V", "s": "s", "min": "min", "h": "h",
+    "deg/s": "deg/s", "°/s": "deg/s", "rad/s": "rad/s", "rpm": "rpm",
 }  # fmt: skip
 _NUMBER = r"[-+]?\d+(?:\.\d+)?"
 _CELL = re.compile(rf"({_NUMBER})(?:\s?([A-Za-z°%·*/]+))?")
@@ -43,11 +43,75 @@ _CONSTANT = re.compile(
 _RULE = re.compile(r"\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*)?")
 
 
-class Reading(_Held):
-    """Where a figure of the run stands, and what the run calls it there."""
+@dataclass(frozen=True)
+class Known:
+    """What a figure of one plain name may be."""
 
+    units: frozenset[str]
+    #: What the run's own name for it must hold, its words parted by spaces.
+    says: re.Pattern[str]
+
+
+def _known(units: str, says: str) -> Known:
+    return Known(frozenset(units.split()), re.compile(says))
+
+
+_LONG, _TURN = "mm cm m", "deg/s rad/s rpm"
+#: What the run's own name may hold besides, where a figure is of the whole robot.
+_WHOLE = r"(?:model |plant |total |overall |robot |build |whole |all up |assembled )"
+#: The figures a guide lists, by the names it lists them under.
+FIGURES: Mapping[str, Known] = {
+    "wheel radius": _known(_LONG, r"\b(?:wheel|tyre|tire)\b.*\bradius\b"),
+    "wheel diameter": _known(_LONG, r"\b(?:wheel|tyre|tire)\b.*\b(?:diameter|dia)\b"),
+    "distance between the wheels": _known(
+        _LONG, r"\btrack\b|\bwheel ?base\b|\bwheels?\b.*\b(?:distance|spacing|separation)\b"
+    ),
+    "height of the centre of mass": _known(
+        _LONG, r"\b(?:com|cog|cent(?:re|er) of (?:mass|gravity))\b.*\bheight\b"
+               r"|\bheight\b.*\b(?:com|cog|cent(?:re|er) of (?:mass|gravity))\b"
+    ),
+    "mass": _known("g kg", rf"^{_WHOLE}+(?:mass|weight)\b"),
+    "length": _known(_LONG, rf"^{_WHOLE}+length\b"),
+    "width": _known(_LONG, rf"^{_WHOLE}+width\b"),
+    "height": _known(_LONG, rf"^{_WHOLE}+height\b"),
+    "clearance to the ground": _known(
+        _LONG, r"\b(?:ground|floor)\b.*\bclearance\b|\bclearance\b.*\b(?:ground|floor)\b"
+    ),
+    "battery voltage": _known(
+        "V", r"\b(?:battery|pack)\b.*\b(?:voltage|nominal)\b|\bvoltage\b.*\b(?:battery|pack)\b"
+    ),
+    "running time": _known("s min h", r"\b(?:run(?:ning)? ?time|endurance|battery life)\b"),
+    "top speed": _known("m/s mm/s", r"\b(?:top|max|maximum)\b.*\b(?:speed|velocity)\b"
+                                    r"|\b(?:speed|velocity)\b.*\b(?:max|maximum)\b"),
+    "turning angle": _known("deg", r"\b(?:pan|yaw)\b.*\b(?:range|travel|angle|span)\b"),
+    "tilting angle": _known("deg", r"\b(?:tilt|pitch)\b.*\b(?:range|travel|angle|span)\b"),
+    "turning speed": _known(_TURN, r"\b(?:pan|yaw)\b.*\b(?:speed|rate|velocity)\b"),
+    "tilting speed": _known(_TURN, r"\b(?:tilt|pitch)\b.*\b(?:speed|rate|velocity)\b"),
+    "load it carries": _known("g kg", r"\b(?:payload|load|carried)\b"),
+}  # fmt: skip
+#: And the settings of a printer.
+SETTINGS: Mapping[str, Known] = {
+    "layer height": _known("mm um", r"\blayers?\b"),
+    "nozzle diameter": _known("mm", r"\bnozzle\b"),
+    "infill": _known("%", r"\binfill\b"),
+    "printing speed": _known("mm/s", r"\bprint(?:ing)?\b.*\bspeed\b|\bspeed\b.*\bprint"),
+}
+#: What a figure is not, that only says something about it.
+_ABOUT_IT = re.compile(
+    r"\b(?:error|tol|tolerance|margin|limit|change|delta|reserve|uncertainty|band|sigma|step"
+    r"|resolution|spread|trip|cut ?off|low|min|minimum|loss|drop|budget)\b"
+)
+_TIMES = re.compile(r"\s*(?:\([x×]\s?\d+\)|\(\d+\s?[x×]\)|[x×]\s?\d+)$")
+
+
+class Reading(_Held):
+    """Which figure an AI means, where it stands, and what the run calls it there."""
+
+    #: One of the plain names. It is a free word to the form, so that a name that is not on the
+    #: list costs this figure and not the whole answer.
+    what: str
     file: str
-    line: Annotated[int, Field(ge=1)]
+    line: int
     #: The constant's name, or what the first cell of the table's row says.
     name: str
     #: The column's head as the table has it; none for a constant.
@@ -79,13 +143,16 @@ def _unit_of(name: str) -> tuple[str, str | None]:
     return found[1], unit
 
 
-def _label(*names: str) -> str:
-    """The run's own name for the figure, where it is a name in plain words."""
-    said = " ".join(one for one in re.split(r"[\s_]+", " ".join(names).strip(" `*")) if one)
-    if not is_name(said):
-        msg = f"the run's name for it, {said[:80]}, is not in plain words the guide may show"
-        raise ReadingError(msg)
-    return said[0].upper() + said[1:].lower()
+def _words(name: str) -> str:
+    """The words of a name as a program or a table writes it: "model_wheel_track" has three."""
+    parted = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+    return " ".join(re.split(r"[^A-Za-z0-9%]+", parted)).strip().lower()
+
+
+def _bare(name: str) -> str:
+    """What the first cell of a row says, without its marks and without how many there are."""
+    said = " ".join(name.replace("`", "").replace("*", "").split())
+    return _TIMES.sub("", said)
 
 
 def _cells(line: str) -> list[str]:
@@ -137,36 +204,50 @@ def _constant(sources: Sources, one: Reading) -> str:
     raise ReadingError(msg)
 
 
-def quantity(sources: Sources, one: Reading) -> Quantity:
+def quantity(sources: Sources, one: Reading, known: Mapping[str, Known] = FIGURES) -> Quantity:
     """The figure ``one`` points at.
 
     Raises:
-        ReadingError: the line does not hold one figure, in a unit that is read, under that name.
+        ReadingError: the line does not hold one figure under that name, or ``what`` is none of
+            the names in ``known``, or one the figure's unit or the run's own name does not fit.
     """
+    what = known.get(one.what)
+    if what is None:
+        msg = f"{one.what[:80]} is not on the list of names"
+        raise ReadingError(msg)
     lines = sources.lines(one.file)
-    if one.line > len(lines):
+    if not 1 <= one.line <= len(lines):
         msg = f"the run has no line {one.line} of {one.file}"
         raise ReadingError(msg)
     at = one.line - 1
     if one.column is None:
         value, own = _constant(sources, one), None
         bare, unit = _unit_of(one.name)
-        label = _label(bare)
+        called = _words(bare)
     else:
         head, row, rows = _table(lines, at, one.file)
-        if not row or row[0] != one.name or head.count(one.column) != 1 or len(row) != len(head):
+        name, heads = _bare(one.name), [_bare(cell) for cell in head]
+        column = _bare(one.column)
+        if (
+            not name
+            or not row
+            or _bare(row[0]) != name
+            or heads.count(column) != 1
+            or len(row) != len(head)
+        ):
             msg = f"line {one.line} of {one.file} is no row {one.name} with a column {one.column}"
             raise ReadingError(msg)
-        if sum(bool(other) and other[0] == one.name for other in rows) != 1:
+        if sum(bool(other) and _bare(other[0]) == name for other in rows) != 1:
             msg = f"the table in {one.file} has more than one row {one.name}"
             raise ReadingError(msg)
-        found = _CELL.fullmatch(row[head.index(one.column)].strip())
+        found = _CELL.fullmatch(row[heads.index(column)].strip())
         if found is None:
             msg = f"the column {one.column} of that row is not one figure"
             raise ReadingError(msg)
         value, own = found[1], found[2]
-        bare, unit = _unit_of(one.column)
-        label = _label(one.name, bare)
+        bare, unit = _unit_of(column)
+        # A row of one part and a column "mass" is that part's mass, so the row's name comes first.
+        called = f"{_words(name)} {_words(bare)}"
     if own is not None:
         read = UNITS.get(own.lower())
         if read is None or unit not in (None, read):
@@ -176,4 +257,12 @@ def quantity(sources: Sources, one: Reading) -> Quantity:
     if unit is None:
         msg = f"nothing there gives the unit of {one.name}: neither its name, its column nor itself"
         raise ReadingError(msg)
-    return Quantity(label, Figure(value=float(value), unit=unit), one.file)
+    if unit not in what.units:
+        msg = f"{one.what} is given in {', '.join(sorted(what.units))}, and not in {unit}"
+        raise ReadingError(msg)
+    if what.says.search(called) is None or _ABOUT_IT.search(called) is not None:
+        msg = f"what the run calls {called[:80]} there does not say that it is the {one.what}"
+        raise ReadingError(msg)
+    return Quantity(
+        one.what[0].upper() + one.what[1:], Figure(value=float(value), unit=unit), one.file
+    )

@@ -45,7 +45,7 @@ from physgate.build.guide.writer.actions import (
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.prompts import ASSEMBLY
-from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
+from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
 from physgate.build.guide.writer.said import is_power, several, the
 from physgate.build.guide.writer.sections import Assembly, Building, _Ordered
 from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
@@ -305,12 +305,15 @@ def test_a_part_whose_mark_is_no_code_makes_the_wiring_unreadable() -> None:
 @pytest.mark.parametrize(
     "name", ["DO_NOT_TIGHTEN_THE_SCREWS_MM", "TURN_IT_ON_MM", "PRESS_HARD_MM", "SAFE_GAP_MM"]
 )
-def test_a_figure_s_own_name_is_shown_only_where_it_is_a_name(name: str) -> None:
-    work = rig.work({whole.SIZES: f"{name} = 3.0\nPLATE_WIDTH_MM = 3.0\n".encode()})
-    with pytest.raises(ReadingError, match="not in plain words"):
-        quantity(Sources(work), Reading(file=whole.SIZES, line=1, name=name))
-    found = quantity(Sources(work), Reading(file=whole.SIZES, line=2, name="PLATE_WIDTH_MM"))
-    assert found.label == "Plate width"
+def test_the_run_s_own_name_for_a_figure_is_never_shown(name: str) -> None:
+    work = rig.work({whole.SIZES: f"{name} = 3.0\nROBOT_WIDTH_MM = 3.0\n".encode()})
+    for what in FIGURES:
+        with pytest.raises(ReadingError):
+            quantity(Sources(work), Reading(what=what, file=whole.SIZES, line=1, name=name))
+    found = quantity(
+        Sources(work), Reading(what="width", file=whole.SIZES, line=2, name="ROBOT_WIDTH_MM")
+    )
+    assert found.label == "Width"
 
 
 # -- the actions ---------------------------------------------------------------------------------

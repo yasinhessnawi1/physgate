@@ -49,8 +49,57 @@ class Say:
     cut_off: bool = False
     #: The call ran out of its own time.
     timed_out: bool = False
+    #: The program refuses to begin, writes nothing, and says this on its stderr.
+    said: str | None = None
     seconds: float = 10.0
     cost: float | None = 0.25
+
+
+#: The words of JSON Schema that the writer's own schemas are made of. The binary refuses a call
+#: whose schema holds a word it does not know, so a new one is tried on it before it stands here.
+KEYWORDS = frozenset(
+    {
+        "$defs",
+        "$ref",
+        "additionalProperties",
+        "anyOf",
+        "const",
+        "default",
+        "description",
+        "enum",
+        "exclusiveMaximum",
+        "exclusiveMinimum",
+        "items",
+        "maxItems",
+        "maxLength",
+        "maximum",
+        "minItems",
+        "minLength",
+        "minimum",
+        "oneOf",
+        "pattern",
+        "prefixItems",
+        "properties",
+        "required",
+        "title",
+        "type",
+    }
+)
+
+
+def keywords_of(schema: object) -> set[str]:
+    """Each keyword of a schema, and no name of a field."""
+    if isinstance(schema, list):
+        return set().union(*(keywords_of(one) for one in schema))
+    if not isinstance(schema, dict):
+        return set()
+    found = set(schema)
+    for word, held in schema.items():
+        if word in ("properties", "$defs"):
+            found |= set().union(*(keywords_of(one) for one in held.values()))
+        elif word not in ("default", "const", "enum", "required"):
+            found |= keywords_of(held)
+    return found
 
 
 #: A call the account's usage limit ended.
@@ -66,6 +115,8 @@ LIMITED = Say(
 
 def stream_of(say: Say) -> str:
     """The stream such a call writes: one message of 46 tokens, and its result if any."""
+    if say.said is not None:
+        return ""
     usage = {
         "input_tokens": 12,
         "output_tokens": 34,
@@ -110,8 +161,9 @@ class ScriptedSession:
         self, prompt: str, *, schema: str, settings: CallSettings, workdir: Path, session_id: str
     ) -> Answered:
         assert len(self.prompts) < len(self.script), "a call was made that nothing answers"
-        json.loads(schema)
         say = self.script[len(self.prompts)]
+        if strange := keywords_of(json.loads(schema)) - KEYWORDS:
+            say = Say(said=f"Error: strict mode: unknown keyword: {min(strange)}", seconds=1.3)
         self.prompts.append(prompt)
         self.sessions.append(session_id)
         self.wall_clocks.append(settings.wall_clock_s)
@@ -137,4 +189,5 @@ class ScriptedSession:
             stream=seal(text.encode()),
             prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
             resets=resets,
+            said=say.said,
         )

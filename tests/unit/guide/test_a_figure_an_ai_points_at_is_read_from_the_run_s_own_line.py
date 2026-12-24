@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import guide_writer_rig as rig
 import pytest
+import whole_run_rig as whole
+from scripted_session import Say
+from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
-from physgate.build.guide.writer.quantities import Reading, ReadingError, quantity
+from physgate.build.guide.writer.prompts import TEXTS
+from physgate.build.guide.writer.quantities import (
+    FIGURES,
+    SETTINGS,
+    Known,
+    Reading,
+    ReadingError,
+    quantity,
+)
 from physgate.build.guide.writer.work import Sources
 
 MD, TSV, PY, H = (
@@ -13,49 +27,61 @@ MD, TSV, PY, H = (
     "modules/firmware/src/config.h",
 )  # fmt: skip
 TWICE = "modules/mechanical/twice.tsv"
+#: A table as a real run writes one, with names that no reader is shown.
 NOTES = """# Joints
-The plate is 4 mm thick.
-| Joint | Gap mm | Torque (Nm) | Size | Supply V |
+The wheel radius is 4 mm.
+| Quantity | Budget | `Model` | Size mm | Change |
 |---|---|---|---|---|
-| Motor mount | 0.5 | 0.4 | 25 | 7.4 |
-| Frame | 2 V | 1,500 | 8 | 9 |
-| Tray | 1 | 0.2 | 4 | 5 |
-| Tray | 3 | 0.2 | 4 | 5 |
-| J1 | 3 | 0.2 | 4 | 5 |
-| Fuse out | 3 | 0.2 | 4 | 5 |
-| Lid | 2 cm | 0.2 | 4 | 5 |
+| `model_wheel_track` | 0.15 m | 0.16 m | 160 | +1 % |
+| wheel_radius (x2) | 0.04 m | 0.0399 m | 39.9 | -0.2 % |
+| plant_mass | 0.61 kg | 0.63 kg | 6 | +3 % |
+| Frame mass | 1 kg | 0.2 kg | 6 | 0 % |
+| com_height | 40 mm | 47 to 48 mm | 6 | 0 % |
+| pack voltage | 7 V | 7.4 V | 7 | 0 % |
+| pack trip voltage | 7 V | 7 V | 7 | 0 % |
+| running time | 1 h | 40 min | 7 | 0 % |
+| Overall height | 1 mm | 2 V | 1 | 0 % |
+| Overall height | 1 mm | 2 mm | 1 | 0 % |
 """
 FILES: dict[str, bytes | None] = {
     MD: NOTES.encode(),
-    TSV: b"part\theight_mm\tmass_g\tn\nWheel\t12.5\t40\t6\n",
-    TWICE: b"part\theight_mm\theight_mm\nWheel\t12.5\t9\n",
-    PY: b"WHEEL_RADIUS_MM = 35.0\nWHEELS = 2\nTEETH_N = 20\nLEAVE_FUSE_OUT_MM = 3\n"
-    b"FRAME_LENGTH_MM = 3\nFRAME_LENGTH_MM = 4\nPACK_V = 7.4\n",
-    H: b"#define ARM_LENGTH_MM 80\nconstexpr float kTILT_ANGLE_DEG = 25.0f; // stop\n"
-    b"#define BASE_WIDTH_MM 1\n#define BASE_WIDTH_MM 2\n",
+    TSV: b"part\tradius_mm\tmass_g\tn\nWheel\t12.5\t40\t6\n",
+    TWICE: b"part\tradius_mm\tradius_mm\nWheel\t12.5\t9\n",
+    PY: b"WHEEL_RADIUS_MM = 35.0\nWHEELS = 2\nWHEEL_RADIUS_N = 20\nWHEEL_RADIUS_TOL_MM = 3\n"
+    b"TOTAL_LENGTH_MM = 3\nTOTAL_LENGTH_MM = 4\nPACK_VOLTAGE_V = 7.4\nLAYER_MM = 0.2\n",
+    H: b"#define WHEEL_DIAMETER_MM 80\nconstexpr float kTILT_ANGLE_DEG = 25.0f; // stop\n"
+    b"#define ROBOT_WIDTH_MM 1\n#define ROBOT_WIDTH_MM 2\n",
 }
 
 
-def _read(file: str, line: int, name: str, column: str | None = None) -> tuple[str, float, str]:
-    found = quantity(
-        Sources(rig.work(FILES)), Reading(file=file, line=line, name=name, column=column)
-    )
+def _read(
+    what: str, file: str, line: int, name: str, column: str | None = None,
+    known: Any = FIGURES,  # noqa: ANN401
+) -> tuple[str, float, str]:  # fmt: skip
+    one = Reading(what=what, file=file, line=line, name=name, column=column)
+    found = quantity(Sources(rig.work(FILES)), one, known)
     return found.label, found.value.value, found.value.unit
 
 
 @pytest.mark.parametrize(
     ("place", "wanted"),
     [
-        ((MD, 5, "Motor mount", "Gap mm"), ("Motor mount gap", 0.5, "mm")),
-        ((MD, 5, "Motor mount", "Torque (Nm)"), ("Motor mount torque", 0.4, "Nm")),
-        ((TSV, 2, "Wheel", "height_mm"), ("Wheel height", 12.5, "mm")),
-        ((TSV, 2, "Wheel", "mass_g"), ("Wheel mass", 40.0, "g")),
-        ((PY, 1, "WHEEL_RADIUS_MM", None), ("Wheel radius", 35.0, "mm")),
-        ((H, 1, "ARM_LENGTH_MM", None), ("Arm length", 80.0, "mm")),
+        (("distance between the wheels", MD, 5, "model_wheel_track", "Model"),
+         ("Distance between the wheels", 0.16, "m")),
+        # Its marks and how many there are belong to no name, on either side.
+        (("wheel radius", MD, 6, "wheel_radius", "Model"), ("Wheel radius", 0.0399, "m")),
+        (("wheel radius", MD, 6, "`wheel_radius`", "`Model`"), ("Wheel radius", 0.0399, "m")),
+        (("wheel radius", MD, 6, "wheel_radius (x2)", "Size mm"), ("Wheel radius", 39.9, "mm")),
+        (("mass", MD, 7, "plant_mass", "Model"), ("Mass", 0.63, "kg")),
+        (("battery voltage", MD, 10, "pack voltage", "Model"), ("Battery voltage", 7.4, "V")),
+        (("running time", MD, 12, "running time", "Model"), ("Running time", 40.0, "min")),
+        (("wheel radius", TSV, 2, "Wheel", "radius_mm"), ("Wheel radius", 12.5, "mm")),
+        (("wheel radius", PY, 1, "WHEEL_RADIUS_MM"), ("Wheel radius", 35.0, "mm")),
+        (("wheel diameter", H, 1, "WHEEL_DIAMETER_MM"), ("Wheel diameter", 80.0, "mm")),
     ],
-)
-def test_a_figure_is_the_one_the_run_has_under_that_name(
-    place: tuple[str, int, str, str | None], wanted: tuple[str, float, str]
+)  # fmt: skip
+def test_a_figure_is_the_one_the_run_has_there_under_a_plain_name(
+    place: tuple[Any, ...], wanted: tuple[str, float, str]
 ) -> None:
     assert _read(*place) == wanted
 
@@ -63,34 +89,126 @@ def test_a_figure_is_the_one_the_run_has_under_that_name(
 @pytest.mark.parametrize(
     ("place", "why"),
     [
-        # The review's case: a count is no length because the table also has lengths.
-        ((MD, 5, "Motor mount", "Size"), "gives the unit"),
-        ((MD, 5, "Motor mount", "Supply V"), "not in plain words"),
-        ((MD, 6, "Frame", "Gap mm"), "the unit there, V"),
-        ((MD, 11, "Lid", "Gap mm"), "not the one of its name"),
-        ((MD, 6, "Frame", "Torque (Nm)"), "is not one figure"),
-        ((MD, 7, "Tray", "Gap mm"), "more than one row"),
-        ((MD, 5, "Frame", "Gap mm"), "is no row Frame"),
-        ((MD, 2, "The plate", "mm"), "no row of a table"),
-        ((MD, 2, "plate", None), "does not state"),
-        ((MD, 9, "J1", "Gap mm"), "not in plain words"),
-        ((MD, 10, "Fuse out", "Gap mm"), "not in plain words"),
-        ((MD, 99, "Frame", "Gap mm"), "no line 99"),
-        (("modules/none.md", 1, "Frame", "Gap mm"), "no line 1"),
-        ((TWICE, 2, "Wheel", "height_mm"), "with a column height_mm"),
-        ((TSV, 1, "part", "height_mm"), "head of the table"),
-        ((PY, 2, "WHEELS", None), "gives the unit"),
-        ((PY, 3, "TEETH_N", None), "not in plain words"),
-        ((PY, 4, "LEAVE_FUSE_OUT_MM", None), "not in plain words"),
-        ((PY, 2, "WHEEL_RADIUS_MM", None), "does not state"),
-        ((PY, 5, "FRAME_LENGTH_MM", None), "does not state"),
-        ((PY, 7, "PACK_V", None), "not in plain words"),
-        ((H, 3, "BASE_WIDTH_MM", None), "does not state"),
-        ((H, 2, "ARM_LENGTH_MM", None), "does not state"),
+        # Which figure it is.
+        (("wheel hub bore", MD, 6, "wheel_radius", "Model"), "not on the list"),
+        (("Wheel radius", MD, 6, "wheel_radius", "Model"), "not on the list"),
+        (("wheel diameter", MD, 6, "wheel_radius", "Model"), "does not say that it is the wheel d"),
+        (("mass", MD, 8, "Frame mass", "Model"), "does not say that it is the mass"),
+        (("mass", TSV, 2, "Wheel", "mass_g"), "does not say that it is the mass"),
+        (("wheel radius", PY, 4, "WHEEL_RADIUS_TOL_MM"), "does not say that it is"),
+        (("battery voltage", MD, 11, "pack trip voltage", "Model"), "does not say that it is"),
+        # Its unit.
+        (("wheel radius", MD, 6, "wheel_radius", "Change"), "given in cm, m, mm, and not in %"),
+        (("mass", MD, 7, "plant_mass", "Size mm"), "given in g, kg, and not in mm"),
+        (("height", PY, 3, "WHEEL_RADIUS_N"), "gives the unit"),
+        (("wheel radius", PY, 2, "WHEELS"), "gives the unit"),
+        # Its place.
+        (("height of the centre of mass", MD, 9, "com_height", "Model"), "is not one figure"),
+        (("height", MD, 14, "Overall height", "Model"), "more than one row"),
+        (("mass", MD, 6, "plant_mass", "Model"), "is no row plant_mass"),
+        (("wheel radius", MD, 2, "The wheel radius", "mm"), "no row of a table"),
+        (("wheel radius", MD, 2, "radius"), "does not state"),
+        (("wheel radius", MD, 99, "wheel_radius", "Model"), "no line 99"),
+        (("wheel radius", MD, 0, "wheel_radius", "Model"), "no line 0"),
+        (("wheel radius", MD, -8, "wheel_radius", "Model"), "no line -8"),
+        (("wheel radius", "modules/none.md", 1, "wheel_radius", "Model"), "no line 1"),
+        (("wheel radius", TWICE, 2, "Wheel", "radius_mm"), "with a column radius_mm"),
+        (("wheel radius", TSV, 1, "part", "radius_mm"), "head of the table"),
+        (("wheel radius", PY, 2, "WHEEL_RADIUS_MM"), "does not state"),
+        (("length", PY, 5, "TOTAL_LENGTH_MM"), "does not state"),
+        (("width", H, 3, "ROBOT_WIDTH_MM"), "does not state"),
     ],
 )
-def test_a_line_that_does_not_hold_the_figure_under_that_name_is_refused(
-    place: tuple[str, int, str, str | None], why: str
+def test_a_place_that_does_not_hold_that_figure_is_refused(
+    place: tuple[Any, ...], why: str
 ) -> None:
     with pytest.raises(ReadingError, match=why):
         _read(*place)
+
+
+def test_a_setting_of_the_printer_has_names_of_its_own() -> None:
+    assert _read("layer height", PY, 8, "LAYER_MM", None, SETTINGS) == ("Layer height", 0.2, "mm")
+    with pytest.raises(ReadingError, match="not on the list"):
+        _read("layer height", PY, 8, "LAYER_MM")
+
+
+@pytest.mark.parametrize("known", [FIGURES, SETTINGS])
+def test_each_name_on_a_list_is_plain_and_can_be_met(known: dict[str, Known]) -> None:
+    for name, one in known.items():
+        assert name == name.lower()
+        assert one.units
+    assert {"wheel radius", "mass"} <= set(FIGURES)
+
+
+# -- what a wrong one costs ----------------------------------------------------------------------
+
+
+def _facts(tmp_path: Path, *figures: dict[str, Any]) -> tuple[Any, Any, Any]:
+    good = list(_good().values())[:2]
+    told = Say(answer=whole.texts(figures=list(figures)))
+    made, session, writer, _ = _attempt(tmp_path, *good, told, _good()["texts"])
+    return made, session, writer
+
+
+def test_a_wrong_figure_is_dropped_and_recorded_and_the_answer_stands(tmp_path: Path) -> None:
+    wrong = whole.fact(what="hub bore")
+    made, session, writer = _facts(tmp_path, wrong, whole.fact(), whole.fact(line=1))
+    assert len(session.prompts) == 3, "nothing is asked for again"
+    assert made.failed == ()
+    assert [(one.label, one.value.value) for one in made.guide.facts] == [("Height", 6.0)]
+    last = writer.made[-1]
+    assert (last.state, last.refusals) == ("accepted", ())
+    assert [one.partition(":")[0] for one in last.left_out] == [
+        "figures, number 1", "figures, number 3",
+    ]  # fmt: skip
+
+
+def test_an_answer_none_of_whose_figures_holds_is_asked_for_again(tmp_path: Path) -> None:
+    made, session, writer = _facts(tmp_path, whole.fact(line=1), whole.fact(what="hub bore"))
+    assert len(session.prompts) == 4
+    again = session.prompts[3].partition("refused your last answer")[2]
+    assert "hub bore is not on the list of names" in again
+    assert [one.state for one in writer.made[2:]] == ["refused", "accepted"]
+    assert len(made.guide.facts) == 1
+
+
+def test_an_answer_with_no_figure_at_all_stands(tmp_path: Path) -> None:
+    made, session, _ = _facts(tmp_path)
+    assert len(session.prompts) == 3
+    assert made.guide.facts == ()
+    assert made.failed == ()
+
+
+def test_two_places_for_one_figure_give_one_line(tmp_path: Path) -> None:
+    changed: dict[str, bytes | None] = {
+        whole.SIZES: b"W = 6.0\nL = 8.0\nH = 2.0\nTOTAL_HEIGHT_MM = 7.0\nOVERALL_HEIGHT_MM = 6.0\n"
+    }
+    told = Say(answer=whole.texts(figures=[
+        whole.fact(), whole.fact("TOTAL_HEIGHT_MM", line=4), whole.fact(),
+    ]))  # fmt: skip
+    made, _, writer, _ = _attempt(tmp_path, *list(_good().values())[:2], told, changed=changed)
+    assert [(one.label, one.value.value) for one in made.guide.facts] == [("Height", 6.0)]
+    assert writer.made[-1].left_out == ("figures, number 2: an earlier one is the height already",)
+
+
+def test_print_settings_of_a_design_that_prints_nothing_are_dropped(tmp_path: Path) -> None:
+    setting = whole.fact("LAYER_MM", what="layer height", line=1)
+    told = Say(answer=whole.texts(print_settings=[setting]))
+    made, _, writer, _ = _attempt(tmp_path, *list(_good().values())[:2], told)
+    assert made.guide.print_settings == ()
+    assert writer.made[-1].left_out == (
+        "nothing of this design is printed, so it has no print settings",
+    )
+
+
+def test_the_prompt_has_each_name_with_its_units_and_a_right_and_a_wrong_example(
+    tmp_path: Path,
+) -> None:
+    _, session, _ = _facts(tmp_path, whole.fact())
+    asked = session.prompts[2]
+    for name, one in {**FIGURES, **SETTINGS}.items():
+        assert f"- {name}: {', '.join(sorted(one.units))}\n" in asked
+    assert "Right: {" in TEXTS
+    assert "Wrong: {" in TEXTS
+    assert "{figures}" not in asked
+    assert "{settings}" not in asked

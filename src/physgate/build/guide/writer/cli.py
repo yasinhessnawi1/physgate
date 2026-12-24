@@ -373,7 +373,8 @@ def _written(
             placed = True
             code = EXIT_NOT_WHOLE if made.failed else EXIT_WHOLE
         if made.call_failed is not None:
-            print(json.dumps({"error": made.call_failed}, sort_keys=True), file=sys.stderr)
+            said = {} if made.said is None else {"the program said": made.said}
+            print(json.dumps({"error": made.call_failed, **said}), file=sys.stderr)
             code = EXIT_REFUSED
         _say(run_dir, folder, made, writer)
     except StoppedError as exc:

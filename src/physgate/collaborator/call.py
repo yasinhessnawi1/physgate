@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -171,6 +172,30 @@ class Answered:
     prompt_sha256: str
     #: When the account's usage limit resets, as the stream gave it, under that cause.
     resets: str | None = None
+    #: The binary's own line on why it ended before it wrote anything; none in any other case.
+    said: str | None = None
+
+
+#: The most of the binary's own error line that is kept.
+MOST_SAID = 300
+#: What a credential looks like, and any other long unbroken run of letters and figures.
+_SECRET = re.compile(
+    r"sk-[A-Za-z0-9_-]{4,}|(?i:bearer)\s+\S+|(?=[A-Za-z0-9_+/=-]*\d)[A-Za-z0-9_+/=-]{32,}"
+)
+
+
+def own_error(stderr: str, secret: str) -> str | None:
+    """The one line in which the binary says why it ended: short, and with no credential in it.
+
+    The line that begins with "Error" is taken where there is one, and else the last.
+    """
+    lines = [" ".join(one.split()) for one in stderr.splitlines() if one.strip()]
+    if not lines:
+        return None
+    line = next((one for one in lines if one.lower().startswith("error")), lines[-1])
+    hidden = _SECRET.sub(REDACTED_TEXT, line.replace(secret, REDACTED_TEXT))
+    plain = "".join(one for one in hidden if one.isprintable())
+    return plain if len(plain) <= MOST_SAID else plain[: MOST_SAID - 3] + "..."
 
 
 def _said(line: Line, proposals: Mapping[str, str]) -> dict[str, Any]:
@@ -318,6 +343,7 @@ def ask(
         base_url=base_url,
         api_key=credential.secret if credential.mode == "api_key" else None,
     )
+    heard: list[str] = []
     try:
         if credential.mode == "subscription":
             # The kind of place a one-turn call with no tool is made in; this folder is
@@ -330,6 +356,7 @@ def ask(
             prompt=prompt,
             timeout=settings.wall_clock_s,
             login_dir=workdir / "config",
+            hear=heard.append,
         )
     finally:
         # The credential, and every file named like the log (which may hold it), are removed
@@ -361,4 +388,6 @@ def ask(
         stream=seal(written),
         prompt_sha256=hashlib.sha256(sent).hexdigest(),
         resets=resets,
+        # A call that wrote something is told by what it wrote.
+        said=own_error(heard[0], credential.secret) if heard and not stdout.strip() else None,
     )

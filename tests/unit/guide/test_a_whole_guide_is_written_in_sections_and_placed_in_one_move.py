@@ -291,11 +291,10 @@ def test_an_answer_cut_off_is_asked_for_again(tmp_path: Path) -> None:
         ({"tests": []}, "tests"),
         ({"notes": []}, "notes"),
         ({"troubles": []}, "troubles"),
-        ({"print_settings": [whole.fact()]}, "nothing of this design is"),
         ({"title": "Lamp, tested"}, "the title: not allowed: tested"),
         ({"summary": "Nobody has built it yet."}, "not allowed: nobody"),
         ({"figures": [whole.fact(line=1)]}, "does not state the one number"),
-        ({"figures": [{**whole.fact(), "value": 4}]}, "value"),
+        ({"figures": [{**whole.fact(), "value": 6}]}, "value"),
     ],
 )
 def test_the_rest_of_the_words_are_held_to_the_design(
@@ -308,7 +307,7 @@ def test_the_rest_of_the_words_are_held_to_the_design(
     assert len(session.prompts) == 4, "it is asked for again"
     assert said in session.prompts[3].partition("refused your last answer")[2]
     assert made.guide.summary == "A small lamp that stands on a flat side."
-    assert [(one.label, one.value.value) for one in made.guide.facts] == [("Plate thick", 4.0)]
+    assert [(one.label, one.value.value) for one in made.guide.facts] == [("Height", 6.0)]
 
 
 # -- runs that get less --------------------------------------------------------------------------

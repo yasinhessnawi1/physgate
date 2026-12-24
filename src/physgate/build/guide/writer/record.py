@@ -20,7 +20,7 @@ from physgate.orchestrator.trajectory import Seal
 COST_NAME = "guide_cost.json"
 
 #: Why no further call is made for this guide.
-Stop = Literal["calls", "time", "tokens", "usage_limit", "canary_seen"]
+Stop = Literal["calls", "time", "tokens", "usage_limit", "canary_seen", "call_refused"]
 
 
 class _Closed(BaseModel):
@@ -67,8 +67,12 @@ class CallMade(_Closed):
     state: Literal["started", "accepted", "refused", "no_answer", "withheld"]
     #: Why it gave no answer, from the call's own closed list.
     cause: str | None = None
+    #: The program's own error line, where it ended before it wrote: no credential is in it.
+    said: str | None = None
     #: What the section's rules said of the answer.
     refusals: tuple[str, ...] = ()
+    #: What of the answer is not shown though the rest of it stands, and why.
+    left_out: tuple[str, ...] = ()
     answered_by: str | None = None
     tokens: TokenUsage | None = None
     cost: Cost | None = None

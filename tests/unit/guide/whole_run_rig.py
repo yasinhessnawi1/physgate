@@ -89,7 +89,7 @@ def files() -> dict[str, bytes]:
         "modules/mechanical/exports/plate.stl": stl,
         "modules/mechanical/exports/plate.step": rig.STEP,
         WHERE: b"PLACED = [('plate', 'plate', (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]\n",
-        SIZES: b"W = 6.0\nL = 8.0\nH = 2.0\nPLATE_THICK_MM = 4.0\n",
+        SIZES: b"W = 6.0\nL = 8.0\nH = 2.0\nPLATE_THICK_MM = 4.0\nOVERALL_HEIGHT_MM = 6.0\n",
         SPOTS: b"what,x,y,z\nfoam block,5,5,3\n",
         NOTES: b"# Stand\nPress the block on for 30 s.\nThe plate is 4 mm thick.\n",
         "modules/firmware/platformio.ini": b"[env:board]\nboard = example\n",
@@ -197,9 +197,11 @@ def assembly(*steps: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def fact(name: str = "PLATE_THICK_MM", *, at: str = SIZES, line: int = 4) -> dict[str, Any]:
+def fact(
+    name: str = "OVERALL_HEIGHT_MM", *, what: str = "height", at: str = SIZES, line: int = 5
+) -> dict[str, Any]:
     """A figure of the run, by the constant that states it."""
-    return {"file": at, "line": line, "name": name}
+    return {"what": what, "file": at, "line": line, "name": name}
 
 
 def texts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401

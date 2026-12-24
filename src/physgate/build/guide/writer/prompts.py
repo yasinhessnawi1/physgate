@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from physgate.build.guide.schema import Guide
 from physgate.build.guide.solids import Bounds, MeshError, bounds_of
@@ -21,6 +21,7 @@ from physgate.build.guide.writer.meshes import (
     triangles_of,
 )
 from physgate.build.guide.writer.places import Resolved
+from physgate.build.guide.writer.quantities import FIGURES, SETTINGS, Known
 from physgate.build.guide.writer.said import is_power
 from physgate.build.guide.writer.words import WORDS
 from physgate.build.guide.writer.work import Sources, Work, WorkError
@@ -138,14 +139,43 @@ This section: what the robot is, for a person who has not seen it, and its figur
 
 - title: a few words, such as: Robot that balances on its wheels.
 - summary: one or two sentences.
-- figures: up to twelve figures of the finished robot that a builder wants to see in a list, such \
-as the size of a wheel. You never write a figure. Say where the design's files state it: the \
-`file`, the `line`, and the `name` it has there. That is the name of a constant that ends in its \
-unit (such as WHEEL_RADIUS_MM), or the first cell of a table's row with the `column` that holds \
-the figure. The program reads the figure and its unit there.
+- figures: up to twelve figures of the finished robot for a list. You never write a figure. You \
+say which one it is and where the design's files state it, and the program reads its value and its \
+unit there:
+  - `what`: its plain name, one of the list below, exactly. A figure with no name in the list is \
+left out.
+  - `file` and `line`: where it stands, by the numbers in front of the lines below.
+  - `name`: what the file calls it there. That is a constant whose name ends in its unit, such as \
+WHEEL_RADIUS_MM. Or it is the first cell of a table's row, and then `column` is the head of the \
+column with the figure. That one cell must hold one number and its unit, or its head the unit: a \
+cell with a sentence, a range or two figures is not read. A sentence of the text is not read either.
+  Point at the figure of the finished robot where the file has it beside a target or a limit. The \
+file's own name must say the same as `what`. Point at each figure once.
 - print_settings: for a design with printed parts, the settings of the printer, pointed at in the \
-same way. Leave out what the files do not record.
+same way, with a name of its own list.
+
+The names of the figures, each with the units it may have:
+{figures}
+The names of the print settings:
+{settings}
+
+Examples, from another design. Its file modules/mechanical/notes.md has these lines:
+40| | Quantity | Target | Model |
+41| |---|---|---|
+42| | `wheel_radius` | 35 mm | 35.2 mm |
+43| | `shell` | 100 g | 98 g |
+Right: {"what": "wheel radius", "file": "modules/mechanical/notes.md", "line": 42, "name": \
+"wheel_radius", "column": "Model"}
+Wrong: {"what": "mass", "file": "modules/mechanical/notes.md", "line": 43, "name": "shell", \
+"column": "Model"}. That is the mass of one part, and not of the robot.
+Leave out what the files do not record. A figure that does not hold is dropped, and the rest of \
+your answer stands.
 """
+
+
+def _listed(known: Mapping[str, Known]) -> str:
+    return "\n".join(f"- {name}: {', '.join(sorted(one.units))}" for name, one in known.items())
+
 
 ABOUT = """\
 This section: the rest of the words. This design has a voltage that can kill, so its guide only \
@@ -320,5 +350,6 @@ def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str
             }
         ],
     )
-    task = TASK + (ABOUT if dangerous else TEXTS) + _wording() + DATA
+    figures = TEXTS.replace("{figures}", _listed(FIGURES)).replace("{settings}", _listed(SETTINGS))
+    task = TASK + (ABOUT if dangerous else figures) + _wording() + DATA
     return task + _parts(guide) + facts + sources_for("texts", work, sources)

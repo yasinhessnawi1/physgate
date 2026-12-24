@@ -31,7 +31,7 @@ from physgate.build.guide.schema import Bytes, Guide, Listed, Missing
 from physgate.build.guide.solids import Placed
 from physgate.build.guide.warnings import dangerous, warned
 from physgate.build.guide.writer import fixed, prompts
-from physgate.build.guide.writer.call import LOGIN_REFUSED, Section, Writer, Written
+from physgate.build.guide.writer.call import LOGIN_REFUSED, NOT_BEGUN, Section, Writer, Written
 from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.draft import Draft, draft, without_steps
 from physgate.build.guide.writer.fit_report import FitReport, of_this_run, with_findings
@@ -64,6 +64,7 @@ STOPPED: Mapping[str, str] = {
     "time": "The guide used all the time it may take.",
     "tokens": "The guide used all the tokens it may use.",
     "usage_limit": "The account's usage limit was reached.",
+    "call_refused": "A call failed in a way that no other call would mend, so no more were made.",
     "canary_seen": "The guide was stopped: a text showed material that no guide may hold.",
 }
 
@@ -72,7 +73,8 @@ STOPPED: Mapping[str, str] = {
 NOT_ASKED = "No AI was asked: the command was given no credential."
 LEFT_OUT: Mapping[str, str] = {
     "assembly": "No order of the steps passed the rules, so this guide has no steps.",
-    "places": "The design's files gave no part a place that could be read, so there are no steps.",
+    "places": "No answer led the program to the place of any part in the design's files, so this "
+    "guide has no steps.",
     "texts": "No answer for it passed the rules.",
 }
 #: Why a call gave nothing to judge, by its cause. Never the service's own words: they may hold
@@ -83,6 +85,7 @@ CALL_FAILED: Mapping[str, str] = {
     "forged_tail": "its record held more than one call can give.",
     LOGIN_REFUSED: "the login was refused. The token may be wrong, or no longer valid.",
     "model_mismatch": "another AI answered than the one that was asked.",
+    NOT_BEGUN: "the AI's program ended with an error before it asked anything.",
     "no_result": "it ended without an answer.",
     "no_structured_output": "its answer was not in the form that was asked for.",
     "schema_refused": "its answer was not in the form that was asked for.",
@@ -109,6 +112,8 @@ class Made:
     failed: tuple[Failed, ...]
     #: That a section is missing because its calls failed, and why; none where they did not.
     call_failed: str | None = None
+    #: The program's own line on it, for the person at the command and for no page.
+    said: str | None = None
 
 
 class StoppedError(Exception):
@@ -212,6 +217,7 @@ class _Attempt:
         self.sources = Sources(self.work)
         self.failed: list[Failed] = []
         self.call_failed: str | None = None
+        self.said: str | None = None
         self.solids: dict[str, Placed] = {}
         self.held = Held()
         self.last: fixed.Last | None = None
@@ -235,9 +241,13 @@ class _Attempt:
         if asked.call_failed is not None:
             # No answer was judged, so nothing is said of the design.
             self.call_failed = f"The call of the AI failed: {CALL_FAILED[asked.call_failed]}"
+            self.said = asked.said
             why = [self.call_failed]
         if asked.stopped_on is not None:
-            why.insert(0, STOPPED[asked.stopped_on])
+            # It may never have been asked for, so nothing is said of an answer either.
+            why = [STOPPED[asked.stopped_on], *why[: asked.call_failed is not None]]
+            if asked.stopped_on == "call_refused" and self.call_failed is not None:
+                why = [self.call_failed, STOPPED[asked.stopped_on]]
         elif self.writer is None:
             why = [NOT_ASKED]
         self.failed.append(Failed.model_validate({"section": section, "why": tuple(why)}))
@@ -333,6 +343,7 @@ class _Attempt:
                 prompt=prompts.texts(self.work, guide, self.sources, dangerous=judge.dangerous),
                 schema=schema_of(judge.form),
                 judge=judge.judge,
+                left_out=lambda: judge.left_out,
             )
         )
         told = judge.written if asked.answer is not None else _or_none(judge.plain)
@@ -360,7 +371,7 @@ class _Attempt:
         )
         if loaded is None or loaded.guide is None:
             raise GuideRefusedError(() if loaded is None else loaded.checked.reasons)
-        return Made(held, guide, tuple(self.failed), self.call_failed)
+        return Made(held, guide, tuple(self.failed), self.call_failed, self.said)
 
 
 def _capped(data: bytes | None, most: int) -> bytes | None:

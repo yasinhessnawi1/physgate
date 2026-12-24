@@ -58,8 +58,10 @@ TIME_S = 3600.0
 #: No text of these files has more bytes to a token, so a count made with it is the least.
 BYTES_A_TOKEN = 5
 
-#: A failure of a call that the binary reports as any other error, and a person can put right.
+#: Failures that a person can put right and another call cannot. The binary reports the first as
+#: any other error; at the second it ended before it asked anybody, and said why in one line.
 LOGIN_REFUSED = "login_refused"
+NOT_BEGUN = "not_begun"
 _LOGIN = re.compile(
     r"\b40[13]\b|authenticat|unauthori[sz]ed|/login"
     r"|\b(?:invalid|expired|revoked|wrong)\b.{0,40}\b(?:token|api key|login)\b"
@@ -134,6 +136,8 @@ class Section:
     judge: Callable[[object], tuple[str, ...]]
     #: The most tries at it, where that is fewer than the guide allows each section.
     tries: int | None = None
+    #: What of the answer last judged was left out though the rest stands, for the record.
+    left_out: Callable[[], tuple[str, ...]] = tuple
 
 
 @dataclass(frozen=True)
@@ -148,6 +152,8 @@ class Written:
     stopped_on: Stop | None
     #: Why the last try gave nothing to judge: the call failed, and the design has no part in it.
     call_failed: str | None = None
+    #: The program's own line on it, where it gave one.
+    said: str | None = None
 
 
 def open_work(folder: Path) -> None:
@@ -252,6 +258,7 @@ class Writer:
         prompt = section.prompt
         why: tuple[str, ...] = ("no call was made for it",)
         failed: str | None = None
+        said: str | None = None
         tries = self.limits.tries_per_section.value
         for attempt in range(1, min(tries, section.tries or tries) + 1):
             if self.stopped_on is None and (over := self._over()) is not None:
@@ -270,9 +277,13 @@ class Writer:
             if call.cause is not None:
                 # Nothing of the section was judged, so the same prompt is sent again.
                 why = (f"the call gave no answer: {call.cause}",)
-                failed = LOGIN_REFUSED if self._login_refused(call) else call.cause
+                failed, said = self._why_failed(call), call.said
+                if failed in (LOGIN_REFUSED, NOT_BEGUN):
+                    # Every other call would end the same way, whatever it asks for.
+                    self._stop("call_refused")
+                    break
                 continue
-            failed = None
+            failed = said = None
             if call.state == "accepted":
                 return Written(answered.answer, (), None)
             why = call.refusals
@@ -280,7 +291,12 @@ class Writer:
                 reasons="\n".join(f"- {one}" for one in why),
                 answer=json.dumps(answered.answer, ensure_ascii=False, sort_keys=True),
             )
-        return Written(None, why, self.stopped_on, failed)
+        return Written(None, why, self.stopped_on, failed, said)
+
+    def _why_failed(self, call: CallMade) -> str | None:
+        if call.cause == "no_result" and call.said is not None:
+            return NOT_BEGUN
+        return LOGIN_REFUSED if self._login_refused(call) else call.cause
 
     def _login_refused(self, call: CallMade) -> bool:
         """Whether a call that ended on an error says that its login was not accepted."""
@@ -329,6 +345,7 @@ class Writer:
             raise WriterCallError(msg, call=str(index))
         _, usage, _ = read_stream(stream.decode("utf-8", errors="replace"))
         refusals: tuple[str, ...] = ()
+        left_out: tuple[str, ...] = ()
         if canary_seen(stream, self.check.held_out | self.check.review_material) is not None:
             state = "withheld"
             self.stopped_on = "canary_seen"
@@ -338,13 +355,16 @@ class Writer:
                 self.stopped_on, self.resets = "usage_limit", answered.resets
         else:
             refusals = section.judge(answered.answer)
+            left_out = section.left_out()
             state = "refused" if refusals else "accepted"
         call = CallMade.model_validate(
             {
                 **dict(call),
                 "state": state,
                 "cause": answered.cause,
+                "said": answered.said,
                 "refusals": refusals,
+                "left_out": left_out,
                 "answered_by": answered.model,
                 "tokens": token_usage(usage),
                 "cost": cost_of(stream),

@@ -11,6 +11,7 @@ import contextlib
 import os
 import signal
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from physgate.orchestrator.stop_signals import track
@@ -24,6 +25,7 @@ def run_to_end(
     prompt: str,
     timeout: float,
     login_dir: Path,
+    hear: Callable[[str], None] | None = None,
 ) -> tuple[str, int | None, bool]:
     """Run the call to its end: its stdout, its exit status, and whether its clock stopped it.
 
@@ -33,7 +35,9 @@ def run_to_end(
     removes the file, and the process then ends by that signal, the call's directory left as a
     killed call leaves it. The prompt goes on stdin. Stopped at its
     clock, or by anything raised while it is waited on, its whole group is killed and reaped
-    before this returns or raises: nothing of it is left running.
+    before this returns or raises: nothing of it is left running. ``hear`` is given what the
+    binary wrote on its stderr, where it ended by itself: a call it refuses to begin says so
+    there and nowhere else.
     """
     process = subprocess.Popen(
         argv,
@@ -48,7 +52,7 @@ def run_to_end(
     )
     track(process, login_dir)
     try:
-        stdout, _ = process.communicate(prompt, timeout=timeout)
+        stdout, stderr = process.communicate(prompt, timeout=timeout)
     except subprocess.TimeoutExpired:
         _end(process)
         stdout, _ = process.communicate()
@@ -57,6 +61,8 @@ def run_to_end(
         _end(process)
         process.wait()
         raise
+    if hear is not None:
+        hear(stderr)
     return stdout, process.returncode, False
 
 
