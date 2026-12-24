@@ -230,6 +230,14 @@ export function Assemble({ index }: { readonly index: number }) {
           <Warning key={one.title}>{COPY.foundHere(one.title, one.text)}</Warning>
         ))}
         {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
+        {step.before.length > 0 && (
+          <section className="pg-guide-before" aria-label={COPY.beforeYouStart}>
+            <h3>{COPY.beforeYouStart}</h3>
+            {step.before.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </section>
+        )}
         <ol className="pg-guide-do">
           {step.text.map((line, at) => (
             <li key={at}>{line}</li>

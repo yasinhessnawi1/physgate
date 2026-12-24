@@ -977,9 +977,19 @@ describe("a guide of the second version", () => {
     await show(served2, "assemble&step=4");
     const lines = [...box.querySelectorAll(".pg-guide-do > li")].map((one) => one.textContent);
     // Two joints of one step may ask for the same thing in the same words.
-    expect(lines.slice(1)).toEqual(["Lay it on.", "Lay it on."]);
+    expect(lines).toEqual(["Lay it on.", "Lay it on."]);
     // It drills, and the robot has a battery: that is out before anything is cut.
-    expect(lines[0]).toMatch(/^First see that every battery and every cell is out of the robot/);
+    const before = box.querySelector(".pg-guide-before");
+    expect(before?.querySelector("h3")?.textContent).toBe("Before you start");
+    expect(before?.querySelector("p")?.textContent).toMatch(
+      /^First see that every battery and every cell is out of the robot/,
+    );
+    const first = box.querySelector(".pg-guide-do");
+    expect(
+      before !== null && first !== null
+        ? before.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).not.toBe(0);
     expect(box.querySelector(".pg-guide-know")?.textContent).toBe("Its wires hold the capacitor.");
   });
 

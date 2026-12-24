@@ -771,6 +771,8 @@ class AssemblyStep(_Sourced):
 
     id: Id
     title: Line
+    #: What to see to before the first of it.
+    before: Annotated[tuple[Text, ...], Field(max_length=5)] = ()
     #: One thing to do in each, in order.
     text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=MOST_LINES)]
     #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
@@ -1219,6 +1221,7 @@ class Guide(_Held):
 #: version would escape the rules that came with it.
 _ADDED = frozenset(
     {
+        "before",
         "blocked",
         "found_after",
         "joints",

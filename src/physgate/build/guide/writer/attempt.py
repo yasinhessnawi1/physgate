@@ -25,6 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.folder import GUIDE_FILE, load
 from physgate.build.guide.progress import Failed, Stage, cleaned
 from physgate.build.guide.schema import Bytes, Guide, Listed, Missing
@@ -367,7 +368,7 @@ class _Attempt:
             for one in self.failed
             if one.section != "guide"
         )
-        guide = warned(guide.model_copy(update={"missing": missing}))
+        guide = with_cells_out(warned(guide.model_copy(update={"missing": missing})))
         # What the run's own files say may name a folder of the computer they were written on.
         guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))
         used = {one.file for one in guide.files}

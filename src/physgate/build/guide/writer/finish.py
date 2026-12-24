@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
+from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.schema import (
     ArrangedAfter,
     AssemblyStep,
@@ -172,4 +173,4 @@ def finished(
 ) -> tuple[Guide, tuple[str, ...]]:
     """``guide`` with its pictures, its cables and the warnings the table asks of it."""
     seen, unseen = with_views(guide, resolved, brings)
-    return warned(with_cables(seen, resolved)), unseen
+    return with_cells_out(warned(with_cables(seen, resolved))), unseen

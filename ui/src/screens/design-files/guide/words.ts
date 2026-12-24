@@ -77,6 +77,7 @@ export const GUIDE_COPY = {
     count === null ? `${name}: count not recorded` : `${String(count)} × ${name}`,
   tools: "Tools",
   rightWhen: "Right when",
+  beforeYouStart: "Before you start",
   designSays: "The design's own notes say",
   noAnswer: "This does not answer the question above. Ask that first.",
   ownNumbers:

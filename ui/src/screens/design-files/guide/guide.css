@@ -410,6 +410,13 @@
   content: close-quote;
 }
 
+.pg-guide-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 72ch;
+}
+
 .pg-guide-more {
   max-width: 72ch;
   color: var(--color-text-2);

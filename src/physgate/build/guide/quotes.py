@@ -24,6 +24,7 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from physgate.build.guide.cutting import cuts
 from physgate.build.guide.schema import LONGEST_QUOTE, SHORTEST_QUOTE, Part, WiringStep
 from physgate.build.guide.stops import is_question, tells_of_power
 from physgate.build.guide.vocabulary import WORKSHOP
@@ -138,13 +139,6 @@ _FACES = re.compile(r"\b(?:face|faces|facing|forwards?|upwards?|up|down|toward|t
 _BY_HAND = re.compile(r"\bby (?:hand|finger)\b|\bfinger[ -](?:tight|contact)\b", re.IGNORECASE)
 _TURNS_ROUND = re.compile(r"n['\u2019]t\b|\bcannot\b|\bwrong\b|\binstead\b", re.IGNORECASE)
 _FORBIDS = re.compile(r"\W*(?:never|do not)\b", re.IGNORECASE)
-_CUT = (
-    r"(?:bor(?:e|ed|ing) out|chamfer(?:ed)?|counter-?bor(?:e|ed)|countersinks?|countersunk"
-    r"|cut(?:s|ting)?|deburr(?:ed)?|drill(?:s|ed|ing)?|enlarge[ds]?|enlarging|filed|filing"
-    r"|grind\w*|ground|hacksaws?|knife|mill(?:s|ed|ing)?|ream(?:s|ed|ing)?|sand(?:s|ed|ing)?"
-    r"|saw(?:s|n|ed|ing)?|shorten(?:s|ed|ing)?|snip(?:s|ped|ping)?|tapped|tapping"
-    r"|trim(?:s|med|ming)?|widen(?:s|ed|ing)?)"
-)
 #: Each kind of words that no quote has, and what is said of it.
 _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (why, re.compile(pattern, re.IGNORECASE))
@@ -172,40 +166,6 @@ _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("a bracket in it says no more than a no", r"\((?:\W*(?:no|not|never|was|or|but))\W*\)"),
     )
 )  # fmt: skip
-_CUTS = re.compile(
-    rf"\b{_CUT}\b|\bfiles?\b(?! of)|\btap (?:the|each|a)\b|\bopen (?:\w+ ){{1,4}}(?:with|to) ",
-    re.IGNORECASE,
-)
-
-#: The program's own first line of a step that does so, whatever its quotes say.
-CELLS_OUT = (
-    "First see that every battery and every cell is out of the robot, and that nothing has power. "
-    "They stay out while you drill, cut, ream or file."
-)
-
-
-def says_kept_out(text: str) -> bool:
-    """Whether ``text`` says of cells or of power that they are out, or away."""
-    return _OUT.search(text) is not None
-
-
-_OUT = re.compile(
-    r"\b(?:cells?|batter(?:y|ies)|packs?|power|supply|mains)\b(?: \w+){0,2} (?:out|away|off"
-    r"|removed|unplugged|disconnected)\b|\b(?:remove|disconnect|unplug)\b(?: \w+){0,3}"
-    r" (?:cells?|batter(?:y|ies)|packs?|power|supply|cable)\b",
-    re.IGNORECASE,
-)
-
-
-def cells_first(texts: Iterable[str], *, cells: bool) -> bool:
-    """Whether a step with these ``texts`` of its design has to begin with :data:`CELLS_OUT`.
-
-    A drill that goes through a cell sets it on fire. ``cells`` says whether the design has any.
-    """
-    held = list(texts)
-    cuts = any(_CUTS.search(one) for one in held)
-    return cuts and (cells or any(says_kept_out(one) for one in held))
-
 
 # -- the words of it -------------------------------------------------------------------------------
 
@@ -321,7 +281,7 @@ def quote_faults(text: str, names: Names = NO_NAMES) -> tuple[str, ...]:
         found.append(f"it has words this guide does not know: {', '.join(strange[:6])}")
     found += [why for why, pattern in _REFUSED if pattern.search(rest)]
     found += _turned_round(asked)
-    if any(_CUTS.search(one) and re.search(r"\bh[eo]ld", one, re.IGNORECASE)
+    if any(cuts(one) and re.search(r"\bh[eo]ld", one, re.IGNORECASE)
            and _BY_HAND.search(one) for one in asked):  # fmt: skip
         found.append("it brings the reader's body to what can hurt it")
     if tells_of_power(text):

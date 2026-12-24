@@ -23,6 +23,7 @@
           }
         ],
         "aside": [],
+        "before": [],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -77,6 +78,7 @@
           }
         ],
         "aside": [],
+        "before": [],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -124,6 +126,7 @@
           }
         ],
         "aside": [],
+        "before": [],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -171,6 +174,9 @@
           }
         ],
         "aside": [],
+        "before": [
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out while you drill, cut, ream or file."
+        ],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -226,11 +232,7 @@
           "kind": "written_after_the_run_by_an_ai"
         },
         "stops": true,
-        "text": [
-          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out while you drill, cut, ream or file.",
-          "Lay it on.",
-          "Lay it on."
-        ],
+        "text": ["Lay it on.", "Lay it on."],
         "title": "Bracket on the sensor",
         "tools": [],
         "unshown": [
@@ -1772,6 +1774,6 @@
     }
   },
   "progress": null,
-  "sha256": "da0a050a03ae05502082b7a60b13022e6a506d218bd7974713b5ddb307968933",
+  "sha256": "067f65e56cb4700bfa6eeb6ebd3f8035a812e88ba4c796bf93f51a30e60a7c79",
   "state": "shown"
 }

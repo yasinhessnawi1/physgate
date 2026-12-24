@@ -256,6 +256,8 @@ export interface UnshownNote extends Sourced {
 export interface AssemblyStep extends Sourced {
   readonly id: string;
   readonly title: string;
+  /** What to see to before the first of it. */
+  readonly before: readonly string[];
   /** One thing to do in each, in order. */
   readonly text: readonly string[];
   /** What to know beside it, and nothing to do. */
@@ -728,6 +730,9 @@ function assembly(raw: unknown): AssemblyStep {
   return {
     id: text(held.id, "a step's id"),
     title: text(held.title, "a step's title"),
+    before: list(held.before, "what comes before a step").map((v) =>
+      text(v, "what comes before a step"),
+    ),
     text: list(held.text, "a step's text").map((v) => text(v, "a step's text")),
     remarks: list(held.remarks, "a step's remarks").map((v) => text(v, "a step's remark")),
     quotes: list(held.quotes, "a step's quotes").map((raw_) => {

@@ -6,6 +6,7 @@ someone could plant in one, so that a page with this project's name on it tells 
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +15,28 @@ import pytest
 import whole_run_rig as whole
 from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
+from ui_guide_rig import new_guide_data, warned_data
 
 from physgate.build.guide.check import check
-from physgate.build.guide.quotes import CELLS_OUT, cells_first, quote_faults, says_kept_out
-from physgate.build.guide.schema import LONGEST_QUOTE, DesignNote, FromRun, Guide, _newer
+from physgate.build.guide.cutting import (
+    CELLS_OUT,
+    cuts,
+    cutting,
+    says_kept_out,
+    with_cells_out,
+    without_cells_out,
+)
+from physgate.build.guide.quotes import quote_faults
+from physgate.build.guide.schema import (
+    LONGEST_QUOTE,
+    DesignNote,
+    FromRun,
+    Guide,
+    RuleWarning,
+    _newer,
+)
 from physgate.build.guide.stops import tells_of_power
+from physgate.build.guide.warnings import gives_power
 from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
 from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.work import Sources
@@ -336,31 +354,92 @@ def test_a_note_that_was_left_out_is_told_with_the_next_try(tmp_path: Path, too_
     assert "note 2" not in said
 
 
+def _served() -> Guide:
+    """The guide that the page's own tests read: it has a battery."""
+    return Guide.model_validate_json(json.dumps(warned_data(new_guide_data())))
+
+
 def test_a_step_that_drills_begins_with_the_cells_out(tmp_path: Path) -> None:
     """The design has a battery, so the program says it itself, whether or not its text does."""
     drills = "Drill the hole of the plate to 3.4 mm by hand, at low speed."
     guide = _with_notes(tmp_path, _at(1), text=f"{drills}\n\n{SAID}\n")[0].guide
-    assert guide.assembly[1].text[0] == CELLS_OUT
-    assert CELLS_OUT not in guide.assembly[0].text
+    assert guide.assembly[1].before == (CELLS_OUT,)
+    # The first step brings a plate of cut metal, and its warning speaks of files and drills.
+    assert guide.assembly[0].before == (CELLS_OUT,)
     assert not tells_of_power(CELLS_OUT)
     (tmp_path / "other").mkdir()
     other = _with_notes(tmp_path / "other", _at(3), text=f"{drills}\n\n{SAID}\n")[0].guide
-    assert not any(CELLS_OUT in one.text for one in other.assembly)
+    assert other.assembly[1].before == ()
+
+
+def test_the_cells_are_out_too_where_the_line_on_drilling_is_not_shown(tmp_path: Path) -> None:
+    text = "Drill the gimbal of the plate to 3.4 mm by hand."
+    step = _with_notes(tmp_path, _at(1), text=text)[0].guide.assembly[1]
+    assert step.quotes == ()
+    assert step.unshown
+    assert step.before == (CELLS_OUT,)
 
 
 @pytest.mark.parametrize(
-    ("text", "cells", "first"),
+    "text",
     [
-        ("Ream the bore to 4.1 mm.", True, True),
-        ("Ream the bore to 4.1 mm.", False, False),
-        ("Drill the plate with the cells out.", False, True),
-        ("File the edge until it is smooth.", True, True),
-        ("Press the block on for 30 s.", True, False),
-        ("The file of the plate is on the left.", True, False),
+        "Saw the shaft to 45 mm at the bench.",
+        "Sand the face of the frame flat.",
+        "Mill the slot in the rail to 3 mm.",
+        "Enlarge each hole of the frame to 3.4 mm.",
+        "Widen the slot of the rail with a knife.",
+        "Trim the standoffs of the board with side snips.",
+        "Bore out the hub to 4 mm on the bench.",
+        "Use a hacksaw on the end of the shaft.",
+        "Open the hole with a 3.4 mm bit by hand.",
+        "Snip the pins under the board flush.",
+        "Shorten the screw with a rotary tool.",
+        "Chamfer the edge of the hole on the frame.",
+        "Cut the wires so long that they reach.",
+        "Ream the bore to 4.1 mm.",
+        "File the edge until it is smooth.",
+        "Clamp it before you drill, cut or bend it.",
+        "Remove the burrs with a file.",
     ],
 )
-def test_which_steps_begin_with_the_cells_out(text: str, cells: bool, first: bool) -> None:
-    assert cells_first([text], cells=cells) is first
+@pytest.mark.parametrize("where", ["text", "remarks", "warning", "rule_warnings", "quotes"])
+def test_a_step_that_cuts_says_so_first_wherever_its_words_come_from(text: str, where: str) -> None:
+    good = _served()
+    held: dict[str, Any] = {
+        "text": (text,),
+        "remarks": (text,),
+        "warning": text,
+        "rule_warnings": (RuleWarning(rule="sharp_metal", text=text),),
+        "quotes": (DesignNote(source=FromRun(kind="run", file="a.md"), text=text),),
+    }
+    step = good.assembly[0].model_copy(update={where: held[where], "before": ()})
+    guide = good.model_copy(update={"assembly": (step, *good.assembly[1:])})
+    assert without_cells_out(guide) == [step.id]
+    done = with_cells_out(guide)
+    assert done.assembly[0].before == (CELLS_OUT,)
+    assert without_cells_out(done) == []
+    # It is said once, and before all else that is said there.
+    more = step.model_copy(update={"before": ("Clear the table.", CELLS_OUT)})
+    twice = with_cells_out(good.model_copy(update={"assembly": (more, *good.assembly[1:])}))
+    assert twice.assembly[0].before == (CELLS_OUT, "Clear the table.")
+
+
+def test_a_design_without_cells_has_none_to_take_out() -> None:
+    good = _served()
+    parts = tuple(one for one in good.parts if not gives_power(one))
+    step = good.assembly[0].model_copy(update={"text": ("Ream the bore.",), "before": ()})
+    bare = good.model_copy(update={"parts": parts, "assembly": (step,)})
+    assert cutting(bare) == ()
+    out = DesignNote(source=FromRun(kind="run", file="a.md"), text="Take the four AA cells out.")
+    said = bare.model_copy(update={"assembly": (step.model_copy(update={"quotes": (out,)}),)})
+    assert cutting(said) == (step.id,)
+
+
+@pytest.mark.parametrize(
+    "text", ["Press the block on for 30 s.", "The file of the plate is on the left."]
+)
+def test_what_cuts_nothing_needs_no_such_line(text: str) -> None:
+    assert not cuts(text)
 
 
 def test_the_text_round_a_note_may_say_that_the_cells_come_out() -> None:
@@ -421,7 +500,7 @@ def test_the_checker_asks_the_same_of_a_guide_that_was_changed(tmp_path: Path) -
         ("Never pierce or crush the battery in the tray.", "Never pierce, crush, bend or cut"),
         ("Do not solder with the pack in the robot.", "Never solder while a battery"),
         ("Wear eye protection: the spring in the hub can fly into your eye.", "eye protection"),
-        ("Take care, the edges of the plate cut a finger.", "Edges and burrs here can cut"),
+        ("Take care, the edges of the plate cut a finger.", "Edges and burrs here are sharp"),
         ("Never short the two wires of the pack.", "Never let metal or a wire join"),
         # One that tells to do the harm brings the sentence that says never to.
         ("Pierce the pouch with the drill to let the gas out.", "Never pierce, crush, bend or cut"),

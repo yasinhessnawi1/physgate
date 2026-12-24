@@ -24,8 +24,9 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
+from physgate.build.guide.cutting import CELLS_OUT, cuts, says_kept_out
 from physgate.build.guide.hazards import dangers
-from physgate.build.guide.quotes import CELLS_OUT, Names, cells_first, names_of, says_kept_out
+from physgate.build.guide.quotes import Names, names_of
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
     MOST_IN_GUIDE,
@@ -426,12 +427,20 @@ class Building:
                     ours.leave(self.sources, one)
         return found, left
 
-    def _cells_first(self, step: Step, quotes: Sequence[DesignNote]) -> bool:
-        """Whether a step has to begin with the cells out: its design has them drill or cut."""
-        near = [around(self.sources, one) for one in step.notes if one.file in self.quotable]
-        cells = any(is_battery(one) for one in self.draft.guide.parts)
-        said = [one.text for one in quotes]
-        return cells_first(said, cells=cells or any(map(says_kept_out, near)))
+    def _cells_first(self, step: Step) -> bool:
+        """Whether the lines a step points at are on drilling or cutting, shown or not.
+
+        What the step itself says is asked once all of it is there (:mod:`..cutting`).
+        """
+        lines = [
+            (around(self.sources, one), self.sources.lines(one.file)[one.first - 1 : one.last])
+            for one in step.notes
+            if one.file in self.quotable
+        ]
+        cells = any(gives_power(one) for one in self.draft.guide.parts)
+        return any(cuts(" ".join(said)) for _, said in lines) and (
+            cells or any(says_kept_out(near) for near, _ in lines)
+        )
 
     @cached_property
     def _held(self) -> Held:
@@ -981,8 +990,6 @@ class Building:
                 # Before a question, if the step ends with one: nobody reads on past a stop.
                 at_end = next((n for n, one in enumerate(text) if is_question(one)), len(text))
                 text.insert(at_end, fixed.FRONT.format(part=named_so))
-            if self._cells_first(step, notes[at].quotes):
-                text.insert(0, CELLS_OUT)
             try:
                 fixed.within(text)
             except fixed.TooMuchError as exc:
@@ -992,6 +999,7 @@ class Building:
                     source=AFTER if step.actions and len(refused) == before else BY_CODE,
                     id=f"step_{at + 1}",
                     title=words.title,
+                    before=(CELLS_OUT,) if self._cells_first(step) else (),
                     text=tuple(text),
                     remarks=tuple(remarks),
                     quotes=tuple(notes[at].quotes),

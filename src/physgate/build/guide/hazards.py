@@ -44,7 +44,7 @@ SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (
             r"\bsharp\w*|\bburrs?\b|\bgloves?\b|\bcuts? (?:a |your |the )?(?:finger|hand|skin)s?\b",
-            "Edges and burrs here can cut: take hold of them with care, or wear gloves.",
+            "Edges and burrs here are sharp: take hold of them with care, or wear gloves.",
         ),
     )
 )
