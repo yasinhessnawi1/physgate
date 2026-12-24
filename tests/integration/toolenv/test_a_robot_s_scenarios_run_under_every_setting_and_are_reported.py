@@ -255,7 +255,7 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
         == {one["what"] for one in found["sweeps"]["fine"]}
     )
     first = page.split("Check these before")[0]
-    assert first.count("It goes wrong if") == len(spoiled) > 0
+    assert first.count(", could be anything from ") == len(spoiled) > 0
 
 
 PAGE = "import report; out([report.page(one) for one in json.load(open(sys.argv[2]))])"
@@ -288,6 +288,13 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
     assert "could be anything from -20 to 20 degrees/s" in first
     assert "must measure the error each time it is switched on" in first
     assert first.count("from 1 scenario only") == 1
+    # The other numbers take a line each, and what to do about them stands with the checks.
+    checks = told.split("Check these before")[1].split("Not covered</h2>")[0]
+    assert "Measure it on the real part." not in first
+    assert "Play in the gears" in checks and "Measure it on the real part." in checks
+    # What the simulation cannot see at all is said before a reader leaves the short answer.
+    assert "brown-out" in first and "missed encoder counts" in first
+    assert first.index("fine up to 1.") < first.index("brown-out")
     assert "What does the sensor read at rest?" in told
     assert "What does the sensor read at rest?" not in report[1]
 

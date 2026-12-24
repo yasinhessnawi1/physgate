@@ -87,6 +87,11 @@ DO = {
 MEASURE = "Measure it on the real part."
 #: What of the list of things not covered stands on the first page, in its short words.
 FIRST_NOT_COVERED = ("supply dips", "missed encoder counts", "the robot as built")
+#: The same for the short answer: the gaps that could turn its verdict round unseen.
+FIRST_UNSEEN = {
+    "supply dips": "a chip that resets because the motors pull its supply down (a brown-out)",
+    "missed encoder counts": "missed encoder counts",
+}
 UNITS = {"1": "", "deg": "degrees", "deg/s": "degrees/s", "m/s**2": "m/s\u00b2",
          "N*m": "N\u00b7m", "kg*m**2": "kg\u00b7m\u00b2"}  # fmt: skip
 #: What a tick in the details lacks against one on the first page.
@@ -458,7 +463,14 @@ def _verdict(report: dict[str, Any], name: str) -> str:
 def _short_answer(report: dict[str, Any]) -> str:
     out = ["Does it balance?" + _list(_verdicts(report))]
     fine = sorted(report["sweeps"]["fine"], key=lambda one: "gyro_zero" not in one["what"])
-    out += [_spoils(report, one) for one in fine]
+    first = [one for one in fine if "gyro_zero" in one["what"]]
+    out += [_spoils(report, one) for one in first]
+    others = [one for one in fine if one not in first]
+    if others:
+        out.append(
+            f"{'Other numbers' if first else 'Numbers'} that can spoil it alone, and that nobody "
+            "has measured:" + _list([_spoils_briefly(report, one) for one in others])
+        )
     if fine:
         names = dict.fromkeys(_swept(report, which) for which in ("scenario", "fine_scenario"))
         out.append(
@@ -471,11 +483,14 @@ def _short_answer(report: dict[str, Any]) -> str:
             f"Nobody has written down which of the {len(report['settings'])} ways is the real "
             "one. Find out with the checks below before you switch the motors on."
         )
+    unseen = [FIRST_UNSEEN[name] for name in FIRST_UNSEEN if name in report["not_covered"]]
+    if unseen:
+        out.append(f"{_tag('b', 'Not covered:')} {'; '.join(unseen)}.")
     return _list(out)
 
 
-def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
-    """One number that alone spoils the run: its fine values, where that holds, what to do."""
+def _fine(report: dict[str, Any], one: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
+    """An assumed number that alone spoils the run, its fine values, and what it could be."""
     entry = next(e for e in report["assumed_numbers"] if e["what"] == one["what"])
     low, high = one["from"], one["to"]
     values = [_with_unit(end["value"], entry["unit"]) for end in (low, high)]
@@ -485,10 +500,24 @@ def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
     elif high["fine_to_the_end"]:
         fine = f"from {values[0]} up"
     could = f"{_number(entry['range'][0])} to {_with_unit(entry['range'][1], entry['unit'])}"
-    do = next((words for name, words in DO.items() if one["what"].startswith(name)), MEASURE)
+    return entry, escape(fine), escape(could)
+
+
+def _to_do(one: dict[str, Any]) -> str:
+    return next((words for name, words in DO.items() if one["what"].startswith(name)), MEASURE)
+
+
+def _spoils_briefly(report: dict[str, Any], one: dict[str, Any]) -> str:
+    entry, fine, could = _fine(report, one)
+    return f"{_tag('b', called(entry))}: fine {fine}, could be anything from {could}."
+
+
+def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
+    """The same in whole sentences, with what to do."""
+    entry, fine, could = _fine(report, one)
     return (
-        f"It goes wrong if the {_tag('b', called(entry))} is too far off. Fine is {escape(fine)}. "
-        f"It could be anything from {escape(could)}, and nobody has measured it. {do}"
+        f"It goes wrong if the {_tag('b', called(entry))} is too far off. Fine is {fine}. "
+        f"It could be anything from {could}, and nobody has measured it. {_to_do(one)}"
     )
 
 
@@ -521,8 +550,6 @@ def _overview(report: dict[str, Any]) -> str:
 
 
 def _bench(report: dict[str, Any]) -> str:
-    if not report["choices"]:
-        return ""
     items = []
     for choice in report["choices"]:
         title, how = BENCH.get(
@@ -546,6 +573,12 @@ def _bench(report: dict[str, Any]) -> str:
             f"{_tag('b', 'What does the sensor read at rest?')} Lay the robot still and read its "
             "turning rates. The short answer says which readings are fine."
         )
+    items += [
+        f"{_tag('b', _capital(called(entry)) + '.')} {_to_do(one)}"
+        for one in report["sweeps"]["fine"]
+        for entry in report["assumed_numbers"]
+        if entry["what"] == one["what"] and "gyro_zero" not in one["what"]
+    ]
     items.append(
         f"{_tag('b', 'What does it weigh?')} Weigh the finished robot and compare it with the "
         "parts list. The simulation takes the list's word for it, and does not notice a "
@@ -555,11 +588,15 @@ def _bench(report: dict[str, Any]) -> str:
     return (
         _tag("h2", "Check these before you switch the motors on")
         + _tag("ol", *(_tag("li", item) for item in items))
-        + _tag(
-            "p",
-            "The answers belong together: the robot stood only in the combination or combinations "
-            "in the short answer.",
-        )  # fmt: skip
+        + (
+            _tag(
+                "p",
+                "The first answers belong together: the robot stood only in the combination or "
+                "combinations in the short answer.",
+            )
+            if report["choices"]
+            else ""
+        )
     )
 
 
@@ -953,7 +990,7 @@ figure{margin:0}figcaption{font-size:.82rem;min-height:2.6em}svg{width:100%;heig
 .line.s2{stroke:var(--s2)}.cross{stroke:var(--soft);visibility:hidden}
 #tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--rule);
 padding:.3rem .5rem;font-size:.8rem;box-shadow:0 2px 8px #0003}
-@media print{details{display:block}}
+@media print{body{font-size:13px;line-height:1.4}main{padding:0}details{display:block}}
 """
 _SCRIPT = """
 const tip=document.getElementById('tip');
