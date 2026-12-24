@@ -7,9 +7,11 @@ from typing import Annotated
 
 from pydantic import Field
 
+from physgate.build.guide.quotes import MOST_IN_STEP
 from physgate.build.guide.schema import Front, Id
 from physgate.build.guide.writer.actions import Action
 from physgate.build.guide.writer.facts import _Held
+from physgate.build.guide.writer.notes import Pointed
 
 
 class Step(_Held):
@@ -20,6 +22,8 @@ class Step(_Held):
     #: tells of it. Screws, nuts and washers come with the joint they are for, named or not.
     brings: Annotated[tuple[Id, ...], Field(max_length=200)]
     actions: Annotated[tuple[Action, ...], Field(max_length=8)] = ()
+    #: The lines of the design's own documents that a builder has to know at this step.
+    notes: Annotated[tuple[Pointed, ...], Field(max_length=MOST_IN_STEP)] = ()
 
 
 class Assembly(_Held):

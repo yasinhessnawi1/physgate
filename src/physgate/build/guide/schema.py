@@ -736,6 +736,16 @@ class Move(_Held):
 MOST_LINES = 40
 
 
+class DesignNote(_Sourced):
+    """Words of the design's own documents, shown as a quote and as nothing else.
+
+    What may stand here is in :mod:`.quotes`: the writer asks it, and the checker again.
+    """
+
+    source: FromRun
+    text: Annotated[str, StringConstraints(min_length=12, max_length=600, pattern=r"\S")]
+
+
 class AssemblyStep(_Sourced):
     """One step: what arrives and from where, what to do, and when it is right."""
 
@@ -745,6 +755,8 @@ class AssemblyStep(_Sourced):
     text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=MOST_LINES)]
     #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
     remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
+    #: What the design's own documents say of it, that a builder has to know.
+    quotes: Annotated[tuple[DesignNote, ...], Field(max_length=3)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None
@@ -1194,6 +1206,7 @@ _ADDED = frozenset(
         "open_points",
         "power",
         "power_nets",
+        "quotes",
         "rule_warnings",
         "remarks",
         "run",

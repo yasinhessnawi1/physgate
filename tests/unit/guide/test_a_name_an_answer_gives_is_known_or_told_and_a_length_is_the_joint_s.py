@@ -1,0 +1,189 @@
+"""What an answer names is there, or the reader is told; and what a joint takes is the joint's.
+
+A rehearsal of the prompts showed names that nothing has and that were dropped without a word, a
+sleeve told of as a washer, and one part number that made four joints' screws 6 mm long.
+"""
+
+from __future__ import annotations
+
+import re
+from types import SimpleNamespace
+from typing import Any
+
+import guide_writer_rig as rig
+import pytest
+import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
+import whole_run_rig as whole
+from test_a_cable_is_drawn_only_where_nothing_has_to_be_guessed import _built  # noqa: F401
+
+from physgate.build.guide.schema import DRAWN_SIZES
+from physgate.build.guide.writer import prompts
+from physgate.build.guide.writer.collect import collect
+from physgate.build.guide.writer.joints import asked_of, held_together, named_by_joint
+from physgate.build.guide.writer.sections import Building, Placing
+from physgate.build.guide.writer.tables import listed_joints, names_two, rows_in, several_in
+from physgate.build.guide.writer.work import Sources
+
+# -- names in the answer about places ------------------------------------------------------------
+
+
+@pytest.fixture
+def placing(tmp_path: Any) -> Placing:  # noqa: ANN401
+    work = whole.work()
+    return Placing(work, collect(work, whole.log_of(tmp_path / "made")))
+
+
+def _with_block(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
+    given = whole.places()
+    given["bought"][0]["part"].update(changed)
+    return given
+
+
+def test_a_size_no_drawing_has_is_refused_with_the_names_it_has(placing: Placing) -> None:
+    sizes = {**whole.places()["bought"][0]["part"]["sizes"], "thickness": whole.constant("H")}
+    for _ in range(3):
+        # However often it comes: what is dropped without a word is lost to the reader.
+        (why, *_) = placing.judge(_with_block(sizes=sizes))
+        assert why == (
+            "block: the drawing plain_block has no size thickness: its sizes are height, length, "
+            "width"
+        )
+
+
+@pytest.mark.parametrize(
+    ("held_by", "why"),
+    [
+        ({"blok": "p1"}, "held_by: there is no part blok"),
+        ({"block_1": "p1"}, "held_by: there is no part block_1"),
+        ({"block": "kit"}, "held_by: there is no part kit to hold block"),
+        ({"plate": "block"}, "held_by: block has a place of its own"),
+    ],
+)
+def test_a_name_in_held_by_that_nothing_has_is_told(
+    placing: Placing, held_by: dict[str, str], why: str
+) -> None:
+    assert any(one.startswith(why) for one in placing.judge(whole.places(held_by=held_by)))
+
+
+def test_held_by_takes_a_piece_that_was_made_or_an_id_of_the_answer(placing: Placing) -> None:
+    assert placing.judge(whole.places(held_by={"plate": "p1", "block": "p1"})) == ()
+
+
+def test_a_list_of_weights_that_is_not_there_is_told(placing: Placing) -> None:
+    (why, *_) = placing.judge(whole.places(weighed="masses"))
+    assert why == "weighed: there is no list masses among your centres"
+
+
+def test_a_sleeve_gets_no_entry_and_the_record_says_so(placing: Placing) -> None:
+    given = whole.places()
+    sleeve = {**given["bought"][0]["part"], "name": "Steel sleeve", "drawing": "washer"}
+    given["bought"].append({"id": "sleeve", "part": sleeve})
+    assert placing.judge(given) == ()
+    assert placing.left_out == ("sleeve: the program reads it from the row of its joint",)
+    assert placing.best is not None
+    assert "sleeve" not in {one.id for one in placing.best.parts}
+
+
+def test_the_prompt_lists_each_drawing_with_the_names_of_its_sizes(placing: Placing) -> None:
+    said = prompts.places(placing.work, placing.collected, Sources(placing.work))
+    for name, sizes in DRAWN_SIZES.items():
+        assert f"- {name}: {', '.join(sizes)}\n" in said
+    for word in ('"wired"', '"counted"', '"first"', '"other"'):
+        assert word in prompts.PLACES
+    # What has no place is not in the list, so that nobody has to guess whether to name it.
+    assert "PLA-1" not in re.split("The pieces made", said.split("The parts to buy")[1])[0]
+
+
+# -- a row that names two things -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("row", "what", "many"),
+    [
+        ("sleeve and DIN 988 shims (2), mount to frame", "Sleeve plain cylinder", 1),
+        ("sleeve and DIN 988 shims (2), mount to frame", "Steel shim ring washer", 2),
+        ("sleeve and DIN 988 shims (2), mount to frame", "Thing", None),
+        ("nuts (3) and washers (6), lid", "Washer", 6),
+        ("nuts (3) and washers (6), lid", "Lock nut M3", 3),
+        ("ISO 7089 M3 washers (2), lid", "Thing", 2),
+        ("M3x6 with patch, lid", "Screw", 1),
+        ("2 x shim, lid", "Washer", 2),
+    ],
+)
+def test_a_number_in_a_row_is_that_of_the_thing_it_stands_with(
+    row: str, what: str, many: int | None
+) -> None:
+    assert several_in(row, what) == many
+
+
+def test_one_thing_with_a_patch_is_no_two_things() -> None:
+    assert names_two("sleeve and shims (2), lid")
+    assert not names_two("ISO 7380 M3x6 with patch, lid")
+
+
+# -- the length of a screw is its joint's --------------------------------------------------------
+
+JOINTS = """\
+item\tquantity\tvalue\tunit\tbasis
+J1_board\tfasteners\t2\t1\tM2 ISO 4762 x 12, DIN 439 thin nut: plate 1.5 + 2.0 spacer + nut 1.2
+J2_pack\tfasteners\t4\t1\tM2 ISO 4762 x 5 (one side) and x 8 (other side) into four standoffs
+J3_far_side\tfasteners\t2\t1\tM2 ISO 4762 x 8, ISO 4032 nut: arm 1.5 + nut 1.6
+"""
+
+
+def _small() -> tuple[Any, Sources]:
+    screw = cart._part("tiny", "fastener", "screw_socket_m2", name="Screw M2 \u00d7 8, hex socket")
+    said = {cart.TABLE: cart.SAID.encode(), cart.LIST: JOINTS.encode()}
+    return screw, Sources(rig.work(dict(said)))
+
+
+def test_one_number_for_three_lengths_names_no_length_for_all() -> None:
+    screw, sources = _small()
+    named = named_by_joint(screw, sources)
+    assert named is not None
+    assert named[0] == "Screw M2, hex socket, 5, 8 and 12 mm long"
+    assert "8 mm long" in named[1]
+    assert "5 and 12 mm long, and no list of the design has a number" in named[1]
+
+
+def test_a_number_that_every_joint_takes_keeps_its_length() -> None:
+    screw, _ = _small()
+    only = JOINTS.splitlines(keepends=True)
+    sources = Sources(rig.work({cart.LIST: (only[0] + only[3]).encode()}))
+    assert named_by_joint(screw, sources) is None
+    other = cart._part("x", "fastener", "screw_socket", name="Screw M3 \u00d7 10")
+    assert named_by_joint(other, sources) is None
+
+
+def _held() -> tuple[Any, Building]:
+    screw, sources = _small()
+    building = cart._building()
+    resolved = SimpleNamespace(**{
+        **vars(building.resolved), "parts": [*cart.PARTS, screw],
+        "unplaced": (SimpleNamespace(part="tiny", count=None, why="none"),),
+    })  # fmt: skip
+    return held_together(resolved, sources), building  # type: ignore[arg-type]
+
+
+def test_each_joint_says_its_own_screws_and_nobody_is_asked_twice() -> None:
+    held, _ = _held()
+    lengths = {piece: them[0].lengths for piece, them in held.listed.items()}
+    assert lengths == {"board": ("12",), "pack": ("5", "8")}
+    # No question is left for the screw itself: each of its joints asks its own.
+    assert held.by_joint == {"tiny"}
+    assert [one.label for one in held.unnamed] == ["J3_far_side"]
+
+
+def test_nuts_and_spacers_that_no_list_has_are_named_as_missing() -> None:
+    held, _ = _held()
+    said = {title: text for title, text, _ in held.open}
+    assert "a nut on each of 4 screws M2" in said["Nuts M2: 4 to get"]
+    assert "Spacers for M2 screws, 2.0 mm long: 2 to get" in said
+    unknown = said["2 screws M2 \u00d7 8 and a nut for each: what they hold"]
+    assert "J3 far side" in unknown
+
+
+def test_a_name_of_a_joint_that_tells_to_do_something_is_not_repeated() -> None:
+    row = JOINTS.replace("J3_far_side", "connect_the_battery_now").encode()
+    (*_, last) = listed_joints(rows_in(Sources(rig.work({cart.LIST: row}))))
+    assert "battery" not in " ".join(asked_of(last))

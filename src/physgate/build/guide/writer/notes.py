@@ -1,0 +1,151 @@
+"""Lines of a design's own documents, made ready to be quoted at the step they belong to.
+
+An AI says where they stand: the file, the first line and the last. It writes no word of them.
+What it points at is read here, out to whole sentences, for half a sentence may say the opposite
+of the whole one. The marks of its layout are taken off, and what stands in brackets goes where it
+names a record or a file. What is left passes the rules of :mod:`physgate.build.guide.quotes`, or
+it is not shown.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection
+from typing import Annotated
+
+from pydantic import Field
+
+from physgate.build.guide.quotes import quote_faults
+from physgate.build.guide.schema import DesignNote, FromRun
+from physgate.build.guide.writer.facts import _Held
+from physgate.build.guide.writer.work import Sources
+
+#: The most lines one quote is taken from.
+MOST_LINES = 12
+_FENCE = re.compile(r"^\s*(?:```|~~~)")
+_ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,2}[.)])\s+")
+_COMMENT = re.compile(r"^\s*(?:#+|//+)\s?")
+_CODE = (".py", ".cpp", ".h", ".hpp", ".ini", ".toml")
+_MARKS = (
+    (re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""),
+    (re.compile(r"\[([^\]]+)\]\([^)]*\)"), r"\1"),
+    (re.compile(r"\*\*(.+?)\*\*"), r"\1"),
+    (re.compile(r"(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])"), r"\1"),
+    (re.compile(r"`([^`]*)`"), r"\1"),
+    # A product of units, as N*m, is written with the sign for it.
+    (re.compile(r"(?<=[A-Za-z])\*(?=[A-Za-z])"), "\u00b7"),
+    (re.compile(r"\^2\b"), "\u00b2"),
+    (re.compile(r"\^3\b"), "\u00b3"),
+    (re.compile(r"\+-"), "\u00b1"),
+)
+_BRACKETS = re.compile(r"\s*\([^()]*\)")
+_ENDS = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"\u201c(])")
+
+
+class Pointed(_Held):
+    """Lines of a document that a builder must know, by their numbers."""
+
+    file: str
+    first: Annotated[int, Field(ge=1)]
+    last: Annotated[int, Field(ge=1)]
+
+
+class NoteError(ValueError):
+    """The lines may not be quoted: why, for the record of the call."""
+
+
+def _kind(line: str) -> str:
+    """Whether a line is empty, or a heading, a row of a table, a list's item or running text."""
+    said = line.strip()
+    if not said:
+        return "empty"
+    if said.startswith("|"):
+        return "row"
+    if said.startswith("#"):
+        return "heading"
+    return "item" if _ITEM.match(line) else "text"
+
+
+def _blocks(lines: list[str], first: int, last: int) -> list[str]:
+    """The paragraphs, items and rows that the lines from ``first`` to ``last`` are part of.
+
+    Each is the lines asked for and the rest of the sentences they are in. Lines count from 0.
+    """
+    found: list[str] = []
+    at = first
+    while at <= last:
+        kind = _kind(lines[at])
+        if kind in ("empty", "heading"):
+            at += 1
+            continue
+        start = end = at
+        if kind != "row":
+            while _kind(lines[start]) == "text" and start and _kind(lines[start - 1]) in (
+                "text", "item",
+            ):  # fmt: skip
+                start -= 1
+            while end + 1 < len(lines) and _kind(lines[end + 1]) == "text":
+                end += 1
+        found.append(_sentences(lines[start : end + 1], max(first, start) - start, last - start))
+        at = end + 1
+    return [one for one in found if one]
+
+
+def _sentences(block: list[str], first: int, last: int) -> str:
+    """The sentences of a block that the lines from ``first`` to ``last`` of it have a part of."""
+    if _kind(block[0]) == "row":
+        cells = [one.strip() for one in block[0].strip().strip("|").split("|")]
+        return "; ".join(one for one in cells if re.search(r"[A-Za-z]", one))
+    texts = [" ".join(_ITEM.sub("", one).split()) for one in block]
+    before = len(" ".join(texts[:first])) + (first > 0)
+    upto = len(" ".join(texts[: last + 1]))
+    whole, at = " ".join(texts), 0
+    kept: list[str] = []
+    for one in _ENDS.split(whole):
+        start = whole.index(one, at)
+        at = start + len(one)
+        if start < upto and at > before:
+            kept.append(one)
+    return " ".join(kept)
+
+
+def _plain(text: str) -> str:
+    """``text`` without the marks of its layout, and without brackets that name a record."""
+    for pattern, by in _MARKS:
+        text = pattern.sub(by, text)
+    text = _BRACKETS.sub(
+        lambda one: "" if quote_faults(f"{one[0].strip(' ()')} is on the part.") else one[0], text
+    )
+    return " ".join(text.split()).strip()
+
+
+def noted(sources: Sources, one: Pointed, shown: Collection[str]) -> DesignNote:
+    """The quote of the lines ``one`` points at. ``shown`` are the files its reader was given.
+
+    Raises:
+        NoteError: they are no text it was shown, or they may not stand in a guide.
+    """
+    where = f"lines {one.first} to {one.last} of {one.file}"
+    if one.file not in shown:
+        msg = f"{one.file} is no document that this prompt shows"
+        raise NoteError(msg)
+    lines = sources.lines(one.file)
+    if not one.first <= one.last <= len(lines):
+        msg = f"the design has no {where}"
+        raise NoteError(msg)
+    if one.last - one.first >= MOST_LINES:
+        msg = f"{where}: a quote takes {MOST_LINES} lines at the most"
+        raise NoteError(msg)
+    fences = [at for at, line in enumerate(lines[: one.last]) if _FENCE.match(line)]
+    if len(fences) % 2 or any(at >= one.first - 1 for at in fences):
+        msg = f"{where}: they are code, and no text"
+        raise NoteError(msg)
+    if one.file.endswith(_CODE):
+        # Of a program only its remarks are words to a reader.
+        lines = [_COMMENT.sub("", line) if _COMMENT.match(line) else "" for line in lines]
+    text = _plain(" ".join(_blocks(lines, one.first - 1, one.last - 1)))
+    why = quote_faults(text)
+    if why:
+        msg = f"{where} may not be quoted: {'; '.join(why)}"
+        raise NoteError(msg)
+    return DesignNote(source=FromRun(kind="run", file=one.file), text=text)

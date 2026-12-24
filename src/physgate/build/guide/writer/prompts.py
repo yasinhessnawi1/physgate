@@ -10,8 +10,9 @@ import json
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
-from physgate.build.guide.schema import Guide
+from physgate.build.guide.schema import DRAWN_SIZES, Guide
 from physgate.build.guide.solids import Bounds, MeshError, bounds_of
+from physgate.build.guide.writer import catalogue
 from physgate.build.guide.writer.facts import Collected
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.meshes import (
@@ -58,86 +59,130 @@ PLACES = """\
 This section: say where the design's files record each part's place. You never give a position \
 yourself, only where to read it: the file, the list, the columns and the name.
 
+Names are matched letter by letter. A list, a column, a row and a piece are written exactly as \
+the file has them, with their capitals, spaces, commas and brackets. An `id` is a name of your \
+own: small letters, figures and _.
+
 - poses: the table or the list, in a file, of the pieces made for this design (printed or cut) in \
 their places. `name` is the list's name in a Python file, and is left out for a .tsv or .csv \
 table. `label` is the column that names each row, `piece` the column with the piece's name or the \
-digest of its shape, `position` one column of three numbers or three columns, `turn` the column of \
-three turns in degrees. A column is its name, or its number from 0 in a Python list.
-- centres: lists of parts by their middles, each under a short name of your own. `size` is the \
-column of three sizes, where there is one. Set `mass` where the point is the centre of mass.
-- weighed: the name, among your centres, of the list with the made pieces' centres of mass.
+digest of its shape, `position` one column of three numbers or three columns, `turn` the column \
+of three turns in degrees. A column is its name, or its number from 0 in a Python list.
+- centres: lists of parts by their middles, each under an `id` of your own. `size` is the column \
+of three sizes, where there is one. Set `mass` where the point is the centre of mass.
+- weighed: the `id`, among your centres, of the list with the made pieces' centres of mass.
 - assembly: the file that holds the whole build as one model, where there is one. Its solids are \
 listed below with their number, size and middle.
-- bought: every bought part and fastener. `id` is a short name of your own. `part` is its part \
-number from the list below. Only for a part with no part number, describe it: its name in plain \
-words without any figure, its drawing, and each size by the constant that states it (kind \
-"constant": file, name, and the path \
-into it). `at` says where it stands: the rows of one of your centres that carry its name, or the \
-numbers of its solids in the assembly file. Leave `at` out where no record places it. Parts with \
-one part number that the design places in different joints get an entry each.
+- bought: every bought part and fastener. `part` is its part number from the list below. Only for \
+a part with no part number, describe it: its name in plain words without any figure, its drawing, \
+and each size that its drawing takes. The drawings and their sizes are below, and no other name \
+of a size is taken. A size is the constant that states it (kind "constant": file, name, and the \
+path into it), in mm. `less` takes a second constant from it, and `times` 0.5 makes a radius of a \
+diameter. `at` says where the part stands: the rows of one of your centres that carry its name, \
+or the numbers of its solids in the assembly file. Leave `at` out where no record places it. \
+Parts with one part number that the design places in different joints get an entry each.
 - either: only where a sentence of the design names the part and says that either way round is \
 right. Quote it exactly, with its file and line. A sentence that says that the way must still be \
 found is not one.
-- held_by: for each part that rests on a part without a place, that part's id.
+- held_by: placed parts that touch each other are one group, and the largest group is the build. \
+A smaller group beside it is refused, unless something without a place holds it, as a motor does \
+that the files do not place and whose shaft has a fan on it. Then name one part of that group \
+and its holder. The part is an `id` of your `bought` or the name of a piece made for this design. \
+The holder is an `id` of your `bought` with no `at`.
+
+Which parts of the list below you need, by their `standing`: "wired" is in the wiring, "counted" \
+has a number in its record, and "first" stands first in its record, which does not say what was \
+chosen. Each of these gets an entry, with or without a place. "other" is an alternative or an \
+extra: give it an entry only where the design places it. Tools, supplies and what the pieces are \
+printed or cut from have no place, are not in the list, and get no entry. Screws, nuts, washers \
+and shims get one like every other part, also where they have no part number and only a row in a \
+table of places. A sleeve, bushing or insert with no part number gets none: the program reads it \
+from the row of its joint. Where one row names two things, such as nuts and washers, each gets an \
+entry at that row, and its name says which of the two it is.
 
 Never say how many there are: a program counts them in the records. A category you give a part \
 can make its warning stronger and never weaker.
 """
 
 ASSEMBLY = """\
-This section: the steps that put the robot together, in an order that works.
+This section: the steps that put the robot together, in an order that works. You write no \
+sentence: you name parts, actions and lines, and the program writes the words.
 
-- Every placed part below comes in exactly one step. In `brings`, name a part by its id for all \
-its pieces that are left, or one piece by its own id. List them in the order they go on.
-- After the first step's first part, each part must touch something that is there when it is put on.
-- Follow the design's own assembly order where it records one. Think of what each tool must reach: \
-what a later part would cover goes on first.
+What each step brings:
+- `brings` names what the step adds, by the ids of the list "What your steps bring" below, letter \
+by letter. The id of a part stands for all its pieces that are left, and the id of a piece for \
+that piece. Everything in the list comes in exactly one step, in the order it goes on.
+- Nothing else goes in `brings`. A screw, nut, washer, sleeve or shim that is not in the list \
+comes with the joint it makes: the program reads which one holds what from the design. Batteries, \
+cells and what holds them go in after the wiring, and the program says how.
 - A step is one sitting: two to eight kinds of part.
-- Which screw, nut and washer holds which parts is not yours to say: the program reads it from \
-the design's places and shapes, and brings them with the joint. Leave them out of `brings`.
-- The battery and its strap are in none of your steps, and not in the lists below: the program \
-has them put in after the wiring. A supply that gives the build its power comes last, in a step of \
-its own. Only a lid or the like, which lies on it, may come with it or after it.
-- A part that lies on another comes after it. Begin with what stands on the table.
-- A part without a place may be named in the step it belongs to: the program then says there that \
-the design does not record where it goes. A part that such a part holds comes in the same step or \
-in a later one. Never guess a place.
-- front: which way the build faces, along an axis, and a placed part that lies on that side; leave \
-it out for a build with no front.
-- actions: what to do with the parts, in order, one action for each thing done with the hands. You \
-write no sentence. You pick an action and name its parts by their ids, and the program writes the \
-sentence with the parts' names and counts. It writes one only where the design's shapes bear it \
-out, so name what really lies on, under or in what:
-  - {"do": "lay_down", "part": P}: P lies on the table, and touches nothing that is there already.
-  - {"do": "set_on", "part": P, "to": [T]}: P lies on the top of T. "hold_under": P lies under T.
+- A part without a place is in the list too, with the reason. Name it in the step it belongs to: \
+the program says there that the design does not record where it goes. What such a part holds \
+comes in the same step or later.
+- A supply that gives the build its power comes last, in a step of its own. Only a lid or the \
+like, which lies on it, may come with it or after it.
+
+The order:
+- Begin with what stands on the table. A part that lies on another comes after it. Think of what \
+each tool must reach: what a later part would cover goes on first.
+- Each part, when it is put on, touches something that is there. The first one lies on the table \
+alone.
+- Something may be built beside the robot and put onto it later. A step begins it with lay_down, \
+the same step or later ones build on it, and one later action puts it onto the robot with all \
+that is on it: name one part of it that touches the robot, with set_on, hold_under, put_against, \
+slide_into, push_onto or push_through.
+- Follow the design's own order where it records one. Where that order builds something apart, do \
+the same. Where it goes against a rule here, the rule holds.
+
+- front: which way the build faces, along an axis, and a placed piece that lies clearly on that \
+side of it, well off the middle. Leave it out for a build with no front, or with no such piece.
+
+- actions: what is done with the parts, in order, one action for each thing done with the hands. \
+The program writes an action only where the design's shapes bear it out, so name what really lies \
+on, under or in what. Where two pieces of one part do different things, name each piece by its \
+id.
+  - {"do": "lay_down", "part": P}: P lies on the table, and touches nothing that is there \
+already.
+  - {"do": "set_on", "part": P, "to": [T]}: P rests on a face of T that looks up. That need not \
+be the highest point of T. "hold_under": P lies against a face of T that looks down.
   - {"do": "put_against", "part": P, "to": [T]}: P touches T, in any other way.
   - {"do": "slide_into", "part": P, "to": [T]}: P goes into T.
-  - {"do": "push_onto", "part": P, "to": [T]}: P goes round T, such as a wheel onto a shaft.
-  - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through T and out at both ends.
+  - {"do": "push_onto", "part": P, "to": [T]}: P goes round T, as a wheel goes onto a shaft.
+  - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through each T and out at both \
+ends.
   - {"do": "stretch_round", "part": P, "to": [T]}: P is a rubber ring round T.
-  - {"do": "set_teeth", "part": P}: P is two gears whose teeth meet.
+  - {"do": "set_teeth", "part": P, "to": [T]}: the teeth of the gears P and T meet. Leave `to` \
+out where P is one part with two pieces.
   - {"do": "fasten", "part": P, "to": [T, ...]}: the joints between P and T are made now. The \
-program knows their screws. Each joint of the design is made in some step, after all its parts are \
-there and after they are set, slid or pushed together.
+program knows their screws. Each joint in the list below is made in some step, after all its \
+parts are there and after they are set, slid or pushed together.
   - {"do": "stick", "part": P, "to": [T]}: a table of the design says that P is glued or taped.
-- An action is about a part `part` that its own step brings, except for fasten, and about no part \
-that comes later or has no place. Name a part that several steps bring by the ids of its pieces.
+- An action is about a part `part` that its own step brings, except for fasten and for what was \
+built beside the robot. It names no part that comes later, that has no place, or that is marked \
+"program only": the program says what to do with those.
 - A part that no action is about is put in its place "as the picture shows": the program says so. \
 Leave an action out rather than guess at one.
-- Parts marked "program only" are in no action. Name them in `brings` like all others, and the \
-program says what to do with them.
+
+- notes: lines of the design's documents below that a builder must know at this step, and that no \
+action says: a hole to drill or ream first, a turn to try out, a sharp edge. Give the file, the \
+first and the last line. The program prints those sentences as a quote of the design. At most 3 \
+for a step and 8 in all, so take only what would make the build go wrong if nobody read it. Take \
+whole sentences on the work. A line is left out where it speaks of batteries, power, wires or \
+fuses, of files, records and reviews, or of why the design is as it is.
 
 Two steps of another guide, as an example:
-{"brings": ["motor_mount", "gearmotor"], "actions": [{"do": "push_onto", "part": "motor_mount", \
-"to": ["gearmotor"]}, {"do": "fasten", "part": "motor_mount", "to": ["gearmotor"]}]}
-{"brings": ["frame"], "actions": [{"do": "set_on", "part": "frame", "to": ["motor_mount"]}, \
-{"do": "fasten", "part": "frame", "to": ["motor_mount"]}]}
+{"brings": ["side_wall", "hinge"], "actions": [{"do": "lay_down", "part": "side_wall"}, {"do": \
+"set_on", "part": "hinge", "to": ["side_wall"]}, {"do": "fasten", "part": "hinge", "to": \
+["side_wall"]}]}
+{"brings": ["door"], "actions": [{"do": "put_against", "part": "door", "to": ["hinge"]}, {"do": \
+"fasten", "part": "door", "to": ["hinge"]}], "notes": [{"file": "modules/mechanical/doors.md", \
+"first": 12, "last": 13}]}
 """
 
 TEXTS = """\
 This section: what the robot is, for a person who has not seen it, and its figures.
 
-- title: a few words, such as: Robot that balances on its wheels.
+- title: a few words, such as: Gripper that holds small parts.
 - summary: one or two sentences.
 - figures: up to twelve figures of the finished robot for a list. You never write a figure. You \
 say which one it is and where the design's files state it, and the program reads its value and its \
@@ -146,7 +191,7 @@ unit there:
 left out.
   - `file` and `line`: where it stands, by the numbers in front of the lines below.
   - `name`: what the file calls it there. That is a constant whose name ends in its unit, such as \
-WHEEL_RADIUS_MM. Or it is the first cell of a table's row, and then `column` is the head of the \
+PAYLOAD_KG. Or it is the first cell of a table's row, and then `column` is the head of the \
 column with the figure. That one cell must hold one number and its unit, or its head the unit: a \
 cell with a sentence, a range or two figures is not read. A sentence of the text is not read either.
   Point at the figure of the finished robot where the file has it beside a target or a limit. The \
@@ -162,10 +207,10 @@ The names of the print settings:
 Examples, from another design. Its file modules/mechanical/notes.md has these lines:
 40| | Quantity | Target | Model |
 41| |---|---|---|
-42| | `wheel_radius` | 35 mm | 35.2 mm |
+42| | `payload` | 500 g | 520 g |
 43| | `shell` | 100 g | 98 g |
-Right: {"what": "wheel radius", "file": "modules/mechanical/notes.md", "line": 42, "name": \
-"wheel_radius", "column": "Model"}
+Right: {"what": "load it carries", "file": "modules/mechanical/notes.md", "line": 42, "name": \
+"payload", "column": "Model"}
 Wrong: {"what": "mass", "file": "modules/mechanical/notes.md", "line": 43, "name": "shell", \
 "column": "Model"}. That is the mass of one part, and not of the robot.
 Leave out what the files do not record. A figure that does not hold is dropped, and the rest of \
@@ -201,14 +246,27 @@ def _numbered(name: str, lines: Sequence[str]) -> str:
     return f"\n===== {name}\n{body}\n"
 
 
+def shown_for(section: str, sources: Sources) -> frozenset[str]:
+    """The files that a section's prompt holds whole."""
+    return frozenset(_sources_for(section, sources.work, sources, MAX_SOURCE_BYTES)[1])
+
+
 def sources_for(section: str, work: Work, sources: Sources, most: int = MAX_SOURCE_BYTES) -> str:
     """The run's files a section is written from, with their line numbers."""
+    return "".join(_sources_for(section, work, sources, most)[0])
+
+
+def _sources_for(
+    section: str, work: Work, sources: Sources, most: int
+) -> tuple[list[str], list[str]]:
+    """The same in pieces, and the names of the files in it."""
     wanted: list[str] = []
     for pattern in _FIRST[section]:
         wanted += [
             one for one in work.names if one.startswith("modules/") and re.search(pattern, one)
         ]
     shown: list[str] = []
+    names: list[str] = []
     left: list[str] = []
     for name in dict.fromkeys(wanted):
         text = _numbered(name, sources.lines(name))
@@ -218,9 +276,10 @@ def sources_for(section: str, work: Work, sources: Sources, most: int = MAX_SOUR
             continue
         most -= size
         shown.append(text)
+        names.append(name)
     if left:
         shown.append(f"\nNot shown, for their size, and not to be cited: {', '.join(left)}.\n")
-    return "".join(shown)
+    return shown, names
 
 
 def _json(what: str, rows: Iterable[object]) -> str:
@@ -266,6 +325,7 @@ def places(work: Work, collected: Collected, sources: Sources) -> str:
                 "standing": one.standing,
             }
             for one in collected.shopping
+            if not one.material_of and catalogue.shown(one, work).supply is None
         ),
     )
     facts += _json(
@@ -275,12 +335,21 @@ def places(work: Work, collected: Collected, sources: Sources) -> str:
             for one in collected.made
         ),
     )
-    return TASK + PLACES + DATA + facts + _assemblies(work) + sources_for("places", work, sources)
+    drawings = "\nThe sizes each drawing takes. One that is not here takes none:\n" + "".join(
+        f"- {name}: {', '.join(sizes)}\n" for name, sizes in DRAWN_SIZES.items()
+    )
+    return (
+        TASK
+        + PLACES
+        + drawings
+        + DATA
+        + facts
+        + _assemblies(work)
+        + sources_for("places", work, sources)
+    )
 
 
-def _parts(guide: Guide, later: Collection[str] = ()) -> str:
-    here = {one.part for one in guide.instances if one.id not in later}
-    gone = {one.part for one in guide.instances} - here
+def _parts(guide: Guide) -> str:
     return _json(
         "The guide's parts:",
         (
@@ -288,10 +357,8 @@ def _parts(guide: Guide, later: Collection[str] = ()) -> str:
                 "id": one.id,
                 "name": one.name,
                 "count": None if one.count is None else one.count.value,
-                **({"program only": True} if is_power(one) else {}),
             }
             for one in guide.parts
-            if one.id not in gone
         ),
     )
 
@@ -312,30 +379,38 @@ def assembly(
     sources: Sources,
     held: Held,
     later: Collection[str] = (),
+    unsaid: Collection[str] = (),
 ) -> str:
-    """What the writer of the steps is sent. ``later`` are the pieces that no step brings."""
-    placed = _json(
-        "The pieces with a place, with the middle and the size of the box round each (z is up):",
+    """What the writer of the steps is sent.
+
+    ``later`` are the placed pieces that no step brings: the fasteners of a joint, and what goes in
+    after the wiring. ``unsaid`` are the parts without a place that the program speaks of itself.
+    """
+    pieces: dict[str, list[dict[str, object]]] = {}
+    for one in guide.instances:
+        if one.id not in later:
+            pieces.setdefault(one.part, []).append(
+                {"id": one.id, **_box(resolved.solids[one.id].bounds)}
+            )
+    why = {one.part: one.why for one in guide.unplaced if one.part not in unsaid}
+    brings = _json(
+        "What your steps bring, each part with the middle and the size of the box round each of "
+        "its pieces (z is up):",
         (
-            {"id": one.id, "part": one.part, **_box(resolved.solids[one.id].bounds)}
-            for one in guide.instances
-            if one.id not in later
+            {
+                "id": one.id,
+                "name": one.name,
+                "count": None if one.count is None else one.count.value,
+                **({"program only": True} if is_power(one) else {}),
+                **({"pieces": pieces[one.id]} if one.id in pieces else {}),
+                **({"without a place": why[one.id]} if one.id in why else {}),
+            }
+            for one in guide.parts
+            if one.id in pieces or one.id in why
         ),
     )
-    left = _json(
-        "The parts the design gives no place:",
-        ({"part": one.part, "why": one.why} for one in guide.unplaced),
-    )
-    return (
-        TASK
-        + ASSEMBLY
-        + DATA
-        + _joints(held)
-        + _parts(guide, later)
-        + placed
-        + left
-        + sources_for("assembly", work, sources)
-    )
+    shown = sources_for("assembly", work, sources)
+    return TASK + ASSEMBLY + DATA + brings + _joints(held) + shown
 
 
 def texts(work: Work, guide: Guide, sources: Sources, *, dangerous: bool) -> str:

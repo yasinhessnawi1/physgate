@@ -23,10 +23,13 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
+from physgate.build.guide.quotes import MOST_IN_GUIDE
 from physgate.build.guide.schema import (
+    DRAWN_SIZES,
     Angle,
     AssemblyStep,
     Camera,
+    DesignNote,
     Fact,
     FromRun,
     Front,
@@ -48,7 +51,7 @@ from physgate.build.guide.stops import (
     on_wires,
 )
 from physgate.build.guide.warnings import gives_power
-from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer import fixed, tables
 from physgate.build.guide.writer.actions import (
     Action,
     ActionError,
@@ -64,10 +67,12 @@ from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
 from physgate.build.guide.writer.finish import finished, on_the_way
 from physgate.build.guide.writer.fixed import BY_CODE
-from physgate.build.guide.writer.joints import Held, Joint, held_together
+from physgate.build.guide.writer.joints import Held, Joint, held_together, thread_of
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
+from physgate.build.guide.writer.notes import NoteError, noted
 from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, stands_on
+from physgate.build.guide.writer.prompts import shown_for
 from physgate.build.guide.writer.quantities import (
     FIGURES,
     SETTINGS,
@@ -77,7 +82,7 @@ from physgate.build.guide.writer.quantities import (
     ReadingError,
     quantity,
 )
-from physgate.build.guide.writer.references import References
+from physgate.build.guide.writer.references import Bought, Described, References
 from physgate.build.guide.writer.said import is_power, the
 from physgate.build.guide.writer.spaces import length, position
 from physgate.build.guide.writer.steps import Assembly, Fault, Ordered, Step, StepTooLongError
@@ -162,7 +167,58 @@ class Placing:
     work: Work
     collected: Collected
     best: Resolved | None = None
+    #: The entries of the last answer that are no part of the guide, and why, for the record.
+    left_out: tuple[str, ...] = ()
     _said: frozenset[str] = field(default_factory=frozenset)
+
+    def _not_chosen(self, given: References) -> set[str]:
+        """The part numbers that are an alternative of another, by the record or by the places.
+
+        A record may offer two makers' nuts and count both. Where the design places the one, the
+        other with the same count is what it did not take.
+        """
+        placed = {
+            one.part for one in given.bought if one.at is not None and isinstance(one.part, str)
+        }
+        facts = self.collected.shopping
+        taken = {
+            (offer.node, one.count.value)
+            for one in facts
+            if one.part_number in placed and one.count is not None
+            for offer in one.offers
+        }
+        return {
+            one.part_number
+            for one in facts
+            if one.part_number not in placed
+            and (
+                one.standing == "other"
+                or (one.standing == "counted" and one.count is not None
+                    and any((offer.node, one.count.value) in taken for offer in one.offers))
+            )
+        }  # fmt: skip
+
+    def _without_idle(self, given: References) -> References:
+        """``given`` without the entries that are nothing to place and nothing to get.
+
+        A sleeve round a screw is read from its joint's row, and there is no picture of one: drawn
+        as a washer it would be told of as a washer. An alternative that the design places nowhere
+        is what it did not choose.
+        """
+        other = self._not_chosen(given)
+        kept: list[Bought] = []
+        left: list[str] = []
+        for one in given.bought:
+            if _is_fit(one):
+                left.append(f"{one.id}: the program reads it from the row of its joint")
+            elif one.at is None and isinstance(one.part, str) and one.part in other:
+                left.append(
+                    f"{one.id}: {one.part} is an alternative that the design places nowhere"
+                )
+            else:
+                kept.append(one)
+        self.left_out = tuple(left)
+        return given.model_copy(update={"bought": tuple(kept)}) if left else given
 
     def judge(self, answer: object) -> tuple[str, ...]:
         """Why the references are sent back; empty where they hold.
@@ -174,6 +230,7 @@ class Placing:
         given, why = read(References, answer)
         if given is None:
             return why
+        whole, given = given, self._without_idle(given)
         found = resolve(self.work, self.collected, given)
         if self.best is None or len(found.instances) >= len(self.best.instances):
             self.best = found
@@ -188,20 +245,62 @@ class Placing:
             if one.kind == "unreadable" and one.about in {given.assembly, *_files(given)}
         ]
         said = {one.part for one in given.bought if isinstance(one.part, str)}
+        other = self._not_chosen(given)
         reasons += [
             f"the answer has no word of {one.part_number}: say where the run places it, or list "
             "it without a place"
             for one in self.collected.shopping
-            if one.standing != "other"
-            and one.part_number not in said
+            if one.part_number not in said | other
             and not one.material_of
             and shown(one, self.work).supply is None
         ]
         if not found.instances and self.collected.placed:
             reasons.append("no part has a place, and the run has a table of places")
         reasons = list(dict.fromkeys(reasons))
+        # A name that nothing has is the reader's own slip, however often it comes.
+        slips = _unknown(whole, self.collected)
+        if slips:
+            self._said = frozenset(reasons)
+            return tuple((*slips, *reasons)[:MOST_REASONS])
         again, self._said = frozenset(reasons) <= self._said, frozenset(reasons)
         return () if again else tuple(reasons[:MOST_REASONS])
+
+
+def _is_fit(one: Bought) -> bool:
+    """Whether an entry is a sleeve or the like, which the program reads from its joint's row."""
+    return isinstance(one.part, Described) and tables.FIT.search(one.part.name or "") is not None
+
+
+def _unknown(given: References, collected: Collected) -> list[str]:
+    """The names in ``given`` that nothing has: what they stand for would be lost without a word."""
+    found: list[str] = []
+    for one in given.bought:
+        if not isinstance(one.part, Described) or _is_fit(one):
+            continue
+        takes = DRAWN_SIZES.get(one.part.drawing, ())
+        odd = [name for name in one.part.sizes if name not in takes]
+        if odd:
+            none = " and no size ".join(odd)
+            has = f"its sizes are {', '.join(takes)}" if takes else "it takes none"
+            found.append(f"{one.id}: the drawing {one.part.drawing} has no size {none}: {has}")
+    if given.weighed is not None and given.weighed not in given.centres:
+        found.append(f"weighed: there is no list {given.weighed} among your centres")
+    placed = {one.id: one.at is not None for one in given.bought}
+    made = {one.name for one in collected.made}
+    for part, by in given.held_by.items():
+        if part not in placed and part not in made:
+            found.append(
+                f"held_by: there is no part {part}: name it by its `id` in `bought`, or by the "
+                "name of a piece made for this design"
+            )
+        if by not in placed and by not in made:
+            found.append(f"held_by: there is no part {by} to hold {part}: name an `id` of `bought`")
+        elif placed.get(by):
+            found.append(
+                f"held_by: {by} has a place of its own: what it holds has to touch it there, and "
+                "is not named here"
+            )
+    return found
 
 
 def _files(given: References) -> set[str]:
@@ -226,6 +325,32 @@ class Building:
     _first_in: Mapping[str, int] = field(default_factory=dict)
     #: The answers that were in their form and did not hold, each with how much was wrong.
     _tries: list[tuple[int, Assembly]] = field(default_factory=list)
+
+    @cached_property
+    def quotable(self) -> frozenset[str]:
+        """The run's files that the reader of the steps was shown, whose lines it may point at."""
+        return shown_for("assembly", self.sources)
+
+    def _quotes(self, step: Step, at: int, had: int, left: list[str]) -> tuple[DesignNote, ...]:
+        """The lines a step points at, as quotes; ``left`` says which are not shown, and why.
+
+        One that may not stand costs the step nothing, and no second try: the step is told
+        without it. ``had`` are the quotes of the steps before.
+        """
+        found: list[DesignNote] = []
+        for n, one in enumerate(step.notes):
+            where = f"step {at + 1}, note {n + 1}"
+            if had + len(found) >= MOST_IN_GUIDE:
+                left.append(f"{where}: a guide shows {MOST_IN_GUIDE} quotes at the most")
+                continue
+            try:
+                note = noted(self.sources, one, self.quotable)
+            except NoteError as exc:
+                left.append(f"{where}: {exc}")
+                continue
+            if note not in found:
+                found.append(note)
+        return tuple(found)
 
     @cached_property
     def _held(self) -> Held:
@@ -264,6 +389,25 @@ class Building:
         }
         screws = {name for joint in self._last_joints for name in joint.fasteners}
         return self._batteries | straps | screws
+
+    @cached_property
+    def unasked(self) -> frozenset[str]:
+        """The placed pieces that no answer brings: the fasteners of a joint, and what is later."""
+        return self.later | {name for joint in self.held.joints for name in joint.fasteners}
+
+    @cached_property
+    def _told_by_joint(self) -> frozenset[str]:
+        """The fasteners without a place that are told of with the joints that take them."""
+        return frozenset(self.held.small) | self.held.by_joint
+
+    @cached_property
+    def unsaid(self) -> frozenset[str]:
+        """The parts without a place that no answer has to name: the program speaks of them."""
+        parts = {one.id: one for one in self.draft.guide.parts}
+        left = [parts[one.part] for one in self.draft.guide.unplaced]
+        return self._told_by_joint | {
+            one.id for one in left if is_washer(one) or is_battery(one) or is_strap(one)
+        }
 
     def _touch(self, one: str, other: str) -> bool:
         return touches(self.resolved.solids[one], self.resolved.solids[other], TOUCH_MM)
@@ -384,8 +528,8 @@ class Building:
         # A placed part named alone goes with its own step, whichever step names its kind.
         alone = {name for step in steps for name in step.brings if name in part_of}
         # What fastens a joint comes with it, in whatever step that is made.
-        with_joint = {name for joint in self.held.joints for name in joint.fasteners} | self.later
-        by_code = {part_of[name] for name in with_joint} | set(self.held.small)
+        with_joint = self.unasked
+        by_code = {part_of[name] for name in with_joint} | self._told_by_joint
         part_of = {name: part for name, part in part_of.items() if name not in with_joint}
         for at, step in enumerate(steps):
             names: list[str] = []
@@ -592,8 +736,9 @@ class Building:
         """
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
-        told_at = {one: at for one, at in ordered.told.items() if one not in self.held.small}
+        told_at = {one: at for one, at in ordered.told.items() if one not in self._told_by_joint}
         told_at = self._never_named(ordered, told_at) | told_at
+        end, lists = self._before_power(ordered), self.held.listed
         when: dict[str, int] = {}
         # What lies apart on the table, the build and what is put together beside it, and the step
         # in which the first of what each part belongs to was laid down.
@@ -670,17 +815,30 @@ class Building:
             ]
             coming = {**coming, **{name: part_of[name] for name in fasteners}}
             left = [
-                parts[one] for one, n in told_at.items() if n == at and one not in self.held.small
+                parts[one]
+                for one, n in told_at.items()
+                if n == at and one not in self._told_by_joint
             ]
             for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
                 when.setdefault(part, at)
             words = fixed.step_words(parts, coming, did, left, self.held, self.hung)
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
+            unnamed = self.held.unnamed if at == end else ()
+            text += fixed.of_unnamed(unnamed)
+            threads = {
+                one.thread
+                for one in (*unnamed, *(j for kind in coming.values() for j in lists.get(kind, ())))
+            }
+            for name in self.held.by_joint:
+                if thread_of(parts[name]) in threads:
+                    told_at.setdefault(name, at)
             if at in doubt:
                 text.append(fixed.DOUBT)
             remarks = list(words.remarks)
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
-                remarks.append(fixed.lacking(name, missed.get(name), keeps=name in self.held.keeps))
+                count = sum(one.lacks_count for one in did if one.lacks == name)
+                keeps = name in self.held.keeps
+                remarks.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
                 missed.setdefault(name, at + 1)
             moved, start = self._moved(bench, began, start)
             for since in {began[name] for name in moved}:
@@ -697,6 +855,7 @@ class Building:
                 # Before a question, if the step ends with one: nobody reads on past a stop.
                 at_end = next((n for n, one in enumerate(text) if is_question(one)), len(text))
                 text.insert(at_end, fixed.FRONT.format(part=named_so))
+            quotes = self._quotes(step, at, sum(len(one.quotes) for one in done), open_)
             try:
                 fixed.within(text)
             except fixed.TooMuchError as exc:
@@ -708,6 +867,7 @@ class Building:
                     title=words.title,
                     text=tuple(text),
                     remarks=tuple(remarks),
+                    quotes=quotes,
                     tools=words.tools,
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
@@ -716,7 +876,7 @@ class Building:
                     moves=(Move(instances=moved, start=position((0, 0, 1))),) if moved else (),
                     aside=tuple(name for body in bench.beside for name in body),
                     camera=_ANY_CAMERA,
-                    stops=words.stops or at in doubt,
+                    stops=words.stops or at in doubt or bool(unnamed),
                 )
             )
             bodies = [one for one in ({**site, **coming}, *bench.beside) if one]
@@ -828,12 +988,8 @@ class Building:
             and (one.id in set_in or kinds[one.id] in self.held.inside & set(self.held.glue))
         }
 
-    def _never_named(self, ordered: Ordered, told: Mapping[str, int]) -> dict[str, int]:
-        """The step of each part without a place that the answer names in none.
-
-        A question that no step asks is one that nobody answers. It is asked in the last step
-        before the power goes in, and a fuse belongs where its holder is told of.
-        """
+    def _before_power(self, ordered: Ordered) -> int:
+        """The last step before the first that brings what gives power, or the last of all."""
         parts = {one.id: one for one in self.draft.guide.parts}
         part_of = {one.id: one.part for one in self.resolved.instances}
         live = [
@@ -841,15 +997,23 @@ class Building:
             for at, names in enumerate(ordered.brings)
             if any(gives_power(parts[part_of[name]]) for name in names)
         ]
-        last = len(ordered.brings) - 1
-        before = max(0, min(live, default=last + 1) - 1)
+        return max(0, min(live, default=len(ordered.brings)) - 1)
+
+    def _never_named(self, ordered: Ordered, told: Mapping[str, int]) -> dict[str, int]:
+        """The step of each part without a place that the answer names in none.
+
+        A question that no step asks is one that nobody answers. It is asked in the last step
+        before the power goes in, and a fuse belongs where its holder is told of.
+        """
+        parts = {one.id: one for one in self.draft.guide.parts}
+        last, before = len(ordered.brings) - 1, self._before_power(ordered)
         holder = next(
             (at for one, at in told.items() if drawing_of(parts[one]) == "fuse_holder"), before
         )
         found: dict[str, int] = {}
         for one in self.draft.guide.unplaced:
             part = parts[one.part]
-            if one.part in told or one.part in self.held.small or is_washer(part):
+            if one.part in told or one.part in self._told_by_joint or is_washer(part):
                 continue
             loose = drawing_of(part) == "cartridge_fuse"
             found[one.part] = holder if loose else last if gives_power(part) else before

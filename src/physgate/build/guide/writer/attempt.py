@@ -277,6 +277,7 @@ class _Attempt:
                 prompt=prompts.places(self.work, collected, self.sources),
                 schema=schema_of(References),
                 judge=placing.judge,
+                left_out=lambda: placing.left_out,
             )
         )
         if placing.best is None or not placing.best.instances:
@@ -322,7 +323,8 @@ class _Attempt:
                     building.resolved,
                     self.sources,
                     building.held,
-                    building.later,
+                    building.unasked,
+                    building.unsaid,
                 ),
                 schema=schema_of(Assembly),
                 judge=building.judge,

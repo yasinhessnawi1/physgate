@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from physgate.build.guide.check import touching
 from physgate.build.guide.schema import Guide
 from physgate.build.guide.writer.actions import Action
+from physgate.build.guide.writer.notes import Pointed
 from physgate.build.guide.writer.steps import Assembly, Fault, Ordered, Step, StepTooLongError
 
 if TYPE_CHECKING:
@@ -41,6 +42,7 @@ class _Part:
     brings: list[str]
     told: list[str]
     actions: list[Action]
+    notes: tuple[Pointed, ...] = ()
     #: Whether something of it was wrong, so that it stops.
     doubt: bool = False
     #: Whether it was in the answer.
@@ -57,7 +59,12 @@ def mended(building: Building, given: Assembly) -> Guide | None:
     """The guide with what is sound of ``given``; none where no step of it is of use."""
     names, told, _ = building.brings(given.steps)
     steps = [
-        _Part(names[at], [one for one, when in told.items() if when == at], list(step.actions))
+        _Part(
+            names[at],
+            [one for one, when in told.items() if when == at],
+            list(step.actions),
+            step.notes,
+        )  # fmt: skip
         for at, step in enumerate(given.steps)
     ]
     mend = _Mend(building, given, steps)
@@ -119,7 +126,9 @@ class _Mend:
     def ordered(self) -> Ordered:
         """The steps as an answer whose parts are known."""
         steps = tuple(
-            Step.model_construct(brings=tuple(one.brings), actions=tuple(one.actions))
+            Step.model_construct(
+                brings=tuple(one.brings), actions=tuple(one.actions), notes=one.notes
+            )
             for one in self.steps
         )
         told = {name: at for at, one in enumerate(self.steps) for name in one.told}
@@ -203,6 +212,7 @@ class _Mend:
         for one in step.actions:
             half = after if later & {one.part, *one.to} or after.actions else before
             half.actions.append(one)
+        before.notes = step.notes
         for half in (before, after):
             half.doubt, half.given, half.shown = step.doubt, step.given, step.shown | one_half
         self.steps[at : at + 1] = [before, after]
