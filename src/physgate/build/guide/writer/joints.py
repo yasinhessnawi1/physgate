@@ -513,7 +513,9 @@ def _not_named(unnamed: Sequence[Listed]) -> list[tuple[str, str, str]]:
 def _called(one: Listed) -> str:
     """The table's own name for a joint, where it is plain words that say nothing to do."""
     name = " ".join(one.label.replace("_", " ").split())
-    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and not quote_faults(f"The {name} is here.")
+    # The number of a joint is no word, and does no harm.
+    words = re.sub(r"\bJ\d{1,2}\b", "joint", name)
+    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and not quote_faults(f"The {words} is here.")
     return f" for the joint \u201c{name}\u201d" if fits else ""
 
 

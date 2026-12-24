@@ -24,7 +24,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
-from physgate.build.guide.quotes import CELLS_OUT, cells_first, says_kept_out
+from physgate.build.guide.quotes import CELLS_OUT, Names, cells_first, names_of, says_kept_out
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
     MOST_IN_GUIDE,
@@ -365,6 +365,10 @@ class Building:
         """The run's files that the reader of the steps was shown, whose lines it may point at."""
         return shown_for("assembly", self.sources)
 
+    @cached_property
+    def _names(self) -> Names:
+        return names_of(self.draft.guide.parts, self.draft.guide.wiring)
+
     def _quotes(self, steps: Sequence[Step]) -> tuple[list[tuple[DesignNote, ...]], list[str]]:
         """The lines each step points at, as quotes; and which are not shown, and why.
 
@@ -383,7 +387,7 @@ class Building:
                     left.append(f"{where}: a guide shows {MOST_IN_GUIDE} quotes at the most")
                     continue
                 try:
-                    note = noted(self.sources, one, self.quotable)
+                    note = noted(self.sources, one, self.quotable, self._names).note
                 except NoteError as exc:
                     left.append(f"{where}: {exc}")
                     continue

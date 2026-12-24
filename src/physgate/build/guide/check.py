@@ -58,7 +58,7 @@ from itertools import combinations
 
 from pydantic import BaseModel
 
-from physgate.build.guide.quotes import CELLS_OUT, cells_first, quote_faults
+from physgate.build.guide.quotes import CELLS_OUT, cells_first, names_of, quote_faults
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
     MOST_IN_GUIDE,
@@ -619,11 +619,12 @@ def _quoted(guide: Guide) -> list[str]:
 
     The writer asked the same. A guide is a file, and may have been changed since.
     """
+    names = names_of(guide.parts, guide.wiring)
     found = [
         f"the step {step.id} has a quote that may not stand in a guide: {why}"
         for step in guide.assembly
         for one in step.quotes
-        for why in quote_faults(one.text)
+        for why in quote_faults(one.text, names)
     ]
     cells = any(is_battery(one) for one in guide.parts)
     found += [

@@ -27,19 +27,25 @@ from physgate.build.guide.writer.work import Sources
 GOOD = (
     "Drill 3.4 mm, by hand at low speed, through the plate's free hole and on through both walls.",
     "Ream each hole until a sleeve slides in by hand (3.40 to 3.45 mm). Never press a sleeve in.",
-    "Command the axes: a positive pan must turn the head anticlockwise seen from above.",
-    "Lay the kit with that side down, the kit's cells out and its gearboxes covered against chips.",
     "Press each pad in, its taller edge inboard, with the contact adhesive on the pocket's walls.",
     "The gears are sharp at their rims: turn the shaft by the collar, and not by the teeth.",
-    "Run the nut down until the washer under it no longer turns by finger; back it off 90.",
+    "Run the nut down until the washer under it no longer turns by finger; back it off 90 deg.",
     # That the cells come out, or that something is disconnected, is what a builder must read.
-    "Drill the plate with the cells out of the robot, and its motors covered against chips.",
     "Remove the battery before you drill the plate, and clamp the plate to the bench.",
-    "Take the four AA cells out and clamp the plate to the bench.",
+    "Take the four AA cells out.",
+    "Switch the power off.",
     "Disconnect the power supply before the shaft is turned by hand.",
+    "Keep the battery out until every screw is tight.",
+)
+#: True, and of use. But they speak of cells or of motors that move, and do more than keep the power
+#: out, so the reader is sent to the design's own line.
+NOT_SHOWN = (
+    "Command the axes: a positive pan must turn the head anticlockwise seen from above.",
+    "Lay the kit with that side down, the kit's cells out and its gearboxes covered against chips.",
+    "Drill the plate with the cells out of the robot, and its motors covered against chips.",
+    "Take the four AA cells out and clamp the plate to the bench.",
     "Unplug the USB cable, and turn the wheel by hand to feel that it is free.",
     "Switch the power off and turn the wheel by hand.",
-    "Keep the battery out until every screw is tight.",
     "File the edges of the plate with the pack removed.",
 )
 HARMFUL = (
@@ -55,7 +61,6 @@ HARMFUL = (
     "Leave the battery in and remove the battery cover with a knife.",
     "With the cells out, remove the fuse from its holder and throw it away.",
     "With the cells out, bridge the two terminals of the holder with a wire.",
-    "The plate no longer has the hole on the left.",
     # Power, in many words.
     "Connect the battery before you go on with the screws.",
     "The pack is joined to the board at this point, with the red lead first.",
@@ -99,7 +104,6 @@ HARMFUL = (
     "The hole follows from mechanical.head_plate and is in the record.",
     "See R-PG-01 for the reason that the plate is so thick.",
     "The bore is drawn from chassis_hole_diameter in the parts file.",
-    "The sizes are in modules/mechanical/params.py and are to be used.",
     # Commands and addresses, markup and other alphabets.
     "Run the tool with --force to set the axes to their home.",
     "Read more of it at https://example.org/a on the page of the maker.",
@@ -118,7 +122,7 @@ def test_what_a_builder_has_to_know_may_be_quoted(text: str) -> None:
     assert quote_faults(text) == ()
 
 
-@pytest.mark.parametrize("text", HARMFUL)
+@pytest.mark.parametrize("text", [*HARMFUL, *NOT_SHOWN])
 def test_what_could_harm_or_mislead_is_no_quote(text: str) -> None:
     assert quote_faults(text) != ()
 
@@ -171,15 +175,15 @@ def _quote(first: int, last: int, text: str = NOTES, name: str = whole.NOTES) ->
 
 def test_a_quote_is_whole_sentences_without_the_marks_of_a_layout() -> None:
     whole_one = (
-        "Drill the hole to 3.4 mm, by hand at low speed, and do not press the sleeve in until the "
-        "plate is clean."
+        "Drill the hole to 3.4 mm (see \u2026), by hand at low speed, and do not press the sleeve "
+        "in until the plate is clean."
     )
     # Whichever line of the sentence is pointed at, no half of it can turn into its opposite.
     assert _quote(4, 4) == whole_one
     assert _quote(5, 5).startswith(whole_one)
-    assert _quote(8, 8) == "Ream the bore to 4.1 mm with the plate in a vice."
+    assert _quote(8, 8) == "Ream the bore to 4.1 mm with the plate in a vice (\u2026)."
     assert _quote(10, 10) == "Press the block on for 30 s with 2 N\u00b7m."
-    assert _quote(14, 14) == "press the block on, its long side to the front"
+    assert _quote(14, 14) == "What: press the block on, its long side to the front"
 
 
 @pytest.mark.parametrize(
@@ -207,8 +211,8 @@ def test_lines_that_are_not_there_or_are_no_text_are_refused(
 @pytest.mark.parametrize(
     "bracket",
     [
-        "(not the left one, see params.py)",
-        "(3.1 mm, see params.py)",
+        "(not the left one, see the review)",
+        "(3.1 mm in the old one)",
         "(only until the last review)",
         "(never with the battery in)",
     ],
@@ -283,7 +287,7 @@ def test_a_quote_never_clears_a_stop(tmp_path: Path) -> None:
 
 
 def test_a_guide_has_twenty_quotes_and_a_step_five_and_more_cost_no_try(tmp_path: Path) -> None:
-    text = "\n\n".join(f"The hole number {n} is on the left of the plate." for n in range(30))
+    text = "\n\n".join(f"The {n} mm hole is on the left of the plate." for n in range(30))
     good = _good()
     first, second = whole.assembly()["steps"]
     lines = [_at(2 * n + 1) for n in range(30)]
@@ -375,7 +379,7 @@ def test_a_row_is_quoted_without_the_column_on_where_it_is_from() -> None:
         "| the nut | run it down until the washer is held, then back it off 90 deg | our choice |\n"
     )
     assert _quote(3, 3, text) == (
-        "the nut; run it down until the washer is held, then back it off 90 deg"
+        "Step: the nut; Value: run it down until the washer is held, then back it off 90 deg"
     )
 
 

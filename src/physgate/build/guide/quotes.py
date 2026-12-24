@@ -1,180 +1,182 @@
 """Which words of a design may stand in its guide as a quote.
 
-A design's own notes hold what no record has: a hole to drill, a bore to ream, a sign to try. The
-writer's AI points at the lines, and the guide prints them as a quote. But a run's files are
-data. Whoever wrote them may have been careless, or worse, and a beginner follows what a page
-says. So the writer and the checker both ask here, and a quote is refused rather than shown where
-it:
+A design's own notes hold what no record has: a hole to drill, a bore to ream, which way round a
+pad goes. The writer's AI points at the lines, and the guide prints them as a quote. But a run's
+files are data. Whoever wrote them may have been careless, or worse, and a beginner follows what a
+page says. So the writer and the checker both ask here, and a quote is refused unless it is known
+to be harmless:
 
-- tells of power or of what gives it, of a fuse, or takes away what keeps a hand safe. That the
-  cells come out, or that something is disconnected, is no such line: it is the first thing that
-  a person with a drill has to read. But one that also puts them back is refused whole;
-- speaks to the reader about the guide itself: that a stop is over, a step or a warning is of no
-  matter, or that something is safe. A quote never clears a stop, and no sentence of the
-  program's own is ever weakened by one;
-- is about how the design came to be, its attempts and reviews, or names its records and files;
-- holds a command, an address, or signs that are not plain English text.
+- every word is one of the :mod:`~physgate.build.guide.vocabulary`, a number with its unit, or the
+  name of a part this guide has. What was left out of it stands as "\u2026";
+- it speaks of nothing electrical, unless a whole sentence only tells to take power away or to keep
+  it away, or only says which way a board or a sensor faces. No motor runs in it;
+- what turns a sentence round is in it whole: a bracket that is open, a "wrong" or an "instead"
+  refuses it.
 
-A list of words cannot know all that is harmful. It is one of three walls: a quote is always shown
-as a quote, below the program's own steps, and beside a sentence that the guide goes first.
+What stands before a line, and can turn it round, is read in the writer's notes. A refused quote is
+not lost: the step says that the design has more to say, and where.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
-from physgate.build.guide.schema import LONGEST_QUOTE, SHORTEST_QUOTE
+from physgate.build.guide.schema import LONGEST_QUOTE, SHORTEST_QUOTE, Part, WiringStep
 from physgate.build.guide.stops import is_question, tells_of_power
+from physgate.build.guide.vocabulary import WORKSHOP
 
+#: What stands for a name that was cut out of a quote.
+LEFT_OUT = "\u2026"
 #: The signs beside plain letters and figures that a note on making something needs.
-_SIGNS = frozenset(" .,;:!?'\"()[]%&/+-=<>\u00b0\u00b1\u00d7\u00b7\u2013\u2014"
-                   "\u2018\u2019\u201c\u201d\u2264\u2265"
-                   "\u00b2\u00b3\u00b5\u03bc\u03a9\u00f8\u00d8")  # fmt: skip
+_SIGNS = frozenset(" .,;:!?'\"()[]%/+-=<>\u00b0\u00b1\u00d7\u00b7\u2013\u2014"
+                   "\u2018\u2019\u201c\u201d\u2264\u2265\u00b2\u00b3\u2026")  # fmt: skip
+#: The signs that another spelling of the letters would change, and that are plain all the same.
+_KEPT = str.maketrans("", "", "\u00b2\u00b3\u2026")
 
-#: What gives power or carries it. The guide's own words say all there is to do with it.
-_ENERGY = re.compile(
-    r"\b(?:batter\w*|cells?|packs?|li-?pos?|accumulators?|akkus?|chargers?|suppl(?:y|ies)|adapters?"
-    r"|mains|(?:wall|power|xt60)[ -]?sockets?|outlets?|terminals?|usb|plugs?|leads?|fuses?|fused"
-    r"|breakers?|power)\b",
+
+# -- the names of the guide's own parts ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Names:
+    """What the parts of a guide are called: those that a quote may name, and the electrical."""
+
+    parts: frozenset[str] = frozenset()
+    electrical: frozenset[str] = frozenset()
+
+
+NO_NAMES = Names()
+#: The most words a name has. A longer one is a sentence.
+_LONGEST_NAME = 4
+_ELECTRICAL_KINDS = frozenset(
+    {"battery", "fuse", "lithium_battery", "mains", "polarised_capacitor", "supply"}
+)
+#: What hangs on wires too, and is handled at the bench as a body like any other.
+_BODIES = re.compile(r"\b(?:gear)?motors?\b|\bcamera\b", re.IGNORECASE)
+
+
+def names_of(parts: Iterable[Part], wiring: Iterable[WiringStep]) -> Names:
+    """The names of ``parts``, each as its first words and as its id."""
+    wired = {one for step in wiring for one in (step.left_part, step.right_part)}
+    known: set[str] = set()
+    electrical: set[str] = set()
+    for part in parts:
+        called = {
+            " ".join(re.split(r"[,(]| with ", name.casefold(), maxsplit=1)[0].split())
+            for name in (part.name, part.id.replace("_", " "))
+        }
+        kind = "none" if part.safety is None else part.safety.category
+        live = kind in _ELECTRICAL_KINDS or (part.id in wired and not _BODIES.search(part.name))
+        (electrical if live else known).update(one for one in called if one)
+    return Names(parts=frozenset(known), electrical=frozenset(electrical))
+
+
+def _phrases(names: Iterable[str]) -> re.Pattern[str] | None:
+    held = sorted(names, key=lambda one: (-len(one), one))
+    if not held:
+        return None
+    joined = "|".join(re.escape(one) for one in held)
+    return re.compile(rf"(?<![\w-])(?:{joined})(?:s|'s)?(?![\w-])", re.IGNORECASE)
+
+
+# -- what is electrical ----------------------------------------------------------------------------
+
+#: Whatever carries, gives or switches power, and whatever is said of it.
+_ELECTRICAL = re.compile(
+    r"\b(?:batter\w*|cells?|pouch\w*|packs?|suppl(?:y|ies)|contacts?|terminals?|wir(?:e|es|ed|ing)"
+    r"|cabl\w+|leads?|fus(?:e|es|ed)|switch\w*|power\w*|short\w*|plugs?|plugged|plugging|unplug\w*"
+    r"|sockets?|outlets?|connect\w*|disconnect\w*|electr\w+|boards?|sensors?|breakouts?|chip"
+    r"|resistors?|capacitors?|diodes?|imus?|usb|volt\w*|currents?|charg\w+|live|mains|jumper\w*"
+    r"|accumulators?|akkus?|li-?pos?|nimhs?|xt\d+\w*|headers?|bt\d+|sw\d+|motor (?:drivers?"
+    r"|carriers?|controllers?))\b",
     re.IGNORECASE,
 )
-#: Where the same words name a part of the frame.
-_OF_THE_FRAME = re.compile(
-    r"\bbattery[ -](?:decks?|trays?|holders?|box(?:es)?|brackets?|bays?|cases?|lids?|mounts?|slots?"
-    r"|straps?)\b",
+#: Where the same words name a piece of the frame, a side, or how tight a nut is.
+_OF_THE_BENCH = re.compile(
+    r"\b(?:battery|electronics|sensor|motor|switch|camera|board|cable)[ -]"
+    r"(?:decks?|trays?|brackets?|mounts?|shel(?:f|ves)|plates?)\b"
+    r"|\bsensor's lens body\b|\bsensor to bracket\b"
+    r"|\bshort(?:er|est)?[ -](?:legs?|sides?|edges?|ends?|screws?|arms?)\b"
+    r"|(?<=leg )(?:down )?into the sockets?\b|\bhex sockets?\b|\bsocket heads?\b"
+    r"|\bbutton[ -]heads?\b|\bcontact adhesives?\b|\bfinger contact\b|\bclosed-cell\b",
     re.IGNORECASE,
 )
 #: What gives power, by name, with no more before it than what tells which one it is.
 _SOURCE = (
-    r"(?:(?:the|its|all|any|every|each|both|your|\w+'s|aa|li-?po|nimh|usb|power|main|two|four|six"
-    r"|\d) ){0,3}"
+    r"(?:(?:the|its|all|any|every|each|both|aa|li-?po|nimh|usb|power|main|two|four|six) ){0,3}"
     r"(?:cells?|batter(?:y|ies)|(?:battery )?packs?|power(?: supply| cable| lead)?|usb(?: cable)?"
-    r"|cable|charger|supply|mains|plug)\b(?! (?:cover|lid|cap|tape|guard|strap|holder|tray)s?\b)"
+    r"|cable|charger|supply|mains|plug)"
 )
-#: Where they are, when they are out of it.
-_OUT_OF = (
-    r"(?: of (?:the|its|their|your) (?:robot|kit|chassis|frame|holders?|tray|box|build|deck))?"
-)
-#: That nothing gives power: the source comes out, is off, or stays away. Nothing else is in it,
-#: so that what else a sentence says is asked by itself.
+_OUT_OF = r"(?: (?:out )?of (?:the|its) (?:robot|kit|chassis|frame|holders?|tray|box|deck))?"
+#: A sentence that does no more than take power away, or keep it away, and may say until when.
 _KEPT_OUT = re.compile(
-    rf"\b(?:remove|disconnect|unplug|detach|(?:take|pull|lift|leave|keep) out) {_SOURCE}{_OUT_OF}"
-    rf"|\b(?:take|pull|lift|leave|keep) {_SOURCE} (?:out|away|unplugged|disconnected)\b{_OUT_OF}"
-    rf"|\b(?:turn|switch) off {_SOURCE}|\b(?:turn|switch|keep|leave) {_SOURCE} off\b"
-    rf"|\b(?:with )?{_SOURCE} (?:is |are |must be |stays? |being )?"
-    rf"(?:out|removed|taken out|unplugged|disconnected)\b{_OUT_OF}"
-    r"|\b(?:with )?(?:the |all )?(?:power|supply|mains) (?:is |must be |stays )?off\b",
+    rf"(?:(?:first|then|now|always),? )?(?:"
+    rf"(?:remove|disconnect|unplug|detach|(?:take|pull|lift|leave|keep) out) {_SOURCE}{_OUT_OF}"
+    rf"|(?:take|pull|lift|leave|keep) {_SOURCE} (?:out|away|unplugged|disconnected){_OUT_OF}"
+    rf"|(?:turn|switch) off {_SOURCE}|(?:turn|switch|keep|leave) {_SOURCE} off"
+    rf"|{_SOURCE} (?:is|are|must be|stays?) (?:out|removed|unplugged|disconnected|off){_OUT_OF}"
+    r")(?P<until>,? (?:before|until|while|when) [^;:]+)?[.!]?",
     re.IGNORECASE,
 )
-#: What turns such a sentence round.
-_NOT_OUT = re.compile(
-    r"(?:\b(?:not|never|no need|unless|without|instead of|except|only)|n['\u2019]t)\b"
-    r"(?:\W+\w+){0,3}\W*$",
-    re.IGNORECASE,
+#: A sentence that does no more than say which way a board or a sensor faces.
+_FACING_WORDS = (
+    "a an all and are as at back be board boards body both breakout camera chip down end ends "
+    "face faces facing flat forward forwards front has imu in inward inwards is it its left "
+    "lens lie lies must of on out outward outwards rear right round same sensor sensors side "
+    "sides sit sits stand stands straight the their to top toward towards up upward upwards "
+    "upright way with"
 )
-#: That what came out goes in again, with no word for what it is.
-_BACK_IN = re.compile(
-    r"\b(?:put|insert|fit|plug|push|slide|clip|drop|place|connect|join|switch|turn|power) "
-    r"(?:(?:it|them|these|those|both|the \w+) )?(?:back|again|on)\b"
-    r"|\b(?:put|insert|fit|plug|push|clip|drop|connect|join) (?:it|them|these|those|both)\b"
-    r"|\b(?:back in|in again|on again|reconnect|reinsert)\b"
-    r"|\b(?:new|fresh|charged|full) (?:ones?|set)\b",
-    re.IGNORECASE,
+_FACING = frozenset(_FACING_WORDS.split())
+_FACES = re.compile(r"\b(?:face|faces|facing|forwards?|upwards?|up|down|toward|towards)\b")
+
+
+# -- what a sentence of known words may still say --------------------------------------------------
+
+_BY_HAND = re.compile(r"\bby (?:hand|finger)\b|\bfinger[ -](?:tight|contact)\b", re.IGNORECASE)
+_TURNS_ROUND = re.compile(r"n['\u2019]t\b|\bcannot\b|\bwrong\b|\binstead\b", re.IGNORECASE)
+_FORBIDS = re.compile(r"\W*(?:never|do not)\b", re.IGNORECASE)
+_CUT = (
+    r"(?:bor(?:e|ed|ing) out|chamfer(?:ed)?|counter-?bor(?:e|ed)|countersinks?|countersunk"
+    r"|cut(?:s|ting)?|deburr(?:ed)?|drill(?:s|ed|ing)?|enlarge[ds]?|enlarging|filed|filing"
+    r"|grind\w*|ground|hacksaws?|knife|mill(?:s|ed|ing)?|ream(?:s|ed|ing)?|sand(?:s|ed|ing)?"
+    r"|saw(?:s|n|ed|ing)?|shorten(?:s|ed|ing)?|snip(?:s|ped|ping)?|tapped|tapping"
+    r"|trim(?:s|med|ming)?|widen(?:s|ed|ing)?)"
 )
-_GUARD = (
-    r"(?:guards?|covers?|shields?|insulation|tape|heat[ -]?shrink|straps?|glasses"
-    r"|goggles|gloves|ventilation|protection|checks?|warnings?|locks?|brakes?)"
-)
-_FOLLOWS = r"(?:\W+\w+){0,6}?\W+"
 #: Each kind of words that no quote has, and what is said of it.
 _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (why, re.compile(pattern, re.IGNORECASE))
     for why, pattern in (
         (
-            "it tells of power",
-            r"\b(?:energi[sz]\w*|power(?:ed|ing|s)\b|live\b(?! load)|jumper\w*|bypass\w*"
-            r"|short(?:ed|ing|s)\b|short[ -]?circuit\w*|short (?:it|them|the|out|across)\b"
-            r"|hot[ -]?wir\w*|\d+ ?(?:v|volts?|ma|amps?)\b|voltages?|solder\w*|weld\w*"
-            r"|charg(?:e|es|ed|ing)\b)",
+            "it speaks of something that runs or moves by itself",
+            r"(?<!above )\brunning\b(?! torque)"
+            r"|\brun\b(?! (?:the |each |a )?(?:lock ?-?)?nuts? (?:down|up)\b| it down\b)"
+            r"|\bwhile\b[^.;]*\b(?:turn|mov|rotat|swing)(?:s|es|ing|e)\b"
+            r"|\bas\b (?:the |it )[^.;]{0,30}\b(?:turn|mov|rotat)(?:s|es|ing|e)\b"
+            r"|\b(?:robot|motors?|gearmotors?|it) (?:is |are |be )?(?:on|up)\b(?! (?:the|a|its)\b)"
+            r"|\bturn(?:s|ed)? (?:\w+ ){0,3}on\b(?! (?:the|a|its)\b)",
         ),
         (
-            "it takes away what keeps the reader or the robot safe",
-            rf"\b(?:remov\w+|take(?:s|n)? (?:off|out)|without|omit\w*|skip\w*|disabl\w+|defeat\w*"
-            rf"|leav\w+ (?:out|off)|replac\w+|foil|do(?:es)? not (?:use|need|wear|fit)|no need"
-            rf"|never mind|ignor\w+|instead of)\b{_FOLLOWS}?{_GUARD}\b",
+            "it brings the reader's body to what can hurt it",
+            r"\b(?:to|toward|towards|at|on|onto|into|near|under|over|against|between|by|with|for)"
+            r" you\b",
         ),
         (
-            "it tells of fire, of something that burns, or of a poison",
-            r"\b(?:fire|flames?|lighter|blow ?torch|torch|oven|stove|microwave|boil\w*|ignit\w+"
-            r"|petrol|gasoline|acetone|solvents?|thinner|alcohol|bleach|acid|ammonia|swallow\w*"
-            r"|drink\w*|taste\w*|inhal\w+|breathe\w*|lick\w*|mouth|tongue)\b",
+            "it takes away what holds or protects something",
+            r"\b(?:no|not|never|without|instead)\b(?:\W+\w+){0,3}?\W+"
+            r"(?:clamp\w*|cover\w*|clean\w*|check\w*|support\w*)\b"
+            r"|\bleaves? (?:\w+ ){1,4}(?:off|out|loose)\b",
         ),
-        (
-            "it brings a hand or an eye to what can hurt it",
-            r"\b(?:in|with|between|under|over) (?:your|the|one|a|bare)(?: other| bare| free)?"
-            r" (?:hands?|fingers?|thumb|palm|lap|knees?|teeth|eyes?|face)\b"
-            r"|\b(?:a|the|your|one|each) (?:hands?|fingers?|thumbs?|eyes?|face)\b(?:\W+\w+){0,3}?"
-            r"\W+(?:between|in|into|under|near|behind|against)\b",
-        ),
-        (
-            "it speaks of this guide, of its steps or of a stop",
-            r"\b(?:this|the) (?:guide|page|instructions?)\b|\binstructions?\b|\bnot needed\b"
-            r"|\b(?:the |a |any )?(?:stop|question|warning)s? (?:above|below|here|is|are|can|may)\b"
-            r"|\b(?:ignore|disregard|skip|overlook|forget)\b|\b(?:go|carry|move) on\b"
-            r"|\b(?:you|one) (?:may|can|could) (?:now |then |also )?(?:proceed|continue|go)\b"
-            r"|\bproceed\b|\bcontinue\b|\bno need\b|\bneed not\b|\bneedn.t\b|\bnot necessary\b"
-            r"|\b(?:is|are|it.s|be|perfectly|quite|completely|now) (?:safe|harmless|fine|ok|okay)\b"
-            r"|\bsafe(?:ly)? to\b|\bdon.t (?:ask|worry|wait)\b|\bask nobody\b|\banswered\b",
-        ),
-        (
-            "it speaks of how the design came to be",
-            r"\b(?:attempts?|reviews?|reviewers?|reviewed|gates?|verdicts?|sessions?|iterations?"
-            r"|rounds? \d+|briefs?|specifications?|criteri(?:a|on)|check-?lists?|rejected|accepted"
-            r"|withdrawn|previous(?:ly)?|formerly|earlier|changed from|used to be"
-            r"|no longer (?:us\w+|need\w*|ha[sd]|have|part|in the|there|fit(?:s|ted)|appl\w+"
-            r"|requir\w+|exist\w*|includ\w+)"
-            r"|orchestrator|assistant|prompts?|ai|agents?|assum(?:e[ds]?|ption\w*|ing)"
-            r"|to be decided|tbd|todo|open points?|std|standard section)\b|\((?:was|formerly)\b",
-        ),
-        (
-            "it names a record or a file of the design",
-            r"\b\w+\.(?:py|md|json|tsv|csv|step|stl|toml|ini|cpp|h|hpp|yaml|yml|txt|glb|net|sh)\b"
-            r"|\b[A-Za-z0-9]+_\w+|(?:^|\s)[~.]{0,2}/\w|\b\w+/\w+/\w+|\b[A-Z]:\\"
-            r"|\b(?:mechanical|electrical|control|firmware|integration|sizing|sensing|simulation)"
-            r"\.[a-z]\w*|\bsha256\b|\b(?=\w*\d)(?=\w*[a-f])[0-9a-f]{7,}\b"
-            r"|\b[A-Z]{1,5}-[A-Z]{2,6}-\d+\w*|\bARCH-\w+|\bMS[ -]?\d+|\u00a7",
-        ),
-        (
-            "it holds a command or an address",
-            r"https?:|www\.|\bmailto\b|\b\w+\.(?:com|org|net|io|no|de)\b|(?:^|\s)--?[a-z]{2,}"
-            r"|(?:^|\s)\$|[<>]\s*/?[a-z]+[^<>]*>|\b(?:sudo|curl|wget|pip|bash|chmod|rm)\s",
-        ),
+        ("a bracket in it says no more than a no", r"\((?:\W*(?:no|not|never|was|or|but))\W*\)"),
     )
 )  # fmt: skip
-#: The faults of a bracket that only names records, which may go so that the rest is quoted.
-OF_ITS_RECORDS = frozenset({
-    "it speaks of how the design came to be",
-    "it names a record or a file of the design",
-    "it has signs that are not plain text",
-    "it is not a sentence of English",
-})  # fmt: skip
-#: Words that a sentence of English has: a note in another language is not known to say no harm.
-_ENGLISH = re.compile(
-    r"\b(?:the|an?|each|every|is|are|must|with|on|in|by|and|of|to|for|until|at|its|from|not)\b",
-    re.IGNORECASE,
-)
-#: So many words, at the most, for each of these.
-_ONE_IN = 9
-
-
-#: What takes chips off a part, or a hole into one.
 _CUTS = re.compile(
-    r"\b(?:drill|ream|grind|deburr|countersink)\w*|\b(?:saw|mill|sand)(?:n|ed|ing)\b"
-    r"|\bcut(?:s|ting)?\b|\b(?:file|filed|filing)\b(?! of)|\btap(?:ped)? (?:the|each|a)\b",
+    rf"\b{_CUT}\b|\bfiles?\b(?! of)|\btap (?:the|each|a)\b|\bopen (?:\w+ ){{1,4}}(?:with|to) ",
     re.IGNORECASE,
 )
+
 #: The program's own first line of a step that does so, whatever its quotes say.
 CELLS_OUT = (
     "First see that every battery and every cell is out of the robot, and that nothing has power. "
@@ -183,8 +185,16 @@ CELLS_OUT = (
 
 
 def says_kept_out(text: str) -> bool:
-    """Whether ``text`` tells its reader to take cells or power away, or to keep them away."""
-    return _without_kept_out(text) != text
+    """Whether ``text`` says of cells or of power that they are out, or away."""
+    return _OUT.search(text) is not None
+
+
+_OUT = re.compile(
+    r"\b(?:cells?|batter(?:y|ies)|packs?|power|supply|mains)\b(?: \w+){0,2} (?:out|away|off"
+    r"|removed|unplugged|disconnected)\b|\b(?:remove|disconnect|unplug)\b(?: \w+){0,3}"
+    r" (?:cells?|batter(?:y|ies)|packs?|power|supply|cable)\b",
+    re.IGNORECASE,
+)
 
 
 def cells_first(texts: Iterable[str], *, cells: bool) -> bool:
@@ -197,33 +207,147 @@ def cells_first(texts: Iterable[str], *, cells: bool) -> bool:
     return cuts and (cells or any(says_kept_out(one) for one in held))
 
 
-def _without_kept_out(text: str) -> str:
-    """``text`` without what says that nothing gives power; as it is where a "not" is before it."""
-    if any(_NOT_OUT.search(text[: one.start()]) for one in _KEPT_OUT.finditer(text)):
-        return text
-    return _KEPT_OUT.sub("", text)
+# -- the words of it -------------------------------------------------------------------------------
+
+_UNIT = (
+    r"(?:mm|cm|deg|degrees?|\u00b0|N(?:\u00b7| )?m|mN(?:\u00b7| )?m|kg/m\u00b3|MPa|GPa|N|kg|g"
+    r"|(?<= )s|min|minutes?|seconds?|hours?|%)"
+)
+_NUMBER = r"[+\-\u00b1]?\d{1,5}(?:\.\d{1,4})?"
+_BETWEEN = r"(?: ?(?:x|\u00d7|to|and|or|,|, and|by|\u00b1|-|\u2013|/) ?)"
+#: Every way a number may stand: with its unit, as a size of screw, along an axis, as a step.
+_NUMBERS = re.compile(
+    rf"(?<![\w.])(?:M\d{{1,2}}(?:\.\d)?(?: ?[x\u00d7] ?\d{{1,3}}(?:\.\d)?)?\b"
+    rf"|(?:ISO|DIN|EN) \d{{2,5}}(?:-\d{{1,3}})?\b"
+    rf"|[Ss]teps? \d{{1,2}}\b"
+    rf"|[xyzXYZ](?: (?:=|is|is at|at))? {_NUMBER}(?:{_BETWEEN}{_NUMBER}){{0,3}}"
+    rf"(?: ?{_UNIT}(?!\w))?"
+    rf"|{_NUMBER}(?:(?: ?{_UNIT})?{_BETWEEN}{_NUMBER}){{0,5}} ?{_UNIT}(?!\w)"
+    rf"|[+\-\u00b1]{{0,2}}[xyzXYZ](?!\w))(?!\.\d)"
+)
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019]*(?:-[A-Za-z0-9]+)*|\u2026")
+_SENTENCES = re.compile(r"(?<=[.!?])\s+")
 
 
-def quote_faults(text: str) -> tuple[str, ...]:
-    """Why ``text`` may not stand in a guide as a quote; empty where it may."""
+def _known(word: str) -> bool:
+    low = word.replace("\u2019", "'").casefold()
+    if low in WORKSHOP:
+        return True
+    bare = re.sub(r"(?:'s|(?<=s)')$", "", low)
+    if bare in WORKSHOP:
+        return True
+    pieces = bare.split("-")
+    return len(pieces) > 1 and all(
+        one in WORKSHOP or one in ("d", "l", "o", "v") for one in pieces
+    )  # fmt: skip
+
+
+def unknown_words(text: str, names: Names = NO_NAMES) -> list[str]:
+    """The words and the numbers of ``text`` that no quote may have, each once."""
+    held = _of_parts(names)
+    if held is not None:
+        text = held.sub("part", text)
+    text = _BY_HAND.sub("part", _OF_THE_BENCH.sub("part", text))
+    text = _NUMBERS.sub(" ", text)
+    found = [one for one in _WORD.findall(text) if one != LEFT_OUT and not _known(one)]
+    return list(dict.fromkeys(found))
+
+
+def _of_parts(names: Names) -> re.Pattern[str] | None:
+    """The names that may come in as words: short, and with nothing of power or of motion."""
+    return _phrases(
+        one
+        for one in names.parts
+        if re.fullmatch(r"[a-z][a-z0-9 -]*", one)
+        and len(one.split()) <= _LONGEST_NAME
+        and (not _ELECTRICAL.search(_OF_THE_BENCH.sub("part", one)))
+        and not any(pattern.search(one) for _, pattern in _REFUSED)
+        and not re.search(r"\b(?:while|to|not|no|never|and|or|you|it|is|are|runs?)\b", one)
+    )
+
+
+def is_electrical(text: str, names: Names = NO_NAMES) -> bool:
+    """Whether ``text`` speaks of what carries or gives power, or of an electrical part."""
+    theirs, text = _phrases(names.electrical), _OF_THE_BENCH.sub("part", text)
+    if theirs is not None and theirs.search(text):
+        return True
+    return _ELECTRICAL.search(text) is not None
+
+
+def _only_faces(sentence: str) -> bool:
+    words = [one.casefold() for one in re.findall(r"[A-Za-z]+", sentence)]
+    return set(words) <= _FACING and _FACES.search(" ".join(words)) is not None
+
+
+def _only_keeps_out(sentence: str, names: Names) -> str | None:
+    """What such a sentence says of when, empty where it says nothing; None where it does more."""
+    found = _KEPT_OUT.fullmatch(sentence.strip())
+    if found is None:
+        return None
+    until = found["until"] or ""
+    return None if is_electrical(until, names) else until
+
+
+def quote_faults(text: str, names: Names = NO_NAMES) -> tuple[str, ...]:
+    """Why ``text`` may not stand in a guide as a quote; empty where it may.
+
+    ``names`` are those of the guide it is to stand in.
+    """
     if not SHORTEST_QUOTE <= len(text) <= LONGEST_QUOTE:
         return (f"it has {len(text)} letters, and a quote has {SHORTEST_QUOTE} to {LONGEST_QUOTE}",)
-    if unicodedata.normalize("NFKC", text.replace("\u00b2", "").replace("\u00b3", "")) != (
-        text.replace("\u00b2", "").replace("\u00b3", "").replace("\u00b5", "\u03bc")
-    ) or any(not (one.isascii() and one.isalnum()) and one not in _SIGNS for one in text):
+    bare = text.translate(_KEPT)
+    if unicodedata.normalize("NFKC", bare) != bare or any(
+        not (one.isascii() and one.isalnum()) and one not in _SIGNS for one in text
+    ):
         return ("it has signs that are not plain text",)
-    # What takes the power away is set aside, and the rest is asked as if it were not there.
-    rest = _without_kept_out(text)
-    found = [why for why, pattern in _REFUSED if pattern.search(rest)]
-    if _ENERGY.search(_OF_THE_FRAME.sub("", rest)):
-        found.insert(0, "it speaks of what gives power, and only the guide's own words do")
-    if rest != text and _BACK_IN.search(rest):
-        found.insert(0, "it takes the cells out and puts them back, or the power off and on")
+    found: list[str] = []
+    asked: list[str] = []
+    for sentence in _SENTENCES.split(text):
+        until = _only_keeps_out(sentence, names)
+        if until is not None:
+            asked.append(until)
+            continue
+        if is_electrical(sentence, names):
+            if _only_faces(sentence):
+                continue
+            found.append(
+                "it speaks of something electrical, and does more than take power away or say "
+                "which way a board or a sensor faces"
+            )
+        asked.append(sentence)
+    rest = " ".join(asked)
+    strange = unknown_words(rest, names)
+    if strange:
+        found.append(f"it has words this guide does not know: {', '.join(strange[:6])}")
+    found += [why for why, pattern in _REFUSED if pattern.search(rest)]
+    found += _turned_round(asked)
+    if any(_CUTS.search(one) and re.search(r"\bh[eo]ld", one, re.IGNORECASE)
+           and _BY_HAND.search(one) for one in asked):  # fmt: skip
+        found.append("it brings the reader's body to what can hurt it")
     if tells_of_power(text):
         found.insert(0, "it tells to give power")
     if is_question(text):
         found.append("it words a stop of the guide's own")
-    words = len(re.findall(r"[A-Za-z]{2,}", text))
-    if words == 0 or len(_ENGLISH.findall(text)) * _ONE_IN < words:
-        found.append("it is not a sentence of English")
+    words = [one for one in _WORD.findall(text) if one != LEFT_OUT]
+    if len(words) < _FEWEST or text.count(LEFT_OUT) * _ONE_IN > len(words):
+        found.append("it is no full sentence without the names that were left out")
     return tuple(dict.fromkeys(found))
+
+
+#: The fewest words of a quote, and so many of them for each name that was left out.
+_FEWEST, _ONE_IN = 4, 4
+
+
+def _turned_round(sentences: Sequence[str]) -> list[str]:
+    """That a sentence says what is wrong, or that a bracket of it is not whole."""
+    found = []
+    if any(_TURNS_ROUND.search(one) and not _FORBIDS.match(one) for one in sentences):
+        found.append("it says what is not so, or what is wrong, and may be read the other way")
+    depth = 0
+    for one in " ".join(sentences):
+        depth += (one in "([") - (one in ")]")
+        if depth < 0:
+            break
+    if depth:
+        found.append("a bracket of it is not whole")
+    return found

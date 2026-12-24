@@ -189,10 +189,12 @@ power come out. Give the file, the first and the last line. The program prints t
 a quote of the design. The most is 5 for a step and 20 in all, and for each 12 lines and 900 \
 letters. Take whole sentences on the work, and with a line that begins a list the list too. Point \
 at each line that would make the build go wrong or hurt somebody if nobody read it, and leave it \
-to the program to judge its words. It leaves out what tells to connect a battery or power, and \
-what speaks of wires or fuses, of files, records and reviews, or of why the design is as it is. A \
-line that only tells to take cells or power out, or to keep them out, always stands. What is left \
-out costs you nothing, and is told to you if this section is asked for again.
+to the program to judge its words. It prints only plain workshop words, figures with a unit, and \
+the names of parts. It leaves out what speaks of cells, wires, switches, boards or power, unless \
+a sentence does no more than take them out or say which way a board faces; what stands under a \
+"not" or a doubt; and what tells of motors that run. For what it leaves out, the step tells its \
+reader where the design has more to say, so such a line is worth pointing at too. It costs you \
+nothing, and is told to you if this section is asked for again.
 
 Two steps of another guide, as an example:
 {"brings": ["side_wall", "hinge"], "actions": [{"do": "lay_down", "part": "side_wall"}, {"do": \
