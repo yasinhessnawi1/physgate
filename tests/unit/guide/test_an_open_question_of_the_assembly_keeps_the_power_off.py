@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import (
 from test_no_page_promises_power_that_another_page_stops import _live, _written
 from test_what_a_fit_check_found_stands_at_the_step_it_concerns import _clash, _report
 from test_what_a_fit_check_found_stands_at_the_step_it_concerns import _written as _report_in
+from ui_guide_rig import new_guide_data
 
 from physgate.build.guide import check
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
@@ -57,6 +59,15 @@ def test_a_step_that_stops_also_stops_the_cable_and_every_step_with_power(guide:
     assert "does not have the steps that must come" in held.wiring_checks.steps[-1].text
     assert _live(held)
     assert all((one.text or "").startswith("Do not make this joint.") for one in _live(held))
+
+
+def test_each_page_that_gives_power_asks_for_itself_if_a_step_stops() -> None:
+    """On a guide that no writer made, so that no later check can hide a page that forgot."""
+    data = new_guide_data()
+    data["assembly"][0].update(stops=True, link=None, text=[QUESTION])
+    guide = _written(Guide.model_validate_json(json.dumps(data)), told=True)
+    ends = {one.id: one.steps[-1].stops for one in (*guide.program, *guide.tests)}
+    assert ends == {"program_1": True, "test_1": True}
 
 
 def test_the_guide_does_not_say_that_the_design_leaves_out_what_it_does_not(guide: Guide) -> None:
