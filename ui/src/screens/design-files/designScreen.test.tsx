@@ -977,7 +977,9 @@ describe("a guide of the second version", () => {
     await show(served2, "assemble&step=4");
     const lines = [...box.querySelectorAll(".pg-guide-do > li")].map((one) => one.textContent);
     // Two joints of one step may ask for the same thing in the same words.
-    expect(lines).toEqual(["Lay it on.", "Lay it on."]);
+    expect(lines.slice(1)).toEqual(["Lay it on.", "Lay it on."]);
+    // It drills, and the robot has a battery: that is out before anything is cut.
+    expect(lines[0]).toMatch(/^First see that every battery and every cell is out of the robot/);
     expect(box.querySelector(".pg-guide-know")?.textContent).toBe("Its wires hold the capacitor.");
   });
 
@@ -1002,6 +1004,47 @@ describe("a guide of the second version", () => {
     );
     await show(served2, "assemble&step=1");
     expect(box.querySelector(".pg-guide-quotes")).toBeNull();
+  });
+
+  it.each([
+    ["Before step 1, clean both faces.", true],
+    ["Tighten J1 to J4 in turn.", true],
+    ["See table 3 of the notes.", true],
+    ["Ream the bore to 4.1 mm. The JST plug has 2 pins, and the step is 3 mm high.", false],
+  ])("says that a quote's own numbers are not the guide's: %s", async (said, told) => {
+    const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
+    Object.assign(guide.guide.assembly[3] ?? {}, {
+      quotes: [{ text: said, source: { kind: "run", file: "a.md" } }],
+    });
+    await show(guide, "assemble&step=4");
+    const quote = box.querySelector(".pg-guide-quotes");
+    const line = [...(quote?.querySelectorAll("p") ?? [])].find((one) =>
+      one.textContent.includes("are the design's own"),
+    );
+    expect(line !== undefined).toBe(told);
+    if (line === undefined) return;
+    // It is read before the words it is about.
+    const words = quote?.querySelector("blockquote");
+    expect(line.compareDocumentPosition(words as Node) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+      0,
+    );
+  });
+
+  it("sets a quote apart from a question, and says that it does not answer it", async () => {
+    await show(served2, "assemble&step=4");
+    expect(box.querySelector(".pg-guide-quotes.is-apart")?.textContent).toContain(
+      "This does not answer the question above. Ask that first.",
+    );
+  });
+
+  it("sets no quote apart where nothing is asked", async () => {
+    const guide = structuredClone(served2) as unknown as { guide: { assembly: object[] } };
+    const quotes = served2.guide.assembly[3]?.quotes;
+    Object.assign(guide.guide.assembly[1] ?? {}, { quotes });
+    await show(guide, "assemble&step=2");
+    expect(box.querySelectorAll(".pg-guide-quotes blockquote")).toHaveLength(1);
+    expect(box.querySelector(".pg-guide-quotes")?.textContent).not.toContain("the question above");
+    expect(box.querySelector(".pg-guide-quotes.is-apart")).toBeNull();
   });
 
   it("shows a quote as plain text, whatever it holds", async () => {

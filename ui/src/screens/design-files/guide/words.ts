@@ -78,6 +78,9 @@ export const GUIDE_COPY = {
   tools: "Tools",
   rightWhen: "Right when",
   designSays: "The design's own notes say",
+  noAnswer: "This does not answer the question above. Ask that first.",
+  ownNumbers:
+    "Numbers such as “step 1” or “J1” in these words are the design's own. They are not the steps or the pictures of this guide.",
   guideFirst: "These are the design's words. Where they differ from this guide, follow the guide.",
   done: "Done",
   newParts:

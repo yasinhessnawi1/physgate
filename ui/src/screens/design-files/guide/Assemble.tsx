@@ -26,6 +26,10 @@ import { useTicks } from "./ticks";
 import { GUIDE_COPY as COPY } from "./words";
 
 /** The kinds of part a step brings, each with how many, in the order they come in. */
+/** What a quote calls a step, a joint or a table of its own, and a reader would look for here. */
+const OWN_NUMBERS =
+  /\b(?:steps?|joints?|tables?|figures?|figs?\.?|sections?|items?|notes?) \d|\bJ\d{1,2}\b/;
+
 export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [string, number])[] {
   const kind = new Map(guide.instances.map((one) => [one.id, one.part]));
   const found = new Map<string, number>();
@@ -239,8 +243,10 @@ export function Assemble({ index }: { readonly index: number }) {
           </div>
         )}
         {step.quotes.length > 0 && (
-          <figure className="pg-guide-quotes">
+          <figure className={`pg-guide-quotes${step.stops ? " is-apart" : ""}`}>
             <figcaption>{COPY.designSays}</figcaption>
+            {step.stops && <p>{COPY.noAnswer}</p>}
+            {step.quotes.some((one) => OWN_NUMBERS.test(one.text)) && <p>{COPY.ownNumbers}</p>}
             {step.quotes.map((one) => (
               <blockquote key={one.text}>{one.text}</blockquote>
             ))}

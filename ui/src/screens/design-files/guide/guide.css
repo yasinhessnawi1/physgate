@@ -386,6 +386,13 @@
   border-left: 3px solid var(--color-surface-3);
 }
 
+/* After a question, the design's words are no part of what there is to do. */
+.pg-guide-quotes.is-apart {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-surface-3);
+}
+
 .pg-guide-quotes figcaption {
   font-weight: 600;
 }
