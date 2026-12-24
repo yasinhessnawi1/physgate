@@ -83,7 +83,12 @@ def _read(
 def test_a_figure_is_the_one_the_run_has_there_under_a_plain_name(
     place: tuple[Any, ...], wanted: tuple[str, float, str]
 ) -> None:
-    assert _read(*place) == wanted
+    found: object
+    try:
+        found = _read(*place)
+    except ReadingError as exc:
+        found = exc
+    assert found == wanted
 
 
 @pytest.mark.parametrize(
