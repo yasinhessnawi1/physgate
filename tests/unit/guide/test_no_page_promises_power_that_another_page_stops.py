@@ -248,7 +248,8 @@ def test_no_note_speaks_of_the_first_power_where_the_guide_ends_before_it(guide:
     for held in (halted, whole_.model_copy(update={"tests": ()})):
         said = " ".join(f"{one.title} {one.text}" for one in fixed.notes(held))
         assert "first time" not in said
-        assert "disconnect the power" not in said
+        # A board on its cable has power too, so whoever is stuck is still told to take it away.
+        assert "Stop, disconnect the power" in said
         assert "Get help with soldering" in said
 
 

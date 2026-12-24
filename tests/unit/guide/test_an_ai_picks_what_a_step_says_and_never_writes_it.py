@@ -794,8 +794,21 @@ def test_the_front_is_named_by_its_part_where_that_has_one_piece() -> None:
     assert building.guide.front is not None
     assert building.guide.front.at == "block_1"
     # What the page's own rule asks is asked here, with the way out of it.
-    (why,) = building.judge({"steps": steps, "front": {"at": "plate", "forward": "+x"}})
+    (why,) = building.judge({"steps": steps, "front": {"at": "block", "forward": "-x"}})
+    assert "lies to the other side of the build than -x" in why
     assert "leave `front` out" in why
+
+
+def test_a_front_that_the_shapes_cannot_settle_costs_no_try_and_is_recorded() -> None:
+    building = _building()
+    steps = whole.assembly()["steps"]
+    # The plate is the whole length of the build: its middle is the build's own.
+    assert building.judge({"steps": steps, "front": {"at": "plate", "forward": "+x"}}) == ()
+    assert building.guide is not None
+    assert building.guide.front is None
+    assert building.left_out == (
+        "front: plate_1 lies too near the middle to show which side is +x",
+    )
 
 
 # -- what is put together beside the build -------------------------------------------------------

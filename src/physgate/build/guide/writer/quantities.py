@@ -135,13 +135,13 @@ class ReadingError(ValueError):
 _LAST_LETTERS = frozenset("VGA")
 
 
-def _unit_of(name: str) -> tuple[str, str | None]:
+def _unit_of(name: str, *, constant: bool = False) -> tuple[str, str | None]:
     """What of a name is not its unit, and its unit, where it ends in one."""
     found = re.fullmatch(r"(.+?)(?:[\s_,]+|(?=[\[(]))([\[(]?)([A-Za-z°%·*/]+)[\])]?\s*", name)
     unit = None if found is None else UNITS.get(found[3].lower())
     if found is None or unit is None:
         return name, None
-    of_constant = found[3] in _LAST_LETTERS and name.endswith(f"_{found[3]}")
+    of_constant = constant and found[3] in _LAST_LETTERS and name.endswith(f"_{found[3]}")
     if len(found[3]) == 1 and found[3] not in ("g", "m", "°", "%") and not found[2]:
         # A name may end in N for a number of things, and in M or G for anything. The name of a
         # constant is written with its unit last: MASS_G, SUPPLY_V.
@@ -238,7 +238,7 @@ def quantity(sources: Sources, one: Reading, known: Mapping[str, Known] = FIGURE
     at = one.line - 1
     if one.column is None:
         value, own = _constant(sources, one), None
-        bare, unit = _unit_of(one.name)
+        bare, unit = _unit_of(one.name, constant=True)
         called = _words(bare)
     else:
         head, row, rows = _table(lines, at, one.file)

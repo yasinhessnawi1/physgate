@@ -319,6 +319,8 @@ class Building:
     sources: Sources
     guide: Guide | None = None
     #: What the design's shapes leave open of the last answer's actions, for the record.
+    #: Why the answer's front is left out, where the shapes cannot settle it.
+    _no_front: tuple[str, ...] = ()
     left_out: tuple[str, ...] = ()
     _asked: dict[tuple[str, str, str], bool | None] = field(default_factory=dict)
     #: The step in which what each part is first built into was begun.
@@ -432,13 +434,30 @@ class Building:
     def _by_piece(self, given: Assembly) -> Assembly:
         """The answer with its front named by the piece, where it names a part of one piece."""
         front = given.front
-        if front is None or front.at in self.resolved.solids:
+        self._no_front = ()
+        if front is None:
             return given
-        them = [one.id for one in self.resolved.instances if one.part == front.at]
-        if len(them) != 1:
-            return given
-        front = front.model_copy(update={"at": them[0]})
+        if front.at not in self.resolved.solids:
+            them = [one.id for one in self.resolved.instances if one.part == front.at]
+            if len(them) != 1:
+                return given
+            front = front.model_copy(update={"at": them[0]})
+        if not self.front_faults(front) and abs(self._forward_of(front)) < AT_FRONT:
+            # The shapes cannot settle it: the guide says no front, and the record says why.
+            self._no_front = (
+                f"front: {front.at} lies too near the middle to show which side is {front.forward}",
+            )
+            front = None
         return given.model_copy(update={"front": front})
+
+    def _forward_of(self, front: Front) -> float:
+        """How far its piece lies to the side the build faces: 1 at its edge, 0 in the middle."""
+        solids = self.resolved.solids
+        axis, sign = "xy".index(front.forward[1]), 1 if front.forward[0] == "+" else -1
+        low = min(one.bounds[0][axis] for one in solids.values())
+        high = max(one.bounds[1][axis] for one in solids.values())
+        at = middle_of(solids[front.at].bounds)[axis]
+        return (at - (low + high) / 2) * sign / ((high - low) / 2)
 
     def last_of_all(self, guide: Guide) -> fixed.Last | None:
         """How the battery goes into the finished build of ``guide``; none where it has no place."""
@@ -618,15 +637,11 @@ class Building:
             return [f"the front is at {front.at}: name one piece with a place, by its own id"]
         if self.forward is not None and front.forward != self.forward:
             return [f"the design's own files say that {self.forward} is forward"]
-        axis, sign = "xy".index(front.forward[1]), 1 if front.forward[0] == "+" else -1
-        low = min(one.bounds[0][axis] for one in solids.values())
-        high = max(one.bounds[1][axis] for one in solids.values())
-        at = middle_of(solids[front.at].bounds)[axis]
-        if (at - (low + high) / 2) * sign >= AT_FRONT * (high - low) / 2:
+        if self._forward_of(front) > -AT_FRONT:
             return []
         return [
-            f"{front.at} does not lie clearly to the {front.forward} side of the build: name a "
-            "piece that does, or leave `front` out"
+            f"{front.at} lies to the other side of the build than {front.forward}: name a piece on "
+            "that side, or leave `front` out"
         ]
 
     def out_of_order(self, ordered: Ordered) -> list[str]:
@@ -902,7 +917,7 @@ class Building:
                 laid = next(n for n, one in enumerate(acts) if one.do == "lay_down")
                 refused.append(Fault(at, why, action=laid))
         self._first_in = first_in
-        self.left_out = tuple(open_[:MOST_REASONS])
+        self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
 

@@ -287,6 +287,12 @@ def test_a_constant_in_capitals_may_end_in_a_unit_of_one_letter(line: str, wante
         quantity(sources, one)
 
 
+def test_the_last_letter_of_a_column_is_no_unit() -> None:
+    table = b"part\tradius_A\nWheel\t35 mm\n"
+    one = Reading(what="wheel radius", file=TSV, line=2, name="Wheel", column="radius_A")
+    assert quantity(Sources(rig.work({TSV: table})), one).value.value == 35.0
+
+
 def test_print_settings_of_a_design_that_prints_nothing_are_dropped(tmp_path: Path) -> None:
     setting = whole.fact("LAYER_MM", what="layer height", line=1)
     told = Say(answer=whole.texts(print_settings=[setting]))

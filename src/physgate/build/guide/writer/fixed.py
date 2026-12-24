@@ -1332,8 +1332,7 @@ def notes(guide: Guide) -> tuple[Note, ...]:
     found.append(
         (
             "If you get stuck",
-            f"Stop{', disconnect the power,' if connects(guide) else ''} and look at what may go "
-            "wrong at the end of this guide. "
+            "Stop, disconnect the power, and look at what may go wrong at the end of this guide. "
             "Nothing is lost by waiting a day and asking someone.",
         )
     )

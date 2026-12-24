@@ -134,8 +134,9 @@ slide_into, push_onto or push_through.
 - Follow the design's own order where it records one. Where that order builds something apart, do \
 the same. Where it goes against a rule here, the rule holds.
 
-- front: which way the build faces, along an axis, and a placed piece that lies clearly on that \
-side of it, well off the middle. Leave it out for a build with no front, or with no such piece.
+- front: which way the build faces, along an axis, and the id of a piece that lies clearly on \
+that side of it, well off the middle. The id of a part will do where it has one piece. Leave it \
+out for a build with no front, or with no such piece.
 
 - actions: what is done with the parts, in order, one action for each thing done with the hands. \
 The program writes an action only where the design's shapes bear it out, so name what really lies \
@@ -151,8 +152,8 @@ be the highest point of T. "hold_under": P lies against a face of T that looks d
   - {"do": "push_through", "part": P, "to": [T, ...]}: P goes through each T and out at both \
 ends.
   - {"do": "stretch_round", "part": P, "to": [T]}: P is a rubber ring round T.
-  - {"do": "set_teeth", "part": P, "to": [T]}: the teeth of the gears P and T meet. Leave `to` \
-out where P is one part with two pieces.
+  - {"do": "set_teeth", "part": P, "to": [T]}: the teeth of the gears P and T meet. P is the one \
+this step brings. Leave `to` out where P is one part with two pieces.
   - {"do": "fasten", "part": P, "to": [T, ...]}: the joints between P and T are made now. The \
 program knows their screws. Each joint in the list below is made in some step, after all its \
 parts are there and after they are set, slid or pushed together.
