@@ -83,11 +83,18 @@ def _laid(measured: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def judge(
-    expect: dict[str, str] | None, measured: dict[str, Any], left: list[dict[str, Any]]
+    expect: dict[str, str] | None,
+    measured: dict[str, Any],
+    left: list[dict[str, Any]],
+    *,
+    drift_seen: bool,
 ) -> tuple[bool | None, str | None]:
     """Whether a run did what the design wants, and why not where it is no plain yes.
 
-    ``left`` is :func:`crossed`'s. None where the design wants nothing, or it cannot be said.
+    ``left`` is :func:`crossed`'s; ``drift_seen`` is whether how fast it rolled away was taken.
+    A floor's force over what
+    the pads are made for is no part of this (:func:`in_part`). None where the design wants
+    nothing, or it cannot be said.
     """
     if expect is None:
         return None, None
@@ -98,7 +105,9 @@ def judge(
             return False, None
         if value == NOT_DECIDED or spoiled:
             return None, measured["outcome"]["reason"]
-        return (False, "it stood, but not as it should") if left else (True, None)
+        if left:
+            return False, "it stood, but not as it should"
+        return (True, None) if drift_seen else (None, "how fast it rolled away was not seen")
     if spoiled:
         return None, spoiled[0]
     if measured["let_go_after_power_on"] is None:
@@ -142,6 +151,29 @@ def _motors(expect: dict[str, str], measured: dict[str, Any]) -> tuple[bool | No
     return True, None
 
 
+def in_part(run: dict[str, Any]) -> dict[str, Any]:
+    """The run, its tick taken back where the floor hit the body harder than its pads bear.
+
+    What was asked for did happen, so it is no cross; but nobody may read it as fine, and in one
+    way of modelling it is enough. ``as_wanted_in_part`` marks it.
+    """
+    others = [other["left"] for other in run.get("modelled_otherwise_too", [])]
+    hit = any("force" in keys for keys in ({check["key"] for check in run["left"]}, *others))
+    if run["as_the_design_wants"] is not True or not hit:
+        return {**run, "as_wanted_in_part": False}
+    did = (
+        "motors went off as they should"
+        if run["measured"]["motors_at_the_end"] == OFF
+        else "it did what was wanted"
+    )
+    return {
+        **run,
+        "as_the_design_wants": None,
+        "as_wanted_in_part": True,
+        "why": f"{did}; the pads take more than they are made for",
+    }
+
+
 def _signs(run: dict[str, Any]) -> list[dict[str, Any]]:
     """The traces of a run that hold one part against what it should have given, and did not."""
     return [check for check in run["left"] if check["points"] and check["unsound"]]
@@ -164,7 +196,7 @@ def pointer(run: dict[str, Any], may: list[str]) -> dict[str, Any] | None:
 
     Only one of ``may`` (:func:`may_point`) says it, and only where all that do agree on the role.
     """
-    if run["as_the_design_wants"]:
+    if run["as_the_design_wants"] or run.get("as_wanted_in_part"):
         return None
     says = [check for check in _signs(run) if check["key"] in may]
     return says[0] if len({check["role"] for check in says}) == 1 else None

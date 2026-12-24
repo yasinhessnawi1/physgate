@@ -10,8 +10,11 @@ the drawn ones from a fixed seed.
 
 Run on the tool environment's interpreter::
 
-    python -B -I scenarios.py --case case.json --firmware delivered=old.elf \
-        --firmware corrected=new.elf --out report
+    python -B -I scenarios.py --case case.json --firmware delivered \
+        --firmware corrected --out report
+
+A program the case gives sources and a build for is built from them here; ``NAME=ELF`` takes a
+finished one instead, and nothing then binds it to any sources.
 
 It writes ``report.json`` for machines and ``report.html`` for people. Everything in them is
 simulated: they advise a person and prove nothing of the built robot. It imports nothing of the
@@ -27,7 +30,8 @@ import math
 import os
 import random
 import sys
-from collections.abc import Callable, Iterable
+import tempfile
+from collections.abc import Callable, Collection, Iterable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from multiprocessing import get_context
@@ -38,7 +42,14 @@ import mujoco
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from body import read_robot  # noqa: E402 - the line above finds it
-from causes import Cause, Program, proven_causes, read_causes, read_programs  # noqa: E402
+from causes import (  # noqa: E402
+    Cause,
+    Program,
+    build,
+    proven_causes,
+    read_causes,
+    read_programs,
+)
 from faults import FAULTS, broken  # noqa: E402
 from loop import (  # noqa: E402
     FELL,
@@ -47,6 +58,7 @@ from loop import (  # noqa: E402
     NOT_SHOWN,
     STOOD,
     Lay,
+    Lift,
     Pack,
     Push,
     digests,
@@ -59,6 +71,7 @@ from verdict import (  # noqa: E402
     agreed,
     crossed,
     fell_before,
+    in_part,
     judge,
     may_point,
     notices,
@@ -104,6 +117,15 @@ class Scenario:
 
 
 @dataclass(frozen=True)
+class Compare:
+    """All programs side by side: one long run each, for several sets of assumed numbers."""
+
+    scenario: Scenario
+    after_s: tuple[float, ...]
+    settings: tuple[tuple[str, dict[str, float]], ...]
+
+
+@dataclass(frozen=True)
 class Case:
     """Everything a case file asks for."""
 
@@ -122,6 +144,9 @@ class Case:
     #: What each firmware is, and what it was built from.
     firmwares: dict[str, Program] = field(default_factory=dict)
     causes: list[Cause] = field(default_factory=list)
+    #: Several assumed numbers changed together, each a run of the swept scenarios.
+    together: list[dict[str, float]] = field(default_factory=list)
+    compare: Compare | None = None
 
 
 def _text(raw: Any, where: str) -> str:
@@ -220,7 +245,7 @@ def read_case(path: str) -> Case:
         read_json(path, "case"),
         "case",
         ("robotsim_case", "robot", "netlist", "scenarios", "limits"),
-        ("faults", "sweeps", "firmwares", "causes"),
+        ("faults", "sweeps", "firmwares", "causes", "side_by_side"),
     )
     if raw["robotsim_case"] != VERSION:
         raise RobotError(f"case.robotsim_case is not {VERSION}")
@@ -243,13 +268,17 @@ def read_case(path: str) -> Case:
 
     fault = sweep = fine = None
     grid: list[tuple[str, list[float]]] = []
+    together: list[dict[str, float]] = []
     alone = drawn = seed = 0
     if "faults" in raw:
         given = fields(raw["faults"], "faults", ("scenario",))
         fault = among(given["scenario"], "faults.scenario")
     if "sweeps" in raw:
         given = fields(
-            raw["sweeps"], "sweeps", ("scenario",), ("grid", "alone", "random", "fine_scenario")
+            raw["sweeps"],
+            "sweeps",
+            ("scenario",),
+            ("grid", "alone", "random", "fine_scenario", "together"),
         )
         sweep = among(given["scenario"], "sweeps.scenario")
         fine = among(given.get("fine_scenario", sweep), "sweeps.fine_scenario")
@@ -262,6 +291,8 @@ def read_case(path: str) -> Case:
             grid.append((_text(axis["what"], f"{where}.what"), values))
         if len(grid) not in (0, 2):
             raise RobotError("sweeps.grid has two assumed numbers, or is left out")
+        for at, numbers in enumerate(_list(given.get("together", []), "sweeps.together")):
+            together.append(_numbers(numbers, f"sweeps.together[{at}]"))
         if "alone" in given:
             alone = given["alone"]
             if type(alone) is not int or not 2 <= alone <= 9:
@@ -287,7 +318,36 @@ def read_case(path: str) -> Case:
         fine,
         programs,
         read_causes(raw.get("causes", []), programs, netlist),
+        together,
+        _compare(raw["side_by_side"]) if "side_by_side" in raw else None,
     )
+
+
+def _numbers(raw: Any, where: str) -> dict[str, float]:
+    if not isinstance(raw, dict) or not all(map(is_number, raw.values())):
+        raise RobotError(f"{where} is not assumed numbers by their names")
+    return dict(raw)
+
+
+def _compare(raw: Any) -> Compare:
+    where = "side_by_side"
+    given = fields(raw, where, ("seconds", "after", "settings"))
+    reader = Reader()
+    seconds = reader.number(given["seconds"], f"{where}.seconds", "time")
+    after = tuple(
+        reader.number(one, f"{where}.after[{at}]", "time")
+        for at, one in enumerate(_list(given["after"], f"{where}.after"))
+    )
+    if reader.assumed or not after or max(after) >= seconds:
+        raise RobotError(f"{where}.after is no list of chosen times within its seconds")
+    settings = []
+    for at, one in enumerate(_list(given["settings"], f"{where}.settings")):
+        place = f"{where}.settings[{at}]"
+        fields(one, place, ("says", "set"))
+        settings.append((_text(one["says"], f"{place}.says"), _numbers(one["set"], f"{place}.set")))
+    left_alone = Scenario("side by side", "Left alone", seconds,
+                          expect={"outcome": STOOD, "because": "it is to balance"})  # fmt: skip
+    return Compare(left_alone, after, tuple(settings))
 
 
 @dataclass(frozen=True)
@@ -304,6 +364,7 @@ class Job:
     faults: tuple[str, ...] = ()
     filter_shape: str = FILTER_SHAPES[0]
     hand: float = 1.0
+    start: Lift | None = None
     #: What is modelled otherwise than usual, in a few words.
     otherwise: str | None = None
 
@@ -333,6 +394,7 @@ def run(job: Job) -> dict[str, Any]:
         pushes=scenario.pushes,
         pack=scenario.pack,
         lay=scenario.lay,
+        lift=job.start,
         faults=job.faults,
         filter_shape=job.filter_shape,
         hand=job.hand,
@@ -344,7 +406,8 @@ def run(job: Job) -> dict[str, Any]:
     end = board["end"] or {}
     seen = traces.found()
     left = crossed(scenario.expect, measured, seen["left"])
-    verdict, why = judge(scenario.expect, measured, left)
+    seen_long = seen["stood"]["drift"] is not None
+    verdict, why = judge(scenario.expect, measured, left, drift_seen=seen_long)
     return {
         "firmware": job.firmware,
         "scenario": scenario.name,
@@ -386,7 +449,7 @@ def _others(job: Job, ranges: list[dict[str, Any]]) -> list[Job]:
                 for end in entry["range"]
                 if end != entry["value"]
             ]
-    if job.scenario.lay is not None:
+    if job.scenario.lay is not None or job.start is not None:
         found += [
             replace(job, hand=hand, otherwise=f"the hand {hand:g} times as firm") for hand in HANDS
         ]
@@ -418,10 +481,26 @@ def _fine(
     return {"what": entry["what"], "unit": entry["unit"], **found}
 
 
+def _moved(run: dict[str, Any], after_s: float) -> dict[str, Any]:
+    """How far a robot was from where it was let go ``after_s`` later, and whether it stood."""
+    series, fell = run["series"], run["measured"]["body_first_touched_the_floor"]
+    at = min(range(len(series["t"])), key=lambda i: abs(series["t"][i] - after_s), default=None)
+    seen = at is not None and abs(series["t"][at] - after_s) < 0.05
+    return {
+        "after": {"value": after_s, "unit": "s"},
+        "moved": {"value": series["moved"][at], "unit": "m"} if seen else None,
+        "stands": seen and (fell is None or fell["value"] > after_s) and series["motors_on"][at],
+    }
+
+
 def simulate_case(
-    case: Case, firmwares: dict[str, str], workers: int, tell: Any = lambda text: None
+    case: Case,
+    firmwares: dict[str, str],
+    workers: int,
+    tell: Any = lambda text: None,
+    built: Collection[str] = (),
 ) -> dict[str, Any]:
-    """Run a whole case; the report's data."""
+    """Run a whole case; the report's data. ``built`` were built here from their sources."""
     robot = read_robot(case.robot)
     read_wiring(case.netlist, robot.motors)
     choices = [entry for entry in robot.assumed if "options" in entry]
@@ -446,9 +525,17 @@ def simulate_case(
     to_stand = [s.name for s in simulated if s.expect and s.expect.get("outcome") == STOOD]
 
     def job(name: str, scenario: Scenario, setting: dict[str, Any], *faults: str) -> Job:
+        start = case.firmwares[name].start if name in case.firmwares else None
         return Job(case.robot, case.netlist, case.limits, name, firmwares[name], scenario,
-                   setting, faults)  # fmt: skip
+                   setting, faults, start=start)  # fmt: skip
 
+    known = {entry["what"] for entry in ranges}
+    compare = case.compare.settings if case.compare else ()
+    for name in (
+        name for numbers in (*case.together, *(n for _, n in compare)) for name in numbers
+    ):
+        if name not in known:
+            raise RobotError(f"{name} is no assumed number of the robot")
     plan = [job(f, s, setting) for f in firmwares for setting in settings for s in simulated]
     if len(plan) > MAX_RUNS:
         raise RobotError(f"the case asks for {len(plan)} runs, more than {MAX_RUNS}")
@@ -511,7 +598,7 @@ def simulate_case(
 
         best = max(firmwares, key=lambda name: len(through(name, shown, usual)))
         stands = bool(through(best, shown, usual))
-        faults, grid, alone, drawn, fine = [], [], [], [], []
+        faults, grid, alone, drawn, fine, together = [], [], [], [], [], []
         if stands and case.fault is not None:
             faults = every([job(best, named[case.fault], shown, f) for f in FAULTS], "faults")
         if stands and case.sweep is not None:
@@ -571,41 +658,121 @@ def simulate_case(
             draws = [
                 {e["what"]: chance.uniform(*e["range"]) for e in ranges} for _ in range(case.drawn)
             ]
-            drawn = every([job(best, swept, {**shown, **draw}) for draw in draws], "drawn")
+            # The same draws for every program that stood at all.
+            up = [name for name in firmwares if through(name, shown, usual)]
+            drawn = every(
+                [job(name, swept, {**shown, **draw}) for name in up for draw in draws], "drawn"
+            )
+            both = [named[n] for n in dict.fromkeys((swept.name, case.fine or swept.name))]
+            pairs = every(
+                [job(best, s, {**shown, **numbers}) for numbers in case.together for s in both],
+                "several numbers together",
+            )
+            together = [
+                {"set": numbers, "runs": pairs[at * len(both) : (at + 1) * len(both)]}
+                for at, numbers in enumerate(case.together)
+            ]
+        compared = []
+        if case.compare is not None:
+            sets = [(name, *one) for name in firmwares for one in case.compare.settings]
+            for (name, says, numbers), found in zip(
+                sets,
+                every(
+                    [job(n, case.compare.scenario, {**shown, **set_}) for n, _, set_ in sets],
+                    "side by side",
+                ),
+                strict=True,
+            ):
+                compared.append(
+                    {
+                        "firmware": name,
+                        "says": says,
+                        "set": numbers,
+                        "as_the_design_wants": found["as_the_design_wants"],
+                        "why": found["why"],
+                        "outcome": found["measured"]["outcome"],
+                        "let_go_after_power_on": found["measured"]["let_go_after_power_on"],
+                        "fell_after": found["measured"]["body_first_touched_the_floor"],
+                        "drift_at_the_end": found["how_it_stood"]["drift"],
+                        "left": [check["what"] for check in found["left"]],
+                        "after": [_moved(found, after) for after in case.compare.after_s],
+                    }
+                )
+
+        def never_stood(name: str) -> bool:
+            """Whether a program's robot fell in every way under every unsettled choice."""
+            left = [
+                (setting, other)
+                for setting in settings
+                for other in [None, *_others(job(name, named[to_stand[0]], setting), ranges)]
+            ]
+            for scenario in to_stand:
+                asked = [
+                    replace(other or job(name, named[scenario], setting), scenario=named[scenario])
+                    for setting, other in left
+                ]
+                if not asked:
+                    return True
+                found = every(asked, f"{name}, stood in no way")
+                left = [
+                    one
+                    for one, run in zip(left, found, strict=True)
+                    if run["measured"]["outcome"]["value"] != FELL
+                    and (run["measured"]["let_go_after_power_on"] or run["measured"]["spoiled_by"])
+                ]
+            return not left
+
+        def of(name: str, setting: dict[str, Any]) -> list[dict[str, Any]]:
+            return [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)]
+
+        ways = [
+            {
+                "setting": setting,
+                # Surely, with the model's choices as usual, and at all.
+                **{
+                    called: {name: through(name, setting, how) for name in firmwares}
+                    for called, how in (
+                        ("stood_through", lambda r: r["as_the_design_wants"] is True),
+                        ("usually_stood_through", usual),
+                        ("upright_through", lambda r: r["measured"]["outcome"]["value"] == STOOD),
+                    )
+                },
+                "forward_is_back_for": [
+                    name
+                    for name in firmwares
+                    if turned_round([r for r in of(name, setting) if r["scenario"] in to_stand])
+                ],
+                "never_started_for": [
+                    name
+                    for name in firmwares
+                    if all(
+                        r["measured"]["let_go_after_power_on"] is None for r in of(name, setting)
+                    )
+                ],
+            }
+            for setting in settings
+        ]
+        causes = proven_causes(
+            [c for c in case.causes if {c.before, c.after} <= set(built)],
+            ways,
+            to_stand,
+            never_stood,
+        )
     may = may_point(faults)
-    for found in (*runs, *faults, *grid, *alone, *drawn):
+    of_pairs = [found for pair in together for found in pair["runs"]]
+    for found in (*runs, *faults, *grid, *alone, *drawn, *of_pairs):
+        found |= in_part(found)
         found["look_first_at"] = pointer(found, may)
-    for found in (*(r for r in runs if r["setting"] != shown), *faults, *grid, *alone, *drawn):
+    for found in (
+        *(r for r in runs if r["setting"] != shown),
+        *faults,
+        *grid,
+        *alone,
+        *drawn,
+        *of_pairs,
+    ):
         del found["series"]
 
-    def of(name: str, setting: dict[str, Any]) -> list[dict[str, Any]]:
-        return [r for r in runs if (r["firmware"], r["setting"]) == (name, setting)]
-
-    ways = [
-        {
-            "setting": setting,
-            # Surely, with the model's choices as usual, and at all.
-            **{
-                called: {name: through(name, setting, how) for name in firmwares}
-                for called, how in (
-                    ("stood_through", lambda r: r["as_the_design_wants"] is True),
-                    ("usually_stood_through", usual),
-                    ("upright_through", lambda r: r["measured"]["outcome"]["value"] == STOOD),
-                )
-            },
-            "forward_is_back_for": [
-                name
-                for name in firmwares
-                if turned_round([r for r in of(name, setting) if r["scenario"] in to_stand])
-            ],
-            "never_started_for": [
-                name
-                for name in firmwares
-                if all(r["measured"]["let_go_after_power_on"] is None for r in of(name, setting))
-            ],
-        }
-        for setting in settings
-    ]
     return {
         "kind": REPORT_KIND,
         "version": REPORT_VERSION,
@@ -621,6 +788,15 @@ def simulate_case(
                         case.firmwares[name].sources.items() if name in case.firmwares else ()
                     )
                 ],
+                "sources_checked": name in built,
+                "sources_note": (
+                    "built here from these sources"
+                    if name in built
+                    else "the sources were given, not checked"
+                    if name in case.firmwares and case.firmwares[name].sources
+                    else "no sources were given"
+                ),
+                "started": _told(case.firmwares[name].start) if name in case.firmwares else None,
                 **digests(robot, case.robot, case.netlist, elf),
             }
             for name, elf in firmwares.items()
@@ -639,7 +815,8 @@ def simulate_case(
             for s in case.scenarios
         ],
         "settings": ways,
-        "proven_causes": proven_causes(case.causes, ways, to_stand),
+        "proven_causes": causes,
+        "side_by_side": compared,
         "to_stand_through": to_stand,
         "shown_setting": shown,
         "tested_further": best if stands else None,
@@ -659,16 +836,49 @@ def simulate_case(
             "fine": fine,
             "seed": case.seed,
             "drawn": drawn,
+            "together": together,
         },
         "not_covered": dict(NOT_SHOWN),
     }
 
 
-def _firmware(text: str) -> tuple[str, str]:
-    name, path = text.split("=", 1)
-    if not name or not path:
+def _told(start: Lift | None) -> dict[str, Any] | None:
+    if start is None:
+        return None
+    return {
+        "rests_at": {"value": round(math.degrees(start.rests_at), 9), "unit": "deg"},
+        "still": {"value": start.still_s, "unit": "s"},
+        "lifted_over": {"value": start.over_s, "unit": "s"},
+        "held": {"value": start.held_s, "unit": "s"},
+    }
+
+
+def _firmware(text: str) -> tuple[str, str | None]:
+    name, given, path = text.partition("=")
+    if not name or given and not path:
         raise ValueError(text)
-    return name, path
+    return name, path or None
+
+
+def _programs(
+    case: Case, asked: dict[str, str | None], where: str, tell: Any
+) -> tuple[dict[str, str], list[str]]:
+    """Each program's file, and the names of those built here from the case's sources."""
+    firmwares, built = {}, []
+    for at, (name, path) in enumerate(asked.items()):
+        if path is None:
+            if name not in case.firmwares:
+                raise RobotError(f"no program file is given for {name}")
+            here = os.path.join(where, str(at))
+            os.mkdir(here)
+            path = build(case.firmwares[name], name, here)
+            built.append(name)
+            tell(f"{name} built from its sources")
+        else:
+            with open(path, "rb"):
+                pass
+        firmwares[name] = path
+    return firmwares, built
 
 
 def main(argv: list[str]) -> int:
@@ -676,7 +886,12 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="scenarios.py", description="a robot's scenarios")
     parser.add_argument("--case", required=True, help="the scenarios, limits and sweeps (JSON)")
     parser.add_argument(
-        "--firmware", required=True, type=_firmware, action="append", metavar="NAME=ELF"
+        "--firmware",
+        required=True,
+        type=_firmware,
+        action="append",
+        metavar="NAME[=ELF]",
+        help="a program of the case, built from its sources there, or a finished one",
     )
     parser.add_argument("--out", required=True, help="the folder the report is written to")
     parser.add_argument("--workers", type=int, default=2, choices=range(1, 17), metavar="N")
@@ -686,13 +901,13 @@ def main(argv: list[str]) -> int:
         print(f"robotsim: {text}", file=sys.stderr, flush=True)
 
     try:
-        firmwares = dict(given.firmware)
-        if len(firmwares) != len(given.firmware):
+        asked = dict(given.firmware)
+        if len(asked) != len(given.firmware):
             raise RobotError("two firmwares have one name")
-        for path in firmwares.values():
-            with open(path, "rb"):
-                pass
-        found = simulate_case(read_case(given.case), firmwares, given.workers, tell)
+        case = read_case(given.case)
+        with tempfile.TemporaryDirectory() as where:
+            firmwares, built = _programs(case, asked, where, tell)
+            found = simulate_case(case, firmwares, given.workers, tell, built)
         os.makedirs(given.out, exist_ok=True)
         with open(os.path.join(given.out, "report.json"), "w", encoding="utf-8") as file:
             json.dump(found, file, indent=1)

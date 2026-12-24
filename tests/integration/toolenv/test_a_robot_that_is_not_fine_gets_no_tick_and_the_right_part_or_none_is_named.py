@@ -49,7 +49,8 @@ JUDGE = """
 from verdict import crossed, judge
 expect, measured, left = json.loads(sys.argv[2])
 seen = crossed(expect, measured, left)
-out([*judge(expect, measured, seen), [[c["made_to"], c["unsound"]] for c in seen]])
+verdict = judge(expect, measured, seen, drift_seen="unseen" not in sys.argv)
+out([*verdict, [[c["made_to"], c["unsound"]] for c in seen]])
 """
 
 
@@ -110,6 +111,32 @@ def test_a_robot_that_stood_with_a_trace_out_of_its_limits_gets_a_cross() -> Non
     assert judged(STAND, ran("stood"), drifts)[:2] == (False, "it stood, but not as it should")
 
 
+def test_a_robot_whose_drift_was_not_seen_is_not_said_to_stand_as_it_should() -> None:
+    verdict, why, _ = ask(JUDGE, json.dumps([STAND, ran("stood"), []]), "unseen")
+    assert (verdict, why) == (None, "how fast it rolled away was not seen")
+
+
+IN_PART = "from verdict import in_part; out(in_part(json.loads(sys.argv[2])))"
+TOO_HARD = "motors went off as they should; the pads take more than they are made for"
+
+
+@pytest.mark.parametrize("where", ["usually", "otherwise"])
+def test_a_floor_that_hits_harder_than_the_pads_bear_costs_the_tick(where: str) -> None:
+    force = [left("force", 2.1, "mechanical", points=False)]
+    given = {
+        "as_the_design_wants": True, "why": None, "measured": ran("fell"),
+        "left": force if where == "usually" else [],
+        "modelled_otherwise_too": [{"left": {"force": "a"} if where == "otherwise" else {}}],
+    }  # fmt: skip
+    told = ask(IN_PART, json.dumps(given))
+    assert (told["as_the_design_wants"], told["as_wanted_in_part"]) == (None, True)
+    assert told["why"] == TOO_HARD
+    sound = ask(IN_PART, json.dumps({**given, "left": [], "modelled_otherwise_too": []}))
+    assert (sound["as_the_design_wants"], sound["as_wanted_in_part"]) == (True, False)
+    crossed = ask(IN_PART, json.dumps({**given, "as_the_design_wants": False}))
+    assert (crossed["as_the_design_wants"], crossed["as_wanted_in_part"]) == (False, False)
+
+
 @pytest.mark.parametrize(
     ("measured", "trace", "seen", "verdict"),
     [
@@ -119,6 +146,8 @@ def test_a_robot_that_stood_with_a_trace_out_of_its_limits_gets_a_cross() -> Non
         # A part that was wrong before the robot was down says the robot was not sound.
         (ran("fell"), left("count left", 1.5), [False, True], None),
         (ran("fell"), left("count left", 2.4), [False, False], True),
+        # In the same instant as the fall it was still before anything hit the robot.
+        (ran("fell"), left("count left", 2.0), [False, True], None),
         (ran("not decided", {"pushes": [], "laid_down": LAID}), left("count left", 1.2),
          [False, False], True),
         (ran("fell"), left("force", 2.1, "mechanical", points=False), [False, False], True),

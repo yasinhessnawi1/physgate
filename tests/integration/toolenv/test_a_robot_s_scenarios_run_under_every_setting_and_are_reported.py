@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from avrsim_rig import EMPTY, build, environment
+from avrsim_rig import EMPTY, INI, build, environment
 from robot_fixture import ROBOT, SKETCH, said, stated, write_robot
 from robotsim_rig import ask, python
 
@@ -138,6 +138,10 @@ def test_the_report_says_what_it_is_and_what_each_program_was_built_from(
     sha = hashlib.sha256(SKETCH.encode()).hexdigest()
     assert found["firmwares"]["own"]["sources"] == [{"path": "src/sketch.cpp", "sha256": sha}]
     assert found["proven_causes"] == [], "no change was tried, whatever the traces hint at"
+    # A finished program was given beside them, and nothing binds the two.
+    assert found["firmwares"]["own"]["sources_checked"] is False
+    assert found["firmwares"]["own"]["sources_note"] == "the sources were given, not checked"
+    assert "the sources were given, not checked" in report[1]
 
 
 CAUSE = {
@@ -274,19 +278,26 @@ scenarios.ProcessPoolExecutor = lambda workers, mp_context: ThreadPoolExecutor(1
 true_run = json.load(open(sys.argv[3]))
 stands = json.loads(sys.argv[4])
 def run(job):
-    good = job.setting["imu.mounting"] in stands[job.firmware]
-    return {**json.loads(json.dumps(true_run)), "firmware": job.firmware, "setting": job.setting,
+    says = stands[job.firmware]
+    good = (job.setting["imu.mounting"] in says["ways"] and job.scenario.name in says["runs"]
+            and not (job.otherwise and says["never otherwise"]))
+    good = good or bool(says["only"] and says["only"] in (job.otherwise or ""))
+    ran = json.loads(json.dumps(true_run))
+    ran["measured"]["outcome"]["value"] = "stood" if good else "fell"
+    return {**ran, "firmware": job.firmware, "setting": job.setting,
             "scenario": job.scenario.name, "faults": [], "whose": None,
             "as_the_design_wants": good, "as_usually_modelled": good, "flips_with": [],
             "modelled_otherwise": job.otherwise}
 scenarios.run = run
 case = scenarios.read_case(sys.argv[2])
-found = scenarios.simulate_case(case, {name: sys.argv[2] for name in stands}, 1)
-out([found["proven_causes"], len(found["settings"])])
+found = scenarios.simulate_case(case, {name: sys.argv[2] for name in stands}, 1,
+                                built=json.loads(sys.argv[5]))
+import report
+out([found["proven_causes"], len(found["settings"]), report.page(found)])
 """
 
 
-def test_a_cause_is_proven_only_where_its_change_alone_made_the_robot_stand_in_more_ways(
+def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_it_stand(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
     case = _with_a_cause(tmp_path / "a")
@@ -294,21 +305,102 @@ def test_a_cause_is_proven_only_where_its_change_alone_made_the_robot_stand_in_m
     ways = ["x forward, z up", "x back, z up", "x left, z up"]
     robot["imu"]["mounting"]["options"] = ways
     (case.parent / "robot.json").write_text(json.dumps(robot), encoding="utf-8")
+    raw = json.loads(case.read_text(encoding="utf-8"))
+    raw["scenarios"].insert(1, {**raw["scenarios"][0], "name": "again"})
+    case.write_text(json.dumps(raw), encoding="utf-8")
     (tmp_path / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+    never = {"ways": [], "runs": ["push", "again"], "only": None, "never otherwise": False}
 
-    def proven(old: list[str], new: list[str]) -> Any:
-        stands = json.dumps({"old": old, "new": new})
-        causes, of = ask(TWO_PROGRAMS, case, tmp_path / "run.json", stands)
+    def proven(old: Any, new: Any, built: tuple[str, ...] = ("old", "new")) -> Any:
+        stands = json.dumps({"old": {**never, **old}, "new": {**never, **new}})
+        causes, of, page = ask(TWO_PROGRAMS, case, tmp_path / "run.json", stands, json.dumps(built))
         assert of % 3 == 0
-        return [(c["stood_before"] * 3 // of, c["stood_after"] * 3 // of) for c in causes], causes
+        told = [
+            [c[key] * 3 // of for key in ("stood_before", "stood_after", "stood_surely_before",
+                                          "stood_surely_after")]
+            for c in causes
+        ]  # fmt: skip
+        return told, causes, page
 
-    counts, causes = proven(ways[:1], ways[:2])
-    assert counts == [(1, 2)]
+    counts, causes, page = proven({}, {"ways": ways[:2]})
+    assert counts == [[0, 2, 0, 2]] and "sure to stand" not in page
     said = {key: CAUSE[key] for key in ("id", "what", "about", "changed")}
     assert {key: causes[0][key] for key in said} == said
-    assert set(causes[0]) == {*said, "stood_before", "stood_after", "of"}
-    for old, new in (([], []), (ways[:1], ways[1:2]), (ways[:2], ways[:1])):
-        assert proven(old, new) == ([], []), "it stood in no more ways than before"
+    assert set(causes[0]) == {*said, "stood_before", "stood_after", "stood_surely_before",
+                              "stood_surely_after", "of"}  # fmt: skip
+    counts, _, page = proven({}, {"ways": ways[:1], "never otherwise": True})
+    first = page.split("Check these before")[0]
+    assert counts == [[0, 1, 0, 0]] and html.escape(str(CAUSE["what"])) in first
+    assert "This fixes this fault, it does not make the robot sure to stand." in first
+    for old, new in (
+        ({}, {}),
+        ({"ways": ways[:1]}, {"ways": ways[:1]}),
+        ({"ways": ways[:1]}, {"ways": ways[:2]}),
+        # It stood in one of the two runs it is to stand through: that is no way it stood in.
+        ({}, {"ways": ways[:1], "runs": ["push"]}),
+        # The robot stood before the change with something unsettled taken otherwise.
+        ({"only": "wheels.friction at 0.4"}, {"ways": ways[:1]}),
+    ):
+        assert proven(old, new)[1] == [], (old, new)
+    # Nothing binds a program that was not built here to the sources that differ.
+    for built in ((), ("old",), ("new",)):
+        assert proven({}, {"ways": ways[:2]}, built)[1] == []
+
+
+PROGRAMS = """
+import scenarios
+scenarios.build = lambda program, name, where: f"built {name}"
+case = scenarios.Case("", "", [], {}, None, None,
+                      firmwares={"old": 1, "new": 2})
+asked = dict(scenarios._firmware(text) for text in json.loads(sys.argv[2]))
+try:
+    out(scenarios._programs(case, asked, sys.argv[3], lambda text: None))
+except RobotError as error:
+    out(str(error))
+"""
+
+
+def test_only_a_program_that_was_built_here_counts_as_built_from_its_sources(
+    tmp_path: Path,
+) -> None:
+    elf = tmp_path / "given.elf"
+    elf.write_bytes(b"any")
+    assert ask(PROGRAMS, json.dumps([f"old={elf}", "new"]), tmp_path) == [
+        {"old": str(elf), "new": "built new"},
+        ["new"],
+    ]
+    assert "no program file is given for other" in ask(PROGRAMS, '["other"]', tmp_path)
+
+
+BUILD = """
+import hashlib, os, tempfile
+import causes
+program = causes.read_programs(json.loads(sys.argv[2]), sys.argv[3])["own"]
+if len(sys.argv) > 4:
+    open(sys.argv[4], "a").write(" ")
+try:
+    with tempfile.TemporaryDirectory() as where:
+        out(["built", open(causes.build(program, "own", where), "rb").read(4).hex()])
+except RobotError as error:
+    out(["refused", str(error)])
+"""
+
+
+def test_a_program_is_built_from_the_sources_that_are_listed_or_refused(tmp_path: Path) -> None:
+    main = tmp_path / "program" / "src" / "main.cpp"
+    main.parent.mkdir(parents=True)
+    main.write_text(SKETCH, encoding="utf-8")
+    (tmp_path / "program" / "platformio.ini").write_text(
+        INI.format(board="micro"), encoding="utf-8"
+    )
+    how = {"project": ".", "environment": "balboa"}
+    programs = json.dumps({"own": {"is": "a sketch", "sources": "program", "build": how}})
+    case = tmp_path / "case.json"
+    assert ask(BUILD, programs, case) == ["built", "7f454c46"]
+    assert "changed while they were read" in ask(BUILD, programs, case, main)[1]
+    main.write_text("int main( {", encoding="utf-8")
+    assert "own does not build from its sources" in ask(BUILD, programs, case)[1]
+    assert sorted(p.name for p in main.parents[1].iterdir()) == ["platformio.ini", "src"]
 
 
 SCRIPTED = """
@@ -369,7 +461,8 @@ def test_a_tick_that_a_choice_of_the_model_decides_is_taken_back(
         assert (stood, verdict, flips) == ([[], ["push"]], None, [flipping])
         assert "so it is open" in page and "not decided" in page
         first = page.split("Check these before")[0]
-        assert "But this is not sure.</b> It goes wrong with: " in first
+        assert "<b>not decided.</b> In the usual settings it stood in " in first
+        assert "the robot balances" not in first
         assert "it stood in none" not in first, "it did stand, and that is told"
         assert "1 of them not surely" in page and fine, "what it hangs on is looked into"
 
@@ -518,6 +611,112 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     assert "the robot does not balance" in three and "it stood in none" in three
 
 
+def test_no_way_that_surely_stands_is_told_as_not_decided_and_never_as_balancing(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    rolls, falls = (copy.deepcopy(report[0]) for _ in range(2))
+    for found, outcome, trace in ((rolls, "stood", {"drift": "how fast"}), (falls, "fell", {})):
+        for one in found["settings"]:
+            one["stood_through"] = {"own": []}
+        what = "motor.friction_torque at 0.08 N*m"
+        found["runs"][0] |= {"as_the_design_wants": None, "flips_with": [what]}
+        for other in found["runs"][0]["modelled_otherwise_too"]:
+            if other["what"] == what:
+                other |= {"as_the_design_wants": False, "outcome": outcome, "left": trace}
+    for page, does in zip(_pages(tmp_path, rolls, falls), ("rolls away", "falls"), strict=True):
+        first = page.split("Check these before")[0]
+        assert "<b>not decided.</b> In the usual settings it stood in 1 of the 2 ways" in first
+        assert (
+            f"But it {does} when the friction in the motor and its gears is high (0.08 N\u00b7m)."
+        ) in first
+        assert "the robot balances" not in page
+
+
+def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_answer(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    pair = {"motor.friction_torque": 0.02, "motor.gear_play": 1}
+    rolls = copy.deepcopy(found["runs"][0]) | {"as_the_design_wants": False}
+    found["sweeps"]["together"] = [{"set": pair, "runs": [rolls, found["runs"][0]]}]
+    borne = copy.deepcopy(found)
+    borne["sweeps"]["together"] = [{"set": pair, "runs": [found["runs"][0]]}]
+    page, other = _pages(tmp_path, found, borne)
+    first, rest = page.split("Check these before", 1)
+    assert "do not hold together" in first and "do not hold together" not in other
+    good = sum(run["as_the_design_wants"] is True for run in found["sweeps"]["drawn"])
+    assert f"stood as it should in {good} of 2 with the own firmware" in first
+    assert "Two numbers near their ends at once can already spoil it. Get each as near to" in first
+    assert "friction in the motor and its gears 0.02 N\u00b7m and play in the gears 1" in first
+    assert "<b>spoiled</b>" in first and "not spoiled" not in first
+    for part in (first, rest.split("<h2>Details</h2>")[0]):
+        assert f"{HEAVY} (it still gets a tick)" in part[0:].replace("Body", "body")
+
+
+def test_a_program_that_is_named_one_is_not_called_a_firmware_too(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    text = json.dumps(report[0]).replace('"own"', '"the guide\'s program"')
+    (page,) = _pages(tmp_path, json.loads(text))
+    assert "The guide&#x27;s program</b> (a sketch of" in page
+    assert "program firmware" not in page and "firmware</th>" in report[1]
+
+
+def test_a_tick_the_pads_do_not_bear_has_a_mark_of_its_own(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    why = "motors went off as they should; the pads take more than they are made for"
+    found["runs"][0] |= {"as_the_design_wants": None, "as_wanted_in_part": True, "why": why}
+    (page,) = _pages(tmp_path, found)
+    table = page.split("What happened in each scenario")[1].split("<h2>Details</h2>")[0]
+    assert f'<span class="mark part"><b>!</b> {why}</span>' in table
+    assert "&#10003;" not in table and "not decided" not in table
+
+
+SIDE = """
+import scenarios
+case = scenarios.read_case(sys.argv[2])
+one = case.compare
+out([one.scenario.seconds, one.after_s, one.settings, case.firmwares["own"].start.lasts_s])
+"""
+
+
+def test_programs_are_set_side_by_side_with_how_far_each_rolled_and_how_it_was_started(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    case = _case()
+    case["firmwares"]["own"]["start"] = {
+        "rests_at": stated(-32, "deg"), "still": stated(5, "s"),
+        "lifted_over": stated(1, "s"), "held": stated(1, "s"),
+    }  # fmt: skip
+    case["side_by_side"] = {
+        "seconds": stated(12, "s"), "after": [stated(10, "s")],
+        "settings": [{"says": "much friction", "set": {"motor.friction_torque": 0.08}}],
+    }  # fmt: skip
+    (tmp_path / "case.json").write_text(json.dumps(case), encoding="utf-8")
+    write_robot(tmp_path)
+    assert ask(SIDE, tmp_path / "case.json") == [
+        12, [10], [["much friction", {"motor.friction_torque": 0.08}]], 7,
+    ]  # fmt: skip
+    found = copy.deepcopy(report[0])
+    found["firmwares"]["own"]["started"] = {
+        "rests_at": stated(-32, "deg"), "still": stated(5, "s"),
+        "lifted_over": stated(1, "s"), "held": stated(1, "s"),
+    }  # fmt: skip
+    row = {
+        "firmware": "own", "says": "much friction", "let_go_after_power_on": stated(7, "s"),
+        "fell_after": None, "drift_at_the_end": stated(0.13, "m/s"),
+        "after": [{"after": stated(10, "s"), "moved": stated(0.8, "m"), "stands": True}],
+    }  # fmt: skip
+    fell = {**row, "says": "little", "fell_after": stated(0.7, "s")}
+    found["side_by_side"] = [row, fell]
+    (page,) = _pages(tmp_path, found)
+    first = page.split("<h2>Details</h2>")[0]
+    assert "After 10 s: 0.8 m away, still standing; still moving at 0.13 m/s at the end." in first
+    assert "Fell after 0.7 s." in first and "still for 5 s, lifted upright over 1 s" in first
+
+
 def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any], str]) -> None:
     found, page = report
     assert found["label"] == "simulated"
@@ -571,6 +770,17 @@ else:
         (("firmwares", "own", "sources"), "nowhere", "sources cannot be read"),
         (("firmwares", "own", "sources"), "../program", "beside the description"),
         (("robot",), "../robot.json", "beside the description"),
+        (
+            ("firmwares", "own", "build"),
+            {"project": ".", "environment": "micro"},
+            "holds no platformio.ini of the sources",
+        ),
+        (("sweeps", "together"), [{"motor.gear_play": "much"}], "is not assumed numbers"),
+        (
+            ("side_by_side",),
+            {"seconds": stated(5, "s"), "after": [stated(9, "s")], "settings": []},
+            "no list of chosen times within",
+        ),
     ],
 )
 def test_a_case_that_is_not_whole_is_refused(
@@ -581,6 +791,7 @@ def test_a_case_that_is_not_whole_is_refused(
     for step in path[:-1]:
         at = at[step]
     at[path[-1]] = value
+    write_robot(tmp_path)
     (tmp_path / "case.json").write_text(json.dumps(case), encoding="utf-8")
     answer = ask(REFUSE, tmp_path / "case.json")
     assert answer is not None and words in answer
