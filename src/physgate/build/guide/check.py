@@ -58,9 +58,10 @@ from itertools import combinations
 
 from pydantic import BaseModel
 
-from physgate.build.guide.quotes import MOST_IN_GUIDE, quote_faults
+from physgate.build.guide.quotes import CELLS_OUT, cells_first, quote_faults
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    MOST_IN_GUIDE,
     AdjustedAfter,
     Arrow,
     Camera,
@@ -93,6 +94,7 @@ from physgate.build.guide.stops import (
     BATTERY_IN,
     MOTORS_UNCHECKED,
     batteries_in,
+    is_battery,
     is_strap,
     is_washer,
     motors_unchecked,
@@ -622,6 +624,14 @@ def _quoted(guide: Guide) -> list[str]:
         for step in guide.assembly
         for one in step.quotes
         for why in quote_faults(one.text)
+    ]
+    cells = any(is_battery(one) for one in guide.parts)
+    found += [
+        f"the step {step.id} quotes how its parts are drilled or cut, and does not begin with "
+        "the cells out"
+        for step in guide.assembly
+        if cells_first((one.text for one in step.quotes), cells=cells)
+        and CELLS_OUT not in step.text
     ]
     if sum(len(step.quotes) for step in guide.assembly) > MOST_IN_GUIDE:
         found.append(f"the guide has more than {MOST_IN_GUIDE} quotes of its design")

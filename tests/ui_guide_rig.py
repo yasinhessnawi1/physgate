@@ -20,6 +20,7 @@ from typing import Any
 from ui_models_rig import STEP, glb_bytes
 
 from physgate.build.guide.folder import guide_of
+from physgate.build.guide.quotes import CELLS_OUT
 from physgate.build.guide.warnings import warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -552,7 +553,7 @@ def new_guide_data() -> dict[str, Any]:
         {
             "id": "bracket_on",
             "title": "Bracket on the sensor",
-            "text": ["Lay it on.", "Lay it on."],
+            "text": [CELLS_OUT, "Lay it on.", "Lay it on."],
             "remarks": ["Its wires hold the capacitor."],
             "quotes": [
                 {

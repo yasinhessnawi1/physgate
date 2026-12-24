@@ -25,7 +25,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -73,10 +73,25 @@ REPAIR = """\
 
 The program that checks this section refused your last answer. The reasons:
 {reasons}
-Your last answer, as data:
+{left}Your last answer, as data:
 {answer}
 Give the whole section again with these faults corrected. Change nothing else.
 """
+LEFT = """\
+What the program left out of it or could not settle. None of this is a reason for the refusal, and \
+you may leave it as it is. Mend it where you can:
+{left}
+"""
+
+
+def again(why: Sequence[str], left_out: Sequence[str], answer: object) -> str:
+    """What follows the prompt of a section whose last answer was refused."""
+    left = LEFT.format(left="\n".join(f"- {one}" for one in left_out)) if left_out else ""
+    return REPAIR.format(
+        reasons="\n".join(f"- {one}" for one in why),
+        left=left,
+        answer=json.dumps(answer, ensure_ascii=False, sort_keys=True),
+    )
 
 
 class WriterCallError(OrchestratorError):
@@ -287,10 +302,7 @@ class Writer:
             if call.state == "accepted":
                 return Written(answered.answer, (), None)
             why = call.refusals
-            prompt = section.prompt + REPAIR.format(
-                reasons="\n".join(f"- {one}" for one in why),
-                answer=json.dumps(answered.answer, ensure_ascii=False, sort_keys=True),
-            )
+            prompt = section.prompt + again(why, call.left_out, answered.answer)
         return Written(None, why, self.stopped_on, failed, said)
 
     def _why_failed(self, call: CallMade) -> str | None:

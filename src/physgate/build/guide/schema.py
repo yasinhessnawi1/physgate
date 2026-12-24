@@ -734,6 +734,10 @@ class Move(_Held):
 
 #: The most lines one step has.
 MOST_LINES = 40
+#: The shortest and the longest quote of the design, in letters.
+SHORTEST_QUOTE, LONGEST_QUOTE = 12, 900
+#: The most quotes one step has, and the whole guide.
+MOST_IN_STEP, MOST_IN_GUIDE = 5, 20
 
 
 class DesignNote(_Sourced):
@@ -743,7 +747,10 @@ class DesignNote(_Sourced):
     """
 
     source: FromRun
-    text: Annotated[str, StringConstraints(min_length=12, max_length=600, pattern=r"\S")]
+    text: Annotated[
+        str,
+        StringConstraints(min_length=SHORTEST_QUOTE, max_length=LONGEST_QUOTE, pattern=r"\S"),
+    ]
 
 
 class AssemblyStep(_Sourced):
@@ -756,7 +763,7 @@ class AssemblyStep(_Sourced):
     #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
     remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
     #: What the design's own documents say of it, that a builder has to know.
-    quotes: Annotated[tuple[DesignNote, ...], Field(max_length=3)] = ()
+    quotes: Annotated[tuple[DesignNote, ...], Field(max_length=MOST_IN_STEP)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
     warning: Text | None = None

@@ -23,9 +23,11 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
-from physgate.build.guide.quotes import MOST_IN_GUIDE
+from physgate.build.guide.quotes import CELLS_OUT, cells_first, says_kept_out
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
+    MOST_IN_GUIDE,
+    MOST_IN_STEP,
     Angle,
     AssemblyStep,
     Camera,
@@ -70,7 +72,7 @@ from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together, thread_of
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
-from physgate.build.guide.writer.notes import NoteError, noted
+from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
 from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, stands_on
 from physgate.build.guide.writer.prompts import shown_for
 from physgate.build.guide.writer.quantities import (
@@ -333,26 +335,39 @@ class Building:
         """The run's files that the reader of the steps was shown, whose lines it may point at."""
         return shown_for("assembly", self.sources)
 
-    def _quotes(self, step: Step, at: int, had: int, left: list[str]) -> tuple[DesignNote, ...]:
-        """The lines a step points at, as quotes; ``left`` says which are not shown, and why.
+    def _quotes(self, steps: Sequence[Step]) -> tuple[list[tuple[DesignNote, ...]], list[str]]:
+        """The lines each step points at, as quotes; and which are not shown, and why.
 
-        One that may not stand costs the step nothing, and no second try: the step is told
-        without it. ``had`` are the quotes of the steps before.
+        One that may not stand costs the step nothing, and no try: the step is told without it.
         """
-        found: list[DesignNote] = []
-        for n, one in enumerate(step.notes):
-            where = f"step {at + 1}, note {n + 1}"
-            if had + len(found) >= MOST_IN_GUIDE:
-                left.append(f"{where}: a guide shows {MOST_IN_GUIDE} quotes at the most")
-                continue
-            try:
-                note = noted(self.sources, one, self.quotable)
-            except NoteError as exc:
-                left.append(f"{where}: {exc}")
-                continue
-            if note not in found:
-                found.append(note)
-        return tuple(found)
+        found: list[tuple[DesignNote, ...]] = []
+        left: list[str] = []
+        for at, step in enumerate(steps):
+            ours: list[DesignNote] = []
+            for n, one in enumerate(step.notes):
+                where = f"step {at + 1}, note {n + 1}"
+                if len(ours) >= MOST_IN_STEP:
+                    left.append(f"{where}: a step shows {MOST_IN_STEP} quotes at the most")
+                    continue
+                if sum(map(len, found)) + len(ours) >= MOST_IN_GUIDE:
+                    left.append(f"{where}: a guide shows {MOST_IN_GUIDE} quotes at the most")
+                    continue
+                try:
+                    note = noted(self.sources, one, self.quotable)
+                except NoteError as exc:
+                    left.append(f"{where}: {exc}")
+                    continue
+                if note not in ours:
+                    ours.append(note)
+            found.append(tuple(ours))
+        return found, left
+
+    def _cells_first(self, step: Step, quotes: Sequence[DesignNote]) -> bool:
+        """Whether a step has to begin with the cells out: its design has them drill or cut."""
+        near = [around(self.sources, one) for one in step.notes if one.file in self.quotable]
+        cells = any(is_battery(one) for one in self.draft.guide.parts)
+        said = [one.text for one in quotes]
+        return cells_first(said, cells=cells or any(map(says_kept_out, near)))
 
     @cached_property
     def _held(self) -> Held:
@@ -419,6 +434,7 @@ class Building:
         here = {one.part for one in self.resolved.instances if one.id not in self.later}
         them = self.later | {one.part for one in self.resolved.instances} - here
         steps: list[Step] = []
+        notes: tuple[Pointed, ...] = ()
         for step in given.steps:
             brings = tuple(one for one in step.brings if one not in them)
             actions: list[Action] = []
@@ -427,8 +443,14 @@ class Building:
                 if one.part not in them and (to or not one.to):
                     actions.append(one.model_copy(update={"to": to}))
             if brings or actions or not step.brings:
-                kept = {"brings": brings, "actions": tuple(actions)}
+                kept = {"brings": brings, "actions": tuple(actions), "notes": notes + step.notes}
                 steps.append(step.model_copy(update=kept))
+                notes = ()
+            else:
+                # What it points at is of use all the same: the next step says it, or the last.
+                notes += step.notes
+        if steps and notes:
+            steps[-1] = steps[-1].model_copy(update={"notes": steps[-1].notes + notes})
         return given.model_copy(update={"steps": tuple(steps)}) if steps else given
 
     def _by_piece(self, given: Assembly) -> Assembly:
@@ -576,6 +598,7 @@ class Building:
 
     def judge(self, answer: object) -> tuple[str, ...]:
         """Why the steps are sent back; empty where the guide they make passes."""
+        self.left_out = ()
         given, why = read(Assembly, answer)
         if given is None:
             return why
@@ -766,7 +789,9 @@ class Building:
         brings: list[list[str]] = []
         ready: dict[str, int] = {}
         missed: dict[str, int] = {}
-        open_: list[str] = []
+        # First of all, for a step that does too much ends this early, and no note is lost by it.
+        quotes, open_ = self._quotes(ordered.given.steps)
+        self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
         for at, step in enumerate(ordered.given.steps):
             coming = {name: part_of[name] for name in self._onto_first(ordered, at)}
             site, apart = self._site(step, coming, bodies)
@@ -870,7 +895,8 @@ class Building:
                 # Before a question, if the step ends with one: nobody reads on past a stop.
                 at_end = next((n for n, one in enumerate(text) if is_question(one)), len(text))
                 text.insert(at_end, fixed.FRONT.format(part=named_so))
-            quotes = self._quotes(step, at, sum(len(one.quotes) for one in done), open_)
+            if self._cells_first(step, quotes[at]):
+                text.insert(0, CELLS_OUT)
             try:
                 fixed.within(text)
             except fixed.TooMuchError as exc:
@@ -882,7 +908,7 @@ class Building:
                     title=words.title,
                     text=tuple(text),
                     remarks=tuple(remarks),
-                    quotes=quotes,
+                    quotes=quotes[at],
                     tools=words.tools,
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)

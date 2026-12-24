@@ -165,12 +165,15 @@ built beside the robot. It names no part that comes later, that has no place, or
 Leave an action out rather than guess at one.
 
 - notes: lines of the design's documents below that a builder must know at this step, and that no \
-action says: a hole to drill or ream first, a turn to try out, a sharp edge. Give the file, the \
-first and the last line. The program prints those sentences as a quote of the design. At most 3 \
-for a step and 8 in all, so take only what would make the build go wrong if nobody read it. Take \
-whole sentences on the work, and with a line that begins a list the list too. A line is left out \
-where it speaks of batteries, power, wires or fuses, of files, records and reviews, or of why the \
-design is as it is.
+action says: a hole to drill or ream first, a turn to try out, a sharp edge, that the cells or the \
+power come out. Give the file, the first and the last line. The program prints those sentences as \
+a quote of the design. The most is 5 for a step and 20 in all, and for each 12 lines and 900 \
+letters. Take whole sentences on the work, and with a line that begins a list the list too. Point \
+at each line that would make the build go wrong or hurt somebody if nobody read it, and leave it \
+to the program to judge its words. It leaves out what tells to connect a battery or power, and \
+what speaks of wires or fuses, of files, records and reviews, or of why the design is as it is. A \
+line that only tells to take cells or power out, or to keep them out, always stands. What is left \
+out costs you nothing, and is told to you if this section is asked for again.
 
 Two steps of another guide, as an example:
 {"brings": ["side_wall", "hinge"], "actions": [{"do": "lay_down", "part": "side_wall"}, {"do": \

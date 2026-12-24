@@ -223,7 +223,11 @@
           "kind": "written_after_the_run_by_an_ai"
         },
         "stops": true,
-        "text": ["Lay it on.", "Lay it on."],
+        "text": [
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out while you drill, cut, ream or file.",
+          "Lay it on.",
+          "Lay it on."
+        ],
         "title": "Bracket on the sensor",
         "tools": [],
         "warning": null
@@ -1749,6 +1753,6 @@
     }
   },
   "progress": null,
-  "sha256": "0658a4fc89f32122e42c539dca73d99b23e4f1e144e638981fa1dbd8c17da484",
+  "sha256": "6cd995815ac5f813d5e1872c09c32314c39ff4c1b293a04021c1366b561f449a",
   "state": "shown"
 }

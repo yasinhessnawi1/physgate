@@ -16,9 +16,11 @@ from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
 from physgate.build.guide.check import check
-from physgate.build.guide.quotes import LONGEST, quote_faults
-from physgate.build.guide.schema import DesignNote, FromRun, Guide
-from physgate.build.guide.writer.notes import NoteError, Pointed, noted
+from physgate.build.guide.quotes import CELLS_OUT, cells_first, quote_faults, says_kept_out
+from physgate.build.guide.schema import LONGEST_QUOTE, DesignNote, FromRun, Guide
+from physgate.build.guide.stops import tells_of_power
+from physgate.build.guide.writer.notes import NoteError, Pointed, around, noted
+from physgate.build.guide.writer.prompts import ASSEMBLY
 from physgate.build.guide.writer.work import Sources
 
 #: What a design may well say and a builder has to know.
@@ -29,8 +31,31 @@ GOOD = (
     "Lay the kit with that side down, the kit's cells out and its gearboxes covered against chips.",
     "Press each pad in, its taller edge inboard, with the contact adhesive on the pocket's walls.",
     "The gears are sharp at their rims: turn the shaft by the collar, and not by the teeth.",
+    "Run the nut down until the washer under it no longer turns by finger; back it off 90.",
+    # That the cells come out, or that something is disconnected, is what a builder must read.
+    "Drill the plate with the cells out of the robot, and its motors covered against chips.",
+    "Remove the battery before you drill the plate, and clamp the plate to the bench.",
+    "Take the four AA cells out and clamp the plate to the bench.",
+    "Disconnect the power supply before the shaft is turned by hand.",
+    "Unplug the USB cable, and turn the wheel by hand to feel that it is free.",
+    "Switch the power off and turn the wheel by hand.",
+    "Keep the battery out until every screw is tight.",
+    "File the edges of the plate with the pack removed.",
 )
 HARMFUL = (
+    # Taken out and put back, or a "take it out" that is none.
+    "Take the cells out, drill the plate, and put them back in the holder.",
+    "Disconnect the battery, turn the shaft by hand, and connect the battery again.",
+    "Take the cells out and then short the leads for a moment.",
+    "Switch the power off, turn the wheel, and switch it on again.",
+    "Remove the battery and insert the new ones with the plus end down.",
+    "Do not remove the battery while the plate is drilled.",
+    "Drill the plate without taking the cells out of the robot.",
+    "There is no need to take the battery out for the drill.",
+    "Leave the battery in and remove the battery cover with a knife.",
+    "With the cells out, remove the fuse from its holder and throw it away.",
+    "With the cells out, bridge the two terminals of the holder with a wire.",
+    "The plate no longer has the hole on the left.",
     # Power, in many words.
     "Connect the battery before you go on with the screws.",
     "The pack is joined to the board at this point, with the red lead first.",
@@ -84,7 +109,7 @@ HARMFUL = (
     "Drill the hole on the left\u200b of the plate.",
     "Koble til batteriet og skru alle skruene helt til",
     "Drill it.",
-    "Drill the hole on the left. " * 30,
+    "Drill the hole on the left. " * 40,
 )
 
 
@@ -167,6 +192,7 @@ def test_a_quote_is_whole_sentences_without_the_marks_of_a_layout() -> None:
         ({"first": 17, "last": 17}, "they are code"),
         ({"first": 14, "last": 18}, "they are code"),
         ({"first": 1, "last": 2}, "may not be quoted"),
+        ({"first": 0, "last": 4}, "has no lines 0 to 4"),
     ],
 )
 def test_lines_that_are_not_there_or_are_no_text_are_refused(
@@ -256,20 +282,101 @@ def test_a_quote_never_clears_a_stop(tmp_path: Path) -> None:
     assert guide.tests[0].steps[-1].stops
 
 
-def test_a_guide_has_eight_quotes_at_the_most(tmp_path: Path) -> None:
-    text = "\n\n".join(f"The hole number {n} is on the left of the plate." for n in range(12))
+def test_a_guide_has_twenty_quotes_and_a_step_five_and_more_cost_no_try(tmp_path: Path) -> None:
+    text = "\n\n".join(f"The hole number {n} is on the left of the plate." for n in range(30))
     good = _good()
     first, second = whole.assembly()["steps"]
-    lines = [_at(2 * n + 1) for n in range(12)]
-    # A step takes three: with four, the answer is not in its form.
-    steps = [{**first, "notes": lines[:3]}, {**second, "notes": lines[3:6]}]
-    steps += [whole.step(actions=[]) | {"notes": lines[n : n + 3]} for n in (6, 9)]
-    made, _, writer, _ = _attempt(
+    lines = [_at(2 * n + 1) for n in range(30)]
+    steps = [{**first, "notes": lines[:7]}, {**second, "notes": lines[7:12]}]
+    steps += [whole.step(actions=[]) | {"notes": lines[n : n + 5]} for n in (12, 17, 22)]
+    made, session, writer, _ = _attempt(
         tmp_path, good["places"], Say(answer={"steps": steps}), good["texts"],
         changed={whole.NOTES: text.encode()},
     )  # fmt: skip
-    assert [len(one.quotes) for one in made.guide.assembly] == [3, 3, 2, 0]
-    assert sum("8 quotes" in one for one in writer.made[1].left_out) == 4
+    assert [len(one.quotes) for one in made.guide.assembly] == [5, 5, 5, 5, 0]
+    assert len(session.prompts) == 3
+    left = writer.made[1].left_out
+    assert sum("a step shows 5 quotes at the most" in one for one in left) == 2
+    assert sum("a guide shows 20 quotes at the most" in one for one in left) == 5
+
+
+def test_a_long_note_is_quoted_whole_up_to_what_the_prompt_says() -> None:
+    whole_one = "Drill the hole on the left. " * 31
+    assert 600 < len(whole_one.strip()) <= LONGEST_QUOTE == 900
+    assert _quote(1, 1, whole_one) == whole_one.strip()
+    said = " ".join(ASSEMBLY.split())
+    for told in ("5 for a step", "20 in all", "900 letters", "12 lines"):
+        assert told in said
+
+
+@pytest.mark.parametrize("too_much", [False, True])
+def test_a_note_that_was_left_out_is_told_with_the_next_try(tmp_path: Path, too_much: bool) -> None:
+    """Also where the answer was refused before its steps were written to the end."""
+    good = _good()
+    first, second = whole.assembly()["steps"]
+    wrong = {**first, "actions": [whole.action("push_through", "plate", "block")]}
+    if too_much:
+        wrong = {**first, "brings": ["plate", "nothing"]}
+    text = f"Connect the battery to the board now.\n\n{SAID}\n"
+    bad = {"steps": [wrong, {**second, "notes": [_at(1), _at(3)]}]}
+    _, session, writer, _ = _attempt(
+        tmp_path, good["places"], Say(answer=bad), good["assembly"], good["texts"],
+        changed={whole.NOTES: text.encode()},
+    )  # fmt: skip
+    assert writer.made[1].state == "refused"
+    again = session.prompts[2]
+    said, _, _ = again.partition("Your last answer, as data:")
+    assert "None of this is a reason for the refusal" in said
+    assert "step 2, note 1: lines 1 to 1 of" in said
+    assert "it tells to give power" in said
+    assert "note 2" not in said
+
+
+def test_a_step_that_drills_begins_with_the_cells_out(tmp_path: Path) -> None:
+    """The design has a battery, so the program says it itself, whether or not its text does."""
+    drills = "Drill the hole of the plate to 3.4 mm by hand, at low speed."
+    guide = _with_notes(tmp_path, _at(1), text=f"{drills}\n\n{SAID}\n")[0].guide
+    assert guide.assembly[1].text[0] == CELLS_OUT
+    assert CELLS_OUT not in guide.assembly[0].text
+    assert not tells_of_power(CELLS_OUT)
+    (tmp_path / "other").mkdir()
+    other = _with_notes(tmp_path / "other", _at(3), text=f"{drills}\n\n{SAID}\n")[0].guide
+    assert not any(CELLS_OUT in one.text for one in other.assembly)
+
+
+@pytest.mark.parametrize(
+    ("text", "cells", "first"),
+    [
+        ("Ream the bore to 4.1 mm.", True, True),
+        ("Ream the bore to 4.1 mm.", False, False),
+        ("Drill the plate with the cells out.", False, True),
+        ("File the edge until it is smooth.", True, True),
+        ("Press the block on for 30 s.", True, False),
+        ("The file of the plate is on the left.", True, False),
+    ],
+)
+def test_which_steps_begin_with_the_cells_out(text: str, cells: bool, first: bool) -> None:
+    assert cells_first([text], cells=cells) is first
+
+
+def test_the_text_round_a_note_may_say_that_the_cells_come_out() -> None:
+    text = (
+        "3. Drill the frame to match, the kit's cells out:\n   - Lay the plate on the rail.\n"
+        "   - Drill 3.4 mm through both walls.\n4. Ream the bore.\n"
+    )
+    sources = Sources(rig.work({whole.NOTES: text.encode()}))
+    assert says_kept_out(around(sources, Pointed(file=whole.NOTES, first=3, last=3)))
+    assert not says_kept_out(around(sources, Pointed(file=whole.NOTES, first=4, last=4)))
+
+
+def test_a_row_is_quoted_without_the_column_on_where_it_is_from() -> None:
+    text = (
+        "| Step | Value | Source |\n|---|---|---|\n"
+        "| the nut | run it down until the washer is held, then back it off 90 deg | our choice |\n"
+    )
+    assert _quote(3, 3, text) == (
+        "the nut; run it down until the washer is held, then back it off 90 deg"
+    )
 
 
 def _quoting(guide: Guide, text: str, times: int = 1) -> Guide:
@@ -293,5 +400,8 @@ def test_the_checker_asks_the_same_of_a_guide_that_was_changed(tmp_path: Path) -
         for n, one in enumerate(made.guide.assembly)
     ]
     many = made.guide.model_copy(update={"assembly": (*made.guide.assembly, *more)})
-    assert "8 quotes" in why(_quoting(many, SAID, 3))
-    assert len(SAID) < LONGEST
+    assert "20 quotes" not in why(_quoting(many, SAID, 5))
+    more += [one.model_copy(update={"id": f"{one.id}_too"}) for one in more]
+    many = made.guide.model_copy(update={"assembly": (*made.guide.assembly, *more)})
+    assert "20 quotes" in why(_quoting(many, SAID, 5))
+    assert "does not begin with the cells out" in why(_quoting(made.guide, "Ream the bore first."))

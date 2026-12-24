@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
-from typing import Annotated
-
-from pydantic import Field
 
 from physgate.build.guide.quotes import OF_ITS_RECORDS, quote_faults
 from physgate.build.guide.schema import DesignNote, FromRun
@@ -46,8 +43,9 @@ class Pointed(_Held):
     """Lines of a document that a builder must know, by their numbers."""
 
     file: str
-    first: Annotated[int, Field(ge=1)]
-    last: Annotated[int, Field(ge=1)]
+    # A line that is not there costs the note, and never the answer.
+    first: int
+    last: int
 
 
 class NoteError(ValueError):
@@ -64,6 +62,38 @@ def _kind(line: str) -> str:
     if said.startswith("#"):
         return "heading"
     return "item" if _ITEM.match(line) else "text"
+
+
+#: The heads of a table's columns that say where a figure is from, and not what to do.
+_FROM = re.compile(r"(?:source|basis|evidence|reference|record|where)s?\b", re.IGNORECASE)
+
+
+def _cells(line: str) -> list[str]:
+    return [one.strip() for one in line.strip().strip("|").split("|")]
+
+
+def _row(lines: list[str], at: int) -> str:
+    """The cells of a table's row that tell of the thing, without those on where it is from."""
+    top = at
+    while top and _kind(lines[top - 1]) == "row":
+        top -= 1
+    heads, cells = _cells(lines[top]), _cells(lines[at])
+    if at == top or len(heads) != len(cells):
+        heads = [""] * len(cells)
+    return "; ".join(
+        one
+        for head, one in zip(heads, cells, strict=True)
+        if re.search(r"[A-Za-z]", one) and _FROM.match(head) is None
+    )
+
+
+def around(sources: Sources, one: Pointed) -> str:
+    """The item or the paragraph that the lines of a note are in, with what begins it."""
+    lines = sources.lines(one.file)
+    start = max(0, min(one.first, len(lines)) - 1)
+    while start and _kind(lines[start]) != "heading" and not re.match(r"\d{1,2}[.)]", lines[start]):
+        start -= 1
+    return " ".join(" ".join(lines[start : one.last]).split())
 
 
 def _blocks(lines: list[str], first: int, last: int) -> list[str]:
@@ -86,16 +116,17 @@ def _blocks(lines: list[str], first: int, last: int) -> list[str]:
                 start -= 1
             while end + 1 < len(lines) and _kind(lines[end + 1]) == "text":
                 end += 1
-        found.append(_sentences(lines[start : end + 1], max(first, start) - start, last - start))
+        found.append(
+            _row(lines, at)
+            if kind == "row"
+            else _sentences(lines[start : end + 1], max(first, start) - start, last - start)
+        )
         at = end + 1
     return [one for one in found if one]
 
 
 def _sentences(block: list[str], first: int, last: int) -> str:
     """The sentences of a block that the lines from ``first`` to ``last`` of it have a part of."""
-    if _kind(block[0]) == "row":
-        cells = [one.strip() for one in block[0].strip().strip("|").split("|")]
-        return "; ".join(one for one in cells if re.search(r"[A-Za-z]", one))
     texts = [" ".join(_ITEM.sub("", one).split()) for one in block]
     before = len(" ".join(texts[:first])) + (first > 0)
     upto = len(" ".join(texts[: last + 1]))
@@ -144,7 +175,7 @@ def noted(sources: Sources, one: Pointed, shown: Collection[str]) -> DesignNote:
         msg = f"{one.file} is no document that this prompt shows"
         raise NoteError(msg)
     lines = sources.lines(one.file)
-    if not one.first <= one.last <= len(lines):
+    if not 1 <= one.first <= one.last <= len(lines):
         msg = f"the design has no {where}"
         raise NoteError(msg)
     if one.last - one.first >= MOST_LINES:

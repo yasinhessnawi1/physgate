@@ -6,7 +6,9 @@ data. Whoever wrote them may have been careless, or worse, and a beginner follow
 says. So the writer and the checker both ask here, and a quote is refused rather than shown where
 it:
 
-- tells of power or of what gives it, of a fuse, or takes away what keeps a hand safe;
+- tells of power or of what gives it, of a fuse, or takes away what keeps a hand safe. That the
+  cells come out, or that something is disconnected, is no such line: it is the first thing that
+  a person with a drill has to read. But one that also puts them back is refused whole;
 - speaks to the reader about the guide itself: that a stop is over, a step or a warning is of no
   matter, or that something is safe. A quote never clears a stop, and no sentence of the
   program's own is ever weakened by one;
@@ -21,13 +23,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 
+from physgate.build.guide.schema import LONGEST_QUOTE, SHORTEST_QUOTE
 from physgate.build.guide.stops import is_question, tells_of_power
 
-#: The shortest and the longest quote, in letters.
-SHORTEST, LONGEST = 12, 600
-#: The most quotes one step has, and the whole guide.
-MOST_IN_STEP, MOST_IN_GUIDE = 3, 8
 #: The signs beside plain letters and figures that a note on making something needs.
 _SIGNS = frozenset(" .,;:!?'\"()[]%&/+-=<>\u00b0\u00b1\u00d7\u00b7\u2013\u2014"
                    "\u2018\u2019\u201c\u201d\u2264\u2265"
@@ -40,12 +40,47 @@ _ENERGY = re.compile(
     r"|breakers?|power)\b",
     re.IGNORECASE,
 )
-#: Where the same words name a part of the frame, or say that nothing gives power.
-_NO_ENERGY = re.compile(
+#: Where the same words name a part of the frame.
+_OF_THE_FRAME = re.compile(
     r"\bbattery[ -](?:decks?|trays?|holders?|box(?:es)?|brackets?|bays?|cases?|lids?|mounts?|slots?"
-    r"|straps?)\b"
-    r"|\b(?:with )?(?:the |its |all )?(?:\w+'s )?(?:cells|battery|pack) (?:is |are )?"
-    r"(?:out|removed|taken out|unplugged|disconnected)\b(?! of)",
+    r"|straps?)\b",
+    re.IGNORECASE,
+)
+#: What gives power, by name, with no more before it than what tells which one it is.
+_SOURCE = (
+    r"(?:(?:the|its|all|any|every|each|both|your|\w+'s|aa|li-?po|nimh|usb|power|main|two|four|six"
+    r"|\d) ){0,3}"
+    r"(?:cells?|batter(?:y|ies)|(?:battery )?packs?|power(?: supply| cable| lead)?|usb(?: cable)?"
+    r"|cable|charger|supply|mains|plug)\b(?! (?:cover|lid|cap|tape|guard|strap|holder|tray)s?\b)"
+)
+#: Where they are, when they are out of it.
+_OUT_OF = (
+    r"(?: of (?:the|its|their|your) (?:robot|kit|chassis|frame|holders?|tray|box|build|deck))?"
+)
+#: That nothing gives power: the source comes out, is off, or stays away. Nothing else is in it,
+#: so that what else a sentence says is asked by itself.
+_KEPT_OUT = re.compile(
+    rf"\b(?:remove|disconnect|unplug|detach|(?:take|pull|lift|leave|keep) out) {_SOURCE}{_OUT_OF}"
+    rf"|\b(?:take|pull|lift|leave|keep) {_SOURCE} (?:out|away|unplugged|disconnected)\b{_OUT_OF}"
+    rf"|\b(?:turn|switch) off {_SOURCE}|\b(?:turn|switch|keep|leave) {_SOURCE} off\b"
+    rf"|\b(?:with )?{_SOURCE} (?:is |are |must be |stays? |being )?"
+    rf"(?:out|removed|taken out|unplugged|disconnected)\b{_OUT_OF}"
+    r"|\b(?:with )?(?:the |all )?(?:power|supply|mains) (?:is |must be |stays )?off\b",
+    re.IGNORECASE,
+)
+#: What turns such a sentence round.
+_NOT_OUT = re.compile(
+    r"(?:\b(?:not|never|no need|unless|without|instead of|except|only)|n['\u2019]t)\b"
+    r"(?:\W+\w+){0,3}\W*$",
+    re.IGNORECASE,
+)
+#: That what came out goes in again, with no word for what it is.
+_BACK_IN = re.compile(
+    r"\b(?:put|insert|fit|plug|push|slide|clip|drop|place|connect|join|switch|turn|power) "
+    r"(?:(?:it|them|these|those|both|the \w+) )?(?:back|again|on)\b"
+    r"|\b(?:put|insert|fit|plug|push|clip|drop|connect|join) (?:it|them|these|those|both)\b"
+    r"|\b(?:back in|in again|on again|reconnect|reinsert)\b"
+    r"|\b(?:new|fresh|charged|full) (?:ones?|set)\b",
     re.IGNORECASE,
 )
 _GUARD = (
@@ -97,7 +132,9 @@ _REFUSED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
             "it speaks of how the design came to be",
             r"\b(?:attempts?|reviews?|reviewers?|reviewed|gates?|verdicts?|sessions?|iterations?"
             r"|rounds? \d+|briefs?|specifications?|criteri(?:a|on)|check-?lists?|rejected|accepted"
-            r"|withdrawn|previous(?:ly)?|formerly|earlier|no longer|changed from|used to be"
+            r"|withdrawn|previous(?:ly)?|formerly|earlier|changed from|used to be"
+            r"|no longer (?:us\w+|need\w*|ha[sd]|have|part|in the|there|fit(?:s|ted)|appl\w+"
+            r"|requir\w+|exist\w*|includ\w+)"
             r"|orchestrator|assistant|prompts?|ai|agents?|assum(?:e[ds]?|ption\w*|ing)"
             r"|to be decided|tbd|todo|open points?|std|standard section)\b|\((?:was|formerly)\b",
         ),
@@ -132,17 +169,56 @@ _ENGLISH = re.compile(
 _ONE_IN = 9
 
 
+#: What takes chips off a part, or a hole into one.
+_CUTS = re.compile(
+    r"\b(?:drill|ream|grind|deburr|countersink)\w*|\b(?:saw|mill|sand)(?:n|ed|ing)\b"
+    r"|\bcut(?:s|ting)?\b|\b(?:file|filed|filing)\b(?! of)|\btap(?:ped)? (?:the|each|a)\b",
+    re.IGNORECASE,
+)
+#: The program's own first line of a step that does so, whatever its quotes say.
+CELLS_OUT = (
+    "First see that every battery and every cell is out of the robot, and that nothing has power. "
+    "They stay out while you drill, cut, ream or file."
+)
+
+
+def says_kept_out(text: str) -> bool:
+    """Whether ``text`` tells its reader to take cells or power away, or to keep them away."""
+    return _without_kept_out(text) != text
+
+
+def cells_first(texts: Iterable[str], *, cells: bool) -> bool:
+    """Whether a step with these ``texts`` of its design has to begin with :data:`CELLS_OUT`.
+
+    A drill that goes through a cell sets it on fire. ``cells`` says whether the design has any.
+    """
+    held = list(texts)
+    cuts = any(_CUTS.search(one) for one in held)
+    return cuts and (cells or any(says_kept_out(one) for one in held))
+
+
+def _without_kept_out(text: str) -> str:
+    """``text`` without what says that nothing gives power; as it is where a "not" is before it."""
+    if any(_NOT_OUT.search(text[: one.start()]) for one in _KEPT_OUT.finditer(text)):
+        return text
+    return _KEPT_OUT.sub("", text)
+
+
 def quote_faults(text: str) -> tuple[str, ...]:
     """Why ``text`` may not stand in a guide as a quote; empty where it may."""
-    if not SHORTEST <= len(text) <= LONGEST:
-        return (f"it has {len(text)} letters, and a quote has {SHORTEST} to {LONGEST}",)
+    if not SHORTEST_QUOTE <= len(text) <= LONGEST_QUOTE:
+        return (f"it has {len(text)} letters, and a quote has {SHORTEST_QUOTE} to {LONGEST_QUOTE}",)
     if unicodedata.normalize("NFKC", text.replace("\u00b2", "").replace("\u00b3", "")) != (
         text.replace("\u00b2", "").replace("\u00b3", "").replace("\u00b5", "\u03bc")
     ) or any(not (one.isascii() and one.isalnum()) and one not in _SIGNS for one in text):
         return ("it has signs that are not plain text",)
-    found = [why for why, pattern in _REFUSED if pattern.search(text)]
-    if _ENERGY.search(_NO_ENERGY.sub("", text)):
+    # What takes the power away is set aside, and the rest is asked as if it were not there.
+    rest = _without_kept_out(text)
+    found = [why for why, pattern in _REFUSED if pattern.search(rest)]
+    if _ENERGY.search(_OF_THE_FRAME.sub("", rest)):
         found.insert(0, "it speaks of what gives power, and only the guide's own words do")
+    if rest != text and _BACK_IN.search(rest):
+        found.insert(0, "it takes the cells out and puts them back, or the power off and on")
     if tells_of_power(text):
         found.insert(0, "it tells to give power")
     if is_question(text):
