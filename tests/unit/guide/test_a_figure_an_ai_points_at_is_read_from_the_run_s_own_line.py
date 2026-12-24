@@ -191,6 +191,27 @@ def test_two_places_for_one_figure_give_one_line(tmp_path: Path) -> None:
     assert writer.made[-1].left_out == ("figures, number 2: an earlier one is the height already",)
 
 
+def test_a_guide_lists_twelve_figures_and_the_rest_is_recorded_as_left_out(tmp_path: Path) -> None:
+    named = {
+        "wheel radius": "WHEEL_RADIUS_MM", "wheel diameter": "WHEEL_DIAMETER_MM",
+        "distance between the wheels": "WHEEL_TRACK_MM", "mass": "TOTAL_MASS_KG",
+        "height of the centre of mass": "COM_HEIGHT_MM", "length": "TOTAL_LENGTH_MM",
+        "width": "TOTAL_WIDTH_MM", "height": "TOTAL_HEIGHT_MM",
+        "clearance to the ground": "GROUND_CLEARANCE_MM", "running time": "RUN_TIME_MIN",
+        "turning angle": "PAN_RANGE_DEG", "tilting angle": "TILT_RANGE_DEG",
+        "load it carries": "PAYLOAD_KG",
+    }  # fmt: skip
+    sizes = "W = 6.0\nL = 8.0\nH = 2.0\n" + "".join(f"{one} = 6.0\n" for one in named.values())
+    figures = [
+        whole.fact(name, what=what, line=n + 4) for n, (what, name) in enumerate(named.items())
+    ]
+    told = Say(answer=whole.texts(figures=figures))
+    changed: dict[str, bytes | None] = {whole.SIZES: sizes.encode()}
+    made, _, writer, _ = _attempt(tmp_path, *list(_good().values())[:2], told, changed=changed)
+    assert [one.label.lower() for one in made.guide.facts] == list(named)[:12]
+    assert writer.made[-1].left_out == ("figures: a guide lists 12 of them, so 1 is left out",)
+
+
 def test_print_settings_of_a_design_that_prints_nothing_are_dropped(tmp_path: Path) -> None:
     setting = whole.fact("LAYER_MM", what="layer height", line=1)
     told = Say(answer=whole.texts(print_settings=[setting]))

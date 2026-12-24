@@ -873,9 +873,13 @@ class Telling:
             else:
                 changed[name] = text
         if isinstance(given, Texts):
+            figures = self._read("figures", given.figures, FIGURES, left)
+            if (over := len(figures) - MOST_FIGURES) > 0:
+                rest = "1 is" if over == 1 else f"{over} are"
+                left.append(f"figures: a guide lists {MOST_FIGURES} of them, so {rest} left out")
             changed["facts"] = tuple(
                 Fact(source=FromRun(kind="run", file=one.file), label=one.label, value=one.value)
-                for one in self._read("figures", given.figures, FIGURES, left)[:MOST_FIGURES]
+                for one in figures[:MOST_FIGURES]
             )
             settings = given.print_settings
             if settings and not self.guide.prints:
