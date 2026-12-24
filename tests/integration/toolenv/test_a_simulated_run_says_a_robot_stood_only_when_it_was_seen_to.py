@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import robotsim_rig
 from robot_fixture import ROBOT, assumed, said, write_robot
-from robotsim_rig import play
+from robotsim_rig import ask, play
 
 pytestmark = pytest.mark.integration
 
@@ -20,7 +21,7 @@ FREE = {"a": {"off": 1}, "b": {"off": 1}}
 ASLEEP = {"a": {"standby": 1}, "b": {"standby": 1}}
 
 
-def _outcome(where: Path, changes: list[Any], asked: str = "seconds=1.5") -> tuple[str, str, Any]:
+def _outcome(where: Path, changes: list[Any], asked: str = "seconds=2.5") -> tuple[str, str, Any]:
     found, _, _ = play(where, write_robot(where), changes, asked)
     return found["outcome"]["value"], found["outcome"]["reason"], found
 
@@ -40,18 +41,18 @@ def test_a_run_simulated_whole_and_upright_stood(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("changes", "asked", "why"),
     [
-        ([(1200, {"ended": "adc_input"})], "seconds=2", "cut short at 1.201 s of 2.000 s"),
-        ([(700, {"resets": 1})], "seconds=1.5", "the chip reset itself"),
+        ([(1200, {"ended": "adc_input"})], "seconds=3", "cut short at 1.201 s of 3.000 s"),
+        ([(700, {"resets": 1})], "seconds=2.5", "the chip reset itself"),
         ([(700, {"watch": {"failed_checks": 1}}), (800, {"watch": {"failed_checks": 0}})],
-         "seconds=1.5", "self-check failed 0.700 s"),
-        ([(0, {"watch": {"failed_checks": 7}})], "seconds=1.5", "never read as passed"),
-        ([(1499, ASLEEP)], "seconds=1.5", "switched off at the end"),
+         "seconds=2.5", "self-check failed 0.700 s"),
+        ([(0, {"watch": {"failed_checks": 7}})], "seconds=2.5", "never read as passed"),
+        ([(2499, ASLEEP)], "seconds=2.5", "switched off at the end"),
         # The last millisecond is part of the run: evidence that ends in it is cut short.
-        ([(1499, {"ended": "adc_input"})], "seconds=1.5", "cut short at 1.500 s of 1.500 s"),
-        ([(0, ASLEEP)], "seconds=1.5", "never drove or held a motor"),
-        ([(0, ASLEEP), (900, {"a": {"brake": 1}, "b": {"brake": 1}})], "seconds=1.5",
-         "free for less than 1 s"),
-        ([], "seconds=1.1, tilt=0.0002", "had not fallen yet"),
+        ([(2499, {"ended": "adc_input"})], "seconds=2.5", "cut short at 2.500 s of 2.500 s"),
+        ([(0, ASLEEP)], "seconds=2.5", "never drove or held a motor"),
+        ([(0, ASLEEP), (900, {"a": {"brake": 1}, "b": {"brake": 1}})], "seconds=2.5",
+         "free for less than 2 s"),
+        ([], "seconds=2.1, tilt=1e-7", "had not fallen yet"),
     ],
 )  # fmt: skip
 def test_a_run_that_could_hide_a_fall_is_not_decided(
@@ -59,8 +60,48 @@ def test_a_run_that_could_hide_a_fall_is_not_decided(
 ) -> None:
     value, reason, found = _outcome(tmp_path, changes, asked)
     assert (value, why in reason) == ("not decided", True), reason
-    if "of 2.000 s" in why:
+    if "of 3.000 s" in why:
         assert found["tilt_in_the_last_second"] is None, "the last second was never simulated"
+
+
+BREAKS = """
+import machine
+advance, steps = machine.Machine.advance, []
+def breaks(self, *given):
+    steps.append(1)
+    if len(steps) == 700:
+        self.data.qvel[0] = math.nan
+    advance(self, *given)
+machine.Machine.advance = breaks
+"""
+
+
+def test_a_run_in_which_the_physics_broke_down_is_cut_short_and_never_stood(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MuJoCo then puts the robot back upright, and it would look as if it had stood."""
+    monkeypatch.setattr(robotsim_rig, "PLAY", BREAKS + robotsim_rig.PLAY)
+    value, reason, found = _outcome(tmp_path, [])
+    assert value == "not decided" and "the physics broke down: bad" in reason
+    assert found["spoiled_by"] != []
+
+
+DRIFT = """
+import loop
+from traces import Traces
+from wiring import read_wiring
+robot = read_robot(sys.argv[2])
+found = loop.simulate(robot, read_wiring(sys.argv[3], robot.motors), sys.argv[4], loop.FREE_S,
+                      record=(traces := Traces(robot, {"left": "a", "right": "b"}, {})).add,
+                      avrsim=sys.argv[5])
+out([found["outcome"]["value"], traces.found()["stood"]["drift"] is not None])
+"""
+
+
+def test_a_robot_free_just_long_enough_to_stand_has_its_drift_taken(tmp_path: Path) -> None:
+    _outcome(tmp_path, [], "seconds=0.1")  # writes the played board and its plan
+    given = (tmp_path / name for name in ("robot.json", "wiring.net", "plan.json", "player"))
+    assert ask(DRIFT, *given) == ["stood", True]
 
 
 def test_resets_and_failed_self_checks_stand_at_the_top_of_the_answer(tmp_path: Path) -> None:
@@ -129,7 +170,7 @@ def test_switched_off_is_told_from_no_command_just_now(
     if says is not None:
         robot["firmware"]["motors_on"] = said("motors_on:uint8")
         change["watch"] = {"motors_on": says}
-    asked = "seconds=1.5, pushes=(loop.Push(0.1, 0.0),)"
+    asked = "seconds=2.5, pushes=(loop.Push(0.1, 0.0),)"
     tmp_path.mkdir(exist_ok=True)
     found, _, _ = play(
         tmp_path, write_robot(tmp_path, robot),

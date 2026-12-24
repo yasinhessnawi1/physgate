@@ -46,6 +46,9 @@ from wiring import read_wiring  # noqa: E402
 MAX_SECONDS = 600.0
 #: How long at the end "at the end" is.
 LAST_S = 1.0
+#: A robot must have been free this long to be called standing, which is as long as its drift is
+#: taken over: none is said to stand whose rolling away was not looked at.
+FREE_S = 2.0
 #: A robot leaning more than this in its last second is not called standing. Our own figure.
 UPRIGHT_DEG = 10.0
 STOOD, FELL, NOT_DECIDED = "stood", "fell", "not decided"
@@ -123,6 +126,26 @@ class Lay:
     held_s: float
 
 
+@dataclass(frozen=True)
+class Lift:
+    """How a robot is started by hand: leant on its feet, still, then lifted upright and let go.
+
+    From power-on it leans at ``rests_at`` on its own for ``still_s``. Then a hand turns it upright
+    over ``over_s`` and steadies it there for ``held_s``. The motors may start in the hand, and it
+    opens only when they have: nobody lets go of a robot that does nothing.
+    """
+
+    rests_at: float
+    still_s: float
+    over_s: float
+    held_s: float
+
+    @property
+    def lasts_s(self) -> float:
+        """How long the hand needs at least."""
+        return self.still_s + self.over_s + self.held_s
+
+
 def board_setup(
     robot: Robot, wiring: dict[str, Any], watch: list[dict[str, str]]
 ) -> tuple[dict[str, Any], dict[str, float]]:
@@ -178,6 +201,10 @@ class Seen:
     hand_from: float = 0.0
     turned: float = 0.0
     faced: float = 0.0
+    #: How it leant when a hand took it to lift it.
+    lifted_from: float | None = None
+    #: Where on the floor it was let go.
+    origin: tuple[float, float] = (0.0, 0.0)
     says_on: bool | None = None
 
     def motors(self) -> str:
@@ -238,12 +265,12 @@ def outcome(seen: Seen) -> dict[str, str]:
     motors = seen.motors()
     if motors == OFF:
         return undecided("its motors were switched off at the end")
-    if len(seen.last) < LAST_S * 1000:
-        return undecided(f"it was free for less than {LAST_S:g} s")
+    assert seen.released is not None
+    if seen.done - seen.released < FREE_S * 1000:
+        return undecided(f"it was free for less than {FREE_S:g} s")
     leaning = math.degrees(max(map(abs, seen.last)))
     if leaning > UPRIGHT_DEG:
         return undecided(f"it leant {leaning:.1f} deg in its last second and had not fallen yet")
-    assert seen.released is not None
     return {
         "value": STOOD,
         "reason": f"simulated whole, {(seen.done - seen.released) / 1000:.3f} s free, its body "
@@ -272,6 +299,7 @@ def simulate(
     pushes: tuple[Push, ...] = (),
     pack: tuple[Pack, ...] = (),
     lay: Lay | None = None,
+    lift: Lift | None = None,
     faults: tuple[str, ...] = (),
     filter_shape: str = FILTER_SHAPES[0],
     hand: float = 1.0,
@@ -288,14 +316,15 @@ def simulate(
         robot: The robot (:func:`body.read_robot`).
         wiring: Its wiring (:func:`wiring.read_wiring`).
         elf: The compiled firmware.
-        seconds: How long, the firmware's start included.
+        seconds: How long, the firmware's start included; a lift's time comes on top.
         tilt: The tilt it is held at until it is let go, in radians.
         pushes: The pushes it gets after that.
         pack: What the pack's voltage becomes after that.
         lay: How a hand lays it down after that, if one does.
+        lift: How a hand starts it; None holds it still at ``tilt`` until its motors start.
         faults: What is broken on purpose (:data:`faults.FAULTS`).
         filter_shape: The shape of the sensor's filter (:data:`FILTER_SHAPES`).
-        hand: How firm the hand is that lays it down, against :data:`machine.HAND`.
+        hand: How firm the hand is that lifts it or lays it down, against :data:`machine.HAND`.
         stop_after_fall: End the run this long after a fall; None runs it to its end.
         stop_only_before: Only after a fall this early (s after it is let go).
         watch: Variables of the firmware to record: (symbol, type).
@@ -314,6 +343,11 @@ def simulate(
         planned.append(("hand's letting go", lay.at_s + lay.over_s + lay.held_s))
     for what, at_s in planned:
         _within(what, at_s, 0, seconds)
+    asked_s = seconds
+    if lift is not None:
+        if lift.over_s <= 0:
+            raise RobotError("a robot is not lifted in no time at all")
+        seconds += lift.lasts_s
     it = broken(robot, wiring, faults)
     robot, wiring = it.robot, it.wiring
     says = robot.firmware
@@ -330,7 +364,7 @@ def simulate(
     )
     setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
     setup["imu"] = {**setup["imu"], "filter": filter_shape}
-    machine = Machine(robot, tilt, it.strength, hand)
+    machine = Machine(robot, tilt if lift is None else lift.rests_at, it.strength, hand)
     standby_wired = setup["driver"]["stby"] not in ("high", "low")
     waiting = sorted(pushes, key=lambda push: push.at_s)
     fading = sorted(pack, key=lambda change: change.at_s)
@@ -355,7 +389,10 @@ def simulate(
                     machine.set_pack(fading.pop(0).voltage)
                 if lay is not None:
                     _hand(machine, lay, (step - released) / 1000, seen, step)
-            felt = machine.imu_held() if released is None else machine.imu()
+            if released is None and lift is not None:
+                _lifted(machine, lift, step / 1000, tilt, seen)
+            in_place = released is None and lift is None
+            felt = machine.imu_held() if in_place else machine.imu()
             accel, gyro = it.sensed(*felt)
             volts = dict(steady)
             if "pack" in setup["analog"]:
@@ -379,10 +416,23 @@ def simulate(
                 if failed and seen.check_ready:
                     seen.check_failed = step
                 seen.check_ready |= not failed
-            if released is None and (acts or awake_ms >= AWAKE_MS):
+            started_up = acts or awake_ms >= AWAKE_MS
+            ready = lift is None or step >= round(lift.lasts_s * 1000)
+            if released is None and started_up and ready:
                 seen.released = released = step
+                machine.hold(None)
+                seen.origin = machine.place()
+                seen.faced = machine.heading()
                 for what, at_s in planned:
                     _within(what, at_s, step / 1000, seconds)
+            if released is not None or lift is not None:
+                driven, closed = driven_and_closed(answer["driver"], wiring)
+                machine.advance(driven, closed)
+                broke = machine.unstable()
+                if broke is not None:
+                    # MuJoCo may have put the robot back to where it began: this is no motion.
+                    seen.ended = f"the physics broke down: {broke}"
+                    break
             if released is not None:
                 seen.quiet = 0 if acts else seen.quiet + 1
                 if says.motors_on:
@@ -390,8 +440,6 @@ def simulate(
                 # Off is the driver put to sleep, or the firmware's own word with nothing driven.
                 off = not awake or (seen.says_on is False and not acts)
                 seen.off_ms = seen.off_ms + 1 if off else 0
-                driven, closed = driven_and_closed(answer["driver"], wiring)
-                machine.advance(driven, closed)
                 tilted = machine.tilt()
                 peak = max(peak, abs(tilted))
                 faces = machine.heading()
@@ -444,7 +492,15 @@ def simulate(
 
     return {
         "asked": {
-            "seconds": _seconds(seconds),
+            "seconds": _seconds(asked_s),
+            "lifted": None
+            if lift is None
+            else {
+                "rests_at": {"value": math.degrees(lift.rests_at), "unit": "deg"},
+                "still": _seconds(lift.still_s),
+                "over": _seconds(lift.over_s),
+                "held": _seconds(lift.held_s),
+            },
             "tilt": {"value": math.degrees(tilt), "unit": "deg"},
             "pushes": [
                 {
@@ -514,7 +570,9 @@ def simulate(
         "motors_last_went_off": (
             since(seen.done - seen.off_ms) if let_go and seen.motors() == OFF else None
         ),
-        "travelled": {"value": _moved(machine), "unit": "m"} if let_go else None,
+        "travelled": {"value": math.dist(machine.place(), seen.origin), "unit": "m"}
+        if let_go
+        else None,
         "turned": {"value": math.degrees(seen.turned), "unit": "deg"} if let_go else None,
         "largest_motor_current": {"value": most_current, "unit": "A"} if let_go else None,
         "least_pack_voltage": {"value": least_pack, "unit": "V"} if let_go else None,
@@ -535,18 +593,29 @@ def _hand(machine: Machine, lay: Lay, since_let_go: float, seen: Seen, step: int
     if into >= lay.over_s + lay.held_s:
         machine.hold(None)
         return
-    way = lay.tilt - seen.hand_from
-    # Eased in and out: a hand that starts and stops at once jolts the sensor out of its range.
-    done = math.pi * min(1.0, into / lay.over_s)
-    machine.hold(
-        seen.hand_from + way * (1 - math.cos(done)) / 2,
-        way * math.sin(done) * math.pi / (2 * lay.over_s),
-    )
+    machine.hold(*_eased(seen.hand_from, lay.tilt, into / lay.over_s, lay.over_s))
 
 
-def _moved(machine: Machine) -> float:
-    """How far it is from where it was let go, along the floor."""
-    return math.hypot(float(machine.data.qpos[0]), float(machine.data.qpos[1]))
+def _eased(start: float, end: float, share: float, over_s: float) -> tuple[float, float]:
+    """The tilt and the rate of a hand ``share`` of the way through a turn that takes ``over_s``.
+
+    Eased in and out: a hand that starts and stops at once jolts the sensor out of its range.
+    """
+    way, done = end - start, math.pi * min(1.0, max(0.0, share))
+    tilt = start + way * (1 - math.cos(done)) / 2
+    return tilt, way * math.sin(done) * math.pi / (2 * over_s)
+
+
+def _lifted(
+    machine: Machine, lift: Lift, since_power_on: float, upright: float, seen: Seen
+) -> None:
+    """Move the hand that starts the robot on by a millisecond, once it has taken hold."""
+    if since_power_on < lift.still_s:
+        return
+    if seen.lifted_from is None:
+        seen.lifted_from = machine.tilt()
+    share = (since_power_on - lift.still_s) / lift.over_s
+    machine.hold(*_eased(seen.lifted_from, upright, share, lift.over_s))
 
 
 def _seconds(value: float) -> dict[str, Any]:
@@ -579,8 +648,9 @@ def _row(
         "laid": seen.laid is not None,
         "tilt": math.degrees(machine.tilt()),
         "tilt_rate": math.degrees(machine.tilt_rate()),
-        "x": float(machine.data.qpos[0]),
-        "y": float(machine.data.qpos[1]),
+        # From where it was let go.
+        "x": machine.place()[0] - seen.origin[0],
+        "y": machine.place()[1] - seen.origin[1],
         "heading": math.degrees(machine.heading()),
         # Turned in all since it was let go; a heading starts again after half a turn.
         "turned": math.degrees(seen.turned),

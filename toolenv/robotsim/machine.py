@@ -185,6 +185,17 @@ class Machine:
         frame = self.data.xmat[self.body].reshape(3, 3)
         return math.atan2(frame[1, 0], frame[0, 0])
 
+    def place(self) -> tuple[float, float]:
+        """Where on the floor it is."""
+        return float(self.data.qpos[0]), float(self.data.qpos[1])
+
+    def unstable(self) -> str | None:
+        """What MuJoCo warned of, if it did: it may have reset the robot to its start."""
+        for kind, warning in enumerate(self.data.warning):
+            if warning.number:
+                return str(mujoco.mjtWarning(kind).name).removeprefix("mjWARN_").lower()
+        return None
+
     def energy(self) -> float:
         """Kinetic and potential energy together, in joules."""
         rotors = self.robot.rotor_cross * self.tilt_rate() * self.data.qvel[self.shaft_rate].sum()

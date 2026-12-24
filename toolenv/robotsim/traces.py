@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from body import SIDES, Robot  # noqa: E402 - the line above finds it
 from faults import CONTROL, ELECTRICAL, MECHANICAL, SIGNALS  # noqa: E402
+from loop import FREE_S  # noqa: E402
 from quantities import Reader, RobotError, fields  # noqa: E402
 
 #: Traces that leave their limits in the same millisecond are listed in this order.
@@ -63,8 +64,9 @@ OURS: dict[str, tuple[float, str]] = {
 _SHOWN = {"deg": 180 / math.pi, "ms": 1e3, "%": 1e2}
 #: One sample of a trace in this many milliseconds is kept to be drawn.
 EVERY_MS = 10
-#: Drift and rocking are taken over this long at the end of a run.
-END_S = 2.0
+#: Drift and rocking are taken over this long at the end of a run, the least a robot must have
+#: been free to be called standing.
+END_S = FREE_S
 #: Leaning more than this the robot is on its way down, and how it stood is over.
 STANDING_DEG = 30.0
 #: A robot must have stood this long for its motors' work to be compared.

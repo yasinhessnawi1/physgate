@@ -56,6 +56,33 @@ def test_a_robot_laid_down_by_hand_rests_there_and_is_not_called_fallen(tmp_path
     assert awake["motors_at_the_end"] == "on" and awake["motors_last_went_off"] is None
 
 
+def test_a_robot_is_started_from_its_feet_by_a_hand_that_lets_go_when_the_motors_run(
+    tmp_path: Path,
+) -> None:
+    lift = "lift=loop.Lift(math.radians(-32), 0.5, 0.5, 0.3)"
+    woken = [(0, ASLEEP), (900, {"a": {"brake": 1}, "b": {"brake": 1}})]
+    found, rows, given = play(
+        tmp_path, write_robot(tmp_path), woken, f"seconds=2.2, {lift}"
+    )  # fmt: skip
+    # The motors run from 0.9 s on, and the hand is done at 1.3 s.
+    assert found["let_go_after_power_on"]["value"] == pytest.approx(1.3, abs=0.002)
+    assert found["asked"]["lifted"]["rests_at"]["value"] == pytest.approx(-32)
+    still, turning, up = (given[step] for step in (400, 750, 1290))
+    assert still["accel_g"][0] / still["accel_g"][2] == pytest.approx(
+        math.tan(math.radians(32)), rel=0.1
+    )
+    assert abs(still["gyro_dps"][1]) < 1 < 40 < abs(turning["gyro_dps"][1]) < 200
+    let_go = next(row for row in rows if row["released"])
+    assert abs(up["accel_g"][0]) < 0.05 and abs(let_go["tilt"]) < 1
+    assert let_go["x"] == pytest.approx(0, abs=1e-3), "its way counts from the letting go"
+    never, _, _ = play(tmp_path / "b", write_robot(tmp_path / "b"), [(0, ASLEEP)],
+                       f"seconds=1, {lift}")  # fmt: skip
+    assert never["let_go_after_power_on"] is None and never["outcome"]["value"] == "not decided"
+    late, _, _ = play(tmp_path / "c", write_robot(tmp_path / "c"), [(0, ASLEEP), (1600, FREE)],
+                      f"seconds=1, {lift}".replace("0.3)", "0.1)"))  # fmt: skip
+    assert late["let_go_after_power_on"] is None or late["let_go_after_power_on"]["value"] > 1.6
+
+
 def test_a_run_can_stop_a_while_after_the_fall(tmp_path: Path) -> None:
     asked = "seconds=8, tilt=0.1, stop_after_fall=0.25"
     found, rows, _ = play(tmp_path, write_robot(tmp_path), [(5, FREE)], asked)
