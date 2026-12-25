@@ -115,6 +115,10 @@ def test_the_writer_says_all_of_it_by_itself_and_not_because_a_checker_refused_i
     guide = _with_switch(_drafted(changed).guide)
     assert plugs.HOLD in _asks(guide, plugs.PLUG_TITLE)
     assert "does not record how much direct current" in _asks(guide, plugs.FUSE_TITLE)
+    ours = [one for one in guide.wiring if plugs.of_the_plug(guide, one)]
+    assert [{wire.start: wire.end for wire in one.wires} for one in ours] == [
+        {"contact marked +": "/PACK", "contact marked \u2212": "GND"}
+    ]
     steps = plugs.plug_steps(guide)
     assert steps
     assert all(one.stops and (one.text or "").startswith(plugs.PLUG_YET) for one in steps)
@@ -352,8 +356,14 @@ def test_a_contact_is_told_by_the_mark_on_the_part_and_not_by_its_number(tmp_pat
             one.model_copy(update={"end": {"/PACK": "GND", "GND": "/PACK"}[one.end]})
             for one in step.wires
         )
+        plus, minus = step.wires
+        bridged = (plus.model_copy(update={"end": "GND"}), minus)
         numbered = tuple(one.model_copy(update={"start": "1"}) for one in step.wires)
-        for wires, why in ((swapped, "the wrong way round"), (numbered, "no mark")):
+        for wires, why in (
+            (swapped, "the wrong way round"),
+            (bridged, "the wrong way round"),
+            (numbered, "no mark"),
+        ):
             changed = tuple(
                 step.model_copy(update={"wires": wires}) if one == step else one
                 for one in guide.wiring

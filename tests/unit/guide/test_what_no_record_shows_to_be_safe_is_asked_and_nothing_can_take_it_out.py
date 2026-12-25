@@ -244,8 +244,7 @@ def test_a_line_whose_name_no_page_can_print_is_asked_about_in_the_guide_s_own_w
     )
     said = said[: -len("  ))\n")] + nets + "  ))\n"
     guide = _drafted({rig.NETLIST: said.encode()}).guide
-    (line,) = plugs.unmeasured(guide)
-    assert line.startswith("\u201cnet ")
+    assert [one.startswith("\u201cnet ") for one in plugs.unmeasured(guide)] == [True]
     assert "fuse out" not in guide.model_dump_json()
     assert check._quotes(guide) == []
 
@@ -291,6 +290,11 @@ def test_the_checker_finds_a_switch_whose_line_has_no_check_by_itself(left_out: 
     )  # fmt: skip
     wanted = {"out": ("\u201c/VSW\u201d",), "in": ("\u201c/PACK\u201d",), "none": ()}[left_out]
     assert plugs.behind_switches(held) == wanted
+    # The guide itself names none of them, and all the same it is asked about them.
+    assert held.unmeasured == ()
+    assert any("no check covers these" in one for one in plugs.asked(held)) is bool(wanted)
+    missed = any("names the lines that no check covers" in one for one in check._stops(held))
+    assert missed is bool(wanted)
 
 
 # -- what is taken out ---------------------------------------------------------------------------
@@ -412,6 +416,13 @@ def test_every_question_is_missed(tmp_path: Path) -> None:
             edited = step.model_copy(update=change)
             steps = (*guide.assembly[:at], edited, *guide.assembly[at + 1 :])
             assert _why(guide.model_copy(update={"assembly": steps})), (step.id, change)
+    # One beside the work is read after it, or never.
+    first = guide.assembly[0]
+    beside = first.model_copy(
+        update={"remarks": ("Ask someone who knows the design which sleeve fits.",)}
+    )
+    late = guide.model_copy(update={"assembly": (beside, *guide.assembly[1:])})
+    assert any("asks its question after work" in one for one in _why(late))
     # What each page says of why it stops is every question, and none of them alone may go.
     for name in ("program", "tests"):
         steps = _lists(guide)[name].steps
