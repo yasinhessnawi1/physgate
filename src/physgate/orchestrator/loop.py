@@ -4634,13 +4634,24 @@ class Loop:
         return self._module_sessions(raised.module, line.seq)
 
     def _contract_item_for(self, tested: ContractTested, item_id: str, *, ts: str) -> QueueItem:
-        """The item a failed contract lists, from the record as it stood at the result.
+        """The item a failed contract lists, from the record as it stood when the item was raised.
 
         The one builder, so the item a decision is taken on is held to it whole. Its links are the
         sessions of every attempt merged in either module's directory before the result, of the
-        subtasks that stood in the plan then: a later restart of another module replaces sizing's
-        closing pass, and the item still links its session.
+        subtasks that stood in the plan at the item's own line, or that stand now for an item not
+        raised yet. A restart of another module replaces sizing's closing pass: an item raised
+        before it still links that pass's session, and one raised after it never did, also where
+        the result came before the restart.
         """
+        line = next(
+            (
+                e.seq
+                for e in self.log.events
+                if isinstance(e, ContractItemRaised) and e.item_id == item_id
+            ),
+            None,
+        )
+        order = self.state.order if line is None else order_at(self.state, line)
         pair = tested.result.pair
         dirs = {
             self.state.subtasks[s.subtask_id].plan.module_dir
@@ -4648,7 +4659,7 @@ class Loop:
         }
         trajectories = tuple(
             attempt.session.trajectory
-            for subtask_id in order_at(self.state, tested.seq)
+            for subtask_id in order
             if self.state.subtasks[subtask_id].plan.module_dir in dirs
             for attempt in self.state.subtasks[subtask_id].attempts
             if attempt.merged is not None
@@ -4658,13 +4669,12 @@ class Loop:
         )
         start = next((e.spec_commit for e in self.log.events if isinstance(e, Decomposed)), "")
         raised = len(self.state.items_of(pair))
-        own = item_id in self.state.contract_items
         return contract_item(
             item_id=item_id,
             run_id=self.config.run_id,
             tested=tested,
             rulings=tuple(self.state.rulings_of(tested)),
-            round_=raised if own else raised + 1,
+            round_=raised + 1 if line is None else raised,
             run_span=(start or tested.commit, tested.commit),
             trajectories=trajectories,
             ts=ts,
@@ -4738,9 +4748,10 @@ class Loop:
         Candidates are the domain modules that merged with an attempt left to reopen at: one
         that merged on its fix, or at the last attempt number, has none, and the propagation check
         judges its nodes as written.
-        A module whose order its reviewer could not read whole is owed none either: the check
-        judges its edges as they stand. With ``every``, each done domain module's edges, owed or
-        not: what the integration item names.
+        A module whose order its reviewer could not read whole is owed the last closing pass's
+        part of it, or none where that does not fit either: the check judges its edges as they
+        stand. With ``every``, each done domain module's edges, owed or not: what the integration
+        item names.
         """
         state = replay(events)
         closing = state.closing_pass()
@@ -4766,17 +4777,20 @@ class Loop:
         found = owed(lines, change_sets, passes, candidates)
         if every:
             return found
-        return {
-            s: edges
-            for s, edges in found.items()
-            if fits_one_read(
-                person_order_text(
-                    follow_up_order(
-                        lines, change_sets, passes, edges, state.subtasks[s].attempts[-1].number
-                    )
-                )
-            )
-        }
+
+        def fits(subtask_id: str, edges: Sequence[OwedEdge]) -> bool:
+            merged_at = state.subtasks[subtask_id].attempts[-1].number
+            order = follow_up_order(lines, change_sets, passes, edges, merged_at)
+            return fits_one_read(person_order_text(order))
+
+        last = owed(lines, change_sets, {closing}, candidates)
+        owes: dict[str, tuple[OwedEdge, ...]] = {}
+        for subtask_id, edges in found.items():
+            if fits(subtask_id, edges):
+                owes[subtask_id] = edges
+            elif subtask_id in last and fits(subtask_id, last[subtask_id]):
+                owes[subtask_id] = last[subtask_id]
+        return owes
 
     def _follow_ups_told(self) -> str | None:
         """Each module sizing's closing pass reached, its edges, and how its follow-up ended.
