@@ -499,3 +499,78 @@ def test_a_robot_that_is_not_described_whole_is_refused(
 ) -> None:
     answer = ask(REFUSED, _robot(tmp_path, **changed))
     assert answer is not None and said in answer
+
+
+FACING = """
+machine = Machine(read_robot(sys.argv[2]))
+found = []
+for turned in (0, 60, 90, 150, 180, 270):
+    for lean in (-100, -30, 5, 80, 100):
+        # First leaning about its own axle, then the whole robot turned about the upright.
+        a, b = math.radians(turned) / 2, math.radians(lean) / 2
+        machine.data.qpos[2] = 1.0
+        machine.data.qpos[3:7] = [math.cos(a) * math.cos(b), -math.sin(a) * math.sin(b),
+                                  math.cos(a) * math.sin(b), math.sin(a) * math.cos(b)]
+        machine.settled()
+        off = math.remainder(math.degrees(machine.heading()) - turned, 360)
+        found.append([lean, math.degrees(machine.tilt()), off])
+out(found)
+"""
+
+
+def test_a_robot_leans_as_much_whichever_way_it_faces_and_faces_the_same_however_it_leans(
+    tmp_path: Path,
+) -> None:
+    for lean, tilt, off in ask(FACING, write_robot(tmp_path)[0]):
+        assert tilt == pytest.approx(lean, abs=1e-6)
+        assert off == pytest.approx(0, abs=1e-6)
+
+
+HELD_TURNED = """
+machine = Machine(read_robot(sys.argv[2]))
+half = math.radians(float(sys.argv[3])) / 2
+machine.data.qpos[3:7] = [math.cos(half), 0, 0, math.sin(half)]
+machine.settled()
+machine.hold(math.radians(10))
+worst = 0
+for _ in range(1500):
+    machine.advance(FREE, FREE)
+    worst = max(worst, abs(math.degrees(machine.tilt())))
+out([math.degrees(machine.tilt()), worst])
+"""
+
+
+@pytest.mark.parametrize("turned", [0, 100, 180])
+def test_a_hand_holds_a_robot_at_its_tilt_after_the_robot_has_turned_in_it(
+    tmp_path: Path, turned: float
+) -> None:
+    """Past a quarter turn a hand that takes the room's front for the robot's throws it over."""
+    ends, worst = ask(HELD_TURNED, write_robot(tmp_path)[0], str(turned))
+    assert ends == pytest.approx(10, abs=0.5) and worst < 12
+
+
+TILTED = """
+from traces import Traces
+robot = read_robot(sys.argv[2])
+machine = Machine(robot)
+limit = {"sensor_difference": {"value": 1, "unit": "deg", "source": "a test"}}
+traces = Traces(robot, {"left": "a", "right": "b"}, limit)
+row = {"gyro_dps": {"true": [0, 0, 0], "given": [0, 0, 0]},
+       "accel_g": {"true": [0, 0, 1], "given": [0, 0, 1]}}
+traces._sensor(1, row)
+out([machine.imu_held()[0], traces.checks["mounting"].worst])
+"""
+
+
+@pytest.mark.parametrize("mounting", ["x forward, z up", "x back, z up"])
+def test_a_sensor_board_with_its_front_edge_up_reads_a_robot_that_leans_back(
+    tmp_path: Path, mounting: str
+) -> None:
+    where = _robot(
+        tmp_path, imu__tilted=stated(2, "deg"), imu__mounting=way(mounting, "x left, z up")
+    )
+    accel, turned_round = ask(TILTED, where)
+    ahead = accel[0] if mounting == "x forward, z up" else -accel[0]
+    assert math.degrees(math.atan2(-ahead, accel[2])) == pytest.approx(-2)
+    # A board a little off level is no board that sits the wrong way round.
+    assert turned_round == pytest.approx(0 if mounting == "x forward, z up" else 180, abs=1e-4)

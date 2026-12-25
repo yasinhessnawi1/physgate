@@ -39,6 +39,9 @@ PUSH_S = 0.002
 #: steadies the turning (N m s/rad), and how it keeps the robot in its place (N s/m). Stiff
 #: beside the robot's own weight and motors, soft beside a millisecond. Our own figures.
 HAND = (30.0, 0.5, 40.0)
+#: How firmly a hand that also keeps the robot from turning on the spot does so (N m s/rad): the
+#: wheels' whole grip on the floor then turns it by some fifteen degrees a second. Our own figure.
+AGAINST_TURNING = 2.0
 
 
 class PackError(Exception):
@@ -91,6 +94,8 @@ class Machine:
         self.robot = robot
         self.strength = strength * np.ones(2)
         self.hand = hand
+        #: Whether the hand also keeps the robot from turning on the spot.
+        self.against_turning = False
         try:
             self.model = mujoco.MjModel.from_xml_string(model_xml(robot))
         except ValueError as error:
@@ -172,18 +177,26 @@ class Machine:
     # ---- what the robot does ------------------------------------------------------------------
 
     def tilt(self) -> float:
-        """The body's tilt from upright, forward positive, in radians."""
-        up = self.data.xmat[self.body].reshape(3, 3)
-        return math.atan2(up[0, 2], up[2, 2])
+        """The body's tilt from upright about its own axle, forward positive, in radians.
+
+        Taken on the body's own axes and not on the room's: a robot that has turned round leans
+        forward where it faces, and a hand that took the room's front for its own would then
+        push it over.
+        """
+        up = self.data.xmat[self.body].reshape(3, 3)[2]
+        return math.atan2(-up[0], up[2])
 
     def tilt_rate(self) -> float:
         """The body's rate about its own y axis."""
         return float(self.data.qvel[4])
 
     def heading(self) -> float:
-        """Which way the robot faces from above, left positive, in radians."""
-        frame = self.data.xmat[self.body].reshape(3, 3)
-        return math.atan2(frame[1, 0], frame[0, 0])
+        """Which way the robot faces from above, left positive, in radians.
+
+        By its axle, which points the same way however far the robot leans; its front does not.
+        """
+        axle = self.data.xmat[self.body].reshape(3, 3)[:, 1]
+        return math.atan2(-axle[0], axle[1])
 
     def place(self) -> tuple[float, float]:
         """Where on the floor it is."""
@@ -291,6 +304,10 @@ class Machine:
         across = data.xmat[self.body].reshape(3, 3)[:, 1]
         data.xfrc_applied[self.body, 3:6] += moment * across
         data.xfrc_applied[self.body, 0:2] -= staying * data.qvel[0:2]
+        if self.against_turning:
+            # The body's rate about the room's upright, from its rates about its own axes.
+            about = float(data.xmat[self.body].reshape(3, 3)[2] @ data.qvel[3:6])
+            data.xfrc_applied[self.body, 5] -= AGAINST_TURNING * about
 
     def _healthy(self, driven: Mapping[str, float], closed: Mapping[str, float], rates: Any) -> Any:
         """Each motor's current as the design has it, at the pack's voltage as it is."""

@@ -117,6 +117,8 @@ class FirmwareSays:
     update_period: float | None = None
     #: A variable that is 0 while it has switched its motors off: (symbol, type).
     motors_on: tuple[str, str] | None = None
+    #: A variable that is 0 while it has given its inertial sensor up: (symbol, type).
+    sensor_ready: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,8 @@ class Robot:
     meshes: list[str]
     imu_place: Any
     imu_axes: Any
+    #: The same axes as the board's mounting has them, without its small tilt in its seat.
+    imu_mounted: Any
     imu_accel_zero: Any
     imu_gyro_zero: Any
     wheel_friction: float
@@ -262,7 +266,7 @@ def _firmware(reader: Reader, raw: Any) -> FirmwareSays:
         raw,
         "firmware",
         ("self_check",),
-        ("mounting", "drives_forward", "counts", "update_period", "motors_on"),
+        ("mounting", "drives_forward", "counts", "update_period", "motors_on", "sensor_ready"),
     )
 
     def stated(value: Any, where: str, allowed: tuple[str, ...]) -> str:
@@ -303,6 +307,9 @@ def _firmware(reader: Reader, raw: Any) -> FirmwareSays:
         else None,
         motors_on=_symbol(reader, given["motors_on"], "firmware.motors_on")
         if "motors_on" in given
+        else None,
+        sensor_ready=_symbol(reader, given["sensor_ready"], "firmware.sensor_ready")
+        if "sensor_ready" in given
         else None,
     )
 
@@ -383,8 +390,21 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
         raise RobotError("meshes is not a list of files")
     meshes = [beside(path, name, f"meshes[{i}]") for i, name in enumerate(names)]
 
-    imu = fields(raw["imu"], "imu", ("place", "mounting"), ("accel_zero", "gyro_zero"))
+    imu = fields(raw["imu"], "imu", ("place", "mounting"), ("accel_zero", "gyro_zero", "tilted"))
     axes = mounted(reader.choice(imu["mounting"], "imu.mounting", MOUNTINGS))
+    # Turned about the robot's y axis so that the edge toward its front sits higher.
+    raised = (
+        reader.number(imu["tilted"], "imu.tilted", "angle", low=-math.inf)
+        if "tilted" in imu
+        else 0.0
+    )
+    up = np.array(
+        [
+            [math.cos(raised), 0, -math.sin(raised)],
+            [0, 1, 0],
+            [math.sin(raised), 0, math.cos(raised)],
+        ]
+    )
 
     def zero(name: str, dimension: str) -> Any:
         """The sensor's reading at rest on each of its axes; none where nothing is said."""
@@ -425,7 +445,8 @@ def read_robot(path: str, overrides: dict[str, float | str] | None = None) -> Ro
         hulls=hulls,
         meshes=meshes,
         imu_place=np.array(reader.numbers(imu["place"], "imu.place", "length", (3,))),
-        imu_axes=axes,
+        imu_axes=axes @ up.T,
+        imu_mounted=axes,
         imu_accel_zero=zero("accel_zero", "acceleration"),
         imu_gyro_zero=zero("gyro_zero", "angular rate"),
         wheel_friction=number(given["friction"], "wheels.friction", "number"),

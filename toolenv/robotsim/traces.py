@@ -190,8 +190,10 @@ class Traces:
         self.channel = channel
         self.says = says = robot.firmware
         self.axes = robot.imu_axes
+        #: As its mounting has them: a board a little off level in its seat is not turned round.
+        self.mounted = robot.imu_mounted
         #: The sensor's axes on the robot as the firmware takes them.
-        self.taken = robot.imu_axes if says.mounting is None else says.mounting
+        self.taken = robot.imu_mounted if says.mounting is None else says.mounting
         self.checks: dict[str, Check] = {}
 
         def check(key: str, role: str, what: str, name: str, **more: bool) -> None:
@@ -366,7 +368,7 @@ class Traces:
 
     def _sensor(self, at: int, row: dict[str, Any]) -> None:
         # The angle the board would have to be turned by to sit as the firmware takes it.
-        half = (float(np.trace(self.taken.T @ self.axes)) - 1) / 2
+        half = (float(np.trace(self.taken.T @ self.mounted)) - 1) / 2
         self._see("mounting", at, math.degrees(math.acos(max(-1.0, min(1.0, half)))))
         # The turning rate about the wheels' axis and the acceleration along the robot.
         for name, kind, axis in (("turning rate", "gyro_dps", 1), ("acceleration", "accel_g", 0)):

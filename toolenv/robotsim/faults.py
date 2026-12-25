@@ -89,7 +89,10 @@ def _sensor(device: str, how: str) -> Callable[[Broken], None]:
 
 
 def _turned(it: Broken) -> None:
-    it.robot = replace(it.robot, imu_axes=it.robot.imu_axes * [[-1.0], [-1.0], [1.0]])
+    half = [[-1.0], [-1.0], [1.0]]
+    it.robot = replace(
+        it.robot, imu_axes=it.robot.imu_axes * half, imu_mounted=it.robot.imu_mounted * half
+    )
 
 
 def _creeps(it: Broken) -> None:
