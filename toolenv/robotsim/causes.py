@@ -130,7 +130,12 @@ def read_built(path: str, programs: dict[str, Program], where: str) -> dict[str,
     program in it is held to the case: the same source files by their digests, the same project
     and environment, and an ELF of the digest the record gives, which is copied as it is read.
     """
-    raw = fields(read_json(path, "built"), "built", ("kind", "version", "toolchain", "programs"))
+    raw = fields(
+        read_json(path, "built"),
+        "built",
+        ("kind", "version", "toolchain", "programs"),
+        ("not_shown",),
+    )
     if (raw["kind"], raw["version"]) != ("robot_programs", 1):
         raise RobotError("built is no record of built programs")
     if not isinstance(raw["programs"], dict):

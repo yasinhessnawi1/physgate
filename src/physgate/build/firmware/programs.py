@@ -4,14 +4,17 @@ A case (``toolenv/robotsim/scenarios.py``) names programs by their sources, and 
 is built. The simulation imports nothing of the harness and runs no build: this command builds
 them, in the containment a finished run's image is built in
 (:func:`physgate.build.firmware.run.built`: the tool environment read, one folder written, no
-network, no home), and writes each ELF beside one record of the bytes it was built from. The
+network, no home), and writes each ELF beside one record of the sources the build was given. The
 simulation holds the sources and the ELF to that record; without one it says that the sources
-were given and not checked, and names no proven cause.
+were given and not checked, and names no proven cause. The record shows that these sources and
+nothing else of the design went into the build, and that the build left them as they were. It
+does not show that they alone decide the ELF, and says so (:data:`NOT_SHOWN`).
 
 A project's ``platformio.ini`` can name code to run. The containment holds such code; it is
 refused besides, because code that runs in a build can put anything into the image, and the
 image would then not be the listed sources. So the file is read by a closed list: the options
-and flags named here and no other, only the pinned platform, and no file beside the ``.ini``,
+and flags named here and no other, no character that another reader may take for the end of a
+line (:func:`plain_text`), only the pinned platform, and no file beside the ``.ini``,
 ``src`` and ``include``, where PlatformIO would find boards, libraries and their scripts.
 Where nothing contains the build on this machine, nothing is built.
 """
@@ -26,6 +29,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +57,11 @@ RECORD = "programs.json"
 INI = "platformio.ini"
 MAX_CASE_BYTES = 8 << 20
 MAX_PROGRAMS = 16
+#: What a record does not show, as it says itself.
+NOT_SHOWN = (
+    "a source can name a file of the machine it was built on, or the time of the build, and "
+    "neither is looked for or recorded"
+)
 #: Where a tool environment holds its interpreter and its compiler.
 INTERPRETER = "venv/bin/python"
 COMPILER_AT = "platformio/packages/toolchain-atmelavr/bin/avr-gcc"
@@ -97,6 +106,30 @@ class Program:
     environment: str
 
 
+def plain_text(ini: bytes) -> str:
+    """The text of a ``platformio.ini``, its lines ended the same for every reader.
+
+    PlatformIO opens the file as text, where a lone carriage return ends a line; a parser given
+    the same text as a string does not end one there. Other readers split at more: a vertical
+    tab, a form feed, the separators of Unicode. So a line ends with a line feed here, with or
+    without one carriage return before it, and every other control, format or separator character
+    but the space and the tab is refused, a byte order mark among them.
+
+    Raises:
+        BuildError: it is not UTF-8, or holds such a character.
+    """
+    try:
+        text = ini.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError as exc:
+        msg = f"{INI} cannot be read as a plain configuration"
+        raise BuildError(msg) from exc
+    for char in text:
+        if char not in " \t\n" and unicodedata.category(char)[0] in "CZ":
+            msg = f"{INI} holds the character U+{ord(char):04X}, which is not allowed here"
+            raise BuildError(msg)
+    return text
+
+
 def refuse_code(ini: bytes) -> None:
     """Refuse a ``platformio.ini`` that asks for more than compiling the project's sources.
 
@@ -106,8 +139,8 @@ def refuse_code(ini: bytes) -> None:
     """
     parser = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), interpolation=None)
     try:
-        parser.read_string(ini.decode("utf-8"))
-    except (UnicodeDecodeError, configparser.Error) as exc:
+        parser.read_string(plain_text(ini))
+    except configparser.Error as exc:
         msg = f"{INI} cannot be read as a plain configuration"
         raise BuildError(msg) from exc
     if parser.defaults():
@@ -310,6 +343,7 @@ def main(argv: list[str], runner: Runner | None = None) -> int:
         record = {
             "kind": KIND,
             "version": VERSION,
+            "not_shown": NOT_SHOWN,
             "toolchain": found.identity.model_dump(mode="json"),
             "programs": entries,
         }

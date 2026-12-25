@@ -7,6 +7,7 @@ tests.
 
 from __future__ import annotations
 
+import configparser
 import hashlib
 import json
 import os
@@ -75,6 +76,8 @@ def test_the_record_binds_the_image_to_every_source_it_was_built_from(
     told = json.loads((tmp_path / "out" / "programs.json").read_text(encoding="utf-8"))
     entry = told["programs"].pop("own")
     assert (told["kind"], told["programs"]) == ("robot_programs", {})
+    # It claims no more than it shows: a source may take in what the record does not list.
+    assert "can name a file of the machine" in told["not_shown"]
     assert (tmp_path / "out" / entry["elf"]).read_bytes() == ELF
     assert entry["elf_sha256"] == hashlib.sha256(ELF).hexdigest()
     assert (entry["project"], entry["environment"]) == ("modules/firmware", "balboa")
@@ -127,6 +130,65 @@ def test_a_configuration_that_asks_for_more_than_compiling_is_refused_before_any
     assert _main(_case(tmp_path, ini), runner) == 2
     assert runner.calls == [] and not (tmp_path / "out").exists()
     assert "platformio.ini" in capsys.readouterr().err
+
+
+def _hidden(line: str, by: str) -> bytes:
+    """A configuration that holds ``line`` behind a comment, a character ``by`` between them."""
+    return f"{INI}[env:balboa2]\n# note{by}{line}\nboard = micro\n".encode()
+
+
+@pytest.mark.parametrize(
+    ("section", "option", "ini"),
+    [
+        ("env:a", "extra_scripts", "[env:a]\nboard = micro\n# note\rextra_scripts = pre:src/s.py"),
+        ("platformio", "src_dir", "[platformio]\n; note\rsrc_dir = ../../elsewhere\n[env:a]"),
+        ("platformio", "extra_configs", "[env:a]\n# a\r[platformio]\rextra_configs = src/a"),
+    ],
+)
+def test_an_option_behind_a_lone_carriage_return_is_one_to_platformio_and_is_refused(
+    found: Found, tmp_path: Path, section: str, option: str, ini: str
+) -> None:
+    case, runner = _case(tmp_path), StandIn()
+    file = tmp_path / "program" / "modules" / "firmware" / "platformio.ini"
+    file.write_bytes(ini.encode())
+    # As PlatformIO opens it: its own reader sees the option.
+    parser = configparser.ConfigParser(inline_comment_prefixes=("#", ";"))
+    parser.read(file, "utf-8")
+    assert parser.has_option(section, option)
+    assert _main(case, runner) == 2 and runner.calls == []
+
+
+@pytest.mark.parametrize(
+    "by",
+    ["\r", "\n\r", "\r\r\n", "\v", "\f", "\0", "\x1a", "\x1c", "\x1d", "\x1e", "\x1f", "\x85",
+     "\xa0", "\u2028", "\u2029", "\u200b", "\u202e", "\ufeff"],
+)  # fmt: skip
+def test_a_character_that_one_reader_may_take_for_the_end_of_a_line_is_refused(by: str) -> None:
+    with pytest.raises(BuildError, match="is not allowed here"):
+        programs.refuse_code(_hidden("board_x = 1", by))
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-16-le", "utf-32", "latin-1"])
+def test_a_configuration_in_another_encoding_is_refused(encoding: str) -> None:
+    with pytest.raises(BuildError):
+        programs.refuse_code(("# bl\u00e5\n" + INI).encode(encoding))
+
+
+def test_a_configuration_with_windows_line_ends_tabs_and_letters_is_read_as_platformio_does(
+    tmp_path: Path,
+) -> None:
+    ini = tmp_path / "platformio.ini"
+    ini.write_bytes(
+        ("; hjul p\u00e5 90\u00b0\n" + INI).replace(" ;", "\t;").replace("\n", "\r\n").encode()
+    )
+    programs.refuse_code(ini.read_bytes())
+    theirs, ours = (
+        configparser.ConfigParser(inline_comment_prefixes=("#", ";"), interpolation=None)
+        for _ in range(2)
+    )
+    theirs.read(ini, "utf-8")
+    ours.read_string(programs.plain_text(ini.read_bytes()))
+    assert {k: dict(v) for k, v in theirs.items()} == {k: dict(v) for k, v in ours.items()}
 
 
 @pytest.mark.parametrize(
