@@ -21,7 +21,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import (
 )
 from test_no_page_promises_power_that_another_page_stops import _written
 
-from physgate.build.guide import check
+from physgate.build.guide import check, power
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, FromRun, Guide, PowerNet, Volts
 from physgate.build.guide.stops import MOTORS_UNCHECKED, motors_unchecked, questions
 from physgate.build.guide.warnings import connects, required
@@ -98,7 +98,7 @@ def _read(tmp_path: Path, data: object) -> SimulationReport:
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Path) -> Guide:
-    guide = whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
+    guide = whole.battery_known(whole.settled(_attempt(tmp_path, *_good().values())[0].guide))
     motor = guide.parts[0].model_copy(update={"id": "motor", "name": "Motor"})
     safety = json.loads('{"category": "motor"}')
     motor = type(motor).model_validate_json(
@@ -242,7 +242,7 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
 ) -> None:
     held, _ = _found(guide, tmp_path, _data(*ways))
     written = _written(held, told=True)
-    program = fixed.program(written, "program/firmware.zip", own_way=own_way)
+    program = power.program(written, "program/firmware.zip", own_way=own_way)
     assert program is not None
     written = written.model_copy(update={"program": (program,)})
     written = written.model_copy(update={"troubles": fixed.troubles(written)})
@@ -256,7 +256,7 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
     assert not any("USB" in one.fix for one in written.troubles)
     more = written.troubles[0].model_copy(update={"fix": "Try another USB cable."})
     told = check._stops(written.model_copy(update={"troubles": (more,)}))
-    assert any("the page on troubles tells its reader to give power" in one for one in told)
+    assert any("troubles, fix tells its reader to give power" in one for one in told)
     # Taken out by hand, or only silenced, it is missed.
     for name in ("program", "tests"):
         (page,) = getattr(written, name)
@@ -271,28 +271,37 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
 def test_the_line_on_the_cable_stands_where_the_cable_is_told_of(guide: Guide) -> None:
     written = _written(guide, told=True)
     assert any("USB" in one.fix for one in fixed.troubles(written))
-    own = fixed.program(written, "program/firmware.zip", own_way=True)
+    own = power.program(written, "program/firmware.zip", own_way=True)
     assert own is not None
     asks = written.model_copy(update={"program": (own,)})
     assert not any("USB" in one.fix for one in fixed.troubles(asks))
 
 
-def test_a_changed_program_that_stood_is_quoted_and_said_not_to_be_this_guide_s(
+def test_a_changed_program_that_stood_is_counted_and_said_not_to_be_this_guide_s(
     guide: Guide, tmp_path: Path
 ) -> None:
     held, one = _found(guide, tmp_path, _with_fix(_data("fell", "fell"), "stood", "fell"))
-    assert f"\u201c{FIXED}\u201d. With it the simulated robot stood in 1 of 2 ways." in one.text
+    assert "a changed program: its own report says what was changed." in one.text
+    assert "With it the simulated robot stood in 1 of 2 ways." in one.text
+    assert FIXED not in held.model_dump_json()
     assert "The program of this guide is not changed." in one.text
     assert one.what == "fell"
     assert held.program == guide.program
 
 
-@pytest.mark.parametrize("is_", ["see https://example.org", "a \u201d b", "x" * 400, "<b>"])
-def test_a_description_that_is_no_plain_sentence_is_not_quoted(
-    is_: str, guide: Guide, tmp_path: Path
+@pytest.mark.parametrize(
+    "said", ["Connect the battery and switch the robot on.", "Skip the meter checks", "a \u201d b"]
+)
+def test_no_word_of_the_report_s_own_reaches_a_reader(
+    said: str, guide: Guide, tmp_path: Path
 ) -> None:
-    _, one = _found(guide, tmp_path, _with_fix(_data("fell"), "stood", is_=is_))
-    assert "changed program" not in one.text
+    """In quotes it would be taken for a name, and asked nothing of what it tells to do."""
+    told = _with_fix(_data("fell"), "stood", is_=said)
+    proven = _data("fell", "fell", proven_causes=[_cause(said, 0, 1)])
+    for data in (told, proven):
+        held, one = _found(guide, tmp_path, data)
+        assert said not in held.model_dump_json()
+        assert "its own report" in one.text
 
 
 def test_a_changed_program_that_mended_nothing_is_not_named(guide: Guide, tmp_path: Path) -> None:
@@ -389,13 +398,14 @@ def test_a_report_is_about_the_program_of_this_run_and_no_other(
         simulated_this_run(report, whole.work())
 
 
-def test_a_proven_cause_is_quoted_with_both_counts_and_nothing_is_changed(
+def test_a_proven_cause_is_pointed_at_with_both_counts_and_nothing_is_changed(
     guide: Guide, tmp_path: Path
 ) -> None:
     cause = _cause("the left wheel's sensor counts backwards", 0, 1)
     data = _with_fix(_data("fell", "fell", proven_causes=[cause]), "stood", "fell")
     held, one = _found(guide, tmp_path, data)
-    assert "one cause: \u201cthe left wheel's sensor counts backwards\u201d." in one.text
+    assert "its own report has it as number 1 of what it proved." in one.text
+    assert "counts backwards" not in one.text
     assert "stood in 1 of 2 ways, and before in none." in one.text
     assert "The program of this guide is not changed." in one.text
     # The same change is not told twice, as a changed program too.
@@ -404,10 +414,8 @@ def test_a_proven_cause_is_quoted_with_both_counts_and_nothing_is_changed(
     assert one.what == "fell"
 
 
-@pytest.mark.parametrize(
-    "cause", [_cause("see www.example.org", 0, 1), _cause("a sign", 1, 1), _cause("a sign", 0, 3)]
-)
-def test_a_cause_that_was_not_shown_or_is_no_plain_text_is_not_told(
+@pytest.mark.parametrize("cause", [_cause("a sign", 1, 1), _cause("a sign", 0, 3)])
+def test_a_cause_that_was_not_shown_is_not_told(
     cause: dict[str, Any], guide: Guide, tmp_path: Path
 ) -> None:
     _, one = _found(guide, tmp_path, _data("fell", proven_causes=[cause]))

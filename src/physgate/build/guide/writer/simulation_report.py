@@ -42,8 +42,6 @@ MAX_BYTES = 64 * 1024 * 1024
 FOUND = FromSimulation(kind="found_after_the_run_by_a_simulation")
 #: What the report calls the program of the run, and never a changed one.
 DELIVERED = "the program as the finished design has it"
-#: The longest description of a changed program that is quoted.
-MOST_QUOTED = 300
 #: How long the text of a finding is at most.
 MOST_LETTERS = 1200
 #: The most ways a robot may be put together that a report can be about.
@@ -269,26 +267,22 @@ def _in(count: int, of: int) -> str:
     return "none" if count == 0 else "all of them" if count == of else f"{count}"
 
 
-def _quoted(text: str) -> str | None:
-    """What the report says of a changed program, as a quotation; none where it is no plain text."""
-    said = " ".join(text.split())
-    if len(said) > MOST_QUOTED or re.search(r"[\u201c\u201d<>\x00-\x1f]|://|www\.", said):
-        return None
-    return f"\u201c{said}\u201d"
-
-
 def _changed(report: SimulationReport, before: Mapping[str, Outcome]) -> list[str]:
-    """That a changed program made the robot stand where the run's own did not."""
+    """That a changed program made the robot stand where the run's own did not.
+
+    What was changed is said by the report in its own words, and those are never shown: a sentence
+    of another program's beside the guide's own reads as a thing to do.
+    """
     said: list[str] = []
     for name, one in report.firmwares.items():
         after = report.outcomes(name)
         won = [way for way, value in after.items() if value == "stood" != before.get(way)]
-        what = None if one.is_ is None else _quoted(one.is_)
-        if name == report.delivered() or not won or what is None:
+        if name == report.delivered() or not won or one.is_ is None:
             continue
         said.append(
-            f"The simulation also tried a changed program: {what}. With it the simulated robot "
-            f"stood in {len([v for v in after.values() if v == 'stood'])} of {_ways(len(after))}. "
+            "The simulation also tried a changed program: its own report says what was changed. "
+            "With it the simulated robot stood in "
+            f"{len([v for v in after.values() if v == 'stood'])} of {_ways(len(after))}. "
             "The program of this guide is not changed."
         )
     return said
@@ -297,14 +291,13 @@ def _changed(report: SimulationReport, before: Mapping[str, Outcome]) -> list[st
 def _causes(report: SimulationReport) -> list[str]:
     """What the simulation showed to be wrong: one change each, with both counts."""
     said: list[str] = []
-    for one in report.proven_causes:
-        what = _quoted(one.what)
-        if what is None or not one.stood_before < one.stood_after <= one.of:
+    for at, one in enumerate(report.proven_causes):
+        if not one.stood_before < one.stood_after <= one.of:
             continue
         said.append(
-            f"The simulation showed one cause: {what}. With that one thing changed the simulated "
-            f"robot stood in {one.stood_after} of {_ways(one.of)}, and before in "
-            f"{one.stood_before or 'none'}."
+            f"The simulation showed a cause: its own report has it as number {at + 1} of what it "
+            "proved. With that one thing changed the simulated robot stood in "
+            f"{one.stood_after} of {_ways(one.of)}, and before in {one.stood_before or 'none'}."
         )
     return [*said[:MOST_CAUSES], *(["The program of this guide is not changed."] if said else [])]
 
