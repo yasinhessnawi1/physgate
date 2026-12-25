@@ -35,7 +35,10 @@ A re-plan's call is made once per restart, never again. A command that ended bef
 the call was for, or a call the harness refused once it had ended, does not cost the module that
 restart: the rule's next pass makes it, in the same command if that drives again and in the next
 one if not. The module restarts under the answer the log holds of the rule's own re-plan, or under
-the old specification where that gave no answer or left no result on the log. An answer to a
+the old specification where that gave no answer, was refused or left no result on the log. An
+answer that drops or rewords a criterion of the old specification is refused, since no person
+reads it, and the rule's line says so (:func:`~physgate.orchestrator.replan.lost_criteria`); one
+an earlier version of the harness took is held to the same before it is used. An answer to a
 re-plan a person made is theirs to confirm: the rule's restart of that module is refused, and the
 module waits for them. A person's re-plan that gave no answer is spent, as the rule's own is.
 """
@@ -62,13 +65,26 @@ from physgate.build.bom.sheet import SheetError
 from physgate.orchestrator import autonomy, restart_rules
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
-from physgate.orchestrator.events import Event, FindsRechecked, RuleApplied, read_events
+from physgate.orchestrator.events import (
+    Event,
+    FindsRechecked,
+    RestartReplanned,
+    RuleApplied,
+    read_events,
+)
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
 from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
 from physgate.orchestrator.record import RunRecord
-from physgate.orchestrator.replan import Called, Replanned, ReplanStore, call_dir
+from physgate.orchestrator.replan import (
+    Called,
+    Replanned,
+    ReplanStore,
+    call_dir,
+    lost_criteria,
+    says_lost,
+)
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.stop_signals import (
@@ -78,10 +94,18 @@ from physgate.orchestrator.stop_signals import (
 )
 from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT, limit_wait
 
-#: The change a restart by the rule writes under the module's specification.
+#: The change a restart by the rule writes under the module's specification, and the re-plan is
+#: sent. An answer on a run's log is bound to these words by their digest, so they stay as they
+#: are: other words would refuse the restart of a run stopped between its answer and its restart.
 RESTART_NOTE = (
     "Restarted by the level 5 rule: every attempt of this module was rejected. Its specification "
     "is written again from the review's findings."
+)
+#: The change it writes in their place where the restart issues no answer. No longer than the
+#: other: a specification at its size limit then restarts with either.
+UNCHANGED_NOTE = (
+    "Restarted by the level 5 rule: every attempt of this module was rejected. Its specification "
+    "is unchanged: no re-plan's answer was used."
 )
 #: The most drives one command makes where ``--max-drives`` names none.
 MAX_DRIVES = 1_000
@@ -235,9 +259,20 @@ def _decide(
     return decide
 
 
+def _refused_answer(why: str | None) -> str:
+    """The rule's line on a restart whose re-plan's answer code refused, and ``why`` it did."""
+    return (
+        f"the re-plan's answer was refused: {why}; the module restarts under its old specification"
+    )
+
+
 def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[str]]:
     from physgate.orchestrator.replan import replan_role  # noqa: PLC0415
-    from physgate.orchestrator.restart import replanned_line, restart_role  # noqa: PLC0415
+    from physgate.orchestrator.restart import (  # noqa: PLC0415
+        issued_at,
+        replanned_line,
+        restart_role,
+    )
 
     def restarted(subtask_id: str, *, dry_run: bool, sha256: str | None, replan: bool) -> str:
         done = restart_role(
@@ -245,7 +280,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             store_for=ports.store_for,
             subtask=subtask_id,
             role=None,
-            note=RESTART_NOTE,
+            note=RESTART_NOTE if replan else UNCHANGED_NOTE,
             by=autonomy.LEVEL5_BY,
             os_user=getpass.getuser(),
             material=ports.material(load_run_config(run_dir / "run.json")),
@@ -273,13 +308,23 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             caller=ports.caller,
         )
 
+    def lost(state: RunState, events: Sequence[Event], line: RestartReplanned) -> tuple[str, ...]:
+        """The criteria the answer on ``line`` drops or rewords, of the old specification."""
+        if line.spec is None or line.by != autonomy.LEVEL5_BY:
+            return ()
+        store = ports.store_for(load_run_config(run_dir / "run.json"))
+        issued = issued_at(state, events, line.subtask_id, state.run_head or "")
+        old = store.read(issued, state.subtasks[line.subtask_id].plan.spec_path)
+        return lost_criteria(old, line.spec)
+
     def restart_one(state: RunState, events: Sequence[Event], subtask_id: str) -> str:
         """Restart one owed module; what came of its re-plan, in the words of the rule's line.
 
         A restart's re-plan is one call, never made again. Where it was made before, by an earlier
         command, an earlier pass of this one or a person, what it left is used: its line on the
         log, or its folder alone. The answer a person's gave is not the rule's to use, and
-        ``restart_role`` refuses it.
+        ``restart_role`` refuses it. An answer of the rule's own that an earlier version of the
+        harness took without comparing the criteria is compared here, before it is used.
         """
         number = restart_rules.taken(state, subtask_id) + 1
         line = replanned_line(events, subtask_id, number)
@@ -287,7 +332,12 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
         answered, unanswered = False, "the re-plan gave no answer"
         sha256: str | None = None
         if line is not None:
-            answered = line.spec is not None
+            missing = lost(state, events, line)
+            answered = line.spec is not None and not missing
+            if missing:
+                unanswered = _refused_answer(says_lost(missing))
+            elif line.cause == "answer_refused":
+                unanswered = _refused_answer(line.detail)
         elif left.exists() or left.is_symlink():
             # Cut off, or refused once it had ended: spent, and nothing of it is an answer.
             unanswered = "the re-plan's call left no result on the log and is spent"
@@ -300,8 +350,10 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
                 made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
             if made.restart is not None:
                 answered, sha256 = True, made.restart.sha256
+            elif made.line is not None and made.line.cause == "answer_refused":
+                unanswered = _refused_answer(made.line.detail)
         if sha256 is None:
-            # Under the answer on the log; with none, under the old specification.
+            # Under the answer on the log; with none that stands, under the old specification.
             sha256 = restarted(subtask_id, dry_run=True, sha256=None, replan=answered)
         restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered)
         return "re-planned" if answered else unanswered
