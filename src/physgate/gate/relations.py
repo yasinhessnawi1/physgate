@@ -202,6 +202,10 @@ class Instance:
         """Every node the instance reads, its subject included."""
         return frozenset({self.subject, *(r.node for r in self.refs())})
 
+    def loads_unsummed(self) -> str:
+        """The members the sum leaves out, each with what it states instead, for a record."""
+        return ", ".join(f"{t.node} ({t.name})" for t in self.unsummed)
+
 
 def _has(view: GraphView, node_id: str, name: str) -> bool:
     return name in view.nodes[node_id].quantities
@@ -213,8 +217,8 @@ def _members(view: GraphView, target: str, name: str) -> tuple[TermRef, ...]:
 
 #: What a node that takes electrical power may state of it other than its ``power_draw``. None
 #: is the power it draws from its supply: a current needs the voltage it is drawn at, a stall is
-#: what a motor can draw and not what it draws, and an input power names no supply. A budget
-#: that would miss such a node says so instead of passing.
+#: what a motor can draw and not what it draws, and an input power names no supply. A power or a
+#: heat budget that would miss such a node says so instead of passing.
 ELECTRICAL_LOADS: tuple[str, ...] = (
     "current_draw",
     "input_power",
@@ -427,6 +431,9 @@ def instances(view: GraphView) -> list[Instance]:
                     left=_members(view, node_id, "heat_dissipation"),
                     op="<=",
                     right=(TermRef(node_id, "heat_rejection_capacity"),),
+                    unsummed=_unsummed(
+                        view, node_id, "heat_dissipation", ("power_draw", *ELECTRICAL_LOADS)
+                    ),
                 )
             )
         junction = (

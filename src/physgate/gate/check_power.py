@@ -130,7 +130,7 @@ def _judge(view: GraphView, instance: Instance) -> Observation | None:
             instance,
             f"cannot be closed: the draws declared on it come to {total.value} W of its "
             f"{output(supplied, 'W').value} W, and these loads on it declare no power_draw: "
-            f"{', '.join(f'{t.node} ({t.name})' for t in instance.unsummed)}",
+            f"{instance.loads_unsummed()}",
             ("power_draw",),
         )
     if margin >= 0:
