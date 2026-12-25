@@ -392,16 +392,22 @@ def rule_counts(events: Iterable[Event]) -> dict[str, int]:
 
 
 def unapproved_modules(events: Iterable[Event]) -> tuple[str, ...]:
-    """The subtasks merged marked ``unapproved``: their review rejected them, and no person read it.
+    """The subtasks whose merge that stands is ``unapproved``: its review rejected it, unread.
 
+    That is one whose last merge is of the attempt the rule's decision approved. A module
+    reopened since, and merged again once its review passed, stands on work a reviewer accepted.
     A result reports ``complete`` and ``complete with N unapproved modules`` apart.
     """
     lines = list(events)
-    merged = {e.subtask_id for e in lines if isinstance(e, Merged)}
+    last = {e.subtask_id: e.attempt for e in lines if isinstance(e, Merged)}
+    approved = {e.item_id: e.attempt for e in lines if isinstance(e, DecisionTaken)}
     return tuple(
         e.subtask_id
         for e in _applied(lines)
-        if e.rule == "merge_unapproved" and e.subtask_id and e.subtask_id in merged
+        if e.rule == "merge_unapproved"
+        and e.subtask_id in last
+        and e.item_id in approved
+        and last[e.subtask_id] == approved[e.item_id]
     )
 
 
@@ -416,6 +422,10 @@ class Driven:
 #: The exit code of a drive whose bound on drives was spent with something still to do: the
 #: driver stops rather than loop for good, and says so.
 EXIT_DRIVES_SPENT = 70
+
+#: The exit code of a ``resume`` that was refused: the run may not go on as things stand (another
+#: review root, harness, binary or account, a missing credential, a halt a person resolves).
+EXIT_REFUSED = 2
 
 
 def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
@@ -435,9 +445,11 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
     After each drive: where it waits for the account's usage limit, sleep to the reset and drive
     again (at either level: the kit's wait, built in); at level 5, decide every open item by its
     rule and restart every module a rule ended to restart, and drive again if anything was done.
+    A drive that was refused (:data:`EXIT_REFUSED`) ends it there: what may not be resumed is not
+    decided, re-planned or restarted either, since each writes to the run or pays for a call.
     ``rounds`` bounds the drives, a guard against a loop no rule ends: once spent with something
     still to do, the driver stops with :data:`EXIT_DRIVES_SPENT`. ``stopped`` is told why it
-    stopped (``ended``, or ``drives_spent``) and after how many drives.
+    stopped (``ended``, ``resume_refused`` or ``drives_spent``) and after how many drives.
     """
     code = 0
     for done in range(1, rounds + 1):
@@ -452,6 +464,9 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
             continue
         if not level5:
             stopped("ended", done)
+            return code
+        if code == EXIT_REFUSED:
+            stopped("resume_refused", done)
             return code
         if decide() or restart():
             continue
