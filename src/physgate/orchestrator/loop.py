@@ -969,7 +969,10 @@ class Loop:
         """
         if not self.log.events:
             return
-        leftovers = self._dispatcher.stop_leftovers()
+        every = self._dispatcher.stop_leftovers()
+        # What a session already on the record with its findings showed is not found twice: only
+        # what it spent is written, with the rest of the lines below.
+        leftovers = [left for left in every if not left.recorded]
         found: list[tuple[IncidentCause, str]] = []
         for left in leftovers:
             sid = left.session_id
@@ -1026,25 +1029,13 @@ class Loop:
         # Only now, with what they showed on the record, are they ended: a process killed before
         # this finds them again.
         self._dispatcher.end_leftovers()
-        for left in leftovers:
+        for left in every:
             if left.stopped:
                 self._emit(
                     LeftoverStopped(
                         **self._env(), session_id=left.session_id, pid=left.pid, killed=left.killed
                     )
                 )
-            self._emit(
-                LeftoverRead(
-                    **self._env(),
-                    session_id=left.session_id,
-                    stopped=left.stopped,
-                    complete=left.complete,
-                    trajectory_seal=left.seal,
-                    decisions_bytes=self._decisions_bytes(),
-                    quarantine=left.quarantine,
-                    scan=left.scan,
-                )
-            )
             # Spent, and never recorded: its orchestrator died first. Up to the
             # runtime's own result only, when something wrote after it.
             for message in left.usage:
@@ -1061,8 +1052,30 @@ class Loop:
                         window_bound=message.window_bound,
                     )
                 )
-            if left.unreconciled is not None and not self._halts_on(left.kind, left.unreconciled):
+            if (
+                left.unreconciled is not None
+                and not left.recorded
+                and not self._halts_on(left.kind, left.unreconciled)
+                and not any(
+                    isinstance(e, AccountRecorded) and e.account == left.unreconciled
+                    for e in self.log.events
+                )
+            ):
                 self._record_account(None, left.unreconciled)
+            # Last, since it ends the session for every reader: a process killed before it finds
+            # the leftover again and writes the same token lines, which count once.
+            self._emit(
+                LeftoverRead(
+                    **self._env(),
+                    session_id=left.session_id,
+                    stopped=left.stopped,
+                    complete=left.complete,
+                    trajectory_seal=left.seal,
+                    decisions_bytes=self._decisions_bytes(),
+                    quarantine=left.quarantine,
+                    scan=left.scan,
+                )
+            )
         for cause, detail in found if len(found) > 1 else ():
             self._emit(Incident(**self._env(), subtask_id=None, cause=cause, detail=detail))
         if halt is not None:

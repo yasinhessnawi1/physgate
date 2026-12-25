@@ -15,7 +15,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from test_decompose_reviews_the_plan_before_it_writes_anything import (
     DESIGN,
     REVIEWING,

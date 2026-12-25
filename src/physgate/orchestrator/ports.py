@@ -231,6 +231,9 @@ class Leftover(_Frozen):
     #: beside the stream is read again from the session's directory (the four below). A session
     #: left running, which its run never ended, has them at their defaults.
     taken_up: bool = False
+    #: Whether the record already holds what its end showed, and its orchestrator died before all
+    #: it spent was written: only its spend is taken, and nothing of it is a finding again.
+    recorded: bool = False
     #: As at a session end: the tool calls whose result carries bubblewrap's own line, read only
     #: where the record shows the session spawned under the OS layer.
     os_layer_aborted: tuple[NonEmptyStr, ...] = ()

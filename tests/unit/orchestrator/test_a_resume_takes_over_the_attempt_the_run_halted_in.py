@@ -201,9 +201,7 @@ def test_a_halt_with_no_attempt_in_progress_is_said_and_never_passes_for_a_resum
     rig = _held(tmp_path, monkeypatch)
     # Firmware's reject is taken, then the run halts before electrical's session: no such halt is
     # written by the loop, whose resumable ones all come inside an attempt.
-    resumed_before(
-        rig, monkeypatch, SHAPE, lambda e: getattr(e, "subtask_id", None) == ELECTRICAL
-    )
+    resumed_before(rig, monkeypatch, SHAPE, lambda e: getattr(e, "subtask_id", None) == ELECTRICAL)
     loop = rig.open()
     loop.record.emit(Halted(**loop.record.envelope(), reason="os_layer_unavailable", detail="x"))
     loop.close()
