@@ -104,7 +104,7 @@ _ELECTRIC: frozenset[Drawing] = frozenset(
         "sharp_ir_sensor",
         "slide_switch_board",
         "tb6612_carrier",
-        "xt60_plug",
+        "xt60_holes",
         "xt60_socket",
     }
 )

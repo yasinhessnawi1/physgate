@@ -22,7 +22,7 @@ _WIRED: frozenset[Drawing] = frozenset(
         "pigtail_fuse",
         "resistor",
         "slide_switch_board",
-        "xt60_plug",
+        "xt60_holes",
         "xt60_socket",
     }
 )

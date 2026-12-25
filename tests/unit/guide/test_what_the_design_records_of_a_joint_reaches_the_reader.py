@@ -256,7 +256,7 @@ def test_the_meter_finds_that_minus_of_the_socket_reaches_the_shared_minus(guide
         assert held is not None
         return [one.title for one in held.steps]
 
-    title = "Hear that minus of the socket reaches “GND”"
+    title = "Hear that minus of the plug reaches “GND”"
     held = fixed.checks(_socketed(guide, "GND"))
     assert held is not None
     (step,) = [one for one in held.steps if one.title == title]

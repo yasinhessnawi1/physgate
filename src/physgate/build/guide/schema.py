@@ -77,8 +77,9 @@ Size = Annotated[float, Field(gt=0, le=REACH_MM, allow_inf_nan=False)]
 Degrees = Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)]
 
 #: The pictures the app can draw of a bought part. The app's own list is held to this one.
-#: ``lipo_2s_xt60`` has the plug half with two holes, as battery packs do, and ``xt60_socket`` is
-#: the half that goes into it, with two pins. No name here is a half with holes on a board's side.
+#: Of an XT60 pair, ``xt60_socket`` is the half with two pins and ``xt60_holes`` the half with two
+#: holes, whichever side of the robot has it. ``lipo_2s_xt60`` has the half with holes, as battery
+#: packs do: only the one with pins goes into it.
 Drawing = Literal[
     "arduino_micro",
     "balboa_board",
@@ -121,7 +122,7 @@ Drawing = Literal[
     "strap",
     "tb6612_carrier",
     "washer",
-    "xt60_plug",
+    "xt60_holes",
     "xt60_socket",
 ]
 #: The sizes each picture is drawn to, all of them given by the guide: a picture takes no size

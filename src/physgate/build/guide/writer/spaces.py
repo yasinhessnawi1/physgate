@@ -340,10 +340,6 @@ def _xt60(_: Sizes) -> tuple[Solid, ...]:
     return (box((16, 16, 8)),)
 
 
-def _xt60_plug(_: Sizes) -> tuple[Solid, ...]:
-    return (box((16, 16, 8)), box((10.6, 7, 3.4), (0, -11.5, 0)))
-
-
 SPACES: Mapping[Drawing, Callable[[Sizes], tuple[Solid, ...]]] = {
     "arduino_micro": _arduino,
     "balboa_board": _balboa,
@@ -386,7 +382,7 @@ SPACES: Mapping[Drawing, Callable[[Sizes], tuple[Solid, ...]]] = {
     "strap": _strap,
     "tb6612_carrier": _driver,
     "washer": _ring,
-    "xt60_plug": _xt60_plug,
+    "xt60_holes": _xt60,
     "xt60_socket": _xt60,
 }
 

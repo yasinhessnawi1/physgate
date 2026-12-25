@@ -374,7 +374,8 @@ function xt60Face(inside = 0): Shape {
 
 /**
  * Half of an XT60 pair about ``at``, its mouth towards ``way`` along y. A battery has the half
- * with two holes, so nothing can touch its live metal. What takes the power has the two pins.
+ * with two holes, so nothing can touch its live metal. What takes the power should have the two
+ * pins, and is drawn with what its part number says it has.
  */
 function xt60(kit: Kit, [x, y, z]: Vec3, way: 1 | -1, half: "pins" | "holes"): void {
   const turn: Vec3 = [Math.PI / 2, 0, 0];
@@ -912,9 +913,8 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => vo
   strap,
   tb6612_carrier: driver,
   washer,
-  xt60_plug: (kit) => {
-    xt60(kit, [0, 0, 0], -1, "pins");
-    for (const x of [-3.6, 3.6]) kit.bar("gilt", 1.7, 7, [x, -11.5, 0], "y", 20);
+  xt60_holes: (kit) => {
+    xt60(kit, [0, 0, 0], 1, "holes");
   },
   xt60_socket: (kit) => {
     xt60(kit, [0, 0, 0], 1, "pins");
@@ -925,6 +925,7 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => vo
 export const PART_VIEW: Vec3 = [0.75, -0.95, 0.8];
 /** The parts whose telling side is another: what is known by its mouth is seen into it. */
 const VIEW: Readonly<Partial<Record<Drawing, Vec3>>> = {
+  xt60_holes: [0.45, 1.4, 0.45],
   xt60_socket: [0.45, 1.4, 0.45],
 };
 /** Where the small picture of ``name`` is taken from; none is a maker's model or a print. */

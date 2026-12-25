@@ -16,7 +16,15 @@ from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.joints import Held
 
 CAPACITOR = "p2"
-BY_WIRES = ("capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor", "xt60_socket")
+BY_WIRES = (
+    "capacitor",
+    "cartridge_fuse",
+    "fuse_holder",
+    "pigtail_fuse",
+    "resistor",
+    "xt60_holes",
+    "xt60_socket",
+)
 
 
 @pytest.fixture(name="guide")

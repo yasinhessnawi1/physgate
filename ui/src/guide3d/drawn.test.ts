@@ -151,7 +151,8 @@ describe("the drawn parts", () => {
     ["lever_switch", 20, 17.1, 6.4],
     ["micro_gearmotor", 12, 10, 40.6],
     ["ph_header_3", 7.9, null, null],
-    ["xt60_plug", 15.5, null, 8.1],
+    ["xt60_holes", 15.5, 16, 8.1],
+    ["xt60_socket", 15.5, null, 8.1],
   ] as const)("%s has its maker's sizes", (name, x, y, z) => {
     const { size } = measured(name);
     for (const [side, said] of [
@@ -212,6 +213,14 @@ describe("the two halves of an XT60 pair", () => {
     expect(left?.far).toBeGreaterThan(32);
   });
 
+  it("has two holes and no pin where the part number of the robot's half says so", () => {
+    const [left, between, right] = into("xt60_holes", new Vector3(), 1);
+    expect(left?.finish).toBe("hole");
+    expect(right?.finish).toBe("hole");
+    expect(between?.finish).toBe("xt60");
+    expect(draw("xt60_holes", {}).some((one) => one.finish === "pin")).toBe(false);
+  });
+
   it("has two holes in a full block on the battery, whose metal is live", () => {
     // Folded back over the cells: 12 mm in from their end and 16 mm over them.
     const [left, between, right] = into("lipo_2s_xt60", new Vector3(0, 48, 27), -1);
@@ -222,6 +231,7 @@ describe("the two halves of an XT60 pair", () => {
   });
 
   it.each([
+    ["xt60_holes", new Vector3(), 1, "hole"],
     ["xt60_socket", new Vector3(), 1, "pin"],
     ["lipo_2s_xt60", new Vector3(0, 48, 27), -1, "hole"],
   ] as const)("the small picture of %s looks into the mouth", (name, at, mouth, finish) => {

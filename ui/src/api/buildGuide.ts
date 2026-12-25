@@ -55,7 +55,7 @@ export const DRAWINGS = [
   "strap",
   "tb6612_carrier",
   "washer",
-  "xt60_plug",
+  "xt60_holes",
   "xt60_socket",
 ] as const;
 export type Drawing = (typeof DRAWINGS)[number];

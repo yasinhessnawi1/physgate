@@ -256,8 +256,20 @@ _XT60_SHEET = Page(
     url="https://mrsdprojects.ri.cmu.edu/2025teamb/wp-content/uploads/sites/84/2025/05/xt60.pdf",
     sheet=True,
 )
-_XT60_SOCKET = Entry(name="XT60 socket", category="none", drawing="xt60_socket", page=_XT60_SHEET)
-_XT60_PLUG = Entry(name="XT60 plug", category="none", drawing="xt60_plug", page=_XT60_SHEET)
+
+
+def _xt60(name: str, drawing: Drawing) -> Entry:
+    return Entry(name=name, category="none", drawing=drawing, page=_XT60_SHEET)
+
+
+#: The maker's own endings: F is the half with two holes and M the half with two pins, and an H
+#: before it says that a cover comes with it.
+_XT60: Mapping[str, Entry] = {
+    "XT60-F": _xt60("XT60 plug with two holes", "xt60_holes"),
+    "XT60H-F": _xt60("XT60 plug with two holes and a cover", "xt60_holes"),
+    "XT60-M": _xt60("XT60 plug with two pins", "xt60_socket"),
+    "XT60H-M": _xt60("XT60 plug with two pins and a cover", "xt60_socket"),
+}
 _BALBOA = Page(
     title="Balboa 32U4 control board, dimensions",
     url="https://www.pololu.com/file/0J1264/balboa-32u4-control-board-dimensions.pdf",
@@ -432,12 +444,14 @@ CATALOGUE: Mapping[tuple[str, str], Entry] = {
         sizes=_on(_HARDCASE, width=31.8, length=92.8, height=17.6),
         pins={"+": "red wire", "-": "black wire"},
     ),
-    ("amass", "XT60-F"): _XT60_SOCKET,
-    ("amass", "XT60H-F"): _XT60_SOCKET.model_copy(update={"name": "XT60 socket with a cover"}),
-    ("changzhou amass", "XT60-F"): _XT60_SOCKET,
-    ("changzhou amass", "XT60-M"): _XT60_PLUG,
-    ("sparkfun", "PRT-10474"): _XT60_SOCKET.model_copy(
-        update={"name": "XT60 plug and socket (the socket is shown)"}
+    **{
+        (maker, number): entry
+        for maker in ("amass", "changzhou amass")
+        for number, entry in _XT60.items()
+    },
+    ("sparkfun", "PRT-10474"): _xt60(
+        "Pair of XT60 plugs, one with two pins and one with two holes (the one with pins is shown)",
+        "xt60_socket",
     ),
     ("vishay dale", "CMF5510K000BEEB"): _resistor("Resistor, 10 kΩ, 0.1 %"),
     ("vishay dale", "CMF5520K000BEEB"): _resistor("Resistor, 20 kΩ, 0.1 %"),

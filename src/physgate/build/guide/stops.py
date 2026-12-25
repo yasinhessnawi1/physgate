@@ -28,7 +28,15 @@ from physgate.build.guide.schema import (
 
 #: The parts that wires alone may hold: what is soldered or clamped into a line.
 ON_WIRES: frozenset[Drawing] = frozenset(
-    {"capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor", "xt60_socket"}
+    {
+        "capacitor",
+        "cartridge_fuse",
+        "fuse_holder",
+        "pigtail_fuse",
+        "resistor",
+        "xt60_holes",
+        "xt60_socket",
+    }
 )
 #: The kinds of danger that a part in the air may have: a joint that is covered makes it safe. A
 #: source, a motor or a mains part is held by more than its wires.

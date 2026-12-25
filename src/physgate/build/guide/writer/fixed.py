@@ -139,7 +139,7 @@ NEVER_CONNECTED = (
     "Do not connect {what}: this guide does not have the steps that must come before it."
 )
 KEEP_PLUG = (
-    "The battery's wires end in a plug, and that plug goes into the XT60 socket: the "
+    "The battery's wires end in a plug, and that plug goes into the robot's own: the "
     "two together make the joints of this picture. Never cut the plug off, and join nothing to "
     "the battery's own wires."
 )
@@ -160,6 +160,8 @@ def _no_moves(guide: Guide) -> str:
     )
 
 
+#: The halves of an XT60 pair that a robot may have, by their pictures.
+HALVES = frozenset({"xt60_holes", "xt60_socket"})
 #: The line of the shopping list that has the keys for every screw.
 HEX_KEYS = "Hex keys"
 SOLDERING = "Soldering iron and solder"
@@ -1016,9 +1018,9 @@ def _holds_nothing(guide: Guide, step: WiringStep) -> bool:
 
 
 def _plugged(guide: Guide) -> bool:
-    """Whether the battery has the plug that goes into the socket of this design."""
+    """Whether the battery and the robot of this design each have a half of an XT60 pair."""
     drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
-    return {"lipo_2s_xt60", "xt60_socket"} <= drawn
+    return "lipo_2s_xt60" in drawn and bool(drawn & HALVES)
 
 
 def power_is_told(guide: Guide) -> bool:
@@ -1089,12 +1091,12 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     return f"{said} Join {_wires(step)}.{fuse}"[:1200]
 
 
-def _socket_minus(guide: Guide, returns: str) -> str | None:
-    """The socket for the battery, where the wiring leads one of its two wires to ``returns``."""
-    sockets = {one.id for one in guide.parts if _pictured(one, "xt60_socket")}
+def _plug_minus(guide: Guide, returns: str) -> str | None:
+    """The robot's own battery plug, where the wiring leads one of its wires to ``returns``."""
+    plugs = {one.id for one in guide.parts if drawing_of(one) in HALVES}
     for step in guide.wiring:
         for part, end in ((step.left_part, "end"), (step.right_part, "start")):
-            if part in sockets and any(getattr(one, end) == returns for one in step.wires):
+            if part in plugs and any(getattr(one, end) == returns for one in step.wires):
                 return part
     return None
 
@@ -1174,15 +1176,15 @@ def checks(guide: Guide) -> DoList | None:
             shows=_shows([], "multimeter_beep"),
         )
     for net in guide.power_nets:
-        if (at := _socket_minus(guide, net.returns)) is not None:
+        if (at := _plug_minus(guide, net.returns)) is not None:
             steps.add(
-                f"Hear that minus of the socket reaches {quoted(net.returns)}",
-                "Look into the XT60 socket: its two contacts are marked + and \u2212. Hold one tip "
-                "on the contact marked \u2212, and the other on "
+                f"Hear that minus of the plug reaches {quoted(net.returns)}",
+                "Look into the robot's own XT60 plug: its two contacts are marked + and \u2212. "
+                "Hold one tip on the contact marked \u2212, and the other on "
                 f"{_net_at(net.returns, net.returns_at)}.",
                 right="The multimeter sounds, and goes on sounding.",
                 warning="If it is silent, touch the contact marked +. If it sounds there, the "
-                "wires of the socket are swapped, and the battery would go in the wrong way round. "
+                "wires of the plug are swapped, and the battery would go in the wrong way round. "
                 "Put that right before you go on.",
                 shows=_shows([at], "multimeter_beep"),
             )
@@ -1481,9 +1483,9 @@ def tests(guide: Guide) -> DoList | None:
             )
             steps.add(
                 "See that plus meets plus",
-                "Hold the plug of the battery in front of the XT60 socket, the way it would go in, "
+                "Hold the plug of the battery in front of the robot's own, the way it would go in, "
                 "and do not push it in yet. The plus end you measured must face the contact of the "
-                "socket marked +, and the minus end the one marked \u2212."
+                "robot's plug marked +, and the minus end the one marked \u2212."
                 if plug
                 else "Hold the ends of the battery beside what they are to be joined to, and do "
                 f"not join them yet. By {where} of the wiring: {joints}.",
@@ -1511,7 +1513,7 @@ def tests(guide: Guide) -> DoList | None:
             "Connect the battery, last of all" if battery else "Connect the power, last of all",
             f"{LAST if battery else LAST_POWER} "
             + (
-                f"Then push the plug of the battery into the XT60 socket, which makes the joints "
+                f"Then push the plug of the battery into the robot's own, which makes the joints "
                 f"of {where} of the wiring. It goes in one way round only: do not force it."
                 if plug
                 else f"Then make the joints of {where} of the wiring: {joints}."

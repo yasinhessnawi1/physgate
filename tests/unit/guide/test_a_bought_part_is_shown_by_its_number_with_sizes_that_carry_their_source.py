@@ -288,3 +288,28 @@ def test_a_resistor_carries_the_power_its_record_states(
     )
     assert one.drawn is not None
     assert (None if one.drawn.power is None else one.drawn.power.value) == power
+
+
+@pytest.mark.parametrize("maker", ["AMASS", "Changzhou Amass Electronics"])
+@pytest.mark.parametrize(
+    ("number", "drawing", "said"),
+    [
+        ("XT60-F", "xt60_holes", "two holes"),
+        ("XT60H-F", "xt60_holes", "two holes"),
+        ("XT60-M", "xt60_socket", "two pins"),
+        ("XT60H-M", "xt60_socket", "two pins"),
+    ],
+)
+def test_the_picture_and_the_name_of_an_xt60_half_are_what_its_number_says(
+    maker: str, number: str, drawing: str, said: str
+) -> None:
+    entry = entry_of(maker, number)
+    assert entry is not None
+    assert (entry.drawing, said in entry.name) == (drawing, True)
+
+
+def test_a_pair_of_xt60_halves_says_which_of_the_two_is_shown() -> None:
+    entry = entry_of("SparkFun Electronics", "PRT-10474")
+    assert entry is not None
+    assert entry.drawing == "xt60_socket"
+    assert "the one with pins is shown" in entry.name
