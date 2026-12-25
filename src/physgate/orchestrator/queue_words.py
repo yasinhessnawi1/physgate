@@ -42,9 +42,11 @@ _WHY: dict[WhyRecordOnly, str] = {
     "legacy": "the item was listed before items said what a decision does",
 }
 
-#: What an order that is too long to review does to an order a person's note goes into.
+#: What an order that is too long to review does. It quotes the note and what was found, whole, so
+#: a long finding alone makes it too long and no shorter note avoids that: neither is blamed.
 _TOO_LONG = (
-    "unless your note makes the order too long to review, when the subtask ends rejected instead"
+    "unless the order, which quotes your note and any finding, is too long to review, when the "
+    "subtask ends rejected instead"
 )
 
 _REJECT: dict[OnReject, str] = {
@@ -61,11 +63,19 @@ _REJECT: dict[OnReject, str] = {
         "Rejecting orders the module's one fix after a rejected sign-off by a fresh session of "
         "its role, told your note and the values shown, and gated and reviewed as any attempt. "
         "If it merges, you are asked to sign its values again; if not, the module stays not "
-        "complete. If your note makes the order too long to review, nothing is reopened and the "
-        "decision is only recorded."
+        "complete. If the order, which quotes your note and those values, is too long to review, "
+        "nothing is reopened and the decision is only recorded."
     ),
     "record_only": "",
 }
+
+#: A sign-off's reject that orders no fix. It is no reject that changes nothing: it withdraws an
+#: earlier signature of the same values, which would otherwise make the module complete.
+_SIGN_OFF_REJECT_NO_FIX = (
+    "Rejecting orders no fix and closes this item for good. No earlier signature of the values it "
+    "shows counts from then on, and the module stays not complete. Where the module was already "
+    "recorded complete, nothing changes."
+)
 
 #: Said once under the sentences: what no decision can be, and what the run may do with it.
 NOTE = (
@@ -207,7 +217,9 @@ def decision_sentences(
             "Approving records your decision and closes this item for good. "
             f"It will not {what}, because {_why(consequence)}."
         )
-    if consequence.on_reject == "record_only":
+    if consequence.on_approve == "sign" and consequence.on_reject == "record_only":
+        reject = _SIGN_OFF_REJECT_NO_FIX
+    elif consequence.on_reject == "record_only":
         reason = "" if consequence.why_record_only is None else f", because {_why(consequence)}"
         reject = (
             "Rejecting records your decision and closes this item for good. "
@@ -221,9 +233,11 @@ def decision_sentences(
             continue
         what = _PART.get(position) or _choose(consequence, effect)
         if effect in ("retry", "fix", "resize"):
+            # A resize's order carries values alone, never the note.
+            quoted = "the values it carries" if effect == "resize" else "the values and any note"
             what += (
-                " If your note makes the order too long to review, the subtask ends rejected "
-                "instead."
+                f" If the order, which quotes {quoted}, is too long to review, the subtask ends "
+                "rejected instead."
             )
         elif effect == "reopen":
             what += (
