@@ -170,6 +170,57 @@ def test_a_limit_that_could_be_read_wrongly_is_refused(
         assert [one for one in found if said in one], found
 
 
+def _at_most(value: float, unit: str) -> dict[str, Any]:
+    return {"op": "<=", "value": value, "unit": unit}
+
+
+@pytest.mark.parametrize(
+    ("quote", "limit", "said"),
+    [
+        # A number in round brackets is a restatement only where it is all the bracket holds.
+        ("at most 5 A (5000 mA)", _at_most(5, "A"), None),
+        ("at most 5 A (and at least 2 A)", _at_most(5, "A"), "also holds 2"),
+        ("at most 5 A (2 A or more)", _at_most(5, "A"), "also holds 2"),
+        ("at most 5 A (5000 mA) (2 A)", _at_most(5, "A"), "also holds 2"),
+        ("at most 5 A when warm (2 A)", _at_most(5, "A"), "also holds 2"),
+        # A number whose point or thousands comma this check does not read.
+        ("at most .5 V", _at_most(5, "V"), "only a part of a longer number"),
+        ("0,5 V", _at_most(5, "V"), "0 is only a part of a longer number"),
+        ("1,000 A", _at_most(1, "1"), "1 is only a part of a longer number"),
+        ("5 V ± .1 V", _within(5, "V", 1, "V"), "only a part of a longer number"),
+        # A unit that goes on after its first word.
+        ("at most 2 N m", _at_most(2, "N"), "cannot be read"),
+        ("at most 2 rad / s", _at_most(2, "rad"), "cannot be read"),
+        ("at most 2 N * m", _at_most(2, "N"), "cannot be read"),
+        ("at most 2 N · m", _at_most(2, "N"), "cannot be read"),
+        ("at most 2 degrees per second", _at_most(2, "degrees"), "cannot be read"),
+        ("at most 2 m2", _at_most(2, "m"), "cannot be read"),
+        ("5 V ± 1 V per second", _within(5, "V", 1, "V"), "cannot be read"),
+        ("at most 2 counts per output revolution", _at_most(2, "count"), None),
+        ("at most 2 A at any time", _at_most(2, "A"), None),
+        # A printed power.
+        ("at most 5 m²", _at_most(5, "m**2"), None),
+        ("at most 5 g/cm³", _at_most(5, "g/cm**3"), None),
+        ("at most 5 m²", _at_most(5, "m"), "the brief prints 5 m**2"),
+    ],
+)
+def test_a_quote_is_read_to_the_end_of_its_number_its_unit_and_its_bracket(
+    quote: str, limit: dict[str, Any], said: str | None
+) -> None:
+    found = _small(f"It is {quote}.", limit, quote)
+    if said is None:
+        assert found == ()
+    else:
+        assert [one for one in found if said in one], found
+
+
+@pytest.mark.parametrize("printed", ["2 per second", "2 updates per second", "2 square metres"])
+def test_a_unit_after_a_word_is_not_read_as_a_plain_number(printed: str) -> None:
+    # Without a word that sets a bound the brief's own form lets such a figure stand.
+    found = _small(f"It makes {printed}.", _at_most(2, "1"), printed)
+    assert [one for one in found if "cannot be read" in one], found
+
+
 def test_a_sheet_is_for_the_bytes_of_one_brief() -> None:
     sheet = load_sheet(SHEET.read_bytes())
     found = sheet_problems(sheet, BRIEF.read_bytes() + b"\n")

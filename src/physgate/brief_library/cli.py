@@ -86,17 +86,17 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
 
 
 def _read(path: Path, limit: int, what: str) -> bytes:
-    refusal = brief_refusal(path, [])
-    if refusal is not None:
-        msg = f"{what} is not opened: {refusal.replace('the brief', 'the file')}"
-        raise LibraryFileError(msg)
-    if not path.is_file():
-        msg = f"{what} is not a file: {path}"
-        raise LibraryFileError(msg)
     try:
+        refusal = brief_refusal(path, [])
+        if refusal is not None:
+            msg = f"{what} is not opened: {refusal.replace('the brief', 'the file')}"
+            raise LibraryFileError(msg)
+        if not path.is_file():
+            msg = f"{what} is not a file: {path}"
+            raise LibraryFileError(msg)
         with path.open("rb") as file:
             data = file.read(limit + 1)
-    except OSError as exc:
+    except OSError as exc:  # a path too long to look up is one too
         msg = f"{what} cannot be read: {exc.strerror}"
         raise LibraryFileError(msg) from None
     if len(data) > limit:

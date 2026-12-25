@@ -98,6 +98,16 @@ def test_a_file_that_is_not_sound_is_refused_with_no_table(
     assert "is not a file" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("name", ["x" * 300, "x/" * 2_500])
+@pytest.mark.parametrize("place", ["brief", "--sheet", "--values", "--confirmed"])
+def test_a_path_the_system_cannot_look_up_is_refused_without_a_crash(
+    place: str, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["briefs", "check", name] if place == "brief" else [*SOUND, place, name]
+    assert main(argv) == 1
+    assert "refused: " in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("option", ["--values", "--confirmed"])
 def test_an_option_that_needs_a_sheet_is_refused_without_one(option: str) -> None:
     assert main(["briefs", "check", str(BRIEF), option, str(VALUES)]) == 2

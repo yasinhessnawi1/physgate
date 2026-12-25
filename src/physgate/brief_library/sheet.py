@@ -11,17 +11,21 @@ form:
 2. every quote stands exactly once in its criterion's statement, never in the source bracket,
    and cuts no number of it in two;
 3. every number of the statement lies inside some quote, so a limit is not left out silently, and
-   a value clause's quote holds no number but its own limit's and a restatement in round
-   brackets, so a second limit is not hidden inside the quote of the first;
-4. a value clause's number and unit are the ones the brief prints;
+   a value clause's quote holds no number but its own limit's and one restatement right after
+   it, alone in round brackets (``at least 2 (6 dB)``), so a second limit is not hidden inside
+   the quote of the first;
+4. a value clause's number and unit are the ones the brief prints. A number that goes on past a
+   point or a comma (``.5``, ``1,000``) and a unit that goes on after its first word (``N m``,
+   ``rad / s``, ``degrees per second``) are refused, never read in part;
 5. a unit is one the gate's bounded reader takes, a tolerance is in its value's kind of unit;
 6. clause ids are the criterion's number and a letter, each once, and ``each`` names a set.
 
 **What no code here sees**, and the person who confirms a sheet reads for: a limit written in
 words ("five updates"); whether the direction (``op``) and the way a sign is taken (``reads``)
-are the ones the sentence means; whether a clause given to a reader holds a limit a number could
-show; a torque limit written in joules, since both have the same base units; and a recorded value
-that nobody typed.
+are the ones the sentence means; whether a clause given to a reader, or words named as no limit,
+hold a limit a number could show; whether a restatement in brackets equals its limit; what a
+count is taken over ("counts per output revolution" is read as counts); a torque limit written in
+joules, since both have the same base units; and a recorded value that nobody typed.
 
 Two quantities are of one kind here when their base units are the same, the radian and the count
 included: the registry alone would take 1 rad/s for 1 Hz. A temperature on a scale with its own
@@ -62,9 +66,18 @@ NOT_STATED = "not stated"
 #: A number as a brief prints it.
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 #: The word written right after a number, as the brief's own form check splits it.
-_AFTER = re.compile(r"\s?(?P<word>[^\s\d,;:()\[\]±]+)")
+_WORD = r"[^\s\d,;:()\[\]±]+"
+_AFTER = re.compile(rf"\s?(?P<word>{_WORD})")
+#: What makes the words after a unit a part of it: a digit or a sign of a product or a power.
+_GOES_ON = re.compile(r"\d|\s*[/*^×·⋅]")
+#: A restatement of a limit, alone in round brackets right after the limit and its unit.
+_RESTATED = re.compile(
+    rf"(?:\s*{_WORD})?\s*\(\s*[±+−-]?(?P<number>{_NUMBER.pattern})\s?(?:{_WORD})?\s*\)"
+)
 #: How a printed sign is spelt for the unit reader; ``counts`` is the one plural a brief uses.
-_PRINTED = {"°": "deg", "%": "percent", "Ω": "ohm", "counts": "count", "g/cm³": "g/cm**3"}
+_PRINTED = {"°": "deg", "%": "percent", "Ω": "ohm", "counts": "count"}
+#: How a printed power is spelt for the unit reader.
+_POWERS = (("²", "**2"), ("³", "**3"))
 _MORE_THAN_ONE = re.compile(r"\b(?:each|every|both)\b", re.IGNORECASE)
 
 
@@ -360,14 +373,26 @@ def _unit_problem(unit: str, wanted: str) -> str | None:
 def _printed_unit(statement: str, end: int) -> str | None:
     """The unit printed after the number that ends at ``end``; ``1`` for none, ``None`` unread."""
     after = _AFTER.match(statement, end)
-    word = after["word"].rstrip(".") if after else ""
-    if word in _PRINTED:
-        return _PRINTED[word]
-    if unit_word(word):
-        return word
+    if after is None:
+        return "1"
+    word = after["word"].rstrip(".")
+    is_unit = word in _PRINTED or unit_word(word)
+    following = _AFTER.match(statement, after.end())
+    then = following["word"].rstrip(".") if following else ""
+    if word == "per" or _GOES_ON.match(statement, after.end()) or unit_word(then):
+        return None
+    if then == "per":
+        over = _AFTER.match(statement, following.end()) if following else None
+        if over is not None and unit_word(over["word"].rstrip(".")):
+            return None
+    if is_unit:
+        unit = _PRINTED.get(word, word)
+        for sign, spelt in _POWERS:
+            unit = unit.replace(sign, spelt)
+        return unit
     # A word of plain letters is prose ("2 motors"). Anything else may be a unit that this check
     # cannot read, and taking it for none would let the sheet leave the unit out.
-    return "1" if not word or (word.isascii() and word.isalpha()) else None
+    return "1" if word.isascii() and word.isalpha() else None
 
 
 def _spans(statement: str, quote: str) -> list[tuple[int, int]]:
@@ -387,6 +412,14 @@ def _printed_problems(
     problems = []
     if re.search(r"[-−–]\s?$", statement[: compared[0].start()]):
         problems.append(f"clause {clause.id}: the printed number has a minus sign before it")
+    for number in compared:
+        if re.search(r"[.,]$", statement[: number.start()]) or re.match(
+            r"[.,]\d", statement[number.end() :]
+        ):
+            problems.append(
+                f"clause {clause.id}: {number.group()} is only a part of a longer number the brief "
+                "prints; write it with a point and a digit before it, and no thousands comma"
+            )
     printed = [_printed_unit(statement, number.end()) for number in compared]
     if None in printed:
         return [*problems, f"clause {clause.id}: the unit printed after its number cannot be read"]
@@ -458,9 +491,10 @@ def _criterion_problems(sheet: Sheet, ref: str, statement: str) -> list[str]:
         problems += _limit_problems(clause)
         if clause.each is not None and clause.each not in sheet.sets:
             problems.append(f"clause {clause.id}: `each` names no set of the sheet")
-        for extra in inside[1 if clause.limit.tolerance is None else 2 :]:
-            before = statement[start : extra.start()]
-            if before.count("(") <= before.count(")"):
+        own = 1 if clause.limit.tolerance is None else 2
+        restated = _RESTATED.match(statement, inside[own - 1].end()) if inside[own:] else None
+        for extra in inside[own:]:
+            if restated is None or extra.start() != restated.start("number"):
                 problems.append(
                     f"clause {clause.id}: its quote also holds {extra.group()}, which is not its "
                     "limit"

@@ -11,9 +11,9 @@ from collections.abc import Callable
 from typing import Any, get_args
 
 import pytest
-from library_files import SHEET, VALUES, Change, answers, changed, lines
+from library_files import SHEET, VALUES, Change, answers, changed, clause, lines
 
-from physgate.brief_library.judge import ORDER, Answer, judge, worst
+from physgate.brief_library.judge import ORDER, Answer, judge, passes, worst
 from physgate.brief_library.sheet import (
     LibraryFileError,
     load_sheet,
@@ -107,6 +107,14 @@ def test_a_value_on_its_limit_is_compared_exactly(
         line["for"] = [] if clause == "19a" else ["pan", "tilt"]
 
     assert answers(change)[number].answer == answer
+
+
+@pytest.mark.parametrize(("value", "inside"), [(2, False), (2.0000001, True)])
+def test_a_value_on_a_limit_it_must_be_above_does_not_pass(value: float, inside: bool) -> None:
+    sheet = load_sheet(changed(SHEET, lambda s: clause(s, "18a")["limit"].update(op=">")))
+    values = load_values(changed(VALUES, _set("18a", value=value)))
+    line = next(one for one in values.values if one.clause == "18a")
+    assert passes(sheet.value_clauses()["18a"], line) is inside
 
 
 @pytest.mark.parametrize(
