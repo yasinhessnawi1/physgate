@@ -239,6 +239,7 @@ ELECTRICAL_LOADS: tuple[str, ...] = (
     "peak_stall_current",
     "rated_stall_current",
     "no_load_current",
+    "motor_current",
 )
 
 
@@ -313,14 +314,28 @@ def unsaid_feeds(view: GraphView, node_id: str) -> tuple[str, ...]:
     """Where :func:`upstream` names none, the nodes that may supply ``node_id`` unsaid.
 
     Of the nodes its edges name: one not written yet; an interface, whose supply stands on the
-    node of the module that produces it; and a module, whose own budget is left unchecked where
-    it declares no supply. Any other node that declares no supply feeds nothing.
+    node of the module that produces it; a module, whose own budget is left unchecked where it
+    declares no supply; and a part that passes power on, such as a fuse or a switch, where its
+    own edges lead on to one of these or to a supply. A part that leads to none feeds nothing,
+    and no node feeds itself.
     """
-    return tuple(
-        t
-        for t in view.nodes[node_id].constrains
-        if t not in view.nodes or view.nodes[t].kind in ("interface", "module")
-    )
+    return tuple(t for t in view.nodes[node_id].constrains if _may_feed(view, t, but=node_id))
+
+
+def _may_feed(view: GraphView, node_id: str, *, but: str) -> bool:
+    """Whether power may come from ``node_id``, or through it, and not from ``but`` itself."""
+    seen, ahead = {but}, [node_id]
+    while ahead:
+        at = ahead.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        if at not in view.nodes or view.nodes[at].kind in ("interface", "module"):
+            return True
+        if _has(view, at, "power_supply"):
+            return True
+        ahead.extend(view.nodes[at].constrains)
+    return False
 
 
 def _bounded(view: GraphView, node_id: str) -> bool:

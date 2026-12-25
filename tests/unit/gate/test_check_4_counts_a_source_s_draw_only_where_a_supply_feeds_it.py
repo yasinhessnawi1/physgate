@@ -107,6 +107,25 @@ def test_an_edge_to_a_part_that_supplies_nothing_feeds_no_draw(tmp_path: Path) -
     assert finding.value is not None and finding.value.value == 18
 
 
+def fuse(*constrains: str) -> dict[str, Any]:
+    return node(
+        "electrical.fuse", quantities={"current_limit": (10, "A")}, constrains=list(constrains)
+    )
+
+
+@pytest.mark.parametrize("leads_to", [(), ("mechanical.bracket",), (BATTERY,)])
+def test_a_fuse_that_leads_to_no_supply_feeds_no_draw(
+    tmp_path: Path, leads_to: tuple[str, ...]
+) -> None:
+    # The last one leads back to the battery itself, which cannot feed its own draw.
+    held = battery(38, 20, 18, constrains=("electrical.fuse",))
+    bracket = node("mechanical.bracket", domain="mechanical", quantities={"mass": (0.1, "kg")})
+    ran = check(tmp_path, "system", bracket, fuse(*leads_to), held, load(38))
+    finding = only([o for o in ran.observations if o.outcome == "fail"])
+    assert finding.node == BATTERY
+    assert finding.value is not None and finding.value.value == 18
+
+
 #: What a battery may name that could feed it without the graph saying so.
 UNSAID: dict[str, tuple[dict[str, Any], ...]] = {
     # Another attempt has not written it yet.
@@ -117,6 +136,8 @@ UNSAID: dict[str, tuple[dict[str, Any], ...]] = {
     ),
     # Its own budget is left unchecked for the same missing number.
     "electrical.power": (node("electrical.power", kind="module"),),
+    # The bench supply behind the fuse is charged with no draw of the battery's.
+    "electrical.fuse": (bench(18), fuse("electrical.bench")),
 }
 
 
@@ -132,8 +153,10 @@ def test_a_draw_the_graph_may_still_feed_leaves_the_source_unchecked(
     assert named in record.message and "18 W" in record.message
     assert record.details == UncheckedDetails(quantities=("power_draw",))
     # The battery's discharge rate, and at system scope its budget, were judged. Its rating
-    # was not, so it is not counted among them.
-    assert ran.evaluated == (1 if scope == "module" else 2)
+    # was not, so it is not counted among them. A bench supply behind a fuse has
+    # its rating judged at both scopes, and its budget at system scope.
+    judged = 1 if scope == "module" else 2
+    assert ran.evaluated == judged * (2 if named == "electrical.fuse" else 1)
 
 
 def test_a_supply_past_the_rating_and_the_draw_together_is_refused_whatever_feeds_it(

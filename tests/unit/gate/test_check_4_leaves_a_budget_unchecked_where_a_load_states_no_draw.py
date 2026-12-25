@@ -118,6 +118,8 @@ def test_every_way_to_state_an_electrical_load_without_its_draw_is_seen(
         ("current_draw_max", "A"),
         ("stall_current_max", "A"),
         ("rated_no_load_current", "A"),
+        ("rated_motor_current", "A"),
+        ("peak_motor_current", "A"),
     ],
 )
 def test_a_load_stated_under_a_name_the_catalogue_reads_as_one_is_seen(
