@@ -16,6 +16,7 @@ from round_rig import SCORED, make_rig
 
 from physgate.evaluation import harness_round
 from physgate.evaluation.harness_round import run_round
+from physgate.evaluation.observe.exceptions import ManifestError
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.events import ReviewRan, ReviewUnavailable, SessionSpawned, read_events
 from physgate.orchestrator.session_ends import open_sessions
@@ -60,6 +61,27 @@ def test_a_trial_reviewed_twice_after_its_plan_s_review_gives_the_figure_its_cos
     assert assembled["harness_total"] == account.total().total()
     # The figure is the cost line's: every row's tokens, as the run's cost prices them.
     assert assembled["record"]["cost"]["tokens"] == assembled["harness_total"]
+
+
+def test_a_trial_whose_first_plan_was_refused_by_its_schema_is_recorded_with_both_calls_priced(
+    tmp_path: Path,
+) -> None:
+    """The second call writes in a directory of its own, and the trial's record needs its price."""
+    rig = make_rig(tmp_path, design_review="observe")
+    driver = rig.driver(schema_refused_first={1})
+    try:
+        status, _summary = run_round(
+            rig.inputs(trials=1), driver=driver, scorer=_scorer, sleep=lambda _: None
+        )
+    except ManifestError as refused:
+        raise AssertionError(f"the trial was run and can never be recorded: {refused}") from refused
+    assert status == "done"
+    assembled = _assembled(rig.made.store)
+    run_dir = Path(assembled["run_dir"])
+    assert (run_dir / "decomposition" / "retry" / "stdout.jsonl").is_file()
+    account = TokenAccount.from_events(read_events(run_dir / "events.jsonl"))
+    assert sum(a.startswith("decomposition:") for a in account.by_attribution()) == 2
+    assert assembled["record"]["cost"]["tokens"] == account.total().total()
 
 
 def test_a_review_try_the_machine_ended_and_its_retry_are_each_counted_once_in_the_figure(

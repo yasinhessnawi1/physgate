@@ -24,9 +24,10 @@ that adds up to what the account says the call wrote.
 
 Where the streams are: the decomposition's in the run directory's
 ``decomposition/``, a restart's re-plan's in its own directory beneath it
-(``restart-<subtask>-<number>``), each role session's under ``sessions/<id>/``, and each
-review's under ``<review root>/<id>/session/`` of whichever review root it was
-given. The review root is not recorded in the run, so it is named by the reader.
+(``restart-<subtask>-<number>``), a later round's in ``round-<k>/``, and a call made again
+because its output was refused in ``retry/`` beneath its round's; each role session's under
+``sessions/<id>/``, and each review's under ``<review root>/<id>/session/`` of whichever
+review root it was given. The review root is not recorded in the run, so it is named by the reader.
 
 **A stream is held to the seal its session's end recorded.** The run's account was
 read from a stream's bytes as its session ended, and the end recorded their seal
@@ -37,8 +38,9 @@ its bytes are still the sealed ones. A stream that is not is not read at all: th
 is named as one whose seal broke, and priced as a call whose result was not read, so
 its line is a lower bound and every other call of the run is still priced. A restart's
 re-plan records its seal too (``restart_replanned``), which also says which directory's stream
-is its own. The decomposition's and a review's stream have no seal in the run's log; they are
-read as they are.
+is its own. The other plan calls' and a review's stream have no seal in the run's log; they are
+read as they are. The account names a plan call by its session and not its place, so its stream
+is the one, of every place a plan call writes in, that says it is that session's.
 """
 
 from __future__ import annotations
@@ -54,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from physgate.evaluation.observe.exceptions import ManifestError
 from physgate.lines import split_lines
 from physgate.orchestrator.events import Event, LeftoverRead, RestartReplanned, SessionEnded
+from physgate.orchestrator.protocols import Usage
 from physgate.orchestrator.round_streams import RETRY_NAME, decomposition_streams
 from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 from physgate.orchestrator.trajectory import Seal, seal
@@ -113,6 +116,28 @@ def _count(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
+
+
+def _own_session(text: str) -> str | None:
+    """The session a stream says it is of: its result's, or its first line's where it has none.
+
+    ``None`` where neither names one, as in a stream cut before its first whole line.
+    """
+    result = _runtime_result(text)
+    if result is not None:
+        return str(result.get("session_id"))
+    for line in split_lines(text):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and (event.get("type"), event.get("subtype")) == (
+            "system",
+            "init",
+        ):
+            named = event.get("session_id")
+            return named if isinstance(named, str) else None
+    return None
 
 
 def _runtime_result(text: str) -> dict[str, Any] | None:
@@ -178,17 +203,33 @@ def read_call(stream: Path, session_id: str, sealed: Seal | None = None) -> Reco
     return RecordedCall(session_id=session_id, cache_writes=writes, binary_usd=binary)
 
 
+def _later_plan_calls(run_dir: Path) -> list[Path]:
+    """Every directory a plan call after the first may have run in: a link is never one.
+
+    Each restart's re-plan's, each later round's, and the second call's of any round, made once
+    more because the first's output was refused.
+    """
+    top = Path(run_dir) / DECOMPOSITION_DIRNAME
+    patterns = (f"{REPLAN_CALL_PREFIX}*", "round-*", RETRY_NAME, f"round-*/{RETRY_NAME}")
+    return [
+        place
+        for pattern in patterns
+        for place in sorted(top.glob(pattern))
+        if not (place.is_symlink() or place.parent.is_symlink())
+        and not (place / STREAM_NAME).is_symlink()
+    ]
+
+
 def call_streams(run_dir: Path, attribution: str, review_roots: Sequence[Path] = ()) -> list[Path]:
     """Every place the stream of the call ``attribution`` names may be, in the order tried.
 
-    A decomposition call's attribution names its session and not its place: each restart's
-    re-plan's, a linked directory never followed, then the first call's.
+    A decomposition call's attribution names its session and not its place: every later plan
+    call's, a link never followed, then the first call's.
     """
     kind, who = attribution.split(":", 1)
     if kind == "decomposition":
         top = Path(run_dir) / DECOMPOSITION_DIRNAME
-        replans = sorted(top.glob(f"{REPLAN_CALL_PREFIX}*/{STREAM_NAME}"))
-        return [*(p for p in replans if not p.parent.is_symlink()), top / STREAM_NAME]
+        return [*(place / STREAM_NAME for place in _later_plan_calls(run_dir)), top / STREAM_NAME]
     if kind == "session":
         return [Path(run_dir) / SESSIONS_DIRNAME / who / STREAM_NAME]
     if kind == "reviewer":
@@ -196,13 +237,35 @@ def call_streams(run_dir: Path, attribution: str, review_roots: Sequence[Path] =
     return []
 
 
-def _replan_of(stream: Path, session_id: str, sealed: Seal | None) -> bool:
-    """Whether the re-plan stream ``stream`` is ``session_id``'s: by its seal, or its result."""
-    data = stream.read_bytes()
+def _plan_call(
+    places: Sequence[Path],
+    session_id: str,
+    sealed: Seal | None,
+    resolve: Callable[[Path], Path],
+) -> RecordedCall | None:
+    """What the plan call ``session_id`` recorded, read from the one stream of ``places`` its own.
+
+    A stream is the call's by its seal where the log holds one, and by the session it names
+    otherwise. The call is unread (``None``) where its own stream holds no result, or is not
+    there. ``places`` ends with the first call's.
+
+    Raises:
+        ManifestError: none is the call's own and the first call's place holds another session's
+            result, or two say they are this one's.
+    """
+    there = [path for path in map(resolve, places) if path.is_file()]
     if sealed is not None:
-        return seal(data) == sealed
-    result = _runtime_result(data.decode(errors="replace"))
-    return result is not None and result.get("session_id") == session_id
+        own = [path for path in there if seal(path.read_bytes()) == sealed]
+        # With none the sealed one, any of them is read as what it is: a stream whose seal broke.
+        return read_call((own or there)[0], session_id, sealed) if there else None
+    said = {path: _own_session(path.read_bytes().decode(errors="replace")) for path in there}
+    own = [path for path in there if said[path] == session_id]
+    if len(own) > 1:
+        msg = "two streams of the run's plan calls say they are one session's"
+        raise ManifestError(msg, call=session_id, streams=", ".join(map(str, own)))
+    # With none its own, the first call's place is read, and refused where it is another's.
+    first = own[0] if own else resolve(places[-1])
+    return read_call(first, session_id) if first.is_file() else None
 
 
 def _with_repairs(
@@ -250,27 +313,28 @@ def run_calls(
     returned with nothing read and ``seal_broken`` set.
 
     Raises:
-        ManifestError: a result is another session's than its call's.
+        ManifestError: a result is another session's than its call's, or two plan calls' streams
+            say they are one session's.
     """
     found: dict[str, RecordedCall] = {}
     for attribution in attributions:
         who = attribution.split(":", 1)[1]
         sealed = seals.get(who)
-        for place in call_streams(run_dir, attribution, review_roots):
+        places = call_streams(run_dir, attribution, review_roots)
+        if attribution.startswith("decomposition:"):
+            planned = _plan_call(places, who, sealed, resolve)
+            if planned is not None:
+                found[attribution] = planned
+            continue
+        for place in places:
             path = resolve(place)
             if not path.is_file():
-                continue
-            replanned = place.parent.name.startswith(REPLAN_CALL_PREFIX)
-            if replanned and not _replan_of(path, who, sealed):
                 continue
             recorded = read_call(path, who, sealed)
             if attribution.startswith("reviewer:"):
                 recorded = _with_repairs(recorded, place, who, resolve)
             if recorded is not None:
                 found[attribution] = recorded
-                break
-            if replanned:
-                # Its own stream, with no result: the call is unread, never looked for elsewhere.
                 break
     return found
 
@@ -283,11 +347,13 @@ def unnamed_plan_calls(
 ) -> tuple[str, ...]:
     """The plan calls that were started and whose spend is on no line, by place beneath the run.
 
-    A plan call or a restart's re-plan that was killed, or whose account did not add up, leaves
-    its directory and no line. What it spent is in no figure, so the run's cost is a lower bound
-    and names the directory. A directory the log names is not one, nor is one whose stream's
-    result is a session the account holds, nor one no call was started in. A link is never
-    followed, and a stream is opened as ``resolve`` gives it (:func:`run_calls`).
+    A plan call, the first or a later one, or a restart's re-plan that was killed, or whose
+    account did not add up, leaves its directory and no line. What it spent is in no figure, so
+    the run's cost is a lower bound and names the directory. A directory the log names is not
+    one, nor is one whose stream is of a session the account holds, nor one no call was started
+    in, nor the first call's where its result says it spent nothing: no line names a first call
+    that failed so. A link is never followed, and a stream is opened as ``resolve`` gives it
+    (:func:`run_calls`).
     """
     top = Path(run_dir) / DECOMPOSITION_DIRNAME
     if top.is_symlink():
@@ -295,16 +361,31 @@ def unnamed_plan_calls(
     named = set(decomposition_streams(events))
     counted = set(attributions)
     found: list[str] = []
-    for pattern in (f"{REPLAN_CALL_PREFIX}*", "round-*", RETRY_NAME, f"round-*/{RETRY_NAME}"):
-        for place in sorted(top.glob(pattern)):
-            where = place.relative_to(run_dir).as_posix()
-            stream = place / STREAM_NAME
-            started = stream.is_file() or (place / "settings.json").is_file()
-            linked = place.is_symlink() or place.parent.is_symlink() or stream.is_symlink()
-            if linked or not started or f"{where}/{STREAM_NAME}" in named:
-                continue
-            data = resolve(stream).read_bytes() if stream.is_file() else b""
-            result = _runtime_result(data.decode(errors="replace"))
-            if result is None or f"decomposition:{result.get('session_id')}" not in counted:
-                found.append(where)
+    first = [] if (top / STREAM_NAME).is_symlink() else [top]
+    for place in (*first, *_later_plan_calls(run_dir)):
+        where = place.relative_to(run_dir).as_posix()
+        stream = place / STREAM_NAME
+        started = stream.is_file() or (place / "settings.json").is_file()
+        if not started or f"{where}/{STREAM_NAME}" in named:
+            continue
+        data = resolve(stream).read_bytes() if stream.is_file() else b""
+        text = data.decode(errors="replace")
+        if f"decomposition:{_own_session(text)}" in counted:
+            continue
+        if place == top and _spent_nothing(text):
+            continue
+        found.append(where)
     return tuple(found)
+
+
+def _spent_nothing(text: str) -> bool:
+    """Whether the stream's result says its call spent nothing: no token and no cost.
+
+    As a call whose credential was refused may: the account then holds no line of it to find.
+    """
+    result = _runtime_result(text)
+    if result is None:
+        return False
+    usage, cost = result.get("usage"), result.get("total_cost_usd")
+    counts = [usage.get(name) for name in Usage.model_fields] if isinstance(usage, dict) else [None]
+    return cost == 0 and not isinstance(cost, bool) and all(_count(n) == 0 for n in counts)
