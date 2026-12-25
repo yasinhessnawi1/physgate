@@ -41,6 +41,7 @@ import physgate.orchestrator.replan as replan
 from physgate.orchestrator import restart as restart_module
 from physgate.orchestrator.autopilot import Ports
 from physgate.orchestrator.events import RestartReplanned, read_events
+from physgate.orchestrator.exceptions import ReviewUnavailableError
 from physgate.orchestrator.replay import replay
 
 HEAD = "Hold the reset line high.\n\n## Acceptance criteria\n\n"
@@ -158,6 +159,84 @@ def test_at_level5_a_replan_that_keeps_every_criterion_and_adds_one_is_taken(
     assert _issued(rig, store).startswith(KEPT)
     # The model is told the rule it is held to.
     assert "word for word" in endpoint.sent[0]["input"]
+
+
+LIST = "## Acceptance criteria\n\n"
+THERMAL = f"{LIST}1. The gain has a unit.\n\n### Thermal\n\n2. Tj stays below 100 degC.\n"
+FENCED = (
+    f"{LIST}1. The log reads:\n\n```sh\n# one line a second\n\nlimit 100 degC\n```\n\n"
+    "2. The bus holds 12 V.\n"
+)
+BULLETS = f"{LIST}1. The driver keeps:\n\n- Tj below 100 degC\n- its fault pin low\n"
+TABLE = f"{LIST}1. The driver keeps:\n\n| Tj | 100 degC |\n|----|----|\n"
+PLAIN = f"{LIST}1. The gain has a unit.\n2. The bus holds 12 V.\n"
+
+
+@pytest.mark.parametrize(
+    ("old", "answer", "lost"),
+    [
+        pytest.param(THERMAL, THERMAL.replace("100", "150"), ("2",), id="under a sub-heading"),
+        pytest.param(THERMAL, THERMAL.split("###")[0], ("2",), id="a sub-heading's, dropped"),
+        pytest.param(
+            f"{LIST}### Thermal\n\n1. Tj stays below 100 degC.\n",
+            f"{LIST}### Thermal\n\n1. Tj stays below 150 degC.\n",
+            ("1",),
+            id="every one under a sub-heading",
+        ),
+        pytest.param(
+            PLAIN,
+            PLAIN.replace("2. The", "\n### Bus\n\n2. The"),
+            ("2",),
+            id="moved to where a reviewer is not told to count it",
+        ),
+        pytest.param(
+            PLAIN, PLAIN.replace("2. ", "\n## Bus\n\n2. "), ("2",), id="moved out of the section"
+        ),
+        pytest.param(FENCED, FENCED.replace("12 V", "10 V"), ("2",), id="after a fenced comment"),
+        pytest.param(FENCED, FENCED.replace("100", "150"), ("1",), id="inside a fence"),
+        pytest.param(FENCED, FENCED.replace("# one", "# no"), ("1",), id="a fenced comment"),
+        pytest.param(
+            f"```md\n{PLAIN}```\n",
+            f"```md\n{PLAIN}```\n".replace("12 V", "10 V"),
+            ("2",),
+            id="the whole section inside a fence",
+        ),
+        pytest.param(
+            FENCED + "\n## Notes\n\n1. Old.\n",
+            FENCED + "\n## Notes\n\n1. New.\n",
+            (),
+            id="a list of the next section, after a closed fence",
+        ),
+        pytest.param(BULLETS, BULLETS.replace("100", "150"), ("1",), id="a bullet not indented"),
+        pytest.param(BULLETS, BULLETS.replace("pin low", "pin"), ("1",), id="the next bullet"),
+        pytest.param(TABLE, TABLE.replace("100", "150"), ("1",), id="a table not indented"),
+        pytest.param(PLAIN, PLAIN + "---\n\nMore.\n", (), id="a line drawn under the list"),
+        pytest.param(PLAIN, PLAIN + "* * *\n", (), id="another line drawn under it"),
+        pytest.param(PLAIN, PLAIN + "---\nat no load\n", ("2",), id="words under a drawn line"),
+        pytest.param(THERMAL, THERMAL.replace("###", "####"), (), id="another sub-heading level"),
+        pytest.param(
+            f"#{LIST}3. The bus holds 12 V.\n\n{THERMAL}",
+            f"#{LIST}3. The bus holds 12 V.\n\n{THERMAL}".replace("100", "150"),
+            ("2",),
+            id="under a sub-heading of a second, higher section",
+        ),
+    ],
+)
+def test_a_criterion_is_compared_wherever_its_list_holds_it(
+    old: str, answer: str, lost: tuple[str, ...]
+) -> None:
+    assert replan.lost_criteria(old, old) == ()
+    assert replan.lost_criteria(old, answer) == lost
+
+
+def test_at_level5_a_criterion_under_a_sub_heading_is_kept_too(tmp_path: Path) -> None:
+    rig = _level5(tmp_path / "run")
+    store = Issued(head_at=_head(rig), old=THERMAL)
+    endpoint = Endpoint(answers=[{"spec": THERMAL.replace("100", "150")}])
+    assert _command(rig, tmp_path, _ports(rig, endpoint, store)) == 0
+    ((_, said),) = _said(rig)
+    assert "criterion 2 of the issued specification" in said
+    assert _issued(rig, store).startswith(THERMAL)
 
 
 @pytest.mark.parametrize("answer", [p.values[0] for p in LOST], ids=[p.id for p in LOST])
@@ -283,12 +362,52 @@ def test_a_module_the_gate_blocked_is_replanned_with_the_gate_s_finding(
     prompt = endpoint.sent[0]["input"]
     assert told in prompt and untold not in prompt
     if told == GATE_SAID:
-        assert "The last attempt was rejected by the physics gate." in prompt
+        assert "Attempt 5 was rejected by the physics gate." in prompt
         assert "Failing check: magnitude" in prompt and "Computed value: 3.4 A" in prompt
         assert "Quantity: motor.left stall_current = 3.4 A" in prompt
     else:
         # A review's finding is said once, as code writes it from the verdict.
-        assert "The last attempt was rejected by" not in prompt
+        assert "was rejected by" not in prompt
+        assert "Attempt 5 did not pass its review." in prompt
+    assert "is the last" not in prompt
+
+
+@pytest.mark.parametrize("by_review", [False, True], ids=["the gate", "a review"])
+def test_a_finding_of_an_earlier_attempt_is_not_called_the_last_attempt_s(
+    tmp_path: Path, by_review: bool
+) -> None:
+    # Attempt 5 passes the gate, and its review gives no verdict each time it is asked.
+    run_dir = tmp_path / "run"
+    run_dir.mkdir(parents=True)
+    none = {
+        n: ReviewUnavailableError("no verdict", cause="invalid_verdict")
+        for n in (range(6, 12) if by_review else range(2, 8))
+    }
+    rig = Rig(
+        run_dir,
+        gate=FakeGate(verdicts=["pass", *([] if by_review else ["fail"] * 4)]),
+        reviewer=FakeReviewer(
+            verdicts=["pass", *(["fail"] * 4 if by_review else [])], unavailable=none
+        ),
+        dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
+        config_overrides={**ACT, "brief_sha256": BRIEF_SHA256, "autonomy": "level5"},
+    )
+    loop = rig.open()
+    loop.start(plan("s1", "s2"))
+    _layer(loop)
+    loop.run()
+    loop.close()
+    attempts = replay(read_events(run_dir / "events.jsonl")).subtasks["s2"].attempts
+    assert [a.number for a in attempts] == [1, 2, 3, 4, 5]
+    assert attempts[-1].rejected is None and attempts[-1].review is None
+
+    endpoint = Endpoint(answers=[{"spec": KEPT}])
+    _command(rig, tmp_path, _ports(rig, endpoint, Issued(head_at=_head(rig))))
+    prompt = endpoint.sent[0]["input"]
+    said = "did not pass its review" if by_review else "was rejected by the physics gate"
+    assert f"Attempt 4 {said}." in prompt
+    assert "Attempt 5 is the last: no check rejected it, and no review gave a verdict" in prompt
+    assert "last attempt" not in prompt
 
 
 def test_a_module_review_s_criterion_is_named_as_the_module_specification_s(
