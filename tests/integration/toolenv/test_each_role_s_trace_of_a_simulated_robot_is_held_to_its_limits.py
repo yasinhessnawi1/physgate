@@ -239,6 +239,18 @@ out(read_limits(json.loads(sys.argv[2]), Reader()))
     }  # fmt: skip
 
 
+def test_a_limit_the_case_does_not_give_is_named_and_not_passed_over(tmp_path: Path) -> None:
+    description, _ = write_robot(tmp_path)
+    asked = ("row['floor_force'] = 900.0; row['tilt'] = 80.0", "{}")
+    whole = ask(FEED, description, json.dumps(LIMITS), *asked)
+    assert whole["no_limit"] == [] and len(whole["left"]) == 2
+    none = ask(FEED, description, "{}", *asked)
+    assert none["left"] == [] and none["no_limit"] == [
+        "floor_force", "motor_current_for_a_second", "motor_current_peak",
+        "pack_current_for_a_second", "pack_voltage_least", "tilt",
+    ]  # fmt: skip
+
+
 def test_a_count_follows_its_wheel_the_way_the_firmware_counts_it(tmp_path: Path) -> None:
     # This firmware counts the left wheel up and the right one down as the robot rolls forward.
     rolls = (

@@ -2,8 +2,9 @@
 
 A tick is the one word here that can hurt somebody, so it is the last thing said and not the
 first: a run gets it only when it was simulated whole, nothing reset or failed its own check,
-what the scenario does was done to a sound robot, and no trace left its limit without the
-scenario asking for it. Everything short of that is a cross or "not decided", with its reason.
+the firmware used nothing the simulated board does not model, what the scenario does was done to
+a sound robot, every trace had a limit, and none left it without the scenario asking for it.
+Everything short of that is a cross or "not decided", with its reason.
 
 It imports nothing of the harness.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Collection
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -99,8 +101,29 @@ def judge(
     left: list[dict[str, Any]],
     *,
     drift_seen: bool,
+    no_limit: Collection[str],
 ) -> tuple[bool | None, str | None]:
     """Whether a run did what the design wants, and why not where it is no plain yes.
+
+    ``no_limit`` are the limits the case does not give. Any of them could have shown that the
+    robot was not as it should be, so without one a run gets no tick; a cross it got stays.
+    The rest is :func:`_judged`'s.
+    """
+    verdict, why = _judged(expect, measured, left, drift_seen=drift_seen)
+    if verdict and no_limit:
+        names = ", ".join(name.replace("_", " ") for name in no_limit)
+        return None, f"no limit was given for {names}, so nobody checked it"
+    return verdict, why
+
+
+def _judged(
+    expect: dict[str, str] | None,
+    measured: dict[str, Any],
+    left: list[dict[str, Any]],
+    *,
+    drift_seen: bool,
+) -> tuple[bool | None, str | None]:
+    """Whether a run did what the design wants by the limits that were given.
 
     ``left`` is :func:`crossed`'s; ``drift_seen`` is whether how fast it rolled away was taken.
     A floor's force over what

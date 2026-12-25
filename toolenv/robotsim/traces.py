@@ -195,13 +195,17 @@ class Traces:
         #: The sensor's axes on the robot as the firmware takes them.
         self.taken = robot.imu_mounted if says.mounting is None else says.mounting
         self.checks: dict[str, Check] = {}
+        #: The limits this run would be held to and the case does not give.
+        self.no_limit: set[str] = set()
 
         def check(key: str, role: str, what: str, name: str, **more: bool) -> None:
-            if name in limits:
-                limit = limits[name]
-                self.checks[key] = Check(
-                    key, role, what, limit["unit"], limit["value"], limit["source"], **more
-                )
+            if name not in limits:
+                self.no_limit.add(name)
+                return
+            limit = limits[name]
+            self.checks[key] = Check(
+                key, role, what, limit["unit"], limit["value"], limit["source"], **more
+            )
 
         def never(key: str, role: str, what: str, points: bool = False) -> None:
             self.checks[key] = Check(
@@ -426,7 +430,10 @@ class Traces:
         return found
 
     def found(self) -> dict[str, Any]:
-        """How the robot stood, each check, and those that left their limit, the first first."""
+        """How the robot stood, each check, and those that left their limit, the first first.
+
+        ``no_limit`` names the limits that are missing: nobody looked at what they would judge.
+        """
         stood = self._stood()
         left = [check for check in self.checks.values() if check.left_at is not None]
         left.sort(key=lambda c: (c.left_at, ROLES.index(c.role)))
@@ -434,4 +441,5 @@ class Traces:
             "stood": stood,
             "checks": [check.told() for check in self.checks.values()],
             "left": [check.told() for check in left],
+            "no_limit": sorted(self.no_limit),
         }

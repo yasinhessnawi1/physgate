@@ -552,7 +552,58 @@ def _verdicts(report: dict[str, Any]) -> list[str]:
     return out
 
 
+def _must_stand(report: dict[str, Any], name: str, setting: Any) -> list[dict[str, Any]]:
+    """The runs one program is to stand through, put together in one way."""
+    return [
+        run
+        for run in report["runs"]
+        if (run["firmware"], run["setting"]) == (name, setting)
+        and run["scenario"] in report["to_stand_through"]
+    ]
+
+
+def _unmodelled(runs: Sequence[dict[str, Any]]) -> list[str]:
+    """What the firmware used in some runs that the simulated board does not model."""
+    return sorted({w for r in runs for w in r.get("firmware_did_what_is_not_modelled") or ()})
+
+
+def _undecided(report: dict[str, Any], name: str, setting: Any) -> bool:
+    """Whether nothing speaks against one way but a use not modelled or a missing limit does so.
+
+    No run in it is a cross, and one is open because the firmware used what the simulated board
+    does not model, or because it stayed up and a limit that would have judged it is missing.
+    """
+    runs = _must_stand(report, name, setting)
+    return not any(run["as_usually_modelled"] is False for run in runs) and any(
+        _unmodelled([run])
+        or report["no_limit_for"]
+        and run["as_usually_modelled"] is None
+        and run["measured"]["outcome"]["value"] == STOOD
+        for run in runs
+    )
+
+
+def _open_because(report: dict[str, Any], name: str) -> str:
+    """What the firmware used that is not modelled and which limits are missing, in sentences."""
+    told = ""
+    used = _unmodelled([run for run in report["runs"] if run["firmware"] == name])
+    if used:
+        told += (
+            f" Its firmware used what the simulated board does not model: {escape(', '.join(used))}"
+            ". No run in which it did so counts, whether the robot stood in it or fell."
+        )
+    if report["no_limit_for"]:
+        missing = escape(", ".join(name.replace("_", " ") for name in report["no_limit_for"]))
+        told += f" No limit was given for these, so no run gets a tick: {missing}."
+    return told
+
+
 def _verdict(report: dict[str, Any], name: str) -> str:
+    """What one firmware's robot did, with what kept its runs from being decided."""
+    return _decided(report, name) + _open_because(report, name)
+
+
+def _decided(report: dict[str, Any], name: str) -> str:
     """What one firmware's robot did in the runs it was to stand through.
 
     It balances only where a way stood through them under every choice nobody has settled.
@@ -561,6 +612,8 @@ def _verdict(report: dict[str, Any], name: str) -> str:
     usual = _full(report, name, "usually_stood_through")
     if not wanted:
         return "no run asked whether it stands, so nothing is said of it."
+    if not usual and any(_undecided(report, name, s["setting"]) for s in report["settings"]):
+        return f"{_tag('b', 'it is not decided whether the robot balances.')}"
     if not usual:
         most, up = (
             max((len(s[how][name]) for s in report["settings"]), default=0)
@@ -1017,6 +1070,11 @@ def _in_short(report: dict[str, Any]) -> str:
             f"Nobody can promise that it balances. With the {_program(name)} the simulated robot "
             "stood in some runs, and rolled away or fell in others. Expect that at the first start."
         )
+    elif any(_undecided(report, name, s["setting"]) for s in report["settings"]):
+        told = (
+            f"With the {_program(name)} it is not decided whether the robot balances. The short "
+            "answer says why. Expect that it falls."
+        )
     else:
         told = f"With the {_program(name)} the simulated robot does not balance."
     return _tag("p", _tag("b", "In short: ") + told)
@@ -1106,7 +1164,13 @@ def _in_these_words(report: dict[str, Any]) -> str:
         "&#8220;Usual settings&#8221;: the values the simulation takes where nobody has measured. "
         "They are not your robot's values.",
         "&#8220;No clear answer&#8221;: the run ended too early to tell, or it came out otherwise "
-        "when one unmeasured value was changed.",
+        "when one unmeasured value was changed."
+        + (
+            " Or the firmware used what the simulated board does not model."
+            if _unmodelled(report["runs"])
+            else ""
+        )
+        + (" Or a limit it is judged by was not given." if report["no_limit_for"] else ""),
         "&#8220;The hand&#8221;: a simulated hand that lifts the robot and lets go.",
         "&#8220;N\u00b7m&#8221; measures a turning force. Here it is how hard a motor's own "
         "friction holds back.",
@@ -1574,7 +1638,9 @@ def _wrong_ways(report: dict[str, Any], name: str) -> dict[str, list[dict[str, A
             and run["scenario"] in report["to_stand_through"]
         ]
         values = {run["measured"]["outcome"]["value"] for run in runs}
-        if name in way["never_started_for"]:
+        if _unmodelled(runs):
+            key = "open"
+        elif name in way["never_started_for"]:
             key = "never"
         elif values == {FELL}:
             key = "fell"
@@ -1945,6 +2011,10 @@ def _settings(report: dict[str, Any]) -> str:
             text += _way_went(report, name, s)
             if name in s["never_started_for"]:
                 text = "its motors never came on"
+            if _undecided(report, name, s["setting"]):
+                kind, sign, text = "open", "?", "no clear answer"
+                if up:
+                    text += f"; it stayed up in {up} of {len(wanted)}"
             if name in s["forward_is_back_for"]:
                 text += " (front and back exchanged)"
             cells.append(_tag("span", _tag("b", sign), " ", text,
@@ -2210,7 +2280,10 @@ def _assumed(report: dict[str, Any]) -> str:
         + (
             _tag(
                 "p",
-                _tag("b", "No limit was given for these, so nothing is checked: ")
+                _tag(
+                    "b",
+                    "No limit was given for these, so nobody checked them and no run gets a tick: ",
+                )
                 + escape(", ".join(name.replace("_", " ") for name in report["no_limit_for"]))
                 + ".",
             )

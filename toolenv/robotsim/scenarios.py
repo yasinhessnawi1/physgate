@@ -563,12 +563,13 @@ def run(job: Job) -> dict[str, Any]:
         stop_only_before=first if motors else math.inf,
         record=traces.add,
     )
-    board = measured.pop("board")
-    end = board["end"] or {}
+    del measured["board"]
     seen = traces.found()
     left = crossed(scenario.expect, measured, seen["left"])
     seen_long = seen["stood"]["drift"] is not None
-    verdict, why = judge(scenario.expect, measured, left, drift_seen=seen_long)
+    verdict, why = judge(
+        scenario.expect, measured, left, drift_seen=seen_long, no_limit=seen["no_limit"]
+    )
     return {
         "firmware": job.firmware,
         "scenario": scenario.name,
@@ -584,7 +585,8 @@ def run(job: Job) -> dict[str, Any]:
         "why": why,
         "flips_with": [],
         "measured": measured,
-        "firmware_did_what_is_not_modelled": sorted(end.get("unmodelled", {})),
+        # None where the simulated board gave no account of the run.
+        "firmware_did_what_is_not_modelled": measured["firmware_used_unmodelled"],
         "how_it_stood": seen["stood"],
         "checks": seen["checks"],
         "left": left,
@@ -669,6 +671,7 @@ def _long(run: dict[str, Any], after_s: tuple[float, ...]) -> dict[str, Any]:
         "firmware": run["firmware"],
         "as_the_design_wants": run["as_the_design_wants"],
         "why": run["why"],
+        "firmware_did_what_is_not_modelled": run["firmware_did_what_is_not_modelled"],
         "outcome": measured["outcome"],
         "let_go_after_power_on": measured["let_go_after_power_on"],
         **{

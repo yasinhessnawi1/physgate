@@ -49,13 +49,14 @@ JUDGE = """
 from verdict import crossed, judge
 expect, measured, left = json.loads(sys.argv[2])
 seen = crossed(expect, measured, left)
-verdict = judge(expect, measured, seen, drift_seen="unseen" not in sys.argv)
+lacking = json.loads(sys.argv[3]) if sys.argv[3].startswith("[") else []
+verdict = judge(expect, measured, seen, drift_seen=sys.argv[3] != "unseen", no_limit=lacking)
 out([*verdict, [[c["made_to"], c["unsound"]] for c in seen]])
 """
 
 
 def judged(expect: Any, measured: Any, *traces: Any) -> tuple[bool | None, Any, Any]:
-    verdict, why, seen = ask(JUDGE, json.dumps([expect, measured, traces]))
+    verdict, why, seen = ask(JUDGE, json.dumps([expect, measured, traces]), "[]")
     return verdict, why, seen
 
 
@@ -109,6 +110,27 @@ def test_a_run_gets_a_tick_only_when_nothing_speaks_against_it(
 def test_a_robot_that_stood_with_a_trace_out_of_its_limits_gets_a_cross() -> None:
     drifts = left("drift", 5.8, "control", points=False)
     assert judged(STAND, ran("stood"), drifts)[:2] == (False, "it stood, but not as it should")
+
+
+@pytest.mark.parametrize(
+    ("expect", "measured", "verdict"),
+    [
+        (STAND, ran("stood"), None),
+        (OFF, ran("fell"), None),
+        ({"outcome": "fell", "because": "a"}, ran("fell"), None),
+        # What was seen to go wrong went wrong, whatever else nobody could judge.
+        (STAND, ran("fell"), False),
+        (OFF, ran("fell", motors_at_the_end="on", motors_last_went_off=None), False),
+    ],
+)
+def test_a_missing_limit_costs_the_tick_and_takes_back_no_cross(
+    expect: Any, measured: Any, verdict: bool | None
+) -> None:
+    whole = ask(JUDGE, json.dumps([expect, measured, []]), "[]")
+    lacking = ask(JUDGE, json.dumps([expect, measured, []]), '["floor_force", "tilt"]')
+    assert whole[0] is (verdict is None) and lacking[0] is verdict
+    if verdict is None:
+        assert lacking[1] == "no limit was given for floor force, tilt, so nobody checked it"
 
 
 def test_a_robot_whose_drift_was_not_seen_is_not_said_to_stand_as_it_should() -> None:

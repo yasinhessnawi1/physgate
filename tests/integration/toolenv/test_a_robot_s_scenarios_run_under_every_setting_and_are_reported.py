@@ -38,6 +38,10 @@ def _case() -> dict[str, Any]:
         "limits": {
             "tilt": stated(30, "deg"),
             "pack_voltage_least": stated(7.0, "V"),
+            "motor_current_for_a_second": stated(50, "A"),
+            "motor_current_peak": stated(50, "A"),
+            "pack_current_for_a_second": stated(50, "A"),
+            "floor_force": stated(5000, "N"),
         },
         "firmwares": {"own": {"is": "a sketch of <the tests>"}},
         "faults": {"scenario": "push"},
@@ -90,6 +94,56 @@ def test_it_runs_under_every_setting_and_says_under_which_it_stands(
     assert wrong["look_first_at"]["key"] == "mounting"
     assert "balances in 1 of the 2 ways" in page and "X arrow points forward" in page
     assert "Own</b> firmware (a sketch of &lt;the tests&gt;)" in page
+
+
+def test_firmware_using_what_is_not_modelled_or_a_missing_limit_is_named_and_never_ticked(
+    tmp_path: Path,
+) -> None:
+    robot = copy.deepcopy(ROBOT)
+    for name in ("red_positive_turns", "a_leads_b_turning"):
+        robot["motor"][name] = said("counterclockwise")
+    robot["imu"]["mounting"] = said("x forward, z up")
+    write_robot(tmp_path, robot)
+    case = _case()
+    del case["faults"], case["sweeps"], case["scenarios"][1]
+    # The sketch, and the same one that also sets an offset register of its sensor to nothing.
+    offset = SKETCH.replace("put(0x6B, 0x01);", "put(0x6B, 0x01); put(0x06, 0x00);")
+    assert offset != SKETCH
+    elves = [
+        f"--firmware={name}={build(environment(), tmp_path / name, sketch, 'micro')}"
+        for name, sketch in (("own", SKETCH), ("offset", offset))
+    ]
+    found = []
+    for limits in (case["limits"], {"tilt": stated(30, "deg")}):
+        case["limits"] = limits
+        (tmp_path / "case.json").write_text(json.dumps(case), encoding="utf-8")
+        done = subprocess.run(
+            [python(), "-B", "-I", str(environment() / "robotsim" / "scenarios.py"),
+             "--case", str(tmp_path / "case.json"), *elves, "--out", str(tmp_path / "out")],
+            cwd="/", env=EMPTY, capture_output=True, text=True, timeout=900, check=False,
+        )  # fmt: skip
+        assert done.returncode == 0, done.stderr[-3000:]
+        told = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
+        page = (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
+        found.append(({run["firmware"]: run for run in told["runs"]}, told, page))
+    (runs, told, page), (lacking, unjudged, without) = found
+    assert runs["own"]["as_the_design_wants"] is True
+    assert runs["own"]["firmware_did_what_is_not_modelled"] == []
+    assert runs["offset"]["as_the_design_wants"] is None
+    assert runs["offset"]["measured"]["outcome"]["value"] == "not decided"
+    assert runs["offset"]["firmware_did_what_is_not_modelled"] == ["mpu6050:0x06"]
+    assert told["settings"][0]["stood_through"] == {"own": ["push"], "offset": []}
+    first = page.split("<h2>The short answer")[1].split("Not covered")[0]
+    assert "does not model: mpu6050:0x06" in first and "not decided whether" in first
+    assert lacking["own"]["as_the_design_wants"] is None
+    assert lacking["own"]["measured"]["outcome"]["value"] == "stood"
+    assert unjudged["settings"][0]["usually_stood_through"] == {"own": [], "offset": []}
+    first = without.split("<h2>The short answer")[1].split("Not covered")[0]
+    assert "no run gets a tick: motor current for a second" in first and "floor force" in first
+    details = without.split("<h2>Details</h2>")[1]
+    assert "No limit was given for these" in details and "floor force" in details
+    for words in (page, without):
+        assert "does not balance" not in words
 
 
 def test_a_part_broken_on_purpose_costs_the_tick_and_is_named_or_the_cause_is_not_clear(
@@ -1127,7 +1181,7 @@ def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any],
             )
         )
     assert "brown-out" in first
-    assert "No limit was given for these" in details and "floor force" in details
+    assert "No limit was given for these" not in details, "the case gives them all"
     for entry in (*found["assumed_numbers"], *found["choices"]):
         assert entry["what"] in page
     assert page.count("<svg") == 5, "a plot for each role, the electrical one's two"
