@@ -14,6 +14,7 @@ from pathlib import Path
 import guide_writer_rig as rig
 import pytest
 from test_no_design_reaches_power_before_a_person_has_looked import _both, _by_usb, _pages, _told
+from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import PACK
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
 from physgate.build.guide import check, looked, power
@@ -90,6 +91,26 @@ def test_no_tip_of_the_meter_goes_to_it(name: str) -> None:
     places = [at or "" for net in guide.power_nets for at in (net.at, net.returns_at)]
     assert places
     assert not [one for one in places if "J9" in one]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_only_source_of_a_design_waits_whatever_it_is_called(name: str) -> None:
+    for poles in POLES:
+        said = rig.LAMP.replace(
+            rig.comp("BT1", "pack", "Device:Battery", "PACK-7V4"),
+            rig.comp("BT1", name, "Connector:Conn_01x02"),
+        )
+        for sign, label in zip("+-", poles, strict=True):
+            old = f'(pinfunction "{sign}") (pintype "passive")'
+            assert said.count(old) == 1
+            said = said.replace(old, f'(pinfunction "\0{label}") (pintype "passive")')
+        changed = {rig.NETLIST: said.replace("\0", "").encode(), PACK: None}
+        guide = power.with_wiring(_drafted(changed).guide)
+        mine = [one for one in guide.wiring if "BT1" in f"{one.left} {one.right}"]
+        assert mine
+        assert all(one.stops and AT_JOINT in (one.text or "") for one in mine), (name, poles)
+        listed = _said(guide.wiring_first)
+        assert "BT1" in listed, (name, poles)
 
 
 # -- USB alone -----------------------------------------------------------------------------------
