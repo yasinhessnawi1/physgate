@@ -44,6 +44,7 @@ HELPERS = REPO / "toolenv" / "helpers"
 FILES = (
     "assembly_fit.py",
     "assembly_numbers.py",
+    "assembly_order.py",
     "assembly_record.py",
     "assembly_relations.py",
     "assembly_solids.py",
