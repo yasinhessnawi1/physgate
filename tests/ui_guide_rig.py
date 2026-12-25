@@ -816,7 +816,8 @@ def with_its_power(guide: Guide) -> Guide:
         # The program's own page: what the made-up one says to do stands in the last list of it.
         file = next(step.file for one in held for step in one.steps if step.file is not None)
         *before, last = program(whole, file, own_way=False)
-        more = own(held[-1].steps)
+        # That page offers the file itself, once.
+        more = tuple(one.model_copy(update={"file": None}) for one in own(held[-1].steps))
         at = 0 if last.steps[-1].stops else len(last.steps)
         mine = held[-1].model_copy(update={"steps": (*last.steps[:at], *more, *last.steps[at:])})
         held = (*before, after_yes(whole, mine) if before else mine)

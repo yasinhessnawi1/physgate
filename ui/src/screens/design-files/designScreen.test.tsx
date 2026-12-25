@@ -529,7 +529,7 @@ describe("the ticks", () => {
     expect(boxes()).toBe(0);
     await open("&section=wire");
     expect(text()).toContain("The battery, last of all");
-    expect(text()).toContain("Leave the battery out");
+    expect(text()).toContain("Stop here: a person who knows electronics looks first");
     // One picture waits, and the last of the checks does: every other one is ticked off.
     const open_ = served2.guide.wiring_checks.steps.filter((one) => !one.stops);
     expect(open_).toHaveLength(served2.guide.wiring_checks.steps.length - 1);

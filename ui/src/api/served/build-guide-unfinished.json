@@ -668,7 +668,7 @@
         ],
         "steps": [
           {
-            "file": "programs/check.ino",
+            "file": null,
             "id": "upload",
             "key": null,
             "right_when": "It says done.",
@@ -1551,6 +1551,6 @@
     }
   },
   "progress": null,
-  "sha256": "0bd05f2bfd3d84282779e797a3c7c7bf2b09854d8c0bcfb71427769129b05b78",
+  "sha256": "c47600199d95e0eab88b0f1ef0362c2265a9b697c561efc633ddba1682d1686e",
   "state": "shown"
 }
