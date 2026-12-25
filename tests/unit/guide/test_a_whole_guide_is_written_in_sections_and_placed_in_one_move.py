@@ -42,6 +42,7 @@ from physgate.build.guide.progress import (
     stamp,
 )
 from physgate.build.guide.schema import Guide
+from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import attempt as attempt_module
 from physgate.build.guide.writer import cli, folder_in
 from physgate.build.guide.writer import work as work_module
@@ -55,7 +56,7 @@ from physgate.build.guide.writer.attempt import (
     finished_by_code,
 )
 from physgate.build.guide.writer.call import Writer, limits, open_work
-from physgate.build.guide.writer.fixed import BY_CODE
+from physgate.build.guide.writer.fixed import BY_CODE, DOUBT
 from physgate.build.guide.writer.prompts import DATA
 from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.sections import About, Building, Telling, schema_of
@@ -203,7 +204,9 @@ def test_steps_whose_order_holds_keep_the_actions_that_hold_and_say_the_rest_pla
     )  # fmt: skip
     assert second.source == BY_CODE
     assert second.title == "Put the foam block in place"
-    assert second.text[0] == "Put the foam block in its place, as the picture shows."
+    assert second.text[0] == DOUBT
+    work = [one for one in second.text if not is_question(one)]
+    assert work[0] == "Put the foam block in its place, as the picture shows."
     assert len(writer.made) == 5
 
 

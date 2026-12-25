@@ -51,6 +51,7 @@ from physgate.build.guide.schema import (
     WiringStep,
     WrittenAfter,
 )
+from physgate.build.guide.stops import bare_fuses, drawing_of
 from physgate.build.guide.warnings import GRAVEST, dangerous
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
 from physgate.build.guide.writer.facts import (
@@ -63,7 +64,7 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     WiredPin,
 )
-from physgate.build.guide.writer.fixed import HEX_KEYS, ONE_CELL_V
+from physgate.build.guide.writer.fixed import HEX_KEYS, NO_HOLDER_YET, ONE_CELL_V
 from physgate.build.guide.writer.joints import named_by_joint
 from physgate.build.guide.writer.names import (
     disagrees,
@@ -74,7 +75,7 @@ from physgate.build.guide.writer.names import (
 )
 from physgate.build.guide.writer.netlist import returns
 from physgate.build.guide.writer.places import Resolved, safety_of
-from physgate.build.guide.writer.said import SHARED, pin_said, quoted, short_name, side
+from physgate.build.guide.writer.said import SHARED, pin_said, quoted, short_name, side, the
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Sources, Work
 
@@ -369,7 +370,37 @@ class _Drafter:
                 )
             )
         found += self.points
-        return tuple(found[:100])
+        # First of all: without a holder the build cannot be wired.
+        return tuple([*self.no_holder(), *found][:100])
+
+    def no_holder(self) -> list[OpenPoint]:
+        """What to get for a loose fuse, where nothing that the design lists holds one."""
+        found: list[OpenPoint] = []
+        bare = bare_fuses(self.parts)
+        for part in self.parts:
+            if part.id not in bare:
+                continue
+            fact = self.facts.get(self.resolved.numbers.get(part.id, ""))
+            offer = None if fact is None else fact.offers[0]
+            file = offer.place.file if offer is not None else self.file_of_any()
+            read = part.source if isinstance(part.source, FromRun) else None
+            said = (
+                " Its record speaks of a holder: read it under What to get, and ask whether it is "
+                "that one."
+                if offer is not None and re.search(r"\bholders?\b", offer.part, re.IGNORECASE)
+                else ""
+            )
+            count = "" if part.count is None else f": {part.count.value} to get"
+            found.append(
+                OpenPoint(
+                    title=f"Fuse holder{count}",
+                    text=f"{the([(part, None)])[:1].upper()}{the([(part, None)])[1:]} is a loose "
+                    "one: it goes into a holder that has the wires, and nothing is soldered to the "
+                    f"fuse itself. The design lists no holder.{said}",
+                    source=read or FromRun(kind="run", file=file),
+                )
+            )
+        return found
 
     # -- what to get
 
@@ -556,8 +587,15 @@ class _Drafter:
                 return "plus leg" if net == judged.plus else "minus leg"
         name = printed(self.entries.get(component.ref), pin.pin, pin.label)
         if name == pin.pin and (component.symbol or "").startswith("Device:"):
-            return f"leg {pin.pin}"
+            # A loose fuse has a cap of metal at each end, and no legs.
+            loose = judged.category == "fuse" and self.drawn_as(component) != "pigtail_fuse"
+            return f"{'end' if loose else 'leg'} {pin.pin}"
         return name[:200]
+
+    def drawn_as(self, component: WiredPart) -> str:
+        """The name of the picture that a component of the wiring has; empty where it has none."""
+        part = self.part_of.get(component.ref)
+        return next((drawing_of(one) for one in self.parts if one.id == part), "")
 
     def net_of(self, pin: WiredPin) -> str | None:
         for wiring in self.collected.wiring:
@@ -600,6 +638,7 @@ class _Drafter:
                     files[to] = wiring.place.file
         ids: set[str] = set()
         steps: list[tuple[int, WiringStep]] = []
+        bare = bare_fuses(self.parts)
         for (left, right), held in wires.items():
             live = [
                 self.judged[parts[ref].place.file, ref].safety.category
@@ -607,6 +646,9 @@ class _Drafter:
                 for ref in (left, right)
                 if ref is not None
             ]
+            waits = not any(live) and any(
+                self.part_of.get(ref or "") in bare for ref in (left, right)
+            )
             where = SHARED if right is None else self.component(parts[right])
             title = f"{self.component(parts[left])} to {where}"
             steps.append(
@@ -621,7 +663,8 @@ class _Drafter:
                         left_part=self.part_of.get(left),
                         right_part=None if right is None else self.part_of.get(right),
                         wires=tuple(held[:100]),
-                        stops=any(live),
+                        text=NO_HOLDER_YET if waits else None,
+                        stops=any(live) or waits,
                     ),
                 )
             )
@@ -725,12 +768,16 @@ class _Drafter:
         return rating.value <= ONE_CELL_V or (count is not None and count.value > 1)
 
     def probe(self, net: WiredNet) -> str | None:
-        """Where a tip of the meter finds a net: a pin of it, best not one of a battery."""
+        """Where a tip of the meter finds a net: a pin of it, best not one of a battery.
+
+        Nor the end of a loose fuse, where there is another: it lies in its holder.
+        """
         parts = {(one.place.file, one.ref): one for one in self.wired}
 
-        def rank(pin: WiredPin) -> tuple[bool, bool]:
+        def rank(pin: WiredPin) -> tuple[bool, bool, bool]:
             judged = self.judged[pin.place.file, pin.ref].safety.category
-            return judged in _POWER_GROUP - {"fuse"}, pin.ref not in self.part_of
+            loose = self.drawn_as(parts[pin.place.file, pin.ref]) == "cartridge_fuse"
+            return judged in _POWER_GROUP - {"fuse"}, loose, pin.ref not in self.part_of
 
         for pin in sorted(net.pins, key=rank):
             one = parts[pin.place.file, pin.ref]

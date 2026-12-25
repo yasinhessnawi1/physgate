@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 
 from physgate.build.guide.schema import (
     RATED,
@@ -39,6 +40,8 @@ SMALL_POWER = 0.5
 HOLDERS: frozenset[Drawing] = frozenset({"fuse_holder", "fuse_clip"})
 #: The ends such a part has.
 _ENDS = 2
+#: The name of one that has no picture.
+_FUSE_HOLDER = re.compile(r"\bfuse[ -]?(?:block|clip|holder|socket)s?\b", re.IGNORECASE)
 #: What a check of the parts found after the run that no person may build past without an answer.
 #: That the robot fell in a simulation stops no step, and all power: :func:`questions` says so.
 FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
@@ -94,6 +97,21 @@ def is_washer(part: Part) -> bool:
     return drawing_of(part) == "washer"
 
 
+def bare_fuses(parts: Iterable[Part]) -> frozenset[str]:
+    """The loose fuses of a design that lists nothing for them to go into.
+
+    Such a fuse has two metal ends and no wire. Nothing may be soldered to it, so without a holder
+    nobody can join it.
+    """
+    held = list(parts)
+    fuses = {one.id for one in held if drawing_of(one) == "cartridge_fuse"}
+    listed = any(
+        drawing_of(one) in HOLDERS or (one.id not in fuses and _FUSE_HOLDER.search(one.name))
+        for one in held
+    )
+    return frozenset() if listed else frozenset(fuses)
+
+
 def _joined(guide: Guide) -> dict[str, dict[str, set[str]]]:
     """The ends of each part that the wiring joins: by the part, and by which one of it."""
     ends: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -139,10 +157,8 @@ def on_wires(guide: Guide) -> frozenset[str]:
     small = [one for one in guide.parts if hangs(one) and known(one)]
     found = {one.id for one in small if whole(one)}
     fuses = [one for one in small if drawing_of(one) == "cartridge_fuse"]
-    holders = [one for one in guide.parts if drawing_of(one) in HOLDERS]
-    if not holders:
-        # A bare fuse that goes into nothing is nothing a reader can join.
-        found -= {one.id for one in fuses}
+    # A bare fuse that goes into nothing is nothing a reader can join.
+    found -= bare_fuses(guide.parts)
     alone = [one for one in small if drawing_of(one) == "fuse_holder" and one.id not in ends]
     # A holder is often in no list with a count: one fuse sits in one holder.
     counts = (None, fuses[0].count) if fuses else ()
@@ -205,6 +221,14 @@ def must_stop(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
         for one in guide.unplaced
         if one.step == step.id and not is_washer(parts[one.part]) and one.part not in hung
     ]
+    kind, bare = {one.id: one.part for one in guide.instances}, bare_fuses(guide.parts)
+    why += [
+        f"the design lists no holder for {name}"
+        for name in dict.fromkeys(
+            kind[one] for move in step.arrivals for one in move.instances if one in kind
+        )
+        if name in bare
+    ]
     why += [
         one.title for one in guide.found_after if one.step == step.id and one.what in FOUND_STOPS
     ]
@@ -228,6 +252,8 @@ def questions(guide: Guide) -> tuple[str, ...]:
         found.append(
             f"Steps {', '.join(numbers[:-1])} and {numbers[-1]} of Assemble stop with a question."
         )
+    if bare_fuses(guide.parts):
+        found.append("A loose fuse needs a holder, and the design lists none to get.")
     if any(one.what == "fell" for one in guide.found_after):
         found.append("In a simulation the robot fell: the page Overview says more.")
     if any(one.what == "may_fall" for one in guide.found_after):

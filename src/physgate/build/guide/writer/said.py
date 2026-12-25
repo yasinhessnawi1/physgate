@@ -111,8 +111,8 @@ def the(parts: Iterable[tuple[Part, int | None]]) -> str:
 
 #: The side of a picture of the wiring that is no part.
 SHARED = "the shared joints"
-#: What the guide itself calls the end of a part: a leg, or a wire by its colour.
-_OWN_PIN = re.compile(r"(?:plus|minus) leg|leg \S{1,6}|[a-z]+ wire")
+#: What the guide itself calls the end of a part: a leg, the end of a fuse, a wire by its colour.
+_OWN_PIN = re.compile(r"(?:plus|minus) leg|(?:end|leg) \S{1,6}|[a-z]+ wire")
 
 
 def quoted(name: str) -> str:
@@ -122,7 +122,7 @@ def quoted(name: str) -> str:
 
 def pin_said(name: str) -> str:
     """What a builder finds at a pin: the guide's own words as they are, any other as a label."""
-    if re.match(r"leg ", name):
+    if re.match(r"(?:end|leg) ", name):
         return name
     return f"the {name}" if _OWN_PIN.fullmatch(name) else quoted(name)
 

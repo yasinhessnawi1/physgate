@@ -64,8 +64,8 @@ from physgate.build.guide.stops import (
     ASK,
     BATTERY_IN,
     FIRST,
-    HOLDERS,
     MOTORS_UNCHECKED,
+    bare_fuses,
     batteries_in,
     drawing_of,
     is_question,
@@ -264,6 +264,10 @@ def _in_place(
     return _put(f"the {'other ' if had else ''}{name}", many=False)
 
 
+#: Said wherever a wire goes to a fuse that has none of its own: heat spoils it.
+NO_SOLDER = "Solder nothing to the fuse itself."
+
+
 def _ask(what: str, why: str) -> str:
     """The one line that stops a step: what to ask, and why nobody can go on without."""
     return f"{_STOP}{ASK} {what}, {FIRST}: {why}."
@@ -275,7 +279,8 @@ def questions_first(text: Iterable[str]) -> list[str]:
     What is glued, pushed on or tightened cannot be undone for a part that is asked for later. The
     first of the questions stops the reader, and each after it only asks.
     """
-    asks, work = [], []
+    asks: list[str] = []
+    work: list[str] = []
     for one in text:
         (asks if is_question(one) else work).append(one)
     return [*asks[:1], *(one.removeprefix(_STOP) for one in asks[1:]), *work]
@@ -332,6 +337,20 @@ def _without_place(left_out: Sequence[Part], said: Collection[str]) -> list[str]
             )
         )
     return found
+
+
+def _holderless(fuses: Sequence[Part], *, placed: bool = True) -> list[str]:
+    """What is asked of a loose fuse that comes in a step, where the design lists no holder."""
+    if not fuses:
+        return []
+    names = the((one, None if one.count is None else one.count.value) for one in fuses)
+    where = "" if placed else ", and where that is fixed"
+    return [
+        _ask(
+            f"which holder to get for {names}{where}",
+            f"the design lists none. {NO_SOLDER} Lay it aside until you have one",
+        )
+    ]
 
 
 def _hanging(parts: Sequence[Part]) -> tuple[list[str], list[str]]:
@@ -676,6 +695,7 @@ def step_words(
     hung: Collection[str] = (),
     sizes: Mapping[str, float] = MappingProxyType({}),
     clamped: Mapping[str, bool] = MappingProxyType({}),
+    bare: Collection[str] = (),
 ) -> StepWords:
     """The words of a step that brings ``coming``, its placed parts each with its kind.
 
@@ -683,7 +703,8 @@ def step_words(
     put in place, the parts of the power, and those the design gives no place. ``hung`` are the
     kinds of these that their wires alone may hold, and ``sizes`` how much room each part takes.
     ``clamped`` are the placed parts that nothing but a screw of their own can hold on their shaft,
-    each with whether the design says that it has one.
+    each with whether the design says that it has one. ``bare`` are the kinds of loose fuse that
+    nothing in the design's lists holds.
     """
 
     def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
@@ -783,8 +804,11 @@ def step_words(
     lists = [(kind, one) for kind in dict.fromkeys(coming.values()) for one in
              held.listed.get(kind, ())]  # fmt: skip
     text += [_listed(parts[kind], one) for kind, one in lists]
+    text += _holderless([parts[one] for one in dict.fromkeys(coming.values()) if one in bare])
+    text += _holderless([one for one in left_out if one.id in bare], placed=False)
     text += _without_place(
-        left_out, {f"M{one.thread} \u00d7 {size}" for _, one in lists for size in one.lengths}
+        [one for one in left_out if one.id not in bare],
+        {f"M{one.thread} \u00d7 {size}" for _, one in lists for size in one.lengths},
     )
     text = questions_first(text)
     right = [*(one.right_when for one in did), *([STUCK] if glued else [])]
@@ -895,8 +919,15 @@ def within(text: Sequence[str]) -> tuple[str, ...]:
 def _live(guide: Guide, step: WiringStep) -> bool:
     parts = {one.id: one for one in guide.parts}
     sides = [parts[one] for one in (step.left_part, step.right_part) if one is not None]
-    # A step may already say it of an end that the parts list does not hold.
-    return step.stops or any(gives_power(one) for one in sides)
+    # A step may already say it of an end that the parts list does not hold. One that waits for the
+    # holder of a fuse gives no power.
+    waits = step.stops and not (step.text or "").startswith(NO_HOLDER_YET)
+    return waits or any(gives_power(one) for one in sides)
+
+
+def _holds_nothing(guide: Guide, step: WiringStep) -> bool:
+    """Whether a picture has the end of a loose fuse for which the design lists no holder."""
+    return bool(bare_fuses(guide.parts) & {step.left_part, step.right_part})
 
 
 def _plugged(guide: Guide) -> bool:
@@ -938,9 +969,13 @@ def _wires(step: WiringStep) -> str:
     return "; ".join(said)
 
 
-#: Said wherever a wire goes to a fuse that has none of its own: heat spoils it.
-NO_SOLDER = "Solder nothing to the fuse itself."
-TO_ITS_HOLDER = f"The wires go to its holder. {NO_SOLDER}"
+TO_ITS_HOLDER = (
+    f"The wires go to its holder. {NO_SOLDER} It works either way round: take either end as end 1."
+)
+NO_HOLDER_YET = (
+    "Do not make this joint yet. The loose fuse goes into a holder, and the design lists none to "
+    f"get. {ASK} which holder it goes into, {FIRST}."
+)
 
 
 def wiring_words(guide: Guide, step: WiringStep) -> str:
@@ -953,12 +988,12 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
         return f"{NOT_YET if told else NEVER_YET} {KEEP_PLUG}"
     fuse = ""
     if "cartridge_fuse" in ends:
-        # A design may name no holder: then none is spoken of as if it were there.
-        held = any(drawing_of(one) in HOLDERS for one in guide.parts)
-        fuse = f" {TO_ITS_HOLDER if held else NO_SOLDER}"
+        fuse = f" {TO_ITS_HOLDER}"
     said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
     if live and not told:
         return f"{NEVER_YET} {said}"[:1200]
+    if _holds_nothing(guide, step) and not live:
+        return f"{NO_HOLDER_YET} {said} Once you have a holder, join {_wires(step)}.{fuse}"[:1200]
     if live:
         return f"{NOT_YET} {said} What goes together then: {_wires(step)}.{fuse}"[:1200]
     if len(step.wires) > MOST_WIRES:
@@ -1017,11 +1052,19 @@ def checks(guide: Guide) -> DoList | None:
             )
         if part.safety.category == "fuse" and part.safety.rating is not None:
             rating = part.safety.rating
+            bare = part.id in bare_fuses(guide.parts)
             steps.add(
                 f"Look at {name}",
                 f"The design states {rating.value:g} {rating.unit}. Read the figure on the fuse "
-                "itself, and see that the fuse is in its place.",
-                right=f"The fuse is in, and says {rating.value:g} {rating.unit}.",
+                + (
+                    "itself. It goes into a holder that the design does not list. Do this check, "
+                    "and those below it, once you have that holder, its joints are made and the "
+                    "fuse is in it."
+                    if bare
+                    else "itself, and see that the fuse is in its place."
+                ),
+                right=f"The fuse is in{' its holder' if bare else ''}, and says {rating.value:g} "
+                f"{rating.unit}.",
                 shows=_shows([part.id]),
             )
     if guide.power_nets:
@@ -1095,7 +1138,10 @@ def with_wiring(guide: Guide) -> Guide:
         update={
             "wiring": tuple(
                 one.model_copy(
-                    update={"text": wiring_words(guide, one), "stops": _live(guide, one)}
+                    update={
+                        "text": wiring_words(guide, one),
+                        "stops": _live(guide, one) or _holds_nothing(guide, one),
+                    }
                 )
                 for one in guide.wiring
             ),

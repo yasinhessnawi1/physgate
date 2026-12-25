@@ -46,6 +46,7 @@ from physgate.build.guide.schema import (
 from physgate.build.guide.solids import Vec, touches
 from physgate.build.guide.stops import (
     BATTERY_IN,
+    bare_fuses,
     drawing_of,
     is_battery,
     is_strap,
@@ -655,6 +656,11 @@ class Building:
         return fixed.WASHERS if told else fixed.WASHERS_UNSAID
 
     @cached_property
+    def bare(self) -> frozenset[str]:
+        """The loose fuses that nothing in the design's lists holds."""
+        return bare_fuses(self.draft.guide.parts)
+
+    @cached_property
     def hung(self) -> frozenset[str]:
         """The small parts that their wires alone may hold."""
         return on_wires(self.draft.guide)
@@ -995,7 +1001,15 @@ class Building:
             for part in (*coming.values(), *(one for one, n in told_at.items() if n == at)):
                 when.setdefault(part, at)
             words = fixed.step_words(
-                parts, coming, did, left, self.held, self.hung, self._sizes, self._clamped
+                parts,
+                coming,
+                did,
+                left,
+                self.held,
+                self.hung,
+                self._sizes,
+                self._clamped,
+                self.bare,
             )
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
             unnamed = self.held.unnamed if at == end else ()

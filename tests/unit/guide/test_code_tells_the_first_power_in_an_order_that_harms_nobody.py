@@ -201,9 +201,13 @@ def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
         loose = told("cartridge_fuse", holder)
         assert loose
         for said in loose:
+            if holder is None and "what gives the robot its power" in said:
+                # Nobody makes that joint, so nothing more is said of it.
+                continue
             assert "Solder nothing to the fuse itself." in said
             # A holder that the design does not have is not spoken of as if it were there.
-            assert ("The wires go to its holder." in said) is (holder is not None)
+            assert ("the design lists none to get" in said) is (holder is None)
+            assert ("Once you have a holder, join" in said) is (holder is None)
     # One with wires of its own has no holder, and a holder is no fuse.
     for own in ("pigtail_fuse", "fuse_holder"):
         assert not any("Solder nothing" in said for said in told(own))

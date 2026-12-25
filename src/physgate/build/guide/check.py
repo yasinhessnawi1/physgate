@@ -92,6 +92,7 @@ from physgate.build.guide.solids import (
 from physgate.build.guide.stops import (
     BATTERY_IN,
     MOTORS_UNCHECKED,
+    bare_fuses,
     batteries_in,
     is_question,
     is_strap,
@@ -579,6 +580,12 @@ def _stops(guide: Guide) -> list[str]:
         f"the wiring step {one.id} joins a source of power, and does not say that it waits"
         for one in guide.wiring
         if not one.stops and live & {one.left_part, one.right_part}
+    ]
+    bare = bare_fuses(guide.parts)
+    found += [
+        f"the wiring step {one.id} joins a loose fuse that has no holder, and does not wait"
+        for one in guide.wiring
+        if not one.stops and bare & {one.left_part, one.right_part}
     ]
     for step in guide.assembly:
         why = must_stop(guide, step)
