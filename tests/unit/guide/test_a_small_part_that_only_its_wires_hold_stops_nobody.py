@@ -74,6 +74,8 @@ def test_the_step_lays_it_aside_and_says_how_to_hold_it(guide: Guide) -> None:
 def test_the_pages_of_the_wires_come_back_to_it(guide: Guide) -> None:
     held = power.checks(guide)
     assert held is not None
+    covered = "Cover the bare joints, and hold the small parts in place"
+    assert covered in [one.title for one in held.steps]
     (told,) = (one for one in held.steps if one.title.endswith("hold the small parts in place"))
     assert "aluminium electrolytic 100 uF" in told.text
     assert "cannot reach a wheel, a moving part or bare metal" in told.text
