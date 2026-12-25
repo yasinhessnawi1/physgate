@@ -251,6 +251,44 @@ def test_a_limit_the_case_does_not_give_is_named_and_not_passed_over(tmp_path: P
     ]  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("name", "value", "unit", "refused"),
+    [
+        ("pack_voltage_least", 0, "V", True),
+        ("pack_voltage_least", 0.1, "V", False),
+        ("tilt", 90, "deg", True),
+        ("tilt", 89, "deg", False),
+        ("sensor_difference", 180, "deg", True),
+        ("sensor_difference", 179, "deg", False),
+        ("rocking", 60, "deg", True),
+        ("rocking", 59, "deg", False),
+        ("uneven_motors", 1000, "1", True),
+        ("uneven_motors", 999, "1", False),
+        ("part_off_by", 1, "1", True),
+        ("part_off_by", 0.99, "1", False),
+        ("update_late", 600, "s", True),
+        ("update_late", 599, "s", False),
+        # A limit of nothing on what must stay small is a strict one.
+        ("motor_current_peak", 0, "A", False),
+        ("floor_force", 0, "N", False),
+    ],
+)
+def test_a_limit_that_nothing_can_leave_is_refused(
+    name: str, value: float, unit: str, refused: bool
+) -> None:
+    script = """
+from quantities import Reader
+from traces import read_limits
+try:
+    out(read_limits(json.loads(sys.argv[2]), Reader()) and None)
+except RobotError as error:
+    out(str(error))
+"""
+    told = ask(script, json.dumps({name: stated(value, unit)}))
+    assert (told is not None) is refused
+    assert not refused or f"limits.{name}" in told and "nothing can leave it" in told
+
+
 def test_a_count_follows_its_wheel_the_way_the_firmware_counts_it(tmp_path: Path) -> None:
     # This firmware counts the left wheel up and the right one down as the robot rolls forward.
     rolls = (

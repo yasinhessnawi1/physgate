@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from body import SIDES, Robot  # noqa: E402 - the line above finds it
 from faults import CONTROL, ELECTRICAL, MECHANICAL, SIGNALS  # noqa: E402
-from loop import FREE_S  # noqa: E402
+from loop import FREE_S, MAX_SECONDS  # noqa: E402
 from quantities import Reader, RobotError, fields  # noqa: E402
 
 #: Traces that leave their limits in the same millisecond are listed in this order.
@@ -71,6 +71,8 @@ END_S = FREE_S
 STANDING_DEG = 30.0
 #: A robot must have stood this long for its motors' work to be compared.
 WORKED_S = 1.0
+#: The least share of the harder working motor's work that the other is taken to have done.
+WORK_FLOOR = 1e-3
 #: Driven for less than this share of the time, a motor has hardly worked.
 WORKING = 0.01
 #: The spread a part must have been put through before it is judged, as a sum of squares over
@@ -78,10 +80,23 @@ WORKING = 0.01
 ENOUGH = {"turning rate": 10.0, "acceleration": 9e-5, "current": 5e-4}
 #: A reading that has not moved at all while the truth moved so much is stuck.
 STUCK = {"turning rate": 3.0, "acceleration": 0.02}
+#: From here on nothing can leave a limit, in the unit it is shown in, and why.
+UNREACHED: dict[str, tuple[float, str]] = {
+    "tilt": (90, "a robot that leans so far lies on its side"),
+    "sensor_difference": (180, "no two ways to sit are further apart"),
+    "rocking": (2 * STANDING_DEG, "a robot that leans more is no longer standing"),
+    "uneven_motors": (1 / WORK_FLOOR, "a motor that does nothing is counted as that"),
+    "part_off_by": (100, "a part that gives nothing is off by that"),
+    "update_late": (1000 * MAX_SECONDS, "no run is longer"),
+}
 
 
 def read_limits(raw: Any, reader: Reader) -> dict[str, dict[str, Any]]:
-    """The limits of a case, each in the unit it is shown in, with where it comes from."""
+    """The limits of a case, each in the unit it is shown in, with where it comes from.
+
+    One that no run can leave is refused: it would read as a check and be none. A current or a
+    force that this robot's own parts never reach is no such limit but a margin of the design.
+    """
     given = fields(raw, "limits", (), tuple(LIMITS))
     found = {
         name: {"value": value, "unit": LIMITS[name][1], "source": f"ours: {why}"}
@@ -92,6 +107,11 @@ def read_limits(raw: Any, reader: Reader) -> dict[str, dict[str, Any]]:
         if isinstance(limit, dict) and "assumed" in limit:
             raise RobotError(f"limits.{name} is assumed: a limit has a source, or is ours")
         value = reader.number(limit, f"limits.{name}", dimension) * _SHOWN.get(unit, 1.0)
+        most, why = UNREACHED.get(name, (math.inf, ""))
+        if name == "pack_voltage_least" and value <= 0:
+            most, why = 0.0, "the pack's voltage is always above nothing"
+        if value > most or math.isclose(value, most):
+            raise RobotError(f"limits.{name} is {value:g} {unit}: nothing can leave it, as {why}")
         found[name] = {"value": round(value, 9), "unit": unit, "source": limit["source"]}
     return found
 
@@ -415,7 +435,9 @@ class Traces:
                 side: {"value": w, "unit": "1"} for side, w in zip(SIDES, work, strict=True)
             }
             if max(work) > WORKING:
-                self._see("uneven", self._stood_ms, max(work) / max(min(work), 1e-3 * max(work)))
+                self._see(
+                    "uneven", self._stood_ms, max(work) / max(min(work), WORK_FLOOR * max(work))
+                )
         if not self._down and len(self._end) == self._end.maxlen:
             (x0, y0, _), (x1, y1, _) = self._end[0], self._end[-1]
             drift = math.hypot(x1 - x0, y1 - y0) / END_S
