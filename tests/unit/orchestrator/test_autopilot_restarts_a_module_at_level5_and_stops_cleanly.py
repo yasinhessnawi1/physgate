@@ -39,7 +39,7 @@ from test_a_person_s_restart_may_re_plan_its_module_once import (
 import physgate.orchestrator.replan as replan
 from physgate.orchestrator import restart as restart_module
 from physgate.orchestrator.autonomy import EXIT_DRIVES_SPENT, Driven, drive, rule_counts
-from physgate.orchestrator.autopilot import Ports, autopilot
+from physgate.orchestrator.autopilot import Ports, _emit, autopilot
 from physgate.orchestrator.credentials import LOGIN_FILE, write_login
 from physgate.orchestrator.events import (
     RestartReplanned,
@@ -150,7 +150,6 @@ def test_a_module_rejected_at_every_attempt_is_restarted_by_the_rule_and_its_suc
 def test_a_restart_the_harness_refuses_is_said_and_never_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from physgate.orchestrator import restart as restart_module
     from physgate.orchestrator.exceptions import RunStateError
 
     rig = _level5(tmp_path / "run")
@@ -211,6 +210,17 @@ def _command(rig: Rig, tmp_path: Path, ports: Ports, **more: object) -> int:
         ports=ports,
         sleep=lambda _s: pytest.fail("nothing waits for the usage limit here"),
     )
+
+
+def _login_of_another_process(rig: Rig) -> Path:
+    """The login file of s2's re-plan, its call made by a process that is not this one.
+
+    Written by hand: a command removes at its end every login its own process wrote.
+    """
+    config = replan.call_dir(rig.run_dir, "s2", 1) / "config"
+    config.mkdir(parents=True)
+    (config / LOGIN_FILE).write_text("{}")
+    return config / LOGIN_FILE
 
 
 def _said(rig: Rig) -> list[tuple[str, str]]:
@@ -304,6 +314,34 @@ def test_a_replan_that_gave_no_answer_restarts_its_module_in_the_same_command(
     assert [text.startswith(SPEC) for text in _issued(rig, ports)] == [True]
 
 
+def test_a_restart_refused_after_its_replan_is_made_by_the_next_command(tmp_path: Path) -> None:
+    rig = _level5(tmp_path / "run")
+    first = Endpoint()
+    ports = _ports(rig, first)
+    real = replan.replan_role
+
+    def then_a_line(*args: object, **kwargs: object) -> replan.Replanned:
+        made = real(*args, **kwargs)  # type: ignore[arg-type]
+        if made.line is not None:
+            # Another command writes on the run's log: the answer's restart was proposed before it.
+            _emit(rig.run_dir)({"rule": "part_make_and_find", "detail": "another command's line"})
+        return made
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(replan, "replan_role", then_a_line)
+        assert _command(rig, tmp_path, ports) == 0
+    ((rule, why),) = _said(rig)
+    assert rule == "restart_refused" and "names the digest its dry run printed" in why
+    assert len(first.sent) == 1 and _restarts(rig) == []
+
+    second = Endpoint()
+    ports = replace(ports, caller=second.caller)
+    assert _command(rig, tmp_path, ports) == 0
+    assert _said(rig)[1:] == [("restart_replan", "re-planned")]
+    assert second.sent == []
+    assert [text.startswith(ANSWER) for text in _issued(rig, ports)] == [True]
+
+
 def test_a_module_s_second_restart_has_a_replan_of_its_own(tmp_path: Path) -> None:
     # s2 and its successor each fail every attempt, so the module is owed two restarts.
     rig = _level5(tmp_path / "run")
@@ -312,8 +350,10 @@ def test_a_module_s_second_restart_has_a_replan_of_its_own(tmp_path: Path) -> No
     ports = _ports(rig, first)
     with pytest.raises(KeyboardInterrupt):
         _command(rig, tmp_path, ports)
-    # The first restart's call, answered and used, spent nothing of the second's.
-    assert len(first.sent) == 2
+    # The first restart's call, answered and used, spent nothing of the second's, which is a
+    # session of its own.
+    argvs = [sent["argv"] for sent in first.sent]
+    assert len({argv[argv.index("--session-id") + 1] for argv in argvs}) == len(argvs) == 2
     assert _said(rig) == [("restart_replan", "re-planned")]
 
     # And the second's, cut off, is found under its own number.
@@ -346,12 +386,11 @@ def test_a_link_where_the_call_s_folder_goes_spends_the_replan_and_is_not_follow
 def test_a_cut_off_call_s_credential_is_gone_before_its_module_restarts(tmp_path: Path) -> None:
     rig = _level5(tmp_path / "run")
     # A call killed outright: its folder and its login file are there, and nothing runs as it.
-    config = replan.call_dir(rig.run_dir, "s2", 1) / "config"
-    write_login(config, TOKEN.secret, place="plan_call")
+    login = _login_of_another_process(rig)
     real, there = restart_module.restart_role, []
 
     def restarting(*args: object, **kwargs: object) -> object:
-        there.append((config / LOGIN_FILE).exists())
+        there.append(login.exists())
         return real(*args, **kwargs)  # type: ignore[arg-type]
 
     with pytest.MonkeyPatch.context() as patch:
@@ -364,16 +403,13 @@ def test_a_cut_off_call_s_credential_is_gone_before_its_module_restarts(tmp_path
 def test_a_replan_another_command_is_making_now_is_not_taken_as_cut_off(tmp_path: Path) -> None:
     rig = _level5(tmp_path / "run")
     # Alive, and no line yet: its folder and login file are there, and it holds the run's lock.
-    # The file is written here by hand: one this process wrote as its own goes at the command's end.
-    config = replan.call_dir(rig.run_dir, "s2", 1) / "config"
-    config.mkdir(parents=True)
-    (config / LOGIN_FILE).write_text("{}")
+    login = _login_of_another_process(rig)
     endpoint = Endpoint()
     held = os.open(rig.run_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert _command(rig, tmp_path, _ports(rig, endpoint)) == 0
-        assert (config / LOGIN_FILE).exists(), "the call reads it still"
+        assert login.exists(), "the call reads it still"
     finally:
         os.close(held)
     ((rule, why),) = _said(rig)

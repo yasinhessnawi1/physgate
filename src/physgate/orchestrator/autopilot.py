@@ -59,14 +59,14 @@ from physgate.build.bom.sheet import SheetError
 from physgate.orchestrator import autonomy, restart_rules
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
-from physgate.orchestrator.events import FindsRechecked, RuleApplied, read_events
+from physgate.orchestrator.events import Event, FindsRechecked, RuleApplied, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
 from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replan import Called, Replanned, ReplanStore, call_dir
-from physgate.orchestrator.replay import replay
+from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.stop_signals import (
     STOP_SIGNALS,
@@ -270,37 +270,44 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             caller=ports.caller,
         )
 
+    def restart_one(state: RunState, events: Sequence[Event], subtask_id: str) -> str:
+        """Restart one owed module; what came of its re-plan, in the words of the rule's line.
+
+        A restart's re-plan is one call, never made again. Where an earlier command ended midway,
+        what it left of that call is used: its line on the log, or its folder alone.
+        """
+        number = restart_rules.taken(state, subtask_id) + 1
+        line = replanned_line(events, subtask_id, number)
+        left = call_dir(run_dir, subtask_id, number)
+        answered, unanswered = False, "the re-plan gave no answer"
+        sha256: str | None = None
+        if line is not None:
+            answered = line.spec is not None
+        elif left.exists() or left.is_symlink():
+            # Cut off before its line was written: spent, and nothing of it is an answer.
+            unanswered = "the re-plan's call was cut off and is spent"
+            remove_left_credentials(run_dir)
+        else:
+            # The call's own stop: a signal during it stops its process and removes its
+            # credential before the command ends, as restart-role's does.
+            with on_stop_signals():
+                shown = replanned(subtask_id, dry_run=True, sha256=None)
+                made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
+            if made.restart is not None:
+                answered, sha256 = True, made.restart.sha256
+        if sha256 is None:
+            # Under the answer on the log; with none, under the old specification.
+            sha256 = restarted(subtask_id, dry_run=True, sha256=None, replan=answered)
+        restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered)
+        return "re-planned" if answered else unanswered
+
     def restart() -> list[str]:
         events = read_events(run_dir / "events.jsonl")
         state = replay(events)
         done: list[str] = []
         for subtask_id in autonomy.owed_restarts(state, events):
-            # A restart's re-plan is one call, never made again: where an earlier command ended
-            # midway, what it left is used, the call's line on the log or its folder alone.
-            number = restart_rules.taken(state, subtask_id) + 1
-            line = replanned_line(events, subtask_id, number)
-            left = call_dir(run_dir, subtask_id, number)
-            unanswered = "the re-plan gave no answer"
-            sha256: str | None = None
             try:
-                if line is not None:
-                    answered = line.spec is not None
-                elif left.exists() or left.is_symlink():
-                    # Cut off before its line was written: spent, and nothing of it is an answer.
-                    answered, unanswered = False, "the re-plan's call was cut off and is spent"
-                    remove_left_credentials(run_dir)
-                else:
-                    # The call's own stop: a signal during it stops its process and removes its
-                    # credential before the command ends, as restart-role's does.
-                    with on_stop_signals():
-                        shown = replanned(subtask_id, dry_run=True, sha256=None)
-                        made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
-                    answered = made.restart is not None
-                    sha256 = None if made.restart is None else made.restart.sha256
-                if sha256 is None:
-                    # Under the answer on the log; with none, under the old specification.
-                    sha256 = restarted(subtask_id, dry_run=True, sha256=None, replan=answered)
-                restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered)
+                said = restart_one(state, events, subtask_id)
             except OrchestratorError as exc:
                 # Refused: said on a line of its own, which no count takes as a rule applied.
                 _emit(run_dir)(
@@ -312,13 +319,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
                 )
                 continue
             # Written once the restart is taken: a line names only a restart that was made.
-            _emit(run_dir)(
-                {
-                    "rule": "restart_replan",
-                    "subtask_id": subtask_id,
-                    "detail": "re-planned" if answered else unanswered,
-                }
-            )
+            _emit(run_dir)({"rule": "restart_replan", "subtask_id": subtask_id, "detail": said})
             done.append(subtask_id)
         return done
 
