@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -174,7 +175,7 @@ def write_key_helper(state_dir: Path, key: str, *, place: CredentialPlace) -> Pa
     _hold(state_dir, (KEY_FILE, KEY_HELPER))
     _write_private(secret, key, 0o600)
     helper = state_dir / KEY_HELPER
-    _write_private(helper, f"#!/bin/sh\ncat '{secret}'\n", 0o700)
+    _write_private(helper, f"#!/bin/sh\ncat {shlex.quote(str(secret))}\n", 0o700)
     return helper
 
 
