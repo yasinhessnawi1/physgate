@@ -430,14 +430,19 @@ def read_proposals(
             raise ProposalRefusedError(f"{change.path} is not a regular file", change.path, INVALID)
         # Read through the clean object store: the bytes the commit holds, whatever the
         # repository's own settings say.
-        raw = git(repo, "show", f"{commit}:{change.path}", objects_only=True, git_dir=git_dir)
+        # What the reader cannot take in is the session's bytes too: text that is not UTF-8, a
+        # number of too many digits, brackets nested too deep to read or to write again.
         try:
+            raw = git(repo, "show", f"{commit}:{change.path}", objects_only=True, git_dir=git_dir)
             payload = json.loads(raw)
-        except json.JSONDecodeError:
-            raise ProposalRefusedError(f"{change.path} is not JSON", change.path, INVALID) from None
+            half = _holds_half_a_character(payload)
+        except (ValueError, RecursionError):
+            raise ProposalRefusedError(
+                f"{change.path} is not JSON that can be read", change.path, INVALID
+            ) from None
         # An escape can spell half a character, which no text holds: the store would write it and
         # no reader could take the journal back, so the gate would have no graph to judge.
-        if _holds_half_a_character(payload):
+        if half:
             raise ProposalRefusedError(
                 f"{change.path} holds a character that is not valid UTF-8 (a lone surrogate)",
                 change.path,

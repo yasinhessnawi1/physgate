@@ -174,3 +174,54 @@ def test_a_proposal_holding_half_a_character_is_refused(
     commit = _commit(root, {path: text}, "proposal")
     with pytest.raises(ProposalRefusedError, match="lone surrogate"):
         read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
+
+
+def _nested(depth: int) -> bytes:
+    text = json.dumps(_node("logic_voltage") | {"model": "HERE"})
+    return text.replace('"HERE"', "[" * depth + "]" * depth).encode()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b'{"id": "electrical.driver", "model": "\xff"}', id="bytes that are no UTF-8"),
+        pytest.param(b'{"id": "electrical.driver", "model": ' + b"9" * 5000 + b"}", id="digits"),
+        pytest.param(_nested(200_000), id="nested past the reader"),
+        pytest.param(b"{", id="no JSON"),
+    ],
+)
+def test_a_proposal_no_reader_can_take_in_is_refused_and_ends_nothing(
+    repo: tuple[Path, str], tmp_path: Path, content: bytes
+) -> None:
+    """A session writes these bytes, so they are its refusal, never an error out of the run."""
+    root, base = repo
+    path = ".physgate/proposals/electrical.driver.json"
+    (root / path).parent.mkdir(parents=True)
+    (root / path).write_bytes(content)
+    commit = _commit(root, {"other.txt": "two\n"}, "proposal")
+    try:
+        read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
+    except (ValueError, RecursionError) as exc:
+        pytest.fail(f"{type(exc).__name__} came out of the reader")
+    except ProposalRefusedError as exc:
+        assert str(exc).startswith(f"{path} is not JSON")
+        assert exc.subject == path
+    else:
+        pytest.fail("the proposal was read")
+
+
+def test_a_nesting_the_reader_takes_and_the_writer_does_not_is_refused(
+    repo: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # How deep each goes differs between machines, so the writer's end is played here.
+    from physgate.orchestrator import apply
+
+    def too_deep(payload: object) -> bool:
+        raise RecursionError
+
+    monkeypatch.setattr(apply, "_holds_half_a_character", too_deep)
+    root, base = repo
+    path = ".physgate/proposals/electrical.driver.json"
+    commit = _commit(root, {path: json.dumps(_node("logic_voltage"))}, "proposal")
+    with pytest.raises(ProposalRefusedError, match="is not JSON"):
+        read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
