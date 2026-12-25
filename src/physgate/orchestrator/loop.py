@@ -292,7 +292,7 @@ from physgate.orchestrator.replay import (
     require_mergeable,
     why_not_merged,
 )
-from physgate.orchestrator.restart_rules import chain, rejected_assumptions
+from physgate.orchestrator.restart_rules import chain, order_at, rejected_assumptions
 from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.restart_rules import shown_name as shown_person
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
@@ -4468,11 +4468,15 @@ class Loop:
         return False
 
     def _module_sessions(self, module: str, before: int | None = None) -> list[SessionEnded]:
-        """The sessions of the attempts merged in ``module``'s directory, before line ``before``."""
+        """The sessions of the attempts merged in ``module``'s directory, before line ``before``.
+
+        Of the subtasks that stood in the plan at that line, or now where none is given.
+        """
         directory = self.state.subtasks[module].plan.module_dir
+        order = self.state.order if before is None else order_at(self.state, before)
         return [
             attempt.session
-            for subtask_id in self.state.order
+            for subtask_id in order
             if self.state.subtasks[subtask_id].plan.module_dir == directory
             for attempt in self.state.subtasks[subtask_id].attempts
             if attempt.merged is not None
@@ -4623,7 +4627,9 @@ class Loop:
         """The item a failed contract lists, from the record as it stood at the result.
 
         The one builder, so the item a decision is taken on is held to it whole. Its links are the
-        sessions of every attempt merged in either module's directory before the result.
+        sessions of every attempt merged in either module's directory before the result, of the
+        subtasks that stood in the plan then: a later restart of another module replaces sizing's
+        closing pass, and the item still links its session.
         """
         pair = tested.result.pair
         dirs = {
@@ -4632,7 +4638,7 @@ class Loop:
         }
         trajectories = tuple(
             attempt.session.trajectory
-            for subtask_id in self.state.order
+            for subtask_id in order_at(self.state, tested.seq)
             if self.state.subtasks[subtask_id].plan.module_dir in dirs
             for attempt in self.state.subtasks[subtask_id].attempts
             if attempt.merged is not None
@@ -4711,9 +4717,13 @@ class Loop:
         return self._results_hold() and self._follow_ups(write=False) and self._scope_holds()
 
     def _owed(
-        self, events: Sequence[Event], *, every: bool = False
+        self, events: Sequence[Event], *, every: bool = False, last_only: bool = False
     ) -> Mapping[str, tuple[OwedEdge, ...]]:
         """What sizing's closing pass owed the domain modules on the record up to ``events``.
+
+        Every closing pass a restart replaced counts with the one that stands: what each wrote is
+        in the design. With ``last_only``, the one that stands alone, as the version before read
+        it (:meth:`_follow_ups`).
 
         Candidates are the domain modules that merged with an attempt left to reopen at: one
         that merged on its fix, or at the last attempt number, has none, and the propagation check
@@ -4737,10 +4747,13 @@ class Loop:
             # A module at the last attempt number has none to reopen at: after a sign-off's fix.
             and (every or sub.attempts[-1].number < attempt_limit(state.repair_budget))
         }
+        passes = {s.plan.subtask_id for s in chain(state, closing)}
+        if last_only:
+            passes = {closing}
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
         lines = [line for line in self._graph.records_after(0) if line.rev <= head]
-        found = owed(lines, change_sets, closing, candidates)
+        found = owed(lines, change_sets, passes, candidates)
         if every:
             return found
         return {
@@ -4749,7 +4762,7 @@ class Loop:
             if fits_one_read(
                 person_order_text(
                     follow_up_order(
-                        lines, change_sets, closing, edges, state.subtasks[s].attempts[-1].number
+                        lines, change_sets, passes, edges, state.subtasks[s].attempts[-1].number
                     )
                 )
             )
@@ -4791,10 +4804,11 @@ class Loop:
     def _follow_up_order(self, followed: SubtaskReopened) -> PersonOrder:
         """The follow-up's order, from the journal and the history where it was written."""
         _, change_sets = change_history(self.log.events[: followed.seq])
-        closing = self.state.closing_pass() or ""
+        closing = self.state.closing_pass()
+        passes = {s.plan.subtask_id for s in chain(self.state, closing)} if closing else set()
         lines = self._graph.records_after(0)
         edges = followed.owed or ()
-        return follow_up_order(lines, change_sets, closing, edges, followed.attempt - 1)
+        return follow_up_order(lines, change_sets, passes, edges, followed.attempt - 1)
 
     def _no_follow_up_owed(self) -> bool:
         """Write the line that no follow-up is owed where it is due; whether it was written.
@@ -4818,6 +4832,10 @@ class Loop:
         Otherwise, whether what is recorded holds. A difference halts the run. The line that no
         follow-up is owed is held the same way, to what the journal owed where it was written:
         after it, none is written.
+
+        The version before read the last closing pass alone, so a run it restarted a module of may
+        hold fewer follow-ups, or the line that none is owed. Its record is held to that reading
+        and goes on as written; what it left out, the system-scope call still judges.
         """
         self._follow_ups_checked = True
         events = self.log.events
@@ -4828,7 +4846,8 @@ class Loop:
             # other reason has no such release: the line is held to what the journal owed.
             call = self.state.integration
             off = isinstance(call, IntegrationGateSkipped) and call.reason == "gate_mode=off"
-            if not off and self._owed(events[: none.seq]):
+            before = events[: none.seq]
+            if not off and self._owed(before) and self._owed(before, last_only=True):
                 detail = "the journal owed a follow-up where the record says no follow-up is owed"
                 self._incident(None, "foreign_journal_line", detail)
                 return False
@@ -4842,12 +4861,21 @@ class Loop:
         ]
         if not taken and not write:
             return True
-        found = self._owed(events[: taken[0].seq] if taken else events)
-        wanted = [(s, found[s]) for s in self.state.order if s in found]
         recorded = [(e.subtask_id, e.owed) for e in taken]
         subs = self.state.subtasks
         begun = any(subs[e.subtask_id].attempts[-1].number >= e.attempt for e in taken)
-        if recorded != wanted[: len(recorded)] or ((begun or not write) and recorded != wanted):
+        before = events[: taken[0].seq] if taken else events
+
+        def wants(*, last_only: bool) -> tuple[list[tuple[str, tuple[OwedEdge, ...]]], bool]:
+            """What is owed in plan order, and whether the lines on the record are that."""
+            found = self._owed(before, last_only=last_only)
+            owes = [(s, found[s]) for s in self.state.order if s in found]
+            return owes, recorded == (owes if begun or not write else owes[: len(recorded)])
+
+        wanted, holds = wants(last_only=False)
+        if not holds:
+            wanted, holds = wants(last_only=True)
+        if not holds:
             detail = "the follow-ups on the record are not what the journal owed where written"
             self._incident(None, "foreign_journal_line", detail)
             return False
