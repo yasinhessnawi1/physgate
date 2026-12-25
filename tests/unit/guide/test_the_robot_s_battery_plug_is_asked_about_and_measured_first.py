@@ -63,6 +63,7 @@ def _guide(
     fuse: Mapping[str, tuple[float, str]] = STRONG,
     listed: tuple[str, ...] | None = None,
     joined: bool = True,
+    also: Mapping[str, bytes] | None = None,
 ) -> Guide:
     """The lamp with an XT60 half of ``number`` on the robot's side, or with none."""
     numbers = listed if listed is not None else () if number is None else (number,)
@@ -79,6 +80,7 @@ def _guide(
     if numbers:
         offers = [rig.offer(one, "XT60 connector", maker="AMASS") for one in numbers]
         changed[PLUG] = rig.record("electrical.plug", *offers)
+    changed.update(also or {})
     places = whole.places()
     places["bought"] += [{"id": "half", "part": one} for one in numbers[:1]]
     script = (Say(answer=places), *list(_good().values())[1:])
@@ -164,6 +166,17 @@ def test_words_for_a_half_decide_nothing_for_shops_use_them_both_ways(tmp_path: 
     guide = _guide(tmp_path, "XT60-F", value="XT60 male", pack=f"{XT60}, male lead")
     assert guide.battery_plug is not None
     assert guide.battery_plug.halves == "same"
+
+
+def test_a_fuse_whose_record_names_the_plug_is_not_taken_for_it(tmp_path: Path) -> None:
+    named = {FUSE: rig.record(
+        "electrical.fuse",
+        rig.offer("FUSE-2A", "Fuse 2 A, for a lead with an XT60", ratings=rig.rated(**STRONG)),
+    )}  # fmt: skip
+    guide = _guide(tmp_path, "XT60-M", also=named)
+    assert guide.battery_plug is not None
+    assert guide.battery_plug.halves == "fit"
+    assert "XT60" in (guide.battery_plug.name or "")
 
 
 def test_a_battery_with_another_plug_is_not_asked_about(tmp_path: Path) -> None:

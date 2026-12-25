@@ -82,14 +82,15 @@ def plug_of(collected: Collected, parts: Sequence[Part]) -> Plug | None:
         if one.safety.category == "lithium_battery" and one.standing != "other"
     ]
     of_pack = "lipo_2s_xt60" in drawn or any(_XT60.search(one) for one in packs)
-    others = [one for one in wired if kind[id(one)] not in _BATTERIES]
+    # A fuse or a motor whose words name the plug it is wired to is no plug.
+    others = [one for one in wired if kind[id(one)] in (None, "none")]
     named = [one for one in others if _XT60.search(words(one))]
     joined = [one for one in others if _on_the_battery(one, collected, kind)]
     component = next(iter([one for one in named if one in joined] or named or joined), None)
     listed = [
         one
         for one in collected.shopping
-        if one.safety.category not in _BATTERIES and _XT60.search(of_fact(one))
+        if one.safety.category in (None, "none") and _XT60.search(of_fact(one))
     ]
     of_robot = bool(named or listed or drawn & HALVES)
     if "lithium_battery" not in kinds or not (of_pack or of_robot):
