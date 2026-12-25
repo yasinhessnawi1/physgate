@@ -50,9 +50,10 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import struct
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations, pairwise
 
@@ -631,6 +632,65 @@ def _stops(guide: Guide) -> list[str]:
     return found + _told_of_power(guide, waits=bool(asked))
 
 
+#: What stands in quotes, as the guide writes them, and the one name of a table that no list holds.
+_QUOTED = re.compile(r"\u201c([^\u201d]*)\u201d")
+_JOINT = re.compile(r"for the joint \u201c([A-Za-z0-9 ]{2,40})\u201d")
+
+
+def _followed(guide: Guide) -> Iterator[tuple[str, str | None]]:
+    """Every line that somebody who builds goes by, and where it stands."""
+    for one in guide.assembly:
+        for line in (one.title, *one.before, *one.text, *one.remarks, one.right_when, one.warning):
+            yield f"step {one.id}", line
+    for wire in guide.wiring:
+        for line in (wire.title, wire.text, wire.warning):
+            yield f"wiring step {wire.id}", line
+    for line in (guide.wiring_note, guide.wiring_warning):
+        yield "page of the wiring", line
+    checks = [] if guide.wiring_checks is None else [guide.wiring_checks]
+    for held in (*checks, *guide.program, *guide.tests):
+        for line in (held.title, held.intro, held.warning):
+            yield f"list {held.id}", line
+        for do in held.steps:
+            for line in (do.title, do.text, do.right_when, do.warning):
+                yield f"step {do.id}", line
+    for trouble in guide.troubles:
+        for line in (trouble.see, trouble.reason, trouble.fix):
+            yield "page on troubles", line
+
+
+def _quotes(guide: Guide) -> list[str]:
+    """That what a builder goes by quotes names alone, and no sentence of the design.
+
+    The rules that read a line for power take what is in quotes for a name, and ask nothing of it.
+    A name is one the guide has elsewhere: of a part, a pin, a net. A word alone is a code.
+    """
+    if guide.schema_ == FIRST_SCHEMA:
+        return []
+    known = [one.name for one in (*guide.parts, *guide.rails)]
+    for step in guide.wiring:
+        known += (
+            step.left,
+            step.right,
+            *(end for one in step.wires for end in (one.start, one.end)),
+        )
+    for net in guide.power_nets:
+        known += (net.name, net.returns, net.at or "", net.returns_at or "")
+    for part in guide.parts:
+        if part.safety is not None and part.safety.polarity is not None:
+            known += (part.safety.polarity.plus, part.safety.polarity.minus)
+    names_of = "\n".join(known).casefold()
+    found: list[str] = []
+    for where, line in _followed(guide):
+        joints = {one for one in _JOINT.findall(line or "") if not tells_of_power(one)}
+        found += [
+            f"the {where} has words of the design in quotes, and they are no name: {said[:80]}"
+            for said in _QUOTED.findall(line or "")
+            if " " in said.strip() and said.casefold() not in names_of and said not in joints
+        ]
+    return found
+
+
 def _cells_out(guide: Guide) -> list[str]:
     """That every step of the assembly begins with the cells out of the robot."""
     if guide.schema_ == FIRST_SCHEMA:
@@ -1093,7 +1153,7 @@ def check(guide: Guide, files: Mapping[str, bytes], sha256: str) -> Checked:
         reasons += faults(guide)
         ran.append("safety: every warning that follows from the parts, word for word")
     reasons += _files(guide, files) + _steps(guide) + _stops(guide) + _counts(guide)
-    reasons += _cells_out(guide)
+    reasons += _cells_out(guide) + _quotes(guide)
     ran += [
         f"files: {len(guide.files)} held to their sha256",
         f"steps: {len(guide.instances)} placed parts, each arriving once",

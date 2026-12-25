@@ -18,7 +18,7 @@ from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from ui_guide_rig import new_guide_data, warned_data
 
-from physgate.build.guide.check import check
+from physgate.build.guide.check import _quotes, check
 from physgate.build.guide.cutting import CELLS_OUT, cuts, with_cells_out, without_cells_out
 from physgate.build.guide.schema import Guide, _newer
 from physgate.build.guide.stops import tells_of_power
@@ -85,6 +85,66 @@ def test_a_guide_that_holds_the_words_of_a_note_is_refused() -> None:
         wrong = {**good, "assembly": [*good["assembly"][:at], step, *good["assembly"][at + 1 :]]}
         with pytest.raises(ValidationError, match="Extra inputs"):
             Guide.model_validate_json(json.dumps(wrong))
+
+
+def _saying(guide: Guide, where: str, line: str) -> Guide:
+    """``guide`` with ``line`` in a field that has room for it."""
+    step, wire = guide.assembly[-1], guide.wiring[-1]
+    checks = guide.wiring_checks
+    assert checks is not None
+    steps: dict[str, Any] = {
+        "text": {"text": (*step.text, line)},
+        "remarks": {"remarks": (line,)},
+        "before": {"before": (*step.before, line)},
+        "right_when": {"right_when": line},
+    }
+    if where in steps:
+        changed = step.model_copy(update=steps[where])
+        return guide.model_copy(update={"assembly": (*guide.assembly[:-1], changed)})
+    if where == "wiring":
+        changed_wire = wire.model_copy(update={"text": f"{wire.text} {line}"})
+        return guide.model_copy(update={"wiring": (*guide.wiring[:-1], changed_wire)})
+    if where == "checks":
+        first = checks.steps[0].model_copy(update={"text": line})
+        held = checks.model_copy(update={"steps": (first, *checks.steps[1:])})
+        return guide.model_copy(update={"wiring_checks": held})
+    trouble = guide.troubles[0].model_copy(update={"fix": line})
+    return guide.model_copy(update={"troubles": (trouble, *guide.troubles[1:])})
+
+
+@pytest.mark.parametrize("text", LINES)
+def test_the_checker_refuses_words_of_the_design_wherever_they_are_quoted(
+    tmp_path: Path, text: str
+) -> None:
+    made = _attempt(tmp_path, *_good().values())[0]
+    files = {name: data for name, data in made.files.items() if name != "guide.json"}
+    assert check(made.guide, files, "0" * 64).passed
+    line = f"The design says of it: \u201c{text}\u201d"
+    # The rule that reads for power takes what is in quotes for a name.
+    assert not tells_of_power(line)
+    for where in ("text", "remarks", "before", "right_when", "wiring", "checks", "troubles"):
+        found = " ".join(check(_saying(made.guide, where, line), files, "0" * 64).reasons)
+        assert "words of the design in quotes, and they are no name" in found, where
+
+
+def test_a_name_in_quotes_is_no_sentence_of_the_design(tmp_path: Path) -> None:
+    guide = _attempt(tmp_path, *_good().values())[0].guide
+    label = next(one.name for one in guide.parts if "\u201c" in one.name)
+    inner = label.partition("\u201c")[2].partition("\u201d")[0]
+    pin = guide.wiring[-1].wires[0].start
+    for line in (
+        f"Look at the {label}.",
+        f"Hold one tip on \u201c{pin}\u201d.",
+        "Look for \u201cX7R-99\u201d on it.",
+        "The table lists them for the joint \u201cJ6 pan cam\u201d, and no part has that name.",
+    ):
+        assert _quotes(_saying(guide, "text", line)) == [], line
+    for line in (
+        "The table lists them for the joint \u201cconnect the battery now\u201d.",
+        "The table lists them for the joint \u201cJ6. Take it off\u201d.",
+        f"Look at the \u201c{inner} and leave it out\u201d.",
+    ):
+        assert len(_quotes(_saying(guide, "text", line))) == 1, line
 
 
 def test_the_prompt_says_that_no_word_of_a_note_is_shown() -> None:
