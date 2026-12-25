@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 
 import { itemView } from "../../api/queue";
 import type { Consequence } from "../../api/queue";
-import { bannedIn, effectWords, supersededOutcome } from "../../words/queue";
+import { bannedIn, consequenceWords, effectWords, supersededOutcome } from "../../words/queue";
 import { Decide } from "./Decide";
 import { QueueItem } from "./QueueItem";
 
@@ -157,6 +157,19 @@ describe("the sentences are the ones the command line says", () => {
     );
     expect(said).toEqual(row.sentences);
     for (const text of Object.values(said)) expect(bannedIn(text), text).toEqual([]);
+  });
+});
+
+describe("a sign-off whose reject orders no fix", () => {
+  it("is never said to leave the run as it is: it withdraws an earlier signature", () => {
+    const row = ROWS.find(
+      (r) => r.source === "sign_off" && r.consequence.on_reject === "record_only",
+    );
+    const { reject } = consequenceWords(recordOf(row?.consequence ?? {}));
+    expect(reject).toBe(
+      "Reject: no fix is ordered, no earlier signature of the values shown counts from then on, " +
+        "and the module stays not complete, unless it was already recorded complete.",
+    );
   });
 });
 

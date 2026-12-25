@@ -69,6 +69,14 @@ _REJECT: dict[OnReject, str] = {
     "record_only": "",
 }
 
+#: A sign-off's reject that orders no fix. It is no reject that changes nothing: it withdraws an
+#: earlier signature of the same values, which would otherwise make the module complete.
+_SIGN_OFF_REJECT_NO_FIX = (
+    "Rejecting orders no fix and closes this item for good. No earlier signature of the values it "
+    "shows counts from then on, and the module stays not complete. Where the module was already "
+    "recorded complete, nothing changes."
+)
+
 #: Said once under the sentences: what no decision can be, and what the run may do with it.
 NOTE = (
     "A decision cannot be edited or undone, and the item closes. The run may hold it until an "
@@ -209,7 +217,9 @@ def decision_sentences(
             "Approving records your decision and closes this item for good. "
             f"It will not {what}, because {_why(consequence)}."
         )
-    if consequence.on_reject == "record_only":
+    if consequence.on_approve == "sign" and consequence.on_reject == "record_only":
+        reject = _SIGN_OFF_REJECT_NO_FIX
+    elif consequence.on_reject == "record_only":
         reason = "" if consequence.why_record_only is None else f", because {_why(consequence)}"
         reject = (
             "Rejecting records your decision and closes this item for good. "
@@ -223,9 +233,11 @@ def decision_sentences(
             continue
         what = _PART.get(position) or _choose(consequence, effect)
         if effect in ("retry", "fix", "resize"):
+            # A resize's order carries values alone, never the note.
+            quoted = "the values it carries" if effect == "resize" else "the values and any note"
             what += (
-                " If the order, which quotes the values and any note, is too long to review, the "
-                "subtask ends rejected instead."
+                f" If the order, which quotes {quoted}, is too long to review, the subtask ends "
+                "rejected instead."
             )
         elif effect == "reopen":
             what += (
