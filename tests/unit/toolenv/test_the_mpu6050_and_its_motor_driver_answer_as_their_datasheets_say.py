@@ -199,6 +199,17 @@ def test_a_register_with_no_effect_here_is_reported_and_a_reset_puts_it_to_sleep
     assert found["after"] == [0x40, 0]
 
 
+def test_a_zero_over_an_offset_the_maker_set_is_reported_as_any_other_value() -> None:
+    found = _run("""
+        write(0x6b, 0); write(0x38, 0); write(0x6a, 0);
+        const clean = [...unmodelled];
+        write(0x06, 0); write(0x18, 0);
+        out({ clean, reported: [...unmodelled] });
+    """)
+    assert found["clean"] == [], "a register that starts at zero is left as it was"
+    assert found["reported"] == ["mpu6050:0x06", "mpu6050:0x18"]
+
+
 def test_the_motor_driver_follows_its_datasheet_s_table() -> None:
     found = evaluate("""
         const { driverState, isUnlisted } = await import(`${SRC}/tb6612fng.js`);

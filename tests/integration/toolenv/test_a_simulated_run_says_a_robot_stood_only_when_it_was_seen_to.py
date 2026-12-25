@@ -141,6 +141,48 @@ def test_a_fall_is_no_excuse_for_a_run_cut_short_reset_or_failing_its_own_check(
         assert wanted in told
 
 
+OFFSETS = {
+    "unmodelled": {"mpu6050:0x06": {"first_cycle": 1, "count": 1}},
+    "behaviour_evaluable": False,
+    "behaviour_not_evaluable_because": ["mpu6050:0x06"],
+}
+
+
+@pytest.mark.parametrize(
+    ("end", "names"),
+    [
+        (OFFSETS, ["mpu6050:0x06"]),
+        # A use the board calls without effect is one it does not model all the same.
+        ({"unmodelled": {"pll_frequency": {}}}, ["pll_frequency"]),
+        ({"behaviour_evaluable": False}, ["something it does not name"]),
+        ({"timing_evaluable": False, "timing_not_evaluable_because": ["timer4"]}, ["timer4"]),
+    ],
+)
+def test_firmware_that_used_what_the_board_does_not_model_neither_stood_nor_fell(
+    tmp_path: Path, end: dict[str, Any], names: list[str]
+) -> None:
+    robot = write_robot(tmp_path)
+    stood, _, _ = play(tmp_path, robot, [], "seconds=2.5", end=end)
+    fell, _, _ = play(tmp_path, robot, [(5, FREE)], "seconds=2, tilt=0.1", end=end)
+    for found in (stood, fell):
+        assert found["outcome"]["value"] == "not decided"
+        assert found["firmware_used_unmodelled"] == names
+        assert names[0] in found["outcome"]["reason"] and len(found["spoiled_by"]) == 1
+    assert "its body touched the floor" in fell["outcome"]["reason"], "the fall is told"
+
+
+@pytest.mark.parametrize(
+    "end", [{"unmodelled": None}, {"behaviour_evaluable": None}, {"timing_evaluable": "yes"}]
+)
+def test_a_board_that_does_not_say_what_it_can_stand_behind_ends_the_run_undecided(
+    tmp_path: Path, end: dict[str, Any]
+) -> None:
+    found, _, _ = play(tmp_path, write_robot(tmp_path), [], "seconds=2.5", end=end)
+    assert found["outcome"]["value"] == "not decided"
+    assert "account of the run is not one" in found["outcome"]["reason"]
+    assert found["firmware_used_unmodelled"] is None, "not known is not nothing"
+
+
 def test_a_run_ended_on_purpose_a_while_after_its_fall_is_not_cut_short(tmp_path: Path) -> None:
     asked = "seconds=8, tilt=0.1, stop_after_fall=0.25"
     _, _, found = _outcome(tmp_path / "a", [(5, FREE)], asked)

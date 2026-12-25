@@ -36,7 +36,13 @@ import mujoco
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line above finds it
+from board import (  # noqa: E402 - the line above finds it
+    ANSWER_S,
+    AVRSIM,
+    Board,
+    BoardError,
+    not_modelled,
+)
 from body import SIDES, FirmwareSays, Robot, read_robot  # noqa: E402
 from faults import FAULTS, broken  # noqa: E402
 from machine import Machine, PackError  # noqa: E402
@@ -291,6 +297,8 @@ class Seen:
     hand: Hand = field(default_factory=lambda: Hand())
     #: When a motor was first driven or held, in the hand or after it.
     acted: int | None = None
+    #: What the firmware used that the simulated board does not model; None until it has said.
+    unmodelled: list[str] | None = None
 
     def motors(self) -> str:
         """What the motors are now: ``ON``, ``OFF`` or ``NO_COMMAND``."""
@@ -319,28 +327,35 @@ def spoiled(seen: Seen) -> list[str]:
         )
     if not seen.check_ready:
         found.append("the firmware's own self-check never read as passed")
+    if seen.unmodelled:
+        found.append(
+            "the firmware used what the simulated board does not model "
+            f"({', '.join(seen.unmodelled)}), so the run does not show what the real one does"
+        )
     return found
 
 
 def outcome(seen: Seen) -> dict[str, str]:
     """Whether the robot stood, fell, or neither can be said, and why.
 
-    A fall that was seen is a fall whatever came after it. Standing is said only of a run that
-    was simulated whole, with nothing in it that would have stopped the built robot; everything
-    else is not decided, and none of it reads as standing.
+    A fall that was seen is a fall whatever came after it, but not where the firmware used what
+    the board does not model: there neither a fall nor standing is the firmware's own. Standing
+    is said only of a run that was simulated whole, with nothing in it that would have stopped
+    the built robot; everything else is not decided, and none of it reads as standing.
     """
 
     def undecided(why: str) -> dict[str, str]:
         return {"value": NOT_DECIDED, "reason": why}
 
+    wrong = spoiled(seen)
     if seen.released is not None and seen.fell is not None:
         at = (seen.fell[0] - seen.released) / 1000
-        return {
-            "value": FELL,
-            "reason": f"its body touched the floor {at:.3f} s after it was let go "
-            f"({', '.join(seen.fell[1])})",
-        }
-    wrong = spoiled(seen)
+        fell = (
+            f"its body touched the floor {at:.3f} s after it was let go ({', '.join(seen.fell[1])})"
+        )
+        if seen.unmodelled:
+            return undecided("; ".join([*wrong, fell]))
+        return {"value": FELL, "reason": fell}
     if seen.released is None and seen.ended is None and seen.done == seen.steps:
         return undecided("; ".join([_never_let_go(seen.hand), *wrong]))
     if wrong:
@@ -579,6 +594,7 @@ def simulate(
                 seen.stopped = True
                 break
         end = board.finish()
+        seen.unmodelled = not_modelled(end)
     except BoardError as error:
         seen.ended = seen.ended or str(error)
     except PackError as error:
@@ -641,6 +657,8 @@ def simulate(
         },
         "outcome": outcome(seen),
         "spoiled_by": spoiled(seen),
+        # None where the board gave no account of the run.
+        "firmware_used_unmodelled": seen.unmodelled,
         "chip_resets": [
             {
                 "cause": reset.get("cause"),

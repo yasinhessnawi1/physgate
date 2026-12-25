@@ -185,7 +185,8 @@ export class MPU6050 {
       return true;
     }
     const modelled = MODELLED[register] ?? 0;
-    if (value & ~modelled) this.onUnmodelled(`mpu6050:${hex(register)}`);
+    // Below SMPLRT_DIV lie the offsets and trims, which the maker sets: there a zero is a change too.
+    if (value & ~modelled || register < SMPLRT_DIV) this.onUnmodelled(`mpu6050:${hex(register)}`);
     if (register === WHO_AM_I || (register >= OUTPUTS && register <= OUTPUTS_END)) return true; // read only
     this.registers[register] = value;
     if (register === PWR_MGMT_1) {

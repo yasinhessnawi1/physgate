@@ -133,6 +133,12 @@ class Board:
             not (isinstance(resets, list) and all(isinstance(r, dict) for r in resets))
             or not isinstance(found.get("steps"), int)
             or not (end is None or isinstance(end, dict))
+            or not isinstance(found.get("unmodelled"), dict)
+            or not all(
+                isinstance(found.get(f"{what}_evaluable"), bool)
+                and isinstance(found.get(f"{what}_not_evaluable_because"), list)
+                for what in ("timing", "behaviour")
+            )
         ):
             raise BoardError("the simulated board's account of the run is not one")
         return found
@@ -147,6 +153,20 @@ class Board:
                 with contextlib.suppress(BrokenPipeError):
                     pipe.close()
         self._folder.cleanup()
+
+
+def not_modelled(end: dict[str, Any]) -> list[str]:
+    """What the firmware used that the simulated board does not model, by the board's names.
+
+    Every use counts, also one the board says has no effect. A board that cannot stand behind the
+    firmware's times or behaviour and names no use for it is not taken for one that can.
+    """
+    named = {*end["unmodelled"]}
+    for what in ("timing", "behaviour"):
+        named |= {str(why) for why in end[f"{what}_not_evaluable_because"]}
+        if not end[f"{what}_evaluable"] and not named:
+            named.add("something it does not name")
+    return sorted(named)
 
 
 def _wrong(step: dict[str, Any], watched: list[str]) -> str | None:

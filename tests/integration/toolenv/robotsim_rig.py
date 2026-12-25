@@ -86,6 +86,8 @@ for line in sys.stdin:
     if ended and not plan.get("goes_on"): break
 kept.close()
 say({{"type": "end", "steps": done, "evidence_end": ended, "unmodelled": {{}},
+     "timing_evaluable": True, "timing_not_evaluable_because": [],
+     "behaviour_evaluable": True, "behaviour_not_evaluable_because": [], **plan.get("end", {{}}),
      "resets": [{{"cycle": 0, "cause": "power_on"}}, *resets]}})
 """
 
