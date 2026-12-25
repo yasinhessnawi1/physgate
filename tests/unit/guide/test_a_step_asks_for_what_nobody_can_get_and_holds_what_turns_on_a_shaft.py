@@ -115,7 +115,7 @@ def test_a_part_with_a_set_screw_is_made_fast_in_words() -> None:
 def test_a_part_that_nothing_is_known_to_hold_on_its_shaft_stops_the_step() -> None:
     said = _words({"collar_1": True, "collar_2": True, "gear_1": False})
     assert said.stops
-    assert "how the miter gear is held on the shaft" in said.text[-1]
+    assert "how the miter gear is held on the shaft" in said.text[0]
     assert sum("set screw" in one for one in said.text) == 2
 
 

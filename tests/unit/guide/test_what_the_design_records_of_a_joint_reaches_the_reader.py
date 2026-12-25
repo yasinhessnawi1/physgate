@@ -317,7 +317,7 @@ def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
     assert "shows about 3.3 V" in said["Measure the supply “PACK”"]
 
 
-def test_what_there_is_to_do_comes_before_what_there_is_to_ask() -> None:
+def test_what_there_is_to_ask_comes_before_what_there_is_to_do() -> None:
     parts = {
         "lid": cart._part("lid", "printed"),
         "short": cart._part("short", "fastener", "screw_button", name="Screw M3 × 6"),
@@ -325,8 +325,11 @@ def test_what_there_is_to_do_comes_before_what_there_is_to_ask() -> None:
     }
     said = fixed.step_words(parts, {"l1": "lid"}, (), [parts["short"], parts["pack"]], Held())
     asks = [is_question(one) for one in said.text]
-    assert asks == sorted(asks)
+    assert asks == sorted(asks, reverse=True)
     assert asks.count(True) == 2  # noqa: PLR2004
+    # The first of them stops the reader, and the next one only asks.
+    assert [one.startswith("Stop here. Ask") for one in said.text[:2]] == [True, False]
+    assert said.text[1].startswith("Ask someone who knows the design")
     assert "Connect nothing to the pack." in said.text
 
 

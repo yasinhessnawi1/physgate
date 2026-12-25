@@ -54,7 +54,7 @@ import struct
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, pairwise
 
 from pydantic import BaseModel
 
@@ -93,6 +93,7 @@ from physgate.build.guide.stops import (
     BATTERY_IN,
     MOTORS_UNCHECKED,
     batteries_in,
+    is_question,
     is_strap,
     is_washer,
     motors_unchecked,
@@ -583,6 +584,8 @@ def _stops(guide: Guide) -> list[str]:
         why = must_stop(guide, step)
         if why and not step.stops:
             found.append(f"the step {step.id} does not stop, and {why[0]}")
+        if any(is_question(late) and not is_question(one) for one, late in pairwise(step.text)):
+            found.append(f"the step {step.id} asks its question after work that must wait for it")
         if step.stops and step.link is not None:
             found.append(f"the step {step.id} stops, and has a way on beside it")
     if guide.assembly:

@@ -392,10 +392,10 @@ def test_a_gear_that_only_meets_the_other_is_put_in_its_place_first() -> None:
     meet = [do("set_on", "gear_1", "frame"), do("set_teeth", "gear_1", "gear_2")]
     (_, on), why = _built(solids, ON_TABLE, step("gear_1", "gear_2", actions=meet))
     assert why == []
-    assert on.text[:-1] == (
+    assert on.text[1:] == (
         "Set the gear on the frame.",
         "Put the other gear in its place, as the picture shows.",
         "Set the teeth of the 2 gears between each other.",
     )
     # Nothing of this design says what holds a gear on its shaft.
-    assert "how the 2 gears are held on the shaft" in on.text[-1]
+    assert "how the 2 gears are held on the shaft" in on.text[0]

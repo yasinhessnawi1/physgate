@@ -48,7 +48,6 @@ from physgate.build.guide.stops import (
     BATTERY_IN,
     drawing_of,
     is_battery,
-    is_question,
     is_strap,
     is_washer,
     on_wires,
@@ -1009,7 +1008,7 @@ class Building:
                 if thread_of(parts[name]) in threads:
                     told_at.setdefault(name, at)
             if at in doubt:
-                text.append(fixed.DOUBT)
+                text.insert(0, fixed.DOUBT)
             remarks = list(words.remarks)
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
                 count = sum(one.lacks_count for one in did if one.lacks == name)
@@ -1028,9 +1027,8 @@ class Building:
             front = ordered.given.front
             if front is not None and front.at in coming and front.forward == self.forward:
                 named_so = the([(parts[coming[front.at]], None)])
-                # Before a question, if the step ends with one: nobody reads on past a stop.
-                at_end = next((n for n, one in enumerate(text) if is_question(one)), len(text))
-                text.insert(at_end, fixed.FRONT.format(part=named_so))
+                text.append(fixed.FRONT.format(part=named_so))
+            text = fixed.questions_first(text)
             try:
                 fixed.within(text)
             except fixed.TooMuchError as exc:

@@ -216,9 +216,11 @@ WASHERS_UNSAID = NO_WASHERS + (
     "Where the design's tables say where they lie, the step says it. Otherwise, a washer usually "
     "lies under the head of a screw, or under a nut."
 )
+#: How the first question of a step begins.
+_STOP = "Stop here. "
 #: The line that stops a step of which something did not hold, and was left out.
 DOUBT = (
-    f"Stop here. {ASK} how the parts of this step go together, {FIRST}: this guide could not check "
+    f"{_STOP}{ASK} how the parts of this step go together, {FIRST}: this guide could not check "
     "this step."
 )
 #: Said where something is begun beside the build.
@@ -264,7 +266,19 @@ def _in_place(
 
 def _ask(what: str, why: str) -> str:
     """The one line that stops a step: what to ask, and why nobody can go on without."""
-    return f"Stop here. {ASK} {what}, {FIRST}: {why}."
+    return f"{_STOP}{ASK} {what}, {FIRST}: {why}."
+
+
+def questions_first(text: Iterable[str]) -> list[str]:
+    """The lines of a step with what it asks before its first line of work.
+
+    What is glued, pushed on or tightened cannot be undone for a part that is asked for later. The
+    first of the questions stops the reader, and each after it only asks.
+    """
+    asks, work = [], []
+    for one in text:
+        (asks if is_question(one) else work).append(one)
+    return [*asks[:1], *(one.removeprefix(_STOP) for one in asks[1:]), *work]
 
 
 def _listed(part: Part, one: Listed) -> str:
@@ -772,8 +786,7 @@ def step_words(
     text += _without_place(
         left_out, {f"M{one.thread} \u00d7 {size}" for _, one in lists for size in one.lengths}
     )
-    # Nobody reads on past a stop, so what there is to do comes before what there is to ask.
-    text.sort(key=is_question)
+    text = questions_first(text)
     right = [*(one.right_when for one in did), *([STUCK] if glued else [])]
     right += [CLAMPED] if tight else []
     tools = [*(tool for one in did for tool in one.tools), *(begun(by) for by, _ in glued)]

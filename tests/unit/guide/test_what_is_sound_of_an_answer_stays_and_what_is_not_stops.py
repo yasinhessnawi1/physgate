@@ -71,7 +71,7 @@ def _mended(monkeypatch: pytest.MonkeyPatch, *tries: Steps, hidden: tuple[str, .
     assert touching(guide, building.resolved.solids) == []
     for one in guide.assembly:
         assert one.stops == (DOUBT in one.text)
-        assert one.stops == is_question(one.text[-1])
+        assert one.stops == is_question(one.text[0])
     return guide.assembly
 
 
