@@ -2601,6 +2601,11 @@ class RunState:
         if self._design_incomplete():
             # The design changes again: integration is judged once more when it is complete.
             self.integration = None
+        if event.effect != "end_subtask" and event.subtask_id in self.integrated():
+            # The subtask goes back to work and may merge now, sizing's closing pass among them:
+            # a line that no follow-up is owed was read without that merge and says nothing of it,
+            # so the integration step decides the follow-ups again.
+            self.no_follow_up = None
         sub.status = "active"
         self._ledger(sub.plan.subtask_id, person_decision=event.verb, queue_item=event.item_id)
         if event.effect == "merge":
@@ -3266,6 +3271,11 @@ class RunState:
         if not settled:
             _refuse("a resolution of an account follows the line that settles its difference")
         self.account_resolved = event
+        if self.design_review is not None and not any(s.attempts for s in self.subtasks.values()):
+            # The plan's review's account, before anything was dispatched: a resume names an
+            # attempt it takes over, and there is none, so the resolution itself ends the halt.
+            self.halted = None
+            self.open_incidents, self.ruled = [], None
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
         """Take a resolution: from the baseline as it stands, of the one change it names.
@@ -3514,19 +3524,41 @@ class RunState:
             return Step("infra_failed", subtask_id, now.number)
         return Step("attempt", subtask_id, now.number, self.resume_point(now))
 
+    def working(self) -> SubtaskState | None:
+        """The active subtask whose latest attempt a process was in, if any.
+
+        Several subtasks may be active: one whose next attempt is ordered and held on another
+        module's item stays active while the run goes on with the rest. Its latest attempt is
+        over, so it is passed over: one that ended without a merge is decided, never resumed, and
+        one reopened after its merge has not begun its next. A reopened one is given only where
+        no attempt is in progress at all, since a resume may name its merge.
+        """
+        begun = [
+            sub
+            for sub in (self.subtasks[s] for s in self.order)
+            if sub.status == "active"
+            and sub.attempts
+            and not self._ended_without_merge(sub.attempts[-1])
+        ]
+        return next(
+            (s for s in begun if s.attempts[-1].merged is None or s.next_resolve is None),
+            begun[0] if begun else None,
+        )
+
     def interrupted(self) -> SubtaskState | None:
         """The subtask a previous process left mid-attempt, if any.
 
         Also the subtask whose infrastructure schedule ran out, since a resume
-        continues that attempt with a fresh schedule.
+        continues that attempt with a fresh schedule. In a halted run it is the subtask at work
+        when the run halted (:meth:`working`), never an earlier one whose next attempt is held.
         """
+        if self.halted is not None:
+            return self.working() if self.halt_resumable() else None
         for subtask_id in self.order:
             sub = self.subtasks[subtask_id]
             if sub.status != "active" or not sub.attempts:
                 continue
             now = sub.attempts[-1]
-            if self.halted is not None:
-                return sub if self.halt_resumable() else None
             clean = now.cursor is None or sub.next_resolve is not None
             failed = now.session is not None and now.session.outcome == "infrastructure"
             # An infrastructure failure not yet answered is answered by the retry

@@ -75,7 +75,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from physgate.evaluation.observe.calls import run_calls, stream_seals
+from physgate.evaluation.observe.calls import run_calls, stream_seals, unnamed_plan_calls
 from physgate.evaluation.observe.cost import CallCost, CostLine, load_price_sheet, price_events
 from physgate.evaluation.observe.exceptions import CompareRefusedError, ObserveError
 from physgate.evaluation.observe.manifest import manifest_id_of
@@ -334,8 +334,11 @@ def _line(run: _Run, context: Context, date: str) -> CostLine:
         calls = run_calls(
             run.path, attributions, resolve=context.allowlist.resolve, seals=stream_seals(run.log)
         )
+        unnamed = unnamed_plan_calls(run.path, run.log, attributions, context.allowlist.resolve)
         record = PRICES
-        return price_events(run.config, run.manifest_id, run.log, sheet, calls=calls)
+        return price_events(
+            run.config, run.manifest_id, run.log, sheet, calls=calls, unnamed=unnamed
+        )
     except (OrchestratorError, ObserveError, PathRefusedError) as exc:
         refused = _refused(run.position, run.name, record, exc)
         refused.context["date"] = date

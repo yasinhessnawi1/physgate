@@ -35,7 +35,7 @@ import sys
 import sysconfig
 import time
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import IO, Annotated, Any
@@ -85,10 +85,12 @@ from physgate.orchestrator.events import (
     Decomposed,
     Event,
     FindingsRecorded,
+    Halted,
     Incident,
     OsLayerChecked,
     SessionEnded,
     SessionSpawned,
+    TokensUsed,
     read_events,
 )
 from physgate.orchestrator.exceptions import (
@@ -154,7 +156,7 @@ from physgate.orchestrator.protocols import MessageUsage, UnreconciledAccount
 from physgate.orchestrator.queue import DECISIONS_NAME
 from physgate.orchestrator.role_python import PROBE, require_same, session_bin
 from physgate.orchestrator.run_config import RunConfig, harness_root, os_layer_refusal
-from physgate.orchestrator.session_ends import session_open
+from physgate.orchestrator.session_ends import ended_by, session_open
 from physgate.orchestrator.session_files import (
     FileRefused,
     open_beneath,
@@ -1259,6 +1261,33 @@ def _unended(session_id: str, events: Sequence[Event]) -> bool:
         spawn is not None
         and session_open(session_id, events)
         and not any(isinstance(e, Incident | FindingsRecorded) and e.seq > spawn for e in events)
+    )
+
+
+def _spend_may_lack(session_id: str, events: Sequence[Event]) -> bool:
+    """Whether the log may lack token lines of the session ``session_id``, whose end was found.
+
+    It may while nothing ends the session and a finding of its end is on the record. A record
+    refused when the run opened (``run_records_changed``) is no such finding: nothing read the
+    stream then, and to end the session after it would say so of whatever the stream shows.
+
+    And it may for a review that showed held-out material, whose incident comes before its tokens:
+    a process killed between those leaves the halt owed, and the next one writes it right after
+    them, so there the halt does not say that all of them came.
+    """
+    spawned = [e for e in events if isinstance(e, SessionSpawned) and e.session_id == session_id]
+    if not spawned:
+        return False
+    since = [e for e in events if e.seq > spawned[-1].seq]
+    end = ended_by(session_id, events)
+    if end is None:
+        return any(
+            isinstance(e, FindingsRecorded)
+            or (isinstance(e, Incident) and e.cause != "run_records_changed")
+            for e in since
+        )
+    return isinstance(end, Halted) and any(
+        isinstance(e, Incident) and e.cause == "held_out_read" and e.seq < end.seq for e in since
     )
 
 
@@ -2983,7 +3012,8 @@ class ClaudeDispatcher:
         its end showed, and it is not read twice. So is a review whose end the loop has not
         written (:func:`_unended`): its reviewer writes its end before the loop reads its stream,
         and a review in its repair resume keeps its first invocation's end while it runs again.
-        Every stream a review's spawns wrote is read.
+        Every stream a review's spawns wrote is read. A session whose findings are on the record
+        and whose spend is not comes last, with that spend alone (:meth:`_spend_not_written`).
         """
         reviews = set(self._review_dirs())
         session_dirs = self._session_dirs()
@@ -3116,7 +3146,46 @@ class ClaudeDispatcher:
             (sdir, written, kind == "reviewer" and stopped)
             for sdir, _, _, _, stopped, kind, written in found
         ]
-        return leftovers
+        taken = {leftover.session_id for leftover in leftovers}
+        return leftovers + self._spend_not_written(session_dirs, reviews, events, taken)
+
+    def _spend_not_written(
+        self,
+        session_dirs: Sequence[Path],
+        reviews: set[Path],
+        events: Sequence[Event],
+        taken: Collection[str],
+    ) -> list[Leftover]:
+        """The ended sessions whose findings are on the record and whose spend is not, in part.
+
+        An orchestrator writes a finding before the session's token lines, so one killed between
+        them leaves a session that is no leftover (:func:`_unended`) and whose tokens nothing
+        else would ever write. Each is given with only the messages the log lacks, marked
+        ``recorded``. It ended before the finding, so nothing is stopped; a stream that cannot be
+        read says nothing here and refuses no resume, as before this was looked for.
+        """
+        found: list[Leftover] = []
+        for sdir in session_dirs:
+            review = sdir in reviews
+            own = sdir.parent.name if review else sdir.name
+            ended = (sdir / "ended.json").exists()
+            if own in taken or not ended or not _spend_may_lack(own, events):
+                continue
+            kind: SessionKind = "reviewer" if review else "session"
+            pid, _started = _spawns(own, events)[-1]
+            streams = self._streams_of(sdir, reviews, events)
+            try:
+                left = self._read_leftover(sdir, own, pid, 0, False, kind, streams=streams)
+            except InvocationError:
+                continue
+            who = f"{kind}:{own}"
+            written = {
+                e.message_id for e in events if isinstance(e, TokensUsed) and e.attribution == who
+            }
+            missing = tuple(m for m in left.usage if m.message_id not in written)
+            if missing:
+                found.append(left.model_copy(update={"usage": missing, "recorded": True}))
+        return found
 
     def end_leftovers(self) -> None:
         """End the leftovers the last stop read, now that the loop has recorded their findings.

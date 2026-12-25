@@ -24,7 +24,6 @@ from physgate.evaluation.per_role.assemble import (
 from physgate.evaluation.per_role.report import ReportError, TrialRecord
 from physgate.evaluation.tiers.issued import issued_sha256
 from physgate.evaluation.tiers.task import parse_task
-from physgate.orchestrator.design_rounds import decomposition_streams
 from physgate.orchestrator.events import (
     Decomposed,
     DecompositionRetried,
@@ -40,6 +39,7 @@ from physgate.orchestrator.events import (
     SubtaskPlanned,
 )
 from physgate.orchestrator.protocols import ReviewResult
+from physgate.orchestrator.round_streams import decomposition_streams
 from physgate.orchestrator.run_config import RunConfig
 from physgate.orchestrator.usage_limit import UsageLimit
 

@@ -740,7 +740,8 @@ class Loop:
         Raises:
             LimitNotResetError: the run waits for the account's usage limit and may not go on
                 yet; nothing is stopped, written or started.
-            RunStateError: the run halted for an incident, which a person resolves; or an item
+            RunStateError: the run halted for an incident, which a person resolves; or it halted
+                with no attempt in progress to take over; or an item
                 to confirm has no held decision, or the run acts on no decision at all; or this
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
@@ -808,6 +809,11 @@ class Loop:
                     limit_reset_by=limit_word,
                 )
             )
+        elif self.state.halted is not None:
+            # No attempt is in progress and no sign-off line is owed: no line this record holds
+            # could lift the halt, so the command says so and never ends as if it had resumed.
+            msg = "the run is halted with no attempt in progress, so there is nothing to resume"
+            raise RunStateError(msg, run_dir=str(self.run_dir), detail=self.state.halted.detail)
         return self._drive()
 
     def _limit_reset(self, limit_reset_by: str | None) -> str | None:
@@ -963,7 +969,10 @@ class Loop:
         """
         if not self.log.events:
             return
-        leftovers = self._dispatcher.stop_leftovers()
+        every = self._dispatcher.stop_leftovers()
+        # What a session already on the record with its findings showed is not found twice: only
+        # what it spent is written, with the rest of the lines below.
+        leftovers = [left for left in every if not left.recorded]
         found: list[tuple[IncidentCause, str]] = []
         for left in leftovers:
             sid = left.session_id
@@ -1020,25 +1029,13 @@ class Loop:
         # Only now, with what they showed on the record, are they ended: a process killed before
         # this finds them again.
         self._dispatcher.end_leftovers()
-        for left in leftovers:
+        for left in every:
             if left.stopped:
                 self._emit(
                     LeftoverStopped(
                         **self._env(), session_id=left.session_id, pid=left.pid, killed=left.killed
                     )
                 )
-            self._emit(
-                LeftoverRead(
-                    **self._env(),
-                    session_id=left.session_id,
-                    stopped=left.stopped,
-                    complete=left.complete,
-                    trajectory_seal=left.seal,
-                    decisions_bytes=self._decisions_bytes(),
-                    quarantine=left.quarantine,
-                    scan=left.scan,
-                )
-            )
             # Spent, and never recorded: its orchestrator died first. Up to the
             # runtime's own result only, when something wrote after it.
             for message in left.usage:
@@ -1055,8 +1052,29 @@ class Loop:
                         window_bound=message.window_bound,
                     )
                 )
-            if left.unreconciled is not None and not self._halts_on(left.kind, left.unreconciled):
+            if (
+                left.unreconciled is not None
+                and not self._halts_on(left.kind, left.unreconciled)
+                and not any(
+                    isinstance(e, AccountRecorded) and e.account == left.unreconciled
+                    for e in self.log.events
+                )
+            ):
                 self._record_account(None, left.unreconciled)
+            # Last, since it ends the session for every reader: a process killed before it finds
+            # the leftover again and writes the same token lines, which count once.
+            self._emit(
+                LeftoverRead(
+                    **self._env(),
+                    session_id=left.session_id,
+                    stopped=left.stopped,
+                    complete=left.complete,
+                    trajectory_seal=left.seal,
+                    decisions_bytes=self._decisions_bytes(),
+                    quarantine=left.quarantine,
+                    scan=left.scan,
+                )
+            )
         for cause, detail in found if len(found) > 1 else ():
             self._emit(Incident(**self._env(), subtask_id=None, cause=cause, detail=detail))
         if halt is not None:
@@ -2596,11 +2614,20 @@ class Loop:
         self._emit(Halted(**self._env(), reason="incident", detail=f"{cause}{where}"))
 
     def _active(self) -> tuple[str | None, AttemptState | None]:
-        for subtask_id in self.state.order:
-            sub = self.state.subtasks[subtask_id]
-            if sub.status == "active" and sub.attempts:
-                return subtask_id, sub.attempts[-1]
-        return None, None
+        """The active subtask the journal is accounted for, and its latest attempt.
+
+        The one with a write intended and not yet recorded as done, whatever comes before it in
+        the plan; else the one at work; else, where every active one waits for its next attempt,
+        the first of them.
+        """
+        active = [
+            sub
+            for sub in (self.state.subtasks[s] for s in self.state.order)
+            if sub.status == "active" and sub.attempts
+        ]
+        pending = next((sub for sub in active if sub.attempts[-1].pending is not None), None)
+        found = pending or self.state.working() or (active[0] if active else None)
+        return (found.plan.subtask_id, found.attempts[-1]) if found is not None else (None, None)
 
     def _journal_clean(self) -> bool:
         """Account for every canonical journal line after the recorded head.

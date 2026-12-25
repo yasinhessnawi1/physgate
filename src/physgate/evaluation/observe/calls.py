@@ -10,10 +10,17 @@ to, which is billed at a different rate; so the split is read here, per call,
 from the record the binary wrote, never assumed.
 
 A stream is read up to the runtime's result and no further, as every reader of a
-session's stream reads it: a line after the result is not the runtime's. The
-harness never resumes a session (no ``--resume`` is passed), so a stream holds
-one result and the figure on it is the call's own; a resumed session's figure
-would be cumulative over its resumes, and is not read here.
+session's stream reads it: a line after the result is not the runtime's. A role
+session and a plan call are never resumed, so each has one stream with one result
+and the figure on it is the call's own.
+
+A review whose verdict was refused for its form is resumed to repair it, and every
+resume writes a stream of its own beside the first. The last stream's figure is the
+call's: a resumed session's totals are the whole session's (measured of its per-model
+totals; its cost is the sum of theirs). Whether the split of cache writes, which is on
+another part of the result, is the whole session's as well was not measured, so both
+readings are kept, the last split and the sum of them all, and the price takes the one
+that adds up to what the account says the call wrote.
 
 Where the streams are: the decomposition's in the run directory's
 ``decomposition/``, a restart's re-plan's in its own directory beneath it
@@ -47,6 +54,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from physgate.evaluation.observe.exceptions import ManifestError
 from physgate.lines import split_lines
 from physgate.orchestrator.events import Event, LeftoverRead, RestartReplanned, SessionEnded
+from physgate.orchestrator.round_streams import RETRY_NAME, decomposition_streams
 from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 from physgate.orchestrator.trajectory import Seal, seal
 
@@ -55,6 +63,8 @@ DECOMPOSITION_DIRNAME = "decomposition"
 SESSIONS_DIRNAME = "sessions"
 #: Where a review's own files sit under its directory in a review root.
 REVIEW_SESSION_DIRNAME = "session"
+#: The stream of a review's ``n``-th repair resume, beside its first (``dispatch.review_streams``).
+REPAIR_STREAM_NAME = "stdout-repair-{n}.jsonl"
 
 Count = Annotated[int, Field(ge=0)]
 
@@ -78,13 +88,25 @@ class RecordedCall(_Frozen):
     """What a call's result event recorded about it, for pricing and for checking a price."""
 
     session_id: str
-    #: ``None`` where the result records no split.
+    #: ``None`` where the result records no split. Of a call that was resumed, its last result's.
     cache_writes: CacheWrites | None
     #: The binary's own figure for the call, at list price; ``None`` where it reports none.
     binary_usd: Decimal | None
     #: The call's stream is not the one sealed when its session ended, so nothing in it
     #: was read: no split and no figure.
     seal_broken: bool = False
+    #: Of a call that was resumed: the splits of all its results added up, which are its writes
+    #: if each result counts its own invocation's alone. ``None`` for a call with one result,
+    #: or where one of them records no split.
+    summed_writes: CacheWrites | None = None
+
+    def writes_of(self, written: int) -> CacheWrites | None:
+        """The reading of the split that adds up to ``written`` tokens, or ``None`` if none does.
+
+        Where both do, the earlier results recorded no writes and the two are the same.
+        """
+        readings = (self.cache_writes, self.summed_writes)
+        return next((w for w in readings if w is not None and w.total() == written), None)
 
 
 def _count(value: object) -> int | None:
@@ -183,6 +205,34 @@ def _replan_of(stream: Path, session_id: str, sealed: Seal | None) -> bool:
     return result is not None and result.get("session_id") == session_id
 
 
+def _with_repairs(
+    first: RecordedCall | None, place: Path, session_id: str, resolve: Callable[[Path], Path]
+) -> RecordedCall | None:
+    """A review's call read whole: its ``first`` stream's record with every repair resume's.
+
+    The last invocation's result speaks for the call; where it has none, as in a resume that
+    was killed, the call's result is unread, whatever the earlier ones say.
+    """
+    if first is not None and first.seal_broken:
+        return first
+    read = [first]
+    while True:
+        path = resolve(place.with_name(REPAIR_STREAM_NAME.format(n=len(read))))
+        if not path.is_file():
+            break
+        read.append(read_call(path, session_id))
+    last = read[-1]
+    if len(read) == 1 or last is None:
+        return last
+    splits = [one.cache_writes for one in read if one is not None and one.cache_writes is not None]
+    if len(splits) < len(read):
+        return last
+    summed = CacheWrites(
+        five_minute=sum(w.five_minute for w in splits), one_hour=sum(w.one_hour for w in splits)
+    )
+    return last.model_copy(update={"summed_writes": summed})
+
+
 def run_calls(
     run_dir: Path,
     attributions: Iterable[str],
@@ -214,6 +264,8 @@ def run_calls(
             if replanned and not _replan_of(path, who, sealed):
                 continue
             recorded = read_call(path, who, sealed)
+            if attribution.startswith("reviewer:"):
+                recorded = _with_repairs(recorded, place, who, resolve)
             if recorded is not None:
                 found[attribution] = recorded
                 break
@@ -221,3 +273,38 @@ def run_calls(
                 # Its own stream, with no result: the call is unread, never looked for elsewhere.
                 break
     return found
+
+
+def unnamed_plan_calls(
+    run_dir: Path,
+    events: Sequence[Event],
+    attributions: Iterable[str],
+    resolve: Callable[[Path], Path] = Path,
+) -> tuple[str, ...]:
+    """The plan calls that were started and whose spend is on no line, by place beneath the run.
+
+    A plan call or a restart's re-plan that was killed, or whose account did not add up, leaves
+    its directory and no line. What it spent is in no figure, so the run's cost is a lower bound
+    and names the directory. A directory the log names is not one, nor is one whose stream's
+    result is a session the account holds, nor one no call was started in. A link is never
+    followed, and a stream is opened as ``resolve`` gives it (:func:`run_calls`).
+    """
+    top = Path(run_dir) / DECOMPOSITION_DIRNAME
+    if top.is_symlink():
+        return ()
+    named = set(decomposition_streams(events))
+    counted = set(attributions)
+    found: list[str] = []
+    for pattern in (f"{REPLAN_CALL_PREFIX}*", "round-*", RETRY_NAME, f"round-*/{RETRY_NAME}"):
+        for place in sorted(top.glob(pattern)):
+            where = place.relative_to(run_dir).as_posix()
+            stream = place / STREAM_NAME
+            started = stream.is_file() or (place / "settings.json").is_file()
+            linked = place.is_symlink() or place.parent.is_symlink() or stream.is_symlink()
+            if linked or not started or f"{where}/{STREAM_NAME}" in named:
+                continue
+            data = resolve(stream).read_bytes() if stream.is_file() else b""
+            result = _runtime_result(data.decode(errors="replace"))
+            if result is None or f"decomposition:{result.get('session_id')}" not in counted:
+                found.append(where)
+    return tuple(found)

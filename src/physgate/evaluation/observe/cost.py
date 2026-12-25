@@ -57,7 +57,13 @@ from pydantic import (
     model_validator,
 )
 
-from physgate.evaluation.observe.calls import CacheWrites, RecordedCall, run_calls, stream_seals
+from physgate.evaluation.observe.calls import (
+    CacheWrites,
+    RecordedCall,
+    run_calls,
+    stream_seals,
+    unnamed_plan_calls,
+)
 from physgate.evaluation.observe.exceptions import ManifestError, PriceSheetError, TrendError
 from physgate.evaluation.observe.manifest import Sha256, read_manifest, read_run_events
 from physgate.evaluation.observe.ratio import RATIO_KIND, RatioLine
@@ -76,11 +82,13 @@ from physgate.orchestrator.events import (
     ReviewRan,
     ReviewUnavailable,
     SessionEnded,
+    SessionSpawned,
     StageEntered,
     TokensUsed,
     planned_subtasks,
 )
 from physgate.orchestrator.protocols import Usage
+from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import RunConfig
 from physgate.orchestrator.session_ends import halted_with
 
@@ -257,7 +265,9 @@ class CallCost(_Frozen):
     model: ModelString
     tokens: Usage
     #: Its cache writes by the cache they went to, from its result; ``None`` where no
-    #: result was read, and then every write is priced at the five-minute rate.
+    #: result was read, and then every write is priced at the five-minute rate. Fewer than
+    #: its tokens' writes where the result leaves a compaction's call out of them: the rest is
+    #: priced at the five-minute rate.
     cache_writes: CacheWrites | None
     usd: Decimal
     #: The binary's own figure for the call (``total_cost_usd``); ``None`` where no
@@ -280,9 +290,12 @@ class Reconciliation(_Frozen):
     priced_usd: Decimal
     #: The calls whose two figures disagree.
     differs: tuple[NonEmptyStr, ...]
-    #: The calls with no binary figure read: no result, or no review root named for it.
+    #: The calls with no binary figure read: no result, or no review root named for it. Also,
+    #: by its place beneath the run, each plan call that was started and is on no line of the
+    #: log: its spend is in no figure.
     unread: tuple[NonEmptyStr, ...]
-    #: The calls with cache writes whose time to live was not read: priced at the
+    #: The calls with cache writes whose time to live was not read, all of them or a
+    #: compaction's: priced at the
     #: five-minute rate, so the line is a lower bound for them.
     ttl_unread: tuple[NonEmptyStr, ...]
     #: The calls whose stream is not the one sealed when their session ended: none of it
@@ -421,10 +434,14 @@ def _model_of(attribution: str, config: RunConfig, events: list[Event]) -> str:
                 return config.models.reviewers[role]
             msg = "the log does not say which role a halted review was for, and reviewers differ"
             return _one_reviewer_model(config, attribution, msg)
-        # A review whose orchestrator died before it recorded anything: found at the
-        # resume, it names no role, so it is priced at the one reviewer model if the
-        # run pinned only one.
+        # A review whose orchestrator died before it recorded anything, found at the resume: the
+        # review stage it was spawned at names its subtask, and so its role. A log with no such
+        # line names none, and the review is priced at the one reviewer model if the run pinned
+        # only one.
         if any(isinstance(e, LeftoverRead) and e.session_id == who for e in events):
+            role = _role_of(_spawned_for(who, events, "review") or "", events)
+            if role is not None and role in config.models.reviewers:
+                return config.models.reviewers[role]
             msg = "the log does not say which role a left-over review was for, and they differ"
             return _one_reviewer_model(config, attribution, msg)
         msg = "a reviewer spent tokens the log records no review for"
@@ -437,9 +454,33 @@ def _model_of(attribution: str, config: RunConfig, events: list[Event]) -> str:
                     msg = f"a session ended on subtask {e.subtask_id!r}, which no line planned"
                     raise ManifestError(msg, attribution=attribution)
                 return config.models.roles[roles[e.subtask_id]]
+        # Left over from a killed orchestrator, so no line ends it: the stage it was spawned at
+        # names its subtask.
+        spawned = _spawned_for(who, events, "spawn")
+        if spawned is not None and spawned in roles:
+            return config.models.roles[roles[spawned]]
         return _role_model(config, who)
     msg = "tokens attributed to routing have no model to price them at"
     raise ManifestError(msg, attribution=attribution)
+
+
+def _spawned_for(
+    session_id: str, events: list[Event], at: Literal["spawn", "review"]
+) -> str | None:
+    """The subtask a session was spawned for: its spawn line's place says it.
+
+    The loop enters a subtask's spawn stage and spawns the role session next, before it enters
+    any other stage, and a review at the review stage: ``at`` is the stage of the kind of session
+    asked for. ``None`` where the log holds no such spawn, as one written before spawns were
+    recorded.
+    """
+    stage: StageEntered | None = None
+    for e in events:
+        if isinstance(e, StageEntered):
+            stage = e
+        elif isinstance(e, SessionSpawned) and e.session_id == session_id:
+            return stage.subtask_id if stage is not None and stage.stage == at else None
+    return None
 
 
 def _halted_review(session_id: str, events: list[Event]) -> StageEntered | None:
@@ -515,7 +556,10 @@ def price_run(run_dir: Path, prices: DatedSheet, *, review_roots: Sequence[Path]
     events = read_run_events(run_dir)
     attributions = TokenAccount.from_events(events).by_attribution()
     calls = run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))
-    return price_events(manifest.config, manifest.manifest_id, events, prices, calls=calls)
+    unnamed = unnamed_plan_calls(run_dir, events, attributions)
+    return price_events(
+        manifest.config, manifest.manifest_id, events, prices, calls=calls, unnamed=unnamed
+    )
 
 
 def _price(model: str, prices: DatedSheet) -> ModelPrice:
@@ -526,12 +570,41 @@ def _price(model: str, prices: DatedSheet) -> ModelPrice:
     return price
 
 
-def _call_cost(
-    attribution: str, model: str, usage: Usage, recorded: RecordedCall | None, prices: DatedSheet
+def _split(usage: Usage, compacted: int, recorded: RecordedCall | None) -> CacheWrites | None:
+    """The call's cache writes by the cache they went to, as its result says; ``None`` if unread.
+
+    Either they are all the writes the account holds, or all but the ``compacted`` ones: the
+    result's split is of the messages, and a compaction's call is no message. Any other
+    difference is given as it is, for the price to refuse.
+    """
+    if recorded is None or recorded.cache_writes is None:
+        return None
+    written = usage.cache_creation_input_tokens
+    whole = recorded.writes_of(written)
+    messages = recorded.writes_of(written - compacted) if compacted else None
+    return whole or messages or recorded.cache_writes
+
+
+def _call_cost(  # noqa: PLR0913 - one call, with what its record and its result say
+    attribution: str,
+    model: str,
+    usage: Usage,
+    recorded: RecordedCall | None,
+    prices: DatedSheet,
+    *,
+    compacted: int = 0,
 ) -> CallCost:
-    """One call at ``prices``: its writes split as its result says, on a per-call sheet."""
-    writes = recorded.cache_writes if recorded is not None else None
+    """One call at ``prices``: its writes split as its result says, on a per-call sheet.
+
+    ``compacted`` is how many of its cache-write tokens its compactions' calls wrote. Where the
+    result's split leaves them out, no record says which cache they went to: they are priced at
+    the five-minute rate, as the raw arm's are, and the call is named as one whose writes were
+    not all read.
+    """
+    writes = _split(usage, compacted, recorded)
     split = writes if prices.sheet.cache_write_ttl == "per_call" else None
+    if split is not None and split.total() + compacted == usage.cache_creation_input_tokens:
+        split = split.model_copy(update={"five_minute": split.five_minute + compacted})
     usd = _price(model, prices).usd(usage, split)
     binary = recorded.binary_usd if recorded is not None else None
     return CallCost(
@@ -546,21 +619,59 @@ def _call_cost(
     )
 
 
-def reconcile(calls: Sequence[CallCost]) -> Reconciliation:
-    """``calls`` held to the binary's own figures: what agrees, what differs, what was unread."""
+def _ttl_unread(call: CallCost) -> int:
+    """How many of the call's cache-write tokens no result says the cache of."""
+    read = 0 if call.cache_writes is None else call.cache_writes.total()
+    return max(0, call.tokens.cache_creation_input_tokens - read)
+
+
+def explained_differences(line: CostLine, prices: DatedSheet) -> tuple[str, ...]:
+    """The calls of ``line`` that differ from the binary by no more than their unread writes can.
+
+    Such a call is priced low because some of its writes went to a cache no result names and
+    were priced at the five-minute rate. The binary's figure then lies above the call's, and by
+    no more than the one-hour rate on those writes adds. Any other difference is unexplained.
+    """
+    differs = () if line.reconciliation is None else line.reconciliation.differs
+    found: list[str] = []
+    for call in line.calls:
+        price = _price(call.model, prices)
+        if call.attribution not in differs or call.binary_usd is None:
+            continue
+        more = (price.cache_write_1h or price.cache_write) - price.cache_write
+        most = _ttl_unread(call) * more / _MTOK
+        if 0 < call.binary_usd - call.usd <= most + RECONCILE_TOLERANCE_USD:
+            found.append(call.attribution)
+    return tuple(found)
+
+
+def reconcile(calls: Sequence[CallCost], unnamed: Sequence[str] = ()) -> Reconciliation:
+    """``calls`` held to the binary's own figures: what agrees, what differs, what was unread.
+
+    ``unnamed`` are the plan calls on no line of the log, each unread as well.
+    """
     held = [c for c in calls if c.binary_usd is not None]
     return Reconciliation(
         binary_usd=sum((c.binary_usd or Decimal(0) for c in held), Decimal(0)),
         priced_usd=sum((c.usd for c in held), Decimal(0)),
         differs=tuple(c.attribution for c in held if c.agrees is False),
-        unread=tuple(c.attribution for c in calls if c.binary_usd is None),
-        ttl_unread=tuple(
-            c.attribution
-            for c in calls
-            if c.cache_writes is None and c.tokens.cache_creation_input_tokens
-        ),
+        unread=(*(c.attribution for c in calls if c.binary_usd is None), *unnamed),
+        ttl_unread=tuple(c.attribution for c in calls if _ttl_unread(c)),
         seal_broken=tuple(c.attribution for c in calls if c.seal_broken),
     )
+
+
+def _compaction_writes(events: Sequence[Event]) -> dict[str, int]:
+    """The cache-write tokens of each call's compactions, each line counted once."""
+    lines = {
+        (e.attribution, e.message_id): e.usage.cache_creation_input_tokens
+        for e in events
+        if isinstance(e, TokensUsed) and e.compaction
+    }
+    found: dict[str, int] = {}
+    for (attribution, _), written in lines.items():
+        found[attribution] = found.get(attribution, 0) + written
+    return found
 
 
 def price_events(
@@ -570,6 +681,7 @@ def price_events(
     prices: DatedSheet,
     *,
     calls: Mapping[str, RecordedCall] | None = None,
+    unnamed: Sequence[str] = (),
 ) -> CostLine:
     """The cost of the tokens in ``events`` at ``prices``, from records already read.
 
@@ -585,7 +697,13 @@ def price_events(
     has the form every line before the per-call sheet had, and on a sheet that prices
     per call every write is priced at the five-minute rate. Either way a line with a
     write whose cache was not read, or a call whose result was not, is marked
-    ``lower_bound``.
+    ``lower_bound``. So is a line of a run with ``unnamed`` plan calls
+    (``calls.unnamed_plan_calls``), whose spend is on no line of the log.
+
+    A compaction's call is on the account as a line of its own, and its cache writes may be
+    left out of the result's split: they are then priced at the five-minute rate and the call
+    is named among those whose writes were not all read. A split that differs from the account
+    by anything else is refused.
 
     A response the binary cut short that its per-model totals leave out is priced in no figure;
     the line names its usage apart, its billing unknown. Its call's result splits by time to
@@ -607,13 +725,15 @@ def price_events(
     account = TokenAccount.from_events(events)
     cut = account.abandoned()
     counted_cut = account.cut_in_binary_totals()
+    compacted = _compaction_writes(events)
     for attribution, usage in account.by_attribution().items():
         model = _model_of(attribution, config, events)
         by_model[model] = _plus(by_model.get(model, _ZERO), usage)
         recorded = None if calls is None else calls.get(attribution)
         if recorded is not None and attribution in cut:
             recorded = recorded.model_copy(update={"cache_writes": None})
-        call = _call_cost(attribution, model, usage, recorded, prices)
+        apart = compacted.get(attribution, 0)
+        call = _call_cost(attribution, model, usage, recorded, prices, compacted=apart)
         priced.append(call)
         usd_by_model[model] = usd_by_model.get(model, Decimal(0)) + call.usd
         if attribution.startswith("reviewer:"):
@@ -625,8 +745,8 @@ def price_events(
     ]
     usd = sum((r.usd for r in rows), Decimal(0))
     rate = prices.sheet.exchange
-    reconciliation = None if calls is None else reconcile(priced)
-    lower_bound = bool(cut or counted_cut) or (
+    reconciliation = None if calls is None else reconcile(priced, unnamed)
+    lower_bound = bool(cut or counted_cut or unnamed) or (
         bool(reconciliation.unread or reconciliation.ttl_unread)
         if reconciliation is not None
         # No call's record was read, so no write's cache was.
@@ -746,6 +866,30 @@ def _append(path: Path, line: TrendLine, known: dict[str, str] | None) -> None:
         out.write(line.model_dump_json().encode() + b"\n")
         out.flush()
         os.fsync(out.fileno())
+
+
+#: The steps a run is over at: nothing more of it runs unless a person orders more. A halted run
+#: is resumed, one that waits goes on, and one that owes a restart spends on it.
+OVER = frozenset({"done", "unrun", "escalated"})
+
+
+def require_over(run_dir: Path) -> None:
+    """Refuse a run that will spend more, before its cost is put on a trend.
+
+    The trend holds one line per run at a sheet's prices and names the run by its manifest,
+    which is the same before and after a resume: a line written too early stays, too low, and
+    the whole one is then refused as a repeat.
+
+    Raises:
+        TrendError: the run halted, waits, or has more to do.
+    """
+    step = replay(read_run_events(run_dir)).next_step().kind
+    if step not in OVER:
+        msg = (
+            "the run is not over, and a trend keeps one line per run: its cost so far is "
+            "printed without a trend to append to"
+        )
+        raise TrendError(msg, run_dir=str(run_dir), next_step=step)
 
 
 def append_cost_line(path: Path, line: CostLine, *, known: dict[str, str] | None = None) -> None:
