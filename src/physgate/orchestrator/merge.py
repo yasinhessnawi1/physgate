@@ -45,7 +45,12 @@ from pathlib import Path, PurePosixPath
 
 from physgate.orchestrator.declaration import CLOSING_RECORD_PATH, DECLARATION_PATH
 from physgate.orchestrator.dispute import DISPUTES_DIR
-from physgate.orchestrator.exceptions import GitError, MergeConflictError, MergeRefusedError
+from physgate.orchestrator.exceptions import (
+    GitError,
+    MergeConflictError,
+    MergeRefusedError,
+    RunStateError,
+)
 from physgate.orchestrator.exports import (
     EXPORT_SUFFIXES,
     EXPORTS_DIR,
@@ -75,6 +80,7 @@ from physgate.orchestrator.git import (
     merges_of,
     utf8_name,
     verified_git_dir,
+    verify_worktree_pointer,
 )
 from physgate.orchestrator.left_out import (
     LEFT_OUT_OF_THE_COMMIT,
@@ -217,6 +223,39 @@ class RunGit:
     def subtask_worktree(self, subtask_id: str, reopen: int = 0) -> Path:
         """The worktree a subtask's sessions run in; a fresh one after each reopen."""
         return self.run_dir / "worktrees" / _reopened(subtask_id, reopen)
+
+    def require_own_target(self) -> None:
+        """Refuse a target repository that is not the one this run was decomposed into.
+
+        Another repository can hold a run branch of the same name (a second run of the same id,
+        an older copy of the target), and the run branch read there would be taken for this run's
+        own, moved. The run's integration worktree is a worktree of the repository decomposition
+        opened it in, so its admin directory must be the target's. A run whose integration
+        worktree is not there (one finished and cleared) is not judged: nothing says whose it is.
+
+        Raises:
+            RunStateError: the target is another repository, or none.
+            GitError: the integration worktree is no worktree git made, whatever the target.
+        """
+        if not self.integration.exists():
+            return
+        admin = verify_worktree_pointer(self.integration)
+        try:
+            verified_git_dir(self.integration, linked=True, common=common_dir(self.repo))
+        except GitError as exc:
+            if admin is None:
+                raise
+            msg = (
+                "the target is not the repository this run was decomposed into; name that one with "
+                "--target. Nothing was changed"
+            )
+            raise RunStateError(
+                msg,
+                target=str(self.repo),
+                run_dir=str(self.run_dir),
+                decomposed_into=str(admin.parent.parent),
+                reason=str(exc),
+            ) from None
 
     def open_run_branch(self, start: str) -> None:
         """Create the run branch at ``start`` and its integration worktree, once."""

@@ -1461,12 +1461,14 @@ def _drive_run(
             require_same_account(config, credential)
             msg = "the run was never started; decompose it first"
             raise RunStateError(msg, run_dir=str(run_dir))
+        run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
+        # Before anything reads or moves a branch: another repository may hold one of this name.
+        run.require_own_target()
         replaced = _credential_replaced(run_dir, config, credential, word=replaced_word)
         if replaced is None:
             in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
             require_same_account(config, credential, in_effect=in_effect)
         install_bin, action, checked_in = _install_bin(install, run_dir)
-        run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
         finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
         keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")
