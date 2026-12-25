@@ -112,6 +112,7 @@ def test_the_writer_says_all_of_it_by_itself_and_not_because_a_checker_refused_i
     assert steps
     assert all(one.stops and (one.text or "").startswith(plugs.PLUG_YET) for one in steps)
     titles = _titles(guide)
+    assert {FIRST, AGAIN} <= set(titles)
     assert titles.index(FIRST) + 1 == titles.index(AGAIN)
 
 
@@ -409,6 +410,7 @@ def test_a_plug_that_is_in_no_picture_is_measured_all_the_same(tmp_path: Path) -
     assert said.startswith("Do this check once you have the right plug and its joints are made.")
     # Without a line to check, the multimeter is still set to its sound first.
     alone = fixed.with_wiring(guide.model_copy(update={"power_nets": ()}))
+    assert "Set the multimeter to its sound" in _titles(alone)
     assert _titles(alone).index("Set the multimeter to its sound") < _titles(alone).index(FIRST)
     assert alone.battery_plug is not None
     named = BatteryPlug(name="Plug (J9)", halves="fit")
@@ -450,6 +452,7 @@ def test_the_checker_refuses_a_guide_without_the_check_at_the_plug(tmp_path: Pat
     assert "word for word" in told([*steps[:at], mild, *steps[at + 1 :]])
     assert "word for word" in told([*steps[:at], steps[at + 1], steps[at], *steps[at + 2 :]])
     assert "word for word" in told([*steps[:at], *steps[at + 1 :], steps[at]])
+    assert "word for word" in told([*steps[:at], *steps[at + 2 :], *steps[at : at + 2]])
 
 
 def test_the_checker_refuses_a_guide_that_does_not_ask_about_the_plug(tmp_path: Path) -> None:
