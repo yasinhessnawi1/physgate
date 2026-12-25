@@ -141,3 +141,19 @@ def test_a_different_name_is_read_and_written(
     commit = _commit(root, {path: json.dumps(_node(name))}, "proposal")
     (found,) = read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
     assert name in found["quantities"]
+
+
+@pytest.mark.parametrize(
+    ("name", "shadowed"),
+    [("Stall_Current", "stall_current"), ("STALL_CURRENT", "stall_current"), ("MASS", "mass")],
+)
+def test_a_relation_s_quantity_in_capitals_is_refused(
+    repo: tuple[Path, str], tmp_path: Path, name: str, shadowed: str
+) -> None:
+    root, base = repo
+    path = ".physgate/proposals/electrical.driver.json"
+    commit = _commit(root, {path: json.dumps(_node(name))}, "proposal")
+    # The nearest names help the session only if they are found in spite of the capitals.
+    told = rf"{name} shadows {shadowed} \(nearest [^)]*{shadowed}"
+    with pytest.raises(ProposalRefusedError, match=told):
+        read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
