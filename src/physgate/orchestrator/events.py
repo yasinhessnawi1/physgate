@@ -45,6 +45,7 @@ from physgate.orchestrator.arbitration import (
     Held,
     Level,
     Standing,
+    Withdrawn,
 )
 from physgate.orchestrator.budget import (
     ATTEMPT_LIMIT,
@@ -907,6 +908,10 @@ class ProposalsChecked(_Event):
     #: was refused before it reached the exports, and on every line written before the field
     #: existed, which reads as it did.
     exports_regenerated: Annotated[int, Field(ge=0)] | None = None
+    #: Each dispute the attempt's files hold that its role took back after a ruling, sorted by
+    #: node and quantity: it is no dispute of this attempt. Left out of the line when empty, so
+    #: every other line keeps its bytes.
+    withdrawn: tuple[Withdrawn, ...] = ()
 
     @model_validator(mode="after")
     def _a_refusal_says_why(self) -> ProposalsChecked:
@@ -915,6 +920,12 @@ class ProposalsChecked(_Event):
             raise ValueError(msg)
         if self.followed and self.refused_by is not None:
             msg = "only an accepted change check follows an interface"
+            raise ValueError(msg)
+        if self.withdrawn and self.refused_by is not None:
+            msg = "only an accepted change check records a withdrawn dispute"
+            raise ValueError(msg)
+        if not all(plain(w.position.unit) and plain(w.reason) for w in self.withdrawn):
+            msg = "a withdrawn dispute holds only characters the dispute parser takes"
             raise ValueError(msg)
         return self
 
@@ -925,6 +936,8 @@ class ProposalsChecked(_Event):
             data.pop("followed", None)
         if self.exports_regenerated is None:
             data.pop("exports_regenerated", None)
+        if not self.withdrawn:
+            data.pop("withdrawn", None)
         return data
 
 

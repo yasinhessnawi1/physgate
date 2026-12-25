@@ -110,6 +110,27 @@ class Held(_Frozen):
     revision: Annotated[int, Field(ge=1)]
 
 
+class Withdrawn(_Frozen):
+    """A dispute its role took back after a ruling: what its file holds, and what the graph does.
+
+    ``position`` and ``reason`` are the file's whole content.
+    """
+
+    position: QuantityRef
+    reason: NonEmptyStr
+    held: Held
+
+
+def same_value(a: QuantityRef, b: QuantityRef) -> bool:
+    """The same value exactly, in a unit the gate's parser reads as the same items."""
+    from physgate.gate.units import UnitRefusedError, parse
+
+    try:
+        return a.value == b.value and parse(1, a.unit).unit_items() == parse(1, b.unit).unit_items()
+    except UnitRefusedError:
+        return False
+
+
 class Arbitration(_Frozen):
     """The outcome: the level that decided, and what it does."""
 

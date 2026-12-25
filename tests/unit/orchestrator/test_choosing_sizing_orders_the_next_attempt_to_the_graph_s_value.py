@@ -88,8 +88,9 @@ HELD = (
     'by subtask "z0" in the "sizing" role, at revision 2 of the graph.'
 )
 WITHDRAW = (
-    "delete .physgate/disputes/sizing.bus.peak_current.json and "
-    ".physgate/disputes/sizing.bus.supply_voltage.json to withdraw them"
+    "write .physgate/disputes/sizing.bus.peak_current.json and "
+    ".physgate/disputes/sizing.bus.supply_voltage.json again with the Write tool, with the value "
+    'and unit the graph holds, as given above, and a reason such as "Withdrawn.", to withdraw them'
 )
 
 

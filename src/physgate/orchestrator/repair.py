@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from physgate.orchestrator.arbitration import Held
+from physgate.orchestrator.arbitration import Held, same_value
 from physgate.orchestrator.budget import require_within_budget
 from physgate.orchestrator.common import NonEmptyStr
-from physgate.orchestrator.dispute import DISPUTES_DIR, QUANTITY_MAX, QUANTITY_PATTERN
+from physgate.orchestrator.dispute import DISPUTES_DIR, QUANTITY_MAX, QUANTITY_PATTERN, UNIT_MAX
 from physgate.orchestrator.exceptions import RepairBudgetExhaustedError
 from physgate.orchestrator.protocols import (
     ChosenValue,
@@ -154,17 +154,21 @@ class Finding(BaseModel):
         )
 
     @classmethod
-    def from_arbitration(cls, sized: Sequence[tuple[Held, Writer | None]]) -> Finding:
+    def from_arbitration(
+        cls, sized: Sequence[tuple[Held, Writer | None]], *, deleting: bool = False
+    ) -> Finding:
         """The finding of an attempt rejected because sizing's value stands (level 2).
 
         ``sized`` is each dispute ruled for sizing, in recorded order, with the subtask and role
         whose write put the held revision (``None`` for a node written before the run). The
         graph's value and that provenance are quoted, never the dispute's reason, and never the
         ``source`` or ``written_by`` sizing wrote: both are a session's text. ``quantities``
-        stays empty, as a value held exact can be too large to format as a number.
+        stays empty, as a value held exact can be too large to format as a number. ``deleting``
+        gives the words a line written before a dispute could be taken back holds.
         """
+        how = _delete if deleting else _withdraw
         lines = [ARBITRATION_HEAD, *(held_line(held, writer) for held, writer in sized)]
-        lines.append(f"{ARBITRATION_TAIL}; {_withdraw(held for held, _ in sized)}.")
+        lines.append(f"{ARBITRATION_TAIL}; {how([held for held, _ in sized])}.")
         nodes = sorted({held.position.node_id for held, _ in sized})
         return cls(source="arbitration", text="\n".join(lines), subject=",".join(nodes))
 
@@ -193,13 +197,54 @@ ARBITRATION_TAIL = (
 )
 
 
-def _withdraw(helds: Iterable[Held]) -> str:
-    """How each disputed quantity's file is deleted to withdraw it, by path where it is held."""
-    paths = [
+def _dispute_paths(helds: Iterable[Held]) -> list[str]:
+    """Each held quantity's dispute file, where its node and name are ones a path takes."""
+    return [
         f"{DISPUTES_DIR}/{held.position.node_id}.{held.position.name}.json"
         for held in helds
         if _id(held.position.node_id) and _quantity_name(held.position.name)
     ]
+
+
+def _withdraw(helds: Sequence[Held]) -> str:
+    """How each disputed quantity's file is written again to withdraw it, by path where it is held.
+
+    No tool of a session deletes a dispute's file, so none is told to. The unit to write is the
+    one :func:`held_line` shows; where that one would not withdraw the dispute, the text says so.
+    """
+    paths = _dispute_paths(helds)
+    text = (
+        f"write {' and '.join(paths) or 'its file'} again with the Write tool, with the value and "
+        'unit the graph holds, as given above, and a reason such as "Withdrawn.", to withdraw '
+        f"{'it' if len(paths) < 2 else 'them'}"
+    )
+    notes = [note for held in helds if (note := _unit_note(held)) is not None]
+    return f"{text} ({'; '.join(notes)})" if notes else text
+
+
+def _unit_note(held: Held) -> str | None:
+    """What to do where a dispute in the unit shown would not state the held value, or ``None``."""
+    from physgate.orchestrator.integration_state import unit_shown
+
+    shown = unit_shown(held.position.unit)
+    name = quantity_named(held.position.name)
+    if shown is None:
+        return (
+            f"the graph holds {name} in a unit the gate's parser refuses, so its dispute cannot "
+            "be withdrawn"
+        )
+    as_shown = held.position.model_copy(update={"unit": shown})
+    if len(shown) <= UNIT_MAX and same_value(as_shown, held.position):
+        return None
+    return (
+        f"for {name}, copy the unit from the node's own file instead, or spell the same unit in "
+        f"at most {UNIT_MAX} characters"
+    )
+
+
+def _delete(helds: Sequence[Held]) -> str:
+    """The words that stood in place of :func:`_withdraw`'s, for a line that holds them."""
+    paths = _dispute_paths(helds)
     if not paths:
         return "delete its file to withdraw it"
     return f"delete {' and '.join(paths)} to withdraw {'it' if len(paths) == 1 else 'them'}"
@@ -215,6 +260,13 @@ def _quantity_name(name: str) -> bool:
     return len(name) <= QUANTITY_MAX and QUANTITY_PATTERN.fullmatch(name) is not None
 
 
+def quantity_named(name: str) -> str:
+    """A cross node's quantity by name, quoted only where a dispute's path would take it."""
+    from physgate.orchestrator import integration_state as render
+
+    return render.q(name) if _quantity_name(name) else "a quantity name the dispute path refuses"
+
+
 def held_line(held: Held, writer: Writer | None) -> str:
     """One held value, as the graph holds it and where it came from, each part held to its form.
 
@@ -224,11 +276,7 @@ def held_line(held: Held, writer: Writer | None) -> str:
     from physgate.orchestrator import integration_state as render
 
     position = held.position
-    name = (
-        render.q(position.name)
-        if _quantity_name(position.name)
-        else "a quantity name the dispute path refuses"
-    )
+    name = quantity_named(position.name)
     where = f"at revision {held.revision} of the graph"
     if writer is None:
         by = f"written before the run began, {where}"
@@ -412,7 +460,7 @@ def chose_sizing_retry_instruction(
     remaining = budget - attempt
     value = "value" if len(sized) == 1 else "values"
     lines += [
-        f"Work to the {value} the graph holds; {_withdraw(h for h, _ in sized)}. A dispute file "
+        f"Work to the {value} the graph holds; {_withdraw([h for h, _ in sized])}. A dispute file "
         "left in place disputes its quantity again on the next attempt, and a quantity disputed "
         "again goes to a person.",
         STILL_GOVERNS,
@@ -443,7 +491,7 @@ def chose_sizing_fix_instruction(
         lines += [f"A person ordered one attempt to work to {it}.", ""]
     value = "value" if len(sized) == 1 else "values"
     lines += [
-        f"Work to the {value} the graph holds; {_withdraw(h for h, _ in sized)}. A dispute left "
+        f"Work to the {value} the graph holds; {_withdraw([h for h, _ in sized])}. A dispute left "
         "in place goes to a person again, and choosing sizing's value then ends the subtask.",
         f"{STILL_GOVERNS} {NO_INPUT_SUPPLIED}",
         LAST_ATTEMPT,

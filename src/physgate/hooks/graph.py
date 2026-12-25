@@ -132,7 +132,8 @@ DISPUTE_REFUSED = "This dispute is refused: {detail}"
 DISPUTE_SHELL = (
     "A dispute is written with the Write or Edit tool, so that it can be checked before the "
     "file exists. A shell command may read it only with a recognised read-only program; any "
-    "other command that names the disputes directory is refused."
+    "other command that names the disputes directory is refused. To withdraw a dispute the "
+    "harness has ruled on, write its file again with the value and unit the graph holds."
 )
 UNLOCATED = (
     "This edit to a node proposal is refused: its old text occurs {found} times in the file "

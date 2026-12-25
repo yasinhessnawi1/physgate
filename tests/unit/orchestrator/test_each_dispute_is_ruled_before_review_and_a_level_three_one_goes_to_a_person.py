@@ -27,8 +27,10 @@ from arbitration_runs import (  # noqa: E402
     NODE,
     RAIL,
     REASON,
+    TWO,
     JournalGraph,
     bus,
+    dispute,
     driven,
     entry,
     events_of,
@@ -48,11 +50,13 @@ from physgate.orchestrator.dispatch import role_prompt  # noqa: E402
 from physgate.orchestrator.events import (  # noqa: E402
     ArbitrationDecided,
     AttemptRejected,
+    DisputeRecorded,
     Escalated,
     EscalationDecided,
     Event,
     GateRan,
     Incident,
+    ProposalsChecked,
     ReviewRan,
     StageEntered,
     SubtaskRejected,
@@ -75,9 +79,10 @@ HEAD = (
 SIZED_BY = 'written by subtask "z0" in the "sizing" role, at revision 2 of the graph.'
 TAIL = (
     "Work to the value the graph holds. A dispute file left in place disputes its quantity again "
-    "on the next attempt, and a quantity disputed again goes to a person; delete "
+    "on the next attempt, and a quantity disputed again goes to a person; write "
     ".physgate/disputes/sizing.bus.peak_current.json and "
-    ".physgate/disputes/sizing.bus.supply_voltage.json to withdraw them."
+    ".physgate/disputes/sizing.bus.supply_voltage.json again with the Write tool, with the value "
+    'and unit the graph holds, as given above, and a reason such as "Withdrawn.", to withdraw them.'
 )
 LEVEL_TWO = "\n".join(
     [
@@ -95,8 +100,9 @@ SENTENCE = (
     "your work, do not write the node: dispute it by writing "
     ".physgate/disputes/<node id>.<quantity>.json whole with the Write tool, as "
     '{"value": <number>, "unit": "<unit>", "reason": "<why, at most 500 characters>"}. The '
-    "harness rules on it by a fixed precedence and shows it to no other session; a file left in "
-    "place disputes again on your next attempt, and deleting it withdraws it.\n"
+    "harness rules on it by a fixed precedence and shows its reason to no other session; a file "
+    "left as it is disputes again on your next attempt. No tool of yours deletes it. After a "
+    "ruling, write it again with exactly the value and unit the graph holds to withdraw it.\n"
 )
 
 
@@ -196,6 +202,22 @@ def test_level_three_a_repeat_goes_to_a_person_through_the_escalation_interface(
     assert not of(events, ReviewRan)
     item = one(read_queue(rig.run_dir).open_items())
     assert item.source == "arbitration"
+    assert refusal(events) is None
+
+
+def test_after_a_ruling_the_graph_s_own_value_withdraws_the_dispute(tmp_path: Path) -> None:
+    equal = (dispute("peak_current", 3, "A"), dispute("supply_voltage", BIG, "V"))
+    rig = rig_of(tmp_path / "run", script=[TWO, equal])
+    driven(rig)
+    events = events_of(rig)
+    assert not [e for e in of(events, DisputeRecorded) if e.attempt == 2]
+    assert not of(events, Escalated)
+    checked = one(e for e in of(events, ProposalsChecked) if e.attempt == 2)
+    assert [
+        (w.position.name, w.position.value, w.held.position.value, w.held.revision)
+        for w in checked.withdrawn
+    ] == [("peak_current", 3, 3, 2), ("supply_voltage", BIG, BIG, 2)]
+    assert [e.attempt for e in of(events, ReviewRan)] == [2]
     assert refusal(events) is None
 
 

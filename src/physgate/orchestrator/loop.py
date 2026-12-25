@@ -44,6 +44,7 @@ from physgate.orchestrator.arbitration import (
     DisputeConflict,
     Held,
     Level,
+    Withdrawn,
     arbitrate,
     dispute_standing,
 )
@@ -75,7 +76,7 @@ from physgate.orchestrator.decisions import (
 from physgate.orchestrator.declaration import DECLARATION_PATH, DeclarationError
 from physgate.orchestrator.decompose import contracts_of
 from physgate.orchestrator.design_wait import wait_line
-from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, disputer_problem
+from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, Dispute, disputer_problem
 from physgate.orchestrator.escalation import TO_THE_QUEUE, EscalationInterface, bind
 from physgate.orchestrator.escalation_state import RUBRIC_ITEM, escalation_state
 from physgate.orchestrator.events import (
@@ -227,6 +228,7 @@ from physgate.orchestrator.protocols import (
     Artefact,
     AssumptionClass,
     AttemptScope,
+    DisputeWithdrawn,
     Gate,
     GateResult,
     IntegrationArtefact,
@@ -1954,18 +1956,20 @@ class Loop:
                 raise RunStateError(str(exc), subtask=subtask_id, attempt=str(attempt)) from None
             if order is not None:
                 return order.instruction, order
+        finding = before.finding if before is not None else None
         # A level-2 finding is rebuilt from its rulings, never taken as written: a session reads it.
-        sized = before is not None and before.finding.source == "arbitration"
-        if sized and before is not None and before.finding != self._sized_finding(previous):
-            msg = "the run-event log does not replay as a run"
-            why = "a rejection whose finding is not the one its rulings give"
-            raise CorruptEventLogError(msg, seq=str(before.seq), reason=why)
+        if before is not None and before.finding.source == "arbitration":
+            finding = self._sized_finding(previous)
+            # A line written before a dispute could be taken back tells the session to delete its
+            # file, which no tool of a session can: it is held to those words, and told these.
+            if before.finding not in (finding, self._sized_finding(previous, deleting=True)):
+                msg = "the run-event log does not replay as a run"
+                why = "a rejection whose finding is not the one its rulings give"
+                raise CorruptEventLogError(msg, seq=str(before.seq), reason=why)
         declared = self.state.declared_heads()
         instruction = (
-            repair_instruction(
-                previous.number, before.finding, declared, budget=self.state.repair_budget
-            )
-            if before
+            repair_instruction(previous.number, finding, declared, budget=self.state.repair_budget)
+            if finding is not None
             else None
         )
         return instruction, None
@@ -3066,6 +3070,10 @@ class Loop:
             )
             if check.refused_by is None:
                 returned = self._returned_plain(subtask_id, role, session.attempt_commit)
+        settled = self._withdrawn_apart(subtask_id, check)
+        if settled is None:
+            return False
+        check = settled
         self._emit(
             ProposalsChecked(
                 **self._env(),
@@ -3125,6 +3133,9 @@ class Loop:
             order = order.model_copy(
                 update={"instruction": merged_values.ordered(order.instruction, read.lines)}
             )
+        withdrawn = self._withdrawn_shown(subtask_id)
+        if withdrawn is None:
+            return False
         artefact = Artefact(
             subtask_id=subtask_id,
             attempt=attempt,
@@ -3147,6 +3158,7 @@ class Loop:
             interfaces_issued=merged_values.shown(read),
             assumptions=tuple(line.assumption for line in sub.attempts[-1].assumptions),
             returned_plain=returned,
+            withdrawn=withdrawn,
         )
         self._stage(subtask_id, attempt, "gate")
         mode = self.config.gate_mode
@@ -3276,6 +3288,50 @@ class Loop:
         self._stage(subtask_id, attempt, "decide")
         return self._merge_attempt(subtask_id, attempt)
 
+    def _withdrawn_apart(self, subtask_id: str, check: ChangeCheck) -> ChangeCheck | None:
+        """``check`` with each dispute its role took back moved out of its disputes.
+
+        Only of an accepted check, and only of a quantity ruled before: a first dispute is
+        recorded whatever the journal says. The graph's value is read as a ruling reads it;
+        ``None`` where the journal cannot give it: the run has halted, and the check's line is
+        not written.
+        """
+        if check.refused_by is not None:
+            return check
+        disputes: list[Dispute] = []
+        withdrawn: list[Withdrawn] = []
+        for dispute in check.disputes:
+            position = dispute.position
+            if not self.state.ruled_before(subtask_id, position):
+                disputes.append(dispute)
+                continue
+            held = self._held_at(
+                subtask_id, position.node_id, position.name, self.state.journal_head
+            )
+            if held is None:
+                return None
+            if self.state.withdraws(subtask_id, position, dispute.reason, held):
+                withdrawn.append(Withdrawn(position=position, reason=dispute.reason, held=held))
+            else:
+                disputes.append(dispute)
+        return check.model_copy(update={"disputes": tuple(disputes), "withdrawn": tuple(withdrawn)})
+
+    def _withdrawn_shown(self, subtask_id: str) -> tuple[DisputeWithdrawn, ...] | None:
+        """What the reviewer is told of the disputes the subtask took back; ``None`` if halted.
+
+        The graph's value is read now: a withdrawal of an earlier attempt whose file is gone read
+        it then, and sizing may have written another since.
+        """
+        shown = []
+        for one in self.state.withdrawn(subtask_id):
+            held = self._held_at(
+                subtask_id, one.held.node_id, one.held.name, self.state.journal_head
+            )
+            if held is None:
+                return None
+            shown.append(one.model_copy(update={"held": held.position}))
+        return tuple(shown)
+
     def _arbitrate(self, subtask_id: str, attempt: int, gate: GateResult | None) -> bool:
         """Rule each dispute of the attempt by the precedence table, one line each (ARCH-040).
 
@@ -3360,14 +3416,17 @@ class Loop:
                 return False
         return True
 
-    def _sized_finding(self, now: AttemptState) -> Finding:
-        """The level-2 finding, built from the attempt's rulings and the writes on the record."""
+    def _sized_finding(self, now: AttemptState, *, deleting: bool = False) -> Finding:
+        """The level-2 finding, built from the attempt's rulings and the writes on the record.
+
+        With ``deleting``, in the words it had before a dispute could be taken back.
+        """
         sized = [
             (ln.held, self.state.writer_of(ln.held))
             for ln in now.arbitrations
             if ln.level == "sizing"
         ]
-        return Finding.from_arbitration(sized)
+        return Finding.from_arbitration(sized, deleting=deleting)
 
     def _arbitration_sessions(self, subtask_id: str) -> list[SessionEnded]:
         """The domain's sessions, then each sizing session whose write put a held revision."""
