@@ -105,8 +105,37 @@ def test_every_way_to_state_an_electrical_load_without_its_draw_is_seen(
     assert f"declare no power_draw: electrical.motor ({name})" in record.message
 
 
+@pytest.mark.parametrize(
+    ("name", "unit"),
+    [
+        ("power_draw_max", "W"),
+        ("current_draw_max", "A"),
+        ("stall_current_max", "A"),
+        ("rated_no_load_current", "A"),
+    ],
+)
+def test_a_load_stated_under_a_name_the_catalogue_reads_as_one_is_seen(
+    tmp_path: Path, name: str, unit: str
+) -> None:
+    # The catalogue reads these as a draw, a stall or a no-load current by their words. The sum
+    # takes in ``power_draw`` alone, so a 120 W heater written so was in no sum either.
+    ran = check(tmp_path, "system", battery(), on(BATTERY, "heater", {name: (120, unit)}))
+    record = about(ran, BATTERY)
+    assert record.outcome == "unchecked"
+    assert f"declare no power_draw: electrical.heater ({name})" in record.message
+
+
 def test_each_load_that_states_no_draw_is_named_once(tmp_path: Path) -> None:
-    motor = on(BATTERY, "motor", {"stall_current": (2, "A"), "current_draw": (0.3, "A")})
+    motor = on(
+        BATTERY,
+        "motor",
+        {
+            "stall_current": (2, "A"),
+            "current_draw_max": (0.5, "A"),
+            "current_draw": (0.3, "A"),
+            "current_draw_min": (0.1, "A"),
+        },
+    )
     record = about(check(tmp_path, "system", battery(), heater(), motor), BATTERY)
     assert record.message.endswith(
         "declare no power_draw: electrical.heater (current_draw), electrical.motor (current_draw)"
@@ -132,7 +161,8 @@ def test_a_load_that_states_its_draw_beside_its_current_is_summed(tmp_path: Path
 
 
 def test_a_part_that_states_no_electrical_load_leaves_the_budget_judged(tmp_path: Path) -> None:
-    clip = on(BATTERY, "clip", {"mass": (0.01, "kg"), "current_limit": (5, "A")})
+    ratings = {"current_limit": (5, "A"), "current_limit_max": (6, "A")}
+    clip = on(BATTERY, "clip", {"mass": (0.01, "kg"), **ratings})
     ran = check(tmp_path, "system", battery(), clip)
     assert ran.observations == () and ran.evaluated == 3
 

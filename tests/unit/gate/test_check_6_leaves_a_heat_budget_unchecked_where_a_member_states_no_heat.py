@@ -66,6 +66,10 @@ def test_a_motor_that_states_no_heat_is_named_by_its_module_s_heat_budget(
         ("peak_stall_current", "A"),
         ("rated_stall_current", "A"),
         ("no_load_current", "A"),
+        # Names the catalogue reads as one of these, or as a heat the sum does not take in.
+        ("power_draw_max", "W"),
+        ("stall_current_max", "A"),
+        ("heat_dissipation_max", "W"),
     ],
 )
 def test_every_way_to_state_power_taken_in_without_its_heat_is_seen(

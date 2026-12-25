@@ -26,6 +26,7 @@ from physgate.gate.catalogue import (
     RELATIONS,
     SOURCES,
     Relation,
+    inferred_by,
 )
 from physgate.gate.graph import GraphView
 from physgate.gate.units import UREG, Measured, add, measure, multiply
@@ -215,11 +216,13 @@ def _members(view: GraphView, target: str, name: str) -> tuple[TermRef, ...]:
     return tuple(TermRef(n, name) for n in view.constrained_by(target) if _has(view, n, name))
 
 
-#: What a node that takes electrical power may state of it other than its ``power_draw``. None
-#: is the power it draws from its supply: a current needs the voltage it is drawn at, a stall is
-#: what a motor can draw and not what it draws, and an input power names no supply. A power or a
-#: heat budget that would miss such a node says so instead of passing.
+#: What a node that takes electrical power may state of it. A power budget sums the first, under
+#: that very name. None of the others is the power the node draws from its supply: a current needs
+#: the voltage it is drawn at, a stall is what a motor can draw and not what it draws, and an
+#: input power names no supply. A power or a heat budget that would miss such a node says so
+#: instead of passing.
 ELECTRICAL_LOADS: tuple[str, ...] = (
+    "power_draw",
     "current_draw",
     "input_power",
     "stall_current",
@@ -229,21 +232,30 @@ ELECTRICAL_LOADS: tuple[str, ...] = (
 )
 
 
-def _unsummed(
-    view: GraphView, target: str, summed: str, loads: tuple[str, ...]
-) -> tuple[TermRef, ...]:
-    """The first of ``loads`` each member of ``target`` states, where it leaves ``summed`` out.
+def _read_as(name: str) -> str:
+    """The catalogued name ``name`` is read as: ``current_draw`` for ``current_draw_max``."""
+    reading = inferred_by(name)
+    return name if reading is None else reading.base.removeprefix("_")
 
-    A node joined to an interface repeats every quantity the interface holds, so on an interface
-    a quantity it holds itself is not one more load.
+
+def _unsummed(view: GraphView, target: str, summed: str) -> tuple[TermRef, ...]:
+    """What each member of ``target`` states of its load, where it leaves ``summed`` out.
+
+    One term a member: the first of ``summed`` and :data:`ELECTRICAL_LOADS` it states, or states
+    under a name the catalogue reads as that one. A sum takes in the plain name alone, so a member
+    that states only ``power_draw_max`` is in none either. A node joined to an interface repeats
+    every quantity the interface holds, so on an interface those are not one more load.
     """
     node = view.nodes[target]
     repeated = node.quantities if node.kind == "interface" else {}
     found: list[TermRef] = []
     for member in view.constrained_by(target):
         held = view.nodes[member].quantities
-        stated = [n for n in loads if n in held and n not in repeated]
-        if stated and summed not in held:
+        if summed in held:
+            continue
+        read = {_read_as(n): n for n in sorted(held, reverse=True) if n not in repeated}
+        stated = [read[load] for load in (summed, *ELECTRICAL_LOADS) if load in read]
+        if stated:
             found.append(TermRef(member, stated[0]))
     return tuple(found)
 
@@ -308,7 +320,7 @@ def instances(view: GraphView) -> list[Instance]:
                     op="<=",
                     right=(TermRef(node_id, "power_supply"),) if "power_supply" in q else (),
                     missing=() if "power_supply" in q else ("power_supply",),
-                    unsummed=_unsummed(view, node_id, "power_draw", ELECTRICAL_LOADS),
+                    unsummed=_unsummed(view, node_id, "power_draw"),
                 )
             )
         markers = [m for m in SOURCES if m in q]
@@ -431,9 +443,7 @@ def instances(view: GraphView) -> list[Instance]:
                     left=_members(view, node_id, "heat_dissipation"),
                     op="<=",
                     right=(TermRef(node_id, "heat_rejection_capacity"),),
-                    unsummed=_unsummed(
-                        view, node_id, "heat_dissipation", ("power_draw", *ELECTRICAL_LOADS)
-                    ),
+                    unsummed=_unsummed(view, node_id, "heat_dissipation"),
                 )
             )
         junction = (
