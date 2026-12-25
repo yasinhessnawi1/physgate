@@ -1395,6 +1395,8 @@ class NoFollowUpOwed(_Event):
     closing pass owes (ARCH-051) and finds none, while a person's sign-off is undecided
     (ARCH-130). Follow-ups can change the values a sign-off binds, so the person is asked once
     they are decided; replay cannot read the journal, and this line is how it knows they are.
+    A decision that puts an unmerged module, or the closing pass itself, back to work takes the
+    line back: the step decides again once that is over, and may then write a second line.
     Every other run writes none, and keeps its lines.
     """
 

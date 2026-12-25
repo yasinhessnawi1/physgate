@@ -2601,6 +2601,11 @@ class RunState:
         if self._design_incomplete():
             # The design changes again: integration is judged once more when it is complete.
             self.integration = None
+        if event.effect != "end_subtask" and event.subtask_id in self.integrated():
+            # The subtask goes back to work and may merge now, sizing's closing pass among them:
+            # a line that no follow-up is owed was read without that merge and says nothing of it,
+            # so the integration step decides the follow-ups again.
+            self.no_follow_up = None
         sub.status = "active"
         self._ledger(sub.plan.subtask_id, person_decision=event.verb, queue_item=event.item_id)
         if event.effect == "merge":
