@@ -123,6 +123,22 @@ def test_members_that_state_their_heat_or_take_in_no_power_leave_the_budget_judg
     assert ran.observations == () and ran.evaluated == 1
 
 
+def test_an_interface_s_own_draw_hides_no_member_that_does_not_repeat_it(tmp_path: Path) -> None:
+    fixed: dict[str, tuple[float | int, str]] = {
+        "heat_rejection_capacity": (5, "W"),
+        "power_draw": (3, "W"),
+    }
+    enclosure = node("iface.enclosure", kind="interface", quantities=fixed)
+    copy = node("electrical.enclosure", quantities=fixed, constrains=["iface.enclosure"])
+    assert check(tmp_path / "copy", "system", enclosure, copy).observations == ()
+    motor = node(
+        "electrical.motor", quantities={"power_draw": (50, "W")}, constrains=["iface.enclosure"]
+    )
+    record = only(check(tmp_path / "motor", "system", enclosure, copy, motor))
+    assert record.outcome == "unchecked" and record.node == "iface.enclosure"
+    assert record.message.endswith("declare no heat_dissipation: electrical.motor (power_draw)")
+
+
 def test_a_margin_in_a_unit_the_unit_check_refuses_is_not_counted_as_evaluated(
     tmp_path: Path,
 ) -> None:

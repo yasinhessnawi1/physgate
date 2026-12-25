@@ -60,6 +60,12 @@ def check(tmp_path: Path, scope: Scope, *payloads: dict[str, Any]) -> CheckRun:
     return check_power.run(context(tmp_path, scope, *payloads))
 
 
+def only(ran: CheckRun) -> Observation:
+    """The one record a case expects."""
+    assert len(ran.observations) == 1, [o.message for o in ran.observations]
+    return ran.observations[0]
+
+
 def about(ran: CheckRun, node_id: str) -> Observation:
     """The one record a case expects on ``node_id``."""
     records = [o for o in ran.observations if o.node == node_id]
@@ -180,33 +186,123 @@ def test_declared_draws_past_the_supply_are_refused_whatever_else_is_not_stated(
     )
 
 
+#: What an interface fixes of the supply it stands for, its own current among it.
+FIXED: dict[str, tuple[float | int, str]] = {
+    "energy_capacity": (50, "W*h"),
+    "max_discharge_power": (10, "W"),
+    "power_supply": (10, "W"),
+    "current_draw": (0.8, "A"),
+}
+SUPPLY = node("iface.power", kind="interface", quantities=FIXED)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        FIXED,
+        # The same figures in other units, and one of them rounded.
+        {
+            "energy_capacity": (0.05, "kW*h"),
+            "max_discharge_power": (10000, "mW"),
+            "power_supply": (0.01, "kW"),
+            "current_draw": (798, "mA"),
+        },
+    ],
+)
 def test_a_node_that_only_repeats_an_interface_s_own_current_is_no_load_on_it(
-    tmp_path: Path,
+    tmp_path: Path, written: dict[str, tuple[float | int, str]]
 ) -> None:
     # A node joined to an interface holds every quantity the interface holds. The current here is
     # the interface's own, written again, and not one more load on what the interface supplies.
-    held: dict[str, tuple[float | int, str]] = {
-        "energy_capacity": (50, "W*h"),
-        "max_discharge_power": (10, "W"),
-        "power_supply": (10, "W"),
-        "current_draw": (0.8, "A"),
-    }
-    supply = node("iface.power", kind="interface", quantities=held)
-    joined = on("iface.power", "power_input", held)
-    ran = check(tmp_path / "joined", "system", supply, joined)
+    joined = on("iface.power", "power_input", written)
+    ran = check(tmp_path / "joined", "system", SUPPLY, joined)
     assert [o for o in ran.observations if o.node == "iface.power"] == []
-    # A load the interface says nothing of is one.
+    # A load the interface says nothing of is one, on a node of its own or on that one.
     motor = on("iface.power", "motor", {"stall_current": (2, "A")})
-    ran = check(tmp_path / "load", "system", supply, joined, motor)
+    ran = check(tmp_path / "load", "system", SUPPLY, joined, motor)
     assert about(ran, "iface.power").message.endswith(
         "declare no power_draw: electrical.motor (stall_current)"
     )
+    both = on("iface.power", "power_input", {**written, "stall_current": (2, "A")})
+    ran = check(tmp_path / "both", "system", SUPPLY, both)
+    assert about(ran, "iface.power").message.endswith(
+        "declare no power_draw: electrical.power_input (stall_current)"
+    )
+
+
+@pytest.mark.parametrize(
+    "stated",
+    [
+        # Another current than the interface's.
+        {"current_draw": (10, "A")},
+        # The interface's current, and none of its other quantities.
+        {"current_draw": (0.8, "A")},
+        # Every quantity of the interface, and one of them at another value.
+        {**FIXED, "max_discharge_power": (30, "W")},
+        # The same, in a unit that cannot be compared.
+        {**FIXED, "max_discharge_power": (10, "A")},
+    ],
+)
+def test_a_current_the_interface_states_too_hides_no_load_that_is_not_its_copy(
+    tmp_path: Path, stated: dict[str, tuple[float | int, str]]
+) -> None:
+    ran = check(tmp_path, "system", SUPPLY, on("iface.power", "heater", stated))
+    record = about(ran, "iface.power")
+    assert record.outcome == "unchecked"
+    assert record.message.endswith("declare no power_draw: electrical.heater (current_draw)")
+
+
+@pytest.mark.parametrize(
+    ("name", "fixed_in", "other"),
+    [
+        # A spelling the unit check refuses on both nodes.
+        ("supply_voltage", "volts DC", "V"),
+        # Two units that arithmetic alone takes for one: a turn is 2 pi radians.
+        ("switching_frequency", "Hz", "rad/s"),
+    ],
+)
+def test_a_figure_is_the_interface_s_where_both_are_written_alike_and_not_in_another_kind_of_unit(
+    tmp_path: Path, name: str, fixed_in: str, other: str
+) -> None:
+    fixed = {**FIXED, name: (12, fixed_in)}
+    supply = node("iface.power", kind="interface", quantities=fixed)
+    ran = check(tmp_path / "alike", "system", supply, on("iface.power", "power_input", fixed))
+    assert [o for o in ran.observations if o.node == "iface.power"] == []
+    apart = on("iface.power", "power_input", {**fixed, name: (12, other)})
+    ran = check(tmp_path / "apart", "system", supply, apart)
+    assert about(ran, "iface.power").message.endswith(
+        "declare no power_draw: electrical.power_input (current_draw)"
+    )
+
+
+def test_a_rail_that_states_its_own_draw_and_current_still_names_the_heater_on_it(
+    tmp_path: Path,
+) -> None:
+    rail = node(
+        "iface.rail",
+        kind="interface",
+        quantities={"power_supply": (10, "W"), "power_draw": (10, "W"), "current_draw": (1, "A")},
+        constrains=[BATTERY],
+    )
+    part = on("iface.rail", "part", {"power_draw": (0.1, "W")})
+    ran = check(tmp_path, "system", battery(), rail, part, heater("iface.rail"))
+    record = only(ran)
+    assert record.outcome == "unchecked" and record.node == "iface.rail"
+    assert "come to 0.1 W of its 10 W" in record.message
+    assert record.message.endswith("declare no power_draw: electrical.heater (current_draw)")
 
 
 def test_a_current_the_battery_states_itself_hides_no_load_s(tmp_path: Path) -> None:
-    ran = check(tmp_path, "system", battery(current_draw=(1, "A")), heater())
+    first = battery(current_draw=(1, "A"))
+    ran = check(tmp_path / "heater", "system", first, heater())
     assert about(ran, BATTERY).message.endswith(
         "declare no power_draw: electrical.heater (current_draw)"
+    )
+    # Nor that of a second battery that states all the same: only an interface is written again.
+    second = {**first, "id": "electrical.second", "constrains": [BATTERY]}
+    ran = check(tmp_path / "second", "system", first, second)
+    assert about(ran, BATTERY).message.endswith(
+        "declare no power_draw: electrical.second (current_draw)"
     )
 
 

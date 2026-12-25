@@ -29,7 +29,17 @@ from physgate.gate.catalogue import (
     inferred_by,
 )
 from physgate.gate.graph import GraphView
-from physgate.gate.units import UREG, Measured, add, measure, multiply
+from physgate.gate.tolerances import holds_within_rounding
+from physgate.gate.units import (
+    PINT_ERRORS,
+    UREG,
+    Measured,
+    UnitRefusedError,
+    add,
+    measure,
+    multiply,
+    parse,
+)
 from physgate.orchestrator.protocols import NumericOutput, Term
 
 
@@ -238,21 +248,51 @@ def _read_as(name: str) -> str:
     return name if reading is None else reading.base.removeprefix("_")
 
 
+def restates(view: GraphView, node_id: str, interface: str, name: str) -> bool:
+    """Whether ``node_id`` holds ``name`` at the value ``interface`` fixes for it.
+
+    A node joined to an interface writes the interface's figures again under their own names. The
+    two may be rounded apart, so they may differ by that and no more
+    (:mod:`physgate.gate.tolerances`): a figure further off is another one. So is one in a unit
+    the two cannot be compared in, unless both are written alike.
+    """
+    held = view.nodes[node_id].quantities.get(name)
+    fixed = view.nodes[interface].quantities.get(name)
+    if held is None or fixed is None:
+        return False
+    if (held.value, held.unit) == (fixed.value, fixed.unit):
+        return True
+    try:
+        here, there = (parse(q.value, q.unit).to_root_units() for q in (held, fixed))
+    except (UnitRefusedError, *PINT_ERRORS):
+        return False
+    terms = (Fraction(here.magnitude), Fraction(there.magnitude))
+    return bool(here.units == there.units) and holds_within_rounding(terms[0] - terms[1], terms)
+
+
+def _copies(view: GraphView, node_id: str, target: str) -> bool:
+    """Whether ``target`` is an interface and ``node_id`` holds all it fixes, value for value."""
+    fixed = view.nodes[target]
+    return fixed.kind == "interface" and all(
+        restates(view, node_id, target, name) for name in fixed.quantities
+    )
+
+
 def _unsummed(view: GraphView, target: str, summed: str) -> tuple[TermRef, ...]:
     """What each member of ``target`` states of its load, where it leaves ``summed`` out.
 
     One term a member: the first of ``summed`` and :data:`ELECTRICAL_LOADS` it states, or states
     under a name the catalogue reads as that one. A sum takes in the plain name alone, so a member
-    that states only ``power_draw_max`` is in none either. A node joined to an interface repeats
-    every quantity the interface holds, so on an interface those are not one more load.
+    that states only ``power_draw_max`` is in none either. On an interface, a member that holds
+    all the interface fixes is the interface written again, so what the two both state is not one
+    more load. A member that holds only some of it, or another value, is a load of its own.
     """
-    node = view.nodes[target]
-    repeated = node.quantities if node.kind == "interface" else {}
     found: list[TermRef] = []
     for member in view.constrained_by(target):
         held = view.nodes[member].quantities
         if summed in held:
             continue
+        repeated = view.nodes[target].quantities if _copies(view, member, target) else {}
         read = {_read_as(n): n for n in sorted(held, reverse=True) if n not in repeated}
         stated = [read[load] for load in (summed, *ELECTRICAL_LOADS) if load in read]
         if stated:
