@@ -16,7 +16,7 @@ configuration the run did not start under.
 |---|---|
 | `manifest.py` | `read_manifest(run_dir)` → `RunManifest`: the resolved configuration, the request fields the pinned binary sends that no setting pins (thinking, context management, beta list, measured per version), the served catalog and flags the decomposition call observed, the policy-limits digest, the machine each driving process recorded, and every artefact by content hash. The artefacts are the brief, the specification commit and tree, each merged attempt's commit and merge with their trees, the run branch's head and tree, the journal's digest and head revision, the store's last commit and tree, each trajectory's seal, each sealed simulation record's seal (`series`, empty for a run that recorded none), and the installation manifests. A commit git cannot find is an error, never a blank |
 | `trace.py` | `read_traces(run_dir)` → `RunTrace`: per stage of each attempt, in the log's order (by the sequence number of its line, never by its timestamp), when it began and how long it took; per session, how it ended, its tokens, whether any were partial, and its wall clock from the spawn line to its end line. That wall clock **includes the orchestrator's setup for the session**. It also gives decomposition, reviewer and routing tokens, and every gate check through the gate's own reader. Derived from the log, never written beside it |
-| `calls.py` | `read_call(stream, session_id)` → `RecordedCall`, `run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))`: each call's cache writes by time to live and the binary's own figure, from its result event, a stream held to the seal its session's end recorded (one that is not is not read, and its call is named in `seal_broken`) |
+| `calls.py` | `read_call(stream, session_id)` → `RecordedCall`, `run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))`: each call's cache writes by time to live and the binary's own figure, from its result event, a stream held to the seal its session's end recorded (one that is not is not read, and its call is named in `seal_broken`). A review resumed to repair its verdict is read over every stream its resumes wrote. `unnamed_plan_calls(run_dir, events, attributions)`: the plan calls that were started and are on no line of the log |
 | `cost.py` | `load_price_sheet(date)`, `price_run(run_dir, sheet, review_roots=…)` → `CostLine`, `append_cost_line(trend, line)`, `append_ratio_line(trend, line)`, `read_trend_lines(trend)`, `read_trend(trend)`. See *Cost* below |
 | `ratio.py` | `Ratio`, `ReviewCost`, `RatioLine`: the ratio and its trend line |
 | `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, and `level_of`. See *Reproduction* below |
@@ -108,7 +108,8 @@ run id.
   (`cache_write_ttl: per_call`, both rates for every model): each call's writes are
   split by what its own result event records (`usage.cache_creation`), read by
   `calls.py` from the call's stream. A call whose result is not read is priced at
-  the five-minute rate and named on the line (`reconciliation.ttl_unread`).
+  the five-minute rate and named on the line (`reconciliation.ttl_unread`). So are a
+  compaction's own writes, which the result's split leaves out, in both arms alike.
 - **Reconciliation.** Every call whose result reports the binary's own
   `total_cost_usd` is held to it: the line's `calls` keep both figures, and its
   `reconciliation` names every call that disagrees (`differs`) and every call

@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from physgate import roles
-from physgate.evaluation.observe.calls import run_calls, stream_seals
+from physgate.evaluation.observe.calls import run_calls, stream_seals, unnamed_plan_calls
 from physgate.evaluation.observe.cost import KNOWN_SHEETS, load_price_sheet, price_events
 from physgate.evaluation.observe.manifest import manifest_id_of
 from physgate.evaluation.observe.sequence import decisions as decision_sequence
@@ -322,6 +322,7 @@ def cost(context: Context, params: Mapping[str, str]) -> Response:
         log,
         load_price_sheet(params["date"]),
         calls=calls,
+        unnamed=unnamed_plan_calls(run_dir, log, attributions, context.allowlist.resolve),
     )
     return json_response(line.model_dump(mode="json"))
 

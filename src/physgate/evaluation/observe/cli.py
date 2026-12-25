@@ -24,6 +24,7 @@ from physgate.evaluation.observe.compare import compare
 from physgate.evaluation.observe.cost import (
     append_cost_line,
     append_ratio_line,
+    explained_differences,
     load_price_sheet,
     price_run,
 )
@@ -84,9 +85,11 @@ def _cost(args: argparse.Namespace) -> int:
 
     The line is printed, and appended when asked, either way: a disagreement or a lower
     bound is a finding about the run's cost, recorded on its line, not a reason to keep
-    no line. A lower bound is also said on standard error, with the calls it is short by.
+    no line. A lower bound is also said on standard error, with the calls it is short by, and
+    those whose difference from the binary's figure their unread cache writes explain.
     """
-    line = price_run(args.run_dir, load_price_sheet(args.prices), review_roots=args.review_roots)
+    prices = load_price_sheet(args.prices)
+    line = price_run(args.run_dir, prices, review_roots=args.review_roots)
     if args.append is not None:
         append_cost_line(args.append, line)
     label = BASIS_LABEL[line.basis] + (LOWER_BOUND_LABEL if line.lower_bound else "")
@@ -97,7 +100,12 @@ def _cost(args: argparse.Namespace) -> int:
         ttl = () if held is None else tuple(c for c in held.ttl_unread if c not in unread)
         warning = "the cost is a lower bound" + LOWER_BOUND_LABEL
         broken = [] if held is None else list(held.seal_broken)
-        said = {"warning": warning, "unpriced": [*unread, *ttl], "seal_broken": broken}
+        said = {
+            "warning": warning,
+            "unpriced": [*unread, *ttl],
+            "seal_broken": broken,
+            "differs_by_unread_cache_writes": list(explained_differences(line, prices)),
+        }
         print(json.dumps(said), file=sys.stderr)
     return 1 if line.lower_bound or (held is not None and held.differs) else 0
 
