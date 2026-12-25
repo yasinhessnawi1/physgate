@@ -34,8 +34,10 @@ was.
 A re-plan's call is made once per restart, never again. A command that ended before the restart
 the call was for, or a call the harness refused once it had ended, does not cost the module that
 restart: the rule's next pass makes it, in the same command if that drives again and in the next
-one if not. The module restarts under the answer the log holds, or under the old specification
-where the call gave no answer or left no result on the log.
+one if not. The module restarts under the answer the log holds of the rule's own re-plan, or under
+the old specification where that gave no answer or left no result on the log. An answer to a
+re-plan a person made is theirs to confirm: the rule's restart of that module is refused, and the
+module waits for them. A person's re-plan that gave no answer is spent, as the rule's own is.
 """
 
 from __future__ import annotations
@@ -275,8 +277,9 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
         """Restart one owed module; what came of its re-plan, in the words of the rule's line.
 
         A restart's re-plan is one call, never made again. Where it was made before, by an earlier
-        command or an earlier pass of this one, what it left is used: its line on the log, or its
-        folder alone.
+        command, an earlier pass of this one or a person, what it left is used: its line on the
+        log, or its folder alone. The answer a person's gave is not the rule's to use, and
+        ``restart_role`` refuses it.
         """
         number = restart_rules.taken(state, subtask_id) + 1
         line = replanned_line(events, subtask_id, number)

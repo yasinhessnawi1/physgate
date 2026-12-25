@@ -9,12 +9,13 @@ said and the credential files of every call it made removed; its drives are boun
 A re-plan's call that is cut off, or that the harness refuses once it has ended, does not cost the
 module its restart: the rule's next pass makes it by what the run holds of that one call, in the
 same command where that drives again and in the next one otherwise, and never makes the call
-again.
+again. A person's own re-plan is theirs where it gave an answer, and spent where it gave none.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -41,7 +42,13 @@ from test_a_person_s_restart_may_re_plan_its_module_once import (
 
 import physgate.orchestrator.replan as replan
 from physgate.orchestrator import restart as restart_module
-from physgate.orchestrator.autonomy import EXIT_DRIVES_SPENT, Driven, drive, rule_counts
+from physgate.orchestrator.autonomy import (
+    EXIT_DRIVES_SPENT,
+    LEVEL5_BY,
+    Driven,
+    drive,
+    rule_counts,
+)
 from physgate.orchestrator.autopilot import Ports, _emit, autopilot
 from physgate.orchestrator.credentials import LOGIN_FILE, write_login
 from physgate.orchestrator.events import (
@@ -528,25 +535,57 @@ def test_a_replan_another_command_is_making_now_is_not_taken_as_cut_off(tmp_path
     assert _restarts(rig) == [] and endpoint.sent == []
 
 
-def test_a_person_s_own_replan_is_left_for_them_to_confirm(tmp_path: Path) -> None:
-    rig = _level5(tmp_path / "run")
-    # The rule ends s2 in the command's one drive; the next drive takes that, and is a person's.
-    endpoint = Endpoint()
-    ports = _ports(rig, endpoint)
+def _ended_and_owed(rig: Rig, tmp_path: Path, ports: Ports) -> None:
+    """End s2 by the rule in the command's one drive, and let a person's drive take that."""
     assert _command(rig, tmp_path, ports, max_drives=1) == EXIT_DRIVES_SPENT
     _main(rig, [])([])  # type: ignore[operator]
+
+
+def test_a_person_s_own_replan_is_left_for_them_to_confirm(tmp_path: Path) -> None:
+    rig = _level5(tmp_path / "run")
+    endpoint = Endpoint()
+    ports = _ports(rig, endpoint)
+    _ended_and_owed(rig, tmp_path, ports)
     store = _store(rig, ports)
     made = _made(rig, store, endpoint)
     assert made.line is not None and made.restart is not None
 
-    # An answer to a person's change is no answer to the rule's: it is neither used nor dropped.
-    assert _command(rig, tmp_path, ports) == 0
-    ((rule, why),) = _said(rig)
-    assert rule == "restart_refused" and "made for another change or name" in why
+    # An answer to a person's change is no answer to the rule's: it is neither used nor dropped,
+    # by this command or any after it.
+    for commands in (1, 2):
+        assert _command(rig, tmp_path, ports) == 0
+        said = _said(rig)
+        assert [rule for rule, _ in said] == ["restart_refused"] * commands
+        assert all("made for another change or name" in why for _, why in said)
     assert _restarts(rig) == [] and len(endpoint.sent) == 1
     shown = _restart(rig, store)
     done = _restart(rig, store, dry_run=False, sha256=shown.proposal.sha256)
     assert done.line is not None and done.line.replanned == made.line.seq
+
+
+@pytest.mark.parametrize(
+    ("killed", "said"),
+    [
+        pytest.param(False, "the re-plan gave no answer", id="it gave no answer"),
+        pytest.param(True, NO_RESULT, id="only its folder is left"),
+    ],
+)
+def test_a_person_s_replan_with_no_answer_is_spent_and_the_rule_restarts_the_module(
+    tmp_path: Path, killed: bool, said: str
+) -> None:
+    rig = _level5(tmp_path / "run")
+    endpoint = Endpoint(answers=[REFUSED], kill=killed)
+    ports = _ports(rig, endpoint)
+    _ended_and_owed(rig, tmp_path, ports)
+    with pytest.raises(KeyboardInterrupt) if killed else contextlib.nullcontext():
+        _made(rig, _store(rig, ports), endpoint)
+
+    # Nothing of it is left to confirm. The restart is the rule's own, and asks no model again.
+    assert _command(rig, tmp_path, ports) == 0
+    assert _said(rig) == [("restart_replan", said)] and len(endpoint.sent) == 1
+    (restarted,) = _restarts(rig)
+    assert restarted.by == LEVEL5_BY and restarted.replanned is None
+    assert [text.startswith(SPEC) for text in _issued(rig, ports)] == [True]
 
 
 def test_a_stop_signal_while_waiting_ends_the_command_and_leaves_no_credential(
