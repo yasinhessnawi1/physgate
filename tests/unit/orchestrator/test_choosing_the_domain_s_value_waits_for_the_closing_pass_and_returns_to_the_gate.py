@@ -73,7 +73,7 @@ from physgate.orchestrator.queue import read_queue  # noqa: E402
 from physgate.orchestrator.replay import Step, replay  # noqa: E402
 from physgate.orchestrator.run_config import ModelStrings  # noqa: E402
 from physgate.reviewers.packet import person_order_text  # noqa: E402
-from physgate.roles.integration import INTEGRATION  # noqa: E402
+from physgate.roles import INTEGRATION  # noqa: E402
 
 #: Their scripted histories are three attempts long: runs under the budget before one was
 #: recorded.

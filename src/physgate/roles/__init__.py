@@ -1,6 +1,7 @@
-"""The role register (ARCH-050/ARCH-051): one module, one role, named here.
+"""The role register (ARCH-050/ARCH-051): one file, one row per role, read here.
 
-Mirrors ``physgate.flags``'s own register discipline: a role exists here or it
+The rows are data, in ``register.json``, read strictly when this package loads
+(:mod:`physgate.roles.register`). A role exists there or it
 does not exist, and ``ROLES`` is the one place that answers "which roles can this
 loop dispatch today." A run is held to it at its start
 (:func:`require_registered`): decomposition before its one model call, and the run,
@@ -20,7 +21,16 @@ through :func:`owner_of`, by the duty and never by a role's name, and both count
 owners again rather than trust the register's earlier check.
 It also refuses every other way of handing a domain role what a cross-cutting role
 holds: a domain role of the ``cross`` domain or name, and any row under a cross-cutting
-role's name that is not that role as defined here.
+role's name that is not the file's row of that name.
+
+Every shipped role's sessions are dispatched in the same way, with the run's recorded tool
+environment. What a person still signs is not in the row: the rule table in
+``orchestrator/sign_off.py`` names the roles that owe a sign-off, control on its stability
+margin and mechanical on its sizing (ARCH-130). Code raises an approval-queue item once such a
+role's module merges, and the module is not complete until a person's approve of the values it
+shows acts. Merged is not complete for any module: only an accepted attempt of integration,
+which runs last, can declare it. Sizing writes the cross nodes and no domain node, and the
+interface nodes are not its own: they are fixed when the work is decomposed.
 """
 
 from __future__ import annotations
@@ -33,16 +43,42 @@ from physgate.orchestrator.exceptions import (
     RoleNotRegisteredError,
     RoleRegisterError,
 )
-from physgate.roles.control import CONTROL
-from physgate.roles.electrical import ELECTRICAL
-from physgate.roles.firmware import FIRMWARE
-from physgate.roles.integration import INTEGRATION
-from physgate.roles.mechanical import MECHANICAL
+from physgate.roles.register import load_register
 from physgate.roles.role import CrossCuttingDuty, CrossCuttingRole, RegisteredRole, Role
-from physgate.roles.sizing import SIZING
 
-#: The cross-cutting roles as defined here, by name: their names belong to these rows.
-_DEFINED: dict[str, CrossCuttingRole] = {role.name: role for role in (SIZING, INTEGRATION)}
+#: The roles the harness ships registered, in the file's order: each one's dispatch has everything
+#: it needs. A role a plan may name before it is built would be a row too, registered for planning
+#: only (:func:`dispatchable` tells the two apart); none is today. Sizing ships once its
+#: always-loaded reading and its reviewer's rubric are promoted, and from then on owns the cross
+#: nodes in every run.
+SHIPPED: tuple[RegisteredRole, ...] = load_register()
+
+
+def _shipped[Row: (Role, CrossCuttingRole)](name: str, kind: type[Row]) -> Row:
+    """The shipped row ``name`` itself, for code and tests that name one role.
+
+    Raises:
+        RoleRegisterError: the file holds no such row of that kind.
+    """
+    for role in SHIPPED:
+        if role.name == name and isinstance(role, kind):
+            return role
+    msg = "the role register file lacks a role the code names"
+    raise RoleRegisterError(msg, role=name, kind=kind.__name__)
+
+
+CONTROL = _shipped("control", Role)
+FIRMWARE = _shipped("firmware", Role)
+SIZING = _shipped("sizing", CrossCuttingRole)
+INTEGRATION = _shipped("integration", CrossCuttingRole)
+MECHANICAL = _shipped("mechanical", Role)
+ELECTRICAL = _shipped("electrical", Role)
+
+#: The shipped cross-cutting roles by name: their names belong to these rows, whatever is added
+#: to the register later in the process.
+_DEFINED: dict[str, CrossCuttingRole] = {
+    role.name: role for role in SHIPPED if isinstance(role, CrossCuttingRole)
+}
 #: Names no role may take. ``design`` is the plan's reviewer's key among a run's reviewer
 #: pins, so a role of that name would share its pin with the reviewer of the plan.
 _RESERVED_NAMES = frozenset({"design"})
@@ -86,19 +122,6 @@ def register_of(roles: Iterable[RegisteredRole]) -> dict[str, RegisteredRole]:
     return register
 
 
-#: The roles the harness ships registered: each one's dispatch has everything it needs. A role a
-#: plan may name before it is built would be listed here too, registered for planning only
-#: (:func:`dispatchable` tells the two apart); none is today. Sizing ships once its
-#: always-loaded reading and its reviewer's rubric are promoted, and from then on owns the cross
-#: nodes in every run.
-SHIPPED: tuple[RegisteredRole, ...] = (
-    CONTROL,
-    FIRMWARE,
-    SIZING,
-    INTEGRATION,
-    MECHANICAL,
-    ELECTRICAL,
-)
 #: Every role registered so far, keyed by name.
 ROLES: dict[str, RegisteredRole] = register_of(SHIPPED)
 

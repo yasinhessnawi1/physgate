@@ -1,0 +1,17 @@
+{
+  "format": "physgate.roles/1",
+  "roles": [
+    {"kind": "domain", "name": "control", "domain": "control", "architecture": "ARCH-050", "planning_only": false,
+     "summary": "Plant model, controller, stability."},
+    {"kind": "domain", "name": "firmware", "domain": "firmware", "architecture": "ARCH-050", "planning_only": false,
+     "summary": "Drivers, the real-time loop, the hardware layer, on-target test."},
+    {"kind": "cross_cutting", "name": "sizing", "owns": "cross_nodes", "architecture": "ARCH-051",
+     "summary": "The one writer of the quantities that tie domains together."},
+    {"kind": "cross_cutting", "name": "integration", "owns": "completion", "architecture": "ARCH-051",
+     "summary": "Checks interfaces and the whole system; alone may declare a module complete."},
+    {"kind": "domain", "name": "mechanical", "domain": "mechanical", "architecture": "ARCH-050", "planning_only": false,
+     "summary": "Structure, mechanisms, loads."},
+    {"kind": "domain", "name": "electrical", "domain": "electrical", "architecture": "ARCH-050", "planning_only": false,
+     "summary": "Power, the bus, protection."}
+  ]
+}
