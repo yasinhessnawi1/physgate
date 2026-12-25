@@ -35,7 +35,8 @@ start. A node that holds both a stall current and a current limit is held to its
 bounds, on its node or on a node its edges name, is recorded as unchecked, never passed.
 Each stall is held to the limit on its own. Where every stall on one limit fits alone and
 together they exceed it, one more record names the motors and leaves their sum unchecked:
-the graph does not say whether a limit is for each motor or for all of them.
+the graph does not say whether a limit is for each motor or for all of them. A motor that
+several nodes write, an interface's readers or the driver it is behind, counts once.
 A store's maximum continuous discharge is at most its stored energy times the
 fastest rate any store class the catalogue confirms can give (the catalogue's
 ``STORE_CLASSES``; for a capacitor, the most power a cell can deliver into any load, from
@@ -53,7 +54,7 @@ balance but together exceed their battery are refused.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from fractions import Fraction
 
 from physgate.gate.catalogue import FASTEST, SOURCES
@@ -66,12 +67,14 @@ from physgate.gate.relations import (
     instances,
     measured,
     output,
+    restates,
     scaled,
     unsaid_feeds,
     upstream,
 )
 from physgate.gate.result import CheckRun, Observation
 from physgate.gate.symbolic import SYMPY, residual
+from physgate.gate.tolerances import holds_within_rounding
 from physgate.gate.units import PINT_ERRORS, UnitRefusedError
 from physgate.orchestrator.protocols import PowerDetails, QuantityRef, UncheckedDetails
 
@@ -415,51 +418,98 @@ def _judge_headroom(view: GraphView, instance: Instance) -> Observation | None:
     )
 
 
+def _joined_to(view: GraphView, node_id: str) -> set[str]:
+    """The interfaces an edge, either way, joins ``node_id`` to."""
+    named = {*view.nodes[node_id].constrains, *view.constrained_by(node_id)}
+    return {t for t in named if t in view.nodes and view.nodes[t].kind == "interface"}
+
+
 def _interface_of(view: GraphView, stall: TermRef) -> str | None:
-    """The interface that fixes the motor ``stall`` is written for, or ``None``.
+    """The interface whose motor ``stall`` is written for, or ``None``.
 
-    The stall's own node where that is an interface, else an interface that holds the same
-    quantity and is joined to the node by an edge either way.
+    The stall's own node where that is an interface, else an interface that the node is joined to
+    and that fixes that very stall. One that fixes another stall fixes another motor.
     """
-    node = view.nodes[stall.node]
-    if node.kind == "interface":
+    if view.nodes[stall.node].kind == "interface":
         return stall.node
-    joined = (*node.constrains, *view.constrained_by(stall.node))
-    fixing = [
-        t
-        for t in joined
-        if t in view.nodes
-        and view.nodes[t].kind == "interface"
-        and stall.name in view.nodes[t].quantities
-    ]
-    return min(fixing, default=None)
+    joined = _joined_to(view, stall.node)
+    return min((t for t in joined if restates(view, stall.node, t, stall.name)), default=None)
 
 
-def _motors(
-    view: GraphView, subject: str, stalls: Mapping[TermRef, Fraction]
-) -> dict[TermRef, Fraction]:
-    """The stalls on ``subject``'s limit that are motors of their own, in the order given.
+def _names(view: GraphView, node_id: str, among: Collection[str]) -> set[str]:
+    """The nodes of ``among`` that ``node_id`` names, straight or through one another."""
+    found: set[str] = set()
+    ahead = [node_id]
+    while ahead:
+        named = {t for t in view.nodes[ahead.pop()].constrains if t in among} - found
+        found |= named
+        ahead.extend(named)
+    return found
 
-    One motor is written in several nodes. A module's own stall is its members' together, so it
-    is not added to theirs. Each role that reads an interface keeps a node joined to it that
-    holds every one of its quantities, so of the roles that write one interface's motor again,
-    the one whose stalls come to the most stands for them all.
+
+def _each_once(view: GraphView, stalls: Mapping[TermRef, Fraction]) -> dict[TermRef, Fraction]:
+    """``stalls`` without the ones that write others among them again, in the order given.
+
+    A node's edges name what it draws from or belongs to. So a stall on a driver, a battery or a
+    module that motors here name is theirs: one of them again, or all of them together. The larger
+    of its figure and theirs counts, since not every motor behind it need be written. Two nodes
+    that name each other are two motors. An interface takes no part: its edges join and do not
+    draw, so what writes it again is told by the value (:func:`_interface_of`).
+    """
+    at = {t.node: t for t in stalls if view.nodes[t.node].kind != "interface"}
+    names = {n: _names(view, n, at) for n in at}
+    behind = {n: {m for m in at if n in names[m] and m not in names[n]} for n in at}
+    # Each stall still counted, and the node whose figure counts for it: its own to begin with.
+    counts_for = {n: n for n in at}
+    # What is behind a node has fewer nodes behind it, so it is settled before the node is.
+    for whole in sorted(at, key=lambda n: len(behind[n])):
+        parts = {counts_for[m] for m in behind[whole] if m in counts_for}
+        if not parts:
+            continue
+        if stalls[at[whole]] > sum(stalls[at[p]] for p in parts):
+            counts_for = {n: whole if by in parts else by for n, by in counts_for.items()}
+        else:
+            del counts_for[whole]
+    counted = set(counts_for.values())
+    return {t: amps for t, amps in stalls.items() if t.node in counted or t.node not in at}
+
+
+def _motors(view: GraphView, stalls: Mapping[TermRef, Fraction]) -> dict[TermRef, Fraction]:
+    """The stalls on one limit that are loads of their own, in the order given.
+
+    One motor is written in several nodes, and three rules count it once. Each role that reads an
+    interface keeps a node joined to it that repeats its figures, so of the roles that write one
+    interface's motor again, the one whose stalls come to the most stands for them all. What
+    motors draw from or belong to may hold their stall too (:func:`_each_once`). And an interface
+    may fix the stall of several motors together: where the other loads joined to it come to what
+    is written for it, they are those motors.
     """
     alone: set[TermRef] = set()
-    written: dict[str, dict[str, set[TermRef]]] = {}
-    for stall in stalls:
+    written: dict[str, dict[str, dict[TermRef, Fraction]]] = {}
+    for stall, amps in stalls.items():
         node = view.nodes[stall.node]
-        if stall.node == subject and node.kind == "module":
-            continue
         fixed_by = _interface_of(view, stall)
         if fixed_by is None:
             alone.add(stall)
         else:
             role = "" if node.kind == "interface" else node.owner_role
-            written.setdefault(fixed_by, {}).setdefault(role, set()).add(stall)
-    for roles in written.values():
-        alone |= max(roles.values(), key=lambda own: sum(stalls[t] for t in own))
-    return {t: amps for t, amps in stalls.items() if t in alone}
+            written.setdefault(fixed_by, {}).setdefault(role, {})[stall] = amps
+    copies: dict[str, dict[TermRef, Fraction]] = {}
+    for interface, roles in written.items():
+        by_role = [_each_once(view, own) for own in roles.values()]
+        copies[interface] = max(by_role, key=lambda own: sum(own.values()))
+    counted = alone.union(*copies.values())
+    loads = _each_once(view, {t: amps for t, amps in stalls.items() if t in counted})
+    for interface, own in copies.items():
+        its = [amps for t, amps in loads.items() if t in own]
+        others = [
+            amps
+            for t, amps in loads.items()
+            if t not in own and interface in _joined_to(view, t.node)
+        ]
+        if holds_within_rounding(sum(its, Fraction(0)) - sum(others), (*its, *others)):
+            loads = {t: amps for t, amps in loads.items() if t not in own}
+    return loads
 
 
 def _judge_together(view: GraphView, held: Sequence[Instance]) -> Observation | None:
@@ -481,7 +531,7 @@ def _judge_together(view: GraphView, held: Sequence[Instance]) -> Observation | 
         return None
     if any(not 0 <= amps <= most for amps in stalls.values()):
         return None
-    motors = _motors(view, subject, stalls)
+    motors = _motors(view, stalls)
     total = sum(motors.values(), Fraction(0))
     if total <= most:
         return None
