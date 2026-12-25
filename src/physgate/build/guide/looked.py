@@ -21,26 +21,51 @@ from physgate.build.guide.schema import (
     ShownBuild,
     ShownPart,
     WiringStep,
+    WrittenByCode,
 )
 from physgate.build.guide.source import (
     AFTER_YES,
     AFTER_YES_INTRO,
+    EARLY_HEAD,
+    EARLY_IN_STEP,
+    PAGES,
     PERSON,
     PERSON_AT_JOINT,
     PERSON_TITLE,
+    early_steps,
 )
-from physgate.build.guide.stops import tells_of_power
+from physgate.build.guide.stops import MOTORS_UNCHECKED, NO_DRIVING, NO_MOVING, tells_of_power
 from physgate.build.guide.warnings import dangerous
 
 _BY_USB = re.compile(r"USB (?:port of a computer|wall charger)(?: \([A-Z]{1,3}\d{1,3}\))?")
 _MOST_V = 5.0
-#: What a part beside such a source may have been judged to be.
-_NO_SOURCE = frozenset({"cut_metal", "fuse", "motor", "none", "polarised_capacitor"})
 _JOINTS = "the shared joints"
+#: How a step of the assembly names the pictures whose joints it makes.
+_JOINS = re.compile(r"\bpictures? \d[\d, and]* of the wiring\b")
+#: What a part may have been judged to be that takes power or lets it pass.
+_TAKES = frozenset({"cut_metal", "fuse", "motor", "polarised_capacitor"})
+#: The pictures of things that may hold cells or be anything, or that anything is plugged into.
+_MAY_BE_ANYTHING = frozenset(
+    {
+        "balboa_board", "balboa_kit", "half_breadboard", "header_socket", "lipo_2s_xt60",
+        "ph_header_3", "pin_strip", "plain_block", "plain_cylinder", "round_cell",
+    }
+)  # fmt: skip
 
 
 def _kind(part: Part | None) -> str | None:
     return None if part is None or part.safety is None else part.safety.category
+
+
+def _is_none(part: Part | None) -> bool:
+    """Whether the guide itself shows that a part gives no power, whatever its name is."""
+    if part is None or part.safety is None:
+        return False
+    if part.drawn is not None and part.drawn.name in _MAY_BE_ANYTHING:
+        return False
+    own = part.file is not None
+    kind = part.safety.category
+    return kind in _TAKES or (kind == "none" and (own or part.drawn is not None))
 
 
 def _things(guide: Guide) -> Iterator[tuple[str, Part | None, WiringStep, frozenset[str]]]:
@@ -77,20 +102,18 @@ def _on_usb_alone(guide: Guide) -> bool:
     }
     if not by_usb or not guide.power_nets:
         return False
-    if any(one.id not in by_usb and _kind(one) not in _NO_SOURCE for one in guide.parts):
+    if not all(one.id in by_usb or _is_none(one) for one in guide.parts):
+        return False
+    if not all((part is not None and part.id in by_usb) or _is_none(part)
+               for _, part, _, _ in _things(guide)):  # fmt: skip
         return False
     for item in guide.shopping:
-        of_usb = bool(item.gives) and all(one.part in by_usb for one in item.gives)
-        if not of_usb and (item.safety is None or item.safety.category not in _NO_SOURCE):
-            return False
-    for name, part, _, at in _things(guide):
-        poles = {one[-1] for one in at if one and not one.startswith("contact marked ")} & {
-            "+",
-            "-",
-            "\u2212",
-        }
-        turns = _kind(part) in ("motor", "polarised_capacitor")
-        if len(poles) > 1 and not turns and not _BY_USB.fullmatch(name):
+        if item.gives and all(one.part in by_usb for one in item.gives):
+            continue
+        kind = None if item.safety is None else item.safety.category
+        # A thing to get that is no part of the guide is known where the program asks for it.
+        ours = bool(item.gives) or item.lab or isinstance(item.source, WrittenByCode)
+        if not ours or (kind != "none" and kind not in _TAKES):
             return False
     if any(one.volts is not None and one.volts.value > _MOST_V for one in guide.power_nets):
         return False
@@ -98,6 +121,17 @@ def _on_usb_alone(guide: Guide) -> bool:
     return not (
         points or guide.unwired or guide.unmeasured or guide.wiring_note or guide.battery_plug
     )
+
+
+#: What may stand at the head of a page behind the stop: the words of the stop, and after them
+#: nothing but what the program says of the motors.
+_INTROS = frozenset(
+    " ".join((AFTER_YES_INTRO, *more))
+    for more in (
+        (), (NO_MOVING,), (NO_DRIVING,), (MOTORS_UNCHECKED,), (MOTORS_UNCHECKED, NO_MOVING),
+        (MOTORS_UNCHECKED, NO_DRIVING),
+    )
+)  # fmt: skip
 
 
 def needs_look(guide: Guide) -> bool:
@@ -109,33 +143,18 @@ def is_after_yes(guide: Guide, held: DoList) -> bool:
     """Whether a list stands behind the stop, and says so at its head."""
     return (
         needs_look(guide)
+        and held.title.removeprefix(AFTER_YES) in PAGES
         and held.title.startswith(AFTER_YES)
-        and (held.intro or "").startswith(AFTER_YES_INTRO)
+        and held.intro in _INTROS
+        and held.warning is None
     )
 
 
 def _source_steps(guide: Guide) -> list[WiringStep]:
-    """The pictures that join what gives power, or what may: a source nobody judged is one too."""
-    things = list(_things(guide))
-    sure = {
-        name for name, part, _, _ in things
-        if _kind(part) in ("battery", "lithium_battery") or (
-            _kind(part) == "supply" and part is not None and not re.match("Converter", part.name)
-        )
-    }  # fmt: skip
-    contacts: dict[str, set[str]] = {}
-    for name, _, _, at in things:
-        # The marks on the robot's own plug are where the battery goes in, and give nothing.
-        ends = {one[-1] for one in at if one and not one.startswith("contact marked ")}
-        contacts.setdefault(name, set()).update(ends)
+    """The pictures that join what gives power, or what the guide does not show to give none."""
     found: list[WiringStep] = []
-    for name, part, step, _ in things:
-        nobody_knows = part is None or _kind(part) is None or (
-            _kind(part) == "none" and part.drawn is None
-        )  # fmt: skip
-        poles = "+" in contacts[name] and bool(contacts[name] & {"-", "\u2212"})
-        gives = _kind(part) in ("battery", "lithium_battery", "supply")
-        if (gives or (nobody_knows and (not sure or poles))) and step not in found:
+    for _, part, step, _ in _things(guide):
+        if not _is_none(part) and step not in found:
             found.append(step)
     return found
 
@@ -153,7 +172,8 @@ def _powers(guide: Guide, step: DoStep) -> bool:
 
 
 def _is_stop(step: DoStep) -> bool:
-    return step.stops and step.title == PERSON_TITLE and PERSON in step.text
+    beside = (step.right_when, step.warning)
+    return step.stops and (step.title, step.text, *beside) == (PERSON_TITLE, PERSON, None, None)
 
 
 def _of_pages(guide: Guide, name: str, held: tuple[DoList, ...]) -> list[str]:
@@ -180,6 +200,28 @@ def _of_pages(guide: Guide, name: str, held: tuple[DoList, ...]) -> list[str]:
     return found
 
 
+def _begins_with_look(guide: Guide) -> bool:
+    """Whether the wiring begins with the look at all of its parts, whole and word for word."""
+    names = {one.id: one.name for one in guide.parts}
+    all_ = [name for name, _, _, _ in _things(guide)]
+    all_ += [names[one] for one in guide.unwired if one in names]
+    held = guide.wiring_first
+    if held is None or (held.title, held.intro, held.warning) != (EARLY_HEAD, None, None):
+        return False
+    there = tuple((one.title, one.text, one.right_when, one.stops) for one in held.steps)
+    more = any(one.warning or one.shows or one.file or one.key for one in held.steps)
+    return not more and there == early_steps(dict.fromkeys(all_))
+
+
+def _joins_early(guide: Guide) -> list[str]:
+    """The steps of the assembly that join wires, and do not send their reader to that look."""
+    return [
+        f"the step {one.id} joins wires before a person has looked at the parts"
+        for one in guide.assembly
+        if _JOINS.search("\n".join(one.text)) and EARLY_IN_STEP not in one.before
+    ]
+
+
 def lacks_look(guide: Guide) -> list[str]:
     """Where the guide lacks the stop: in its open points, its wiring, its program or its tests."""
     if not needs_look(guide):
@@ -190,6 +232,9 @@ def lacks_look(guide: Guide) -> list[str]:
     if dangerous(guide):
         # Such a guide has no wiring and no page of the power at all.
         return found
+    if (guide.wiring or guide.unwired) and not _begins_with_look(guide):
+        found.append("the wiring does not begin with a person who looks at all of its parts")
+    found += _joins_early(guide)
     if guide.wiring:
         checks = () if guide.wiring_checks is None else guide.wiring_checks.steps
         if not checks or not _is_stop(checks[-1]):

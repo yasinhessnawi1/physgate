@@ -13,6 +13,8 @@ from collections import Counter
 
 from physgate.build.guide.said import is_power, the
 from physgate.build.guide.schema import AssemblyStep, Guide
+from physgate.build.guide.source import EARLY_IN_STEP, needs_person
+from physgate.build.guide.warnings import JOINS_NOW
 
 _VERBS = (
     r"(?:bor(?:e|es|ed|ing) out|chamfer(?:s|ed|ing)?|counter-?bor(?:e|es|ed|ing)"
@@ -68,9 +70,16 @@ def nothing_joined(guide: Guide, step: AssemblyStep) -> str | None:
 
 def first(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
     """What a step says before it begins: the cells out, nothing joined, and then the rest."""
-    rest = [one for one in step.before if one != CELLS_OUT and not one.startswith(_NOTHING)]
+    ours = (CELLS_OUT, EARLY_IN_STEP)
+    rest = [one for one in step.before if one not in ours and not one.startswith(_NOTHING)]
     nothing = nothing_joined(guide, step)
-    return (CELLS_OUT, *(() if nothing is None else (nothing,)), *rest)
+    joins = JOINS_NOW.search("\n".join(step.text)) is not None and needs_person(guide)
+    return (
+        CELLS_OUT,
+        *(() if nothing is None else (nothing,)),
+        *((EARLY_IN_STEP,) if joins else ()),
+        *rest,
+    )
 
 
 def with_cells_out(guide: Guide) -> Guide:

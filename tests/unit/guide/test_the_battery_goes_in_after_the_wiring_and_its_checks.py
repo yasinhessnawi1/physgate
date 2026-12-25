@@ -294,8 +294,15 @@ def test_the_warnings_of_the_battery_go_where_it_goes_in(tmp_path: Path) -> None
 def test_a_guide_with_motors_says_that_nobody_checked_their_way(tmp_path: Path) -> None:
     data = _placed(new_guide_data())
     assert data["tests"][1]["intro"] == MOTORS_UNCHECKED
-    data["tests"][1]["intro"] = "Have fun."
-    assert "does not say that nobody checked their way" in _why(tmp_path, data)
+
+    def quiet(made: dict[str, Any]) -> None:
+        for one in made["tests"]:
+            one["intro"] = "Have fun."
+
+    folder = plant_new_guide(tmp_path, data, quiet)
+    loaded = load(reader(folder), merged(folder))
+    assert loaded is not None
+    assert "does not say that nobody checked their way" in " | ".join(loaded.checked.reasons)
 
 
 def test_the_way_the_battery_goes_in_is_worked_out_from_the_solids() -> None:

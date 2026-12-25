@@ -434,7 +434,7 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
 def carried(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
     """The rule warnings ``guide`` has, by their place."""
     lists = [*guide.program, *guide.tests]
-    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists += [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     held: dict[Place, tuple[RuleWarning, ...]] = {
         GUIDE: guide.rule_warnings,
         WIRING: guide.wiring_rule_warnings,
@@ -510,7 +510,8 @@ def faults(guide: Guide) -> list[str]:
     if guide.wiring and judged & _POWERED and not guide.power_nets:
         found.append("the guide has wiring and a battery or supply, and names no net to check")
     if dangerous(guide):
-        steps = (guide.assembly, guide.wiring, guide.wiring_checks, guide.program, guide.tests)
+        lists = (guide.wiring_first, guide.wiring_checks, guide.program, guide.tests)
+        steps = (guide.assembly, guide.wiring, *lists)
         if any(steps):
             found.append(
                 f"{', '.join(dangerous(guide))}: mains or a dangerous voltage, "

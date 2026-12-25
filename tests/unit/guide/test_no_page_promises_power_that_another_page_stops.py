@@ -51,7 +51,7 @@ def test_every_page_says_the_same_of_when_the_power_is_connected(
     assert held.wiring_checks is not None
     promises = [
         *(one.text or "" for one in _live(held)),
-        held.wiring_checks.steps[-1].text,
+        held.wiring_checks.steps[-2].text,
         *(
             one.text
             for where in required(held).values()
@@ -105,9 +105,12 @@ def test_the_checker_refuses_a_joint_of_the_power_that_does_not_say_it_waits(gui
     ticked = tuple(one.model_copy(update={"stops": False}) for one in guide.wiring)
     found = check._stops(guide.model_copy(update={"wiring": ticked}))
     # The rule on what waits finds each, and so does the one on the person who looks first.
-    assert len(found) == 2 * len(_live(guide)) > 0
-    assert sum("does not say that it waits" in one for one in found) == len(_live(guide))
-    assert sum("does not wait for that person" in one for one in found) == len(_live(guide))
+    # The battery's joint waits, and that of the board, of which nobody knows what it is.
+    waits = [one for one in guide.wiring if one.stops]
+    assert len(waits) > len(_live(guide)) > 0
+    assert len(found) == 2 * len(waits)
+    assert sum("does not say that it waits" in one for one in found) == len(waits)
+    assert sum("does not wait for that person" in one for one in found) == len(waits)
 
 
 def test_fingers_are_kept_away_on_each_page_that_gives_power(guide: Guide) -> None:
@@ -355,7 +358,7 @@ def test_a_guide_without_steps_promises_no_first_power_up(guide: Guide) -> None:
         PERSON_TITLE,
     ]
     assert held.wiring_checks is not None
-    assert "does not have the steps" in held.wiring_checks.steps[-1].text
+    assert "does not have the steps" in held.wiring_checks.steps[-2].text
     assert all("Do not make this joint." in (one.text or "") for one in _live(held))
     assert not connects(held)
     assert power.power_is_told(held) is connects(held)

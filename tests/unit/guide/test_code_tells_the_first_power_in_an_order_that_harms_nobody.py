@@ -66,6 +66,7 @@ def test_plus_is_looked_at_before_the_battery_goes_in_and_it_goes_in_last(
 def test_the_meter_is_plugged_for_volts_before_the_battery_and_touches_none_of_it(
     guide: Guide,
 ) -> None:
+    guide = whole.measured_at_the_board(guide)
     held = power.tests(_with(guide, "lithium_battery"))
     assert held is not None
     titles = [one.title for one in held.steps]

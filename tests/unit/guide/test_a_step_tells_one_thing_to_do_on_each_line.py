@@ -124,11 +124,15 @@ def test_the_meter_is_set_once_and_each_check_after_it_is_one_thing(tmp_path: Pa
     # Between the two stands that the battery is out, and nothing else.
     assert held.steps[at + 1].title == "See that nothing gives power"
     assert held.steps[at + 2] == shorts[0]
-    assert all("COM" not in one.text and _sentences(one.text) == 1 for one in shorts)
+    # What a joint that waits has to do with a check is said before it, and is no second thing.
+    said = [re.sub(r"^Do this check once [^.]*\. ", "", one.text) for one in shorts]
+    said = [one.removesuffix(power.LEAVE_BARE) for one in said]
+    assert all("COM" not in one and _sentences(one) == 1 for one in said)
 
 
 def test_the_first_power_up_is_told_in_short_steps(tmp_path: Path) -> None:
     guide = whole.battery_known(whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide))
+    guide = whole.measured_at_the_board(guide)
     held = power.tests(guide.model_copy(update={"unwired": ()}))
     assert held is not None
     titles = [one.title for one in held.steps]

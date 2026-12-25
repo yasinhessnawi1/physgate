@@ -299,7 +299,7 @@ def names(guide: Guide) -> list[str]:
         ("maker's file", [one.maker.file for one in guide.parts if one.maker is not None]),
     ]
     lists = [*guide.program, *guide.tests]
-    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists += [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     kinds.append(("list", [one.id for one in lists]))
     kinds.append(("thing to do", [step.id for one in lists for step in one.steps]))
     for what, ids in kinds:
@@ -538,7 +538,7 @@ def _files(guide: Guide, files: Mapping[str, bytes]) -> list[str]:
     used = {one.file for one in guide.parts if one.file is not None}
     used |= {one.file for one in guide.prints} | {one.file for one in guide.making}
     lists = [*guide.program, *guide.tests]
-    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists += [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     used |= {do.file for one in lists for do in one.steps if do.file is not None}
     for one in guide.files:
         data = files.get(one.file)
@@ -781,7 +781,7 @@ def _asks(line: str) -> bool:
 
 def _late_questions(guide: Guide) -> list[str]:
     """The things to do that ask after their first line of work, outside the assembly."""
-    lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists = [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     return [
         f"the step {one.id} asks its question after work that must wait for it"
         for held in (*lists, *guide.program, *guide.tests)
@@ -992,7 +992,7 @@ def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
     """
     tests = [one for one in guide.tests if one.id != PERSON_LIST]
     waits = waits or any(one.stops for held in tests for one in held.steps)
-    lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists = [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     # Only these may ever tell of it, and only while nothing waits.
     free = () if waits else (*guide.program, *guide.tests)
     lists += [
@@ -1296,7 +1296,7 @@ def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
 def _shown_builds(guide: Guide) -> Iterable[tuple[str, ShownBuild]]:
     """Each picture of the build in a thing to do, with that thing's id."""
     lists = [*guide.program, *guide.tests]
-    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    lists += [one for one in (guide.wiring_first, guide.wiring_checks) if one is not None]
     for one in lists:
         for step in one.steps:
             for shown in step.shows:

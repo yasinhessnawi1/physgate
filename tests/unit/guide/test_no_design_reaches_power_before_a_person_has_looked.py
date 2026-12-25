@@ -40,6 +40,7 @@ from physgate.build.guide.schema import (
     AssemblyStep,
     BatteryPlug,
     DoList,
+    Drawn,
     Figure,
     Guide,
     Part,
@@ -73,6 +74,12 @@ FIVE = (
     "has said yes",
 )
 AFTER = "After that person has said yes: "
+#: What the look at the parts has to ask for, by this file's own copy of it.
+LOOKS_FOR = (
+    "Make no joint yet", "touch nothing with the tips of a multimeter",
+    "a person who knows electronics", "the same person who looks again before the first power",
+    "holds or gives power of its own", "is not sure of", "is joined to nothing",
+)  # fmt: skip
 #: What gives power, by this file's own words: a cable, a plug, a joint of the source, a switch.
 GIVES_POWER = re.compile(
     r"\bUSB cable\b.*\bPress\b|^Connect the board\b|\bConnect the board to\b|\bpush the plug\b"
@@ -120,6 +127,44 @@ def _reached(guide: Guide) -> list[str]:
     return found
 
 
+def _unseen(guide: Guide) -> list[str]:
+    """What of ``guide`` is joined or measured before a person has looked at its parts."""
+    first = guide.wiring_first
+    if (
+        first is None
+        or not first.steps[-1].stops
+        or not all(said in first.steps[-1].text for said in LOOKS_FOR)
+    ):
+        return ["nobody looks at the parts before the first joint"]
+    found = [f"{one.title} is a thing to do that goes on" for one in first.steps if one.shows]
+    listed = " ".join(one.text for one in first.steps)
+    takes = {one.id for one in guide.parts if one.safety and one.safety.category in TAKES}
+    maybe: set[str] = set()
+    for step in guide.wiring:
+        for name, part in ((step.left, step.left_part), (step.right, step.right_part)):
+            if name == "The shared joints":
+                continue
+            if name not in listed:
+                found.append(f"{name} is in no list for that person")
+            known = {one.id for one in guide.parts if one.drawn is not None}
+            if part not in takes and part not in known:
+                maybe.add(name)
+                if not step.stops or source.PERSON_AT_JOINT not in (step.text or ""):
+                    found.append(f"{name} is joined before that person has looked again")
+    for one in () if guide.wiring_checks is None else guide.wiring_checks.steps:
+        # The robot's own plug is asked about by itself, and waits for that answer too.
+        waits = one.stops or one.text.startswith("Do this check once") or "robot's own" in one.text
+        tips = re.findall(r"(?:Hold one tip on|and the other on) ([^.]*)", one.text)
+        near = [tip for tip in tips for name in maybe if name.casefold() in tip.casefold()]
+        if near and not waits:
+            found.append(f"a tip of the meter goes to {near[0]}")
+    for early in guide.assembly:
+        joins = re.search(r"\bpictures? \d", " ".join(early.text))
+        if joins and not any("looks at every part of the wiring" in said for said in early.before):
+            found.append(f"{early.title} joins wires before that person has looked")
+    return found
+
+
 def _stop_points(guide: Guide) -> int:
     return sum(
         one.title == TITLE and all(said in one.text for said in FIVE) for one in guide.open_points
@@ -136,6 +181,11 @@ _WORDS = (
     "AMASS XT60-F plug", "backup", "wall charger", "port of a computer", "stick", "cell",
     "motor", "fuse", "resistor", "cable",
 )  # fmt: skip
+#: Names of a second thing, that no word of the program is about.
+_MORE = (
+    "PiSugar 3", "X728", "PowerCore", "shield", "BEC", "Solar panel", "nano-tech 2200", "tile",
+    "Juice4halt", "stack", "crank", "receiver",
+)  # fmt: skip
 _SYMBOLS = (
     "Connector:Conn_01x02", "Device:Battery", "lib:Thing", "Connector_Generic:Conn_01x02",
     "Module:Board", "Device:R", "Regulator:Buck", "Switch:SW",
@@ -146,6 +196,21 @@ _POLES = (
 )  # fmt: skip
 _KINDS = ("passive", "power_out", "output", "unspecified", "bidirectional", "power_in")
 _PLUGS = ("XT60-M", "XT60-F", "XT30U-F", "EC3", None)
+
+
+def _with_another(luck: random.Random, said: str) -> tuple[str, str]:
+    """``said`` with one thing more on two of its lines, called anything and with any poles."""
+    name = " ".join(luck.sample((*_WORDS, *_MORE), luck.randint(1, 3)))
+    symbol, (plus, minus), kind = luck.choice(_SYMBOLS), luck.choice(_POLES), luck.choice(_KINDS)
+    said = said.replace("  )\n  (nets\n", rig.comp("J9", name, symbol) + "  )\n  (nets\n")
+    back = '(name "GND")' if '(name "GND")' in said else '(name "/MINUS")'
+    ends = ((luck.choice(('(name "/PACK")', '(name "+5V")')), "1", plus), (back, "2", minus))
+    for at, pin, label in ends:
+        assert said.count(at) == 1
+        called = "" if label is None else f'(pinfunction "{label}") '
+        node = f'(node (ref "J9") (pin "{pin}") {called}(pintype "{kind}"))'
+        said = said.replace(at, f"{at}\n      {node}")
+    return said, f"{name} | {symbol} | {plus},{minus} | {kind}"
 
 
 def _design(luck: random.Random) -> tuple[dict[str, bytes | None], str]:
@@ -179,6 +244,9 @@ def _design(luck: random.Random) -> tuple[dict[str, bytes | None], str]:
         said = said[: -len("  ))\n")] + rig.net(
             "/OUT", ("SW1", "2", None, "passive"), ("U1", "9", luck.choice(("IN", None)), "passive")
         ) + "  ))\n"  # fmt: skip
+    another = "none"
+    if luck.random() < 0.6:  # noqa: PLR2004
+        said, another = _with_another(luck, said)
     ratings = luck.choice(
         (GIVES, {"mass": (90, "g")}, {"output_voltage": (5.0, "V")}, {"capacity": (2200, "mA*h")})
     )
@@ -198,7 +266,7 @@ def _design(luck: random.Random) -> tuple[dict[str, bytes | None], str]:
     if luck.random() < 0.2:  # noqa: PLR2004
         del changed[PACK]
         changed[PACK] = None
-    return changed, f"{name} | {value} | {symbol} | {plus},{minus} | {kind} | {number}"
+    return changed, f"{name} | {value} | {symbol} | {plus},{minus} | {kind} | {number} || {another}"
 
 
 def _answers(luck: random.Random, changed: Mapping[str, bytes | None]) -> list[Any]:
@@ -263,16 +331,19 @@ def _pages(guide: Guide) -> Guide:
 def test_no_made_up_design_and_no_answer_reaches_power_before_the_stop(
     tmp_path: Path, part: int
 ) -> None:
-    whole_guides = 0
+    whole_guides = seconds = 0
     for seed in range(part * EACH, (part + 1) * EACH):
         guide, said = _wrote(tmp_path / str(seed), seed)
         if guide is None:
             continue
         whole_guides += 1
+        seconds += any("(J9)" in f"{one.left} {one.right}" for one in guide.wiring)
         assert _stop_points(guide) == 1, (seed, said)
         assert _reached(guide) == [], (seed, said)
+        assert _unseen(guide) == [], (seed, said)
         assert looked.lacks_look(guide) == [], (seed, said)
     assert whole_guides >= EACH * 3 // 4
+    assert seconds >= EACH // 3, "too few designs with a second thing on the lines"
 
 
 @pytest.mark.usefixtures("silent")
@@ -295,6 +366,7 @@ def test_the_stop_stands_though_every_finer_question_is_silent(part: int) -> Non
         assert guide.tests[-1].title.startswith(AFTER) or len(guide.tests) == 1, (seed, said)
         behind += any(one.title.startswith("Connect the") for one in guide.tests[-1].steps)
         assert _reached(guide) == [], (seed, said)
+        assert _unseen(guide) == [], (seed, said)
         assert looked.lacks_look(guide) == [], (seed, said)
         # Whatever is called the source, its own joints wait for that person.
         mine = [one for one in guide.wiring if "BT1)" in f"{one.left} {one.right}"]
@@ -489,12 +561,24 @@ def _by_usb(name: str, volts: float = 5.0) -> Guide:
         safety = part.safety.model_copy(update={"rating": Figure(value=volts, unit="V")})
         return part.model_copy(update={"safety": safety})
 
+    # The lamp's screws and its board by their own pictures, and nothing to buy that is no part.
+    harmless = only(Safety, category="none", rating=None)
+    board = _part("board", "bought", "arduino_micro").model_copy(update={"safety": harmless})
+    screw = only(Drawn, name="screw_socket")
+    parts = [
+        one.model_copy(update={"drawn": screw}) if "screw" in one.id else rated(one)
+        for one in guide.parts
+    ]
+    wiring = [
+        one.model_copy(update={"left_part": "board"}) if "(U1)" in one.left else one
+        for one in guide.wiring
+    ]
     return guide.model_copy(
         update={
             "open_points": (), "unplaced": (), "unwired": (), "unmeasured": (),
             "wiring_note": None, "battery_plug": None, "power_nets": nets,
-            "parts": tuple(map(rated, guide.parts)),
-            "shopping": tuple(one for one in guide.shopping if one.safety is not None),
+            "parts": (*parts, board), "wiring": tuple(wiring),
+            "shopping": tuple(one for one in guide.shopping if one.lab or one.gives),
         }
     )  # fmt: skip
 

@@ -90,6 +90,14 @@ MOTORS_UNCHECKED = (
 )
 
 
+#: Where the tests of what moves end.
+NO_MOVING = "This guide ends before the robot moves by itself: the design gives no steps for that."
+NO_DRIVING = (
+    "This guide ends before the robot moves by itself, such as the first balancing or driving: "
+    "the design gives no steps for that."
+)
+
+
 def is_strap(part: Part) -> bool:
     """Whether a part is a strap, by its picture or its name."""
     return drawing_of(part) == "strap" or bool(re.search(r"\bstrap\b", part.name, re.IGNORECASE))
@@ -210,8 +218,10 @@ _POWER = rf"(?:{_SOURCE}|\b(?:power|supply|charger|mains|adapter|usb|computer|la
 _LIVE_WORDS = re.compile(
     rf"\b(?:re)?connect(?:ing|s)?\b.*{_POWER}"
     rf"|{_POWER}.*\b(?:re)?connect\b"
-    rf"|\b(?:plug|attach|join|hook|solder|wire|insert|put|push|slide|place|lay|set|clip)\b"
+    rf"|\b(?:plug|attach|join|hook|solder|wire|insert|put|push|slide|place|lay|set|clip|fit|load"
+    rf"|drop|mount|click|seat|snap|install)\b"
     rf".*{_SOURCE}"
+    r"|\b(?:flip|throw|toggle)\b.*\b(?:switch|toggle)\b"
     r"|(?<!the )(?<!that )(?<!its )(?<!a )\bplug\b.*\b(?:in|into|usb|cable|board|computer)\b"
     r"|\busb\b.*\b(?:in|into)\b|\b(?:try|use|take|fit) (?:another|a|the|its) (?:\w+ )?usb\b"
     # A cable that carries data gives the board power too, and so does the one after it.

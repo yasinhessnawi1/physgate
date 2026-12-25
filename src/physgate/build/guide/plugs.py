@@ -386,6 +386,8 @@ class PlugCheck:
     text: str
     right: str
     warning: str
+    #: Whether it is a question, and nothing to be done before somebody has answered it.
+    stops: bool = False
 
 
 #: Said before a check at a plug that nobody has settled.
@@ -412,7 +414,8 @@ def plug_check(guide: Guide) -> PlugCheck | None:
     ready += ["the robot's power switch is off"] if switch else []
     if state == "cells" and lacks_cell_holder(guide):
         return PlugCheck(
-            title="Ask where the cells go",
+            title="Stop here: ask where the cells go",
+            stops=True,
             text="Ask someone who knows the design which holder the cells go into, and which of "
             "its two ends is plus, before you go on: the design names no holder. Once you know, "
             "take every cell out of it. Hold the red tip on its plus end and the black tip on its "

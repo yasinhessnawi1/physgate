@@ -697,7 +697,9 @@ def test_a_plain_cylinder_is_as_large_as_the_space_its_part_takes(tmp_path: Path
 
         return edit
 
-    assert _reasons(tmp_path / "right", edit=drawn(3)) == ()
+    # Drawn as a plain cylinder it may be anything, and its joints wait: that is another rule.
+    right = _reasons(tmp_path / "right", edit=drawn(3))
+    assert not any("the picture of plug" in one for one in right)
     reasons = _reasons(tmp_path / "wide", edit=drawn(6))
     assert any("the picture of plug ends at x = -6 mm" in one for one in reasons)
 

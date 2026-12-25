@@ -599,7 +599,8 @@ def test_one_of_three_questions_of_a_step_is_missed_though_the_step_still_stops_
 def test_a_joint_that_waits_says_so_in_the_program_s_own_words(tmp_path: Path) -> None:
     guide = _waiting(tmp_path)
     waits = [one for one in guide.wiring if power.has_to_wait(guide, one)]
-    assert len(waits) == 3  # noqa: PLR2004
+    # At the battery, its plug, its fuse, and the board of which nobody knows what it is.
+    assert len(waits) == 4  # noqa: PLR2004
 
     def changed(step: WiringStep, **more: object) -> Guide:
         return guide.model_copy(

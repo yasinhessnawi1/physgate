@@ -27,14 +27,15 @@ from physgate.build.guide.power import (
     after_yes,
     checks,
     has_to_wait,
+    look_at_parts,
     look_first,
     program,
     tests,
     wiring_words,
 )
 from physgate.build.guide.schema import DoList, DoStep, FromRun, Guide, OpenPoint
-from physgate.build.guide.source import PERSON, PERSON_TITLE, needs_person
-from physgate.build.guide.stops import questions
+from physgate.build.guide.source import FIRST_TESTS, PERSON, PERSON_TITLE, PUT_IN, needs_person
+from physgate.build.guide.stops import BATTERY_IN, questions
 from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -771,6 +772,7 @@ def with_its_power(guide: Guide) -> Guide:
             )
         }
     )
+    whole = whole.model_copy(update={"wiring_first": look_at_parts(whole)})
     asked = " ".join(questions(whole))
     look = look_first(whole)
     waits = bool(questions(whole))
@@ -780,6 +782,15 @@ def with_its_power(guide: Guide) -> Guide:
 
     def own(steps: tuple[DoStep, ...]) -> tuple[DoStep, ...]:
         return tuple(one for one in steps if not one.stops)
+
+    def behind_it(one: DoList, ours: DoList | None) -> DoList:
+        """``one`` behind the stop: such a page has no title and no head but the program's own."""
+        title = PUT_IN if one.id == BATTERY_IN else FIRST_TESTS
+        head: dict[str, object] = {"title": title, "intro": None}
+        if ours is not None and one.id != BATTERY_IN:
+            head = {"title": ours.title, "intro": ours.intro}
+        head["warning"] = None
+        return after_yes(whole, one.model_copy(update=head))
 
     def behind(name: str, held: tuple[DoList, ...]) -> tuple[DoList, ...]:
         """The lists of one page, behind the stop where they do not stop by themselves."""
@@ -792,7 +803,7 @@ def with_its_power(guide: Guide) -> Guide:
         stop = look.model_copy(update={"steps": steps})
         if name != "tests":
             stop = stop.model_copy(update={"id": f"{name}_waits"})
-        return (stop, *(after_yes(whole, one) for one in held))
+        return (stop, *(behind_it(one, first) for one in held))
 
     lists, first = checks(whole), tests(whole)
     if whole.wiring_checks is not None and lists is not None:
@@ -820,7 +831,7 @@ def with_its_power(guide: Guide) -> Guide:
         more = tuple(one.model_copy(update={"file": None}) for one in own(held[-1].steps))
         at = 0 if last.steps[-1].stops else len(last.steps)
         mine = held[-1].model_copy(update={"steps": (*last.steps[:at], *more, *last.steps[at:])})
-        held = (*before, after_yes(whole, mine) if before else mine)
+        held = (*before, behind_it(mine, last) if before else mine)
     whole = whole.model_copy(update={"program": held, "tests": behind("tests", whole.tests)})
     return whole.model_copy(
         update={

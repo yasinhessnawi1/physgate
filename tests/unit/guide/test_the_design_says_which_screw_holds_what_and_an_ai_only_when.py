@@ -454,19 +454,20 @@ def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyP
 
 def _wired_guide(*pairs: tuple[str, str], stops: bool = False) -> Any:  # noqa: ANN401
     parts = [
-        _part(one, "bought", category=kind).model_copy(
+        _part(one, "bought", drawn, category=kind).model_copy(
             update={"count": Count(value=n, unit="piece")}
         )
-        for one, kind, n in (
-            ("board", "none", 1), ("sensor", "none", 1), ("eye", "none", 2),
-            ("motor", "motor", 1), ("pack", "battery", 1),
+        for one, kind, n, drawn in (
+            ("board", "none", 1, "arduino_micro"), ("sensor", "none", 1, "mpu6050_board"),
+            ("eye", "none", 2, "sharp_ir_sensor"), ("motor", "motor", 1, None),
+            ("pack", "battery", 1, None), ("thing", "none", 1, "plain_block"),
         )
     ]  # fmt: skip
     wiring = [SimpleNamespace(left_part=a, right_part=b, stops=stops) for a, b in pairs]
     return SimpleNamespace(parts=parts, wiring=wiring, joints=None)
 
 
-ALL_HERE = {f"{one}_1": one for one in ("board", "sensor", "eye", "motor", "pack")}
+ALL_HERE = {f"{one}_1": one for one in ("board", "sensor", "eye", "motor", "pack", "thing")}
 
 
 def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() -> None:
@@ -481,6 +482,8 @@ def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() 
         "go on. Join these wires as pictures 2 and 3 of the wiring show."
     )
     assert "motor" not in cut
+    # A thing that may be anything is joined to nothing before a person has looked at it.
+    assert fixed.on_the_table(_wired_guide(("board", "thing"), ("thing", "sensor")), ALL_HERE) == ()
     # The step lists what these joints are made with, unless the design has plugs.
     guide.joints = None
     assert fixed.for_the_joints(guide, said) == ("Soldering iron and solder",)

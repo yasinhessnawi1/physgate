@@ -62,6 +62,7 @@ from physgate.build.guide.schema import (
     ShownBuild,
     Supply,
 )
+from physgate.build.guide.source import PUT_IN, gives_none
 from physgate.build.guide.stops import (
     ASK,
     BATTERY_IN,
@@ -345,6 +346,16 @@ def _set_screws(them: Sequence[tuple[Part, int]]) -> tuple[str, ...]:
     )
 
 
+def others_again(again: Sequence[tuple[Part, int]], before: Sequence[int]) -> str:
+    """That parts of a step only look like those of a step before it: they are more of them."""
+    many = sum(n for _, n in again) > 1
+    steps = f"step{'' if len(before) == 1 else 's'} {several([str(n) for n in before])}"
+    return (
+        f"{_capital(the(again))} of this step {'are' if many else 'is'} not what you put in place "
+        f"in {steps}: {'they are more' if many else 'it is one more'} of the same kind."
+    )
+
+
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -529,7 +540,7 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         )
     if last.over:
         steps.add("Close it again", f"Put {over} back, the way {where} shows.")
-    put_in = DoList(id=BATTERY_IN, title="Put the battery in", steps=tuple(steps.held))
+    put_in = DoList(id=BATTERY_IN, title=PUT_IN, steps=tuple(steps.held))
     return after_yes(guide, put_in)
 
 
@@ -675,6 +686,10 @@ def _untold(
     ]
 
 
+#: The actions that put one part against another, and say nothing of where the other one goes.
+_LAYS: frozenset[Verb] = frozenset({"hold_under", "put_against", "set_on"})
+
+
 def step_words(
     parts: Mapping[str, Part],
     coming: Mapping[str, str],
@@ -747,6 +762,17 @@ def step_words(
         with_it = sticks.pop((one.by, one.edged), one.lines) if one.by else one.lines
         if at not in said_so:
             text += _taped(with_it, one, coming, parts, tapes)
+    # What others are held against, and no action puts down, has to go somewhere itself.
+    holds_up = {name for one in did if one.do in _LAYS for name in one.to}
+    handled = {
+        name for one in did for name in (one.parts - one.to if one.do in _LAYS else one.parts)
+    }
+    held_up = counted(kind for name, kind in coming.items() if name in holds_up - handled)
+    if held_up:
+        text.append(
+            f"Now put {the(held_up)}, with what you hold against "
+            f"{_it(sum(n for _, n in held_up) > 1)}, in place, as the picture shows."
+        )
     if put:
         text.append(_put(the(put), sum(n for _, n in put) > 1))
     text += [line for lines in sticks.values() for line in lines]
@@ -860,6 +886,7 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
         and one.count is not None
         and one.count.value == here[one.id]
         and not is_power(one)
+        and gives_none(one)
         and not (one.safety is not None and one.safety.category == "motor")
     }
     pictures = [

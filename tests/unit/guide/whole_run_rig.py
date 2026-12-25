@@ -233,6 +233,19 @@ def settled(guide: Guide) -> Guide:
     )
 
 
+def measured_at_the_board(guide: Guide) -> Guide:
+    """``guide`` as if its board were known to give no power: its lines are measured at the board.
+
+    The lamp's board is a thing that nobody knows, so no tip of the meter is sent to it.
+    """
+    at, back = "\u201c5V\u201d of the arduino (U7)", "\u201cGND\u201d of the arduino (U7)"
+    nets = tuple(
+        one.model_copy(update={"at": one.at if one.name == "/PACK" else at, "returns_at": back})
+        for one in guide.power_nets
+    )
+    return guide.model_copy(update={"power_nets": nets})
+
+
 def battery_known(guide: Guide) -> Guide:
     """``guide`` as if its records settled how the battery is joined, and what it gives.
 

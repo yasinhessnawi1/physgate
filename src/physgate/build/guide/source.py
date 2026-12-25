@@ -18,11 +18,13 @@ from collections.abc import Iterable
 
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    Drawing,
     Guide,
     OpenPoint,
     Part,
     SafetyCategory,
     ShoppingItem,
+    WrittenByCode,
 )
 
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
@@ -36,8 +38,9 @@ PERSON = (
     "plug of that source, which side of it is plus and which is minus, the fuse, and the check "
     "that no two lines are shorted. Show that person the robot, the battery or supply itself, and "
     "the open points of this guide. This guide cannot do that for you, and nothing you read in it "
-    "takes the place of that person. Go on only when that person has looked at all five and has "
-    "said yes."
+    "takes the place of that person. That person looks twice: at the parts, before the first joint "
+    "of the wiring, and at these five things, before the first power. Go on only when that person "
+    "has looked at all five and has said yes."
 )
 #: The same beside a joint between a source and the robot.
 PERSON_AT_JOINT = (
@@ -46,12 +49,79 @@ PERSON_AT_JOINT = (
 )
 #: The list that has nothing but the stop, before the pages that come after it.
 PERSON_LIST = "person_first"
+#: The titles that a page behind the stop may have, and no other: one word more may take it back.
+PUT_IN = "Put the battery in"
+SEND = "Send the program"
+POWER_UP, FIRST_TESTS = "First power-up", "First tests"
+PAGES = frozenset({PUT_IN, SEND, POWER_UP, FIRST_TESTS})
 #: How the title of each page behind the stop begins, and what stands under it.
 AFTER_YES = "After that person has said yes: "
 AFTER_YES_INTRO = (
     "All of this comes after the person who knows electronics has looked and has said yes. Until "
     "then, read it and do none of it."
 )
+
+
+# -- the look at the parts, before the first joint -----------------------------------------------
+
+#: The list at the head of the wiring, and its steps.
+EARLY_LIST, EARLY_HEAD = "wiring_first", "Before the first joint"
+LAY_TITLE = "Lay out all parts of the wiring"
+_LAY = (
+    "Have every part of the wiring where you can see it from all sides: on the table, or in the "
+    "robot where you have built it in already."
+)
+_LAY_RIGHT = "You have found each part of the list, and you know which one it is."
+OUT_TITLE = "Take out what can be taken out"
+_OUT = (
+    "Every battery and every cell that can be taken out is out: of the robot, and of each part in "
+    "the list. No cable leads to a computer, a charger or a socket in the wall."
+)
+EARLY_TITLE = "Stop here: a person who knows electronics looks at the parts"
+EARLY = (
+    "Make no joint yet, and touch nothing with the tips of a multimeter. Show every part of the "
+    "list above to a person who knows electronics. It is the same person who looks again before "
+    "the first power. Ask of each part whether it holds or gives power of its own: one with a "
+    "battery inside, a lead that comes from a battery, a supply, a solar panel. What that person "
+    "names, or is not sure of, is joined to nothing, and no tip of a multimeter touches it, until "
+    "that person looks again before the first power. That holds also where a picture or a check "
+    "of this guide says to do it. This guide cannot do that for you, and nothing you read in it "
+    "takes the place of that person. Go on to the first picture only when that person has looked "
+    "at every part of the list and has said of each one what it is."
+)
+#: Said before the work of a step that joins wires while the robot is still being put together.
+EARLY_IN_STEP = (
+    "This step joins wires. Before you make any joint, do the first list of the section Wire: a "
+    "person who knows electronics looks at every part of the wiring."
+)
+#: How many letters of names stand in one step: no name is ever cut off.
+_MOST_NAMES = 900
+
+
+def early_steps(names: Iterable[str]) -> tuple[tuple[str, str, str | None, bool], ...]:
+    """What stands before the first joint: each step's title, text, what is right, and if it stops.
+
+    The words alone. Which parts the wiring has is for each caller to read by itself.
+    """
+    groups: list[list[str]] = [[]]
+    for name in names:
+        if groups[-1] and len("; ".join((*groups[-1], name))) > _MOST_NAMES:
+            groups.append([])
+        groups[-1].append(name)
+    many = len(groups)
+    laid = tuple(
+        (
+            LAY_TITLE + (f", {at + 1} of {many}" if many > 1 else ""),
+            f"{_LAY} {'These are all of them' if many == 1 else 'These are some of them'}: "
+            f"{'; '.join(held)}.",
+            _LAY_RIGHT,
+            False,
+        )
+        for at, held in enumerate(groups)
+    )
+    return (
+        *laid, (OUT_TITLE, _OUT, None, False), (EARLY_TITLE, EARLY, None, True),
+    )  # fmt: skip
 
 
 def stop_first(points: Iterable[OpenPoint], most: int) -> tuple[OpenPoint, ...]:
@@ -116,20 +186,79 @@ def is_battery(part: Part | ShoppingItem) -> bool:
     return not (part.name.startswith(CONVERTER) or converts(part.name))
 
 
+# -- what is shown to give no power --------------------------------------------------------------
+
+#: The pictures of things that give none, each a thing of its own. A plain block may be anything,
+#: and so may what is plugged into a strip of pins, a socket or a breadboard: none of them is here.
+_GIVES_NONE: frozenset[Drawing] = frozenset(
+    {
+        "arduino_micro", "camera_module_3", "foam_pad", "foam_tape", "fuse_clip", "hex_standoff",
+        "lever_switch", "lock_nut", "miter_gear_20", "mpu6050_board", "nut", "o_ring",
+        "push_on_ring", "resistor", "screw_button", "screw_set", "screw_socket",
+        "screw_socket_m2", "shaft_collar", "shaft_with_flat", "sharp_ir_sensor",
+        "slide_switch_board", "strap", "tb6612_carrier", "washer", "xt60_holes", "xt60_socket",
+    }
+)  # fmt: skip
+#: What a thing may be judged to be that only takes power, or lets it pass.
+_TAKES_POWER: frozenset[SafetyCategory] = frozenset(
+    {"cut_metal", "fuse", "motor", "polarised_capacitor"}
+)
+
+
+def gives_none(part: Part | None) -> bool:
+    """Whether a part is shown to give no power, by what it was judged to be and by its picture.
+
+    A thing that nobody judged, or that was called harmless and has no picture of its own kind, may
+    have a battery in it. What the run made itself, to a file of its own, has none.
+    """
+    if part is None or part.safety is None:
+        return False
+    if part.safety.category in _TAKES_POWER:
+        return part.drawn is None or part.drawn.name not in _HOLDS_CELLS
+    if part.safety.category != "none":
+        return False
+    return part.role in ("made", "printed") or (
+        part.drawn is not None and part.drawn.name in _GIVES_NONE
+    )
+
+
+#: The pictures of boards that cells lie in, whatever else they are.
+_HOLDS_CELLS: frozenset[Drawing] = frozenset({"balboa_board", "balboa_kit"})
+
+
 def needs_person(guide: Guide) -> bool:
     """Whether the guide has the fixed stop: every one with electrics but those on USB alone.
 
-    A design is on USB alone where it has such a source, everything else in it was judged to give
-    no power, no line has more than its 5 V, and its records leave nothing open. Whoever reads the
+    A design is on USB alone where it has such a source, everything else in it is shown to give no
+    power, no line has more than its 5 V, and its records leave nothing open. Whoever reads the
     design may have taken a battery for something else, so what is open there counts as one.
     """
     if guide.schema_ == FIRST_SCHEMA or not has_electrics(guide):
         return False
     sources = [one for one in guide.parts if is_usb(one)]
-    others = [one.safety for one in guide.parts if not is_usb(one)]
-    others += [one.safety for one in guide.shopping if not {g.part for g in one.gives}]
-    known = all(
-        one is not None and one.category not in (*_BATTERIES, "mains", "supply") for one in others
+    parts = {one.id: one for one in guide.parts}
+    # What is bought and is no part of the guide is known only where the program asks for it.
+    bought = [one for one in guide.shopping if not one.gives]
+    sides = [
+        parts.get(part_id or "")
+        for one in guide.wiring
+        for name, part_id in ((one.left, one.left_part), (one.right, one.right_part))
+        if name.casefold() != _SHARED
+    ]
+    known = (
+        all(is_usb(one) or gives_none(one) for one in guide.parts)
+        and all(
+            one.safety is not None
+            and one.safety.category == "none"
+            and (one.lab or isinstance(one.source, WrittenByCode))
+            for one in bought
+        )
+        and all(
+            one.safety is not None and one.safety.category not in (*_BATTERIES, "mains", "supply")
+            for one in guide.shopping
+            if not all(is_usb(parts[g.part]) for g in one.gives if g.part in parts)
+        )
+        and all(part is not None for part in sides)
     )
     low = all(one.volts is None or one.volts.value <= _USB_V for one in guide.power_nets)
     left_open = (
@@ -168,14 +297,6 @@ def has_electrics(guide: Guide) -> bool:
 # -- what in the wiring may be a source ----------------------------------------------------------
 
 _SHARED = "the shared joints"
-_POLE = re.compile(r"(?:v|vbat|bat|batt|b|out|vout)?[+\u2212-]", re.IGNORECASE)
-
-
-def _unknown(part: Part | None) -> bool:
-    """Whether a side of a picture is of a thing of which nothing says that it gives no power."""
-    if part is None or part.safety is None:
-        return True
-    return part.safety.category == "none" and part.drawn is None
 
 
 def _is_source(part: Part) -> bool:
@@ -187,29 +308,16 @@ def _is_source(part: Part) -> bool:
 def unknown_sources(guide: Guide) -> tuple[str, ...]:
     """The things in the wiring that may give power, though nobody judged them a source.
 
-    One with a plus and a minus of its own is asked about wherever it is. Where the wiring has no
-    source that is known, each thing in it that nothing tells of may be the one.
+    Each thing that is not shown to give none is one, whether or not the design has a battery that
+    is known: a second source beside it is as live, and nothing at its pins has to say so.
     """
     parts = {one.id: one for one in guide.parts}
-    ends: dict[str, set[str]] = {}
     unknown: dict[str, None] = {}
-    known = False
     for one in guide.wiring:
-        for name, part_id, at in (
-            (one.left, one.left_part, {wire.start for wire in one.wires}),
-            (one.right, one.right_part, {wire.end for wire in one.wires}),
-        ):
-            if name.casefold() == _SHARED:
-                continue
+        for name, part_id in ((one.left, one.left_part), (one.right, one.right_part)):
             part = parts.get(part_id or "")
-            ends.setdefault(name, set()).update(at)
-            if part is not None and _is_source(part):
-                known = True
-            elif _unknown(part):
+            if name.casefold() == _SHARED or gives_none(part):
+                continue
+            if part is None or not _is_source(part):
                 unknown[name] = None
-
-    def has_poles(name: str) -> bool:
-        poles = {end[-1] for end in ends[name] if _POLE.fullmatch(end)}
-        return "+" in poles and bool(poles & {"-", "\u2212"})
-
-    return tuple(name for name in unknown if not known or has_poles(name))
+    return tuple(unknown)

@@ -318,11 +318,14 @@ def test_nobody_solders_the_robot_s_plug_before_it_is_known_to_be_the_right_one(
 
 
 def test_what_lies_on_the_battery_s_own_line_waits_with_its_plug(tmp_path: Path) -> None:
-    """The fuse is joined to that line too, and nobody knows yet what the line begins with."""
+    """The fuse is joined to that line too, and nobody knows yet what the line begins with.
+
+    The board waits as well, but for another reason: nothing shows that it gives no power.
+    """
     guide = _guide(tmp_path, "XT60-F")
     named = {one.id for one in plugs.plug_steps(guide)}
     assert named == {"wire_j1_joints", "wire_f1_joints"}
-    assert {one.id for one in guide.wiring if not one.stops} == {"wire_c1_joints", "wire_u1_joints"}
+    assert {one.id for one in guide.wiring if not one.stops} == {"wire_c1_joints"}
 
 
 def test_nobody_is_told_to_do_anything_with_the_battery_s_own_wires(tmp_path: Path) -> None:
@@ -380,7 +383,7 @@ def test_a_contact_is_told_by_the_mark_on_the_part_and_not_by_its_number(tmp_pat
 
 
 def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_path: Path) -> None:
-    guide = power.with_wiring(whole.settled(_guide(tmp_path)))
+    guide = whole.measured_at_the_board(power.with_wiring(whole.settled(_guide(tmp_path))))
     for net in guide.power_nets:
         assert "(J1)" not in (net.returns_at or "")
     assert guide.wiring_checks is not None

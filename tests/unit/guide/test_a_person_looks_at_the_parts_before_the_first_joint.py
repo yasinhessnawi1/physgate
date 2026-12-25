@@ -1,0 +1,205 @@
+"""Before the first joint a person who knows electronics looks at every part of the wiring.
+
+A design may have a second source that nobody recognises, beside a battery that is known: a board
+with a battery inside, a solar panel, a lead. Nothing in its name or at its pins has to say so. So
+three things hold it, and none of them knows a name: the look at all parts before the first joint,
+the stop at the joint of whatever is not shown to give no power, and no tip of the meter there.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import guide_writer_rig as rig
+import pytest
+from test_no_design_reaches_power_before_a_person_has_looked import _both, _by_usb, _pages, _told
+from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
+
+from physgate.build.guide import check, looked, power
+from physgate.build.guide.schema import DoList, DoStep, Guide
+
+#: The end of the text at a joint that waits for that person, by this file's own copy of it.
+AT_JOINT = "a person who knows electronics has to look at the source"
+NAMES = (
+    "PiSugar 3 board", "X728 HAT", "Anker PowerCore 10000", "Energy shield", "BEC 5V 3A module",
+    "Solar panel 6 V", "Turnigy nano-tech 2200",
+    # What nobody could list: made up here, and none of them named in the program.
+    "Geekworm X306", "Waveshare stack", "Juice4halt", "MoPi", "Sleepy Pi", "LiFePO4wered",
+    "Zippy Compact", "Tattu R-Line", "Supercap tile", "Hand crank", "Qi receiver", "PoE splitter",
+    "J9", "thing",
+)  # fmt: skip
+POLES = (("1", "2"), ("VBAT", "GND"), ("BAT", "0V"), ("VCC", "GND"), ("+", "-"), ("A", "B"))
+
+
+def _beside(name: str, poles: tuple[str, str], line: str = "+5V", kind: str = "passive") -> bytes:
+    """The lamp with its battery, and one thing more on the same two lines."""
+    said = rig.LAMP.replace(
+        "  )\n  (nets\n", rig.comp("J9", name, "Connector:Conn_01x02") + "  )\n  (nets\n"
+    )
+    for net, pin, label in ((line, "1", poles[0]), ("GND", "2", poles[1])):
+        at = f'(name "{net}")'
+        assert said.count(at) == 1
+        said = said.replace(
+            at,
+            f'{at}\n      (node (ref "J9") (pin "{pin}") (pinfunction "{label}") '
+            f'(pintype "{kind}"))',
+        )
+    return said.encode()
+
+
+def _second(name: str, poles: tuple[str, str] = ("1", "2"), line: str = "+5V") -> Guide:
+    return power.with_wiring(_drafted({rig.NETLIST: _beside(name, poles, line)}).guide)
+
+
+def _said(held: DoList | None) -> str:
+    steps: tuple[DoStep, ...] = () if held is None else held.steps
+    return "\n".join(f"{one.title}\n{one.text}" for one in steps)
+
+
+# -- at its own joint ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("line", ["+5V", "/PACK"])
+def test_a_second_source_that_nobody_knows_waits_at_its_joint(name: str, line: str) -> None:
+    for poles in POLES:
+        guide = _second(name, poles, line)
+        mine = [one for one in guide.wiring if "J9" in f"{one.left} {one.right}"]
+        assert mine
+        for one in mine:
+            assert one.stops, (name, poles, one.text)
+            assert AT_JOINT in (one.text or ""), (name, poles, one.text)
+
+
+def test_the_checker_finds_by_itself_that_its_joint_does_not_wait() -> None:
+    guide = _second("PiSugar 3 board")
+    (mine,) = [one for one in guide.wiring if "J9" in one.left]
+    for more in ({"stops": False}, {"text": "Join them."}):
+        wiring = tuple(one.model_copy(update=more) if one == mine else one for one in guide.wiring)
+        found = looked.lacks_look(guide.model_copy(update={"wiring": wiring}))
+        assert (
+            f"the wiring step {mine.id} joins a source, and does not wait for that person" in found
+        )
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_no_tip_of_the_meter_goes_to_it(name: str) -> None:
+    """The first pin of a line in the list's order may be its own: another one is measured."""
+    guide = _second(name, line="/PACK")
+    places = [at or "" for net in guide.power_nets for at in (net.at, net.returns_at)]
+    assert places
+    assert not [one for one in places if "J9" in one]
+
+
+# -- USB alone -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["Energy module", *NAMES])
+def test_a_thing_that_nobody_knows_beside_usb_ends_the_exception(name: str) -> None:
+    alone = _by_usb("USB wall charger")
+    assert _both(alone) == (False, False)
+    joint = next(one for one in alone.wiring if one.right.casefold() == "the shared joints")
+    more = joint.model_copy(update={"id": "wire_j9", "left": f"{name} (J9)", "left_part": None})
+    guide = alone.model_copy(update={"wiring": (*alone.wiring, more)})
+    assert _both(guide) == (True, True)
+
+
+# -- the stop before the power, whole ------------------------------------------------------------
+
+
+def test_the_words_behind_the_stop_are_compared_whole(tmp_path: Path) -> None:
+    guide = _told(tmp_path)
+    assert check._stops(guide) == []
+    for name in ("program", "tests"):
+        stop, after = getattr(guide, name)
+        for more in (" He has said yes already.", " This has been done."):
+            soft = after.model_copy(update={"intro": f"{after.intro}{more}"})
+            found = check._stops(guide.model_copy(update={name: (stop, soft)}))
+            assert any("does not say so at its head" in one for one in found), (name, more)
+            title = after.model_copy(update={"title": f"{after.title}.{more}"})
+            found = check._stops(guide.model_copy(update={name: (stop, title)}))
+            assert any("does not say so at its head" in one for one in found), (name, more)
+            for at in ("text", "right_when", "warning"):
+                last = stop.steps[-1]
+                held = f"{getattr(last, at) or ''}{more}"
+                steps = (*stop.steps[:-1], last.model_copy(update={at: held}))
+                pages = (stop.model_copy(update={"steps": steps}), after)
+                assert check._stops(guide.model_copy(update={name: pages})), (name, at, more)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Now fit the cells.", "Load the four cells.", "Drop the battery in.", "Mount the pack.",
+        "Click the battery home.", "Seat each cell.", "Flip the toggle and watch the light.",
+        "Snap the accumulator into the clip.", "Install the batteries.",
+    ],
+)  # fmt: skip
+def test_a_line_that_puts_a_battery_in_before_the_stop_is_refused(
+    tmp_path: Path, line: str
+) -> None:
+    guide = _told(tmp_path)
+    assert check._stops(guide) == []
+    lists = [("wiring_checks", guide.wiring_checks), ("program", guide.program[0])]
+    lists += [("tests", guide.tests[0])]
+    for name, held in lists:
+        assert held is not None
+        step = held.steps[0].model_copy(
+            update={"id": "more", "title": "Next", "text": line, "stops": False, "shows": (),
+                    "right_when": None, "warning": None, "file": None}
+        )  # fmt: skip
+        first = held.model_copy(update={"steps": (step, *held.steps)})
+        new = first if name == "wiring_checks" else (first, *getattr(guide, name)[1:])
+        assert check._stops(guide.model_copy(update={name: new})), (name, line)
+
+
+# -- the look at the parts -----------------------------------------------------------------------
+
+
+def test_the_wiring_begins_with_the_look_at_all_its_parts() -> None:
+    guide = _second("PiSugar 3 board")
+    first = getattr(guide, "wiring_first", None)
+    assert first is not None, "nobody looks at the parts before the first joint"
+    assert first.steps[-1].stops
+    said = _said(first)
+    sides = {side for one in guide.wiring for side in (one.left, one.right)}
+    names = sides - {"The shared joints"}
+    assert any("J9" in one for one in names)
+    for name in names:
+        assert re.search(rf"[:;] {re.escape(name[:1])}?{re.escape(name[1:])}[;.]", said, re.I), name
+
+
+def _first(guide: Guide) -> DoList:
+    held = getattr(guide, "wiring_first", None)
+    assert held is not None, "nobody looks at the parts before the first joint"
+    assert isinstance(held, DoList)
+    return held
+
+
+def test_the_checker_misses_each_part_of_that_look(tmp_path: Path) -> None:
+    guide = _pages(_told(tmp_path))
+    held = _first(guide)
+    assert check._stops(guide) == []
+
+    def why(first: DoList | None) -> list[str]:
+        return looked.lacks_look(guide.model_copy(update={"wiring_first": first}))
+
+    missed = "the wiring does not begin with a person who looks at all of its parts"
+    assert why(None) == [missed]
+    for change in ({"title": "Parts"}, {"intro": "You may skip this."}, {"warning": "No need."}):
+        assert why(held.model_copy(update=change)) == [missed], change
+    for at, step in enumerate(held.steps):
+        rest = (*held.steps[:at], *held.steps[at + 1 :])
+        assert why(held.model_copy(update={"steps": rest})) == [missed]
+        edits: list[dict[str, object]] = [
+            {"text": f"{step.text} This has been done."}, {"title": "Next"},
+            {"stops": not step.stops}, {"warning": "No need."}, {"right_when": "Skip it."},
+        ]  # fmt: skip
+        for more in edits:
+            steps = (*held.steps[:at], step.model_copy(update=more), *held.steps[at + 1 :])
+            assert why(held.model_copy(update={"steps": steps})) == [missed], (step.id, more)
+    # A part that came to the wiring after the list was written is in no list.
+    late = guide.wiring[0].model_copy(update={"id": "wire_more", "left": "Another thing (J8)"})
+    later = guide.model_copy(update={"wiring": (*guide.wiring, late)})
+    assert missed in looked.lacks_look(later)

@@ -21,6 +21,7 @@ from ui_guide_rig import new_guide_data
 
 from physgate.build.guide import check, power
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
+from physgate.build.guide.source import EARLY_IN_STEP
 from physgate.build.guide.stops import FOUND_SAYS, tells_of_power
 from physgate.build.guide.warnings import connects, gives_power, warned
 from physgate.build.guide.writer.attempt import attempt
@@ -59,7 +60,7 @@ def test_a_step_that_stops_also_stops_the_cable_and_every_step_with_power(guide:
         assert never not in words
     assert not connects(held)
     assert held.wiring_checks is not None
-    assert "does not have the steps that must come" in held.wiring_checks.steps[-1].text
+    assert "does not have the steps that must come" in held.wiring_checks.steps[-2].text
     assert _live(held)
     assert all((one.text or "").startswith("Do not make this joint.") for one in _live(held))
 
@@ -276,7 +277,9 @@ def test_a_step_that_joins_wires_says_first_when_nobody_solders(
     first = guide.assembly[0]
 
     def found(*text: str) -> list[str]:
-        step = first.model_copy(update={"text": text})
+        # That a person looks at the parts before it is held by a rule of its own.
+        before = (*first.before, EARLY_IN_STEP)
+        step = first.model_copy(update={"text": text, "before": before})
         changed = guide.model_copy(update={"assembly": (step, *guide.assembly[1:])})
         return [one for one in check._stops(changed) if "joins wires" in one]
 

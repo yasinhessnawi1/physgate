@@ -1208,6 +1208,8 @@ class Guide(_Held):
     joints: Literal["plugged", "soldered"] | None = None
     rails: Annotated[tuple[Rail, ...], Field(max_length=50)]
     wiring: Annotated[tuple[WiringStep, ...], Field(max_length=100)]
+    #: Before the first joint: the parts laid out, and the person who looks at each of them.
+    wiring_first: DoList | None = None
     wiring_checks: DoList | None = None
     program: Annotated[tuple[DoList, ...], Field(max_length=20)]
     tests: Annotated[tuple[DoList, ...], Field(max_length=20)]
@@ -1268,6 +1270,7 @@ _ADDED = frozenset(
         "unshown",
         "unsure",
         "unwired",
+        "wiring_first",
         "wiring_rule_warnings",
     }
 )

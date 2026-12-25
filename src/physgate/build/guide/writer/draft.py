@@ -80,6 +80,7 @@ from physgate.build.guide.schema import (
 from physgate.build.guide.source import (
     PERSON,
     PERSON_TITLE,
+    gives_none,
     is_battery,
     needs_person,
     usb_named,
@@ -1063,7 +1064,8 @@ class _Drafter:
             # its minus measured against itself says nothing.
             live = judged in _POWER_GROUP - {"fuse"}
             last = (one == plug, covered) if back else (covered, one == plug)
-            return live, beside, loose, *last, pin.ref not in self.part_of
+            # What is not shown to give no power is touched only where a line has nothing else.
+            return live, not gives_none(part), beside, loose, *last, pin.ref not in self.part_of
 
         for pin in sorted(net.pins, key=rank):
             one = parts[pin.place.file, pin.ref]
@@ -1191,8 +1193,9 @@ def without_wiring(guide: Guide) -> Guide:
     """``guide`` with nothing in it that leads a person to connect or to power it."""
     return guide.model_copy(
         update={
-            "rails": (), "wiring": (), "wiring_checks": None, "wiring_note": None,
-            "wiring_warning": None, "program": (), "tests": (), "battery_plug": None,
+            "rails": (), "wiring": (), "wiring_first": None, "wiring_checks": None,
+            "wiring_note": None, "wiring_warning": None, "program": (), "tests": (),
+            "battery_plug": None,
             "unmeasured": (),
         }
     )  # fmt: skip

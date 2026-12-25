@@ -475,9 +475,12 @@ def test_the_checks_stand_in_the_order_in_which_nothing_new_can_go_wrong(tmp_pat
 
 
 def test_a_place_that_is_covered_after_its_check_has_the_checks_done_again(tmp_path: Path) -> None:
-    guide = _guide(tmp_path)
+    guide = whole.measured_at_the_board(_guide(tmp_path))
     again = "Cover the last bare places, and listen again"
-    assert again not in _titles(guide), "each line has a pin of a board to measure at"
+    plain = power.checks(guide)
+    assert plain is not None
+    titles = [one.title for one in plain.steps]
+    assert again not in titles, "each line has a pin of a board to measure at"
     leg = next(one for one in guide.wiring if "electrolytic" in one.left)
     at = f"the plus leg of the {leg.left[:1].lower()}{leg.left[1:]}"
     nets = tuple(
@@ -486,10 +489,10 @@ def test_a_place_that_is_covered_after_its_check_has_the_checks_done_again(tmp_p
     held = power.checks(guide.model_copy(update={"power_nets": nets}))
     assert held is not None
     titles = [one.title for one in held.steps]
-    assert titles[-2:] == [again, source.PERSON_TITLE]
+    assert titles[-3:] == [again, power.OFF_TITLE, source.PERSON_TITLE]
     listen = next(one for one in held.steps if "“+5V”" in one.title)
     assert listen.text.endswith(power.LEAVE_BARE)
-    assert at in held.steps[-2].text
+    assert at in held.steps[-3].text
 
 
 def test_cells_with_no_holder_in_the_design_are_asked_about(tmp_path: Path) -> None:
@@ -515,7 +518,12 @@ def test_cells_with_no_holder_in_the_design_are_asked_about(tmp_path: Path) -> N
     assert any("which holder the cells go into" in one for one in questions(without))
     checks = power.checks(without)
     assert checks is not None
-    (asks,) = [one for one in checks.steps if one.title == "Ask where the cells go"]
+    (asks,) = [one for one in checks.steps if one.title == "Stop here: ask where the cells go"]
+    assert asks.stops
+    # Nothing to do stands behind a question: only the two stops that end the list.
+    assert [one.title for one in checks.steps[-3:]] == [
+        asks.title, power.OFF_TITLE, source.PERSON_TITLE,
+    ]  # fmt: skip
     assert asks.text.startswith("Ask someone who knows the design which holder")
     assert not any("empty holder" in one.text for one in checks.steps)
     points = battery.points(without, None, {}, "a.net")
@@ -555,7 +563,7 @@ def test_the_line_on_connecting_nothing_is_written_by_the_guide_s_own_parts() ->
         _part("pack", "bought", category="lithium_battery"), _part("lid", "printed"),
         _part("r", "bought", "resistor", name="Resistor"),
     )  # fmt: skip
-    step = only(AssemblyStep, id="s", before=("Clear the table.",), arrivals=())
+    step = only(AssemblyStep, id="s", before=("Clear the table.",), arrivals=(), text=())
     left = tuple(
         only(Unplaced, part=name, step="s", count=Count(value=n, unit="piece"))
         for name, n in (("pack", 1), ("lid", 1), ("r", 2))
