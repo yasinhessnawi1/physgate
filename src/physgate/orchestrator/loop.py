@@ -3320,16 +3320,34 @@ class Loop:
         """What the reviewer is told of the disputes the subtask took back; ``None`` if halted.
 
         The graph's value is read now: a withdrawal of an earlier attempt whose file is gone read
-        it then, and sizing may have written another since.
+        it then, and sizing may have written another since. A quantity its node no longer has is
+        left out: there is no value to work to. Each withdrawal's own held value is first held to
+        the journal at its revision, as a ruling's is: the replay alone cannot read that value.
         """
+        for attempt in self.state.subtasks[subtask_id].attempts:
+            for back in attempt.changes.withdrawn if attempt.changes is not None else ():
+                was = back.held.position
+                again = self._held_at(subtask_id, was.node_id, was.name, back.held.revision)
+                if again is None:
+                    return None
+                if again != back.held:
+                    detail = (
+                        f"journal revision {back.held.revision} does not hold the value its "
+                        "withdrawal holds"
+                    )
+                    self._incident(subtask_id, "foreign_journal_line", detail)
+                    return None
         shown = []
+        head = self.state.journal_head
         for one in self.state.withdrawn(subtask_id):
-            held = self._held_at(
-                subtask_id, one.held.node_id, one.held.name, self.state.journal_head
-            )
-            if held is None:
+            try:
+                held = self._read_held(one.held.node_id, one.held.name, head)
+            except (DesignStateError, ValueError) as exc:
+                detail = f"{one.held.node_id} at journal revision {head}: {exc}"
+                self._incident(subtask_id, "foreign_journal_line", detail)
                 return None
-            shown.append(one.model_copy(update={"held": held.position}))
+            if held is not None:
+                shown.append(one.model_copy(update={"held": held.position}))
         return tuple(shown)
 
     def _arbitrate(self, subtask_id: str, attempt: int, gate: GateResult | None) -> bool:
@@ -3379,21 +3397,33 @@ class Loop:
         contract definition every contract result carries.)
         """
         try:
-            lines = [ln for ln in self._graph.records_after(0) if ln.rev <= head]
-            if not lines or lines[-1].rev != head:
-                msg = "the canonical journal ends before the revision the run records"
-                raise StoreStaleError(msg, revision=str(head))
-            line = {ln.node_id: ln for ln in lines}.get(node)
-            found = validate_node(line.payload).quantities.get(name) if line is not None else None
-            if line is not None and found is not None:
-                position = QuantityRef(node_id=node, name=name, value=found.value, unit=found.unit)
-                by = {"source": found.source, "written_by": found.written_by}
-                return Held(position=position, revision=line.rev, **by)
+            held = self._read_held(node, name, head)
+            if held is not None:
+                return held
             detail = f"the journal holds no {name} of {node} at revision {head}"
         except (DesignStateError, ValueError) as exc:
             detail = f"{node} at journal revision {head}: {exc}"
         self._incident(subtask_id, "foreign_journal_line", detail)
         return None
+
+    def _read_held(self, node: str, name: str, head: int) -> Held | None:
+        """Quantity ``name`` of ``node`` at journal revision ``head``; ``None`` if it has none.
+
+        Raises:
+            DesignStateError: the journal cannot be read, or ends before ``head``.
+            ValueError: the node's line is no node.
+        """
+        lines = [ln for ln in self._graph.records_after(0) if ln.rev <= head]
+        if not lines or lines[-1].rev != head:
+            msg = "the canonical journal ends before the revision the run records"
+            raise StoreStaleError(msg, revision=str(head))
+        line = {ln.node_id: ln for ln in lines}.get(node)
+        found = validate_node(line.payload).quantities.get(name) if line is not None else None
+        if line is None or found is None:
+            return None
+        position = QuantityRef(node_id=node, name=name, value=found.value, unit=found.unit)
+        by = {"source": found.source, "written_by": found.written_by}
+        return Held(position=position, revision=line.rev, **by)
 
     def _held_holds(self, subtask_id: str, now: AttemptState | None = None) -> bool:
         """Each ruling's held value is what the journal gives at its ruling's head; False if halted.

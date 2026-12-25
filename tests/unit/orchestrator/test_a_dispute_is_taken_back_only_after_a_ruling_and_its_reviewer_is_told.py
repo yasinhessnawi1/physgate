@@ -25,6 +25,7 @@ from arbitration_runs import (  # noqa: E402
     BIG,
     BUS,
     CANARIES,
+    CLOSING,
     NODE,
     RAIL,
     TWO,
@@ -46,6 +47,7 @@ from physgate.orchestrator.arbitration import Held  # noqa: E402
 from physgate.orchestrator.events import (  # noqa: E402
     ArbitrationDecided,
     AttemptRejected,
+    AttemptReturned,
     DisputeRecorded,
     Escalated,
     Event,
@@ -170,44 +172,55 @@ def test_a_dispute_taken_back_beside_one_that_stands_leaves_the_other_to_its_rul
     assert not reviewed(rig)
 
 
+def _sized_again(rig: Rig, node: dict[str, Any]) -> list[Event]:
+    """Attempt 2 takes the current back and its review rejects it; then sizing writes ``node``.
+
+    Attempt 3 repeats the voltage's dispute, a person chooses its value, and sizing's closing pass
+    writes the node before attempt 3 returns to its check.
+    """
+    assert isinstance(rig.diff, JournalGraph)
+    rig.diff.writes["zc"] = [node]
+    driven(rig, lambda r: run(r, plan=CLOSING))
+    assert withdrawn(events_of(rig), 2) == ["peak_current"]
+    chose(rig.run_dir, "domain", "take it")
+    driven(rig, resume)
+    return events_of(rig)
+
+
 @pytest.mark.parametrize(
     ("last", "taken_back"),
     [
         (None, True),
         (SAME_RAIL, True),
         (SAME_RAIL.model_copy(update={"reason": "I still want 3 A"}), False),
-        (dispute("peak_current", 4, "A"), False),
     ],
-    ids=["its file gone", "left as it was", "another reason", "another value"],
+    ids=["its file gone", "left as it was", "another reason"],
 )
 def test_a_withdrawal_left_as_it_was_stands_when_sizing_writes_another_value(
     tmp_path: Path, last: Any, taken_back: bool
 ) -> None:
-    # Attempt 2 takes the dispute back and its review rejects it; the graph then holds 9 A.
-    rig = rig_of(
-        tmp_path / "run",
-        review=["pass", "fail"],
-        script=[(RAIL,), (SAME_RAIL,), (last,) if last else ()],
-    )
-    graph, review = rig.diff, rig.reviewer.review
-    assert isinstance(graph, JournalGraph)
+    third = (last, BUS) if last else (BUS,)
+    rig = rig_of(tmp_path / "run", review=["pass", "fail"], script=[TWO, (SAME_RAIL,), third])
+    events = _sized_again(rig, bus(24, 9))
+    assert withdrawn(events, 3) == (["peak_current"] if taken_back and last else [])
+    # Once back at its check: the voltage's choice, and the current's dispute where it is one again.
+    back = next(i for i, e in enumerate(events) if isinstance(e, AttemptReturned))
+    assert levels(events[back:]) == [*([] if taken_back else [(3, "queue")]), (3, "person")]
+    held = [(w.disputed.value, w.held.value) for a in reviewed(rig) for w in a.withdrawn]
+    assert held == ([(5, 3), (5, 9)] if taken_back else [(5, 3)])
+    assert refusal(events) is None
 
-    def then_resized(artefact: Any) -> Any:  # noqa: ANN401 - the reviewer port's types
-        if artefact.subtask_id == "s1":
-            graph.journal[1] = JournalLine(
-                rev=2, op="write", node_id=NODE, version=2, payload=bus(BIG, 9)
-            )
-        return review(artefact)
 
-    setattr(rig.reviewer, "review", then_resized)  # noqa: B010 - sizing's write, at the review
-    driven(rig)
-    events = events_of(rig)
-    assert withdrawn(events, 2) == ["peak_current"]
-    assert bool(withdrawn(events, 3)) is (taken_back and last is not None)
-    assert bool(of(events, Escalated)) is not taken_back
-    if taken_back:
-        held = [(w.disputed.value, w.held.value) for a in reviewed(rig) for w in a.withdrawn]
-        assert held == [(5, 3), (5, 9)]
+def test_a_quantity_sizing_no_longer_writes_is_left_out_of_what_the_reviewer_is_told(
+    tmp_path: Path,
+) -> None:
+    rig = rig_of(tmp_path / "run", review=["pass", "fail"], script=[TWO, (SAME_RAIL,), (BUS,)])
+    node = bus(24, 9)
+    del node["quantities"]["peak_current"]
+    events = _sized_again(rig, node)
+    assert [e.detail for e in events if isinstance(e, Incident)] == []
+    assert [[w.held.name for w in a.withdrawn] for a in reviewed(rig)] == [["peak_current"], []]
+    assert of(events, Merged)
     assert refusal(events) is None
 
 
@@ -222,8 +235,6 @@ def test_a_quantity_disputed_again_after_a_withdrawal_goes_to_a_person_and_ends_
 
 
 def test_a_value_a_person_chose_is_ruled_as_theirs_and_is_no_withdrawal(tmp_path: Path) -> None:
-    from arbitration_runs import CLOSING
-
     # The closing pass writes the domain's two values, and the disputed attempt returns.
     rig = rig_of(tmp_path / "run", script=[TWO])
     driven(rig, lambda r: run(r, plan=CLOSING))
@@ -269,6 +280,41 @@ def test_a_run_that_halts_while_the_graph_s_value_is_read_writes_no_change_check
     events = events_of(rig)
     assert [e.cause for e in events if isinstance(e, Incident)] == ["foreign_journal_line"]
     assert of(events, ProposalsChecked, 1) and not of(events, ProposalsChecked, 2)
+    assert refusal(events) is None
+
+
+@pytest.mark.parametrize(
+    ("moved", "said"),
+    [
+        (bus(BIG, 9), "does not hold the value its withdrawal holds"),
+        (None, "the canonical journal ends before"),
+    ],
+    ids=["another value", "its line gone"],
+)
+def test_a_withdrawal_whose_value_the_journal_does_not_hold_halts_the_run_before_a_review(
+    tmp_path: Path, moved: dict[str, Any] | None, said: str
+) -> None:
+    # The journal line the withdrawal read is not the same by the time the reviewer is told.
+    rig = rig_of(tmp_path / "run", script=[TWO, SAME])
+    graph = rig.diff
+    assert isinstance(graph, JournalGraph)
+    records = graph.records_after
+
+    def changed(revision: int) -> list[Any]:
+        if not of(events_of(rig), ProposalsChecked, 2):
+            return records(revision)
+        lines = [graph.journal[0]]
+        if moved is not None:
+            lines.append(JournalLine(rev=2, op="write", node_id=NODE, version=2, payload=moved))
+        return [line for line in lines if line.rev > revision]
+
+    setattr(graph, "records_after", changed)  # noqa: B010 - the journal is not the one read
+    driven(rig)
+    events = events_of(rig)
+    halted = [e for e in events if isinstance(e, Incident)]
+    assert [e.cause for e in halted] == ["foreign_journal_line"]
+    assert said in halted[0].detail
+    assert not reviewed(rig)
     assert refusal(events) is None
 
 
