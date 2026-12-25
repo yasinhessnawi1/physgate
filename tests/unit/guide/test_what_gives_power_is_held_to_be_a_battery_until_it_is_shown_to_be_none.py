@@ -14,6 +14,7 @@ from pathlib import Path
 import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
+from guide_writer_rig import only
 from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _part
 from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import (
     FUSE,
@@ -31,8 +32,16 @@ from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import (
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
 from physgate.build.guide import check, plugs, power, source
-from physgate.build.guide.cutting import nothing_joined
-from physgate.build.guide.schema import Figure, Guide, Safety
+from physgate.build.guide.cutting import CELLS_OUT, nothing_joined, with_cells_out
+from physgate.build.guide.schema import (
+    AssemblyStep,
+    Count,
+    Figure,
+    Guide,
+    Safety,
+    Unplaced,
+    Volts,
+)
 from physgate.build.guide.stops import questions
 from physgate.build.guide.warnings import faults, required, warned
 from physgate.build.guide.writer import battery, netlist
@@ -192,6 +201,9 @@ def test_the_line_back_is_known_by_the_minus_of_the_battery_where_its_name_says_
     tmp_path: Path,
 ) -> None:
     said = _netlist("XT60-M", "XT60").decode().replace('(name "GND")', '(name "/PACK_NEGATIVE")')
+    # Of the writer alone first: no checker has been asked.
+    alone = _drafted({rig.NETLIST: said.encode()}).guide
+    assert {one.returns for one in alone.power_nets} == {"/PACK_NEGATIVE"}
     guide = _guide(tmp_path, also={rig.NETLIST: said.encode()})
     assert {one.returns for one in guide.power_nets} == {"/PACK_NEGATIVE"}
     colours = {wire.end: wire.colour for one in guide.wiring for wire in one.wires}
@@ -428,6 +440,17 @@ def test_no_tip_of_the_meter_goes_to_a_battery_that_may_be_connected(tmp_path: P
         for near in ("(J1)", "(F1)", "(BT1)", "“/PACK”", "end of the battery", "in its plug"):
             assert near not in one, one
     assert not any("ends of the battery" in one for one in said)
+    # Before the fuse nothing is measured, not even at a pin of a board.
+    pin = "“VBAT” of the lamp board (U1)"
+    early = tuple(
+        one.model_copy(update={"at": pin, "volts": Volts(value=7.4, unit="V")})
+        for one in guide.power_nets
+    )
+    assert "/PACK" in {one.name for one in early}
+    held = power.tests(guide.model_copy(update={"power_nets": early}))
+    assert held is not None
+    titles = [one.title for one in held.steps if one.title.startswith("Measure the supply")]
+    assert titles == ["Measure the supply “+5V”"]
     # A place at the fuse or without a name is as near, and then nobody measures.
     for at in ("end 1 of the fuse 2 A (F1)", "end 2 of the fuse 2 A (F1)", None):
         nets = tuple(one.model_copy(update={"at": at}) for one in guide.power_nets)
@@ -524,6 +547,27 @@ def test_every_step_that_brings_something_of_the_power_says_to_connect_nothing_t
             assert found == [
                 f"the step {step.id} does not say to connect nothing to what it brings of the power"
             ]
+
+
+def test_the_line_on_connecting_nothing_is_written_by_the_guide_s_own_parts() -> None:
+    """Of the words alone: here no rule of the checker has been asked yet."""
+    parts = (
+        _part("pack", "bought", category="lithium_battery"), _part("lid", "printed"),
+        _part("r", "bought", "resistor", name="Resistor"),
+    )  # fmt: skip
+    step = only(AssemblyStep, id="s", before=("Clear the table.",), arrivals=())
+    left = tuple(
+        only(Unplaced, part=name, step="s", count=Count(value=n, unit="piece"))
+        for name, n in (("pack", 1), ("lid", 1), ("r", 2))
+    )
+    guide = only(Guide, parts=parts, instances=(), assembly=(step,), unplaced=left)
+    (done,) = with_cells_out(guide).assembly
+    assert done.before == (
+        CELLS_OUT, "Connect nothing yet to the pack and the 2 resistors.", "Clear the table.",
+    )  # fmt: skip
+    # Said again of what was written already, it stands there once.
+    (again,) = with_cells_out(guide.model_copy(update={"assembly": (done,)})).assembly
+    assert again.before == done.before
 
 
 def test_the_records_of_a_fuse_and_a_plug_are_there_to_be_read() -> None:
