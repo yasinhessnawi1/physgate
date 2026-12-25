@@ -89,6 +89,7 @@ from physgate.build.guide.writer.facts import (
     MadePiece,
     _Held,
 )
+from physgate.build.guide.writer.facts import Figure as Stated
 from physgate.build.guide.writer.mates import Stand, stands
 from physgate.build.guide.writer.meshes import (
     Hole,
@@ -1633,18 +1634,23 @@ def _drawing_of(one: Bought, collected: Collected) -> Drawing | None:
     return next((e.drawing for (_, n), e in CATALOGUE.items() if n == one.part), None)
 
 
+def _figure(said: Stated | None) -> Figure | None:
+    return None if said is None else Figure(value=float(said.value), unit=said.unit)
+
+
 def safety_of(found: Judged) -> Safety | None:
     """What a part was judged to be, as the guide states it."""
     if found.category is None:
         return None
-    said = found.rating
     legs = None
     if found.plus is not None and found.minus is not None:
         legs = Polarity(plus=found.plus, minus=found.minus)
     return Safety(
         category=found.category,
-        rating=None if said is None else Figure(value=float(said.value), unit=said.unit),
+        rating=_figure(found.rating),
         polarity=legs,
+        breaks=_figure(found.breaks),
+        can_give=_figure(found.can_give),
     )
 
 

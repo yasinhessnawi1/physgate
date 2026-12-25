@@ -441,6 +441,8 @@ RATED: Mapping[str, str] = {
     "lithium_battery": "V",
     "supply": "V",
 }
+#: The categories whose parts give a current of their own.
+_GIVES = ("battery", "lithium_battery")
 #: The rules of the table, by name. A warning's words are the table's own, never a guide's.
 RuleName = Literal[
     "battery_unplugged",
@@ -472,6 +474,11 @@ class Safety(_Held):
     #: The rating the design states; none where it states none, and the guide then says so.
     rating: Figure | None = None
     polarity: Polarity | None = None
+    #: The most direct current a fuse can cut off, by the design's records; none where they do not
+    #: say it, or say it of alternating current alone.
+    breaks: Figure | None = None
+    #: The most current a battery gives, by the design's records.
+    can_give: Figure | None = None
 
     @model_validator(mode="after")
     def _of_its_category(self) -> Self:
@@ -481,6 +488,10 @@ class Safety(_Held):
         if self.polarity is not None and self.category != "polarised_capacitor":
             msg = "only a polarised capacitor says which leg goes to which net"
             raise ValueError(msg)
+        for held, kinds in ((self.breaks, ("fuse",)), (self.can_give, _GIVES)):
+            if held is not None and (held.unit != "A" or self.category not in kinds):
+                msg = "a fuse says what current it breaks and a battery what it gives, in A"
+                raise ValueError(msg)
         return self
 
 
@@ -1121,6 +1132,17 @@ class Listed(_Held):
     what: Line
 
 
+class BatteryPlug(_Held):
+    """The robot's own plug for the battery, as the design's records have it."""
+
+    #: What the pictures of the wiring call it; none where the design lists none.
+    name: Line | None
+    #: Whether it goes together with the plug of a LiPo pack, which has the half of an XT60 pair
+    #: with two holes: ``fit`` where the robot has the half with pins, ``same`` where it has the
+    #: one with holes too, ``not_told`` where the records do not say. None of any other battery.
+    halves: Literal["fit", "not_told", "same"] | None
+
+
 class Guide(_Held):
     """The whole build guide."""
 
@@ -1167,6 +1189,8 @@ class Guide(_Held):
     wiring_rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
     #: The nets that feed something, each checked with a meter before any power.
     power_nets: Annotated[tuple[PowerNet, ...], Field(max_length=50)] = ()
+    #: None where the design has no such plug, or no battery.
+    battery_plug: BatteryPlug | None = None
     #: The parts with a danger in how they are powered that the design's wiring list leaves out.
     unwired: Annotated[tuple[Id, ...], Field(max_length=50)] = ()
     #: How the wires are joined; none where the design does not record it.
@@ -1209,8 +1233,11 @@ class Guide(_Held):
 #: version would escape the rules that came with it.
 _ADDED = frozenset(
     {
+        "battery_plug",
         "before",
         "blocked",
+        "breaks",
+        "can_give",
         "found_after",
         "joints",
         "making",

@@ -284,6 +284,10 @@ _RATINGS: Mapping[SafetyCategory, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "fuse": ("A", (("rated_current", "current_rating"),)),
     "supply": ("V", (("output_voltage",), ("rated_voltage", "supply_voltage"))),
 }
+#: What a record calls the most current that a fuse can cut off, and the most a battery gives.
+_BREAKS = re.compile(r"(?:^|_)(?:break|interrupt)(?:ing)?(?:_|$)")
+_OF_AC = re.compile(r"(?:^|_)\d*v?ac(?:_|$)")
+_GIVES = re.compile(r"(?:^|_)discharge(?:_|$)")
 #: What every record of a part states, by the rating's name: one figure for each that differs.
 Stated = Mapping[str, tuple[Figure, ...]]
 
@@ -410,6 +414,40 @@ def rating_of(
     return None, tuple(Figure(value=one, unit=unit) for one in sorted(frozenset.union(*sources)))
 
 
+def _amperes(
+    stated: Stated, name: re.Pattern[str], never: re.Pattern[str] | None = None
+) -> list[float]:
+    """What the records state in amperes under a name that has ``name`` in it, and not ``never``."""
+    return [
+        round(one.value * _SCALE[one.unit[:-1]], 9)
+        for said, figures in stated.items()
+        if name.search(said) and (never is None or never.search(said) is None)
+        for one in figures
+        if one.unit in ("A", "mA", "kA") and one.value > 0
+    ]
+
+
+def breaks_of(stated: Stated) -> Figure | None:
+    """The most current a fuse can cut off from a battery: the least that any record says of it.
+
+    What is said of alternating current holds for no battery: that current stops by itself many
+    times a second, and a battery's does not.
+    """
+    said = _amperes(stated, _BREAKS, _OF_AC)
+    return Figure(value=min(said), unit="A") if said else None
+
+
+def breaks_ac(stated: Stated) -> bool:
+    """Whether the records say what a fuse cuts off, and only of alternating current."""
+    return breaks_of(stated) is None and bool(_amperes(stated, _BREAKS))
+
+
+def can_give_of(stated: Stated) -> Figure | None:
+    """The most current a battery gives, by its records: the most that any of them says."""
+    said = _amperes(stated, _GIVES)
+    return Figure(value=max(said), unit="A") if said else None
+
+
 def _drawn(wired: Iterable[WiredPart]) -> set[SafetyCategory]:
     """What the symbols of the components are, where this reader knows them."""
     found: set[SafetyCategory] = set()
@@ -491,4 +529,8 @@ def judge(
     plus, minus = legs.pop() if len(legs) == 1 else (None, None)
     if plus is None or minus is None:
         plus = minus = None
-    return Judged(category=category, rating=rating, over=over, plus=plus, minus=minus, why=why)
+    return Judged(
+        category=category, rating=rating, over=over, plus=plus, minus=minus, why=why,
+        breaks=breaks_of(stated) if category == "fuse" else None,
+        can_give=can_give_of(stated) if category in ("battery", "lithium_battery") else None,
+    )  # fmt: skip
