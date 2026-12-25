@@ -906,6 +906,8 @@ def step_words(
         title = f"Put {_some(main or put)} in place"
     elif glued:
         title = f"Stick {_some([one for them in glued.values() for one in them])} in place"
+    elif left_out and all(one.id in bare for one in left_out):
+        title = f"Ask which holder to get for {_some([(one, None) for one in left_out])}"
     elif left_out:
         title = f"Ask where to put {_some([(one, None) for one in left_out])}"
     elif small:

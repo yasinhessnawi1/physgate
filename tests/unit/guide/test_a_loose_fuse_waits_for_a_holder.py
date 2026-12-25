@@ -124,6 +124,15 @@ def test_one_that_has_a_place_stops_its_step_too() -> None:
     assert not fixed.step_words({"f": fuse}, {"f1": "f"}, (), [], Held()).stops
 
 
+def test_a_step_that_brings_no_more_than_the_fuse_is_named_for_its_question() -> None:
+    fuse = _part("f", "bought", "cartridge_fuse", category="fuse", name="Fuse")
+    pack = _part("p", "bought", name="Clamp")
+    alone = fixed.step_words({"f": fuse}, {}, (), [fuse], Held(), bare={"f"})
+    assert alone.title == "Ask which holder to get for the fuse"
+    both = fixed.step_words({"f": fuse, "p": pack}, {}, (), [fuse, pack], Held(), bare={"f"})
+    assert both.title.startswith("Ask where to put ")
+
+
 def test_the_joints_to_it_wait_for_a_holder(guide: Guide) -> None:
     name = _fuse(guide)
     joints = [one for one in guide.wiring if name in (one.left_part, one.right_part)]
