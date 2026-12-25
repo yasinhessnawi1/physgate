@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Literal
 
 from physgate.orchestrator.events import ReleasedPart, StatedValue
 from physgate.orchestrator.exceptions import OrchestratorError
-from physgate.orchestrator.plan import MAX_COMPONENTS, scale_now
+from physgate.orchestrator.plan import MAX_COMPONENTS
 
 if TYPE_CHECKING:
     from physgate.orchestrator.plan import Component, PieceCount
@@ -108,7 +108,8 @@ def parts_choices(state: RunState) -> Mapping[str, Choice]:
     if released is None:
         msg = "the run asks which parts a person has, and its parts are not released yet"
         raise PartsChoiceError(msg)
-    most = MAX_COMPONENTS * scale_now()
+    # The run's own size, from its first line: a reader's process sets no scale of its own.
+    most = MAX_COMPONENTS * state.plan_scale
     if len(released.components) > most:
         msg = f"the release names more components than the {most} a plan may hold"
         raise PartsChoiceError(msg, components=str(len(released.components)))
