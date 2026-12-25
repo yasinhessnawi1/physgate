@@ -208,8 +208,19 @@ def in_part(run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def counts(run: dict[str, Any]) -> bool:
+    """Whether the board gave an account of a run, and its firmware used nothing not modelled.
+
+    Of any other run no trace says what is wrong with the robot. A run that says nothing of it was
+    calculated by code that always gave the account.
+    """
+    return bool(run.get("firmware_did_what_is_not_modelled", []) == [])
+
+
 def _signs(run: dict[str, Any]) -> list[dict[str, Any]]:
     """The traces of a run that hold one part against what it should have given, and did not."""
+    if not counts(run):
+        return []
     return [check for check in run["left"] if check["points"] and check["unsound"]]
 
 

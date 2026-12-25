@@ -327,7 +327,12 @@ def spoiled(seen: Seen) -> list[str]:
         )
     if not seen.check_ready:
         found.append("the firmware's own self-check never read as passed")
-    if seen.unmodelled:
+    if seen.unmodelled is None:
+        found.append(
+            "the simulated board gave no account of the run, so it is not known whether the "
+            "firmware used something it does not model"
+        )
+    elif seen.unmodelled:
         found.append(
             "the firmware used what the simulated board does not model "
             f"({', '.join(seen.unmodelled)}), so the run does not show what the real one does"
@@ -339,7 +344,9 @@ def outcome(seen: Seen) -> dict[str, str]:
     """Whether the robot stood, fell, or neither can be said, and why.
 
     A fall that was seen is a fall whatever came after it, but not where the firmware used what
-    the board does not model: there neither a fall nor standing is the firmware's own. Standing
+    the board does not model: there neither a fall nor standing is the firmware's own. A board
+    that gave no account cut the run short, and a fall before that is still a fall; what is not
+    known of it is told (:func:`spoiled`), and such a fall proves no cause. Standing
     is said only of a run that was simulated whole, with nothing in it that would have stopped
     the built robot; everything else is not decided, and none of it reads as standing.
     """

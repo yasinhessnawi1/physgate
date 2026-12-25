@@ -21,7 +21,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from loop import ON, simulation_files  # noqa: E402 - the line above finds it
-from verdict import felled, never_acted  # noqa: E402
+from verdict import counts, felled, never_acted  # noqa: E402
 
 #: How a person says a setting, and how they find out on the bench which one is true.
 WORDS: dict[str, Callable[[str], str]] = {
@@ -267,7 +267,13 @@ def _what_happened(run: dict[str, Any]) -> str:
     if value == FELL:
         fell = _quantity(measured["body_first_touched_the_floor"])
         before = " before anything was done to it" if run["fell_before_anything_was_done"] else ""
-        return f"Fell{before}. Its body touched the floor after {fell}, and {motors}."
+        unknown = (
+            " The simulated board gave no account of the run, so it is not known whether the "
+            "firmware used something it does not model."
+            if measured.get("firmware_used_unmodelled", []) is None
+            else ""
+        )
+        return f"Fell{before}. Its body touched the floor after {fell}, and {motors}.{unknown}"
     if laid is not None and laid["given"] and not measured["spoiled_by"]:
         if not laid["on_the_floor_in_the_hand"]:
             return "The hand did not get it onto the floor, so nothing was seen of it lying there."
@@ -396,7 +402,13 @@ def _left(check: dict[str, Any]) -> str:
 
 
 def _pointer(run: dict[str, Any]) -> str:
-    """Where to look first, or the traces that left their limits; never nothing where some did."""
+    """Where to look first, or the traces that left their limits; never nothing where some did.
+
+    But nothing of a run that does not count (:func:`verdict.counts`): its traces show what the
+    simulated board made of the firmware and not what is wrong with the robot.
+    """
+    if not counts(run):
+        return ""
     left = [check for check in run["left"] if not check["made_to"]]
     if not left:
         only = "; ".join(map(escape, run.get("left_only_otherwise", [])))
@@ -2063,7 +2075,9 @@ def _scenes(report: dict[str, Any]) -> str:
                     " ".join(filter(None, [_what_happened(run), _why(run)])),
                 ),
                 _plots(run, report["limits"]),
-                _tag("p", "Limits it left, in order:") + _list(crossed)
+                _tag("p", "The run does not count, so no trace of it is held to its limit.")
+                if not counts(run)
+                else _tag("p", "Limits it left, in order:") + _list(crossed)
                 if crossed
                 else _tag("p", "No trace left its limit."),
                 _again(run),
@@ -2096,6 +2110,8 @@ def _faults(report: dict[str, Any]) -> str:
         says = _mark(run)
         if run["as_the_design_wants"]:
             where = "nothing: it looks healthy"
+        elif not counts(run):
+            where = "nowhere: the run does not count"
         elif first is not None:
             right = "" if first["role"] == run["whose"] else f" (wrong: it is {run['whose']})"
             where = f"{_tag('b', escape(first['role']))}: {_left(first)}{escape(right)}"

@@ -360,6 +360,7 @@ def run(job):
     ran["measured"]["outcome"]["value"] = "stood" if good else says.get("else", "fell")
     if says.get("else") == "not decided":
         ran["measured"]["let_go_after_power_on"] = None
+    if says.get("else"):
         ran["measured"] |= says["measured"]
     return {**ran, "firmware": job.firmware, "setting": job.setting,
             "scenario": job.scenario.name, "faults": [], "whose": None,
@@ -446,6 +447,10 @@ def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_i
     ):
         unseen = {"else": "not decided", "measured": measured}
         assert bool(proven(unseen, {"ways": ways[:1]})[1]) is proves, measured
+    # A fall in a run the board gave no account of may come of what the board does not model.
+    for account, proves in (([], True), (None, False)):
+        fell = {"else": "fell", "measured": {"firmware_used_unmodelled": account}}
+        assert bool(proven(fell, {"ways": ways[:1]})[1]) is proves, account
     # Nothing binds a program that was not built here to the sources that differ.
     for built in ((), ("old",), ("new",)):
         assert proven({}, {"ways": ways[:2]}, built)[1] == []
@@ -821,6 +826,35 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     assert f"But: {told}" in table[0] and "as the design wants" in table[0]
     assert f"Cause not clear. Out of limits first: {told}" in table[1]
     assert "the robot does not balance" in three and "it stood in none" in three
+
+
+def test_a_run_that_does_not_count_shows_no_trace_and_no_place_to_look(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    trace = {
+        "key": "mounting", "role": "firmware, a sensor or its wiring", "what": "the sensor's seat",
+        "points": True, "limit": stated(1, "deg"), "worst": stated(90, "deg"), "made_to": False,
+        "unsound": True, "left_its_limit_after_let_go": stated(1, "s"),
+    }  # fmt: skip
+    pages = []
+    for used in ([], ["mpu6050:0x06"], None):
+        found = copy.deepcopy(report[0])
+        for one in (found["runs"][0], found["faults"]["runs"][0]):
+            one |= {"left": [trace], "look_first_at": None, "as_the_design_wants": None,
+                    "firmware_did_what_is_not_modelled": used,
+                    "left_only_otherwise": ["the floor's force"]}  # fmt: skip
+            one["measured"] |= {
+                "firmware_used_unmodelled": used,
+                "outcome": {"value": "fell", "reason": "seen"},
+                "body_first_touched_the_floor": stated(1, "s"),
+            }
+        pages += _pages(tmp_path, found)
+    counts, used_more, unknown = pages
+    assert counts.count("the sensor&#x27;s seat") == 3, "the table, the details and the faults"
+    for page in (used_more, unknown):
+        assert "the sensor&#x27;s seat" not in page and "But modelled otherwise" not in page
+    assert "it is not known whether the firmware used" in unknown
+    assert "it is not known whether the firmware used" not in counts + used_more
 
 
 def test_no_way_that_surely_stands_is_told_as_no_promise_and_never_as_balancing(

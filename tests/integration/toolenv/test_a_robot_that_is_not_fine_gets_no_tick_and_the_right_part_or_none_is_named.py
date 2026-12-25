@@ -190,6 +190,7 @@ def run(verdict: bool | None = False, *traces: Any, **more: Any) -> dict[str, An
         "as_the_design_wants": verdict,
         "left": [{"unsound": True, "made_to": False, **trace} for trace in traces],
         "look_first_at": None,
+        "firmware_did_what_is_not_modelled": [],
         **more,
     }
 
@@ -201,6 +202,20 @@ faults, one = json.loads(sys.argv[2])
 may = may_point(faults)
 out([may, (pointer(one, may) or {}).get("key")])
 """
+
+
+@pytest.mark.parametrize("used", [["mpu6050:0x06"], None])
+def test_a_run_whose_firmware_was_not_wholly_modelled_names_no_part_and_vouches_for_no_trace(
+    used: list[str] | None,
+) -> None:
+    broken, one = run(False, COUNT, whose=SIGNALS), run(None, COUNT)
+    assert ask(POINT, json.dumps([[broken], one])) == [["count left"], "count left"]
+    not_so = {"firmware_did_what_is_not_modelled": used}
+    assert ask(POINT, json.dumps([[broken], one | not_so])) == [["count left"], None]
+    assert ask(POINT, json.dumps([[broken | not_so], one])) == [[], None]
+    # Nor does it take from a trace what a run that counts has shown.
+    other = run(False, COUNT, whose=ELECTRICAL) | not_so
+    assert ask(POINT, json.dumps([[broken, other], one])) == [["count left"], "count left"]
 
 
 @pytest.mark.parametrize(

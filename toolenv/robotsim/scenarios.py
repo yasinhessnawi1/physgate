@@ -71,6 +71,7 @@ from report import write_page  # noqa: E402
 from traces import LIMITS, Traces, read_limits  # noqa: E402
 from verdict import (  # noqa: E402
     agreed,
+    counts,
     crossed,
     fell_before,
     in_part,
@@ -810,6 +811,7 @@ def simulate_case(
                     "as_the_design_wants": found["as_the_design_wants"],
                     "why": found["why"],
                     "outcome": found["measured"]["outcome"]["value"],
+                    "firmware_did_what_is_not_modelled": found["firmware_did_what_is_not_modelled"],
                     "left": {c["key"]: c["what"] for c in found["left"] if not c["made_to"]},
                     "let_go_after_power_on": found["measured"]["let_go_after_power_on"],
                     "in_the_hand": found["measured"]["in_the_hand"],
@@ -818,7 +820,9 @@ def simulate_case(
         for at, came_out in others.items():
             told = runs[at]
             told["modelled_otherwise_too"] = came_out
-            told["left"], told["left_only_otherwise"] = shared(told["left"], came_out)
+            told["left"], told["left_only_otherwise"] = shared(
+                told["left"], [other for other in came_out if counts(other)]
+            )
             told["as_the_design_wants"], told["flips_with"] = agreed(
                 told["as_the_design_wants"], came_out
             )
@@ -965,7 +969,9 @@ def simulate_case(
                 left = [
                     one
                     for one, run in zip(left, found, strict=True)
-                    if run["measured"]["outcome"]["value"] != FELL
+                    # A fall in a run the board gave no account of proves nothing.
+                    if run["measured"]["firmware_used_unmodelled"] is None
+                    or run["measured"]["outcome"]["value"] != FELL
                     and (
                         run["measured"]["let_go_after_power_on"]
                         or run["measured"]["spoiled_by"]
