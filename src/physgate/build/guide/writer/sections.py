@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -29,7 +30,7 @@ from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touch
 from physgate.build.guide.cutting import cuts
 from physgate.build.guide.hazards import OF_A_BATTERY, dangers
 from physgate.build.guide.power import BY_CODE
-from physgate.build.guide.said import is_power, the
+from physgate.build.guide.said import is_power, short_name, the
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
     MOST_UNSHOWN,
@@ -1143,7 +1144,8 @@ class Building:
                 acts = ordered.given.steps[at].actions
                 laid = next(n for n, one in enumerate(acts) if one.do == "lay_down")
                 refused.append(Fault(at, why, action=laid))
-        done = self._told_apart(done, subjects, ordered.given.front)
+        apart_told = self._told_apart(done, subjects, ordered.given.front)
+        done = self._more_of(done, apart_told, brings)
         self._first_in = first_in
         self.left_out = (*self._no_front, *open_)[:MOST_REASONS]
         # What a note is about is known once each step has said what it fastens.
@@ -1179,6 +1181,34 @@ class Building:
         except fixed.TooMuchError as exc:
             raise StepTooLongError(at, str(exc)) from exc
         return {"text": tuple(text), "stops": step.stops or bool(asks)}
+
+    def _more_of(
+        self,
+        plain: Sequence[AssemblyStep],
+        steps: Sequence[AssemblyStep],
+        brings: Sequence[Sequence[str]],
+    ) -> list[AssemblyStep]:
+        """The steps, each with a word on parts that a step before it has brought others of.
+
+        ``plain`` are the steps before their titles told two alike apart: such a title says it.
+        """
+        parts = {one.id: one for one in self.draft.guide.parts}
+        kind = {one.id: one.part for one in self.resolved.instances}
+        seen: dict[str, list[int]] = {}
+        found: list[AssemblyStep] = []
+        for at, (was, step, names) in enumerate(zip(plain, steps, brings, strict=True), start=1):
+            ours = Counter(
+                kind[one] for one in names if one in kind and parts[kind[one]].role != "fastener"
+            )
+            again = [(parts[one], n) for one, n in ours.items() if short_name(parts[one]) in seen]
+            if again and was.title == step.title:
+                before = sorted({n for one, _ in again for n in seen[short_name(one)]})
+                more = fixed.others_again(again, before)
+                step = step.model_copy(update={"remarks": (*step.remarks, more)[:20]})  # noqa: PLW2901
+            for one in ours:
+                seen.setdefault(short_name(parts[one]), []).append(at)
+            found.append(step)
+        return found
 
     def _told_apart(
         self, steps: Sequence[AssemblyStep], subjects: Sequence[str | None], front: Front | None

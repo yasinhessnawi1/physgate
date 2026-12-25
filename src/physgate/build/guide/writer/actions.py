@@ -142,6 +142,12 @@ AS_FAR_AS_SHOWN = "What the picture shows sits the same way in front of you."
 #: long arm of a small key is not much longer than this.
 _ARM_M, _NEWTON = 0.04, 9.81
 _NUTS_ON = "Turn a nut onto each screw with your fingers."
+#: What to look at before a part goes onto a shaft, and what is left to see once it is on.
+FLAT_FIRST = (
+    "Look at the shaft of {shaft} before anything goes onto it. If it has a flat side, the hole "
+    "for the set screw in {part} has to face that side as it goes on."
+)
+FLAT_MET = "See that the hole for the set screw faces the flat side of the shaft, if it has one."
 #: How each kind of joint is made, a line for each thing done, and what is then to be seen. Each
 #: holds for every one of its kind: what depends on the design is said only where the design was
 #: found to be so. ``{head}`` and ``{nut}`` are where a washer goes on, where there is one, and
@@ -798,6 +804,10 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         )
         right = "Each nut that you turned back is on, and squeezes nothing"
     washers, remarks, before = _washers(making, bench)
+    if first.form == "set" and set(heads) & set(put):
+        # Once the part is on, nobody sees the shaft any more: which way round is looked at first.
+        before = FLAT_FIRST.format(shaft=ends, part=counted(heads))
+        how = (FLAT_MET, *how[1:])
     if first.deep is not None:
         remarks = (
             *remarks,
