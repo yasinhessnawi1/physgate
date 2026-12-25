@@ -71,6 +71,8 @@ EVERY_RELATION = (
             "max_discharge_power": (40, "W"),
             "power_draw": (1, "W"),
         },
+        # The source rating reads the draw only where a supply the battery names feeds it.
+        constrains=["electrical.bench"],
     ),
     node(
         "electrical.bench",
