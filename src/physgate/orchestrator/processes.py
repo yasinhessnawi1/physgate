@@ -29,6 +29,9 @@ import signal
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from physgate.orchestrator.exceptions import OrchestratorError
 
 _GRACE_S = 5.0
 _POLL_S = 0.05
@@ -49,6 +52,39 @@ PS_TIMEOUT_S = 30.0
 
 class ProcessTableError(OSError):
     """The process table could not be read: an empty answer would be taken for "nothing runs"."""
+
+
+class StartInAnotherZoneError(OrchestratorError, ProcessTableError):
+    """A process's start is the recorded one only if the machine's time zone changed since.
+
+    ``ps`` prints a start in the machine's own zone, and a record holds what it printed. Whether
+    this is the recorded process cannot be told from that, so nothing is concluded: neither that
+    it is the session's, to be signalled, nor that the session is gone.
+    """
+
+
+#: How ``ps`` prints a start time under the C locale.
+_LSTART = "%a %b %d %H:%M:%S %Y"
+#: Zones lie a whole number of quarters of an hour apart, and at most this far (-12 to +14).
+_ZONE_STEP = timedelta(minutes=15)
+_ZONES_APART = timedelta(hours=26)
+
+
+def _a_zone_apart(now: str, recorded: str) -> bool:
+    """Whether two start times that differ could be one instant printed in two time zones."""
+    try:
+        apart = datetime.strptime(now, _LSTART) - datetime.strptime(recorded, _LSTART)
+    except ValueError:
+        return False
+    return bool(apart) and abs(apart) <= _ZONES_APART and not apart % _ZONE_STEP
+
+
+def _another_zone(pid: int, now: str, recorded: str) -> StartInAnotherZoneError:
+    return StartInAnotherZoneError(
+        f"process {pid} started at {now!r} and the session's record says {recorded!r}: the same "
+        "start if the machine's time zone changed since, so it is neither stopped nor taken for "
+        "gone; end that process, or set the time zone back, then ask again"
+    )
 
 
 def table() -> dict[int, Proc]:
@@ -122,13 +158,24 @@ def is_session(pid: int, started: str | None, session_id: str) -> bool:
     of that user; the session's own command line carries its session id, which
     no other process's does: after ``--session-id`` at its first spawn, after ``--resume`` when
     it is resumed (a review's repair is the same session, spawned again).
+
+    Raises:
+        StartInAnotherZoneError: it names the session, and its start is the recorded one only
+            if the time zone changed since.
+        ProcessTableError: ``ps`` could not be run or did not answer.
     """
-    if started is None or started_at(pid) != started:
+    now = started_at(pid)
+    if started is None or now is None:
+        return False
+    if now != started and not _a_zone_apart(now, started):
         return False
     command = command_of(pid)
-    return command is not None and any(
+    named = command is not None and any(
         f"{flag} {session_id}" in command for flag in SESSION_ID_FLAGS
     )
+    if named and now != started:
+        raise _another_zone(pid, now, started)
+    return named
 
 
 def tree(root: int) -> list[Proc]:
@@ -257,9 +304,19 @@ def stop_tree(root: int, started: str | None = None) -> int:
 
     ``started``, if given, is the start time recorded for ``root``: a process at
     that pid with any other start time is not the session and is not signalled.
+
+    Raises:
+        StartInAnotherZoneError: the start differs as one instant does in two time zones: it is
+            not signalled, and not taken for stopped either. The caller ends its own child
+            without this table (:func:`kill_own`), or refuses.
+        ProcessTableError: the process table could not be read.
     """
     collected = tree(root)
-    if not collected or (started is not None and collected[0].started != started):
+    if not collected:
+        return 0
+    if started is not None and collected[0].started != started:
+        if _a_zone_apart(collected[0].started, started):
+            raise _another_zone(root, collected[0].started, started)
         return 0
     _signal(collected[0], signal.SIGTERM)
     deadline = time.monotonic() + _GRACE_S
