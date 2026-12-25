@@ -1175,10 +1175,15 @@ class Loop:
 
         The dispatcher read them again only for such a session. The policy limits are held to the
         run's first only there: for a session left running nothing was read, and no digest is no
-        finding of its own.
+        finding of its own. Two are found for a session its run never ended, too: a placeholder
+        the resume's sweep refused, and a protected path its run found changed and refused the
+        attempt for, which is on no other record.
         """
         sid = left.session_id
         found: list[tuple[IncidentCause, str]] = []
+        if left.protected_changed is not None:
+            found.append(("run_records_changed", f"leftover session {sid}: "
+                          f"{left.protected_changed}"))  # fmt: skip
         if left.placeholders_refused is not None:
             found.append(("placeholder_refused", f"leftover session {sid}: "
                           f"{left.placeholders_refused}"))  # fmt: skip

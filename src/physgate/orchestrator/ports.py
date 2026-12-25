@@ -240,7 +240,11 @@ class Leftover(_Frozen):
     #: As at a session end: the shell commands whose survivor reaper was not heard from.
     reaper_unverified: tuple[NonEmptyStr, ...] = ()
     #: As at a session end: what the placeholder sweep recorded it refused, under the OS layer.
+    #: For a session its run never ended, what the resume's own sweep refused.
     placeholders_refused: NonEmptyStr | None = None
+    #: A role session's: what its run found changed among the paths the session may not write, and
+    #: refused the attempt for. The run died of it, or was ended, before the record said so.
+    protected_changed: NonEmptyStr | None = None
     #: As at a session end: the digest of the policy limits its invocation left, if any. Compared
     #: with the run's first only for a session taken up: for one that is not, nothing was read.
     policy_limits_sha256: NonEmptyStr | None = None
