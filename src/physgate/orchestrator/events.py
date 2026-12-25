@@ -200,8 +200,8 @@ LIMIT_CAUSE = "usage_limit"
 #: infrastructure schedule ran out, the credential was refused and has since been
 #: replaced, the OS layer would not start and has since been repaired, or the account's
 #: usage limit was reached (a resume goes on only after its reset: the loop's to hold).
-#: Any other halt is resolved by a person first; ``disk_full`` is one of those, since a
-#: session whose records a full disk lost is looked at before the run goes on.
+#: Of the others, ``incident resolve`` takes the few it names. No command lifts any other, and
+#: ``disk_full`` is one of those: a session's own records were lost, so that run is over.
 RESUMABLE_HALTS: frozenset[str] = frozenset(
     {"infrastructure_exhausted", "credential_refused", "os_layer_unavailable", "usage_limit"}
 )

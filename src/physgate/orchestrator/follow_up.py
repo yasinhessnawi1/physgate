@@ -18,6 +18,7 @@ the authority over what passes.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 
 from physgate.orchestrator.events import OwedEdge
 from physgate.orchestrator.protocols import ChangeSet, PersonOrder
@@ -37,12 +38,15 @@ OLDER_REASON = (
 def owed(
     lines: Sequence[JournalLine],
     change_sets: Sequence[ChangeSet],
-    closing: str,
+    closing: AbstractSet[str],
     candidates: Collection[str],
     *,
     dropped_before: bool = True,
 ) -> Mapping[str, tuple[OwedEdge, ...]]:
     """Each candidate module the closing pass reached, by subtask id, with its edges, sorted.
+
+    ``closing`` is the closing pass and every one a restart of another module replaced it for: what
+    a replaced pass wrote is still in the design, and the pass after it need not write it again.
 
     Each change set of the closing pass is judged on its own, as the propagation check judges
     them: a set that created a node, or wrote it with other quantities than it had before the set,
@@ -60,7 +64,7 @@ def owed(
     """
     writer = {r: c.subtask_id for c in change_sets for r in c.revisions}
     sets = sorted(
-        (c.revisions for c in change_sets if c.subtask_id == closing and c.revisions), key=min
+        (c.revisions for c in change_sets if c.subtask_id in closing and c.revisions), key=min
     )
     if not sets:
         return {}
@@ -123,7 +127,7 @@ def _at(revisions: Sequence[tuple[int, Node]], revision: int) -> Node | None:
 def follow_up_order(
     lines: Sequence[JournalLine],
     change_sets: Sequence[ChangeSet],
-    closing: str,
+    closing: AbstractSet[str],
     edges: Sequence[OwedEdge],
     of_attempt: int,
 ) -> PersonOrder:
@@ -131,14 +135,15 @@ def follow_up_order(
 
     Each source as the closing pass left it in the journal, its quantities by name with value and
     unit, each part held to its form; never a quantity's free-text provenance. ``change_sets`` is
-    the history where the follow-up was written, and ``of_attempt`` the attempt that merged.
+    the history where the follow-up was written, ``closing`` the passes as :func:`owed` takes them,
+    and ``of_attempt`` the attempt that merged.
 
     That an older reason does not count is said where the order still fits one read with it: the
     sentence never takes a follow-up from a module that is owed one.
     """
     from physgate.orchestrator import integration_state as render
 
-    last = max(r for c in change_sets if c.subtask_id == closing for r in c.revisions)
+    last = max(r for c in change_sets if c.subtask_id in closing for r in c.revisions)
     timeline: dict[str, list[tuple[int, Node]]] = {}
     for line in lines:
         timeline.setdefault(line.node_id, []).append((line.rev, validate_node(line.payload)))

@@ -88,14 +88,14 @@ class Journal:
 
 
 def owed(
-    journal: Journal, closing: str = "zc", candidates: Collection[str] = ("s1", "s2")
+    journal: Journal, closing: Collection[str] = ("zc",), candidates: Collection[str] = ("s1", "s2")
 ) -> dict[str, list[tuple[str, str]]]:
     """What the closing pass owes, by module, as (source, target) pairs; a failure if unbuilt."""
     try:
         computed = importlib.import_module("physgate.orchestrator.follow_up").owed
     except (ImportError, AttributeError):
         pytest.fail("no computation of what sizing's closing pass owes the domain modules")
-    found = computed(journal.lines, journal.sets, closing, frozenset(candidates))
+    found = computed(journal.lines, journal.sets, frozenset(closing), frozenset(candidates))
     return {s: [(e.source, e.target) for e in edges] for s, edges in found.items()}
 
 
@@ -138,6 +138,19 @@ def test_an_edge_dropped_before_the_closing_pass_is_still_owed() -> None:
     assert owed(journal) == {"s1": [(BUS, DRIVER)]}
 
 
+def test_a_replaced_closing_pass_owes_the_edge_dropped_before_it_too() -> None:
+    # A restart gave the run a second closing pass, which wrote nothing new: the first one's
+    # change stands in the design, and so does the edge that sizing dropped before it.
+    journal = Journal()
+    journal.merge("z0", node(BUS, "sizing", constrains=[DRIVER]))
+    journal.merge("s1", node(DRIVER, "electrical", constrains=[BUS]))
+    journal.merge("z0", node(BUS, "sizing"), attempt=2)
+    journal.merge("zc", node(BUS, "sizing", amps=3.0))
+    journal.merge("zd", node(BUS, "sizing", amps=3.0))
+    assert owed(journal, ("zd",)) == {}
+    assert owed(journal, ("zc", "zd")) == {"s1": [(BUS, DRIVER)]}
+
+
 def test_the_order_drops_the_sentence_on_older_reasons_before_it_outgrows_one_read() -> None:
     # The bound decides whether a module is owed at all, in records written before the sentence
     # too: a sentence that pushed an order over it would take the follow-up away.
@@ -152,7 +165,7 @@ def test_the_order_drops_the_sentence_on_older_reasons_before_it_outgrows_one_re
         bus["quantities"] = {f"rail_{k:03d}": one for k in range(count)}
         journal = slice_journal(bus)
         made = follow_up_order(
-            journal.lines, journal.sets, "zc", [OwedEdge(source=BUS, target=DRIVER)], 1
+            journal.lines, journal.sets, {"zc"}, [OwedEdge(source=BUS, target=DRIVER)], 1
         )
         sizes[len(person_order_text(made))] = OLDER_REASON in made.instruction
     said = [size for size, holds in sizes.items() if holds]
@@ -229,7 +242,7 @@ def test_each_module_reached_is_owed_once_with_every_edge_in_order() -> None:
 
 def test_without_a_closing_pass_merge_nothing_is_owed() -> None:
     journal = slice_journal()
-    assert owed(journal, closing="zz") == {}
+    assert owed(journal, closing=("zz",)) == {}
 
 
 # --- a closing pass that merges twice: each change set judged as the propagation check does -----

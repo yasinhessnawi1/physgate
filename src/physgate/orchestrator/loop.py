@@ -292,7 +292,7 @@ from physgate.orchestrator.replay import (
     require_mergeable,
     why_not_merged,
 )
-from physgate.orchestrator.restart_rules import chain, rejected_assumptions
+from physgate.orchestrator.restart_rules import chain, order_at, rejected_assumptions
 from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.restart_rules import shown_name as shown_person
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
@@ -585,6 +585,11 @@ def _follow_up_end(now: AttemptState | None, sub: SubtaskState, *, budget: int) 
     return "; ".join(said)
 
 
+#: How the follow-ups on a record may have been read when they were written, today's rule first:
+#: whether the last closing pass counted alone, and whether an edge dropped earlier was owed.
+_OWED_READINGS = ((False, True), (True, True), (True, False))
+
+
 class Loop:
     """One run's loop, over the run directory's event log, ledger and queue."""
 
@@ -719,7 +724,9 @@ class Loop:
         """Take over a run a previous process left, then drive it.
 
         The interrupted attempt restarts at its checkpoint with a fresh session,
-        never the binary's own resume, and keeps its attempt number. A run halted
+        never the binary's own resume, and keeps its attempt number. One whose merge had begun
+        writing is merged as decided instead, with no ``Resumed`` line (:meth:`_merge_begun`).
+        A run halted
         because its infrastructure retries ran out continues the same attempt with
         a fresh schedule. A run halted on the account's usage limit goes on only after its
         reset (:meth:`_limit_reset`), exactly where it stopped: the same attempt, and the
@@ -762,7 +769,12 @@ class Loop:
             return self._drive()
         halted = self.state.halted
         if halted is not None and not self.state.halt_resumable():
-            msg = f"the run halted for {halted.reason}; a person resolves that before any resume"
+            msg = (
+                "the run halted for disk_full, and that halt is final: no command lifts it; free "
+                "the space and start a new run from the plan"
+                if halted.reason == "disk_full"
+                else f"the run halted for {halted.reason}; a person resolves that before any resume"
+            )
             raise RunStateError(msg, run_dir=str(self.run_dir), detail=halted.detail)
         self._require_confirmable(confirm, confirmed_by)
         self._confirm = (frozenset(confirm), confirmed_by)
@@ -784,7 +796,11 @@ class Loop:
             return self.state.next_step()
         if sub is not None and self.state.interrupted() is None:
             sub = None
-        if sub is not None:
+        if sub is not None and self._merge_begun(sub):
+            now = sub.attempts[-1]
+            if self._merge_attempt(sub.plan.subtask_id, now.number):
+                self._diff(sub.plan.subtask_id, now.number)
+        elif sub is not None:
             now = sub.attempts[-1]
             self._emit(
                 Resumed(
@@ -869,6 +885,19 @@ class Loop:
                 if commit is not None:
                     return sub, commit
         return None
+
+    def _merge_begun(self, sub: SubtaskState) -> bool:
+        """Whether the attempt a process left was decided for a merge that had begun writing.
+
+        Its gate result and its review's pass are on the record and at least one of its nodes is
+        in the store, which takes none back. Judged again, a review could reject it and leave its
+        nodes in the design, and its change check would follow no interface, since the store
+        already holds the values. So its merge is finished from the record, as an approve's is
+        (:meth:`_merge_attempt`, with every check a merge is held to). Never in a halted run, and
+        an attempt with nothing in the store is judged again.
+        """
+        now = sub.attempts[-1]
+        return self.state.halted is None and bool(now.applied) and self.state.mergeable(now)
 
     def _require_confirmable(self, confirm: Sequence[str], confirmed_by: str | None) -> None:
         """Refuse a confirmation the run cannot take: of nothing held, or in a run that records.
@@ -1156,10 +1185,15 @@ class Loop:
 
         The dispatcher read them again only for such a session. The policy limits are held to the
         run's first only there: for a session left running nothing was read, and no digest is no
-        finding of its own.
+        finding of its own. Two are found for a session its run never ended, too: a placeholder
+        the resume's sweep refused, and a protected path its run found changed and refused the
+        attempt for, which is on no other record.
         """
         sid = left.session_id
         found: list[tuple[IncidentCause, str]] = []
+        if left.protected_changed is not None:
+            found.append(("run_records_changed", f"leftover session {sid}: "
+                          f"{left.protected_changed}"))  # fmt: skip
         if left.placeholders_refused is not None:
             found.append(("placeholder_refused", f"leftover session {sid}: "
                           f"{left.placeholders_refused}"))  # fmt: skip
@@ -2917,18 +2951,7 @@ class Loop:
             node_id = str(payload["id"])
             if node_id in now.applied:
                 continue
-            expected = self.state.journal_head + 1
-            self._emit(
-                WriteIntended(
-                    **self._env(),
-                    subtask_id=subtask_id,
-                    attempt=attempt,
-                    node_id=node_id,
-                    payload_sha256=payload_digest(payload),
-                    actor_role=role,
-                    expected_revision=expected,
-                )
-            )
+            expected = self._intend(subtask_id, now, node_id, payload_digest(payload), role)
             try:
                 revision = self._graph.write(payload, role)
             except StoreStaleError:
@@ -2965,6 +2988,38 @@ class Loop:
             self._graph.commit(f"Nodes of subtask {subtask_id}, attempt {attempt}\n")
         return True
 
+    def _intend(
+        self, subtask_id: str, now: AttemptState, node_id: str, payload_sha256: str, role: str
+    ) -> int:
+        """Put the intent of a store write on the record; the revision the write must take.
+
+        A process stopped between an intent and its write left the intent on the record, and the
+        journal, accounted for before anything is written, showed that the write never landed.
+        The same write is then made under that intent, never a second one. An intent of any other
+        write is no cover for this one: the writer refuses the new line.
+        """
+        expected = self.state.journal_head + 1
+        left = now.pending
+        if left is not None and (
+            left.node_id,
+            left.payload_sha256,
+            left.actor_role,
+            left.expected_revision,
+        ) == (node_id, payload_sha256, role, expected):
+            return expected
+        self._emit(
+            WriteIntended(
+                **self._env(),
+                subtask_id=subtask_id,
+                attempt=now.number,
+                node_id=node_id,
+                payload_sha256=payload_sha256,
+                actor_role=role,
+                expected_revision=expected,
+            )
+        )
+        return expected
+
     def _apply_followed(
         self,
         subtask_id: str,
@@ -2984,18 +3039,7 @@ class Loop:
         for entry in followed:
             if entry.interface in now.applied:
                 continue
-            expected = self.state.journal_head + 1
-            self._emit(
-                WriteIntended(
-                    **self._env(),
-                    subtask_id=subtask_id,
-                    attempt=attempt,
-                    node_id=entry.interface,
-                    payload_sha256=entry.payload_sha256,
-                    actor_role=role,
-                    expected_revision=expected,
-                )
-            )
+            expected = self._intend(subtask_id, now, entry.interface, entry.payload_sha256, role)
             try:
                 revision = self._graph.follow(entry.after, role, entry.joined)
             except StoreStaleError:
@@ -4439,11 +4483,15 @@ class Loop:
         return False
 
     def _module_sessions(self, module: str, before: int | None = None) -> list[SessionEnded]:
-        """The sessions of the attempts merged in ``module``'s directory, before line ``before``."""
+        """The sessions of the attempts merged in ``module``'s directory, before line ``before``.
+
+        Of the subtasks that stood in the plan at that line, or now where none is given.
+        """
         directory = self.state.subtasks[module].plan.module_dir
+        order = self.state.order if before is None else order_at(self.state, before)
         return [
             attempt.session
-            for subtask_id in self.state.order
+            for subtask_id in order
             if self.state.subtasks[subtask_id].plan.module_dir == directory
             for attempt in self.state.subtasks[subtask_id].attempts
             if attempt.merged is not None
@@ -4591,11 +4639,24 @@ class Loop:
         return self._module_sessions(raised.module, line.seq)
 
     def _contract_item_for(self, tested: ContractTested, item_id: str, *, ts: str) -> QueueItem:
-        """The item a failed contract lists, from the record as it stood at the result.
+        """The item a failed contract lists, from the record as it stood when the item was raised.
 
         The one builder, so the item a decision is taken on is held to it whole. Its links are the
-        sessions of every attempt merged in either module's directory before the result.
+        sessions of every attempt merged in either module's directory before the result, of the
+        subtasks that stood in the plan at the item's own line, or that stand now for an item not
+        raised yet. A restart of another module replaces sizing's closing pass: an item raised
+        before it still links that pass's session, and one raised after it never did, also where
+        the result came before the restart.
         """
+        line = next(
+            (
+                e.seq
+                for e in self.log.events
+                if isinstance(e, ContractItemRaised) and e.item_id == item_id
+            ),
+            None,
+        )
+        order = self.state.order if line is None else order_at(self.state, line)
         pair = tested.result.pair
         dirs = {
             self.state.subtasks[s.subtask_id].plan.module_dir
@@ -4603,7 +4664,7 @@ class Loop:
         }
         trajectories = tuple(
             attempt.session.trajectory
-            for subtask_id in self.state.order
+            for subtask_id in order
             if self.state.subtasks[subtask_id].plan.module_dir in dirs
             for attempt in self.state.subtasks[subtask_id].attempts
             if attempt.merged is not None
@@ -4613,13 +4674,12 @@ class Loop:
         )
         start = next((e.spec_commit for e in self.log.events if isinstance(e, Decomposed)), "")
         raised = len(self.state.items_of(pair))
-        own = item_id in self.state.contract_items
         return contract_item(
             item_id=item_id,
             run_id=self.config.run_id,
             tested=tested,
             rulings=tuple(self.state.rulings_of(tested)),
-            round_=raised if own else raised + 1,
+            round_=raised + 1 if line is None else raised,
             run_span=(start or tested.commit, tested.commit),
             trajectories=trajectories,
             ts=ts,
@@ -4682,17 +4742,27 @@ class Loop:
         return self._results_hold() and self._follow_ups(write=False) and self._scope_holds()
 
     def _owed(
-        self, events: Sequence[Event], *, every: bool = False, dropped_before: bool = True
+        self,
+        events: Sequence[Event],
+        *,
+        every: bool = False,
+        last_only: bool = False,
+        dropped_before: bool = True,
     ) -> Mapping[str, tuple[OwedEdge, ...]]:
         """What sizing's closing pass owed the domain modules on the record up to ``events``.
+
+        Every closing pass a restart replaced counts with the one that stands: what each wrote is
+        in the design. With ``last_only``, the one that stands alone, as the version before read
+        it (:meth:`_follow_ups`).
 
         Candidates are the domain modules that merged with an attempt left to reopen at: one
         that merged on its fix, or at the last attempt number, has none, and the propagation check
         judges its nodes as written.
-        A module whose order its reviewer could not read whole is owed none either: the check
-        judges its edges as they stand. With ``every``, each done domain module's edges, owed or
-        not: what the integration item names. ``dropped_before`` is :func:`owed`'s: without it,
-        what the rule a record may have been written by owed.
+        A module whose order its reviewer could not read whole is owed the last closing pass's
+        part of it, or none where that does not fit either: the check judges its edges as they
+        stand. With ``every``, each done domain module's edges, owed or not: what the integration
+        item names. ``dropped_before`` is :func:`owed`'s: without it, and with ``last_only``, what
+        the rule a record may have been written by owed.
         """
         state = replay(events)
         closing = state.closing_pass()
@@ -4709,23 +4779,29 @@ class Loop:
             # A module at the last attempt number has none to reopen at: after a sign-off's fix.
             and (every or sub.attempts[-1].number < attempt_limit(state.repair_budget))
         }
+        passes = {s.plan.subtask_id for s in chain(state, closing)}
+        if last_only:
+            passes = {closing}
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
         lines = [line for line in self._graph.records_after(0) if line.rev <= head]
-        found = owed(lines, change_sets, closing, candidates, dropped_before=dropped_before)
+        found = owed(lines, change_sets, passes, candidates, dropped_before=dropped_before)
         if every:
             return found
-        return {
-            s: edges
-            for s, edges in found.items()
-            if fits_one_read(
-                person_order_text(
-                    follow_up_order(
-                        lines, change_sets, closing, edges, state.subtasks[s].attempts[-1].number
-                    )
-                )
-            )
-        }
+
+        def fits(subtask_id: str, edges: Sequence[OwedEdge]) -> bool:
+            merged_at = state.subtasks[subtask_id].attempts[-1].number
+            order = follow_up_order(lines, change_sets, passes, edges, merged_at)
+            return fits_one_read(person_order_text(order))
+
+        last = owed(lines, change_sets, {closing}, candidates, dropped_before=dropped_before)
+        owes: dict[str, tuple[OwedEdge, ...]] = {}
+        for subtask_id, edges in found.items():
+            if fits(subtask_id, edges):
+                owes[subtask_id] = edges
+            elif subtask_id in last and fits(subtask_id, last[subtask_id]):
+                owes[subtask_id] = last[subtask_id]
+        return owes
 
     def _follow_ups_told(self) -> str | None:
         """Each module sizing's closing pass reached, its edges, and how its follow-up ended.
@@ -4763,10 +4839,11 @@ class Loop:
     def _follow_up_order(self, followed: SubtaskReopened) -> PersonOrder:
         """The follow-up's order, from the journal and the history where it was written."""
         _, change_sets = change_history(self.log.events[: followed.seq])
-        closing = self.state.closing_pass() or ""
+        closing = self.state.closing_pass()
+        passes = {s.plan.subtask_id for s in chain(self.state, closing)} if closing else set()
         lines = self._graph.records_after(0)
         edges = followed.owed or ()
-        return follow_up_order(lines, change_sets, closing, edges, followed.attempt - 1)
+        return follow_up_order(lines, change_sets, passes, edges, followed.attempt - 1)
 
     def _no_follow_up_owed(self) -> bool:
         """Write the line that no follow-up is owed where it is due; whether it was written.
@@ -4791,9 +4868,12 @@ class Loop:
         follow-up is owed is held the same way, to what the journal owed where it was written:
         after it, none is written.
 
-        A record written before an edge dropped earlier was owed holds what that rule gave: it is
-        held to today's rule first and to that one next, and a round begun under it is finished
-        under it. A round with nothing on the record is always today's.
+        Versions before read the last closing pass alone, and the first of them only the edges a
+        source had just before or after the change. A run they wrote may hold fewer follow-ups, or
+        the line that none is owed. The record is held to today's rule first and to theirs next
+        (:data:`_OWED_READINGS`), and a round begun under one of them is finished under it: what
+        it left out, the system-scope call still judges. A round with nothing on the record is
+        always today's.
         """
         self._follow_ups_checked = True
         events = self.log.events
@@ -4805,7 +4885,10 @@ class Loop:
             call = self.state.integration
             off = isinstance(call, IntegrationGateSkipped) and call.reason == "gate_mode=off"
             at = events[: none.seq]
-            if not off and self._owed(at) and self._owed(at, dropped_before=False):
+            if not off and all(
+                self._owed(at, last_only=last_only, dropped_before=dropped_before)
+                for last_only, dropped_before in _OWED_READINGS
+            ):
                 detail = "the journal owed a follow-up where the record says no follow-up is owed"
                 self._incident(None, "foreign_journal_line", detail)
                 return False
@@ -4823,8 +4906,8 @@ class Loop:
         recorded = [(e.subtask_id, e.owed) for e in taken]
         subs = self.state.subtasks
         begun = any(subs[e.subtask_id].attempts[-1].number >= e.attempt for e in taken)
-        for dropped_before in (True, False):
-            found = self._owed(at, dropped_before=dropped_before)
+        for last_only, dropped_before in _OWED_READINGS:
+            found = self._owed(at, last_only=last_only, dropped_before=dropped_before)
             wanted = [(s, found[s]) for s in self.state.order if s in found]
             whole = begun or not write
             if recorded == (wanted if whole else wanted[: len(recorded)]):
@@ -5049,12 +5132,12 @@ class Loop:
         if cause == "disk_full":
             # Never retried: the binary said a full disk lost the session's own records,
             # and the harness measured the volume as full. Nothing the session did is
-            # taken, and a person looks before anything else runs.
+            # taken, and no line lifts the halt: a person starts a new run.
             detail = (
                 f"subtask {subtask_id} attempt {attempt}: the session's binary said a full "
                 "disk lost the session's own records, and the volume holding them was "
-                "measured full when it ended; free the space and look at the session "
-                "before the run goes on"
+                "measured full when it ended. This halt is final: the run is not resumed; free "
+                "the space and start a new run from the plan"
             )
             self._emit(Halted(**self._env(), reason="disk_full", detail=detail))
             return

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, NoReturn
@@ -680,6 +680,12 @@ class RunState:
         #: decomposition session has, so a re-plan's session is one that spent just before it.
         self.restart_replans: dict[int, RestartReplanned] = {}
         self.tokens_before: list[str] = []
+        #: The run's plan sizes as a multiple of the code's, as its first line names it: one where
+        #: it names none. A reader holds the plan to it, never to its own process's setting.
+        self.plan_scale = 1
+        #: The session ends, by line, that a recorded log explains straight after them
+        #: (:func:`_explained_ends`). A writer names none, so it writes no such end.
+        self.ends_explained: frozenset[int] = frozenset()
         self.call_lines: dict[str, int] = {}
 
     # -- following the log -------------------------------------------------------
@@ -746,6 +752,7 @@ class RunState:
             self.assumptions = event.assumptions or "off"
             self.escalation_backend = event.escalation_backend
             self.repair_budget = event.budget
+            self.plan_scale = event.plan_scale or 1
             self.restarts = event.restarts or 0
             self.sizing_hold = event.sizing_restart == "hold"
             self.autonomy = "level5" if event.autonomy == "level5" else "level4"
@@ -2234,11 +2241,11 @@ class RunState:
         self.contract_rulings.setdefault(tested.seq, []).append(event)
 
     def _revision_of(self, value: ContractValue) -> bool:
-        """The node's line at the result is the log's: its last recorded write, or the opening's."""
-        written = self.written.get(value.position.node_id)
-        if written is not None:
-            return value.revision == written.revision
-        return 1 <= value.revision <= self.base_revision
+        """The node's line at the result is the log's: its last recorded write, or the opening's.
+
+        A person's declared part is written before any role runs, so it is one of those writes.
+        """
+        return self._bound_revision(value.position.node_id, value.revision)
 
     def owing_sign_off(self) -> list[str]:
         """The modules, in plan order, whose role owes a sign-off and that merged anything."""
@@ -3326,6 +3333,8 @@ class RunState:
 
         Its change is the rule's resolution just before it, or the incident the loop records
         first and halts on. A session no model answered before it ended left limits unjudged.
+        Runs recorded before 12.11.2026 hold the end first and its incident straight after it;
+        :func:`replay`, which has the whole log, names those ends.
         """
         ruled, self.ruled = self.ruled, None
         if ruled is not None and (
@@ -3335,6 +3344,7 @@ class RunState:
         if (
             event.policy_limits_unjudged is None
             and event.policy_limits_sha256 != self.policy_baseline
+            and event.seq not in self.ends_explained
             and self.findings is None
             and self.owed_halt() is None
         ):
@@ -3609,6 +3619,31 @@ def require_projection(held: list[TaskLine], state: RunState, ledger: Path) -> N
         raise MergePreconditionError(msg, ledger=str(ledger))
 
 
+def _explained_ends(events: Sequence[Event]) -> frozenset[int]:
+    """The session ends whose own incident and the run's halt on it come straight after them.
+
+    The loop before 12.11.2026 wrote a session's end, then what the end showed, then the halt.
+    An end counts only where one or more incidents of its own subtask follow it at once, and then
+    the halt for an incident, or nothing where the process died before it.
+    """
+    found: set[int] = set()
+    for at, event in enumerate(events):
+        if not isinstance(event, SessionEnded):
+            continue
+        after = at + 1
+        while after < len(events):
+            line = events[after]
+            if not isinstance(line, Incident) or line.subtask_id != event.subtask_id:
+                break
+            after += 1
+        halts = after == len(events) or (
+            isinstance(line := events[after], Halted) and line.reason == "incident"
+        )
+        if after > at + 1 and halts:
+            found.add(event.seq)
+    return frozenset(found)
+
+
 def replay(events: Iterable[Event]) -> RunState:
     """The run's state, followed line by line from its events, with nothing written.
 
@@ -3616,8 +3651,10 @@ def replay(events: Iterable[Event]) -> RunState:
         CorruptEventLogError: a line cannot come next in the run, so the log could
             not have been written by this loop.
     """
+    lines = list(events)
     state = RunState()
-    for event in events:
+    state.ends_explained = _explained_ends(lines)
+    for event in lines:
         try:
             state.record(event)
         except ValueError as exc:

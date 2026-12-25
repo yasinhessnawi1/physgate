@@ -1309,6 +1309,20 @@ def review_streams(spawns: int) -> tuple[str, ...]:
 _RESUME_ENDS = ("stopped_at_resume", "not_running_at_resume")
 #: Where the placeholder sweep at a session's end records what it removed and refused.
 PLACEHOLDERS_NAME = "sandbox_placeholders.json"
+#: Where a session's start keeps what stood at the sandbox's placeholder paths, and the name of
+#: its worktree, for the resume that sweeps it if its run dies before its end does.
+PLACEHOLDERS_BEFORE_NAME = "sandbox_placeholders_before.json"
+#: Where that resume records its sweep: apart, since a record of a session's own end that no end
+#: of its run stands behind is never read.
+PLACEHOLDERS_AT_RESUME_NAME = "sandbox_placeholders_at_resume.json"
+#: Where a session's end that refused its attempt records why.
+AFTER_STOP_NAME = "after_stop.json"
+#: What that record holds of a protected path, by key, and how a finding says it.
+_PROTECTED_KEYS = {
+    "protected_changed": "a path no session may write changed, and its run refused the attempt",
+    "held_record_names": "a held record of the run was given another name",
+    "protected_unread": "the paths no session may write could not be compared",
+}
 #: Where a session's start and its end record what they removed of the scratch folder and of
 #: bytecode (:mod:`~physgate.orchestrator.left_out`), and what stayed.
 LEFT_OUT_BEFORE_NAME = "left_out_before.json"
@@ -1354,14 +1368,41 @@ def _recorded_findings(sdir: Path) -> EndFindings | None:
         return None
 
 
-def _refused_placeholders(sdir: Path) -> str | None:
+def _protected_kept(sdir: Path) -> dict[str, Any]:
+    """What the session's own end recorded of a protected path, by key; empty where nothing.
+
+    Written where its run refused the attempt for it (:data:`AFTER_STOP_NAME`), and kept by every
+    later write of that record, until the resume has put it on the run's log. A record that is
+    there and cannot be read says nothing was compared, never that nothing changed.
+    """
+    try:
+        data = read_session_file(sdir / AFTER_STOP_NAME)
+        record = json.loads(data) if data else {}
+        return {key: record[key] for key in _PROTECTED_KEYS if record.get(key)}
+    except (InvocationError, ValueError, AttributeError) as exc:
+        return {"protected_unread": f"its end's record cannot be read: {type(exc).__name__}"}
+
+
+def _protected_said(kept: dict[str, Any]) -> str | None:
+    """``kept`` in the words of a finding, or ``None`` where it holds nothing."""
+    said = [
+        f"{words}: {', '.join(map(str, kept[key])) if isinstance(kept[key], list) else kept[key]}"
+        for key, words in _PROTECTED_KEYS.items()
+        if key in kept
+    ]
+    return "; ".join(said) or None
+
+
+def _refused_placeholders(sdir: Path, name: str = PLACEHOLDERS_NAME) -> str | None:
     """What the placeholder sweep at a session's end recorded it refused, as that end said it.
+
+    ``name`` is the record's file: a resume that made the sweep keeps its own.
 
     Under the OS layer the sweep always records what it did, so a record that is missing or cannot
     be read is a finding, never "none refused".
     """
     try:
-        data = read_session_file(sdir / PLACEHOLDERS_NAME)
+        data = read_session_file(sdir / name)
         if not data:
             return "the placeholder record cannot be read: it is missing or empty"
         refused = json.loads(data)["refused"]
@@ -2604,6 +2645,10 @@ class ClaudeDispatcher:
         self._prompts_sent[session_id] = (hashlib.sha256(sent).hexdigest(), len(sent))
         stdout = sdir / "stdout.jsonl"
         before = placeholders.snapshot(str(worktree), absent=named_in(installed, worktree))
+        if temp is not None:
+            # On disk before the session exists: a resume sweeps by it if this process dies first.
+            kept = {"worktree_name": worktree.name, **placeholders.to_record(before)}
+            write_record(sdir.parent, sdir.name, kept, PLACEHOLDERS_BEFORE_NAME)
         held: list[RootsRecord] = []
 
         def while_held(pid: int, started: str) -> None:
@@ -2768,7 +2813,7 @@ class ClaudeDispatcher:
             }
             # Beside the end record, not in it: a resume still finds the session unended,
             # stops and checks it again, and reads what it spent.
-            write_record(sdir.parent, sdir.name, settled, "after_stop.json")
+            write_record(sdir.parent, sdir.name, settled, AFTER_STOP_NAME)
             msg = (
                 f"{WORKTREE_NOT_HELD}; no git call follows on this attempt"
                 if not worktree_is_held
@@ -2981,7 +3026,9 @@ class ClaudeDispatcher:
         return cleared
 
     @staticmethod
-    def _sweep(worktree: Path, before: placeholders.Snapshot, sdir: Path) -> str | None:
+    def _sweep(
+        worktree: Path, before: placeholders.Snapshot, sdir: Path, name: str = PLACEHOLDERS_NAME
+    ) -> str | None:
         """Sweep the worktree's placeholders; say what was refused, if anything was."""
         try:
             swept = placeholders.sweep(str(worktree), before)
@@ -2989,10 +3036,35 @@ class ClaudeDispatcher:
             swept = placeholders.Swept(refused=[(".", f"the sweep failed: {exc}")])
         # Recorded whatever it found: a record a session taken up later lacks is a finding.
         kept = {"removed": swept.removed, "refused": swept.refused}
-        (sdir / PLACEHOLDERS_NAME).write_text(json.dumps(kept))
+        (sdir / name).write_text(json.dumps(kept))
         if not swept.refused:
             return None
         return "; ".join(f"{path}: {why}" for path, why in swept.refused)
+
+    def _swept_at_resume(self, sdir: Path) -> str | None:
+        """Sweep the placeholders of a role session no run ended; say what was refused, if any.
+
+        Its run died before the sweep of its own end. Left there, the next session of the subtask
+        would find them as its worktree's own, and its commit would hold them, outside its module.
+        Swept as that end would have, by what the session's start recorded, once the session's
+        stop is confirmed. A sweep already made is read, never made again; a session that started
+        without the OS layer, or before its start recorded this, is left as it is.
+        """
+        if os.path.lexists(sdir / PLACEHOLDERS_AT_RESUME_NAME):
+            return _refused_placeholders(sdir, PLACEHOLDERS_AT_RESUME_NAME)
+        try:
+            data = read_session_file(sdir / PLACEHOLDERS_BEFORE_NAME)
+            if not data:
+                return None
+            record = json.loads(data)
+            before = placeholders.from_record(record)
+            name = str(record["worktree_name"])
+        except (InvocationError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return f"what stood in the worktree before cannot be read: {type(exc).__name__}"
+        worktrees = self._run.integration.parent
+        if PurePosixPath(name).name != name or name in ("..", self._run.integration.name):
+            return "what stood in the worktree before names no worktree of a subtask"
+        return self._sweep(worktrees / name, before, sdir, PLACEHOLDERS_AT_RESUME_NAME)
 
     def stop_leftovers(self) -> list[Leftover]:
         """Stop every session a previous orchestrator left running, before anything else.
@@ -3095,9 +3167,7 @@ class ClaudeDispatcher:
             # own run ended, never one left running.
             # A session the write account names settled is one too, whether or not its end
             # record was written before the kill.
-            again = kind == "session" and (
-                session_id in settled or ((sdir / "ended.json").exists() and _taken_up(sdir))
-            )
+            again = kind == "session" and self._ended_by_its_run(sdir, session_id, settled)
             layered = _spawned_under_the_layer(session_id, events)
             streams = self._streams_of(sdir, reviews, events)
             try:
@@ -3117,7 +3187,13 @@ class ClaudeDispatcher:
                     # What the run's held records were when it started: the loop holds them to
                     # it, and to its own writers, before anything of the run is acted on.
                     at_start = records_at_start(sdir, session_id)
-                    leftover = leftover.model_copy(update={"records_at_start": at_start})
+                    said: dict[str, Any] = {
+                        "records_at_start": at_start,
+                        "protected_changed": _protected_said(_protected_kept(sdir)),
+                    }
+                    if layered and not again:
+                        said["placeholders_refused"] = self._swept_at_resume(sdir)
+                    leftover = leftover.model_copy(update=said)
                 leftovers.append(leftover)
             except InvocationError as exc:
                 failures.append((session_id, str(exc)))
@@ -3148,6 +3224,11 @@ class ClaudeDispatcher:
         ]
         taken = {leftover.session_id for leftover in leftovers}
         return leftovers + self._spend_not_written(session_dirs, reviews, events, taken)
+
+    @staticmethod
+    def _ended_by_its_run(sdir: Path, session_id: str, settled: Collection[str]) -> bool:
+        """Whether a role session's own run ended it: settled, or with that run's end on disk."""
+        return session_id in settled or ((sdir / "ended.json").exists() and _taken_up(sdir))
 
     def _spend_not_written(
         self,
@@ -3497,7 +3578,8 @@ class ClaudeDispatcher:
             ):
                 why = "the process record's pid or start time is not the one the event log records"
             if why is not None:
-                write_record(sdir.parent, sdir.name, {"record_refused": why}, "after_stop.json")
+                kept = {**_protected_kept(sdir), "record_refused": why}
+                write_record(sdir.parent, sdir.name, kept, AFTER_STOP_NAME)
                 msg = (
                     "a session's process record is not the one its orchestrator spawned; "
                     "nothing is signalled and the resume goes no further"
@@ -3570,7 +3652,9 @@ class ClaudeDispatcher:
             "sentinel_after_stop": after_stop,
         }
         if unconfirmed is not None or after_stop["refused"] is not None:
-            write_record(sdir.parent, sdir.name, settled, "after_stop.json")
+            # What its own run found of a protected path stays on this record until it is told.
+            kept = {**_protected_kept(sdir), **settled}
+            write_record(sdir.parent, sdir.name, kept, AFTER_STOP_NAME)
             msg = (
                 "a session found at the resume is not confirmed stopped, or the sentinel's "
                 "check after its stop failed; the resume goes no further"
