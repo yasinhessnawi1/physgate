@@ -1587,7 +1587,14 @@ def avrsim_files(toolenv: Path = HERE) -> list[str]:
 
 
 def built_from(toolenv: Path = HERE) -> list[str]:
-    """Every file of this directory the environment is built from, as provisioned.json names it."""
+    """The files of this directory that decide what is installed, as provisioned.json names them.
+
+    The Python files of ``servers/``, ``helpers/`` and ``robotsim/`` are not among them: they are
+    copied in as they are, and provisioned.json names each without a digest. The harness holds
+    them all the same: its manifest digests every file of the environment by its bytes, these
+    copies among them (``physgate.toolenv.manifest``), and a run is held to it. A report of the
+    robot simulation carries the digest of each file of the simulation besides.
+    """
     own = [
         "pyproject.toml",
         "uv.lock",
