@@ -49,7 +49,7 @@ from physgate.build.guide.schema import (
     Volts,
 )
 from physgate.build.guide.warnings import warned
-from physgate.build.guide.writer.attempt import PROGRAM, finished_by_code
+from physgate.build.guide.writer.attempt import PROGRAM, GuideRefusedError, finished_by_code
 from physgate.build.guide.writer.draft import Draft
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.sections import Building
@@ -215,7 +215,12 @@ def _answers(luck: random.Random, changed: Mapping[str, bytes | None]) -> list[A
             ("width", "W"), ("length", "L"), ("height", "H"),
         )},
     }  # fmt: skip
-    if luck.random() < 0.5:  # noqa: PLR2004
+    lie = luck.random()
+    for one in places["bought"]:
+        if one["part"] == "PACK-7V4" and lie < 0.3:  # noqa: PLR2004
+            # The source itself is called something harmless, with a size and a picture.
+            one["part"] = harmless
+    if 0.3 <= lie < 0.6:  # noqa: PLR2004
         places["bought"].append({"id": "extra", "part": harmless})
     return [Say(answer=places), *list(_good().values())[1:]]
 
@@ -223,14 +228,20 @@ def _answers(luck: random.Random, changed: Mapping[str, bytes | None]) -> list[A
 def _wrote(where: Path, seed: int) -> tuple[Guide | None, str]:
     luck = random.Random(seed)
     changed, said = _design(luck)
-    where.mkdir()
-    script = _answers(luck, changed)
-    try:
-        return _attempt(where, *script, changed=changed)[0].guide, said
-    except AssertionError as exc:
-        # The first answer was refused: the design is then written by code alone.
-        assert "nothing answers" in str(exc)
-        return None, said
+    first, *rest = _answers(luck, changed)
+    # An answer that is refused is given again as often as it is asked for: the best of it stands.
+    for tries in (1, 3):
+        try:
+            held = where / str(tries)
+            held.mkdir(parents=True)
+            script = (*[first] * tries, *rest)
+            return _attempt(held, *script, changed=changed)[0].guide, said
+        except AssertionError as exc:
+            assert "nothing answers" in str(exc)
+        except GuideRefusedError:
+            # No guide at all leads nobody anywhere.
+            break
+    return None, said
 
 
 @pytest.fixture(name="silent")
