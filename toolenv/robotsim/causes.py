@@ -45,6 +45,8 @@ class Program:
     environment: str | None = None
     #: How a hand starts the robot with it; None holds it upright until its motors start.
     start: Lift | None = None
+    #: What of that start is our own choice, by its names in the case.
+    start_ours: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,9 @@ def read_programs(raw: Any, case: str) -> dict[str, Program]:
         where = f"firmwares.{name}"
         fields(given, where, ("is",), ("sources", "build", "start"))
         program = Program(_text(given["is"], f"{where}.is"), start=_start(given, where))
+        if program.start is not None:
+            ours = (k for k, v in given["start"].items() if v["source"].startswith("ours"))
+            program = replace(program, start_ours=tuple(ours))
         if "sources" in given:
             place = f"{where}.sources"
             sources = _sources(case, given["sources"], place)

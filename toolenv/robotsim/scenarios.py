@@ -76,6 +76,7 @@ from verdict import (  # noqa: E402
     in_part,
     judge,
     may_point,
+    never_acted,
     notices,
     pointer,
     recovered,
@@ -128,6 +129,48 @@ class Compare:
 
 
 @dataclass(frozen=True)
+class LongRuns:
+    """One long run for each pair of values of two assumed numbers, for some of the programs."""
+
+    firmwares: tuple[str, ...]
+    scenario: Scenario
+    after_s: tuple[float, ...]
+    #: Each number's name, with its values and a few words on each.
+    down: tuple[str, tuple[tuple[float, str], ...]]
+    across: tuple[str, tuple[tuple[float, str], ...]]
+
+
+@dataclass(frozen=True)
+class Otherwise:
+    """One thing about the start, or some assumed numbers, chosen otherwise."""
+
+    says: str
+    numbers: dict[str, float]
+    #: What of the hand is otherwise (:class:`loop.Lift`'s fields).
+    hand: dict[str, float | bool]
+
+
+@dataclass(frozen=True)
+class InTheHand:
+    """One program's long runs with the hand that starts it, or what is in it, otherwise."""
+
+    firmware: str
+    scenario: Scenario
+    after_s: tuple[float, ...]
+    under: tuple[Otherwise, ...]
+    runs: tuple[Otherwise, ...]
+
+
+@dataclass(frozen=True)
+class WaysAgain:
+    """Every way one program's robot may be put together, again under other settings."""
+
+    firmware: str
+    scenario: str
+    under: tuple[Otherwise, ...]
+
+
+@dataclass(frozen=True)
 class Case:
     """Everything a case file asks for."""
 
@@ -149,6 +192,14 @@ class Case:
     #: Several assumed numbers changed together, each a run of the swept scenarios.
     together: list[dict[str, float]] = field(default_factory=list)
     compare: Compare | None = None
+    #: The program that is broken and swept; None takes the one that stood through most.
+    further: str | None = None
+    long_runs: LongRuns | None = None
+    in_the_hand: InTheHand | None = None
+    ways_again: WaysAgain | None = None
+    #: What the case says of what was simulated, and how to check a thing on this very robot.
+    notes: list[str] = field(default_factory=list)
+    checks: dict[str, str] = field(default_factory=dict)
 
 
 def _text(raw: Any, where: str) -> str:
@@ -247,7 +298,19 @@ def read_case(path: str) -> Case:
         read_json(path, "case"),
         "case",
         ("robotsim_case", "robot", "netlist", "scenarios", "limits"),
-        ("faults", "sweeps", "firmwares", "causes", "side_by_side"),
+        (
+            "faults",
+            "sweeps",
+            "firmwares",
+            "causes",
+            "side_by_side",
+            "tested_further",
+            "long_runs",
+            "in_the_hand",
+            "ways_again",
+            "notes",
+            "checks",
+        ),  # fmt: skip
     )
     if raw["robotsim_case"] != VERSION:
         raise RobotError(f"case.robotsim_case is not {VERSION}")
@@ -306,6 +369,42 @@ def read_case(path: str) -> Case:
                 raise RobotError("sweeps.random.runs and seed are not whole numbers")
     netlist = beside(path, raw["netlist"], "case.netlist")
     programs = read_programs(raw.get("firmwares", {}), path)
+
+    def program(value: Any, where: str, *, lifted: bool = False) -> str:
+        if value not in programs:
+            raise RobotError(f"{where} is no program of the case")
+        if lifted and programs[value].start is None:
+            raise RobotError(f"{where} is not started by a hand")
+        return str(value)
+
+    long_runs = in_the_hand = ways_again = None
+    if "long_runs" in raw:
+        where = "long_runs"
+        given = fields(raw[where], where, ("firmwares", "seconds", "after", "down", "across"))
+        names = _list(given["firmwares"], f"{where}.firmwares")
+        scenario, after = _left_alone(given, where)
+        long_runs = LongRuns(
+            tuple(program(n, f"{where}.firmwares[{at}]") for at, n in enumerate(names)),
+            scenario, after, _axis(given["down"], f"{where}.down"),
+            _axis(given["across"], f"{where}.across"),
+        )  # fmt: skip
+    if "in_the_hand" in raw:
+        where = "in_the_hand"
+        given = fields(raw[where], where, ("firmware", "seconds", "after", "under", "runs"))
+        scenario, after = _left_alone(given, where)
+        in_the_hand = InTheHand(
+            program(given["firmware"], f"{where}.firmware", lifted=True), scenario, after,
+            _otherwise(given["under"], f"{where}.under"),
+            _otherwise(given["runs"], f"{where}.runs"),
+        )  # fmt: skip
+    if "ways_again" in raw:
+        where = "ways_again"
+        given = fields(raw[where], where, ("firmware", "scenario", "under"))
+        ways_again = WaysAgain(
+            program(given["firmware"], f"{where}.firmware", lifted=True),
+            among(given["scenario"], f"{where}.scenario"),
+            _otherwise(given["under"], f"{where}.under"),
+        )
     return Case(
         beside(path, raw["robot"], "case.robot"),
         netlist,
@@ -322,7 +421,19 @@ def read_case(path: str) -> Case:
         read_causes(raw.get("causes", []), programs, netlist),
         together,
         _compare(raw["side_by_side"]) if "side_by_side" in raw else None,
+        program(raw["tested_further"], "tested_further") if "tested_further" in raw else None,
+        long_runs,
+        in_the_hand,
+        ways_again,
+        [_text(one, f"notes[{at}]") for at, one in enumerate(_list(raw.get("notes", []), "notes"))],
+        _checks(raw.get("checks", {})),
     )
+
+
+def _checks(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        raise RobotError("checks is not words by the names of what they check")
+    return {what: _text(words, f"checks.{what}") for what, words in raw.items()}
 
 
 def _numbers(raw: Any, where: str) -> dict[str, float]:
@@ -331,9 +442,8 @@ def _numbers(raw: Any, where: str) -> dict[str, float]:
     return dict(raw)
 
 
-def _compare(raw: Any) -> Compare:
-    where = "side_by_side"
-    given = fields(raw, where, ("seconds", "after", "settings"))
+def _left_alone(given: dict[str, Any], where: str) -> tuple[Scenario, tuple[float, ...]]:
+    """A long run left alone, and when after its letting go it is looked at."""
     reader = Reader()
     seconds = reader.number(given["seconds"], f"{where}.seconds", "time")
     after = tuple(
@@ -342,14 +452,63 @@ def _compare(raw: Any) -> Compare:
     )
     if reader.assumed or not after or max(after) >= seconds:
         raise RobotError(f"{where}.after is no list of chosen times within its seconds")
+    because = {"outcome": STOOD, "because": "it is to balance"}
+    return Scenario(where, "Left alone", seconds, expect=because), after
+
+
+def _compare(raw: Any) -> Compare:
+    where = "side_by_side"
+    given = fields(raw, where, ("seconds", "after", "settings"))
+    scenario, after = _left_alone(given, where)
     settings = []
     for at, one in enumerate(_list(given["settings"], f"{where}.settings")):
         place = f"{where}.settings[{at}]"
         fields(one, place, ("says", "set"))
         settings.append((_text(one["says"], f"{place}.says"), _numbers(one["set"], f"{place}.set")))
-    left_alone = Scenario("side by side", "Left alone", seconds,
-                          expect={"outcome": STOOD, "because": "it is to balance"})  # fmt: skip
-    return Compare(left_alone, after, tuple(settings))
+    return Compare(scenario, after, tuple(settings))
+
+
+def _axis(raw: Any, where: str) -> tuple[str, tuple[tuple[float, str], ...]]:
+    given = fields(raw, where, ("what", "values"))
+    values = []
+    for at, one in enumerate(_list(given["values"], f"{where}.values")):
+        place = f"{where}.values[{at}]"
+        fields(one, place, ("value", "says"))
+        if not is_number(one["value"]):
+            raise RobotError(f"{place}.value is not a number")
+        values.append((one["value"], _text(one["says"], f"{place}.says")))
+    if not values or len({value for value, _ in values}) != len(values):
+        raise RobotError(f"{where}.values is empty, or holds one twice")
+    return _text(given["what"], f"{where}.what"), tuple(values)
+
+
+def _otherwise(raw: Any, where: str) -> tuple[Otherwise, ...]:
+    found = []
+    for at, one in enumerate(_list(raw, where)):
+        place = f"{where}[{at}]"
+        fields(one, place, ("says",), ("set", "held", "held_at", "against_turning"))
+        reader, hand = Reader(), {}
+        if "held" in one:
+            hand["held_s"] = reader.number(one["held"], f"{place}.held", "time")
+        if "held_at" in one:
+            hand["upright"] = reader.number(
+                one["held_at"], f"{place}.held_at", "angle", low=-math.inf
+            )
+        if reader.assumed:
+            raise RobotError(f"{reader.assumed[0]['what']} is assumed: how a hand holds is chosen")
+        if "against_turning" in one:
+            if one["against_turning"] is not True:
+                raise RobotError(f"{place}.against_turning is not true")
+            hand["against_turning"] = True
+        found.append(
+            Otherwise(
+                _text(one["says"], f"{place}.says"), _numbers(one.get("set", {}), f"{place}.set"),
+                hand,
+            )
+        )  # fmt: skip
+    if not found:
+        raise RobotError(f"{where} is empty")
+    return tuple(found)
 
 
 @dataclass(frozen=True)
@@ -503,6 +662,29 @@ def _moved(run: dict[str, Any], after_s: float) -> dict[str, Any]:
     }
 
 
+def _long(run: dict[str, Any], after_s: tuple[float, ...]) -> dict[str, Any]:
+    """What a page tells of a run that is not kept whole."""
+    measured = run["measured"]
+    return {
+        "firmware": run["firmware"],
+        "as_the_design_wants": run["as_the_design_wants"],
+        "why": run["why"],
+        "outcome": measured["outcome"],
+        "let_go_after_power_on": measured["let_go_after_power_on"],
+        **{
+            name: measured[name]
+            for name in ("in_the_hand", "motors_first_acted_after_power_on", "simulated_whole")
+        },
+        "fell_after": measured["body_first_touched_the_floor"],
+        "travelled": measured["travelled"],
+        "turned": measured["turned"],
+        "largest_motor_current": measured["largest_motor_current"],
+        "drift_at_the_end": run["how_it_stood"]["drift"],
+        "left": [check["what"] for check in run["left"]],
+        "after": [_moved(run, after) for after in after_s],
+    }
+
+
 def simulate_case(
     case: Case,
     firmwares: dict[str, str],
@@ -541,11 +723,43 @@ def simulate_case(
 
     known = {entry["what"] for entry in ranges}
     compare = case.compare.settings if case.compare else ()
-    for name in (
-        name for numbers in (*case.together, *(n for _, n in compare)) for name in numbers
+    unknown = set(case.checks) - known - {entry["what"] for entry in choices}
+    if unknown:
+        raise RobotError(f"checks: nothing assumed is called {', '.join(sorted(unknown))}")
+    hands = (
+        (*case.in_the_hand.under, *case.in_the_hand.runs) if case.in_the_hand else (),
+        case.ways_again.under if case.ways_again else (),
+    )
+    axes = (case.long_runs.down[0], case.long_runs.across[0]) if case.long_runs else ()
+    for name in itertools.chain(
+        *case.together,
+        *(numbers for _, numbers in compare),
+        *(one.numbers for ones in hands for one in ones),
+        axes,
     ):
         if name not in known:
             raise RobotError(f"{name} is no assumed number of the robot")
+    asked_of = [
+        *([case.further] if case.further else []),
+        *(case.long_runs.firmwares if case.long_runs else ()),
+        *([case.in_the_hand.firmware] if case.in_the_hand else []),
+        *([case.ways_again.firmware] if case.ways_again else []),
+    ]
+    for name in asked_of:
+        if name not in firmwares:
+            raise RobotError(f"the case asks more of {name}, which is not run")
+
+    def lifted(first: Job, *ones: Otherwise) -> Job:
+        """The same run with some numbers or the hand that starts it otherwise."""
+        numbers = {name: value for one in ones for name, value in one.numbers.items()}
+        hand = {name: value for one in ones for name, value in one.hand.items()}
+        assert first.start is not None
+        return replace(
+            first,
+            setting={**first.setting, **numbers},
+            start=replace(first.start, **hand),  # type: ignore[arg-type]
+        )
+
     plan = [job(f, s, setting) for f in firmwares for setting in settings for s in simulated]
     if len(plan) > MAX_RUNS:
         raise RobotError(f"the case asks for {len(plan)} runs, more than {MAX_RUNS}")
@@ -594,6 +808,8 @@ def simulate_case(
                     "why": found["why"],
                     "outcome": found["measured"]["outcome"]["value"],
                     "left": {c["key"]: c["what"] for c in found["left"] if not c["made_to"]},
+                    "let_go_after_power_on": found["measured"]["let_go_after_power_on"],
+                    "in_the_hand": found["measured"]["in_the_hand"],
                 }
             )
         for at, came_out in others.items():
@@ -606,7 +822,7 @@ def simulate_case(
             if told["flips_with"]:
                 told["why"] = "it depends on something that nobody has measured or settled"
 
-        best = max(firmwares, key=lambda name: len(through(name, shown, usual)))
+        best = case.further or max(firmwares, key=lambda n: len(through(n, shown, usual)))
         stands = bool(through(best, shown, usual))
         faults, grid, alone, drawn, fine, together = [], [], [], [], [], []
         if stands and case.fault is not None:
@@ -685,7 +901,7 @@ def simulate_case(
         compared = []
         if case.compare is not None:
             sets = [(name, *one) for name in firmwares for one in case.compare.settings]
-            for (name, says, numbers), found in zip(
+            for (_, says, numbers), found in zip(
                 sets,
                 every(
                     [job(n, case.compare.scenario, {**shown, **set_}) for n, _, set_ in sets],
@@ -694,19 +910,38 @@ def simulate_case(
                 strict=True,
             ):
                 compared.append(
-                    {
-                        "firmware": name,
-                        "says": says,
-                        "set": numbers,
-                        "as_the_design_wants": found["as_the_design_wants"],
-                        "why": found["why"],
-                        "outcome": found["measured"]["outcome"],
-                        "let_go_after_power_on": found["measured"]["let_go_after_power_on"],
-                        "fell_after": found["measured"]["body_first_touched_the_floor"],
-                        "drift_at_the_end": found["how_it_stood"]["drift"],
-                        "left": [check["what"] for check in found["left"]],
-                        "after": [_moved(found, after) for after in case.compare.after_s],
-                    }
+                    {"says": says, "set": numbers, **_long(found, case.compare.after_s)}
+                )
+        long_runs = []
+        if case.long_runs is not None:
+            wide = case.long_runs
+            pairs_of = [
+                (name, {wide.down[0]: down, wide.across[0]: across})
+                for name in wide.firmwares
+                for down, _ in wide.down[1]
+                for across, _ in wide.across[1]
+            ]
+            jobs = [job(n, wide.scenario, {**shown, **set_}) for n, set_ in pairs_of]
+            for (_, numbers), found in zip(pairs_of, every(jobs, "long runs"), strict=True):
+                long_runs.append({"set": numbers, **_long(found, wide.after_s)})
+        in_the_hand = []
+        if case.in_the_hand is not None:
+            held = case.in_the_hand
+            first = job(held.firmware, held.scenario, shown)
+            twos = [(under, one) for under in held.under for one in held.runs]
+            jobs = [lifted(first, under, one) for under, one in twos]
+            for (under, one), found in zip(twos, every(jobs, "in the hand"), strict=True):
+                in_the_hand.append(
+                    {"under": under.says, "says": one.says, **_long(found, held.after_s)}
+                )
+        again_ways = []
+        if case.ways_again is not None:
+            wrong, scene = case.ways_again, named[case.ways_again.scenario]
+            each = [(under, setting) for under in wrong.under for setting in settings]
+            jobs = [lifted(job(wrong.firmware, scene, setting), under) for under, setting in each]
+            for (under, setting), found in zip(each, every(jobs, "ways again"), strict=True):
+                again_ways.append(
+                    {"under": under.says, "way": setting, **_long(found, (scene.seconds,))}
                 )
 
         def never_stood(name: str) -> bool:
@@ -728,7 +963,12 @@ def simulate_case(
                     one
                     for one, run in zip(left, found, strict=True)
                     if run["measured"]["outcome"]["value"] != FELL
-                    and (run["measured"]["let_go_after_power_on"] or run["measured"]["spoiled_by"])
+                    and (
+                        run["measured"]["let_go_after_power_on"]
+                        or run["measured"]["spoiled_by"]
+                        # Its motors ran in the hand and stopped: nobody saw whether it stands.
+                        or run["measured"]["in_the_hand"]["motors_first_acted_after_power_on"]
+                    )
                 ]
             return not left
 
@@ -755,9 +995,7 @@ def simulate_case(
                 "never_started_for": [
                     name
                     for name in firmwares
-                    if all(
-                        r["measured"]["let_go_after_power_on"] is None for r in of(name, setting)
-                    )
+                    if all(never_acted(r["measured"]) for r in of(name, setting))
                 ],
             }
             for setting in settings
@@ -808,11 +1046,23 @@ def simulate_case(
                 ),
                 "project": case.firmwares[name].project if name in case.firmwares else None,
                 "environment": case.firmwares[name].environment if name in case.firmwares else None,
-                "started": _told(case.firmwares[name].start) if name in case.firmwares else None,
+                "started": _told(case.firmwares[name]) if name in case.firmwares else None,
                 **digests(robot, case.robot, case.netlist, elf),
             }
             for name, elf in firmwares.items()
         },
+        "body": {
+            "mass": {"value": robot.mass, "unit": "kg"},
+            "weight_ahead_of_the_axle": {"value": 1e3 * float(robot.body_centre[0]), "unit": "mm"},
+            "weight_above_the_axle": {"value": 1e3 * float(robot.body_centre[2]), "unit": "mm"},
+            # Forward positive: the lean at which its weight is right over the axle.
+            "balances_at": {
+                "value": -math.degrees(math.atan2(robot.body_centre[0], robot.body_centre[2])),
+                "unit": "deg",
+            },
+        },
+        "notes": case.notes,
+        "how_to_check": case.checks,
         "choices": choices,
         "assumed_numbers": ranges,
         "limits": case.limits,
@@ -829,6 +1079,32 @@ def simulate_case(
         "settings": ways,
         "proven_causes": causes,
         "side_by_side": compared,
+        "long_runs": {
+            "firmwares": list(case.long_runs.firmwares),
+            **{
+                way: {
+                    "what": what,
+                    "values": [{"value": value, "says": says} for value, says in values],
+                }
+                for way, (what, values) in (
+                    ("down", case.long_runs.down),
+                    ("across", case.long_runs.across),
+                )
+            },
+            "runs": long_runs,
+        }
+        if case.long_runs is not None
+        else None,
+        "in_the_hand": {"firmware": case.in_the_hand.firmware, "runs": in_the_hand}
+        if case.in_the_hand is not None
+        else None,
+        "ways_again": {
+            "firmware": case.ways_again.firmware,
+            "scenario": case.ways_again.scenario,
+            "runs": again_ways,
+        }
+        if case.ways_again is not None
+        else None,
         "to_stand_through": to_stand,
         "shown_setting": shown,
         "tested_further": best if stands else None,
@@ -854,7 +1130,8 @@ def simulate_case(
     }
 
 
-def _told(start: Lift | None) -> dict[str, Any] | None:
+def _told(program: Program) -> dict[str, Any] | None:
+    start = program.start
     if start is None:
         return None
     return {
@@ -862,6 +1139,7 @@ def _told(start: Lift | None) -> dict[str, Any] | None:
         "still": {"value": start.still_s, "unit": "s"},
         "lifted_over": {"value": start.over_s, "unit": "s"},
         "held": {"value": start.held_s, "unit": "s"},
+        "ours": list(program.start_ours),
     }
 
 

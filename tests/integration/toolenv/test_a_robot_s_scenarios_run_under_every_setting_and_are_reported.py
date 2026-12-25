@@ -302,7 +302,10 @@ def run(job):
             and not (job.otherwise and says["never otherwise"]))
     good = good or bool(says["only"] and says["only"] in (job.otherwise or ""))
     ran = json.loads(json.dumps(true_run))
-    ran["measured"]["outcome"]["value"] = "stood" if good else "fell"
+    ran["measured"]["outcome"]["value"] = "stood" if good else says.get("else", "fell")
+    if says.get("else") == "not decided":
+        ran["measured"]["let_go_after_power_on"] = None
+        ran["measured"] |= says["measured"]
     return {**ran, "firmware": job.firmware, "setting": job.setting,
             "scenario": job.scenario.name, "faults": [], "whose": None,
             "as_the_design_wants": good, "as_usually_modelled": good, "flips_with": [],
@@ -314,6 +317,23 @@ found = scenarios.simulate_case(case, {name: sys.argv[2] for name in stands}, 1,
 import report
 out([found["proven_causes"], len(found["settings"]), report.page(found)])
 """
+
+
+PROVEN = """
+import causes
+one = causes.Cause("a", "b", ("M1",), "c", "old", "new")
+def way(before_usual, before_sure):
+    return {"usually_stood_through": {"old": before_usual, "new": ["push"]},
+            "stood_through": {"old": before_sure, "new": ["push"]}}
+# What the runs under the other choices say is given as "in no way", so that only the ways decide.
+out([len(causes.proven_causes([one], [way([], []), way(*given)], ["push"], lambda name: True))
+     for given in (([], []), (["push"], []), ([], ["push"]), (["push"], ["push"]))])
+"""
+
+
+def test_a_program_that_stood_in_any_way_before_its_change_proves_no_cause() -> None:
+    """Whether in the usual settings alone or surely, and whatever else the runs say of it."""
+    assert ask(PROVEN) == [1, 0, 0, 0]
 
 
 def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_it_stand(
@@ -361,9 +381,58 @@ def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_i
         ({"only": "wheels.friction at 0.4"}, {"ways": ways[:1]}),
     ):
         assert proven(old, new)[1] == [], (old, new)
+    # A run that was not seen to fall does not say that it did: cut short, or stopped in the hand.
+    held = json.loads(json.dumps(report[0]["runs"][0]["measured"]["in_the_hand"]))
+    never_ran = {**held, "motors_first_acted_after_power_on": None}
+    for measured, proves in (
+        ({"spoiled_by": ["cut short"], "in_the_hand": never_ran}, False),
+        ({"spoiled_by": [], "in_the_hand": held}, False),
+        ({"spoiled_by": [], "in_the_hand": never_ran}, True),
+    ):
+        unseen = {"else": "not decided", "measured": measured}
+        assert bool(proven(unseen, {"ways": ways[:1]})[1]) is proves, measured
     # Nothing binds a program that was not built here to the sources that differ.
     for built in ((), ("old",), ("new",)):
         assert proven({}, {"ways": ways[:2]}, built)[1] == []
+
+
+def test_every_way_that_stood_and_not_only_the_shown_one_is_run_again_otherwise(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    """A way that falls once something unsettled is taken otherwise is never counted as sure."""
+    case = _with_a_cause(tmp_path / "a")
+    (tmp_path / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+    never = {"ways": [], "runs": ["push"], "only": None, "never otherwise": False}
+    ways = ["x forward, z up", "x back, z up"]
+    stands = json.dumps({"old": never, "new": {**never, "ways": ways, "never otherwise": True}})
+    causes, of, page = ask(TWO_PROGRAMS, case, tmp_path / "run.json", stands, '["old", "new"]')
+    assert causes[0]["stood_after"] * 3 // of == 2 and causes[0]["stood_surely_after"] == 0
+    assert "the robot balances" not in page
+
+
+def test_the_case_names_the_program_that_is_swept_and_broken(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    """The one a person loads, though another stood in as many runs and comes first."""
+    at = _with_a_cause(tmp_path / "a")
+    case: dict[str, Any] = json.loads(at.read_text(encoding="utf-8"))
+    case["faults"] = {"scenario": "push"}
+    case["sweeps"] = {"scenario": "push", "together": [{"motor.gear_play": 1}]}
+    (tmp_path / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+    stands = {"ways": ["x forward, z up"], "runs": ["push"], "only": None, "never otherwise": False}
+    script = TWO_PROGRAMS.replace(
+        '[found["proven_causes"], len(found["settings"]), report.page(found)]',
+        "[found['tested_further'], sorted({r['firmware'] for r in (*found['faults']['runs'],"
+        " *found['sweeps']['together'][0]['runs'])})]")  # fmt: skip
+    script = script.replace(
+        '"faults": [], "whose": None', '"faults": [*job.faults], "whose": "a role"'
+    )
+    assert script != TWO_PROGRAMS
+    for further, asked in ((None, "old"), ("new", "new")):
+        told = {**case, "tested_further": further} if further else case
+        at.write_text(json.dumps(told), encoding="utf-8")
+        both = json.dumps({"old": stands, "new": stands})
+        assert ask(script, at, tmp_path / "run.json", both, "[]") == [asked, [asked]]
 
 
 PROGRAMS = """
@@ -592,6 +661,37 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
     assert first.count(", could be anything from ") == len(spoiled) > 0
 
 
+STARTED = {
+    "rests_at": stated(-32, "deg"), "still": stated(5, "s"),
+    "lifted_over": stated(1, "s"), "held": stated(1, "s"), "ours": ["held"],
+}  # fmt: skip
+
+
+def _long_runs() -> dict[str, Any]:
+    """Long runs at three frictions on two floors: one fell, one rolled far."""
+    friction, floor = "motor.friction_torque", "wheels.rolling_resistance"
+    runs = []
+    for much, low, high in ((0, 0.1, 0.1), (0.03, 0.2, 0.3), (0.08, None, 7)):
+        for rolls, way in ((0.02, low), (0.05, high)):
+            runs.append(
+                {
+                    "firmware": "own", "set": {friction: much, floor: rolls},
+                    "outcome": {"value": "fell" if way is None else "stood", "reason": "seen"},
+                    "let_go_after_power_on": stated(7, "s"), "drift_at_the_end": None,
+                    "fell_after": stated(7, "s") if way is None else None,
+                    "travelled": stated(way or 1.1, "m"),
+                    "after": [{"after": stated(60, "s"), "moved": way and stated(way, "m"),
+                               "stands": way is not None}],
+                }
+            )  # fmt: skip
+    names = {0: "none", 0.03: "a maker's", 0.08: "ours"}
+    return {
+        "firmwares": ["own"], "runs": runs,
+        "down": {"what": friction, "values": [{"value": v, "says": w} for v, w in names.items()]},
+        "across": {"what": floor, "values": [{"value": v, "says": "one"} for v in (0.02, 0.05)]},
+    }  # fmt: skip
+
+
 PAGE = "import report; out([report.page(one) for one in json.load(open(sys.argv[2]))])"
 
 
@@ -698,28 +798,32 @@ def test_usual_settings_without_friction_are_told_as_the_kindest_case_wherever_t
             if entry["what"] == "motor.friction_torque":
                 entry["value"] = value
     kind = "with no friction in the motors, which no real motor has"
-    row: dict[str, Any] = {
-        "firmware": "own", "let_go_after_power_on": stated(7, "s"), "drift_at_the_end": None,
-        "after": [], "fell_after": stated(0.7, "s"), "says": "some",
-    }  # fmt: skip
     for found in (without, some):
-        found["side_by_side"] = [
-            {**row, "set": {"motor.friction_torque": much}, "says": f"{much}"}
-            for much in (0, 0.03, 0.08)
-        ]
+        found["long_runs"] = _long_runs()
     page, other = _pages(tmp_path, without, some)
     assert page.lower().count("usual settings") == page.count(f"usual settings ({kind})") >= 5
     first = page.split("Check these before")[0]
     assert f"In the usual settings ({kind}) it stood in 1 of the 2 ways" in first
     assert "the kindest case, not a middle one" in first
-    assert "(our choice of values)" in first and "0.03 N\u00b7m, own firmware: Fell after" in first
-    assert "0.08 N\u00b7m, own firmware" not in first, "the most it can be is no middle value"
+    assert (
+        "0.03 N\u00b7m (a maker&#x27;s): it stayed up on 2 of 2 and was 0.2 to 0.3 m away" in first
+    )
+    assert (
+        "0.08 N\u00b7m (ours): it fell on 1 of 2 (rolling resistance 0.02), 7 s after it was let "
+        "go; it stayed up on 1 of 2 and was 7 m away after 60 s." in first
+    )
+    assert "no distance here is a forecast" in first
+    # The whole table is on the page, each cell under its own friction and floor.
+    table = page.split("How far it rolls: friction and floor")[1].split("<h2>")[0]
+    line = table[table.index("0.08 N") :].split("</tr>")[0]
+    assert line.index("Fell after 7 s, 1.1 m away.") < line.index("After 60 s: 7 m away")
     assert "usual value for all else" not in page, "no other word for the same thing"
     none = copy.deepcopy(without)
     for one in none["settings"]:
         one["usually_stood_through"] = {"own": []}
+    del none["long_runs"]
     (never,) = _pages(tmp_path, none)
-    assert "kindest" in never and "our choice of values" not in never, "it stood nowhere at all"
+    assert "kindest" in never and "no distance here" not in never, "the case ran none"
     assert kind not in other and "kindest" not in other and "usual settings it stood" in other
 
 
@@ -735,9 +839,16 @@ def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_a
     page, other = _pages(tmp_path, found, borne)
     first, rest = page.split("Check these before", 1)
     assert "do not hold together" in first and "do not hold together" not in other
-    good = sum(run["as_the_design_wants"] is True for run in found["sweeps"]["drawn"])
-    assert f"stood as it should in {good} of 2 with the own firmware" in first
+    assert "Own firmware</b>, 2 draws: " in first and "this is no forecast" in first
     assert "Two numbers near their ends at once can already spoil it. Get each as near to" in first
+    # A value that is not fine alone shows nothing of two that are.
+    beyond = copy.deepcopy(found)
+    beyond["sweeps"]["together"][0]["set"]["motor.gear_play"] = 3
+    beyond["sweeps"]["fine"] = [{"what": "motor.gear_play", "unit": "deg",
+                                 "from": {"value": 0, "fine_to_the_end": True},
+                                 "to": {"value": 2, "fine_to_the_end": False}}]  # fmt: skip
+    (page_beyond,) = _pages(tmp_path, beyond)
+    assert "do not hold together" not in page_beyond
     assert "friction in the motor and its gears 0.02 N\u00b7m and play in the gears 1" in first
     assert "<b>spoiled</b>" in first and "not spoiled" not in first
     assert ".;" not in first
@@ -792,12 +903,9 @@ def test_programs_are_set_side_by_side_with_how_far_each_rolled_and_how_it_was_s
         12, [10], [["much friction", {"motor.friction_torque": 0.08}]], 7,
     ]  # fmt: skip
     found = copy.deepcopy(report[0])
-    found["firmwares"]["own"]["started"] = {
-        "rests_at": stated(-32, "deg"), "still": stated(5, "s"),
-        "lifted_over": stated(1, "s"), "held": stated(1, "s"),
-    }  # fmt: skip
+    found["firmwares"]["own"]["started"] = STARTED
     row = {
-        "firmware": "own", "says": "much friction", "set": {},
+        "firmware": "own", "says": "much friction", "set": {}, "travelled": stated(0.4, "m"),
         "let_go_after_power_on": stated(7, "s"), "fell_after": None,
         "drift_at_the_end": stated(0.13, "m/s"),
         "after": [{"after": stated(10, "s"), "moved": stated(0.8, "m"), "stands": True}],
@@ -807,7 +915,155 @@ def test_programs_are_set_side_by_side_with_how_far_each_rolled_and_how_it_was_s
     (page,) = _pages(tmp_path, found)
     first = page.split("<h2>Details</h2>")[0]
     assert "After 10 s: 0.8 m away, still standing; still moving at 0.13 m/s at the end." in first
-    assert "Fell after 0.7 s." in first and "still for 5 s, lifted upright over 1 s" in first
+    assert "Fell after 0.7 s, 0.4 m away." in first
+    assert "still for 5 s, lifted upright over 1 s, steadied for 1 s (our choice), let go" in first
+
+
+FATES = """
+import report, copy
+base = json.load(open(sys.argv[2]))
+def run(value, wants, *, left=(), let_go=7, acted=5, stops=(), whole=True, fell=None, away=0.1):
+    one = copy.deepcopy(base)
+    one["as_the_design_wants"] = wants
+    one["left"] = [{"key": key, "worst": {"value": 299, "unit": "N"}} for key in left]
+    one["how_it_stood"]["drift"] = {"value": 0.05, "unit": "m/s"}
+    s = lambda v: None if v is None else {"value": v, "unit": "s"}
+    one["measured"] |= {
+        "outcome": {"value": value, "reason": "because"}, "let_go_after_power_on": s(let_go),
+        "travelled": {"value": away, "unit": "m"},
+        "body_first_touched_the_floor": fell and {**s(fell), "shapes": []},
+        "motors_first_acted_after_power_on": s(acted), "simulated_whole": whole,
+        "in_the_hand": {**one["measured"]["in_the_hand"], "whole": whole,
+                        "motors_first_acted_after_power_on": s(acted),
+                        "motors_stopped": [
+                            {"why": why, "after_power_on": s(6), "leant_by_its_sensor": s(1)}
+                            for why in stops]},
+    }
+    return one
+out(report._outcomes([
+    run("stood", True), run("stood", True),
+    run("stood", False, left=["drift"], away=0.2), run("stood", None, left=["drift"], away=0.8),
+    run("stood", False, left=["turned"]),
+    run("fell", False, fell=1, away=0.4), run("fell", False, left=["force"], fell=5, away=1.3),
+    run("not decided", None, let_go=None, stops=["the sensor"]),
+    run("not decided", None, let_go=None, stops=[None]),
+    run("not decided", None, let_go=None, acted=None),
+    run("not decided", None, let_go=None, acted=None, whole=False),
+    run("not decided", None),
+]))
+"""
+
+
+def test_every_draw_is_told_in_one_outcome_and_none_is_left_out(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    (tmp_path / "run.json").write_text(json.dumps(report[0]["runs"][0]), encoding="utf-8")
+    told = ask(FATES, tmp_path / "run.json")
+    assert told == (
+        "2 stood as wanted; 2 stayed up but rolled away (they ended 0.2 to 0.8 m away, still "
+        "moving at 0.05 m/s); 1 stayed up, but not as wanted; 2 fell (1 to 5 s after they were let "
+        "go, 0.4 to 1.3 m away; in 1 of them the floor hit the body harder than its pads are made "
+        "for, with up to 299 N); in 2 the motors came on in the hand and went off again before it "
+        "opened, so the robot was never let go (the sensor; the run does not say why); in 1 the "
+        "motors never came on; 2 are not decided."
+    )
+
+
+def _started(found: dict[str, Any], **hands: dict[str, Any]) -> dict[str, Any]:
+    """The report as of a program that a hand starts, its runs' time in the hand by mounting."""
+    found["firmwares"]["own"]["started"] = STARTED
+    acted = {"motors_first_acted_after_power_on": stated(5.6, "s"), "leant_then": stated(-9, "deg"),
+             "motors_stopped": [], "fastest_wheel": stated(1.8, "turns/s"),
+             "turned": stated(3, "deg"), "moved": stated(0.09, "m"), "whole": True}  # fmt: skip
+    for run in (*found["runs"], *found["sweeps"]["drawn"]):
+        run["measured"]["in_the_hand"] = {**acted, **hands.get("right", {})}
+    wrong = [r for r in found["runs"] if r["setting"] != found["shown_setting"]]
+    for run in wrong:
+        run["measured"]["in_the_hand"] = {**acted, **hands.get("wrong", {})}
+        if "let_go" in hands:
+            run["measured"] |= hands["let_go"]
+    return found
+
+
+def test_a_robot_put_together_wrong_is_told_by_what_it_did_in_the_hand(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    held = {"let_go_after_power_on": None, "body_first_touched_the_floor": None,
+            "outcome": {"value": "not decided", "reason": "motors ran in the hand"}}  # fmt: skip
+    never = {"motors_first_acted_after_power_on": None, "leant_then": None,
+             "fastest_wheel": None, "turned": None, "moved": None}  # fmt: skip
+    stop = {"after_power_on": stated(6, "s"), "why": None, "leant": stated(1, "deg"),
+            "leant_by_its_sensor": stated(179, "deg")}  # fmt: skip
+    base = report[0]
+    falls = _started(copy.deepcopy(base), wrong={"turned": stated(-410, "deg")})
+    stops = _started(copy.deepcopy(base), wrong={"motors_stopped": [stop]}, let_go=held)
+    silent = {"motors_first_acted_after_power_on": None}
+    quiet = _started(copy.deepcopy(base), wrong=never, let_go={**held, **silent})
+    cut = _started(copy.deepcopy(base), wrong={**never, "whole": False},
+                   let_go={**held, **silent, "simulated_whole": False})  # fmt: skip
+    way = next(s for s in quiet["settings"] if s["setting"] != quiet["shown_setting"])
+    way["never_started_for"] = ["own"]
+    pages = _pages(tmp_path, falls, stops, quiet, cut, base)
+    parts = [page.split("If it is put together wrong</h2>")[1].split("<h2>")[0]
+             for page in pages[:4]]  # fmt: skip
+    assert "turned 410 degrees on the spot" in parts[0] and "after the hand opened." in parts[0]
+    assert "X arrow points back" in parts[0]
+    assert "calm in the hand" not in parts[0], "it twisted, and a hand feels that"
+    slow = {"fastest_wheel": stated(0.1, "turns/s")}
+    (quiet_hand,) = _pages(tmp_path, _started(copy.deepcopy(base), wrong=slow))
+    assert "calm in the hand can still be wrong. </b>In 1 of these runs it did" in quiet_hand
+    assert "The motors were off when the hand was to open, so it stayed shut." in parts[1]
+    assert "by its own sensor it leant 179 degrees then." in parts[1]
+    assert "in 1 the motors came on in the hand, went off again by themselves" in pages[1]
+    assert "its motors came on in the hand and went off again" in pages[1].split("Details</h2>")[1]
+    assert "In the other 1 way the motors never came on" in parts[2]
+    assert "The run broke off before the motors came on." in parts[3]
+    for page, says_never in zip(pages[:4], (False, False, True, False), strict=True):
+        assert ("never came on" in page) is says_never
+    first = pages[0].split("In your hand, and the first start</h2>")[0]
+    assert "<b>Put together wrong,</b> with the own firmware" in first
+    assert "in 1 the motors came on in the hand and the robot fell" in first
+    assert "If it is put together wrong" not in pages[4], "no hand starts that one"
+
+
+def test_what_happens_in_the_hand_is_told_from_the_runs(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = _started(copy.deepcopy(report[0]))
+    drawn = found["sweeps"]["drawn"][0]["measured"]
+    drawn["in_the_hand"] |= {
+        "fastest_wheel": stated(2.5, "turns/s"),
+        "motors_stopped": [{"why": "the firmware gave up on its inertial sensor",
+                            "after_power_on": stated(6, "s"), "leant": stated(0, "deg")}],
+    }  # fmt: skip
+    run = {**found["sweeps"]["drawn"][1]["measured"], "firmware": "own", "fell_after": None,
+           "drift_at_the_end": None, "after": []}  # fmt: skip
+    found["in_the_hand"] = {"firmware": "own", "runs": [
+        {**run, "under": under, "says": says}
+        for under in ("No friction", "Some friction") for says in ("Nothing", "Held for 3 s")
+    ]}  # fmt: skip
+    (page,) = _pages(tmp_path, found)
+    part = page.split("In your hand, and the first start</h2>")[1].split("<h2>")[0]
+    assert "They came on 5.6 s after switching on, during the lift, while the robot still" in part
+    assert "steadied for 1 s (our choice)" in part and "button" in part
+    assert "at up to 1.8 turns a second before the hand opened" in part
+    assert "in 2. The wheels reached 2.5 turns a second" in part
+    assert "In 1 of them the motors went off again in the hand: the firmware gave up on" in part
+    assert part.count("<tr>") == 3 and "Held for 3 s" in part and "Some friction" in part
+
+
+def test_a_case_that_asks_no_run_to_stand_says_of_no_program_that_it_balances(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    found["to_stand_through"] = []
+    for way in found["settings"]:
+        for how in ("stood_through", "usually_stood_through", "upright_through"):
+            way[how] = {"own": []}
+    (page,) = _pages(tmp_path, found)
+    assert "robot balances" not in page and "nothing is said of it" in page
+    ways = page.split("Every way it may be put together")[1].split("</details>")[0]
+    assert "&#10003;" not in ways
 
 
 MOVED = """
@@ -844,7 +1100,17 @@ def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any],
     for name, words in found["not_covered"].items():
         told = html.escape(words[1:])
         assert told in details and (told in first) is (
-            name in ("supply dips", "missed encoder counts", "the robot as built")
+            name
+            in (
+                "supply dips",
+                "missed encoder counts",
+                "the robot as built",
+                "a real hand",
+                "friction that sticks",
+                "rolling at a crawl",
+                "the supply wiring",
+                "the driver's current limit",
+            )
         )
     assert "brown-out" in first
     assert "No limit was given for these" in details and "floor force" in details
@@ -901,6 +1167,31 @@ else:
             "lasts 61.0 s, not 0 to 60 s",
         ),
         (("sweeps", "together"), [{"motor.gear_play": "much"}], "is not assumed numbers"),
+        (("tested_further",), "another", "tested_further is no program of the case"),
+        (("notes",), "one", "notes is not a list"),
+        (("checks",), {"motor.gear_play": ""}, "checks.motor.gear_play is not a few words"),
+        (
+            ("in_the_hand",),
+            {
+                "firmware": "own",
+                "seconds": stated(5, "s"),
+                "after": [stated(1, "s")],
+                "under": [{"says": "a"}],
+                "runs": [{"says": "b"}],
+            },
+            "in_the_hand.firmware is not started by a hand",
+        ),
+        (
+            ("long_runs",),
+            {
+                "firmwares": ["own"],
+                "seconds": stated(5, "s"),
+                "after": [stated(1, "s")],
+                "down": {"what": "motor.gear_play", "values": []},
+                "across": {"what": "motor.gear_play", "values": []},
+            },
+            "long_runs.down.values is empty",
+        ),
         (
             ("side_by_side",),
             {"seconds": stated(5, "s"), "after": [stated(9, "s")], "settings": []},
