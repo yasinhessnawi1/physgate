@@ -313,8 +313,9 @@ def require_nothing_ignored(repo: Path, commit: str, library: Iterable[Path]) ->
     if dropped:
         msg = (
             "the target's ignore rules would leave files the harness commits out of the run; "
-            "commit a change to the rules in the target (a later line such as !.physgate/** "
-            "takes a path back where no folder above it is ignored), then decompose again"
+            "commit a change to the rules in the target, then decompose again. A later line takes "
+            "a path back only where no folder above it is ignored: for the harness's own folder "
+            "add !.physgate/ and then !.physgate/** at the end"
         )
         raise RunStateError(
             msg,

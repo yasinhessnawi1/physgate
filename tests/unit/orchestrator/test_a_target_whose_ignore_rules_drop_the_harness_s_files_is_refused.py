@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+from orch_helpers import CLEAN_HARNESS
 
 from physgate.cli import main
 from physgate.orchestrator import git as git_module
@@ -115,6 +117,22 @@ def test_a_target_whose_rules_drop_none_of_them_passes(tmp_path: Path, rules: st
     assert _dropped(repo, commit) == {}
 
 
+@pytest.mark.parametrize(
+    "rules", ["lib/\n", "specs\n", ".physgate/\n", ".physgate\n", ".*\n!.gitignore\n"]
+)
+def test_the_lines_the_refusal_names_take_the_harness_s_folder_back(
+    tmp_path: Path, rules: str
+) -> None:
+    # git looks at nothing below an ignored folder, so the folder is taken back first.
+    repo, commit = _target(tmp_path, {".gitignore": rules})
+    with pytest.raises(RunStateError) as refused:
+        require_nothing_ignored(repo, commit, LIBRARY)
+    lines = re.findall(r"!\.physgate/\S*", str(refused.value))
+    (repo / ".gitignore").write_text(rules + "".join(f"{line}\n" for line in lines))
+    _git(repo, "commit", "-q", "-a", "-m", "what the refusal says")
+    assert _dropped(repo, _git(repo, "rev-parse", "HEAD")) == {}, lines
+
+
 def test_a_rule_below_the_top_and_one_in_the_repository_s_own_exclude_file_are_read(
     tmp_path: Path,
 ) -> None:
@@ -188,14 +206,15 @@ def test_a_question_git_does_not_answer_whole_is_an_error_and_not_a_pass(
 # --- the command --------------------------------------------------------------------------------
 
 
-def test_decompose_refuses_the_target_before_its_model_call(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def _command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo: Path, **changed: object
+) -> tuple[list[str], list[object]]:
+    """A decompose of ``repo``, and the list its model call would be noted in, never made."""
     params = json.loads((EXAMPLES / "params.api_key.json").read_text())
     # The stand-in binary below predates the OS layer's pin: allowed absent, for development.
     params["os_layer_absent"] = "allow"
     params["design_review"] = "off"  # no reviewer is built, so the call is the next thing paid
-    (tmp_path / "params.json").write_text(json.dumps(params))
+    (tmp_path / "params.json").write_text(json.dumps(params | changed))
     (tmp_path / "brief.md").write_text("a brief\n")
     binary = tmp_path / "bin" / "claude"
     binary.parent.mkdir()
@@ -211,10 +230,17 @@ def test_decompose_refuses_the_target_before_its_model_call(
         raise RunStateError(msg)
 
     monkeypatch.setattr("physgate.orchestrator.cli.decompose_in_rounds", paid)
-    repo, _ = _target(tmp_path, {".gitignore": "lib/\n"})
     argv = ["decompose", str(tmp_path / "brief.md"), "--seed", "1", "--run-id", "r1"]
     argv += ["--params", str(tmp_path / "params.json"), "--target", str(repo)]
     argv += ["--run-dir", str(tmp_path / "run")]
+    return argv, called
+
+
+def test_decompose_refuses_the_target_before_its_model_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _ = _target(tmp_path, {".gitignore": "lib/\n"})
+    argv, called = _command(tmp_path, monkeypatch, repo)
     assert main(argv) == 2
     said = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert called == [], said
@@ -226,3 +252,23 @@ def test_decompose_refuses_the_target_before_its_model_call(
     _git(repo, "commit", "-q", "-a", "-m", "no such rule")
     main(argv)
     assert len(called) == 1, capsys.readouterr().err
+
+
+@pytest.mark.parametrize("skills", ["on", "off"])
+def test_a_rule_on_the_skill_files_is_refused_only_where_the_run_commits_them(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    skills: str,
+) -> None:
+    # What an ablation run asks of its machine (a clean checkout, the OS layer, a reviewer) is held
+    # by tests of its own; here it is taken as met, so that the target's check is reached.
+    monkeypatch.setattr("physgate.orchestrator.cli.harness_state", lambda _root: CLEAN_HARNESS)
+    monkeypatch.setattr("physgate.orchestrator.cli.refusals", lambda _facts: [])
+    # Under skills: off decomposition leaves the skill files out itself, so no commit loses one.
+    repo, _ = _target(tmp_path, {".gitignore": "skill.md\n"})
+    argv, called = _command(tmp_path, monkeypatch, repo, skills=skills, ablation=skills == "off")
+    main(argv)
+    said = capsys.readouterr().err
+    assert len(called) == (1 if skills == "off" else 0), said
+    assert ("ignore rules" in said) == (skills == "on"), said
