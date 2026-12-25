@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { type Arrow, FORWARDS, type Front, SUPPLIES } from "../api/buildGuide";
 import { arrowLine, arrowShape } from "./arrows";
+import { FINISHES } from "./materials";
 import { framed } from "./shop";
 import { drawSupply } from "./supplies";
 
@@ -38,6 +39,20 @@ describe("the tools and supplies", () => {
         .join(),
     );
     expect(new Set(seen).size).toBe(SUPPLIES.length);
+  });
+});
+
+describe("the fuses", () => {
+  it("are ceramic: white tubes with metal caps, and no wire to be seen inside", () => {
+    const pieces = drawSupply("fuses");
+    expect(pieces.map((one) => one.finish).sort()).toEqual(["darkSteel", "nylonPale", "tin"]);
+    for (const { finish } of pieces) expect(FINISHES[finish]).not.toHaveProperty("clear");
+    // The dark rings lie at the caps, so nothing dark crosses the tube between them.
+    const dark = pieces
+      .find((one) => one.finish === "darkSteel")
+      ?.geometry.getAttribute("position");
+    const xs = Array.from({ length: dark?.count ?? 0 }, (_, i) => Math.abs(dark?.getX(i) ?? 0));
+    expect(Math.min(...xs)).toBeGreaterThan(9);
   });
 });
 
