@@ -299,8 +299,8 @@ GUIDE_IMPORTS = {
     "hashlib", "itertools", "json", "math", "pydantic", "re", "struct", "threading", "typing",
     "unicodedata",
     "physgate.build.guide.check", "physgate.build.guide.cutting", "physgate.build.guide.hazards",
-    "physgate.build.guide.schema", "physgate.build.guide.solids", "physgate.build.guide.stops",
-    "physgate.build.guide.warnings",
+    "physgate.build.guide.plugs", "physgate.build.guide.schema", "physgate.build.guide.solids",
+    "physgate.build.guide.stops", "physgate.build.guide.warnings",
     "physgate.build.models3d.glb", "physgate.build.models3d.record",
 }  # fmt: skip
 #: What reads or writes a file, or gets at a module or at code by its name.
@@ -311,7 +311,7 @@ REACHES = {
 }  # fmt: skip
 GUIDE_RULES = (
     "schema.py", "solids.py", "stops.py", "warnings.py", "hazards.py",
-    "cutting.py", "check.py", "folder.py", "progress.py",
+    "cutting.py", "check.py", "folder.py", "plugs.py", "progress.py",
 )  # fmt: skip
 
 

@@ -16,7 +16,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 
-from physgate.build.guide import plugs
+from physgate.build.guide.plugs import DEAD_SWITCH, asked
 from physgate.build.guide.schema import (
     RATED,
     AssemblyStep,
@@ -219,7 +219,7 @@ def tells_of_power(line: str) -> bool:
     quotes is the design's own label and no word of the line. The one line of a check that puts a
     switch on while the battery is out gives no power.
     """
-    line = line.replace(plugs.DEAD_SWITCH, "")
+    line = line.replace(DEAD_SWITCH, "")
     said = re.sub(r"\u201c[^\u201d]*\u201d", "it", line.casefold())
     for clause in _CLAUSES.split(_HOLDS_ONE.sub("part", said)):
         found = _LIVE_WORDS.search(clause)
@@ -270,7 +270,7 @@ def questions(guide: Guide) -> tuple[str, ...]:
         )
     if bare_fuses(guide.parts):
         found.append("A loose fuse needs a holder, and the design lists none to get.")
-    found += plugs.asked(guide)
+    found += asked(guide)
     if any(one.what == "fell" for one in guide.found_after):
         found.append("In a simulation the robot fell: the page Overview says more.")
     if any(one.what == "may_fall" for one in guide.found_after):

@@ -63,8 +63,17 @@ from itertools import combinations, pairwise, takewhile
 
 from pydantic import BaseModel
 
-from physgate.build.guide import plugs
 from physgate.build.guide.cutting import without_cells_out
+from physgate.build.guide.plugs import (
+    FUSE_TITLE,
+    HALVES,
+    HOLD,
+    PLUG_TITLE,
+    plug_checks,
+    plug_steps,
+    plug_waits,
+    weak_fuses,
+)
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
     AdjustedAfter,
@@ -587,25 +596,25 @@ def _battery_plug(guide: Guide) -> list[str]:
     drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
     plug = guide.battery_plug
     battery = any(is_battery(one) for one in guide.parts)
-    if plug is None and ("lipo_2s_xt60" in drawn or (battery and drawn & plugs.HALVES)):
+    if plug is None and ("lipo_2s_xt60" in drawn or (battery and drawn & HALVES)):
         found.append("the battery has a plug, and the guide does not say what it goes into")
     if plug is not None and "lipo_2s_xt60" in drawn:
         if plug.halves is None:
             found.append("the guide does not say whether the battery's plug fits the robot's")
         if plug.halves == "fit" and "xt60_holes" in drawn:
             found.append("both plugs have holes, and the guide is sure that they fit")
-    if plug is not None and plug.name is not None and guide.wiring and not plugs.plug_steps(guide):
+    if plug is not None and plug.name is not None and guide.wiring and not plug_steps(guide):
         found.append("the guide names a battery plug that no picture of the wiring has")
     titles = {one.title: one.text for one in guide.open_points}
-    if plugs.plug_waits(guide):
-        if plugs.HOLD not in titles.get(plugs.PLUG_TITLE, ""):
+    if plug_waits(guide):
+        if HOLD not in titles.get(PLUG_TITLE, ""):
             found.append("no open point says to hold the battery's plug and the robot's together")
         found += [
             f"the wiring step {one.id} joins a plug that may be the wrong one, and does not wait"
-            for one in plugs.plug_steps(guide)
+            for one in plug_steps(guide)
             if not one.stops
         ]
-    if plugs.weak_fuses(guide.parts) and plugs.FUSE_TITLE not in titles:
+    if weak_fuses(guide.parts) and FUSE_TITLE not in titles:
         found.append("no open point says that a person must check the fuse of the battery")
     steps = () if guide.wiring_checks is None else guide.wiring_checks.steps
     # What comes after a step that stops is read by nobody.
@@ -614,7 +623,7 @@ def _battery_plug(guide: Guide) -> list[str]:
         for one in takewhile(lambda step: not step.stops, steps)
     ]
     at = -1
-    for want in plugs.plug_checks(guide):
+    for want in plug_checks(guide):
         said = (want.title, want.text, want.right, want.warning)
         if said not in read[at + 1 :]:
             found.append(f"the checks of the wiring lack this one, word for word: {want.title}")
