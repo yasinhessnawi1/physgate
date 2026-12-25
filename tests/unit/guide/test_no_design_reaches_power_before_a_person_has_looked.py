@@ -550,7 +550,10 @@ def test_a_design_on_usb_has_the_stop_as_soon_as_anything_of_it_is_open() -> Non
         {"battery_plug": BatteryPlug(name=None)},
     ):  # fmt: skip
         assert _both(guide.model_copy(update=change)) == (True, True), list(change)
-    assert _both(_by_usb("USB wall charger", 9.0)) == (True, True)
+    high_ = _by_usb("USB wall charger", 9.0)
+    assert _both(high_) == (True, True)
+    # Its own rating alone gives the lie to it, whatever the lines are said to have.
+    assert _both(high_.model_copy(update={"power_nets": guide.power_nets})) == (True, True)
 
 
 def test_a_guide_with_nothing_of_electrics_has_no_such_stop() -> None:
