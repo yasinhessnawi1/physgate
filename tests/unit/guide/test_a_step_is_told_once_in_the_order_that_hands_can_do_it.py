@@ -129,6 +129,10 @@ def test_four_pads_of_one_glue_are_told_of_once_with_every_detail(
     assert not any(one.startswith(("Set the", "Slide the")) for one in text)
     assert "4 foam pads" in text[put]
     assert "the 4 foam pads" in on.title
+    # Nobody pulls at them to see whether they hold while the glue is still wet.
+    assert text[-1] == "Let nothing pull on them until the glue is dry."
+    pull = next(one for one in on.right_when.split(". ") if "pull" in one)
+    assert pull.startswith("Once any glue is dry, ")
 
 
 def test_a_pad_with_no_taller_edge_is_not_told_of_with_those_that_have_one() -> None:

@@ -99,7 +99,7 @@ class ActionError(ValueError):
     """The design does not bear the action out: why, for the AI that gave it."""
 
 
-STUCK = "What you have stuck on does not come off when you pull it lightly."
+STUCK = "Once any glue is dry, what you have stuck on does not come off when you pull it lightly."
 _GENTLY = (" Push straight and evenly, and force nothing.",)
 _PLAIN = ("",)
 #: How each action is said, of ``{part}`` and ``{to}``, how it is done, and what is then to be seen.
