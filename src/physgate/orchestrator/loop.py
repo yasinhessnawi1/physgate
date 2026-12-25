@@ -740,7 +740,8 @@ class Loop:
         Raises:
             LimitNotResetError: the run waits for the account's usage limit and may not go on
                 yet; nothing is stopped, written or started.
-            RunStateError: the run halted for an incident, which a person resolves; or an item
+            RunStateError: the run halted for an incident, which a person resolves; or it halted
+                with no attempt in progress to take over; or an item
                 to confirm has no held decision, or the run acts on no decision at all; or this
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
@@ -808,6 +809,11 @@ class Loop:
                     limit_reset_by=limit_word,
                 )
             )
+        elif self.state.halted is not None:
+            # No attempt is in progress and no sign-off line is owed: no line this record holds
+            # could lift the halt, so the command says so and never ends as if it had resumed.
+            msg = "the run is halted with no attempt in progress, so there is nothing to resume"
+            raise RunStateError(msg, run_dir=str(self.run_dir), detail=self.state.halted.detail)
         return self._drive()
 
     def _limit_reset(self, limit_reset_by: str | None) -> str | None:
@@ -2596,11 +2602,20 @@ class Loop:
         self._emit(Halted(**self._env(), reason="incident", detail=f"{cause}{where}"))
 
     def _active(self) -> tuple[str | None, AttemptState | None]:
-        for subtask_id in self.state.order:
-            sub = self.state.subtasks[subtask_id]
-            if sub.status == "active" and sub.attempts:
-                return subtask_id, sub.attempts[-1]
-        return None, None
+        """The active subtask the journal is accounted for, and its latest attempt.
+
+        The one with a write intended and not yet recorded as done, whatever comes before it in
+        the plan; else the one at work; else, where every active one waits for its next attempt,
+        the first of them.
+        """
+        active = [
+            sub
+            for sub in (self.state.subtasks[s] for s in self.state.order)
+            if sub.status == "active" and sub.attempts
+        ]
+        pending = next((sub for sub in active if sub.attempts[-1].pending is not None), None)
+        found = pending or self.state.working() or (active[0] if active else None)
+        return (found.plan.subtask_id, found.attempts[-1]) if found is not None else (None, None)
 
     def _journal_clean(self) -> bool:
         """Account for every canonical journal line after the recorded head.

@@ -3519,19 +3519,41 @@ class RunState:
             return Step("infra_failed", subtask_id, now.number)
         return Step("attempt", subtask_id, now.number, self.resume_point(now))
 
+    def working(self) -> SubtaskState | None:
+        """The active subtask whose latest attempt a process was in, if any.
+
+        Several subtasks may be active: one whose next attempt is ordered and held on another
+        module's item stays active while the run goes on with the rest. Its latest attempt is
+        over, so it is passed over: one that ended without a merge is decided, never resumed, and
+        one reopened after its merge has not begun its next. A reopened one is given only where
+        no attempt is in progress at all, since a resume may name its merge.
+        """
+        begun = [
+            sub
+            for sub in (self.subtasks[s] for s in self.order)
+            if sub.status == "active"
+            and sub.attempts
+            and not self._ended_without_merge(sub.attempts[-1])
+        ]
+        return next(
+            (s for s in begun if s.attempts[-1].merged is None or s.next_resolve is None),
+            begun[0] if begun else None,
+        )
+
     def interrupted(self) -> SubtaskState | None:
         """The subtask a previous process left mid-attempt, if any.
 
         Also the subtask whose infrastructure schedule ran out, since a resume
-        continues that attempt with a fresh schedule.
+        continues that attempt with a fresh schedule. In a halted run it is the subtask at work
+        when the run halted (:meth:`working`), never an earlier one whose next attempt is held.
         """
+        if self.halted is not None:
+            return self.working() if self.halt_resumable() else None
         for subtask_id in self.order:
             sub = self.subtasks[subtask_id]
             if sub.status != "active" or not sub.attempts:
                 continue
             now = sub.attempts[-1]
-            if self.halted is not None:
-                return sub if self.halt_resumable() else None
             clean = now.cursor is None or sub.next_resolve is not None
             failed = now.session is not None and now.session.outcome == "infrastructure"
             # An infrastructure failure not yet answered is answered by the retry
