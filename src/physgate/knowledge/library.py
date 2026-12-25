@@ -31,6 +31,7 @@ This module reads and writes files; ``loader`` stays pure path arithmetic.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -65,6 +66,36 @@ def read_library(library: Path | None, roles: Iterable[str]) -> dict[Path, bytes
                 raise LibraryError(msg, role=role, path=relative.as_posix())
             contents[relative] = data
     return contents
+
+
+def promoted_digests(promotions: Path) -> dict[str, str | None]:
+    """The digest the last promotion of each file recorded, by the destination it was written to.
+
+    ``None`` where that last promotion recorded none, as the first ones did not: it says nothing
+    of the bytes. By destination and never by kind, since a skill file is also written by the
+    promotion of an antipattern. No record is no approval of anything: an empty mapping.
+
+    Raises:
+        LibraryError: a line is not a promotion's; an approval may be what it held, so the
+            record is not read past it.
+    """
+    if not promotions.is_file():
+        return {}
+    digests: dict[str, str | None] = {}
+    for number, line in enumerate(promotions.read_bytes().split(b"\n"), start=1):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        destination = event.get("destination") if isinstance(event, dict) else None
+        if not isinstance(destination, str):
+            msg = "the approval record holds a line that is not a promotion"
+            raise LibraryError(msg, path=str(promotions), line=str(number))
+        recorded = event.get("sha256")
+        digests[destination] = recorded if isinstance(recorded, str) else None
+    return digests
 
 
 def skill_files(contents: Mapping[Path, bytes]) -> dict[Path, bytes]:

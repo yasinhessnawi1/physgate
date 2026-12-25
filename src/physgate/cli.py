@@ -22,7 +22,7 @@ from physgate.gate.catalogue import catalogue_digest
 from physgate.gate.laws import load_laws
 from physgate.hooks import cli as hooks_cli
 from physgate.knowledge import cli as knowledge_cli
-from physgate.orchestrator import catches, requirements
+from physgate.orchestrator import catches, requirements, role_sheet
 from physgate.orchestrator import cli as orchestrator_cli
 from physgate.ui import cli as ui_cli
 from physgate.ui import library, table
@@ -84,6 +84,7 @@ def main(
     subparsers = parser.add_subparsers(dest="command", required=True)
     hooks_cli.add_parser(subparsers)
     knowledge_cli.add_parser(subparsers)
+    role_sheet.add_parser(subparsers)
     orchestrator_cli.add_parsers(subparsers, registrations)
     observe_cli.add_parsers(subparsers, registrations)
     inject_cli.add_parser(subparsers, registrations)
