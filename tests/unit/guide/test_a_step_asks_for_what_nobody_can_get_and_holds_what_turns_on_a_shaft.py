@@ -101,7 +101,7 @@ def test_a_step_without_a_battery_warns_of_nothing_that_is_done_to_one() -> None
     """The lines a step points at may speak of the battery, and the step has none in it."""
     lines = ["Never pierce the battery.", "Keep fingers away from the gears."]
     for unplaced, wanted in (((), False), (("pack",), True)):
-        building = cart._building()
+        building: Any = cart._building()
         rest = building.sources
         building.sources = SimpleNamespace(
             lines=lambda name, rest=rest: lines if name == "a.md" else rest.lines(name),
