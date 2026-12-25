@@ -585,6 +585,11 @@ def _follow_up_end(now: AttemptState | None, sub: SubtaskState, *, budget: int) 
     return "; ".join(said)
 
 
+#: How the follow-ups on a record may have been read when they were written, today's rule first:
+#: whether the last closing pass counted alone, and whether an edge dropped earlier was owed.
+_OWED_READINGS = ((False, True), (True, True), (True, False))
+
+
 class Loop:
     """One run's loop, over the run directory's event log, ledger and queue."""
 
@@ -4737,7 +4742,12 @@ class Loop:
         return self._results_hold() and self._follow_ups(write=False) and self._scope_holds()
 
     def _owed(
-        self, events: Sequence[Event], *, every: bool = False, last_only: bool = False
+        self,
+        events: Sequence[Event],
+        *,
+        every: bool = False,
+        last_only: bool = False,
+        dropped_before: bool = True,
     ) -> Mapping[str, tuple[OwedEdge, ...]]:
         """What sizing's closing pass owed the domain modules on the record up to ``events``.
 
@@ -4751,7 +4761,8 @@ class Loop:
         A module whose order its reviewer could not read whole is owed the last closing pass's
         part of it, or none where that does not fit either: the check judges its edges as they
         stand. With ``every``, each done domain module's edges, owed or not: what the integration
-        item names.
+        item names. ``dropped_before`` is :func:`owed`'s: without it, and with ``last_only``, what
+        the rule a record may have been written by owed.
         """
         state = replay(events)
         closing = state.closing_pass()
@@ -4774,7 +4785,7 @@ class Loop:
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
         lines = [line for line in self._graph.records_after(0) if line.rev <= head]
-        found = owed(lines, change_sets, passes, candidates)
+        found = owed(lines, change_sets, passes, candidates, dropped_before=dropped_before)
         if every:
             return found
 
@@ -4783,7 +4794,7 @@ class Loop:
             order = follow_up_order(lines, change_sets, passes, edges, merged_at)
             return fits_one_read(person_order_text(order))
 
-        last = owed(lines, change_sets, {closing}, candidates)
+        last = owed(lines, change_sets, {closing}, candidates, dropped_before=dropped_before)
         owes: dict[str, tuple[OwedEdge, ...]] = {}
         for subtask_id, edges in found.items():
             if fits(subtask_id, edges):
@@ -4857,9 +4868,12 @@ class Loop:
         follow-up is owed is held the same way, to what the journal owed where it was written:
         after it, none is written.
 
-        The version before read the last closing pass alone, so a run it restarted a module of may
-        hold fewer follow-ups, or the line that none is owed. Its record is held to that reading
-        and goes on as written; what it left out, the system-scope call still judges.
+        Versions before read the last closing pass alone, and the first of them only the edges a
+        source had just before or after the change. A run they wrote may hold fewer follow-ups, or
+        the line that none is owed. The record is held to today's rule first and to theirs next
+        (:data:`_OWED_READINGS`), and a round begun under one of them is finished under it: what
+        it left out, the system-scope call still judges. A round with nothing on the record is
+        always today's.
         """
         self._follow_ups_checked = True
         events = self.log.events
@@ -4870,8 +4884,11 @@ class Loop:
             # other reason has no such release: the line is held to what the journal owed.
             call = self.state.integration
             off = isinstance(call, IntegrationGateSkipped) and call.reason == "gate_mode=off"
-            before = events[: none.seq]
-            if not off and self._owed(before) and self._owed(before, last_only=True):
+            at = events[: none.seq]
+            if not off and all(
+                self._owed(at, last_only=last_only, dropped_before=dropped_before)
+                for last_only, dropped_before in _OWED_READINGS
+            ):
                 detail = "the journal owed a follow-up where the record says no follow-up is owed"
                 self._incident(None, "foreign_journal_line", detail)
                 return False
@@ -4885,21 +4902,17 @@ class Loop:
         ]
         if not taken and not write:
             return True
+        at = events[: taken[0].seq] if taken else events
         recorded = [(e.subtask_id, e.owed) for e in taken]
         subs = self.state.subtasks
         begun = any(subs[e.subtask_id].attempts[-1].number >= e.attempt for e in taken)
-        before = events[: taken[0].seq] if taken else events
-
-        def wants(*, last_only: bool) -> tuple[list[tuple[str, tuple[OwedEdge, ...]]], bool]:
-            """What is owed in plan order, and whether the lines on the record are that."""
-            found = self._owed(before, last_only=last_only)
-            owes = [(s, found[s]) for s in self.state.order if s in found]
-            return owes, recorded == (owes if begun or not write else owes[: len(recorded)])
-
-        wanted, holds = wants(last_only=False)
-        if not holds:
-            wanted, holds = wants(last_only=True)
-        if not holds:
+        for last_only, dropped_before in _OWED_READINGS:
+            found = self._owed(at, last_only=last_only, dropped_before=dropped_before)
+            wanted = [(s, found[s]) for s in self.state.order if s in found]
+            whole = begun or not write
+            if recorded == (wanted if whole else wanted[: len(recorded)]):
+                break
+        else:
             detail = "the follow-ups on the record are not what the journal owed where written"
             self._incident(None, "foreign_journal_line", detail)
             return False

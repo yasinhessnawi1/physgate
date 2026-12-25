@@ -449,3 +449,194 @@ def test_propagation_over_a_dense_graph_is_measured(tmp_path: Path) -> None:
     took = time.perf_counter() - started
     assert ran.evaluated == 6400 and ran.observations == ()
     print(f"propagation over 6,400 edges in 17 change sets: {took:.4f} s")
+
+
+# --- an edge and a value that change in two steps ----------------------------------------------
+
+
+@pytest.mark.parametrize("put_back", [False, True])
+def test_an_edge_dropped_before_the_change_is_still_owed(tmp_path: Path, put_back: bool) -> None:
+    base = (motor(constrains=(BUDGET,)), budget())
+    steps = [[motor(constrains=())], [motor(3.1, constrains=())]]
+    if put_back:
+        steps.append([motor(3.1, constrains=(BUDGET,))])
+    records = judged(tmp_path / "g", changed(tmp_path / "g", base, *steps))
+    assert unwritten(records) == {f"{MOTOR}->{BUDGET}"}
+
+
+def test_an_edge_named_and_dropped_within_the_change_set_is_owed(tmp_path: Path) -> None:
+    base = (motor(constrains=()), budget())
+    history = changed(
+        tmp_path / "g", base, [motor(3.1, constrains=(BUDGET,)), motor(3.1, constrains=())]
+    )
+    assert unwritten(judged(tmp_path / "g", history)) == {f"{MOTOR}->{BUDGET}"}
+
+
+def test_an_edge_the_source_names_only_after_the_change_is_not_owed_from_it(
+    tmp_path: Path,
+) -> None:
+    base = (motor(constrains=()), budget())
+    history = changed(
+        tmp_path / "g", base, [motor(3.1, constrains=())], [motor(3.1, constrains=(BUDGET,))]
+    )
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == []
+    # Two values that were there before now bear on each other: said, and not judged.
+    (record,) = unchecked(records)
+    assert f"{MOTOR} gained an edge; {BUDGET}" in record.message
+    assert isinstance(record.details, UncheckedDetails)
+    assert record.details.quantities == ("stall_current",)
+
+
+def test_an_edge_added_and_then_followed_by_its_target_is_satisfied(tmp_path: Path) -> None:
+    base = (motor(constrains=()), budget())
+    history = changed(tmp_path / "g", base, [motor(constrains=(BUDGET,))], [budget(6.0)])
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == [] and unchecked(records) == [] and evaluated(records) == 1
+
+
+def test_an_edge_put_back_with_no_value_changed_owes_nothing(tmp_path: Path) -> None:
+    base = (motor(constrains=(BUDGET,)), budget())
+    history = changed(tmp_path / "g", base, [motor(constrains=())], [motor(constrains=(BUDGET,))])
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == [] and unchecked(records) == [] and evaluated(records) == 0
+
+
+def test_an_edge_added_and_a_value_changed_after_it_is_owed(tmp_path: Path) -> None:
+    base = (motor(constrains=()), budget())
+    history = changed(
+        tmp_path / "g", base, [motor(constrains=(BUDGET,))], [motor(3.1, constrains=(BUDGET,))]
+    )
+    assert unwritten(judged(tmp_path / "g", history)) == {f"{MOTOR}->{BUDGET}"}
+
+
+# --- what an obligation names, and which reason covers it ----------------------------------------
+
+
+def _weighed(amps: float, kilograms: float) -> dict[str, Any]:
+    return node(
+        MOTOR,
+        quantities={"stall_current": (amps, "A"), "mass": (kilograms, "kg")},
+        constrains=[BUDGET],
+    )
+
+
+ABOUT_MASS = "the motor mass does not enter a current budget"
+
+
+def test_a_second_change_does_not_hide_the_first_one_that_never_reached_the_target(
+    tmp_path: Path,
+) -> None:
+    base = (_weighed(2.4, 0.1), budget())
+    history = changed(tmp_path / "g", base, [_weighed(9.0, 0.1)], [_weighed(9.0, 0.11)])
+    (failure,) = failures(judged(tmp_path / "g", history))
+    assert "changed (mass, stall_current)" in failure.message
+    assert failure.value is not None and (failure.value.value, failure.value.unit) == (0.11, "kg")
+
+
+def test_a_reason_about_the_last_change_is_recorded_beside_every_change_it_leaves(
+    tmp_path: Path,
+) -> None:
+    base = (_weighed(2.4, 0.1), budget())
+    excused = budget(no_change_justified={MOTOR: ABOUT_MASS})
+    history = changed(tmp_path / "g", base, [_weighed(9.0, 0.1)], [_weighed(9.0, 0.11)], [excused])
+    (record,) = unchecked(judged(tmp_path / "g", history))
+    assert isinstance(record.details, UncheckedDetails)
+    assert record.details.quantities == ("mass", "stall_current")
+
+
+@pytest.mark.parametrize("with_the_first", [False, True])
+def test_a_change_the_target_followed_is_not_named_again(
+    tmp_path: Path, with_the_first: bool
+) -> None:
+    base = (_weighed(2.4, 0.1), budget())
+    sets = (
+        [[_weighed(9.0, 0.1), budget(10.0)]]
+        if with_the_first
+        else [[_weighed(9.0, 0.1)], [budget(10.0)]]
+    )
+    history = changed(tmp_path / "g", base, *sets, [_weighed(9.0, 0.11)])
+    (failure,) = failures(judged(tmp_path / "g", history))
+    assert "changed (mass)" in failure.message
+
+
+def test_a_change_made_before_the_edge_was_named_is_not_named_for_it(tmp_path: Path) -> None:
+    unjoined = {**_weighed(9.0, 0.1), "constrains": []}
+    base = ({**_weighed(2.4, 0.1), "constrains": []}, budget())
+    history = changed(tmp_path / "g", base, [unjoined], [_weighed(9.0, 0.11)])
+    (failure,) = failures(judged(tmp_path / "g", history))
+    assert "changed (mass)" in failure.message
+
+
+def test_one_failure_names_what_every_node_it_lists_was_left_behind_on(tmp_path: Path) -> None:
+    def both(amps: float, kilograms: float) -> dict[str, Any]:
+        return {**_weighed(amps, kilograms), "constrains": [GAIN, BUDGET]}
+
+    base = (both(2.4, 0.1), budget(), gain())
+    # The gain follows the first change and the budget does not; neither follows the second.
+    history = changed(tmp_path / "g", base, [both(9.0, 0.1)], [gain(10.0)], [both(9.0, 0.11)])
+    records = judged(tmp_path / "g", history)
+    assert unwritten(records) == {f"{MOTOR}->{BUDGET}", f"{MOTOR}->{GAIN}"}
+    (failure,) = failures(records)
+    assert "changed (mass, stall_current)" in failure.message
+
+
+def test_a_reason_written_in_the_change_set_itself_covers_the_change(tmp_path: Path) -> None:
+    base = (motor(constrains=(BUDGET,)), budget())
+    excused = budget(no_change_justified={MOTOR: REASON})
+    history = changed(tmp_path / "g", base, [excused, motor(3.1, constrains=(BUDGET,))])
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == [] and len(unchecked(records)) == 1
+
+
+OLD_REASON = "the budget was sized for 2.5 A and covers it"
+
+
+def test_an_old_reason_copied_along_in_a_later_rewrite_covers_nothing_new(tmp_path: Path) -> None:
+    base = (motor(constrains=(BUDGET,)), budget(), gain())
+    excused = budget(no_change_justified={MOTOR: OLD_REASON})
+    history = changed(
+        tmp_path / "g",
+        base,
+        [motor(2.5, constrains=(BUDGET,))],
+        [excused],
+        [motor(9.0, constrains=(BUDGET,))],
+        [{**excused, "constrains": [GAIN]}],
+    )
+    records = judged(tmp_path / "g", history)
+    assert unwritten(records) == {f"{MOTOR}->{BUDGET}"}
+    (failure,) = failures(records)
+    assert f"The reason {BUDGET} gives was written before the change" in failure.message
+
+
+def test_a_reason_written_anew_after_the_change_covers_it(tmp_path: Path) -> None:
+    base = (motor(constrains=(BUDGET,)), budget())
+    history = changed(
+        tmp_path / "g",
+        base,
+        [motor(2.5, constrains=(BUDGET,))],
+        [budget(no_change_justified={MOTOR: OLD_REASON})],
+        [motor(4.0, constrains=(BUDGET,))],
+        [budget(no_change_justified={MOTOR: REASON})],
+        # Written again for another purpose after that: still the reason it was.
+        [budget(no_change_justified={MOTOR: REASON}, constrains=[GAIN]), gain()],
+    )
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == []
+    assert any(REASON in r.message for r in unchecked(records))
+
+
+def test_a_reason_taken_back_and_given_again_is_written_when_it_is_given_again(
+    tmp_path: Path,
+) -> None:
+    base = (motor(constrains=(BUDGET,)), budget())
+    excused = budget(no_change_justified={MOTOR: REASON})
+    history = changed(
+        tmp_path / "g",
+        base,
+        [excused],
+        [motor(3.1, constrains=(BUDGET,)), budget()],
+        [excused],
+    )
+    records = judged(tmp_path / "g", history)
+    assert failures(records) == [] and len(unchecked(records)) == 1

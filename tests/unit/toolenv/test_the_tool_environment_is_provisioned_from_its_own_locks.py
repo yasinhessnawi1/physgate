@@ -23,6 +23,8 @@ from types import ModuleType
 
 import pytest
 
+from physgate.toolenv.manifest import manifest
+
 REPO = Path(__file__).resolve().parents[3]
 TOOLENV = REPO / "toolenv"
 
@@ -503,6 +505,26 @@ def test_the_environment_records_every_file_its_simulator_was_built_from() -> No
             "platformio-server/package-lock.json"} <= set(built)  # fmt: skip
     for name in built:
         assert (TOOLENV / name).is_file(), name
+
+
+@pytest.mark.parametrize("own", ["servers", "helpers", "robotsim"])
+def test_the_python_files_copied_in_as_they_are_are_held_by_the_harness_s_manifest(
+    tmp_path: Path, own: str
+) -> None:
+    """provisioned.json names them without a digest: the manifest is what holds them."""
+    provision = _provision()
+    assert not any(name.startswith(f"{own}/") for name in provision.built_from())
+    copy = {"servers": provision._own_servers, "helpers": provision._helpers,
+            "robotsim": provision._robot_simulation}[own]  # fmt: skip
+    names = copy(tmp_path)
+    assert names == sorted(path.name for path in (TOOLENV / own).glob("*.py")) != []
+    seen = {manifest([tmp_path]).digest}
+    for name in names:
+        file = tmp_path / own / name
+        file.chmod(0o644)
+        file.write_bytes(file.read_bytes() + b"#")
+        seen.add(manifest([tmp_path]).digest)
+    assert len(seen) == len(names) + 1, "every file counts"
 
 
 def _summaries() -> tuple[dict[str, object], dict[str, object]]:

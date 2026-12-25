@@ -23,9 +23,16 @@ from collections.abc import Set as AbstractSet
 from physgate.orchestrator.events import OwedEdge
 from physgate.orchestrator.protocols import ChangeSet, PersonOrder
 from physgate.orchestrator.repair import _quantity_name, quoted
+from physgate.reviewers.packet import fits_one_read, person_order_text
 from physgate.state.schema import ASSUMED_MARK, Node, validate_node
 from physgate.state.store import JournalLine
 from physgate.unit_spelling import canonical_unit
+
+#: What the propagation check does with a reason the node already gave.
+OLDER_REASON = (
+    "A reason that stood there before this change does not count: write one that names the new "
+    "value."
+)
 
 
 def owed(
@@ -33,6 +40,8 @@ def owed(
     change_sets: Sequence[ChangeSet],
     closing: AbstractSet[str],
     candidates: Collection[str],
+    *,
+    dropped_before: bool = True,
 ) -> Mapping[str, tuple[OwedEdge, ...]]:
     """Each candidate module the closing pass reached, by subtask id, with its edges, sorted.
 
@@ -41,12 +50,17 @@ def owed(
 
     Each change set of the closing pass is judged on its own, as the propagation check judges
     them: a set that created a node, or wrote it with other quantities than it had before the set,
-    changed it. An edge is owed from a node a closing set changed, from its constrains before or
-    after any such set (a dropped edge still owes), into a node that exists, is not an interface
-    node, was last written before the last closing set that changed the source, and was last
-    written by a candidate: one of the domain modules that merged. So a closing pass that merges
+    changed it. An edge is owed from a node a closing set changed, from its constrains in any
+    revision up to the end of that set (a dropped edge still owes, dropped then or earlier), into
+    a node that exists, is not an interface node, was last written before the last closing set
+    that changed the source, and was last written by a candidate: one of the domain modules that
+    merged. So a closing pass that merges
     twice owes from its later set too, a value changed and then changed back included. ``lines``
     is the journal up to the change history's end.
+
+    Without ``dropped_before`` an edge is read from the source as it stood just before and after
+    each such set alone. Records were once written by that rule, so a record is held to it where
+    it is not what today's rule gives; nothing new is owed by it.
     """
     writer = {r: c.subtask_id for c in change_sets for r in c.revisions}
     sets = sorted(
@@ -70,7 +84,10 @@ def owed(
             if after is None or (before is not None and _as_written(before) == _as_written(after)):
                 continue
             since = min(revs)
-            targets |= set(after.constrains) | set(before.constrains if before else ())
+            if dropped_before:
+                targets |= {t for r, n in revisions if r <= max(revs) for t in n.constrains}
+            else:
+                targets |= set(after.constrains) | set(before.constrains if before else ())
         if since is None:
             continue
         for target in targets:
@@ -120,6 +137,9 @@ def follow_up_order(
     unit, each part held to its form; never a quantity's free-text provenance. ``change_sets`` is
     the history where the follow-up was written, ``closing`` the passes as :func:`owed` takes them,
     and ``of_attempt`` the attempt that merged.
+
+    That an older reason does not count is said where the order still fits one read with it: the
+    sentence never takes a follow-up from a module that is owed one.
     """
     from physgate.orchestrator import integration_state as render
 
@@ -143,8 +163,9 @@ def follow_up_order(
             f"Node {render.held(source)} holds {values or 'no quantity'}; it constrains this "
             f"module's node {', '.join(targets)}."
         )
-    instruction = "\n".join(
-        [
+
+    def told(*also: str) -> PersonOrder:
+        lines_told = [
             "Sizing's closing pass, which settles the cross values after every domain module, "
             "changed values that constrain nodes of this module, merged at attempt "
             f"{of_attempt}, and no session wrote those nodes after it. This attempt is the "
@@ -156,7 +177,12 @@ def follow_up_order(
             "For each node of this module named above: rewrite it so it agrees with the changed "
             "values, or keep its values and write in its no_change_justified, under the changed "
             "node's id, why it need not change.",
+            *also,
             "The specification as issued otherwise still governs.",
         ]
-    )
-    return PersonOrder(kind="follow_up", of_attempt=of_attempt, instruction=instruction)
+        return PersonOrder(
+            kind="follow_up", of_attempt=of_attempt, instruction="\n".join(lines_told)
+        )
+
+    whole = told(OLDER_REASON)
+    return whole if fits_one_read(person_order_text(whole)) else told()

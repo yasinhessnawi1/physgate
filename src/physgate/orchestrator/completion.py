@@ -104,6 +104,30 @@ def _open_item(state: RunState, module: str) -> str | None:
     return "; ".join(found) or None
 
 
+def _withdrawn_by(state: RunState, module: str, signed: str) -> str | None:
+    """The item whose reject withdraws the approve of ``signed``, or ``None``.
+
+    The latest decision on a module's values stands. A digest binds the values and not the work
+    that wrote them, so new work can raise an item an older approve matches; a person who rejects
+    it has refused those values since. A reject counts whether it orders the fix or records only,
+    and a held one once it is confirmed. One on an item a later raise superseded counts no more
+    than an approve of it does: the person is told to decide the later item. An item still
+    undecided when the next is raised is superseded, so the items that count were decided in the
+    order they were raised.
+    """
+    raised = [item_id for item_id, line in state.sign_offs.items() if line.module == module]
+    values = state.sign_offs[signed].values_sha256
+    for item_id in raised[raised.index(signed) + 1 :]:
+        if item_id in state.superseded or state.undecided(item_id):
+            continue
+        if (
+            state.sign_offs[item_id].values_sha256 == values
+            and state.taken[item_id].verb == "reject"
+        ):
+            return item_id
+    return None
+
+
 def _sign_off(state: RunState, module: str) -> str | None:
     """A person signed the module's values as they stand, where its role owes a sign-off.
 
@@ -112,8 +136,11 @@ def _sign_off(state: RunState, module: str) -> str | None:
     run's first line names, once the module merged anything. It holds where the latest approve
     that acts on one of the module's sign-off items was given on the values the module's latest
     item shows: an approve of other values no longer counts, and a decision that records only, a
-    held one not yet confirmed, or one on an item a later raise superseded, is no approve. A run
-    that names no rule table, as every run recorded before it, owes none.
+    held one not yet confirmed, or one on an item a later raise superseded, is no approve. A later
+    reject of the same values withdraws the approve (:func:`_withdrawn_by`), until a person
+    approves them again. One taken once the module was recorded complete does not: that
+    declaration was made on the approve that stood then, and no line takes it back. A run that
+    names no rule table, as every run recorded before it, owes none.
     """
     rules = state.sign_off_rules
     sub = state.subtasks[module]
@@ -126,7 +153,13 @@ def _sign_off(state: RunState, module: str) -> str | None:
     latest = raised[-1]
     signed = [item for item in state.signed if state.sign_offs[item].module == module]
     if signed and state.sign_offs[signed[-1]].values_sha256 == latest.values_sha256:
-        return None
+        withdrawn = None if module in state.completed else _withdrawn_by(state, module, signed[-1])
+        if withdrawn is None:
+            return None
+        return (
+            f"its {rule.signs} owes a person's sign-off: the reject of queue item {withdrawn} "
+            f"withdrew the approve of the same values on queue item {signed[-1]}"
+        )
     return (
         f"its {rule.signs} owes a person's sign-off: no approve that acts was given on the values "
         f"queue item {latest.item_id} shows"

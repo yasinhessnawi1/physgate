@@ -390,9 +390,14 @@ def _as_the_version_before(monkeypatch: pytest.MonkeyPatch) -> None:
     now = Loop._owed
 
     def before(
-        self: Loop, events: Sequence[Event], *, every: bool = False, last_only: bool = False
+        self: Loop,
+        events: Sequence[Event],
+        *,
+        every: bool = False,
+        last_only: bool = False,
+        dropped_before: bool = True,
     ) -> Any:  # noqa: ANN401 - what the loop's own reading gives
-        return now(self, events, every=every, last_only=True)
+        return now(self, events, every=every, last_only=True, dropped_before=dropped_before)
 
     monkeypatch.setattr(Loop, "_owed", before)
 
@@ -425,8 +430,16 @@ def test_a_record_the_version_before_wrote_after_a_restart_is_carried_on(
         loop.close()
 
 
-@pytest.mark.parametrize("recorded", ["both passes", "the last pass", "neither"])
-def test_the_follow_ups_on_a_record_are_held_to_either_reading_and_to_nothing_else(
+#: A reading: whether the last pass counts alone, and whether an edge dropped earlier is owed.
+WRITTEN_BY = {
+    "today": (False, True),
+    "the last pass alone": (True, True),
+    "the last pass alone, its edges as they stood": (True, False),
+}
+
+
+@pytest.mark.parametrize("recorded", [*WRITTEN_BY, "a reading no version had", "none"])
+def test_the_follow_ups_on_a_record_are_held_to_each_version_s_reading_and_to_nothing_else(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: str
 ) -> None:
     rig, successor, _closing, integration = _restarted_after_a_closing_pass(
@@ -436,15 +449,48 @@ def test_the_follow_ups_on_a_record_are_held_to_either_reading_and_to_nothing_el
     assert len(_follow_ups(rig)) == 1
     loop = rig.open()
     now = Loop._owed
+    gives = {**WRITTEN_BY, "a reading no version had": (False, False)}.get(recorded)
     try:
 
-        def reads(events: Sequence[Event], *, every: bool = False, last_only: bool = False) -> Any:  # noqa: ANN401
+        def reads(
+            events: Sequence[Event],
+            *,
+            every: bool = False,
+            last_only: bool = False,
+            dropped_before: bool = True,
+        ) -> Any:  # noqa: ANN401
             found = now(loop, events, every=every)
-            if recorded == "neither" or (recorded == "the last pass" and not last_only):
-                return {**found, FIRMWARE: found[ELECTRICAL]}
-            return found if recorded == "the last pass" or not last_only else {}
+            if (last_only, dropped_before) == gives:
+                return found
+            return {**found, FIRMWARE: found[ELECTRICAL]}
 
         monkeypatch.setattr(loop, "_owed", reads)
-        assert loop._follow_ups(write=False) is (recorded != "neither")
+        assert loop._follow_ups(write=False) is (recorded in WRITTEN_BY)
+    finally:
+        loop.close()
+
+
+@pytest.mark.parametrize("owes_none", [*WRITTEN_BY, "no reading"])
+def test_a_line_that_none_is_owed_stands_where_one_version_s_reading_owes_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owes_none: str
+) -> None:
+    rig, _successor, _closing, _integration = _restarted_after_a_closing_pass(
+        tmp_path, monkeypatch, 13, 13
+    )
+    last = _events(rig)[-1]
+    loop = rig.open()
+    try:
+        loop.state.no_follow_up = NoFollowUpOwed(
+            seq=last.seq + 1, ts=last.ts, run_id=last.run_id, gate_mode=last.gate_mode
+        )
+
+        def reads(
+            events: Sequence[Event], *, last_only: bool = False, dropped_before: bool = True
+        ) -> Any:  # noqa: ANN401
+            none = WRITTEN_BY.get(owes_none) == (last_only, dropped_before)
+            return {} if none else {ELECTRICAL: ()}
+
+        monkeypatch.setattr(loop, "_owed", reads)
+        assert loop._follow_ups(write=False) is (owes_none in WRITTEN_BY)
     finally:
         loop.close()

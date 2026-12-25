@@ -207,3 +207,27 @@ def test_every_addition_is_a_short_name_one_edit_from_mass(judged: Corpus) -> No
 def test_both_spellings_give_identical_pairs_over_the_corpus(judged: Corpus) -> None:
     names, now, _ = judged
     assert tuple(now.items()) == shadowing_quantity_names(names)
+
+
+@pytest.mark.parametrize(
+    ("name", "shadowed"),
+    [
+        ("Stall_Current", "stall_current"),
+        ("STALL_CURRENT", "stall_current"),
+        ("CurrentLimit", "current_limit"),
+        ("MASS", "mass"),
+        ("MESS", "mass"),
+        # Refused as it is written, though folding its last letter makes three of it.
+        ("mass\ufb03", "mass"),
+    ],
+)
+def test_a_name_told_from_a_relation_s_by_its_case_is_refused_in_both_spellings(
+    name: str, shadowed: str
+) -> None:
+    assert shadowing_names([name]) == ((name, shadowed),)
+    assert shadowing_quantity_names([name]) == ((name, shadowed),)
+
+
+def test_a_different_name_in_capitals_is_still_written() -> None:
+    names = ["MAX", "Dry_Mass", "Idle_Current", "R_winding", "V_bus"]
+    assert shadowing_names(names) == shadowing_quantity_names(names) == ()

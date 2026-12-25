@@ -292,7 +292,7 @@ def test_a_line_the_journal_does_not_bear_out_halts_the_run_before_the_call(
     decide(tmp_path, "approve", NOTE, item_id=FIRST)
     owed = {CONTROL: (OwedEdge(source=PLANT, target=LOOP),)}
 
-    def journal_owes(self: Loop, events: Any, **reading: bool) -> Any:  # noqa: ANN401
+    def journal_owes(self: Loop, events: Any, **rule: bool) -> Any:  # noqa: ANN401
         return owed
 
     # What the journal owed where the line was written, as a journal that says otherwise.
@@ -307,9 +307,9 @@ def test_a_line_the_journal_does_not_bear_out_halts_the_run_before_the_call(
 
 
 def _journal_owes_the_control_module_a_follow_up(monkeypatch: pytest.MonkeyPatch) -> None:
-    """What the journal owed where the line was written, as a journal that says otherwise."""
+    """What the journal owed where the line was written, by either rule: it says otherwise."""
     owed = {CONTROL: (OwedEdge(source=PLANT, target=LOOP),)}
-    monkeypatch.setattr(Loop, "_owed", lambda self, events, **reading: owed)
+    monkeypatch.setattr(Loop, "_owed", lambda self, events, **rule: owed)
 
 
 def _held_to_the_journal(rig: Any) -> tuple[bool, list[str]]:  # noqa: ANN401

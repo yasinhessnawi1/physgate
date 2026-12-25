@@ -7,7 +7,9 @@ node, the ones the decomposition wrote included:
    recorded as unchecked, never as passed;
 2. every relation instance that reads one of those nodes is evaluated on its
    declared units, as written: its two sides must be in units pint can compare,
-   and pint's own refusal, naming the expression and both sides, is the finding;
+   and pint's own refusal, naming the expression and both sides, is the finding. So is its
+   refusal of a term: a temperature written in coulombs (``C`` for ``degC``), or a product
+   with an offset unit in it;
 3. every known quantity not already refused must meet its kind (the rules in
    :mod:`physgate.gate.units`), its sign included: a negative mass or power is
    refused here. A name the catalogue lacks but reads, by a suffix or by a quantity's
@@ -16,7 +18,8 @@ node, the ones the decomposition wrote included:
    naming the reading, and refuses nothing: the reading is the gate's, not the
    catalogue's. A ``_frequency`` reading is f or omega, so it takes either power of the
    radian, and a ``torque_constant`` is Kt or Ke, so it takes the radian to the power 0 or -1
-   (``EITHER_ANGLE``); their dimension and sign are still read.
+   (``EITHER_ANGLE``); their dimension and sign are still read. A value of a size no check
+   can compute with is held to :func:`physgate.gate.units.bounded` in the same place.
 
 Whether a relation holds is the business of the check its ``judged_by`` names.
 
@@ -30,7 +33,15 @@ from typing import Any
 from physgate.gate.catalogue import Reading, angles_of, inferred_by, kind_of
 from physgate.gate.context import CheckContext
 from physgate.gate.graph import GraphView
-from physgate.gate.relations import Factor, Instance, Product, Scaled, instances, touching
+from physgate.gate.relations import (
+    Factor,
+    Instance,
+    Product,
+    Scaled,
+    TermRef,
+    instances,
+    touching,
+)
 from physgate.gate.result import CheckRun, Observation
 from physgate.gate.units import (
     PINT,
@@ -38,6 +49,7 @@ from physgate.gate.units import (
     UREG,
     SignRefusedError,
     UnitRefusedError,
+    bounded,
     measure,
     parse,
     pint_message,
@@ -54,34 +66,58 @@ TOOL = f"{PINT}, with the gate's unit catalogue"
 
 
 class _MismatchError(Exception):
-    """Two terms whose units do not combine, and pint's refusal."""
+    """Two terms whose units do not combine, and pint's refusal.
 
-    def __init__(self, left: str, right: str, exc: Exception) -> None:
+    ``said`` says what was being done, where that is not the comparison of the two sides, and
+    ``about`` names the quantities it was done with, so the finding shows those first.
+    """
+
+    def __init__(
+        self, left: str, right: str, exc: Exception, said: str = "", about: tuple[TermRef, ...] = ()
+    ) -> None:
         super().__init__(pint_message(exc))
         self.left, self.right = left, right
+        self.said = said or f"compares '{left}' with '{right}'"
+        self.about = about
 
 
-def _declared(view: GraphView, node: str, name: str) -> Any:
-    q = view.nodes[node].quantities[name]
+def _declared(view: GraphView, ref: TermRef) -> Any:
+    q = view.nodes[ref.node].quantities[ref.name]
     raw = parse(q.value, q.unit)
-    kind = kind_of(name)
+    kind = kind_of(ref.name)
+    if kind is None or not kind.absolute:
+        return raw
     # An absolute temperature enters arithmetic in kelvin, never in an offset unit.
-    return raw.to("K") if kind is not None and kind.absolute else raw
+    try:
+        return raw.to("K")
+    except PINT_ERRORS as exc:
+        unit = unit_text(raw.units)
+        said = f"needs a temperature, and {ref.spelled()} is {q.value} {q.unit}"
+        raise _MismatchError(unit, "kelvin", exc, said, (ref,)) from None
+
+
+def _times(left: Any, right: Any, about: tuple[TermRef, ...]) -> Any:
+    """``left * right``, or pint's refusal to multiply a unit with an offset."""
+    try:
+        return left * right
+    except PINT_ERRORS as exc:
+        units = unit_text(left.units), unit_text(right.units)
+        said = f"multiplies '{units[0]}' by '{units[1]}'"
+        raise _MismatchError(*units, exc, said, about) from None
 
 
 def _sum(view: GraphView, factors: tuple[Factor, ...]) -> Any:
     total: Any = None
     for factor in factors:
         if isinstance(factor, Scaled):
-            value = _declared(view, factor.ref.node, factor.ref.name) * UREG.Quantity(
-                factor.factor, factor.unit
-            )
+            constant = UREG.Quantity(factor.factor, factor.unit)
+            value = _times(_declared(view, factor.ref), constant, factor.refs())
         elif isinstance(factor, Product):
-            value = _declared(view, factor.left.node, factor.left.name) * _declared(
-                view, factor.right.node, factor.right.name
+            value = _times(
+                _declared(view, factor.left), _declared(view, factor.right), factor.refs()
             )
         else:
-            value = _declared(view, factor.node, factor.name)
+            value = _declared(view, factor)
         if total is None:
             total = value
             continue
@@ -92,9 +128,11 @@ def _sum(view: GraphView, factors: tuple[Factor, ...]) -> Any:
     return total if total is not None else UREG.Quantity(0)
 
 
-def _refs(view: GraphView, instance: Instance) -> tuple[QuantityRef, ...]:
+def _refs(
+    view: GraphView, instance: Instance, first: tuple[TermRef, ...] = ()
+) -> tuple[QuantityRef, ...]:
     refs = []
-    for ref in instance.refs()[:3]:
+    for ref in tuple(dict.fromkeys((*first, *instance.refs())))[:3]:
         q = view.nodes[ref.node].quantities[ref.name]
         refs.append(QuantityRef(node_id=ref.node, name=ref.name, value=q.value, unit=q.unit))
     return tuple(refs)
@@ -130,16 +168,15 @@ def _relation_finding(view: GraphView, instance: Instance) -> Observation | None
             value=None,
             expected=f"both sides of '{instance.relation.statement}' in one kind of unit",
             message=(
-                f"{instance.expression()} compares '{mismatch.left}' with '{mismatch.right}': "
-                f"{mismatch}. The relation cannot be evaluated, so nothing that depends on it "
-                "can be trusted"
+                f"{instance.expression()} {mismatch.said}: {mismatch}. The relation cannot be "
+                "evaluated, so nothing that depends on it can be trusted"
             ),
             details=UnitDetails(
                 expression=instance.expression(),
                 left_unit=mismatch.left,
                 right_unit=mismatch.right,
             ),
-            quantities=_refs(view, instance),
+            quantities=_refs(view, instance, mismatch.about),
         )
     return None
 
@@ -158,6 +195,10 @@ def run(ctx: CheckContext) -> CheckRun:
         qualified: list[str] = []
         for name, q in view.nodes[node_id].quantities.items():
             evaluated += 1
+            if not name:
+                refused.add((node_id, name))
+                observations.append(_nameless(view, node_id))
+                continue
             reading = inferred_by(name)
             if kind_of(name) is None:
                 unknown.append(name)
@@ -269,7 +310,7 @@ def run(ctx: CheckContext) -> CheckRun:
                 continue
             reading = inferred_by(name)
             try:
-                measure(kind, q.value, q.unit, angles=angles_of(name))
+                bounded(measure(kind, q.value, q.unit, angles=angles_of(name)))
             except PINT_ERRORS as exc:
                 reason, wanted = pint_message(exc), None
             except SignRefusedError as exc:
@@ -287,6 +328,27 @@ def run(ctx: CheckContext) -> CheckRun:
                     _quantity_finding(view, node_id, name, reason, kind.canonical, wanted)
                 )
     return CheckRun(tool=TOOL, evaluated=evaluated, observations=tuple(observations))
+
+
+def _nameless(view: GraphView, node_id: str) -> Observation:
+    """The refusal of a quantity whose name is empty: nothing says what the number is."""
+    q = view.nodes[node_id].quantities[""]
+    return Observation(
+        outcome="fail",
+        node=node_id,
+        module=view.module_of(node_id),
+        value=NumericOutput(value=q.value, unit=q.unit),
+        expected="a name for every quantity",
+        message=(
+            f"{node_id} holds {q.value} {q.unit} under an empty name, so nothing says which "
+            "quantity it is and no check can judge it"
+        ),
+        details=UnitDetails(
+            expression=f"(no name)({node_id}) = {q.value} {q.unit}",
+            left_unit=q.unit,
+            right_unit="unknown: the quantity has no name",
+        ),
+    )
 
 
 def _inferred_mismatch(

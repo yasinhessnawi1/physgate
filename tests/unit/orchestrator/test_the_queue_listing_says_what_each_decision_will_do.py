@@ -34,8 +34,12 @@ from physgate.orchestrator.queue import (
     QueueItem,
     queue_listing,
     read_queue,
+    sign_off_consequence,
 )
 from physgate.orchestrator.queue_words import decision_sentences
+from physgate.orchestrator.repair import fix_instruction
+from physgate.orchestrator.sign_off import SignOffReject
+from physgate.reviewers.packet import fits_one_read
 
 SAYS = "what_each_decision_does"
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "queue_sentences.json"
@@ -87,6 +91,31 @@ def _run_with(tmp_path: Path, *items: QueueItem) -> Path:
 def test_every_sentence_is_the_one_the_shared_fixture_holds(row: dict[str, Any]) -> None:
     said = decision_sentences(_item(row["consequence"], row["source"]))
     assert said == row["sentences"]
+
+
+def test_no_sentence_blames_the_note_alone_for_an_order_too_long_to_review() -> None:
+    # The order quotes the reviewer's finding, or the values, whole: with a short note it is too
+    # long all the same, so a person told to shorten the note would still end the subtask.
+    order = fix_instruction(1, "the plant is not linear " * 900, (), "use the linear one")
+    assert not fits_one_read(order.encode())
+    said = [s for row in ROWS for s in (row["sentences"] or {}).values() if "too long" in s]
+    assert said
+    for sentence in said:
+        assert "your note makes" not in sentence
+        assert "the order, which quotes" in sentence or "the order to reopen it" in sentence
+
+
+@pytest.mark.parametrize("reject", ["used", "spent", "closed"])
+def test_a_sign_off_s_reject_that_orders_no_fix_is_not_said_to_change_nothing(
+    reject: SignOffReject,
+) -> None:
+    # It withdraws an earlier signature of the same values, so the module is not complete on it.
+    consequence = sign_off_consequence(reject).model_dump(mode="json")
+    said = decision_sentences(_item(consequence, "sign_off"))
+    assert said is not None
+    assert "It will not change anything in the run" not in said["reject"]
+    assert "No earlier signature of the values it shows counts" in said["reject"]
+    assert "the module stays not complete" in said["reject"]
 
 
 @pytest.mark.parametrize("row", ROWS[:3] + ROWS[10:12], ids=lambda r: r["name"])

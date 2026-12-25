@@ -213,9 +213,14 @@ def source_of(sub: SubtaskState) -> QueueSource:
         return "review_unavailable"
     if now.rejected is not None:
         decided = now.decided
-        # The gate's rejection for declared values alone is a forced route with attempts left:
-        # sent to a person as the decision's own item, as an early answer is.
-        if decided is not None and (not decided.decision.forced or decided.state.all_declared):
+        if decided is None:
+            return "repair_budget_exhausted"
+        # The gate's rejection for declared values alone is a forced route: with attempts left it
+        # is sent to a person as the decision's own item, as an early answer is. On the last
+        # attempt the budget allows none is left, and it is the spent budget's item, as any other
+        # last rejection is.
+        early = decided.state.all_declared and now.number < decided.state.budget
+        if early or not decided.decision.forced:
             return "escalation_decision"
         return "repair_budget_exhausted"
     msg = "the subtask's last attempt did not end in a way that reaches the queue"
