@@ -11,11 +11,12 @@ from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
-from physgate.build.guide import check, plugs, power
+from physgate.build.guide import aside, check, plugs, power
 from physgate.build.guide.schema import RATED, Count, Drawn, Figure, Guide, Part, Safety
+from physgate.build.guide.source import AFTER_YES, PERSON, PERSON_TITLE
 from physgate.build.guide.warnings import connects, gives_power, required, warned
-from physgate.build.guide.writer import fixed, names
-from physgate.build.guide.writer.attempt import PROGRAM
+from physgate.build.guide.writer import names
+from physgate.build.guide.writer.attempt import PROGRAM, _look_first
 
 
 @pytest.fixture(name="guide")
@@ -31,8 +32,8 @@ def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001
     held = power.with_wiring(held)
     program, tests = power.program(held, PROGRAM, own_way=False), power.tests(held)
     return held.model_copy(update={
-        "program": () if program is None else (program,),
-        "tests": () if tests is None else (tests,),
+        "program": program,
+        "tests": tuple(one for one in (_look_first(held, tests), tests) if one is not None),
     })  # fmt: skip
 
 
@@ -63,11 +64,15 @@ def test_every_page_says_the_same_of_when_the_power_is_connected(
     for text in promises:
         assert any(one in text for one in says_when) is told, text
         assert ("does not have the steps that must come" in text) is not told, text
-    connects = [one for one in held.tests[0].steps if one.title.startswith("Connect the battery")]
+    connects = [one for one in held.tests[-1].steps if one.title.startswith("Connect the battery")]
     assert bool(connects) is told
-    asked = " ".join(one.text for one in held.program[0].steps)
+    asked = " ".join(one.text for one in held.program[-1].steps)
     assert ("Connect the board to the computer" in asked) is told
-    assert any(one.stops for one in held.program[0].steps) is not told
+    assert any(one.stops for one in held.program[-1].steps) is not told
+    # Told or not, a person looks before the board or the battery is connected.
+    for page in (held.program, held.tests):
+        assert [PERSON in one.text for one in page[0].steps][-1]
+        assert page[0].steps[-1].stops
 
 
 @pytest.mark.parametrize("told", [True, False])
@@ -90,7 +95,7 @@ def test_whatever_says_stop_or_not_yet_is_marked_so_and_nothing_else_is(guide: G
         held = _written(guide, told)
         lists = [held.wiring_checks, *held.program, *held.tests]
         for step in (one for each in lists if each is not None for one in each.steps):
-            waits = step.title.startswith(("Stop here", "Leave the"))
+            waits = step.title.startswith("Stop here")
             assert step.stops is waits, step.title
 
 
@@ -99,14 +104,19 @@ def test_the_checker_refuses_a_joint_of_the_power_that_does_not_say_it_waits(gui
     assert check._stops(guide) == []
     ticked = tuple(one.model_copy(update={"stops": False}) for one in guide.wiring)
     found = check._stops(guide.model_copy(update={"wiring": ticked}))
-    assert len(found) == len(_live(guide)) > 0
-    assert "does not say that it waits" in found[0]
+    # The rule on what waits finds each, and so does the one on the person who looks first.
+    assert len(found) == 2 * len(_live(guide)) > 0
+    assert sum("does not say that it waits" in one for one in found) == len(_live(guide))
+    assert sum("does not wait for that person" in one for one in found) == len(_live(guide))
 
 
 def test_fingers_are_kept_away_on_each_page_that_gives_power(guide: Guide) -> None:
     motor = guide.parts[0].model_copy(update={"id": "motor", "safety": Safety(category="motor")})
     held = warned(_written(guide, told=True).model_copy(update={"parts": (*guide.parts, motor)}))
-    for one in (*held.program, *held.tests):
+    pages = (*held.program, *held.tests)
+    giving = [one for one in pages if not one.steps[-1].stops]
+    assert [one.title.startswith(AFTER_YES) for one in giving] == [True, True]
+    for one in giving:
         assert "first_power_up" in {said.rule for said in one.rule_warnings}, one.title
 
 
@@ -133,7 +143,7 @@ def test_a_line_to_be_measured_is_found_at_a_pin_a_reader_can_see(guide: Guide) 
         ("lithium_battery", 7.4, 1, False),
     ],
 )
-def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
+def test_no_voltage_is_measured_at_a_battery_or_at_its_holder(
     guide: Guide,
     category: Any,  # noqa: ANN401
     volts: float,
@@ -160,13 +170,14 @@ def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
         else one
         for one in guide.parts
     )
-    held = power.tests(guide.model_copy(update={"parts": parts, "unwired": ()}))
+    box = guide.parts[0].model_copy(update={"id": "box", "name": "Battery holder"})
+    held = power.tests(guide.model_copy(update={"parts": (*parts, box), "unwired": ()}))
     assert held is not None
-    finds = next(one for one in held.steps if one.title.startswith("Find plus"))
-    assert finds.right_when is not None
-    assert f"{volts:g} V" in finds.right_when
-    assert ("Each battery by itself" in finds.right_when) is each
-    assert ("the whole holder shows that many times more" in finds.right_when) is each
+    # No tip goes to the battery or its holder, so no voltage is said of either.
+    said = " ".join(f"{one.title} {one.text} {one.right_when}" for one in held.steps)
+    assert f"{volts:g} V" not in said
+    assert "Find plus" not in said
+    assert "no tip of the multimeter goes to a battery" in said
 
 
 # -- a source that nobody judged -----------------------------------------------------------------
@@ -254,16 +265,16 @@ def test_a_plug_that_the_list_only_marks_is_named_after_the_part_it_is_there_for
 
 def test_no_note_speaks_of_the_first_power_where_the_guide_ends_before_it(guide: Guide) -> None:
     whole_ = _written(guide, told=True)
-    told = fixed.notes(whole_)
+    told = aside.notes(whole_)
     assert connects(whole_)
-    assert "gets power for the first time" in " ".join(one.text for one in told)
+    assert "until a person who knows electronics has looked" in " ".join(one.text for one in told)
     last = whole_.tests[-1]
     stopped = (*last.steps[:-1], last.steps[-1].model_copy(update={"stops": True}))
     halted = whole_.model_copy(
         update={"tests": (*whole_.tests[:-1], last.model_copy(update={"steps": stopped}))}
     )
     for held in (halted, whole_.model_copy(update={"tests": ()})):
-        said = " ".join(f"{one.title} {one.text}" for one in fixed.notes(held))
+        said = " ".join(f"{one.title} {one.text}" for one in aside.notes(held))
         assert "first time" not in said
         # A board on its cable has power too, so whoever is stuck is still told to take it away.
         assert "Stop, disconnect the power" in said
@@ -286,7 +297,7 @@ def test_a_rating_the_design_does_not_state_ends_the_tests_before_any_power(
     tests = power.tests(held)
     assert tests is not None
     assert tests.steps[-1].title.startswith("Stop here")
-    assert "the rating of these: Thing" in tests.steps[-1].text
+    assert "the rating of these: Thing" in whole.why_it_stops(tests)
     assert not any(one.title.startswith("Connect the battery") for one in tests.steps)
 
 
@@ -299,7 +310,8 @@ def test_a_build_whose_voltage_can_kill_is_given_nothing_to_measure_or_to_connec
     assert power.checks(guide) is not None
     assert power.checks(held) is None
     assert power.tests(held) is None
-    assert power.program(held, PROGRAM, own_way=False) is None
+    assert power.program(held, PROGRAM, own_way=False) == ()
+    assert power.look_first(held) is None
 
 
 def _texts(held: Any) -> list[str]:  # noqa: ANN401
@@ -338,7 +350,10 @@ def test_one_cell_s_voltage_is_not_what_a_line_of_the_wiring_is_said_to_have(
 
 def test_a_guide_without_steps_promises_no_first_power_up(guide: Guide) -> None:
     held = _written(guide.model_copy(update={"assembly": ()}), told=True)
-    assert [one.title for one in held.tests[0].steps] == ["Stop here: do not connect the power"]
+    assert [one.title for one in held.tests[0].steps] == [
+        "Stop here: do not connect the power",
+        PERSON_TITLE,
+    ]
     assert held.wiring_checks is not None
     assert "does not have the steps" in held.wiring_checks.steps[-1].text
     assert all("Do not make this joint." in (one.text or "") for one in _live(held))

@@ -207,7 +207,9 @@ def _other_bytes(guide: dict[str, Any]) -> None:
 
 
 def _unused_file(guide: dict[str, Any]) -> None:
-    guide["program"][0]["steps"][0]["file"] = None
+    for held in guide["program"]:
+        for one in held["steps"]:
+            one["file"] = None
 
 
 def _no_fit(guide: dict[str, Any]) -> None:
@@ -270,7 +272,7 @@ def _wider_hole(guide: dict[str, Any]) -> None:
 
 
 def _test_pictures(guide: dict[str, Any]) -> list[dict[str, Any]]:
-    shows: list[dict[str, Any]] = guide["tests"][0]["steps"][0]["shows"]
+    shows: list[dict[str, Any]] = guide["tests"][-1]["steps"][0]["shows"]
     return shows
 
 

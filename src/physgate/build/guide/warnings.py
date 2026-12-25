@@ -21,18 +21,19 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from physgate.build.guide.plugs import lacks_fuse, weak_fuses
 from physgate.build.guide.schema import (
     RATED,
     Drawing,
     Guide,
     Part,
-    PowerNet,
     RuleName,
     RuleWarning,
     Safety,
     SafetyCategory,
 )
-from physgate.build.guide.stops import BATTERY_IN, is_battery
+from physgate.build.guide.source import PERSON_LIST, is_battery
+from physgate.build.guide.stops import BATTERY_IN, bare_fuses
 
 #: The highest voltages a guide may lead a person to build with: alternating current, and direct
 #: current. Where a net does not say which it is, the lower one holds.
@@ -80,6 +81,14 @@ def _lithium(name: str) -> str:
     )
 
 
+def _like_lithium(name: str) -> str:
+    return (
+        f"The design does not show that {name} has no battery in it, so treat it as a lithium "
+        "battery: do not short, open, puncture or bend it, keep it dry, and do not leave it alone "
+        "while it charges. Do not use one that is swollen, damaged or hot."
+    )
+
+
 def _unplugged(name: str, *, told: bool) -> str:
     if not told:
         return (
@@ -87,12 +96,20 @@ def _unplugged(name: str, *, told: bool) -> str:
             "must come before it is connected."
         )
     return (
-        f"Keep {name} out of the robot until the wiring is done and checked, and unplugged until "
-        "the first power-up step. Do not build, wire or solder anything while it is in the robot."
+        f"Keep {name} out of the robot until the wiring is done and checked and a person who knows "
+        "electronics has said yes, and unplugged until the first power-up step. Do not build, wire "
+        "or solder anything while it is in the robot."
     )
 
 
-def _fuse(name: str, safety: Safety, *, holder: bool = False) -> str:
+def _fuse(name: str, safety: Safety, *, holder: bool = False, waits: bool = False) -> str:
+    if waits and safety.rating is not None:
+        # Whether it goes in, and into what, is an open point: nobody is told to fit it.
+        return (
+            f"Do not fit {name} yet: an open point of this guide on the fuse comes first. The "
+            f"design states {safety.rating.value:g} {safety.rating.unit} for it. Never fit one "
+            "with a higher figure, and never bridge it."
+        )
     if safety.rating is None:
         return f"Never bridge {name}, and never run the build without it."
     if holder:
@@ -125,25 +142,13 @@ def _polarity(name: str, safety: Safety) -> str:
     )
 
 
-def _power_check(net: PowerNet, told: bool) -> str:
-    """What to measure at ``net``; with power on it only where the guide leads to power."""
-    check = (
-        f"Before any power is connected, check with a multimeter that {_net(net.name, net.at)} "
-        f"and {_net(net.returns, net.returns_at)} are not joined. If it beeps, find the fault "
-        "first."
-    )
-    if net.volts is None:
-        return (
-            check
-            if not told
-            else f"{check} The design does not record which voltage to expect between them."
-        )
-    if not told:
-        return check
-    return (
-        f"{check} Once it is powered, the multimeter should show about {net.volts.value:g} V "
-        "between them. If it does not, disconnect the power."
-    )
+#: The checks themselves are the steps of one list, in their order: said here, a check would come
+#: before the multimeter is set and the battery is out.
+POWER_CHECK = (
+    "Do the checks of this list one after another, from the first to the last, before anything "
+    "gets power. The multimeter is set first, then everything that gives power is taken away, and "
+    "only then a tip touches the robot. If it sounds where it must be silent, find the fault first."
+)
 
 
 FIRST_POWER_UP = (
@@ -161,6 +166,10 @@ SOLDER = (
 )
 #: What stands before the first joint of the wiring, whatever else is said there.
 SOLDER_FIRST = "Solder only while nothing has power, and never on a battery itself."
+#: Said with it wherever wires may be soldered.
+TUBE_FIRST = (
+    "Put a piece of heat-shrink tube on each wire before you solder it: afterwards it cannot go on."
+)
 #: A step that sends its reader to pictures of the wiring has joints before that page is reached.
 JOINS_NOW = re.compile(r"\bpictures? [0-9][0-9, and]* of the wiring\b")
 MAINS = (
@@ -264,15 +273,22 @@ def _judge(
     powered: bool,
     told: bool,
     holder: bool = False,
+    stores: bool = False,
+    waits: bool = False,
 ) -> None:
-    """Ask for what the table says of one part or shopping line."""
+    """Ask for what the table says of one part or shopping line.
+
+    ``stores`` where it is held to be a battery, and ``waits`` where its fuse is an open point.
+    """
     category = safety.category
     if category == "lithium_battery":
         asked.at((*lists, *steps), "lithium_battery", _lithium(name))
-    if category in _BATTERIES:
+    elif stores and category not in _BATTERIES:
+        asked.at((*lists, *steps), "lithium_battery", _like_lithium(name))
+    if stores:
         asked.at((*steps, *wiring), "battery_unplugged", _unplugged(name, told=told))
     if category == "fuse":
-        asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety, holder=holder))
+        asked.at((*lists, *steps, *wiring), "fuse", _fuse(name, safety, holder=holder, waits=waits))
     if category == "polarised_capacitor":
         # A step lays it aside and joins neither leg.
         asked.at(wiring, "polarity", _polarity(name, safety))
@@ -298,9 +314,22 @@ def has_joints(guide: Guide) -> bool:
     return bool(guide.wiring or guide.unwired) and not dangerous(guide)
 
 
+def waiting_fuses(guide: Guide) -> frozenset[str]:
+    """The fuses that nobody may fit yet: what they go into, or their strength, is open."""
+    fuses = weak_fuses(guide.parts)
+    if lacks_fuse(guide):
+        # Nobody knows yet where on the battery's line it goes.
+        fuses = tuple(one for one in guide.parts if one.safety and one.safety.category == "fuse")
+    return bare_fuses(guide.parts) | {one.id for one in fuses}
+
+
 def connects(guide: Guide) -> bool:
-    """Whether a test of the guide says when the power is connected, and none says to stop."""
-    return bool(guide.tests) and not any(step.stops for held in guide.tests for step in held.steps)
+    """Whether a test of the guide says when the power is connected, and none says to stop.
+
+    The stop for the person who looks first is none of these: what comes after it is still told.
+    """
+    lists = [one for one in guide.tests if one.id != PERSON_LIST]
+    return bool(lists) and not any(step.stops for held in lists for step in held.steps)
 
 
 def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
@@ -329,14 +358,15 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             steps[part.id].append(("list", into))
     wiring = (WIRING,) if guide.wiring else ()
     # Power comes first from the computer's cable, and then from the battery: each has its list.
-    power = [one for one in guide.tests if one.id != into]
-    first = tuple(("list", one.id) for one in (*guide.program[:1], *power[:1]))
+    power = [one for one in guide.tests if one.id not in (into, PERSON_LIST)]
+    first = tuple(("list", one.id) for one in (*guide.program[-1:], *power[:1]))
     told = connects(guide)
     # A fuse and the holder it goes into are one thing to warn of in the step that brings both.
     fused = {
         place for one in guide.parts if _is_drawn(one, "cartridge_fuse") for place in steps[one.id]
     }
     category = {one.id: one.safety.category for one in guide.parts if one.safety is not None}
+    open_fuses = waiting_fuses(guide)
     for part in guide.parts:
         lists: tuple[Place, ...] = tuple(
             ("shopping", item.id)
@@ -364,6 +394,8 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
             powered=powered,
             told=told,
             holder=_is_drawn(part, "fuse_holder"),
+            stores=is_battery(part),
+            waits=part.id in open_fuses,
         )
     for item in guide.shopping:
         here: Place = ("shopping", item.id)
@@ -381,11 +413,13 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
                 first=first,
                 powered=powered,
                 told=told,
+                stores=is_battery(item),
+                waits=bool(open_fuses),
             )
     # Beside the checks that go with it, where the guide has any.
     measured = wiring if guide.wiring_checks is None else (("list", guide.wiring_checks.id),)
-    for net in guide.power_nets if powered else ():
-        asked.at(measured, "power_check", _power_check(net, told))
+    if powered and guide.power_nets:
+        asked.at(measured, "power_check", POWER_CHECK)
     # Wires whose joints the design does not record may well be soldered.
     if guide.wiring and guide.joints != "plugged":
         early = tuple(

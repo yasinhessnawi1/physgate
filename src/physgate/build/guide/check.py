@@ -43,7 +43,11 @@ In order, and each a sentence when it fails:
    each line with its power has a check, an open point says so and no power is told of
    (:mod:`.plugs`). Every check with the meter and every step of the first power is worked out again
    from the guide's own parts and wiring, and has to be there word for word (:mod:`.power`).
-12. **Whose words.** No field of a guide holds a sentence of the design or of a shop: what is in
+12. **A person looks first.** Every guide with electrics stops, in the same fixed words in its open
+   points, at each joint of a source, after the checks of the wiring, before its program and
+   before its first power, until a person who knows electronics has looked. This does not depend on
+   what the design calls its battery, and the writer is not asked (:mod:`.looked`).
+13. **Whose words.** No field of a guide holds a sentence of the design or of a shop: what is in
    quotes is a name, and a line of the shopping list or of what to make says where its record is.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
@@ -66,17 +70,26 @@ from itertools import combinations, pairwise
 
 from pydantic import BaseModel
 
-from physgate.build.guide.cutting import without_cells_out
+from physgate.build.guide.aside import notes as wanted_notes
+from physgate.build.guide.aside import troubles as wanted_troubles
+from physgate.build.guide.cutting import without_cells_out, without_nothing_joined
+from physgate.build.guide.hazards import FRESH_AIR, READ_THE_GLUE
+from physgate.build.guide.looked import is_after_yes, lacks_look, needs_look
 from physgate.build.guide.plugs import (
+    APART,
     FUSE_TITLE,
     HALVES,
     HOLD,
     HOLDER_TITLE,
     LEADS,
     LINES_TITLE,
+    NO_CELL_HOLDER_TITLE,
     NO_FUSE_TITLE,
     NO_SOURCE_TITLE,
+    NOT_YET_BOUGHT,
+    OPEN_PLUG,
     PLUG_TITLE,
+    lacks_cell_holder,
     lacks_fuse,
     lacks_source,
     of_the_plug,
@@ -86,6 +99,7 @@ from physgate.build.guide.plugs import (
 )
 from physgate.build.guide.power import checks as wanted_checks
 from physgate.build.guide.power import has_to_wait, wiring_words
+from physgate.build.guide.power import program as wanted_program
 from physgate.build.guide.power import tests as wanted_tests
 from physgate.build.guide.said import IN_THE_FILE, MADE, MADE_UNSAID, NO_RECORD, RECORDED, USED
 from physgate.build.guide.schema import (
@@ -118,9 +132,12 @@ from physgate.build.guide.solids import (
     plus,
     touches,
 )
+from physgate.build.guide.source import PERSON_LIST
 from physgate.build.guide.stops import (
+    AS_FAR_AS_SAID,
     ASK,
     BATTERY_IN,
+    HOW_TIGHT,
     MOTORS_UNCHECKED,
     bare_fuses,
     batteries_in,
@@ -581,7 +598,8 @@ def _comes_later(guide: Guide) -> frozenset[str]:
 def _battery_goes_in(guide: Guide) -> list[str]:
     """That a battery with a place is put in before the power, by a list that says so."""
     batteries = {one.part for one in guide.instances if one.id in batteries_in(guide)}
-    lists = [one.id for one in guide.tests]
+    tests = [one for one in guide.tests if one.id != PERSON_LIST]
+    lists = [one.id for one in tests]
     if BATTERY_IN in lists[1:]:
         return ["the battery is put in after something that needs it"]
     if not batteries or not lists:
@@ -591,12 +609,13 @@ def _battery_goes_in(guide: Guide) -> list[str]:
     if len(lists) == 1:
         return ["the battery is put in, and nothing says how it is connected"]
     shown = {
-        one.part
-        for step in guide.tests[0].steps
-        for one in step.shows
-        if isinstance(one, ShownPart)
+        one.part for step in tests[0].steps for one in step.shows if isinstance(one, ShownPart)
     }
     return [f"nothing puts {one} in" for one in sorted(batteries - shown)]
+
+
+#: How a question in an open point sends its reader to a person.
+_SOMEONE = "Ask someone who "
 
 
 def _asked_and_measured(guide: Guide) -> list[str]:
@@ -610,19 +629,23 @@ def _asked_and_measured(guide: Guide) -> list[str]:
     found: list[str] = []
     titles = {one.title: one.text for one in guide.open_points}
     asks = titles.get(PLUG_TITLE, "")
-    if plug_waits(guide) and not (HOLD in asks and LEADS in asks):
+    if plug_waits(guide) and not all(one in asks for one in (HOLD, APART, LEADS, _SOMEONE)):
         found.append("no open point asks which plug the robot gets for its battery")
     wanted = (
         (FUSE_TITLE, weak_fuses(guide.parts), "says that a person must check the fuse"),
         (NO_FUSE_TITLE, lacks_fuse(guide), "says that nothing cuts the battery off"),
+        (NO_CELL_HOLDER_TITLE, lacks_cell_holder(guide), "asks for the holder of the cells"),
         (NO_SOURCE_TITLE, lacks_source(guide), "says that nobody knows what gives the power"),
         (LINES_TITLE, unmeasured(guide), "names the lines that no check covers"),
     )
     found += [
-        f"no open point {says}" for title, there, says in wanted if there and not titles.get(title)
+        f"no open point {says}"
+        for title, there, says in wanted
+        if there and _SOMEONE not in titles.get(title, "")
     ]
     if bare_fuses(guide.parts) and not any(one.startswith(HOLDER_TITLE) for one in titles):
         found.append("no open point says that a loose fuse needs a holder")
+    open_plugs = {one.id for one in guide.parts if one.name == OPEN_PLUG}
     asked = "\n".join(line for one in guide.assembly for line in one.text if is_question(line))
     found += [
         f"no step asks what takes the place of the {lack[1]}"
@@ -631,40 +654,87 @@ def _asked_and_measured(guide: Guide) -> list[str]:
         and (lack := _NOBODY_HAS.fullmatch(one)) is not None
         and re.search(rf"in place of the (?:\d+ )?{re.escape(lack[1])}s?\b", asked) is None
     ]
-    found += _marks(guide)
-    if not any(gives_power(one) for one in guide.parts):
-        return found
+    found += _marks(guide) + [
+        f"the shopping line {one.id} does not say to wait with the plug"
+        for one in guide.shopping
+        if any(given.part in open_plugs for given in one.gives)
+        and not (one.note or "").startswith(NOT_YET_BOUGHT)
+    ]
     steps = () if guide.wiring_checks is None else guide.wiring_checks.steps
     checks = wanted_checks(guide)
     return found + _lacking("checks of the wiring", steps, () if checks is None else checks.steps)
 
 
 def _first_power(guide: Guide) -> list[str]:
-    """That a guide with a source of power has each step of the first power, in its turn."""
-    if guide.schema_ == FIRST_SCHEMA or not any(gives_power(one) for one in guide.parts):
+    """That a guide has each step of the first power, in its turn, whatever gives it its power."""
+    if guide.schema_ == FIRST_SCHEMA or not guide.wiring:
         return []
+    if guide.assembly and not guide.tests and needs_look(guide) and not dangerous(guide):
+        return ["the guide has a wiring, and no page of its tests stops for a person who looks"]
     if not guide.assembly and not guide.tests:
         # A guide that ends before its steps leads nobody to power, and each joint of it says so.
         return []
-    done = [step for one in guide.tests if one.id != BATTERY_IN for step in one.steps]
+    # The stop for the person who looks first is held by a rule of its own.
+    first = (BATTERY_IN, PERSON_LIST)
+    done = [step for one in guide.tests if one.id not in first for step in one.steps]
     wanted = wanted_tests(guide)
     return _lacking("tests", done, () if wanted is None else wanted.steps)
+
+
+def _beside(guide: Guide) -> list[str]:
+    """That what is said beside the steps is there word for word: of a fire, and of the power."""
+    if guide.schema_ == FIRST_SCHEMA or not (guide.assembly or guide.tests):
+        return []
+    notes = {(one.title, one.text) for one in guide.notes}
+    faults_ = {(one.see, one.reason, one.fix) for one in guide.troubles}
+    found = [
+        f"no note says this, word for word: {one.title}"
+        for one in wanted_notes(guide)
+        if (one.title, one.text) not in notes
+    ]
+    found += [
+        f"what may go wrong lacks this, word for word: {one.see}"
+        for one in wanted_troubles(guide)
+        if (one.see, one.reason, one.fix) not in faults_
+    ]
+    if not guide.program:
+        return found
+    there = [step for one in guide.program for step in one.steps]
+    file = next((one.file for one in there if one.file is not None), None)
+    # The design's own settings decide how a program is sent, and no guide holds them: one of the
+    # two ways has to be there whole.
+    ways = [
+        [
+            line
+            for one in wanted_program(guide, file, own_way=own)
+            for line in _lacking("program", there, one.steps, past=True)
+        ]
+        for own in (False, True)
+    ]
+    return found + min(ways, key=len)
 
 
 #: The title of what to say where the design counts on a part that no list of it has.
 _NOBODY_HAS = re.compile(r"No (.{1,60}) to buy or to make")
 
 
-def _lacking(where: str, there: Sequence[DoStep], wanted: Sequence[DoStep]) -> list[str]:
-    """Which of ``wanted`` are not in ``there``, word for word and in their order."""
+def _lacking(
+    where: str, there: Sequence[DoStep], wanted: Sequence[DoStep], *, past: bool = False
+) -> list[str]:
+    """Which of ``wanted`` are not in ``there``, word for word and in their order.
+
+    ``past`` where a reader comes past a stop, once a person has said yes.
+    """
 
     def said(one: DoStep) -> tuple[object, ...]:
         return one.title, one.text, one.right_when, one.warning, one.stops
 
-    # What comes after a step that stops is read by nobody.
+    # What comes after a step that stops is read by nobody, but for the stops right behind it.
     read = [said(one) for one in there]
     ends = next((at for at, one in enumerate(there) if one.stops), len(there))
-    read = read[: ends + 1]
+    while ends < len(there) and there[ends].stops:
+        ends += 1
+    read = read if past else read[:ends]
     found: list[str] = []
     at = -1
     for want in wanted:
@@ -718,6 +788,11 @@ def _late_questions(guide: Guide) -> list[str]:
     ]
 
 
+#: A line that turns a screw until it touches and says no more, and a tool that is a glue.
+_NO_END = re.compile(r"\buntil its .*\btouch(?:es)? what is (?:between them|under it)\.$")
+_GLUE = re.compile(r"\b(?:adhesive|cement|epoxy|glue)\b", re.IGNORECASE)
+
+
 def _stops(guide: Guide) -> list[str]:
     """That what must wait says so, and that nothing gives power while a question stands."""
     if guide.schema_ == FIRST_SCHEMA:
@@ -736,6 +811,8 @@ def _stops(guide: Guide) -> list[str]:
         reasons = must_stop(guide, step)
         if reasons and not step.stops:
             found.append(f"the step {step.id} does not stop, and {reasons[0]}")
+        if step.stops and not step.text[0].startswith("Stop here. "):
+            found.append(f"the step {step.id} stops, and its first line does not say so")
         if step.stops and not any(map(is_question, step.text)):
             found.append(f"the step {step.id} stops, and does not say what to ask")
         if any(_asks(late) and not _asks(one) for one, late in pairwise(step.text)) or any(
@@ -746,6 +823,14 @@ def _stops(guide: Guide) -> list[str]:
         joins = JOINS_NOW.search(said)
         if joins is not None and SOLDER_FIRST not in said[: joins.start()]:
             found.append(f"the step {step.id} joins wires, and says too late when nobody solders")
+        if any(map(_NO_END.search, step.text)) or (
+            HOW_TIGHT in said and not any(one.endswith(AS_FAR_AS_SAID) for one in step.text)
+        ):
+            found.append(f"the step {step.id} tightens a screw, and does not say how far")
+        if any(map(_GLUE.search, step.tools)) and not {READ_THE_GLUE, FRESH_AIR} <= {*step.text}:
+            found.append(
+                f"the step {step.id} has a glue, and does not say to read of it and to air"
+            )
         if step.stops and step.link is not None:
             found.append(f"the step {step.id} stops, and has a way on beside it")
     if guide.assembly:
@@ -756,6 +841,7 @@ def _stops(guide: Guide) -> list[str]:
             if one.step is None and one.part not in hung and not is_washer(parts[one.part])
         ]
     asked = questions(guide)
+    found += lacks_look(guide)
     if asked:
         for held in (*guide.program, *guide.tests):
             if not held.steps[-1].stops or any(
@@ -769,7 +855,8 @@ def _stops(guide: Guide) -> list[str]:
                 for one in asked
                 if one not in told
             ]
-    waits = bool(asked) or any(one.stops for held in guide.tests for one in held.steps)
+    tests = [one for one in guide.tests if one.id != PERSON_LIST]
+    waits = bool(asked) or any(one.stops for held in tests for one in held.steps)
     if not waits:
         found += _battery_goes_in(guide)
     if (
@@ -875,7 +962,13 @@ def _cells_out(guide: Guide) -> list[str]:
     """That every step of the assembly begins with the cells out of the robot."""
     if guide.schema_ == FIRST_SCHEMA:
         return []
-    return [f"the step {one} does not begin with the cells out" for one in without_cells_out(guide)]
+    return [
+        *(f"the step {one} does not begin with the cells out" for one in without_cells_out(guide)),
+        *(
+            f"the step {one} does not say to connect nothing to what it brings of the power"
+            for one in without_nothing_joined(guide)
+        ),
+    ]
 
 
 def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
@@ -884,18 +977,20 @@ def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
     Pictures say what a step is about, and its words say what is done: a line that connects the
     battery passes no rule by showing nothing.
     """
-    waits = waits or any(one.stops for held in guide.tests for one in held.steps)
+    tests = [one for one in guide.tests if one.id != PERSON_LIST]
+    waits = waits or any(one.stops for held in tests for one in held.steps)
     lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
     # Only these may ever tell of it, and only while nothing waits.
     free = () if waits else (*guide.program, *guide.tests)
     lists += [
         one for one in (*guide.program, *guide.tests)
         if waits or any(step.stops for step in one.steps)
+        or (needs_look(guide) and not is_after_yes(guide, one))
     ]  # fmt: skip
     may = {one.id for one in free} - {one.id for one in lists}
     held = guide.model_copy(
         update={
-            "assembly": guide.assembly if waits else (),
+            "assembly": guide.assembly if waits or needs_look(guide) else (),
             "troubles": guide.troubles if waits else (),
             "program": tuple(one for one in guide.program if one.id not in may),
             "tests": tuple(one for one in guide.tests if one.id not in may),
@@ -1329,7 +1424,7 @@ def check(
         ran.append("safety: every warning that follows from the parts, word for word")
     reasons += _files(guide, files) + _steps(guide) + _stops(guide) + _counts(guide)
     reasons += _cells_out(guide) + _quotes(guide)
-    reasons += _first_power(guide) if finished else []
+    reasons += _first_power(guide) + _beside(guide) if finished else []
     ran += [
         f"files: {len(guide.files)} held to their sha256",
         f"steps: {len(guide.instances)} placed parts, each arriving once",

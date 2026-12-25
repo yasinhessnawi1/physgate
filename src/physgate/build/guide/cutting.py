@@ -9,9 +9,10 @@ first that every battery is out. The writer puts the sentence there, and the che
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections import Counter
 
-from physgate.build.guide.schema import Guide
+from physgate.build.guide.said import is_power, the
+from physgate.build.guide.schema import AssemblyStep, Guide
 
 _VERBS = (
     r"(?:bor(?:e|es|ed|ing) out|chamfer(?:s|ed|ing)?|counter-?bor(?:e|es|ed|ing)"
@@ -46,17 +47,47 @@ def cuts(text: str) -> bool:
     return _CUTS.search(text) is not None
 
 
-def first(before: Iterable[str]) -> tuple[str, ...]:
-    """What a step says before it begins, with the cells out as the first of it."""
-    return (CELLS_OUT, *(one for one in before if one != CELLS_OUT))
+#: The start of the line on what a step brings of the power.
+_NOTHING = "Connect nothing yet to "
+
+
+def nothing_joined(guide: Guide, step: AssemblyStep) -> str | None:
+    """That no wire goes to what a step brings of the power; none where it brings nothing of it."""
+    kinds = {one.id: one.part for one in guide.instances}
+    here: Counter[str] = Counter(
+        kinds[name] for move in step.arrivals for name in move.instances if name in kinds
+    )
+    for one in guide.unplaced:
+        if one.step == step.id:
+            here[one.part] += 1 if one.count is None else one.count.value
+    parts = [one for one in guide.parts if here[one.id] and is_power(one)]
+    if not parts:
+        return None
+    return f"{_NOTHING}{the((one, here[one.id]) for one in parts)}."
+
+
+def first(guide: Guide, step: AssemblyStep) -> tuple[str, ...]:
+    """What a step says before it begins: the cells out, nothing joined, and then the rest."""
+    rest = [one for one in step.before if one != CELLS_OUT and not one.startswith(_NOTHING)]
+    nothing = nothing_joined(guide, step)
+    return (CELLS_OUT, *(() if nothing is None else (nothing,)), *rest)
 
 
 def with_cells_out(guide: Guide) -> Guide:
-    """``guide``, with the cells out before each step of its assembly."""
-    steps = tuple(step.model_copy(update={"before": first(step.before)}) for step in guide.assembly)
+    """``guide``, with the cells out and nothing joined before each step of its assembly."""
+    steps = tuple(step.model_copy(update={"before": first(guide, step)}) for step in guide.assembly)
     return guide.model_copy(update={"assembly": steps})
 
 
 def without_cells_out(guide: Guide) -> list[str]:
     """The steps that do not say it first."""
     return [one.id for one in guide.assembly if one.before[:1] != (CELLS_OUT,)]
+
+
+def without_nothing_joined(guide: Guide) -> list[str]:
+    """The steps that bring something of the power and do not say to connect nothing to it."""
+    return [
+        one.id
+        for one in guide.assembly
+        if (said := nothing_joined(guide, one)) is not None and said not in one.before[1:2]
+    ]

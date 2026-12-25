@@ -9,6 +9,7 @@ writes it with its files into a run's ``build_guide`` folder.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import shutil
@@ -19,10 +20,20 @@ from typing import Any
 
 from ui_models_rig import STEP, glb_bytes
 
+from physgate.build.guide.aside import notes, troubles
 from physgate.build.guide.cutting import CELLS_OUT, with_cells_out
 from physgate.build.guide.folder import guide_of
-from physgate.build.guide.power import checks, has_to_wait, tests, wiring_words
-from physgate.build.guide.schema import DoStep, Guide
+from physgate.build.guide.power import (
+    after_yes,
+    checks,
+    has_to_wait,
+    look_first,
+    program,
+    tests,
+    wiring_words,
+)
+from physgate.build.guide.schema import DoList, DoStep, FromRun, Guide, OpenPoint
+from physgate.build.guide.source import PERSON, PERSON_TITLE, needs_person
 from physgate.build.guide.stops import questions
 from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, warned
 
@@ -179,7 +190,18 @@ def _placed(name: str, part: str, position: dict[str, Any], **more: Any) -> dict
 
 
 def guide_data() -> dict[str, Any]:
-    """The made-up guide, which passes every rule."""
+    """The made-up guide, which passes every rule: with the stop that every such guide has."""
+    held: dict[str, Any] = json.loads(_guide_text())
+    return held
+
+
+@functools.cache
+def _guide_text() -> str:
+    return json.dumps(warned_data(_own_guide_data()))
+
+
+def _own_guide_data() -> dict[str, Any]:
+    """The same with nothing in it that the program writes into every guide with electrics."""
     sides = (("left", -20.0), ("right", 20.0))
     instances = [_placed("plate", "plate", at(0, 0, 0))]
     for side, x in sides:
@@ -474,7 +496,7 @@ def guide_data() -> dict[str, Any]:
 
 def first_guide_data() -> dict[str, Any]:
     """The same guide in the first version of the layout, which had no run and no safety."""
-    held = guide_data() | {"schema": 1}
+    held = _own_guide_data() | {"schema": 1}
     for name in ("run", "joints"):
         del held[name]
     for one in (*held["parts"], *held["shopping"]):
@@ -526,7 +548,7 @@ def new_guide_data() -> dict[str, Any]:
     It has more: a bracket cut from metal over the sensor, and five parts of no recorded size or
     place, each with a danger of its own but the last, which nobody judged.
     """
-    held = guide_data()
+    held = _own_guide_data()
     held["run"] = {
         "state": "finished_with_open_points",
         "commit": COMMIT,
@@ -717,12 +739,25 @@ def unfinished_guide_data() -> dict[str, Any]:
     return held
 
 
+def _asked_first(guide: Guide) -> Guide:
+    """``guide`` with the open point that every one with electrics has, first of all."""
+    if not needs_person(guide) or any(one.title == PERSON_TITLE for one in guide.open_points):
+        return guide
+    where = FromRun(kind="run", file="modules/wiring/stand.kicad_sch")
+    point = OpenPoint(title=PERSON_TITLE, text=PERSON, source=where)
+    run = guide.run
+    if run is not None and run.state == "finished":
+        run = run.model_copy(update={"state": "finished_with_open_points"})
+    return guide.model_copy(update={"open_points": (point, *guide.open_points), "run": run})
+
+
 def with_its_power(guide: Guide) -> Guide:
-    """``guide`` with every check and every stop that a design with a battery has to have.
+    """``guide`` with every check and every stop that a design with electrics has to have.
 
     They are the program's own sentences, so the made-up guide takes them from the program. What it
     has to do beside them stays before them, and its own lines on stopping give way to them.
     """
+    guide = _asked_first(guide)
     if dangerous(guide):
         return guide
     whole = guide.model_copy(
@@ -736,12 +771,27 @@ def with_its_power(guide: Guide) -> Guide:
         }
     )
     asked = " ".join(questions(whole))
+    look = look_first(whole)
+    waits = bool(questions(whole))
 
     def stopped(one: DoStep) -> DoStep:
         return one.model_copy(update={"text": asked}) if one.stops and asked else one
 
     def own(steps: tuple[DoStep, ...]) -> tuple[DoStep, ...]:
         return tuple(one for one in steps if not one.stops)
+
+    def behind(name: str, held: tuple[DoList, ...]) -> tuple[DoList, ...]:
+        """The lists of one page, behind the stop where they do not stop by themselves."""
+        if not held or look is None or any(PERSON in one.text for one in held[-1].steps):
+            return held
+        steps = tuple(one.model_copy(update={"id": f"{name}_{one.id}"}) for one in look.steps)
+        if held[-1].steps[-1].stops:
+            last = held[-1].model_copy(update={"steps": (*held[-1].steps, *steps)})
+            return (*held[:-1], last)
+        stop = look.model_copy(update={"steps": steps})
+        if name != "tests":
+            stop = stop.model_copy(update={"id": f"{name}_waits"})
+        return (stop, *(after_yes(whole, one) for one in held))
 
     lists, first = checks(whole), tests(whole)
     if whole.wiring_checks is not None and lists is not None:
@@ -750,18 +800,30 @@ def with_its_power(guide: Guide) -> Guide:
         whole = whole.model_copy(
             update={"wiring_checks": listed.model_copy(update={"steps": steps})}
         )
-    if whole.tests and first is not None:
+    if whole.tests:
         last = whole.tests[-1]
-        steps = (*own(last.steps), *first.steps)
+        more = () if first is None else first.steps
+        kept = own(last.steps) if waits or first is not None else last.steps
+        steps = (*kept, *more)
         whole = whole.model_copy(
             update={"tests": (*whole.tests[:-1], last.model_copy(update={"steps": steps}))}
         )
+    held = tuple(
+        one.model_copy(update={"steps": tuple(map(stopped, one.steps))}) for one in whole.program
+    )
+    if held:
+        # The program's own page: what the made-up one says to do stands in the last list of it.
+        file = next(step.file for one in held for step in one.steps if step.file is not None)
+        *before, last = program(whole, file, own_way=False)
+        more = own(held[-1].steps)
+        at = 0 if last.steps[-1].stops else len(last.steps)
+        mine = held[-1].model_copy(update={"steps": (*last.steps[:at], *more, *last.steps[at:])})
+        held = (*before, after_yes(whole, mine) if before else mine)
+    whole = whole.model_copy(update={"program": held, "tests": behind("tests", whole.tests)})
     return whole.model_copy(
         update={
-            "program": tuple(
-                one.model_copy(update={"steps": tuple(map(stopped, one.steps))})
-                for one in whole.program
-            )
+            "notes": (*whole.notes, *notes(whole)),
+            "troubles": (*whole.troubles, *troubles(whole)),
         }
     )
 

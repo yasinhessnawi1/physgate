@@ -31,14 +31,14 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from physgate.build.guide.aside import by_cable
 from physgate.build.guide.power import (
-    BATTERIES,
-    BATTERY_FIRE,
     BY_CODE,
     NO_SOLDER,
     Steps,
-    is_of,
+    after_yes,
     shows,
+    solder_first,
 )
 from physgate.build.guide.said import (
     begun,
@@ -54,30 +54,25 @@ from physgate.build.guide.schema import (
     Angle,
     DoList,
     Guide,
-    Note,
     Part,
     PointArrow,
     Safety,
     ShoppingItem,
     Shown,
     ShownBuild,
-    ShownSupply,
     Supply,
-    Trouble,
 )
 from physgate.build.guide.stops import (
     ASK,
     BATTERY_IN,
     FIRST,
+    HOW_TIGHT,
     drawing_of,
     is_question,
     is_strap,
     is_washer,
 )
 from physgate.build.guide.warnings import (
-    SOLDER_FIRST,
-    connects,
-    dangerous,
     gives_power,
 )
 from physgate.build.guide.writer.actions import (
@@ -234,9 +229,6 @@ def _without_place(left_out: Sequence[Part], said: Collection[str]) -> list[str]
         )
     if big:
         names, many = named(big)
-        live = [one for one in big if is_power(one)]
-        if live:
-            found.append(f"Connect nothing to {named(live)[0]}.")
         found.append(
             _ask(
                 f"where {names} {'go' if many else 'goes'}",
@@ -289,20 +281,38 @@ def _they(many: bool) -> str:  # noqa: FBT001
     return "they" if many else "it"
 
 
-def lacking(name: str, said_at: int | None, *, keeps: bool, count: int = 0) -> str:
+def lacking(
+    name: str,
+    said_at: int | None,
+    *,
+    keeps: bool,
+    count: int = 0,
+    torque: Iterable[float] = (),
+) -> str:
     """What is asked of a ``name`` round each screw that the design counts on and does not list.
 
     A screw that is tightened without it squeezes the part, so this is asked before the first
     screw goes in. ``said_at`` is the step that asked it first, and later ones point there.
+    ``torque`` is what the design turns these screws with, in newton metre: it counts on the sleeve
+    to take that, so how tight they may be without one is part of the question.
     ``keeps`` says whether a table of the design has it so that the plastic is not clamped, and
     ``count`` how many the joints of the step take, where the design's list says it.
     """
     many = f"the {count} {name}s" if count > 1 else f"the {name}"
     what = f"what to use in place of {many} round the screws of this step"
+    what += f", {HOW_TIGHT}"
+    figures = [f"{one:g}" for one in dict.fromkeys(torque)]
+    turned = (
+        f". The design turns them with {several(figures)} N\u00b7m and counts on the {name} to "
+        "take it: without one that is too much, and squeezes what they hold"
+        if figures
+        else ""
+    )
     if said_at is not None:
-        return _ask(what, f"the design lists none here too, as in step {said_at}")
+        return _ask(what, f"the design lists none here too, as in step {said_at}{turned}")
     why = "the design counts on one round each screw, and lists none to buy or to make"
-    return _ask(what, f"{why}{'. Without it a screw squeezes the plastic' if keeps else ''}")
+    squeezed = ". Without it a screw squeezes the plastic" if keeps and not turned else ""
+    return _ask(what, f"{why}{squeezed}{turned}")
 
 
 #: Said once, beside the first step whose screws lack something round them.
@@ -488,7 +498,7 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         f"Put {them} in",
         text,
         right=f"{'They lie' if many else 'It lies'} in place, and no wire is caught under {it}.",
-        warning=f"Leave {it} unplugged, and let no metal touch the ends.",
+        warning=f"Leave {it} unplugged, and let no metal touch the plug or the contacts.",
         shows=(*shows(list(kinds)[:3]), *build),
     )
     glues = [held.glue[one.id] for one, _ in live if held.glue.get(one.id)]
@@ -519,7 +529,8 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         )
     if last.over:
         steps.add("Close it again", f"Put {over} back, the way {where} shows.")
-    return DoList(id=BATTERY_IN, title="Put the battery in", steps=tuple(steps.held))
+    put_in = DoList(id=BATTERY_IN, title="Put the battery in", steps=tuple(steps.held))
+    return after_yes(guide, put_in)
 
 
 def _inner(
@@ -767,13 +778,9 @@ def step_words(
     aside, known = _hanging(small)
     text += aside
     remarks += known
-    if others:
-        remarks.append(
-            f"Connect nothing to {the(others)} yet: those wires come later in this guide."
-        )
     if live:
         text.append(_put(the(live), sum(n for _, n in live) > 1))
-        text.append("Leave it unplugged, and let no metal touch its ends.")
+        text.append("Leave it unplugged, and let no metal touch its plug or its contacts.")
     if loose:
         many = sum(n for _, n in loose) > 1
         text.append(
@@ -871,8 +878,8 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
     return (
         f"Begin on the table, where you reach best. Cut the wires between {ends} so long that they "
         "reach once the parts are in their places.",
-        f"{SOLDER_FIRST} Join these wires as {'pictures' if many else 'picture'} {numbers} of the "
-        f"wiring {'show' if many else 'shows'}.",
+        f"{solder_first(guide)} Join these wires as {'pictures' if many else 'picture'} {numbers} "
+        f"of the wiring {'show' if many else 'shows'}.",
     )
 
 
@@ -901,16 +908,6 @@ def within(text: Sequence[str]) -> tuple[str, ...]:
         msg = "does too much for one card"
         raise TooMuchError(msg)
     return tuple(text)
-
-
-def _by_cable(guide: Guide) -> bool:
-    """Whether the guide tells to join the board to a computer with its cable."""
-    return any(
-        isinstance(shown, ShownSupply) and shown.supply == "micro_usb_cable"
-        for held in guide.program
-        for step in held.steps
-        for shown in step.shows
-    )
 
 
 def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # noqa: B008 - frozen
@@ -942,7 +939,7 @@ def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # no
         wanted.append(
             ("Heat-shrink tube or insulating tape", "To cover the wires\u2019 joints.", "tape")
         )
-    if _by_cable(guide):
+    if by_cable(guide):
         wanted.append(
             (
                 "USB cable for the board",
@@ -971,156 +968,3 @@ def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # no
         if name not in have
     ]  # fmt: skip
     return tuple(items)
-
-
-def troubles(guide: Guide) -> tuple[Trouble, ...]:
-    """What may go wrong, and what to do: first with the power, then with the solid parts."""
-    if dangerous(guide):
-        return ()
-    return (*(_with_power(guide) if guide.wiring else ()), *_with_parts(guide))
-
-
-def _with_parts(guide: Guide) -> list[Trouble]:
-    """What may go wrong with solid parts, for the kinds of part this design has."""
-    if not guide.assembly:
-        return []
-    drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
-    known: list[tuple[bool, str, str, str]] = [
-        (
-            any(one.startswith("screw") for one in drawn),
-            "A screw does not go in.",
-            "The holes do not line up yet, or it is a screw of another step.",
-            "Take it out and compare it with the picture. Loosen the screws beside it a little, "
-            "line the holes up, and put it in again. Do not force it.",
-        ),
-        (
-            any(one.role == "printed" for one in guide.parts),
-            "A printed part does not fit.",
-            "Loose threads or rough edges from the printer are in the way.",
-            "Take them off with a small file, a little at a time, and try again. Do not force it.",
-        ),
-        (
-            any("gear_" in one for one in drawn),
-            "The gears jam or slip.",
-            "They stand too near each other, or too far apart.",
-            "Disconnect the power. Loosen what holds one of them, set it so that the teeth meet "
-            "with a little play, and tighten it again.",
-        ),
-        (
-            "screw_set" in drawn,
-            "A part turns on its shaft.",
-            "The set screw that holds it is loose, or it misses the flat side of the "
-            "shaft, where the shaft has one.",
-            "Disconnect the power. Loosen the set screw, turn the part until the screw points at "
-            "the flat side, and tighten it again.",
-        ),
-    ]
-    return [
-        Trouble(source=BY_CODE, see=see, reason=reason, fix=fix)
-        for asked, see, reason, fix in known
-        if asked
-    ]
-
-
-def notes(guide: Guide) -> tuple[Note, ...]:
-    """What to know before starting."""
-    if dangerous(guide) or not guide.assembly:
-        return ()
-    found: list[tuple[str, str]] = []
-    kinds = {one.safety.category for one in guide.parts if one.safety is not None}
-    if guide.wiring and not connects(guide):
-        # Nothing of a guide that ends before any power speaks of the first time there is some.
-        found.append(
-            (
-                "Get help with soldering",
-                "If you have never done it, ask someone who works with electronics to show you.",
-            )
-        )
-    elif guide.wiring:
-        found.append(
-            (
-                "Get help with two things",
-                "Soldering, if you have never done it, and one look at your wiring before it gets "
-                "power for the first time. Ask someone who works with electronics.",
-            )
-        )
-    if "lithium_battery" in kinds:
-        found.append(
-            (
-                "The battery is the greatest danger here",
-                "A lithium battery can catch fire if its two ends touch, or if it is charged "
-                "wrongly. Keep it out of the robot, and unplugged, until the guide says so. "
-                "Stop using it if it smells, leaks, or changes its colour or its shape. "
-                f"{BATTERY_FIRE}",
-            )
-        )
-    if "battery" in kinds:
-        found.append(
-            (
-                "Batteries can burn you",
-                "Metal that joins the two ends of a battery gets very hot at once. Keep coins, "
-                "tools and loose screws away from them, and keep loose cells out of their holder "
-                "until the guide says so. Never mix kinds, or old and new ones. Charge only the "
-                "ones that say they can be charged, with a charger made for that kind.",
-            )
-        )
-    found.append(
-        (
-            "If you get stuck",
-            "Stop, disconnect the power, and look at what may go wrong at the end of this guide. "
-            "Nothing is lost by waiting a day and asking someone.",
-        )
-    )
-    return tuple(Note(source=BY_CODE, title=title, text=text) for title, text in found)
-
-
-def _with_power(guide: Guide) -> list[Trouble]:
-    """What may go wrong with the power and the program."""
-    found = [
-        Trouble(
-            source=BY_CODE,
-            see="Something gets hot, smells or smokes.",
-            reason="Two lines may be joined that must not be, or a part is the wrong way round.",
-            fix="Disconnect the power at once, and touch nothing until it is cold. Then go through "
-            "the pictures of the wiring and the checks under them again."
-            + (f" {BATTERY_FIRE}" if any(is_of(one, BATTERIES) for one in guide.parts) else ""),
-        ),
-        Trouble(
-            source=BY_CODE,
-            see="Nothing happens when the power is connected.",
-            reason="A joint is loose, or a wire is not where its picture has it.",
-            fix="Disconnect the power first. Then pull each wire a little and compare it with its "
-            "picture.",
-        ),
-    ]
-    if any(is_of(one, frozenset({"fuse"})) for one in guide.parts):
-        found.append(
-            Trouble(
-                source=BY_CODE,
-                see="The fuse has blown.",
-                reason="More current went through it than the design allows.",
-                fix="Disconnect the power and find the fault first. Then fit a new fuse with the "
-                "rating the design states, and no higher.",
-            )
-        )
-    if _by_cable(guide):
-        # Only where the page of the program tells to connect the board, and does not stop.
-        found.append(
-            Trouble(
-                source=BY_CODE,
-                see="The computer does not find the board.",
-                reason="Some USB cables only charge, and carry no data.",
-                fix="Try another USB cable, and then another socket of the computer.",
-            )
-        )
-    if any(is_of(one, frozenset({"motor"})) for one in guide.parts):
-        found.append(
-            Trouble(
-                source=BY_CODE,
-                see="A motor turns the wrong way.",
-                reason="Its wires may not be where their picture has them.",
-                fix="Disconnect the power. Then compare each wire of that motor with its picture. "
-                "If they are right, ask someone who knows the design.",
-            )
-        )
-    return found

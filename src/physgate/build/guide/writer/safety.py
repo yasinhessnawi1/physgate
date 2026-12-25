@@ -89,6 +89,13 @@ _BATTERY = _words(
     "batteries",
     "cell",
     "accumulator",
+    "accu",
+    "akku",
+    # In capitals and by itself: a sensor has "pull-ups", and they hold no charge.
+    r"(?-i:(?<!-)UPS)",
+    "uninterruptible",
+    r"back-?up (?:power|supply)",
+    r"(?:energy|power|rechargeable) (?:pack|bank|station)",
     r"[1-9]\d?S(?:\d+P)?",
     r"\d+(?:[.,]\d+)? ?(?:m?Ah|Wh)",
 )
@@ -295,9 +302,13 @@ _BREAKS_DC = re.compile(
 )
 #: Any figure at all that is about cutting off, whatever it holds for.
 _BREAKS = re.compile(r"(?:^|_)(?:break|interrupt)(?:ing)?(?:_|$)")
+#: Any figure at all of direct current that is about cutting off, whatever else its name says.
+_ANY_BREAKS_DC = re.compile(r"(?:break|interrupt).*dc(?:_|$)|(?:^|_)\d*v?dc_.*(?:break|interrupt)")
 #: What a record calls the current that a battery gives when its two lines touch, the whole name
 #: again. What it may give in use, for long or in a burst, is another figure and settles nothing.
 _SHORTED = re.compile(r"(?:max_|maximum_)?short_?circuit_(?:discharge_)?current")
+#: Any figure at all of a current when two lines touch.
+_ANY_SHORT = re.compile("short_?circuit|fault")
 #: What every record of a part states, by the rating's name: one figure for each that differs.
 Stated = Mapping[str, tuple[Figure, ...]]
 
@@ -435,6 +446,17 @@ def _amperes(stated: Stated, name: re.Pattern[str]) -> list[float]:
     ]
 
 
+def _amperes_of(stated: Stated, words: re.Pattern[str]) -> list[float]:
+    """What the records state in amperes under any name that has ``words`` in it."""
+    return [
+        round(one.value * _SCALE[one.unit[:-1]], 9)
+        for said, figures in stated.items()
+        if words.search(said)
+        for one in figures
+        if one.unit in ("A", "mA", "kA")
+    ]
+
+
 def breaks_of(stated: Stated) -> Figure | None:
     """The most direct current a fuse can cut off: the least that any figure of it says.
 
@@ -442,6 +464,9 @@ def breaks_of(stated: Stated) -> Figure | None:
     by itself many times a second, and a battery's does not.
     """
     said = _amperes(stated, _BREAKS_DC)
+    if said and any(one < min(said) for one in _amperes_of(stated, _ANY_BREAKS_DC)):
+        # At another voltage it cuts off less: nobody knows which of the two holds here.
+        return None
     return Figure(value=min(said), unit="A") if said else None
 
 
@@ -453,6 +478,8 @@ def breaks_unsaid(stated: Stated) -> bool:
 def can_give_of(stated: Stated) -> Figure | None:
     """What a battery gives when its two lines touch: the most that any figure of it says."""
     said = _amperes(stated, _SHORTED)
+    if said and any(one > max(said) for one in _amperes_of(stated, _ANY_SHORT)):
+        return None
     return Figure(value=max(said), unit="A") if said else None
 
 
@@ -480,6 +507,23 @@ def _gives_power(wired: tuple[WiredPart, ...], nets: tuple[WiredNet, ...]) -> bo
     return {"+", "-"} <= signs or any(
         pin.kind is not None and pin.kind.partition("+")[0] == "power_out" for pin in pins
     )
+
+
+#: Symbols of KiCad's own that have a plus and a minus, and give no power.
+_TAKES = re.compile(r"Device:(?:Buzzer|C|D|L|LED|R|Speaker)(?:_.*)?")
+
+
+def _has_poles(wired: tuple[WiredPart, ...], nets: tuple[WiredNet, ...]) -> bool:
+    """Whether what a harmless word is said of has a plus and a minus of its own all the same.
+
+    A "board" that feeds a robot is drawn as a plug with two poles. One that takes power says so at
+    its pins, and is none.
+    """
+    refs = {one.ref for one in wired if _TAKES.fullmatch(one.symbol or "") is None}
+    pins = [pin for net in nets if len(net.pins) > 1 for pin in net.pins if pin.ref in refs]
+    if any((pin.kind or "").partition("+")[0] in ("input", "power_in") for pin in pins):
+        return False
+    return {"+", "-"} <= {(pin.label or "")[:1] for pin in pins}
 
 
 def judge(
@@ -527,7 +571,9 @@ def judge(
             category = "lithium_battery"
             why = f"{why}; its chemistry is not recorded, so it is warned of as lithium"
     rating, over = rating_of(category, stated, (*texts, coded))
-    if category is None and _gives_power(wired, nets):
+    if (category is None and _gives_power(wired, nets)) or (
+        category == "none" and _has_poles(wired, nets)
+    ):
         # Nothing is known of it but that power comes from it. As a supply without a rating it is
         # never joined, and nobody is told to connect any power.
         category, why = "supply", "power comes from it, and no record says what it is"

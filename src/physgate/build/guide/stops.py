@@ -26,6 +26,7 @@ from physgate.build.guide.schema import (
     Part,
     SafetyCategory,
 )
+from physgate.build.guide.source import is_battery
 
 #: The parts that wires alone may hold: what is soldered or clamped into a line.
 ON_WIRES: frozenset[Drawing] = frozenset(
@@ -66,17 +67,11 @@ NO_ASSEMBLY = (
 #: The list that puts the battery into the robot: after the wiring and its checks, and before the
 #: first power-up.
 BATTERY_IN = "battery_in"
-_BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 #: Said of a design whose motors no simulation has turned.
 MOTORS_UNCHECKED = (
     "Nobody has checked which way its motors turn. They may turn the other way than its program "
     "expects."
 )
-
-
-def is_battery(part: Part) -> bool:
-    """Whether a part is a battery or a cell."""
-    return part.safety is not None and part.safety.category in _BATTERIES
 
 
 def is_strap(part: Part) -> bool:
@@ -177,6 +172,12 @@ def on_wires(guide: Guide) -> frozenset[str]:
     return frozenset(found)
 
 
+#: Part of the question for what goes round a screw and cannot be got.
+HOW_TIGHT = "and how tight these screws may then be"
+#: How a line ends that tightens such a screw.
+AS_FAR_AS_SAID = "Then stop, and go on only as far as the person you asked has said."
+
+
 def is_question(line: str) -> bool:
     """Whether a line sends its reader to someone before the next step, in whatever letters."""
     said = line.casefold()
@@ -258,14 +259,19 @@ def questions(guide: Guide) -> tuple[str, ...]:
     """
     if not guide.assembly:
         return (NO_ASSEMBLY,)
-    numbers = [str(at + 1) for at, one in enumerate(guide.assembly) if one.stops]
+    # How many a step asks is said as well, so that none of them is lost from it unnoticed.
+    asks = [
+        (at + 1, sum(map(is_question, one.text)))
+        for at, one in enumerate(guide.assembly)
+        if one.stops
+    ]
+    numbers = [f"{at} ({n} questions)" if n > 1 else str(at) for at, n in asks]
     found: list[str] = []
     if len(numbers) == 1:
-        found.append(f"Step {numbers[0]} of Assemble stops with a question.")
+        what = "with a question" if asks[0][1] < 2 else "to ask"  # noqa: PLR2004
+        found.append(f"Step {numbers[0]} of Assemble stops {what}.")
     elif numbers:
-        found.append(
-            f"Steps {', '.join(numbers[:-1])} and {numbers[-1]} of Assemble stop with a question."
-        )
+        found.append(f"Steps {', '.join(numbers[:-1])} and {numbers[-1]} of Assemble stop to ask.")
     if bare_fuses(guide.parts):
         found.append("A loose fuse needs a holder, and the design lists none to get.")
     found += asked(guide)

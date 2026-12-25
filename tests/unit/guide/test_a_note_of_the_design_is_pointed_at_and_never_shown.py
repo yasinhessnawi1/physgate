@@ -245,7 +245,10 @@ def test_a_hazard_in_a_note_reaches_the_reader_in_the_guide_s_own_words(
 def test_every_step_of_the_assembly_begins_with_the_cells_out(tmp_path: Path, notes: int) -> None:
     """Whatever it speaks of, with a note or without one."""
     guide = _with_notes(tmp_path, *[_at(1)] * notes, text=SAID)[0].guide
-    assert [one.before for one in guide.assembly] == [(CELLS_OUT,)] * 2
+    first, second = (one.before for one in guide.assembly)
+    assert first == (CELLS_OUT,)
+    assert second[0] == CELLS_OUT
+    assert second[1].startswith("Connect nothing yet to the battery PACK-7V4, the fuse 2 A")
     assert not tells_of_power(CELLS_OUT)
 
 

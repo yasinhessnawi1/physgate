@@ -53,6 +53,14 @@ SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 OF_A_BATTERY: frozenset[str] = frozenset(said for _, said in SAID[:2])
 
 
+#: Said before a glue goes on, whatever it is: its maker knows it, and no record does.
+READ_THE_GLUE = "Read what the maker of the glue says: where it goes, and how long it needs to dry."
+FRESH_AIR = (
+    "Work where there is fresh air, as its maker says: open a window, and do not breathe in what "
+    "rises from the glue."
+)
+
+
 def dangers(text: str) -> tuple[str, ...]:
     """The guide's own sentences on the dangers that ``text`` speaks of."""
     return tuple(said for pattern, said in SAID if pattern.search(text))

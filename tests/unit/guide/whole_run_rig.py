@@ -19,7 +19,7 @@ from typing import Any
 import guide_writer_rig as rig
 from ui_rig import run_config
 
-from physgate.build.guide.schema import BatteryPlug, Figure, Guide, Part
+from physgate.build.guide.schema import BatteryPlug, DoList, Figure, Guide, Part
 from physgate.build.guide.writer.work import Work
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
@@ -211,6 +211,13 @@ def texts(**changed: Any) -> dict[str, Any]:  # noqa: ANN401
         "figures": [fact()],
         **changed,
     }
+
+
+def why_it_stops(held: DoList | None) -> str:
+    """What the steps at the end of a list that stop say, one after another."""
+    assert held is not None
+    assert held.steps[-1].stops
+    return " ".join(one.text for one in held.steps if one.stops)
 
 
 def settled(guide: Guide) -> Guide:

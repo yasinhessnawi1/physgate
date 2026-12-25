@@ -15,11 +15,14 @@ from guide_writer_rig import only
 from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _part
+from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import GIVES, PACK, XT60
+from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import _guide as _strong
 
 from physgate.build.guide import check, power
 from physgate.build.guide.power import NO_HOLDER_YET, NO_SOLDER
 from physgate.build.guide.said import pin_said
 from physgate.build.guide.schema import Drawn, Guide
+from physgate.build.guide.source import PERSON_TITLE
 from physgate.build.guide.stops import bare_fuses, is_question, questions
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.joints import Held
@@ -29,14 +32,17 @@ RECORD = ".physgate/find/electrical.fuse.json"
 
 def _of(tmp_path: Path, said: str) -> Guide:
     """The lamp with a fuse that has a picture of its own: a cartridge of 5 x 20 mm."""
-    offer = rig.offer(
-        "TCC-1.5A", said, maker="Optifuse", ratings=rig.rated(rated_current=(1.5, "A"))
-    )
+    rated = rig.rated(rated_current=(1.5, "A"), interrupting_rating_dc=(1000, "A"))
+    offer = rig.offer("TCC-1.5A", said, maker="Optifuse", ratings=rated)
     changed: dict[str, bytes | None] = {
         rig.NETLIST: rig.LAMP.replace("Maker FUSE-2A (fast)", "TCC-1.5A")
         .replace('"2 A"', '"1.5 A"')
         .encode(),
         RECORD: rig.record("electrical.fuse", offer),
+        # Nothing but the holder is open of this fuse: it is strong enough for the pack.
+        PACK: rig.record(
+            "electrical.pack", rig.offer("PACK-7V4", XT60, ratings=rig.rated(**GIVES))
+        ),
     }
     places = whole.places()
     (fuse,) = [one for one in places["bought"] if one["part"] == "FUSE-2A"]
@@ -94,8 +100,11 @@ def test_a_loose_fuse_has_ends_and_no_legs(guide: Guide) -> None:
 
 
 def test_the_design_gets_an_open_point_for_the_holder(tmp_path: Path, guide: Guide) -> None:
-    assert [one.title.startswith("Fuse holder") for one in guide.open_points[:2]] == [True, False]
-    point = guide.open_points[0]
+    # Behind nothing but the stop for the person who looks first.
+    ours = [one.title.startswith("Fuse holder") for one in guide.open_points[:3]]
+    assert ours == [False, True, False]
+    assert guide.open_points[0].title == PERSON_TITLE
+    point = guide.open_points[1]
     assert "The design lists no holder." in point.text
     assert "speaks of a holder" not in point.text
     assert point.source.kind == "run"
@@ -162,7 +171,7 @@ def test_the_joints_to_it_wait_for_a_holder(guide: Guide) -> None:
 
 def test_a_joint_to_a_fuse_is_marked_as_one_that_waits_and_no_other_is(tmp_path: Path) -> None:
     """Of the words alone: here no rule of the checker has been asked yet."""
-    lamp = _attempt(tmp_path, *_good().values())[0].guide
+    lamp = _strong(tmp_path)
     fuse = next(one for one in lamp.parts if one.safety and one.safety.category == "fuse")
     loose = fuse.model_copy(update={"drawn": only(Drawn, name="cartridge_fuse", sizes={})})
     parts = tuple(loose if one.id == fuse.id else one for one in lamp.parts)

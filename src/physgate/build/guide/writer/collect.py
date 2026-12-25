@@ -7,6 +7,7 @@ recorded, is listed beside the facts and never filled in.
 
 from __future__ import annotations
 
+from physgate.build.guide.source import usb_named
 from physgate.build.guide.words import named
 from physgate.build.guide.writer.facts import (
     Collected,
@@ -64,7 +65,9 @@ def _in_names(
         held.model_copy(
             update={
                 "parts": tuple(
-                    one.model_copy(update={"value": named(one.value, "") or None})
+                    one.model_copy(
+                        update={"value": usb_named(one.value or "") or named(one.value, "") or None}
+                    )
                     for one in held.parts
                 ),
                 "nets": tuple(

@@ -8,8 +8,9 @@ and pin, or the netlist is refused: a wire that is missing would read as one tha
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import get_args
+from typing import Literal, get_args
 
 from physgate.build.guide.schema import WireColour
 from physgate.build.guide.writer.facts import Figure, WiredNet, WiredPart, WiredPin, Wiring
@@ -106,6 +107,39 @@ def volts_of(name: str) -> Figure | None:
 def returns(name: str) -> bool:
     """Whether a net is one that power returns by, from its name alone."""
     return name.removeprefix("/").upper() in RETURNS
+
+
+#: What the pins of a source are called that lead back to it.
+_MINUS = re.compile(r"-.*|.*-|NEG(?:ATIVE)?|MINUS|BLACK|0V|V?SS|[ADP]?GND.*|GROUND", re.IGNORECASE)
+_PLUS = re.compile(r"\+.*|.*\+|POS(?:ITIVE)?|PLUS|RED", re.IGNORECASE)
+
+
+def sign_of(pin: WiredPin, nets: Iterable[WiredNet]) -> Literal["+", "-"] | None:
+    """Which end of a source a pin of it is; none where neither its name nor its line tells.
+
+    By its own name first, and then by whether its line is one that power returns by. The only
+    other pin beside a minus is the plus. Whoever looks for lines with power takes none for a plus:
+    a pin that nobody named may be one.
+    """
+
+    def told(one: WiredPin, net: WiredNet) -> Literal["+", "-"] | None:
+        label = plain_dash(one.label or "")
+        if _PLUS.fullmatch(label):
+            return "+"
+        return "-" if _MINUS.fullmatch(label) or returns(net.name) else None
+
+    own = [(one, net) for net in nets for one in net.pins if one.ref == pin.ref]
+    said = {one.pin: told(one, net) for one, net in own}
+    here = said.get(pin.pin)
+    others = [sign for name, sign in said.items() if name != pin.pin]
+    if here is None and len(others) == 1 and others[0] is not None:
+        return "+" if others[0] == "-" else "-"
+    return here
+
+
+def plain_dash(text: str) -> str:
+    """``text`` with the sign for minus as a dash."""
+    return text.replace("\u2212", "-").replace("\u2013", "-")
 
 
 def wiring_of(work: Work, name: str) -> Wiring:

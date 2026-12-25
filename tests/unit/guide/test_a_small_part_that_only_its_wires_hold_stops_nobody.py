@@ -74,10 +74,15 @@ def test_the_step_lays_it_aside_and_says_how_to_hold_it(guide: Guide) -> None:
 def test_the_pages_of_the_wires_come_back_to_it(guide: Guide) -> None:
     held = power.checks(guide)
     assert held is not None
-    (told,) = (one for one in held.steps if one.title == "Hold the small parts in place")
+    (told,) = (one for one in held.steps if one.title.endswith("hold the small parts in place"))
     assert "aluminium electrolytic 100 uF" in told.text
     assert "cannot reach a wheel, a moving part or bare metal" in told.text
-    assert "Cover every joint" in told.text
+    # A heat-shrink tube cannot go on after the solder, and what is covered after the checks may
+    # touch something that no check finds.
+    assert "Wrap insulating tape round every bare joint" in told.text
+    assert "where you put it on the wire before you soldered" in told.text
+    titles = [one.title for one in held.steps]
+    assert titles.index(told.title) < titles.index("Set the multimeter to its sound")
     none = power.checks(guide.model_copy(update={"unplaced": ()}))
     assert none is not None
     assert not any(one.title == told.title for one in none.steps)
@@ -167,7 +172,7 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     aside = guide.unplaced[0].model_copy(update={"part": "holder", "count": None})
     checked = power.checks(counted.model_copy(update={"unplaced": (*guide.unplaced, aside)}))
     assert checked is not None
-    (told,) = (one for one in checked.steps if one.title == "Hold the small parts in place")
+    (told,) = (one for one in checked.steps if one.title.endswith("hold the small parts in place"))
     assert "the fuse holder" in told.text
     # A fuse nobody knows the rating of is one a reader has to ask about.
     assert fuse.safety is not None

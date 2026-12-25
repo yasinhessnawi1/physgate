@@ -48,11 +48,11 @@ from physgate.build.guide.schema import (
     Unshown,
 )
 from physgate.build.guide.solids import Vec, touches
+from physgate.build.guide.source import is_battery
 from physgate.build.guide.stops import (
     BATTERY_IN,
     bare_fuses,
     drawing_of,
-    is_battery,
     is_question,
     is_strap,
     is_washer,
@@ -1073,7 +1073,14 @@ class Building:
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
                 count = sum(one.lacks_count for one in did if one.lacks == name)
                 keeps = name in self.held.keeps
-                text.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
+                torque = [
+                    one.lacks_torque
+                    for one in did
+                    if one.lacks == name and one.lacks_torque is not None
+                ]
+                text.append(
+                    fixed.lacking(name, missed.get(name), keeps=keeps, count=count, torque=torque)
+                )
                 if name not in missed:
                     remarks.append(fixed.LOOK_AT_EACH.format(name=name))
                 missed.setdefault(name, at + 1)

@@ -182,7 +182,10 @@ def test_the_battery_s_own_net_is_checked_though_no_pin_on_it_says_it_feeds() ->
 
 
 def test_a_feeding_net_with_no_way_back_is_an_open_point() -> None:
+    # Nor does the battery say which of its two ends is which: its minus would tell the line back.
     text = rig.LAMP.replace('"GND"', '"BACK"')
+    for end in ("+", "-"):
+        text = text.replace(f' (pinfunction "{end}")', "")
     guide = _drafted({rig.NETLIST: text.encode()}).guide
     assert guide.power_nets == ()
     assert any("no net that power returns by" in one.text for one in guide.open_points)

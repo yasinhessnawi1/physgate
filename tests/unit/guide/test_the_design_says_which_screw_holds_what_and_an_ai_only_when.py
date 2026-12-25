@@ -351,7 +351,9 @@ def test_a_joint_never_made_or_an_order_that_cannot_be_is_sent_back(
 def test_a_supply_comes_last_of_the_assembly(
     steps: list[dict[str, Any]], why: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    supply = _part("pack", "bought", category="supply")
+    # What changes the power of another source is none itself, and still comes last. Any other
+    # supply is held to be a battery, and is in no step at all.
+    supply = _part("pack", "bought", category="supply", name="Converter")
     monkeypatch.setattr(
         sys.modules[__name__], "PARTS", [supply if one.id == "pack" else one for one in PARTS]
     )
@@ -461,7 +463,7 @@ def _wired_guide(*pairs: tuple[str, str], stops: bool = False) -> Any:  # noqa: 
         )
     ]  # fmt: skip
     wiring = [SimpleNamespace(left_part=a, right_part=b, stops=stops) for a, b in pairs]
-    return SimpleNamespace(parts=parts, wiring=wiring)
+    return SimpleNamespace(parts=parts, wiring=wiring, joints=None)
 
 
 ALL_HERE = {f"{one}_1": one for one in ("board", "sensor", "eye", "motor", "pack")}
@@ -475,7 +477,8 @@ def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() 
     # These are the first joints of all: the page of the wiring comes later.
     assert join == (
         "Solder only while nothing has power, and never on a battery itself. "
-        "Join these wires as pictures 2 and 3 of the wiring show."
+        "Put a piece of heat-shrink tube on each wire before you solder it: afterwards it cannot "
+        "go on. Join these wires as pictures 2 and 3 of the wiring show."
     )
     assert "motor" not in cut
     # The step lists what these joints are made with, unless the design has plugs.

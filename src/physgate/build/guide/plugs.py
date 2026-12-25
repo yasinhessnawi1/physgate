@@ -26,9 +26,9 @@ from physgate.build.guide.schema import (
     Guide,
     Part,
     PlugNumber,
-    SafetyCategory,
     WiringStep,
 )
+from physgate.build.guide.source import is_battery, is_usb
 
 #: The halves of an XT60 pair that a robot may have, by their pictures.
 HALVES: frozenset[Drawing] = frozenset({"xt60_holes", "xt60_socket"})
@@ -40,7 +40,6 @@ ENDINGS: Mapping[PlugNumber, Literal["holes", "pins"]] = {
     "XT60-M": "pins",
     "XT60H-M": "pins",
 }
-_BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 _HOLDERS: frozenset[Drawing] = frozenset({"fuse_clip", "fuse_holder"})
 
 # -- is the battery's plug the other half of the robot's -----------------------------------------
@@ -66,6 +65,8 @@ PLUG_YET = (
 )
 #: What the robot's own battery plug is called for as long as nobody knows which one it is.
 OPEN_PLUG = "Robot-side plug, still an open question"
+#: What its line under What to get begins with for as long.
+NOT_YET_BOUGHT = "Do not buy it before the open point on the battery's plug is answered."
 _PLUG_ASKED: Mapping[str, str] = {
     "same": "By the design, the battery's plug and the robot's may be the same half of a pair, "
     "and then they do not fit.",
@@ -77,10 +78,6 @@ Joined = Literal["cells", "fit", "not_told", "same"]
 
 def _is_drawn(part: Part, kinds: Iterable[Drawing]) -> bool:
     return part.drawn is not None and part.drawn.name in kinds
-
-
-def _is_battery(part: Part) -> bool:
-    return part.safety is not None and part.safety.category in _BATTERIES
 
 
 def is_cell(part: Part) -> bool:
@@ -106,7 +103,7 @@ def joined_by(parts: Iterable[Part], plug: BatteryPlug | None) -> Joined | None:
     ``fit`` only where both halves are known, are a pair, and no picture gives the lie to it.
     """
     held = list(parts)
-    them = [one for one in held if _is_battery(one)]
+    them = [one for one in held if is_battery(one)]
     if not them:
         return None if plug is None else "not_told"
     if all(map(is_cell, them)):
@@ -127,9 +124,7 @@ def joined_by(parts: Iterable[Part], plug: BatteryPlug | None) -> Joined | None:
 def joined(guide: Guide) -> Joined | None:
     """:func:`joined_by` of a whole guide, whose shopping list may name a battery of its own."""
     found = joined_by(guide.parts, guide.battery_plug)
-    if found is None and any(
-        one.safety is not None and one.safety.category in _BATTERIES for one in guide.shopping
-    ):
+    if found is None and any(map(is_battery, guide.shopping)):
         return "not_told"
     return found
 
@@ -140,7 +135,7 @@ def plug_waits(guide: Guide) -> bool:
 
 
 def _of_batteries(guide: Guide) -> frozenset[str]:
-    return frozenset(one.id for one in guide.parts if _is_battery(one))
+    return frozenset(one.id for one in guide.parts if is_battery(one))
 
 
 def _returns(guide: Guide) -> frozenset[str]:
@@ -208,7 +203,7 @@ def given_by(parts: Iterable[Part]) -> float | None:
 
     What several give together is in no record either.
     """
-    them = [one for one in parts if _is_battery(one)]
+    them = [one for one in parts if is_battery(one)]
     if not _one(them) or them[0].safety is None or them[0].safety.can_give is None:
         return None
     return them[0].safety.can_give.value
@@ -220,7 +215,7 @@ def weak_fuses(parts: Iterable[Part]) -> tuple[Part, ...]:
     A fuse that opens under more current than it can break may go on burning.
     """
     held = list(parts)
-    if not any(map(_is_battery, held)):
+    if not any(map(is_battery, held)):
         return ()
     most = given_by(held)
 
@@ -239,13 +234,13 @@ def lacks_fuse(guide: Guide) -> bool:
     What lies between the battery and its fuse is cut off by nothing. The robot's plug has to lie
     there, and what a resistor lets through burns no wire. Anything else there is a question.
     """
-    if joined(guide) in (None, "cells") or not any(map(_is_battery, guide.parts)):
+    if joined(guide) in (None, "cells") or not any(map(is_battery, guide.parts)):
         return False
     parts, lines = {one.id: one for one in guide.parts}, battery_lines(guide)
     beside: list[Part | None] = []
     for one in guide.wiring:
         sides = (parts.get(one.left_part or ""), parts.get(one.right_part or ""))
-        ours = [part is not None and _is_battery(part) for part in sides]
+        ours = [part is not None and is_battery(part) for part in sides]
         if any(ours):
             # A wire of its own from the battery: from its plus, wherever it leads.
             ends = [(wire.start, wire.end)[ours.index(True)] for wire in one.wires]
@@ -270,13 +265,26 @@ def lacks_fuse(guide: Guide) -> bool:
     )
 
 
+#: What cells lie in, by its name.
+_HOLDS_CELLS = re.compile(
+    r"\b(?:battery|batteries|cells?|AAA?)\b.*\b(?:box|case|holder|tray)\b"
+    r"|\b(?:box|case|holder|tray)\b.*\b(?:battery|batteries|cells?|AAA?)\b",
+    re.IGNORECASE,
+)
+NO_CELL_HOLDER_TITLE = "Where the cells go"
+_NO_CELL_HOLDER = "The design does not say which holder the cells go into."
+
+
+def lacks_cell_holder(guide: Guide) -> bool:
+    """Whether the design has loose cells, and nothing in its lists or its wiring holds them."""
+    names = [one.name for one in guide.parts]
+    names += [side for one in guide.wiring for side in (one.left, one.right)]
+    return joined(guide) == "cells" and not any(map(_HOLDS_CELLS.search, names))
+
+
 def lacks_source(guide: Guide) -> bool:
     """Whether the design has lines with power, or a battery's plug, and nothing that feeds them."""
-    given = any(
-        one.safety is not None and one.safety.category in (*_BATTERIES, "supply")
-        for one in guide.parts
-    )
-    return bool(guide.power_nets) and not given
+    return bool(guide.power_nets) and not any(is_battery(one) or is_usb(one) for one in guide.parts)
 
 
 # -- the lines behind a switch -------------------------------------------------------------------
@@ -350,6 +358,8 @@ def asked(guide: Guide) -> tuple[str, ...]:
         found.append(_PLUG_ASKED[state])
     if lacks_source(guide):
         found.append(_NO_SOURCE)
+    if lacks_cell_holder(guide):
+        found.append(_NO_CELL_HOLDER)
     if lacks_fuse(guide):
         found.append(_NO_FUSE)
     if weak_fuses(guide.parts):
@@ -400,6 +410,18 @@ def plug_check(guide: Guide) -> PlugCheck | None:
     switch = any(_is_drawn(one, ("slide_switch_board",)) for one in guide.parts)
     ready = ["the fuse is in"] if fuse else []
     ready += ["the robot's power switch is off"] if switch else []
+    if state == "cells" and lacks_cell_holder(guide):
+        return PlugCheck(
+            title="Ask where the cells go",
+            text="Ask someone who knows the design which holder the cells go into, and which of "
+            "its two ends is plus, before you go on: the design names no holder. Once you know, "
+            "take every cell out of it. Hold the red tip on its plus end and the black tip on its "
+            "minus end, where its wires or its board begin. The two tips must not touch each "
+            "other. What is joined by mistake here shorts the cells at once.",
+            right=_SILENT,
+            warning="If it goes on sounding, never put the cells in. Look for a bridge of "
+            "solder and for wires that touch, put it right, and do this check again.",
+        )
     if state == "cells":
         return PlugCheck(
             title="Listen for a short where the holder of the cells is joined",

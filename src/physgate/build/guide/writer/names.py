@@ -13,6 +13,7 @@ import re
 from collections.abc import Mapping
 
 from physgate.build.guide.schema import Safety, SafetyCategory
+from physgate.build.guide.source import CONVERTER, converts, usb_named
 from physgate.build.guide.words import is_label, is_noun
 from physgate.build.guide.writer.tables import size_said
 
@@ -25,6 +26,7 @@ _BY_CATEGORY: Mapping[SafetyCategory, str] = {
     "polarised_capacitor": "Capacitor",
     "supply": "Power source",
 }
+_SOURCES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery", "supply"})
 _FASTENER = re.compile(r"\b(screw|bolt|nut|washer|spacer|standoff)s?\b", re.IGNORECASE)
 #: Words a wiring list may use that are a claim or a danger in a sentence.
 _CLAIMS = frozenset({"mains"})
@@ -46,6 +48,9 @@ def disagrees(name: str, safety: Safety | None) -> str | None:
 
 def is_plain(name: str, safety: Safety | None) -> bool:
     """Whether a name may stand in a sentence as it is."""
+    if safety is not None and safety.category in _SOURCES and re.search(r"\bplugs?\b", name, re.I):
+        # In a sentence the plug of a source reads as something to do.
+        return False
     words = re.findall(r"[^\W_]+", _FIGURE.sub("", name))
     letters = [one for one in words if one.isalpha()]
     if any(not is_noun(one) or one.lower() in _CLAIMS for one in letters):
@@ -59,7 +64,16 @@ def is_plain(name: str, safety: Safety | None) -> bool:
 
 
 def noun_of(name: str, safety: Safety | None, role: str = "bought") -> str:
-    """The guide's own word for a part."""
+    """The guide's own word for a part.
+
+    A source is a "power source", which is held to be a battery, but where its own name says that
+    it is USB or that it changes the power of another one.
+    """
+    if safety is not None and safety.category == "supply":
+        if (usb := usb_named(name)) is not None:
+            return usb
+        if converts(name):
+            return CONVERTER
     if safety is not None and safety.category in _BY_CATEGORY:
         return _BY_CATEGORY[safety.category]
     fastener = _FASTENER.search(name)

@@ -21,10 +21,11 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from physgate.build.guide.check import OVERLAP_MM3, TOUCH_MM
+from physgate.build.guide.hazards import FRESH_AIR, READ_THE_GLUE
 from physgate.build.guide.said import begun, in_sentence, is_power, short_name, the
 from physgate.build.guide.schema import Id, Part
 from physgate.build.guide.solids import Placed, touches
-from physgate.build.guide.stops import drawing_of, is_washer
+from physgate.build.guide.stops import AS_FAR_AS_SAID, drawing_of, is_washer
 from physgate.build.guide.writer.facts import _Held
 from physgate.build.guide.writer.joints import Form, Held, Joint
 from physgate.build.guide.writer.meets import (
@@ -78,6 +79,8 @@ class Told:
     lacks: str | None = None
     #: How many of it these joints take; 0 where the design's list does not say.
     lacks_count: int = 0
+    #: What the design turns the screws with that lack it, in newton metre, where a table says so.
+    lacks_torque: float | None = None
     #: Whether it does no more than put parts in their place: a part that is stuck on is told of
     #: with its glue instead.
     puts: bool = False
@@ -224,18 +227,14 @@ def tight(joint: Joint, *, plastic: bool) -> tuple[str, str, tuple[str, ...]]:
     """
     known = joint.torque if joint.lacks is None else None
     if known is None:
-        about: tuple[str, ...] = ()
-        if joint.torque is not None:
-            about = (
-                f"The design turns these screws with {joint.torque.value:g} N\u00b7m, and counts "
-                f"on the {joint.lacks} to take it. Without the {joint.lacks} that is too much: it "
-                "squeezes the plastic.",
-            )
-        if plastic and joint.form != "set":
+        if joint.lacks is not None:
+            # How tight they may be is part of the question that the step begins with.
+            stop = f" {AS_FAR_AS_SAID}"
+        elif plastic and joint.form != "set":
             stop = " Then stop: turned further, it squeezes the plastic."
         else:
             stop = " Then stop."
-        return stop, "The head of each screw touches all the way round, and squeezes nothing", about
+        return stop, "The head of each screw touches all the way round, and squeezes nothing", ()
     grams = known.value / _ARM_M / _NEWTON * 1000
     # Two figures are all that a finger can feel.
     grams = round(grams, 1 - math.floor(math.log10(grams)))
@@ -288,9 +287,8 @@ def sticking(
             ),
         )
     return (
-        "Read what the maker of the glue says: where it goes, and how long it needs to dry.",
-        "Work where there is fresh air, as its maker says: open a window, and do not breathe in "
-        "what rises from the glue.",
+        READ_THE_GLUE,
+        FRESH_AIR,
         f"Put {by} on {them}, as its maker says.",
         *turned,
         *(f"{one}, as the picture shows." for one, _ in placed),
@@ -859,6 +857,7 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         else frozenset(),
         before=before, unseen=bool(washers or remarks), remarks=remarks, lacks=first.lacks,
         lacks_count=sum(one.lacks_each or 0 for one in joints),
+        lacks_torque=None if first.lacks is None or first.torque is None else first.torque.value,
         do="fasten", to=frozenset(one for held in others for one in held),
     )  # fmt: skip
 

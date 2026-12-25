@@ -32,6 +32,7 @@ from physgate.build.guide.schema import (
     Resistance,
     Safety,
 )
+from physgate.build.guide.source import PERSON_TITLE
 from physgate.build.guide.stops import questions, tells_of_power
 from physgate.build.guide.writer.catalogue import CATALOGUE
 
@@ -145,8 +146,7 @@ def test_a_robot_s_half_with_holes_like_the_battery_s_stops_the_battery(
     # The battery is not plugged in on any page, though every step of the assembly holds.
     held = power.tests(whole.settled(guide))
     assert held is not None
-    assert held.steps[-1].stops
-    assert "may be the same half of a pair" in held.steps[-1].text
+    assert "may be the same half of a pair" in whole.why_it_stops(held)
     assert not any(one.title.startswith("Connect the battery") for one in held.steps)
 
 
@@ -266,6 +266,12 @@ def test_a_fuse_whose_record_names_the_plug_is_not_taken_for_it(tmp_path: Path) 
     assert "XT60" in (guide.battery_plug.name or "")
 
 
+def _holding(guide: Guide) -> Guide:
+    """``guide`` with something for its cells to lie in."""
+    holder = _part("box", "bought", name="Battery holder")
+    return power.with_wiring(guide.model_copy(update={"parts": (*guide.parts, holder)}))
+
+
 def test_cells_in_a_holder_have_no_plug_to_ask_about_and_a_pack_of_them_has(
     tmp_path: Path,
 ) -> None:
@@ -282,7 +288,7 @@ def test_cells_in_a_holder_have_no_plug_to_ask_about_and_a_pack_of_them_has(
         parts = tuple(map(changed, guide.parts))
         return power.with_wiring(guide.model_copy(update={"parts": parts, "battery_plug": None}))
 
-    cells = held("battery", "round_cell")
+    cells = _holding(held("battery", "round_cell"))
     assert plugs.joined(cells) == "cells"
     assert plugs.LEADS not in " ".join(one.text or "" for one in cells.wiring)
     assert CELLS in _titles(cells)
@@ -376,7 +382,7 @@ def test_a_contact_is_told_by_the_mark_on_the_part_and_not_by_its_number(tmp_pat
 def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_path: Path) -> None:
     guide = power.with_wiring(whole.settled(_guide(tmp_path)))
     for net in guide.power_nets:
-        assert "(J1)" not in f"{net.at} {net.returns_at}"
+        assert "(J1)" not in (net.returns_at or "")
     assert guide.wiring_checks is not None
     title = "Hear that minus of the plug reaches \u201cGND\u201d"
     (hears,) = [one for one in guide.wiring_checks.steps if one.title == title]
@@ -398,7 +404,7 @@ def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_pa
     for held in (said(at=there), said(returns_at=there)):
         assert "Listen for a short between" in held
         assert "Measure the supply" not in held
-        assert "Find plus and minus of the battery" in held
+        assert "Leave the voltage to that person" in held
     assert title not in said(returns_at=there)
 
 
@@ -510,7 +516,15 @@ def test_only_a_fuse_of_a_design_with_a_battery_is_asked_about() -> None:
     supply = pack.model_copy(update={"safety": safe("supply")})
     holder = fuse.model_copy(update={"id": "h", "drawn": only(Drawn, name="fuse_holder", sizes={})})
     assert plugs.weak_fuses([fuse, pack]) == (fuse,)
-    assert plugs.weak_fuses([fuse, supply]) == ()
+    # A supply that nobody has shown to be none is held to be a battery, and one by USB is not.
+    assert plugs.weak_fuses([fuse, supply]) == (fuse,)
+    usb = supply.model_copy(
+        update={
+            "name": "USB wall charger",
+            "safety": safe("supply", rating=Figure(value=5.0, unit="V")),
+        }
+    )
+    assert plugs.weak_fuses([fuse, usb]) == ()
     # A holder breaks nothing: the fuse in it does.
     assert plugs.weak_fuses([holder, pack]) == ()
     # What two packs give together is in no record, and neither is what an unknown one does.
@@ -607,7 +621,7 @@ def test_the_meter_listens_at_the_robot_s_own_battery_plug_with_the_switch_off(
     titles = _titles(guide)
     assert titles.count(FIRST) == 1
     assert titles.index("Set the multimeter to its sound") < titles.index(FIRST)
-    assert titles.index(FIRST) < titles.index("Leave the battery out")
+    assert titles.index(FIRST) < titles.index(PERSON_TITLE)
     assert guide.wiring_checks is not None
     first = guide.wiring_checks.steps[titles.index(FIRST)]
     assert guide.battery_plug is not None

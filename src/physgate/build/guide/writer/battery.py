@@ -9,7 +9,7 @@ from them whether the two go together, and the guide asks.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from physgate.build.guide.plugs import (
@@ -19,11 +19,13 @@ from physgate.build.guide.plugs import (
     HOLD,
     LEADS,
     LINES_TITLE,
+    NO_CELL_HOLDER_TITLE,
     NO_FUSE_TITLE,
     NO_SOURCE_TITLE,
     PLUG_TITLE,
     given_by,
     is_cell,
+    lacks_cell_holder,
     lacks_fuse,
     lacks_source,
     plug_waits,
@@ -40,8 +42,10 @@ from physgate.build.guide.schema import (
     PlugNumber,
     SafetyCategory,
 )
+from physgate.build.guide.source import converts, is_battery, usb_named
 from physgate.build.guide.writer import safety
 from physgate.build.guide.writer.facts import Collected, Place, ShoppingFact, WiredPart, stated
+from physgate.build.guide.writer.netlist import sign_of
 
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 _KNOWN: Mapping[str, PlugNumber] = {one.casefold(): one for one in ENDINGS}
@@ -86,9 +90,57 @@ def _number(found: re.Match[str] | None) -> PlugNumber | None:
     return None if found is None else _KNOWN[found[1].casefold()]
 
 
-def _of_pack(texts: Sequence[str]) -> PlugNumber | None:
-    """The one half that a battery's records say it has; none where they say none, or two."""
+#: The kinds of plug that a record may name, for the question alone: nothing is let by because it
+#: is missing here.
+_KIND = re.compile(
+    r"\b(?:XT[ -]?\d{2}[A-Z0-9]*(?:-[A-Z0-9]+)?|EC[235]|IC[235]|Deans|T-?plug|JST(?:-[A-Z]{2})?"
+    r"|Tamiya|TRX|Anderson|MR30|MT\d{2}|bullets?)\b",
+    re.IGNORECASE,
+)
+#: The words that a battery's record may have beside its plug. Any other may be of another plug, of
+#: an adapter or of a lead, so with one nobody knows what is on the wires.
+_OF_A_PACK = re.compile(
+    r"\d+(?:[.,]\d+)?(?:-?(?:v|mah|ah|wh|c|s|g|mm))?|\d+s(?:\d+p)?|\d+c|li-?po|li-?ion|lithium"
+    r"|polymer|batter(?:y|ies)|packs?|cells?|two-cells?|three-cells?|rechargeable|hard-?case|soft"
+    r"|v|mah|ah|wh|c|s|mm|g|x|gens|ace|male|female|main|leads?|and|of",
+    re.IGNORECASE,
+)
+
+
+def _named_kinds(texts: Iterable[str]) -> list[str]:
+    """The plugs that records name, each once, as codes: no other word of a record is shown."""
+    found = [one for text in texts for one in _KIND.findall(safety.plain(text))]
+    said = {one.casefold(): one for one in reversed(found)}
+    whole = [one for one in said if not any(o != one and o.startswith(f"{one}-") for o in said)]
+    return [said[one] for one in reversed(whole)]
+
+
+def _others(texts: Sequence[str], number: str | None) -> list[str]:
+    """What the records of the robot's plug call it beside its own number, where that differs."""
+    own = " ".join((number or "").split()).casefold().removeprefix("amass ")
+    if own not in _KNOWN:
+        # Nobody knows which half that is, so there is nothing to disagree with.
+        return []
+    kind = own.partition("-")[0].replace("h", "")
+    return [
+        one
+        for one in _named_kinds(texts)
+        if one.casefold() != own and one.casefold().replace(" ", "").replace("-", "") != kind
+    ]
+
+
+def _of_pack(drawn: Sequence[str], sold: Sequence[str]) -> PlugNumber | None:
+    """The one half that a battery's records say it has; none where they say none, or two.
+
+    Every record of it that is sold has to name that half, and beside it no record may say
+    anything but what a battery is: a word that nobody knows may be of another plug.
+    """
+    texts = [*drawn, *sold]
     if any(_NOT_ON_IT.search(text) for text in texts):
+        return None
+    if not all(_says_no_more(text) for text in texts):
+        return None
+    if any(re.search(_NUMBER, safety.plain(one), re.IGNORECASE) is None for one in sold):
         return None
     # Only the last thing that a record says: what stands behind it may take it back.
     phrases = [re.split(r"[,;()]", safety.plain(text).rstrip(" .)"))[-1].strip() for text in texts]
@@ -121,41 +173,85 @@ def plug_of(collected: Collected, parts: Sequence[Part]) -> Plug | None:
 
     wired = [one for held in collected.wiring for one in held.parts]
     kind = {id(one): judged[one.place.file, one.ref].safety.category for one in wired}
-    them = [one for one in parts if one.safety is not None and one.safety.category in _BATTERIES]
+    them = [one for one in parts if is_battery(one)]
+
+    def is_source(category: SafetyCategory | None, *said: str | None) -> bool:
+        """Whether a record is of a battery, or of a source that is not shown to be none."""
+        if category in _BATTERIES:
+            return True
+        names = [" ".join(one.split()) for one in said if one]
+        return category == "supply" and not any(usb_named(one) or converts(one) for one in names)
+
     bought = [
         one
         for one in collected.shopping
-        if one.safety.category in _BATTERIES and one.standing != "other"
+        if one.standing != "other"
+        and is_source(one.safety.category, *(offer.part for offer in one.offers))
     ]
     if (them and all(map(is_cell, them))) or not (them or bought):
         return None
+
     # A fuse or a motor whose words name the plug it is wired to is no plug.
-    others = [one for one in wired if kind[id(one)] in (None, "none")]
+    def gives(one: WiredPart) -> bool:
+        """Whether the shopping record of a component says that it is a source."""
+        known = fact(one)
+        if known is not None:
+            return known.safety.category in (*_BATTERIES, "supply")
+        # Without a number, one that is called what a source is sold as is that source.
+        said = set((one.value or "").casefold().split())
+        return bool(said) and any(
+            said <= set(offer.part.casefold().split()) for held in bought for offer in held.offers
+        )
+
+    others = [one for one in wired if kind[id(one)] in (None, "none") and not gives(one)]
     named = [one for one in others if _XT60.search(words(one))]
-    on_it = [one for one in others if _on_the_battery(one, collected, kind)]
+    packs = [one for one in wired if is_source(kind[id(one)], one.value, one.description)]
+    on_it = [one for one in others if _on_the_battery(one, collected, packs)]
     component = next(iter([one for one in named if one in on_it] or on_it or named), None)
     listed = [
         one
         for one in collected.shopping
         if one.safety.category in (None, "none") and _XT60.search(of_fact(one))
     ]
-    packs = [one for one in wired if kind[id(one)] in _BATTERIES]
-    texts = [text for one in packs for text in (one.value, one.description) if text]
-    texts += [offer.part for one in bought for offer in one.offers]
-    pack = _of_pack(texts)
-    robot = None
+    drawn = [text for one in packs for text in (one.value, one.description) if text]
+    sold = [offer.part for one in bought for offer in one.offers]
+    texts = [*drawn, *sold]
+    pack = _of_pack(drawn, sold)
+    robot, mixed = None, []
     if component is not None and on_it == [component] and named in ([], [component]):
-        robot = _of_robot(component, fact(component))
+        said = [component.value, component.description]
+        said += [offer.part for offer in getattr(fact(component), "offers", ())]
+        mixed = _others([text for text in said if text], component.part_number)
+        robot = None if mixed else _of_robot(component, fact(component))
     why = ["The design has more than one battery."] if len(bought) > 1 or len(them) > 1 else []
-    if pack is None:
+    halves = _named_kinds(texts)
+    if pack is None and len(halves) > 1:
+        why.append(
+            f"The design's records of the battery do not agree on its plug: they name "
+            f"{several(halves)}. It does not say which plug the battery has."
+        )
+    elif pack is None:
         why.append("The design does not say which plug the battery has, by its maker's own number.")
     else:
         why.append(f"For the battery the design names {pack} with two {ENDINGS[pack]}.")
-    why.append(_why_robot(robot, component, [*named, *on_it], listed))
+    if mixed:
+        both = several(list(dict.fromkeys([component.part_number or "", *mixed])))  # type: ignore[union-attr]
+        why.append(f"For the robot's plug the design's records do not agree: they name {both}.")
+    else:
+        why.append(_why_robot(robot, component, [*named, *on_it], listed))
     if any(map(_XT60.search, [*texts, *map(words, named), *map(of_fact, listed)])):
         why.append(_NORMALLY)
     place = component.place if component else listed[0].offers[0].place if listed else None
     return Plug(component, pack, robot, " ".join(why), place)
+
+
+def _says_no_more(text: str) -> bool:
+    """Whether a battery's record says what the battery is and which half it has, and no more."""
+    phrases = re.split(r"[,;()]", safety.plain(text).rstrip(" .)"))
+    if _OF_PACK.fullmatch(phrases[-1].strip()):
+        phrases = phrases[:-1]
+    words = [one.strip(".") for phrase in phrases for one in phrase.split()]
+    return all(_OF_A_PACK.fullmatch(one) is not None for one in words if one)
 
 
 def _of_robot(one: WiredPart, known: ShoppingFact | None) -> PlugNumber | None:
@@ -193,22 +289,26 @@ def _why_robot(
     return "The design does not say which half of a plug the robot gets."
 
 
-def _on_the_battery(
-    one: WiredPart, collected: Collected, kind: Mapping[int, SafetyCategory | None]
-) -> bool:
+def _on_the_battery(one: WiredPart, collected: Collected, sources: Sequence[WiredPart]) -> bool:
     """Whether ``one`` is a connector on the very lines of a battery's plus and minus."""
     if not (one.symbol or "").startswith("Connector"):
         return False
     held = next(wiring for wiring in collected.wiring if one in wiring.parts)
-    packs = {part.ref for part in held.parts if kind[id(part)] in _BATTERIES}
+    packs = {part.ref for part in sources if part in held.parts}
     ends = {
-        (pin.label or "")[:1]
+        sign_of(pin, held.nets)
         for net in held.nets
         if any(pin.ref == one.ref for pin in net.pins)
         for pin in net.pins
         if pin.ref in packs
     }
-    return {"+", "-"} <= ends
+    # Where no name and no line tells the two ends of a source, two of its lines are both of them.
+    lines = {
+        net.name
+        for net in held.nets
+        if any(pin.ref == one.ref for pin in net.pins) and any(p.ref in packs for p in net.pins)
+    }
+    return {"+", "-"} <= ends or (None in ends and len(lines) > 1)
 
 
 def points(
@@ -226,6 +326,13 @@ def points(
             "checked before that, before anything gets power."
         )
         found.append(OpenPoint(title=NO_SOURCE_TITLE, text=text, source=_from(plug, file)))
+    if lacks_cell_holder(guide):
+        text = (
+            "The design has loose cells, and no part of it is a holder for them. Ask someone who "
+            "knows the design which holder they go into, and which of its two ends is plus, before "
+            "any cell goes in."
+        )
+        found.append(OpenPoint(title=NO_CELL_HOLDER_TITLE, text=text, source=_from(plug, file)))
     if lacks_fuse(guide):
         text = (
             "A fuse has to come right after the battery, before anything else that it feeds, or "

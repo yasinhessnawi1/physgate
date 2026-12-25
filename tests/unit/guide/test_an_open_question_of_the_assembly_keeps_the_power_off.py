@@ -53,7 +53,7 @@ def test_a_step_that_stops_also_stops_the_cable_and_every_step_with_power(guide:
     for one in (*held.program, *held.tests):
         assert one.steps[-1].stops
         assert one.steps[-1].title.startswith("Stop here")
-        assert "Step 1 of Assemble stops with a question." in one.steps[-1].text
+        assert "Step 1 of Assemble stops with a question." in whole.why_it_stops(one)
     words = " ".join(step.text for one in (*held.program, *held.tests) for step in one.steps)
     for never in ("Connect the board to the computer", "Send it", "push the plug", "Upload"):
         assert never not in words
@@ -76,8 +76,8 @@ def test_each_page_that_gives_power_asks_for_itself_if_a_step_stops() -> None:
 def test_the_guide_does_not_say_that_the_design_leaves_out_what_it_does_not(guide: Guide) -> None:
     held = _written(_asking(guide), told=True)
     for one in (*held.program, *held.tests):
-        assert "leaves out" not in one.steps[-1].text
-        assert "The design does not say" not in one.steps[-1].text
+        assert "leaves out" not in whole.why_it_stops(one)
+        assert "The design does not say" not in whole.why_it_stops(one)
 
 
 def test_the_checker_refuses_power_beside_an_open_question(guide: Guide) -> None:
@@ -126,7 +126,7 @@ def test_a_clash_no_step_is_known_for_keeps_the_power_off_too(guide: Guide) -> N
     assert any("the list program_1" in one for one in found)
     held = _written(_hit(guide, "clash", None), told=True)
     assert held.program[0].steps[-1].stops
-    assert "the page Overview says which" in held.program[0].steps[-1].text
+    assert "the page Overview says which" in whole.why_it_stops(held.program[0])
 
 
 def test_a_part_without_a_place_that_no_step_tells_of_is_refused(guide: Guide) -> None:
@@ -174,7 +174,7 @@ def test_a_guide_without_its_assembly_gives_no_cable_and_no_power(guide: Guide) 
     assert held.tests
     for one in (*held.program, *held.tests):
         assert one.steps[-1].title.startswith("Stop here")
-        assert "This guide has no assembly steps" in one.steps[-1].text
+        assert "This guide has no assembly steps" in whole.why_it_stops(one)
     words = " ".join(step.text for one in (*held.program, *held.tests) for step in one.steps)
     for never in ("Connect the board to the computer", "push the plug", "Upload"):
         assert never not in words
@@ -183,7 +183,7 @@ def test_a_guide_without_its_assembly_gives_no_cable_and_no_power(guide: Guide) 
 
 def test_the_checker_refuses_power_in_a_guide_without_its_assembly(guide: Guide) -> None:
     found = check._stops(_without_steps(_written(guide, told=True)))
-    assert any("the list program_1 leads to power" in one for one in found)
+    assert any("the list program_2 leads to power" in one for one in found)
     assert any("the list test_1 leads to power" in one for one in found)
 
 
@@ -248,7 +248,8 @@ def test_words_that_keep_the_power_off_are_no_such_words(line: str) -> None:
 def test_the_page_of_the_wiring_says_first_when_nobody_solders(guide: Guide) -> None:
     said = "Solder only while nothing has power, and never on a battery itself."
     assert guide.wiring
-    assert guide.wiring_warning == said
+    tube = "Put a piece of heat-shrink tube on each wire before you solder it: afterwards"
+    assert (guide.wiring_warning or "").startswith(f"{said} {tube}")
     assert check._stops(guide) == []
     for wrong in (None, "Take care.", f"Take care. {said}"):
         found = check._stops(guide.model_copy(update={"wiring_warning": wrong}))
@@ -258,7 +259,9 @@ def test_the_page_of_the_wiring_says_first_when_nobody_solders(guide: Guide) -> 
     # A design whose list leaves a part of the power out has joints too, and one with none has not.
     out = guide.model_copy(update={"wiring": (), "wiring_warning": None, "joints": None})
     left = out.model_copy(update={"unwired": (guide.parts[0].id,)})
-    assert power.with_wiring(left).wiring_warning == said
+    assert (power.with_wiring(left).wiring_warning or "").startswith(said)
+    plugged = left.model_copy(update={"joints": "plugged"})
+    assert power.with_wiring(plugged).wiring_warning == said, "no tube where nothing is soldered"
     assert power.with_wiring(out).wiring_warning is None
     assert not any("before its first joint" in one for one in check._stops(out))
     assert any("before its first joint" in one for one in check._stops(left))

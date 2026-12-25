@@ -21,6 +21,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _go
 
 from physgate.build.guide import power
 from physgate.build.guide.schema import Drawn, Guide, Safety, Wire
+from physgate.build.guide.source import AFTER_YES_INTRO
 from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import Bench, Making, alike, made, sticking
@@ -279,12 +280,13 @@ def test_the_meter_finds_that_minus_of_the_socket_reaches_the_shared_minus(guide
 def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: Guide) -> None:
     still = power.tests(guide)
     assert still is not None
-    assert still.intro is None, "nothing of it moves"
+    assert still.intro == AFTER_YES_INTRO, "nothing of it moves"
     board = guide.parts[0]
     motor = board.model_copy(update={"id": "motor", "safety": only(Safety, category="motor")})
     held = power.tests(guide.model_copy(update={"parts": (*guide.parts, motor)}))
     assert held is not None
     assert held.intro == (
+        f"{AFTER_YES_INTRO} "
         "Nobody has checked which way its motors turn. They may turn the other way than its "
         "program expects. "
         "This guide ends before the robot moves by itself: the design gives no steps for that."
@@ -306,10 +308,10 @@ def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: G
 def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
     """With the power on, one line asks for one measurement."""
     (net, *_) = guide.power_nets
-    assert net.volts is not None
-    pack = net.model_copy(
-        update={"name": "PACK", "volts": net.volts.model_copy(update={"value": 3.3})}
-    )
+    volts = net.volts
+    assert volts is not None
+    net = net.model_copy(update={"name": "+5V", "at": "“5V” of the lamp board (U1)"})
+    pack = net.model_copy(update={"name": "+3V3", "volts": volts.model_copy(update={"value": 3.3})})
     listed = power.tests(guide.model_copy(update={"power_nets": (net, pack)}))
     assert listed is not None
     said = {
@@ -317,9 +319,9 @@ def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
         for one in listed.steps
         if one.title.startswith("Measure the supply")
     }
-    assert list(said) == [f"Measure the supply “{net.name}”", "Measure the supply “PACK”"]
+    assert list(said) == [f"Measure the supply “{net.name}”", "Measure the supply “+3V3”"]
     assert "3.3 V" not in said[f"Measure the supply “{net.name}”"]
-    assert "shows about 3.3 V" in said["Measure the supply “PACK”"]
+    assert "shows about 3.3 V" in said["Measure the supply “+3V3”"]
 
 
 def test_what_there_is_to_ask_comes_before_what_there_is_to_do() -> None:
@@ -335,7 +337,6 @@ def test_what_there_is_to_ask_comes_before_what_there_is_to_do() -> None:
     # The first of them stops the reader, and the next one only asks.
     assert [one.startswith("Stop here. Ask") for one in said.text[:2]] == [True, False]
     assert said.text[1].startswith("Ask someone who knows the design")
-    assert "Connect nothing to the pack." in said.text
 
 
 def test_a_fuse_that_is_in_its_holder_is_not_laid_aside_a_second_time() -> None:
@@ -507,9 +508,18 @@ def test_what_there_is_to_feel_stands_right_before_the_line_that_needs_it() -> N
 def test_a_torque_that_counts_on_a_missing_sleeve_is_not_given_to_the_plastic() -> None:
     said = _joint("nut", torque=Torque(value=0.1, above=True), lacks="sleeve")
     assert not any("N\u00b7m" in one for one in said.lines)
-    assert any("Then stop" in one for one in said.lines)
-    (why,) = [one for one in said.remarks if "0.1 N\u00b7m" in one]
-    assert "Without the sleeve that is too much" in why
+    # The line is right for the case that was asked about, and the figure is part of the question.
+    (turns,) = [one for one in said.lines if "Then stop" in one]
+    assert turns.endswith("Then stop, and go on only as far as the person you asked has said.")
+    assert not said.remarks
+    assert said.lacks_torque == 0.1  # noqa: PLR2004
+    for at in (None, 1):
+        asks = fixed.lacking("sleeve", at, keeps=True, count=2, torque=[0.1, 0.1])
+        assert is_question(asks)
+        assert "and how tight these screws may then be" in asks
+        assert "turns them with 0.1 N\u00b7m and counts on the sleeve to take it" in asks
+        assert "without one that is too much" in asks
+    assert "N\u00b7m" not in fixed.lacking("sleeve", None, keeps=True, count=2)
 
 
 def test_joints_of_two_torques_are_told_apart() -> None:

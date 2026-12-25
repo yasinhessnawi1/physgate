@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import cycle
-from typing import get_args
+from typing import Literal, get_args
 
 from pydantic import ValidationError
 
@@ -27,6 +27,7 @@ from physgate.build.guide.plugs import (
     HALVES,
     HOLDER_TITLE,
     LEAST_OHM,
+    NOT_YET_BOUGHT,
     OPEN_PLUG,
     is_switch,
     joined_by,
@@ -76,8 +77,15 @@ from physgate.build.guide.schema import (
     WiringStep,
     WrittenAfter,
 )
+from physgate.build.guide.source import (
+    PERSON,
+    PERSON_TITLE,
+    is_battery,
+    needs_person,
+    usb_named,
+)
 from physgate.build.guide.stops import bare_fuses, drawing_of, tells_of_power
-from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, dangerous
+from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, TUBE_FIRST, dangerous
 from physgate.build.guide.words import is_company
 from physgate.build.guide.writer.battery import plug_of, points
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
@@ -91,6 +99,7 @@ from physgate.build.guide.writer.facts import (
     WiredNet,
     WiredPart,
     WiredPin,
+    Wiring,
 )
 from physgate.build.guide.writer.fixed import HEX_KEYS, SOLDERING
 from physgate.build.guide.writer.joints import named_by_joint
@@ -102,7 +111,7 @@ from physgate.build.guide.writer.names import (
     noun_of,
     open_name,
 )
-from physgate.build.guide.writer.netlist import returns
+from physgate.build.guide.writer.netlist import returns, sign_of
 from physgate.build.guide.writer.places import Resolved, safety_of
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Sources, Work
@@ -141,6 +150,12 @@ _IN_TURN: tuple[WireColour, ...] = (
     "blue_wire", "yellow_wire", "green_wire", "white_wire", "purple_wire", "grey_wire",
 )  # fmt: skip
 _CELLS: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
+#: What hangs in the wires, so that its joints are covered.
+_HANGS: frozenset[str] = frozenset(
+    {"capacitor", "cartridge_fuse", "fuse_holder", "pigtail_fuse", "resistor"}
+)
+#: The kinds of pin that say neither that power comes from it nor that it is a signal.
+_SAYS_NOTHING = frozenset({"", "free", "passive", "power_out", "unspecified"})
 _POWER_GROUP: frozenset[SafetyCategory] = frozenset(
     {"battery", "fuse", "lithium_battery", "mains", "supply"}
 )
@@ -289,6 +304,11 @@ class _Drafter:
     def noun(part: Part) -> str:
         """The guide's own word for a part."""
         return noun_of(part.name, part.safety, part.role)
+
+    def file_of_wiring(self) -> str:
+        """The file of the wiring, or any file of a run that has none."""
+        wired = [one.place.file for one in self.collected.wiring]
+        return wired[0] if wired else self.file_of_any()
 
     def file_of_any(self) -> str:
         """A file of the run, for a point that is read from no one file."""
@@ -517,6 +537,7 @@ class _Drafter:
             group=_group(part),
             name=part.name,
             why=NO_RECORD,
+            note=self.not_yet(parts).strip() or None,
             gives=tuple(Given(part=one.id, count=one.count) for one in parts),
             safety=part.safety,
         )
@@ -564,7 +585,7 @@ class _Drafter:
         """That a plug is not to be got before somebody has said which one it is."""
         if not any(one.name == OPEN_PLUG for one in parts):
             return ""
-        return "Do not buy it before the open point on the battery's plug is answered. "
+        return f"{NOT_YET_BOUGHT} "
 
     def material(self, fact: ShoppingFact, supply: Supply, ids: set[str]) -> ShoppingItem:
         """A line for something the pieces are made of, or that is used up."""
@@ -695,11 +716,7 @@ class _Drafter:
             for net in wiring.nets
             if any((one.ref, one.pin) == (pin.ref, pin.pin) for one in net.pins)
         )
-        ends = {
-            (one.label or "")[:1]
-            for one in net.pins
-            if self.judged[one.place.file, one.ref].safety.category in _CELLS
-        }
+        ends = {self.sign(one) for one in net.pins if self.stores(one)}
         plus = ends == {"+"}
         if not plus and ends != {"-"}:
             return f"contact {pin.pin}, its mark not recorded" if half else None
@@ -794,6 +811,9 @@ class _Drafter:
     def called(value: str, refs: Sequence[str], safety: Safety | None) -> str:
         """A component by its value in the wiring list: a label, where that is no plain name."""
         where = _several(refs, 6)
+        usb = usb_named(value) if safety is not None and safety.category == "supply" else None
+        if usb is not None:
+            return f"{usb} ({where})"
         if value in refs:
             # The list has no name for it, or one that no page can print.
             return f"{noun_of('', safety)} ({where})"
@@ -843,10 +863,15 @@ class _Drafter:
         """The nets that feed something, a battery's own among them, each with its return."""
         found: list[PowerNet] = []
         for wiring in self.collected.wiring:
-            back = [one for one in wiring.nets if returns(one.name)]
+            carried, home = self.carried(wiring), self.leads_back(wiring)
+            back = [one for one in wiring.nets if one.name in home]
             for net in wiring.nets:
                 gives = self.source_on(net)
-                if returns(net.name) or net.form == "open" or not (net.feeds or gives):
+                if (
+                    net.name in home
+                    or net.form == "open"
+                    or not (net.feeds or gives or net.name in carried)
+                ):
                     continue
                 on = {one.ref for one in net.pins}
                 near = max(
@@ -902,14 +927,12 @@ class _Drafter:
             for net in wiring.nets:
                 for ref in dict.fromkeys(pin.ref for pin in net.pins):
                     on[ref].append(net)
+            carried, home = self.carried(wiring), self.leads_back(wiring)
             todo = [
                 net
                 for net in wiring.nets
-                if any(
-                    (pin.label or "").startswith("+")
-                    and self.judged[pin.place.file, pin.ref].safety.category in _CELLS
-                    for pin in net.pins
-                )
+                if net.name in carried
+                or any(self.stores(pin) and self.sign(pin) != "-" for pin in net.pins)
             ]
             seen = {net.name for net in todo}
             while todo:
@@ -924,11 +947,64 @@ class _Drafter:
                     after = [
                         one
                         for one in on[ref]
-                        if one.name not in seen and not returns(one.name) and one.form != "open"
+                        if one.name not in seen and one.name not in home and one.form != "open"
                     ]
                     seen |= {one.name for one in after}
                     todo += after
         return tuple(dict.fromkeys(found))
+
+    def stores(self, pin: WiredPin) -> bool:
+        """Whether a pin is of a battery, or of a source that nobody has shown to be none."""
+        judged = self.judged[pin.place.file, pin.ref].safety
+        if judged.category in _CELLS:
+            return True
+        part = next((one for one in self.parts if one.id == self.part_of.get(pin.ref)), None)
+        return judged.category == "supply" and (part is None or is_battery(part))
+
+    def sign(self, pin: WiredPin) -> Literal["+", "-"] | None:
+        """Which end of its source a pin is, by the wiring list it stands in."""
+        wiring = next(held for held in self.collected.wiring if held.place.file == pin.place.file)
+        return sign_of(pin, wiring.nets)
+
+    def leads_back(self, wiring: Wiring) -> frozenset[str]:
+        """The lines that power returns by: by their names, or by the minus of a source on them."""
+        named = frozenset(one.name for one in wiring.nets if returns(one.name))
+        return named or frozenset(
+            net.name
+            for net in wiring.nets
+            if any(self.stores(pin) and self.sign(pin) == "-" for pin in net.pins)
+        )
+
+    def is_back(self, net: WiredNet) -> bool:
+        """Whether power returns by a line."""
+        wiring = next(held for held in self.collected.wiring if net in held.nets)
+        return net.name in self.leads_back(wiring)
+
+    def carried(self, wiring: Wiring) -> frozenset[str]:
+        """The lines that a part with power of its own may switch on, though none says so.
+
+        A board that takes power gives it on by a pin that its drawing does not call a signal, or
+        by an output that leads to nothing but wires, a lamp or a motor.
+        """
+        home = self.leads_back(wiring)
+        fed = {
+            pin.ref for net in wiring.nets if net.name not in home for pin in net.pins
+            if (pin.kind or "").partition("+")[0] == "power_in"
+        }  # fmt: skip
+
+        def gives(pin: WiredPin, net: WiredNet) -> bool:
+            kinds = {(one.kind or "").partition("+")[0] for one in net.pins if one.ref != pin.ref}
+            kind = (pin.kind or "").partition("+")[0]
+            alone = kinds <= _SAYS_NOTHING
+            return pin.ref in fed and (kind in _SAYS_NOTHING or (kind == "output" and alone))
+
+        return frozenset(
+            net.name
+            for net in wiring.nets
+            if net.form != "open"
+            and net.name not in home
+            and any(gives(pin, net) for pin in net.pins)
+        )
 
     def passes(self, one: WiredPart, net: WiredNet) -> bool:
         """Whether power that reaches ``one`` by ``net`` may go on from it to its other lines."""
@@ -943,7 +1019,11 @@ class _Drafter:
             return True
         if part is not None and part.drawn is not None and part.drawn.resistance is not None:
             return part.drawn.resistance.value < LEAST_OHM
-        return not any(pin.ref == one.ref and pin.kind == "power_in" for pin in net.pins)
+        # Nor does it go on where the part takes it in, or gives it out itself.
+        ends = ("output", "power_in", "power_out")
+        return not any(
+            pin.ref == one.ref and (pin.kind or "").partition("+")[0] in ends for pin in net.pins
+        )
 
     def one_of_several(self, gives: WiredJudged) -> bool:
         """Whether the voltage stated of a battery is one cell's, and the line may have more."""
@@ -961,22 +1041,29 @@ class _Drafter:
         """
         parts = {(one.place.file, one.ref): one for one in self.wired}
 
-        back = returns(net.name)
+        back = self.is_back(net)
 
         plug = None if self.plug is None else self.plug.component
 
-        def rank(pin: WiredPin) -> tuple[bool, bool, bool, bool, bool]:
+        def rank(pin: WiredPin) -> tuple[bool, ...]:
             judged = self.judged[pin.place.file, pin.ref].safety.category
             one = parts[pin.place.file, pin.ref]
             drawn = self.drawn_as(one)
             part = next((p for p in self.parts if p.id == self.part_of.get(one.ref)), None)
+            # A joint that has to be covered is measured only where the line has no other place.
+            small = judged in ("fuse", "polarised_capacitor") or drawn in _HANGS
+            small = small or (one.symbol or "").startswith("Device:R")
+            # So is the joint of a wire that a part has of its own.
+            wire = self.pin(pin, one).endswith(" wire")
+            covered = (small or wire or judged == "motor") and one != plug
             # What lies behind a switch is measured at the switch's own contact.
             beside = back or not is_switch(self.component(one), part)
             loose = drawn == "cartridge_fuse"
             # The robot's own plug is the last resort: with the battery in it no tip gets there, and
             # its minus measured against itself says nothing.
             live = judged in _POWER_GROUP - {"fuse"}
-            return live, beside, loose, one == plug, pin.ref not in self.part_of
+            last = (one == plug, covered) if back else (covered, one == plug)
+            return live, beside, loose, *last, pin.ref not in self.part_of
 
         for pin in sorted(net.pins, key=rank):
             one = parts[pin.place.file, pin.ref]
@@ -985,7 +1072,7 @@ class _Drafter:
 
     def colour(self, net: WiredNet) -> WireColour | None:
         """The colour a net's own part in the build gives it: black back, red and orange out."""
-        if returns(net.name):
+        if self.is_back(net):
             return "black_wire"
         if net.volts is not None:
             return "orange_wire"
@@ -995,9 +1082,8 @@ class _Drafter:
         """The battery or supply whose plus pole is on ``net``."""
         for pin in net.pins:
             judged = self.judged[pin.place.file, pin.ref]
-            if (pin.label or "").startswith("+") and judged.safety.category in (
-                "battery", "lithium_battery", "supply",
-            ):  # fmt: skip
+            plus = (pin.label or "").startswith("+") and judged.safety.category == "supply"
+            if plus or (self.stores(pin) and self.sign(pin) != "-"):
                 return judged
         return None
 
@@ -1071,7 +1157,7 @@ class _Drafter:
             prints=prints,
             making=making,
             wiring_note=note,
-            wiring_warning=SOLDER_FIRST if wiring or unwired else None,
+            wiring_warning=f"{SOLDER_FIRST} {TUBE_FIRST}" if wiring or unwired else None,
             power_nets=nets,
             battery_plug=self.battery_plug(wiring),
             unmeasured=self.unmeasured(nets),
@@ -1083,6 +1169,12 @@ class _Drafter:
             troubles=(),
         )
         points = self.open_points(guide)
+        guide = guide.model_copy(update={"open_points": points})
+        if needs_person(guide):
+            where = FromRun(kind="run", file=self.file_of_wiring())
+            stop = OpenPoint(title=PERSON_TITLE, text=PERSON, source=where)
+            # First of all: it is what every other point on the power is asked for.
+            points = (stop, *points[:99])
         if points and run.state != "unfinished":
             run = run.model_copy(update={"state": "finished_with_open_points"})
         guide = guide.model_copy(update={"open_points": points, "run": run})

@@ -121,7 +121,9 @@ def test_the_meter_is_set_once_and_each_check_after_it_is_one_thing(tmp_path: Pa
     ]
     shorts = [one for one in held.steps if one.title.startswith("Listen for a short between")]
     assert shorts
-    assert held.steps[at + 1] == shorts[0]
+    # Between the two stands that the battery is out, and nothing else.
+    assert held.steps[at + 1].title == "See that nothing gives power"
+    assert held.steps[at + 2] == shorts[0]
     assert all("COM" not in one.text and _sentences(one.text) == 1 for one in shorts)
 
 
@@ -131,8 +133,8 @@ def test_the_first_power_up_is_told_in_short_steps(tmp_path: Path) -> None:
     assert held is not None
     titles = [one.title for one in held.steps]
     order = [
-        "Set the multimeter to voltage", "Find plus and minus of the battery",
-        "See that plus meets plus", "Hold the robot up", "Connect the battery, last of all",
+        "Set the multimeter to voltage", "See that plus meets plus", "Hold the robot up",
+        "Connect the battery, last of all",
     ]  # fmt: skip
     assert [one for one in titles if one in order] == order
     assert all(_sentences(one.text) <= 4 for one in held.steps), [

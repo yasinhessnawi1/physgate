@@ -25,12 +25,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from physgate.build.guide import power
+from physgate.build.guide import aside, power
 from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.folder import GUIDE_FILE, load
 from physgate.build.guide.progress import Failed, Stage, cleaned
-from physgate.build.guide.schema import Bytes, Guide, Listed, Missing
+from physgate.build.guide.schema import Bytes, DoList, Guide, Listed, Missing
 from physgate.build.guide.solids import Placed
+from physgate.build.guide.source import PERSON_TITLE
 from physgate.build.guide.warnings import dangerous, warned
 from physgate.build.guide.writer import fixed, prompts
 from physgate.build.guide.writer.call import LOGIN_REFUSED, NOT_BEGUN, Section, Writer, Written
@@ -182,6 +183,16 @@ def sent_its_own_way(program: bytes) -> bool:
     return re.search(r"(?m)^\s*upload_(?:protocol|command)\s*=", settings) is not None
 
 
+def _look_first(guide: Guide, tests: DoList | None) -> DoList | None:
+    """The stop before the tests; none where these stop themselves.
+
+    Where no test is known, as in a design that shows no source, the stop is the whole page.
+    """
+    if tests is None:
+        return power.look_first(guide) if guide.wiring and guide.assembly else None
+    return None if any(one.stops for one in tests.steps) else power.look_first(guide)
+
+
 def finished_by_code(
     guide: Guide,
     held: Held = Held(),  # noqa: B008 - frozen
@@ -192,12 +203,16 @@ def finished_by_code(
     battery = None if tests is None or last is None else fixed.battery_in(guide, tests, held, last)
     # What to know first depends on whether the tests end in power.
     guide = guide.model_copy(
-        update={"tests": tuple(one for one in (battery, tests) if one is not None)}
+        update={
+            "tests": tuple(
+                one for one in (_look_first(guide, tests), battery, tests) if one is not None
+            )
+        }
     )
     guide = guide.model_copy(
         update={
-            "troubles": fixed.troubles(guide),
-            "notes": fixed.notes(guide),
+            "troubles": aside.troubles(guide),
+            "notes": aside.notes(guide),
             "shopping": fixed.to_get(guide, held),
         }
     )
@@ -310,7 +325,7 @@ class _Attempt:
         program = program_of(self.work)
         if program is not None:
             steps = power.program(guide, PROGRAM, own_way=sent_its_own_way(program))
-            guide = guide.model_copy(update={"program": () if steps is None else (steps,)})
+            guide = guide.model_copy(update={"program": steps})
         guide = finished_by_code(guide, self.held, self.last)
         if program is not None and guide.program:
             files = {**files, PROGRAM: program}
@@ -387,7 +402,10 @@ class _Attempt:
             for one in self.failed
             if one.section != "guide"
         )
-        guide = with_cells_out(warned(guide.model_copy(update={"missing": missing})))
+        # What a check or a joint left open came to the points later, and is still behind the stop.
+        points = sorted(guide.open_points, key=lambda one: one.title != PERSON_TITLE)
+        guide = guide.model_copy(update={"missing": missing, "open_points": tuple(points)})
+        guide = with_cells_out(warned(guide))
         # What the run's own files say may name a folder of the computer they were written on.
         guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))
         used = {one.file for one in guide.files}

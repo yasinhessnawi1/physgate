@@ -21,11 +21,11 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import (
 )
 from test_no_page_promises_power_that_another_page_stops import _written
 
-from physgate.build.guide import check, power
+from physgate.build.guide import aside, check, power
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, FromRun, Guide, PowerNet, Volts
+from physgate.build.guide.source import AFTER_YES_INTRO
 from physgate.build.guide.stops import MOTORS_UNCHECKED, motors_unchecked, questions
 from physgate.build.guide.warnings import connects, required
-from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.simulation_report import (
     DELIVERED,
     FOUND,
@@ -195,10 +195,11 @@ def test_a_guide_that_stops_speaks_of_no_time_when_it_has_power(
     for one, told in ((held, False), (guide, True)):
         made = _written(one, told=told).model_copy(update={"power_nets": (net,)})
         said = json.dumps([w.text for each in required(made).values() for w in each])
-        assert ("Once it is powered, the multimeter should show about 7.4 V" in said) == told
         assert ("The first time it has power" in said) == told
         assert ("Its motors can turn as soon as anything gives them power" in said) != told
-        assert "Before any power is connected, check with a multimeter" in said
+        # The checks stand in one list, and no warning before it sends a tip anywhere.
+        assert "Do the checks of this list one after another" in said
+        assert "7.4 V" not in said
 
 
 def test_a_run_that_is_missing_or_was_spoiled_on_purpose_decides_nothing(tmp_path: Path) -> None:
@@ -242,15 +243,13 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
 ) -> None:
     held, _ = _found(guide, tmp_path, _data(*ways))
     written = _written(held, told=True)
-    program = power.program(written, "program/firmware.zip", own_way=own_way)
-    assert program is not None
+    (program,) = power.program(written, "program/firmware.zip", own_way=own_way)
     written = written.model_copy(update={"program": (program,)})
-    written = written.model_copy(update={"troubles": fixed.troubles(written)})
+    written = written.model_copy(update={"troubles": aside.troubles(written)})
     (asked,) = questions(written)
     for page in (*written.program, *written.tests):
-        assert page.steps[-1].stops
-        assert asked in page.steps[-1].text
-    assert ("their own way" in program.steps[-1].text) is own_way
+        assert asked in whole.why_it_stops(page)
+    assert ("their own way" in whole.why_it_stops(program)) is own_way
     assert check._stops(written) == []
     # No line on what may go wrong tells to join anything either.
     assert not any("USB" in one.fix for one in written.troubles)
@@ -260,9 +259,9 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
     # Taken out by hand, or only silenced, it is missed.
     for name in ("program", "tests"):
         (page,) = getattr(written, name)
-        *before, last = page.steps
+        *before, last, look = page.steps
         silent = last.model_copy(update={"text": "Ask how it is sent."})
-        for steps in (tuple(before), (*before, silent),
+        for steps in ((*before, look), tuple(before), (*before, silent, look),
                       (*before, last.model_copy(update={"stops": False}))):  # fmt: skip
             edited = written.model_copy(update={name: (page.model_copy(update={"steps": steps}),)})
             assert any(f"the list {page.id}" in one for one in check._stops(edited)), steps
@@ -270,11 +269,11 @@ def test_every_page_that_could_give_power_tells_of_it_and_stops(
 
 def test_the_line_on_the_cable_stands_where_the_cable_is_told_of(guide: Guide) -> None:
     written = _written(guide, told=True)
-    assert any("USB" in one.fix for one in fixed.troubles(written))
+    assert any("USB" in one.fix for one in aside.troubles(written))
     own = power.program(written, "program/firmware.zip", own_way=True)
-    assert own is not None
-    asks = written.model_copy(update={"program": (own,)})
-    assert not any("USB" in one.fix for one in fixed.troubles(asks))
+    assert len(own) == 1
+    asks = written.model_copy(update={"program": own})
+    assert not any("USB" in one.fix for one in aside.troubles(asks))
 
 
 def test_a_changed_program_that_stood_is_counted_and_said_not_to_be_this_guide_s(
@@ -316,13 +315,13 @@ def test_without_a_simulation_nobody_has_checked_which_way_the_motors_turn(
     guide: Guide, tmp_path: Path
 ) -> None:
     assert motors_unchecked(guide)
-    (tests,) = _written(guide, told=True).tests
-    assert (tests.intro or "").startswith(MOTORS_UNCHECKED)
+    (_, tests) = _written(guide, told=True).tests
+    assert (tests.intro or "").startswith(f"{AFTER_YES_INTRO} {MOTORS_UNCHECKED}")
     held, _ = _found(guide, tmp_path, _data("stood"))
     # It says what a robot does whose motors turn as assumed. The real ones are still unchecked.
     assert motors_unchecked(held)
-    (tests,) = _written(held, told=True).tests
-    assert (tests.intro or "").startswith(MOTORS_UNCHECKED)
+    (_, tests) = _written(held, told=True).tests
+    assert (tests.intro or "").startswith(f"{AFTER_YES_INTRO} {MOTORS_UNCHECKED}")
 
 
 # -- which report is read ------------------------------------------------------------------------

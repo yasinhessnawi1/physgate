@@ -46,6 +46,17 @@ def _guide(building: Building) -> Guide:
         assembly=(),
         joints="soldered",
         wiring=(),
+        schema_=2,
+        wiring_checks=None,
+        rails=(),
+        power_nets=(),
+        unmeasured=(),
+        unwired=(),
+        program=(),
+        battery_plug=None,
+        shopping=(),
+        open_points=(),
+        wiring_note=None,
     )
 
 
@@ -103,7 +114,9 @@ def test_the_battery_goes_in_over_its_strap_and_the_strap_is_closed_after_it() -
     assert steps[0].warning == "Never solder while a battery is in the robot."
     assert "Pull the strap through the slots in the walls of the lid" in steps[1].text
     assert "slot in the end wall of the lid" in steps[2].text
-    assert steps[2].warning == "Leave it unplugged, and let no metal touch the ends."
+    assert steps[2].warning == (
+        "Leave it unplugged, and let no metal touch the plug or the contacts."
+    )
     assert "Ask someone" not in _text(steps)
 
 
@@ -225,7 +238,7 @@ def test_the_page_refuses_a_guide_that_lost_a_step_of_its_first_power(tmp_path: 
 
         return edit
 
-    lost = ("Find plus and minus of the battery", "See that plus meets plus", "Hold the robot up")
+    lost = ("Leave the voltage to that person", "See that plus meets plus", "Hold the robot up")
     for at, title in enumerate(lost):
         folder = plant_new_guide(tmp_path / str(at), _placed(new_guide_data()), without(title))
         loaded = load(reader(folder), merged(folder))
@@ -270,7 +283,8 @@ def test_a_battery_that_touches_nothing_is_refused(tmp_path: Path) -> None:
 def test_the_warnings_of_the_battery_go_where_it_goes_in(tmp_path: Path) -> None:
     loaded = _loaded(tmp_path, _placed(new_guide_data()))
     assert loaded.guide is not None, loaded.checked.reasons
-    into, power = loaded.guide.tests
+    look, into, power = loaded.guide.tests
+    assert look.rule_warnings == ()
     assert {one.rule for one in into.rule_warnings} == {"lithium_battery", "battery_unplugged"}
     assert [one.rule for one in power.rule_warnings] == ["first_power_up"]
     assert all("battery" not in one.rule for step in loaded.guide.assembly

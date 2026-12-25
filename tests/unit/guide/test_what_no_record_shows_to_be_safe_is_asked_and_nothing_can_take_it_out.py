@@ -8,6 +8,7 @@ for each that a guide has.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -28,8 +29,11 @@ from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import (
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
 from physgate.build.guide import check, plugs, power
+from physgate.build.guide.cutting import with_cells_out
+from physgate.build.guide.hazards import FRESH_AIR, READ_THE_GLUE
 from physgate.build.guide.schema import Count, Drawn, FromRun, Guide, MakeItem, Safety, WiringStep
-from physgate.build.guide.stops import is_question, questions
+from physgate.build.guide.stops import AS_FAR_AS_SAID, HOW_TIGHT, is_question, questions
+from physgate.build.guide.warnings import faults, warned
 from physgate.build.guide.writer.attempt import PROGRAM
 from physgate.build.guide.writer.attempt import finished_by_code as finished
 from physgate.build.guide.writer.draft import _how
@@ -314,7 +318,7 @@ def _why(guide: Guide) -> list[str]:
     """What the checker says of a whole guide, but for the shapes of its parts and its files."""
     return [
         *check.names(guide), *check._stops(guide), *check._first_power(guide),
-        *check._quotes(guide), *check._cells_out(guide),
+        *check._quotes(guide), *check._cells_out(guide), *check._beside(guide), *faults(guide),
     ]  # fmt: skip
 
 
@@ -334,8 +338,8 @@ def _powered(tmp_path: Path) -> Guide:
     """The lamp with nothing left to ask, so that its pages lead to the first power."""
     guide = power.with_wiring(whole.settled(_guide(tmp_path)))
     program = power.program(guide, PROGRAM, own_way=False)
-    assert program is not None
-    guide = finished(guide.model_copy(update={"program": (program,)}))
+    assert len(program) == 2, "the stop, and what comes after it"  # noqa: PLR2004
+    guide = with_cells_out(warned(finished(guide.model_copy(update={"program": program}))))
     first = power.tests(guide)
     assert first is not None
     assert not any(one.stops for one in first.steps)
@@ -435,12 +439,99 @@ def test_every_question_is_missed(tmp_path: Path) -> None:
     assert any("asks its question after work" in one for one in _why(late))
     # What each page says of why it stops is every question, and none of them alone may go.
     for name in ("program", "tests"):
-        steps = _lists(guide)[name].steps
+        *before, why, look = _lists(guide)[name].steps
+        assert why.stops
+        assert look.stops
         for asked in questions(guide):
-            silent = steps[-1].model_copy(
-                update={"text": steps[-1].text.replace(asked, "Something is open.")}
-            )
-            assert _why(_with(guide, name, (*steps[:-1], silent))), asked
+            assert asked in why.text
+            silent = why.model_copy(update={"text": why.text.replace(asked, "Something is open.")})
+            assert _why(_with(guide, name, (*before, silent, look))), asked
+
+
+#: What tells a reader to stop, to wait, to ask or to leave a thing alone.
+STOPS = re.compile(
+    r"\b(?:stop|do not|never|not yet|nothing yet|connect nothing|ask someone|ask that"
+    r"|before you go on|unplugged|out of the robot|leave (?:this|it|the)|not fitted)\b",
+    re.IGNORECASE,
+)
+_SENTENCES = re.compile(r"[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$")
+
+
+@pytest.mark.parametrize("kind", ["waiting", "powered", "weak fuse", "no plug"])
+def test_every_sentence_that_stops_somebody_is_missed_in_every_part_of_a_guide(
+    tmp_path: Path, kind: str
+) -> None:
+    """All of them are tried alike, wherever they stand: no list says which ones matter."""
+    if kind == "powered":
+        guide = _powered(tmp_path)
+    elif kind == "waiting":
+        guide = _paged(_waiting(tmp_path))
+    elif kind == "weak fuse":
+        guide = _paged(_guide(tmp_path, fuse={"rated_current": (2, "A")}))
+    else:
+        guide = _paged(_guide(tmp_path, None, joined=False))
+    assert _why(guide) == []
+    data = json.loads(guide.model_dump_json(by_alias=True))
+    tried = 0
+    for path in _texts(data):
+        *way, last = path
+        at: Any = data
+        for one in way:
+            at = at[one]
+        for said in _SENTENCES.findall(at[last]):
+            if not STOPS.search(said):
+                continue
+            changed = json.loads(json.dumps(data))
+            here: Any = changed
+            for one in way:
+                here = here[one]
+            left = here[last].replace(said, "", 1).strip()
+            if left or isinstance(last, str):
+                here[last] = left or "Go on."
+            else:
+                del here[last]
+            try:
+                edited = Guide.model_validate_json(json.dumps(changed))
+            except ValueError:
+                continue
+            tried += 1
+            assert _why(edited), f"{path}: {said}"
+    assert tried >= 30  # noqa: PLR2004
+
+
+def test_a_step_with_glue_says_to_read_of_it_and_to_work_in_fresh_air(tmp_path: Path) -> None:
+    guide = _powered(tmp_path)
+    step = guide.assembly[0]
+    for text, fine in (
+        ((READ_THE_GLUE, FRESH_AIR, "Press it on."), True),
+        ((READ_THE_GLUE, "Press it on."), False), ((FRESH_AIR, "Press it on."), False),
+    ):  # fmt: skip
+        glued = step.model_copy(update={"tools": ("Contact adhesive",), "text": text})
+        steps = (glued, *guide.assembly[1:])
+        found = " ".join(check._stops(guide.model_copy(update={"assembly": steps})))
+        assert ("does not say to read of it and to air" in found) is not fine
+
+
+def test_a_line_that_tightens_a_screw_says_how_far(tmp_path: Path) -> None:
+    guide = _powered(tmp_path)
+    turn = "Turn each screw with the 2 mm hex key until its head touches what is under it."
+    asks = (
+        f"Stop here. Ask someone who knows the design what to use, {HOW_TIGHT}, before you go on."
+    )
+    for text, fine in (
+        ((f"{turn} Then stop.",), True), ((turn,), False),
+        ((asks, f"{turn} {AS_FAR_AS_SAID}"), True), ((asks, f"{turn} Then stop."), False),
+    ):  # fmt: skip
+        step = guide.assembly[0].model_copy(update={"text": text, "stops": len(text) > 1})
+        steps = (step, *guide.assembly[1:])
+        found = " ".join(check._stops(guide.model_copy(update={"assembly": steps})))
+        assert ("tightens a screw, and does not say how far" in found) is not fine, text
+
+
+def _paged(guide: Guide) -> Guide:
+    """``guide`` with its program's page, and with all that code writes after it."""
+    guide = guide.model_copy(update={"program": power.program(guide, PROGRAM, own_way=False)})
+    return with_cells_out(warned(finished(guide)))
 
 
 def test_a_joint_that_waits_says_so_in_the_program_s_own_words(tmp_path: Path) -> None:

@@ -35,7 +35,15 @@ from physgate.build.guide import check
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import guide_of, load
 from physgate.build.guide.schema import Drawn, Figure, Guide, Part, Safety, SafetyCategory
-from physgate.build.guide.warnings import WIRING, _Asked, _fuse, faults, required, warned
+from physgate.build.guide.warnings import (
+    POWER_CHECK,
+    WIRING,
+    _Asked,
+    _fuse,
+    faults,
+    required,
+    warned,
+)
 
 Data = dict[str, Any]
 Edit = Callable[[Data], None]
@@ -160,14 +168,20 @@ def test_a_fuse_and_its_holder_are_warned_of_once_in_a_step() -> None:
                 "parts": (*(one for one in guide.parts if one is not fuse), *parts),
                 "unplaced": tuple(left.model_copy(update={"part": one.id}) for one in parts),
                 "shopping": (),
+                "wiring": tuple(
+                    one.model_copy(update={"left_part": parts[0].id})
+                    if one.left_part == fuse.id
+                    else one
+                    for one in guide.wiring
+                ),
             }
         )
         at = ("step", left.step or "")
         return [one.text for one in required(held)[at] if one.rule == "fuse"]
 
     assert [one.startswith("Fit ") for one in said(*drawn)] == [True]
-    # A holder alone still says what goes into it.
-    assert [one.startswith("The fuse that goes into") for one in said(drawn[1])] == [True]
+    # A holder alone has no fuse in it that is known, so nobody is told to fit one.
+    assert [one.startswith("Do not fit ") for one in said(drawn[1])] == [True]
 
 
 def test_the_rating_of_a_fuse_is_not_said_to_be_its_holder_s() -> None:
@@ -183,7 +197,7 @@ def test_the_rating_of_a_fuse_is_not_said_to_be_its_holder_s() -> None:
     parts = tuple(holder if one is fuse else one for one in guide.parts)
     asked = required(guide.model_copy(update={"parts": parts}))
     said = [one.text for one in asked[WIRING] if one.rule == "fuse"]
-    assert [one.startswith("The fuse that goes into") for one in said] == [True]
+    assert [one.startswith("Do not fit ") for one in said] == [True], "no fuse is known to be in it"
 
 
 def test_sharp_parts_of_one_place_are_warned_of_together() -> None:
@@ -207,9 +221,12 @@ def test_a_warning_says_the_design_s_own_figures() -> None:
     assert "2 A" in said["fuse"]
     assert "Never bridge it" in said["fuse"]
     assert "plus leg goes to “+5V” and the minus leg to “GND”" in said["polarity"]
-    assert "“+5V” and “GND” are not joined" in said["power_check"]
-    # The guide stops before any power, so it says nothing of what to measure with power on.
-    assert "about 5 V" not in said["power_check"]
+    # What to hold the tips on is said in the checks alone: there the meter is set first, and the
+    # battery is out.
+    assert said["power_check"] == POWER_CHECK
+    assert "GND" not in POWER_CHECK
+    assert POWER_CHECK.index("multimeter is set first") < POWER_CHECK.index("is taken away")
+    assert POWER_CHECK.index("is taken away") < POWER_CHECK.index("a tip touches the robot")
     assert held["shopping.tape"][0]["text"].startswith("No safety rule covers this part")
 
 
