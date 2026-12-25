@@ -36,6 +36,8 @@ from physgate.orchestrator.queue import (
     read_queue,
 )
 from physgate.orchestrator.queue_words import decision_sentences
+from physgate.orchestrator.repair import fix_instruction
+from physgate.reviewers.packet import fits_one_read
 
 SAYS = "what_each_decision_does"
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "queue_sentences.json"
@@ -87,6 +89,18 @@ def _run_with(tmp_path: Path, *items: QueueItem) -> Path:
 def test_every_sentence_is_the_one_the_shared_fixture_holds(row: dict[str, Any]) -> None:
     said = decision_sentences(_item(row["consequence"], row["source"]))
     assert said == row["sentences"]
+
+
+def test_no_sentence_blames_the_note_alone_for_an_order_too_long_to_review() -> None:
+    # The order quotes the reviewer's finding, or the values, whole: with a short note it is too
+    # long all the same, so a person told to shorten the note would still end the subtask.
+    order = fix_instruction(1, "the plant is not linear " * 900, (), "use the linear one")
+    assert not fits_one_read(order.encode())
+    said = [s for row in ROWS for s in (row["sentences"] or {}).values() if "too long" in s]
+    assert said
+    for sentence in said:
+        assert "your note makes" not in sentence
+        assert "the order, which quotes" in sentence or "the order to reopen it" in sentence
 
 
 @pytest.mark.parametrize("row", ROWS[:3] + ROWS[10:12], ids=lambda r: r["name"])
