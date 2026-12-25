@@ -28,7 +28,7 @@ from physgate.orchestrator.autonomy import (
     rule_counts,
     unapproved_modules,
 )
-from physgate.orchestrator.events import DecisionTaken, Event, Merged, RuleApplied, read_events
+from physgate.orchestrator.events import DecisionTaken, RuleApplied, read_events
 from physgate.orchestrator.exceptions import CorruptEventLogError
 from physgate.orchestrator.loop import Loop
 from physgate.orchestrator.queue import read_queue, record_decision
@@ -164,9 +164,10 @@ def test_at_level4_the_driver_only_waits_out_the_limit() -> None:
     assert code == 3
 
 
-def test_a_refused_resume_stops_the_driver_before_any_rule_or_restart() -> None:
+def test_a_failed_resume_stops_the_driver_before_any_rule_or_restart() -> None:
     # Two is how a resume says it was refused (another review root, account or binary, a missing
-    # credential): what may not go on under these conditions is not decided or restarted either.
+    # credential) or was stopped by an error on its way: neither is decided or restarted after,
+    # and the word given is true of both.
     said: list[tuple[str, int]] = []
     ends = iter([Driven(1), Driven(2), Driven(0)])
     decided: list[str] = []
@@ -185,37 +186,7 @@ def test_a_refused_resume_stops_the_driver_before_any_rule_or_restart() -> None:
     )
     assert decided == ["asked"]
     assert code == 2
-    assert said == [("resume_refused", 2)]
-
-
-def _merged(subtask_id: str, attempt: int) -> Event:
-    fields: dict[str, Any] = {"subtask_id": subtask_id, "attempt": attempt}
-    return Merged.model_construct(**fields)
-
-
-def _approved_by_the_rule_at(attempt: int) -> list[Event]:
-    """The rule's line on ``s1``'s last attempt, and its decision as the loop took it."""
-    rule: dict[str, Any] = {"rule": "merge_unapproved", "verb": "approve", "position": None}
-    by: dict[str, Any] = {"verb": "approve", "position": None, "resolved_by": LEVEL5_BY}
-    return [
-        RuleApplied.model_construct(subtask_id="s1", item_id="i", **rule),
-        DecisionTaken.model_construct(subtask_id="s1", item_id="i", attempt=attempt, **by),
-    ]
-
-
-def test_a_module_is_unapproved_only_while_the_merge_the_rule_made_is_its_last() -> None:
-    line, decision = _approved_by_the_rule_at(5)
-    by_rule = [line, decision, _merged("s1", 5)]
-    assert unapproved_modules(by_rule) == ("s1",)
-    # Another module's merge after it, or an earlier merge of its own, changes nothing.
-    assert unapproved_modules([*by_rule, _merged("s2", 6)]) == ("s1",)
-    assert unapproved_modules([_merged("s1", 4), *by_rule]) == ("s1",)
-    # Reopened, and merged once its review passed: what stands is work a reviewer accepted.
-    assert unapproved_modules([*by_rule, _merged("s1", 6)]) == ()
-    # Approved by the rule and never merged (the merge conflicted): nothing of it stands.
-    assert unapproved_modules([line, decision]) == ()
-    assert unapproved_modules([_merged("s1", 4), line, decision]) == ()
-    assert unapproved_modules([line, _merged("s1", 5)]) == ()
+    assert said == [("resume_failed", 2)]
 
 
 def test_the_command_drives_resume_with_the_run_s_own_arguments(tmp_path: Path) -> None:

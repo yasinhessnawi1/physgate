@@ -26,10 +26,10 @@ re-plan call, the signal is the step's own to handle, as it is for the command a
 its sessions are stopped and their credentials removed before it ends. Whatever ends the command,
 no credential file of a call it made is left (the sweep the next command on a killed run makes).
 It says why it stopped, and after how many drives, on one line of standard error and of
-:data:`STOPS_FILE` in the run's directory: ``ended``, ``drives_spent`` or the signal's name. A
-signal during a drive ends the process in that drive's own handler, so no line is written for it
-then. Nothing is written to the run's record for a stop, so a run at level 4 is recorded as it
-was.
+:data:`STOPS_FILE` in the run's directory: ``ended``, ``resume_failed`` (at level 5),
+``drives_spent`` or the signal's name. A signal during a drive ends the process in that drive's
+own handler, so no line is written for it then. Nothing is written to the run's record for a
+stop, so a run at level 4 is recorded as it was.
 
 A re-plan's call is made once per restart, never again. A command that ended before the restart
 the call was for, or a call the harness refused once it had ended, does not cost the module that
