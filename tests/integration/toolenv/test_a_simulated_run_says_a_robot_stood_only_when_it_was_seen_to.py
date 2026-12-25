@@ -261,7 +261,7 @@ def test_a_board_that_stops_answering_ends_the_run_undecided_with_the_reason(
 def test_a_fall_with_no_account_from_the_board_is_a_fall_and_says_what_is_not_known(
     tmp_path: Path,
 ) -> None:
-    changes = [(5, FREE), (1900, {"misbehaves": "die"})]
+    changes: list[tuple[int, dict[str, Any]]] = [(5, FREE), (1900, {"misbehaves": "die"})]
     robot = write_robot(tmp_path)
     found, _, _ = play(tmp_path, robot, changes, "seconds=2, tilt=0.1, answer_s=2")
     assert found["outcome"]["value"] == "fell", "a fall that was seen is a fall"
