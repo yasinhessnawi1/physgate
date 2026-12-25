@@ -963,7 +963,9 @@ class _Drafter:
 
         back = returns(net.name)
 
-        def rank(pin: WiredPin) -> tuple[bool, bool, bool, bool]:
+        plug = None if self.plug is None else self.plug.component
+
+        def rank(pin: WiredPin) -> tuple[bool, bool, bool, bool, bool]:
             judged = self.judged[pin.place.file, pin.ref].safety.category
             one = parts[pin.place.file, pin.ref]
             drawn = self.drawn_as(one)
@@ -971,7 +973,10 @@ class _Drafter:
             # What lies behind a switch is measured at the switch's own contact.
             beside = back or not is_switch(self.component(one), part)
             loose = drawn == "cartridge_fuse"
-            return judged in _POWER_GROUP - {"fuse"}, beside, loose, pin.ref not in self.part_of
+            # The robot's own plug is the last resort: with the battery in it no tip gets there, and
+            # its minus measured against itself says nothing.
+            live = judged in _POWER_GROUP - {"fuse"}
+            return live, beside, loose, one == plug, pin.ref not in self.part_of
 
         for pin in sorted(net.pins, key=rank):
             one = parts[pin.place.file, pin.ref]

@@ -45,7 +45,6 @@ from physgate.build.guide.schema import (
     DoStep,
     Guide,
     Part,
-    PowerNet,
     SafetyCategory,
     Shown,
     ShownPart,
@@ -281,10 +280,10 @@ def _plug_minus(guide: Guide, returns: str) -> tuple[str, str | None] | None:
     return None
 
 
-def _at_the_plug(guide: Guide, net: PowerNet) -> bool:
-    """Whether the robot's own battery plug is where a line is measured."""
+def _at_the_plug(guide: Guide, at: str | None) -> bool:
+    """Whether a place to measure is a contact of the robot's own battery plug."""
     plug = guide.battery_plug
-    return plug is not None and plug.name is not None and side(plug.name) in (net.at or "")
+    return plug is not None and plug.name is not None and side(plug.name) in (at or "")
 
 
 def checks(guide: Guide) -> DoList | None:
@@ -354,7 +353,7 @@ def checks(guide: Guide) -> DoList | None:
         # What lies at a plug that nobody has settled is measured once somebody has.
         steps.add(
             f"Listen for a short between {quoted(net.name)} and {quoted(net.returns)}",
-            (ONCE_SETTLED if waits and _at_the_plug(guide, net) else "") + "Hold one tip on "
+            (ONCE_SETTLED if waits and _at_the_plug(guide, net.at) else "") + "Hold one tip on "
             f"{_net_at(net.name, net.at)}, and the other on "
             f"{_net_at(net.returns, net.returns_at)}.",
             right="The multimeter is silent. A short sound that stops by itself is a capacitor "
@@ -364,6 +363,9 @@ def checks(guide: Guide) -> DoList | None:
             shows=shows([], "multimeter_beep"),
         )
     for net in guide.power_nets:
+        # Against another contact of the same line: against itself it would always sound.
+        if _at_the_plug(guide, net.returns_at):
+            continue
         if (found := _plug_minus(guide, net.returns)) is not None:
             contact, at = found
             marked = contact.startswith("contact marked")
@@ -679,7 +681,13 @@ def tests(guide: Guide) -> DoList | None:
                 shows=shows([one.id for one in switch][:2]),
             )
         for one in guide.power_nets:
-            if one.volts is None:
+            if (
+                one.volts is None
+                or _at_the_plug(guide, one.at)
+                or _at_the_plug(guide, one.returns_at)
+            ):
+                # The battery is in that plug now, and two tips in it could join its two ends. What
+                # it gives was measured before it went in.
                 continue
             steps.add(
                 f"Measure the supply “{one.name}”",

@@ -371,6 +371,35 @@ def test_a_contact_is_told_by_the_mark_on_the_part_and_not_by_its_number(tmp_pat
             assert why in _faults(guide.model_copy(update={"wiring": changed}))
 
 
+def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_path: Path) -> None:
+    guide = power.with_wiring(whole.settled(_guide(tmp_path)))
+    for net in guide.power_nets:
+        assert "(J1)" not in f"{net.at} {net.returns_at}"
+    assert guide.wiring_checks is not None
+    title = "Hear that minus of the plug reaches \u201cGND\u201d"
+    (hears,) = [one for one in guide.wiring_checks.steps if one.title == title]
+    assert hears.text.count("the contact marked \u2212") == 1, "it is held against another place"
+
+    def said(**at: str) -> str:
+        nets = tuple(one.model_copy(update=at) for one in guide.power_nets)
+        held = guide.model_copy(update={"power_nets": nets})
+        checks, tests = power.checks(held), power.tests(held)
+        assert checks is not None
+        assert tests is not None
+        return " | ".join(one.title for one in (*checks.steps, *tests.steps))
+
+    assert guide.battery_plug is not None
+    there = f"the contact marked + of the {guide.battery_plug.name}"
+    assert title in said()
+    assert "Measure the supply" in said()
+    # Where a line is found nowhere else, it is measured without power alone.
+    for held in (said(at=there), said(returns_at=there)):
+        assert "Listen for a short between" in held
+        assert "Measure the supply" not in held
+        assert "Find plus and minus of the battery" in held
+    assert title not in said(returns_at=there)
+
+
 def test_a_plug_that_may_be_the_wrong_one_is_called_an_open_question(tmp_path: Path) -> None:
     guide = _guide(tmp_path, "XT60-F")
     said = guide.model_dump_json()
