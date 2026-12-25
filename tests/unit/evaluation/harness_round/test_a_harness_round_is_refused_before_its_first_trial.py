@@ -6,10 +6,11 @@ runs; a store a split left unclean; a version the role does not have,
 or that the register marks exposed, or that has no record of its blind check; a run root that is
 not registered, that is not spelt as the disk spells it, or beneath which the core would refuse a
 trial's review root (a telltale word in its path, a checkout around it); parameters that are not
-reportable, that pin a model to any role but the round's one (the roles named) or ask which parts
-a person has, that leave a protected place of the store open, or that do not look for every
-canary; parameters of any tier whose trials are not withheld from one another (the core's rule:
-every registered run root of the store withheld whole, nothing else, every root spelt as on
+reportable, whose gate does not block, that pin a model to any role but the round's one (the roles
+named) or ask which parts a person has, or that pin a model no trial could be priced on; that leave
+a protected place of the store open, or that do not look for every canary; parameters of any tier
+whose trials are not withheld from one another (the core's rule: every registered run root of the
+store withheld whole, nothing else, every root spelt as on
 disk); a target whose worktree is not clean (a file git ignores, a submodule, a .git that sends
 git elsewhere and a change a clean filter would normalise count, and the words say what to
 remove), or whose top holds a run's configuration. A held-out task the check flagged is never
@@ -34,6 +35,7 @@ import pytest
 from round_rig import SCORED, Rig, make_rig
 
 from physgate.cli import main
+from physgate.evaluation import harness_round
 from physgate.evaluation.harness_round import HARNESS_ROUNDS, LEDGER, RoundError, run_round
 from physgate.evaluation.tiers import exposure
 from physgate.evaluation.tiers.checks import check_path
@@ -219,6 +221,108 @@ def test_a_round_is_refused_with_parameters_that_ask_which_parts_a_person_has(
     rig = make_rig(tmp_path)
     _params(rig, lambda fields: fields.update(parts_on_hand=asked))
     assert _refused(rig) == "params_ask_about_parts"
+
+
+@pytest.mark.parametrize("mode", ["observe", "off", None, "ON", True])
+def test_a_round_is_refused_with_parameters_whose_gate_does_not_block(
+    tmp_path: Path, mode: object
+) -> None:
+    """Its trials are recorded as the harness's, which the report reads as with the gate on."""
+    rig = make_rig(tmp_path)
+    _params(rig, lambda fields: fields.update(gate_mode=mode))
+    assert _refused(rig) == "params_gate_not_on"
+    _params(rig, lambda fields: fields.pop("gate_mode"))
+    assert _refused(rig) == "params_gate_not_on"
+
+
+HAIKU = "claude-haiku-4-5-20251001"
+
+
+def _pin(rig: Rig, where: str, model: object, **changes: Any) -> None:  # noqa: ANN401
+    """Pin ``model`` at ``where`` of the parameters' models: a dotted name."""
+
+    def change(fields: dict[str, Any]) -> None:
+        *into, last = where.split(".")
+        place = fields["models"]
+        for name in into:
+            place = place[name]
+        place[last] = model
+        fields.update(changes)
+
+    _params(rig, change)
+
+
+@pytest.mark.parametrize("where", ["decomposition", "roles.control"])
+def test_a_round_is_refused_on_a_model_with_no_measured_defaults_for_the_client(
+    tmp_path: Path, where: str
+) -> None:
+    """The sheet prices the model; what this client sends on it was never measured."""
+    rig = make_rig(tmp_path)
+    assert HAIKU in rig.inputs().prices.sheet.usd_per_mtok
+    _pin(rig, where, HAIKU)
+    assert _refused(rig) == "model_defaults_not_measured"
+
+
+def test_the_defaults_are_those_of_the_client_the_round_would_run_on(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path)
+    driver = rig.driver()
+    # The parameters name a version the table holds; the client measured is another.
+    driver.pin_record["claude_version"] = "2.1.272"
+    with pytest.raises(RoundError) as refused:
+        run_round(rig.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert refused.value.context["refused_because"] == "model_defaults_not_measured"
+    assert refused.value.context["claude_version"] == "2.1.272"
+    assert driver.decomposed == [] and not (rig.root / "out").exists()
+
+
+@pytest.mark.parametrize("where", ["decomposition", "roles.control", "reviewers.control"])
+def test_a_round_is_refused_on_a_model_its_price_sheet_does_not_price(
+    tmp_path: Path, where: str
+) -> None:
+    rig = make_rig(tmp_path)
+    _pin(rig, where, "claude-unpriced-1")
+    assert _refused(rig) == "model_not_priced"
+
+
+def test_a_model_that_spends_nothing_in_the_round_is_held_to_no_price(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path, design_review="observe")
+    _pin(rig, "reviewers.design", "claude-unpriced-1")
+    assert _refused(rig) == "model_not_priced"
+    # A reviewer that reviews nothing in the round spends nothing: it is held to no price.
+    (tmp_path / "other").mkdir()
+    other = make_rig(tmp_path / "other")
+    _pin(other, "reviewers.design", "claude-unpriced-1")
+    _pin(other, "reviewers.mechanical", "claude-unpriced-1")
+    driver = other.driver()
+    status, _ = run_round(other.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert status in {"done", "done_without_caps"} and len(driver.decomposed) == 2
+
+
+def test_a_round_killed_before_its_first_line_is_held_to_its_prices_when_it_is_taken_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its ledger holds no inputs yet, so other parameters than the refused start's may come."""
+
+    class KilledError(BaseException):
+        pass
+
+    def killed(*_: object) -> None:
+        raise KilledError
+
+    rig = make_rig(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(harness_round, "_go", killed)
+        with pytest.raises(KilledError):
+            run_round(rig.inputs(), driver=rig.driver(), scorer=_score, sleep=lambda _: None)
+    assert (rig.root / "out").exists()
+    _pin(rig, "roles.control", "claude-unpriced-1")
+    driver = rig.driver()
+    with pytest.raises(RoundError) as refused:
+        run_round(rig.inputs(), driver=driver, scorer=_score, resume=True, sleep=lambda _: None)
+    assert refused.value.context["refused_because"] == "model_not_priced"
+    assert driver.decomposed == []
 
 
 def test_a_round_on_its_one_role_s_parameters_records_its_inputs_and_pins_as_it_did(
