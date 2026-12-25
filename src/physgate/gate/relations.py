@@ -207,6 +207,29 @@ def _members(view: GraphView, target: str, name: str) -> tuple[TermRef, ...]:
     return tuple(TermRef(n, name) for n in view.constrained_by(target) if _has(view, n, name))
 
 
+def upstream(view: GraphView, node_id: str) -> tuple[str, ...]:
+    """The supplies ``node_id`` draws from: the nodes its edges name that declare one."""
+    return tuple(
+        t
+        for t in view.nodes[node_id].constrains
+        if t in view.nodes and _has(view, t, "power_supply")
+    )
+
+
+def unsaid_feeds(view: GraphView, node_id: str) -> tuple[str, ...]:
+    """Where :func:`upstream` names none, the nodes that may supply ``node_id`` unsaid.
+
+    Of the nodes its edges name: one not written yet; an interface, whose supply stands on the
+    node of the module that produces it; and a module, whose own budget is left unchecked where
+    it declares no supply. Any other node that declares no supply feeds nothing.
+    """
+    return tuple(
+        t
+        for t in view.nodes[node_id].constrains
+        if t not in view.nodes or view.nodes[t].kind in ("interface", "module")
+    )
+
+
 def _bounded(view: GraphView, node_id: str) -> bool:
     """Whether a node its ``constrains`` edges name holds a current limit."""
     return any(
@@ -248,9 +271,11 @@ def instances(view: GraphView) -> list[Instance]:
             )
         markers = [m for m in SOURCES if m in q]
         if "power_supply" in q and markers:
-            # A declared source: its supply is held to its rating, plus its draw.
+            # A declared source: its supply is held to its rating, plus its draw where a node
+            # it names is charged with that draw, or may be. A draw nothing feeds adds nothing.
             ratings = [SOURCES[m] for m in markers if SOURCES[m] in q]
-            draw = (TermRef(node_id, "power_draw"),) if "power_draw" in q else ()
+            fed = "power_draw" in q and (upstream(view, node_id) or unsaid_feeds(view, node_id))
+            draw = (TermRef(node_id, "power_draw"),) if fed else ()
             found.append(
                 Instance(
                     relation=RELATIONS["source_rating"],

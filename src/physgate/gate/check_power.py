@@ -15,9 +15,13 @@ to that: the power it supplies is at most the power it draws upstream. A node
 that is neither is refused. A declared source is bounded too: its supply is at
 most its output rating (a battery's maximum discharge, a supply's rated output)
 plus whatever it draws upstream, and a source that declares no rating is
-recorded as unchecked, its supply unbounded, never passed. These two relations
-are a node's own, so at module scope they are judged for every node the attempt
-affected. Without that, two modules each supplying their
+recorded as unchecked, its supply unbounded, never passed. Its draw counts only
+where a supply it names is charged with it: a draw nothing it names could feed
+adds nothing to its bound, or a battery could rate itself up by writing one.
+Where the bound hinges on a draw that a node not written yet, an interface or a
+module without a supply may feed, the source is recorded as unchecked. These two
+relations are a node's own, so at module scope they are judged for every node the
+attempt affected. Without that, two modules each supplying their
 members in full while drawing almost nothing from the battery balance at every
 supply, and the battery never sees what their members really draw.
 
@@ -57,6 +61,8 @@ from physgate.gate.relations import (
     measured,
     output,
     scaled,
+    unsaid_feeds,
+    upstream,
 )
 from physgate.gate.result import CheckRun, Observation
 from physgate.gate.symbolic import SYMPY, residual
@@ -132,17 +138,21 @@ def _judge(view: GraphView, instance: Instance) -> Observation | None:
     )
 
 
-def upstream(view: GraphView, node_id: str) -> tuple[str, ...]:
-    """The supplies ``node_id`` draws from: the nodes it constrains that declare one."""
-    return tuple(
-        t
-        for t in view.nodes[node_id].constrains
-        if t in view.nodes and "power_supply" in view.nodes[t].quantities
-    )
+def _uncounted_draw(view: GraphView, instance: Instance) -> tuple[QuantityRef, ...]:
+    """The draw a source declares and its bound leaves out, because nothing it names feeds it."""
+    draw = TermRef(instance.subject, "power_draw")
+    declared = draw.name in view.nodes[draw.node].quantities
+    return (_ref(view, draw),) if declared and draw not in instance.right else ()
 
 
 def _judge_rating(view: GraphView, instance: Instance) -> Observation | None:
-    """The finding for a declared source: its supply against its rating plus its draw."""
+    """The finding for a declared source: its supply against its rating plus its draw.
+
+    The draw counts where a supply the source names is charged with it. Where only a node that
+    may supply it is named (:func:`physgate.gate.relations.unsaid_feeds`), a supply that needs
+    the draw to fit is left unchecked. Where nothing it names could feed the draw, the rating
+    alone bounds the supply, and a refusal says that the draw was not counted.
+    """
     if instance.missing:
         return _unchecked(
             view,
@@ -165,7 +175,18 @@ def _judge_rating(view: GraphView, instance: Instance) -> Observation | None:
         return _unchecked(view, instance, "is in a unit the unit check refuses", names)
     margin = residual(allowed, [(supply.spelled(), supplied)])
     if margin >= 0:
-        return None
+        rating = allowed[0][1]
+        if supplied <= rating or upstream(view, instance.subject):
+            return None
+        return _unchecked(
+            view,
+            instance,
+            f"cannot be settled: it supplies {output(supplied, 'W').value} W, which its rating "
+            f"of {output(rating, 'W').value} W covers only with its power_draw of "
+            f"{output(allowed[1][1], 'W').value} W, and what it names to feed that draw "
+            f"declares no power_supply: {', '.join(unsaid_feeds(view, instance.subject))}",
+            ("power_draw",),
+        )
     over = output(-margin, "W")
     bound = output(sum((w for _, w in allowed), Fraction(0)), "W")
     parts = " plus ".join(
@@ -173,6 +194,7 @@ def _judge_rating(view: GraphView, instance: Instance) -> Observation | None:
         for t, (_, w) in zip(instance.right, allowed, strict=True)
         if isinstance(t, TermRef)
     )
+    uncounted = _uncounted_draw(view, instance)
     return Observation(
         outcome="fail",
         node=instance.subject,
@@ -183,10 +205,16 @@ def _judge_rating(view: GraphView, instance: Instance) -> Observation | None:
             f"{instance.subject} supplies {output(supplied, 'W').value} W, more than its "
             f"declared bound of {bound.value} W ({parts}) by {over.value} W; a source "
             f"cannot deliver more than it is rated for"
+            + "".join(
+                f"; its power_draw of {draw.value} {draw.unit} is not counted, because no node "
+                "its constrains edges name supplies it"
+                for draw in uncounted
+            )
         ),
         details=PowerDetails(deficit=over, contributing=(instance.subject,)),
-        quantities=tuple(
-            _ref(view, t) for t in (supply, *instance.right) if isinstance(t, TermRef)
+        quantities=(
+            *(_ref(view, t) for t in (supply, *instance.right) if isinstance(t, TermRef)),
+            *uncounted,
         )[:3],
     )
 
