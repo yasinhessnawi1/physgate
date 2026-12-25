@@ -240,8 +240,12 @@ def _what_happened(run: dict[str, Any]) -> str:
             still = drift["value"] < AT_REST
             moving = " and came to rest" if still else f" and still moved at {_quantity(drift)}"
         gone = any(check["key"] == "drift" for check in run["left"])
+        time = _free(measured)
+        until = (
+            "" if time is None else f" until the run ended, {_with_unit(time, 's')} after let-go"
+        )
         return (
-            f"{'It stayed up but rolled away' if gone else 'Stood'}. "
+            f"{'It stayed up but rolled away' if gone else 'Stood'}{until}. "
             f"It leant {_quantity(measured['largest_tilt'])} at most, turned "
             f"{abs(measured['turned']['value']):.0f} degrees, ended "
             f"{_quantity(measured['travelled'])} away{moving}."
@@ -722,10 +726,58 @@ def _draws(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
+def _free(measured: dict[str, Any]) -> float | None:
+    """How long a run went on after the robot was let go, in seconds."""
+    whole, let_go = measured["simulated_time"], measured["let_go_after_power_on"]
+    return None if whole is None or let_go is None else float(whole["value"] - let_go["value"])
+
+
+def _watched(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The shortest time that a robot which did not fall was watched for; None where none was.
+
+    A run ends soon after a fall, so a fallen robot's time says nothing of the others'.
+    """
+    times = [_free(r["measured"]) for r in runs if r["measured"]["outcome"]["value"] != FELL]
+    known = [time for time in times if time is not None]
+    return {"value": min(known), "unit": "s"} if known else None
+
+
+def _fell_later(report: dict[str, Any], name: str, after: float) -> list[dict[str, Any]]:
+    """When a program's longer runs fell that were still up ``after`` seconds, in order."""
+    longer = [
+        run
+        for part in ("long_runs", "in_the_hand")
+        for run in (report.get(part) or {"runs": []})["runs"]
+        if run["firmware"] == name
+    ]
+    fell = [run["fell_after"] for run in longer if run["fell_after"] is not None]
+    late = [one for one in fell if one["value"] > after]
+    return sorted(late, key=lambda one: float(one["value"]))
+
+
+def _no_longer(report: dict[str, Any], name: str, runs: list[dict[str, Any]]) -> str:
+    """How long some runs were watched, and what longer runs of the same program did after that."""
+    time = _watched(runs)
+    if time is None:
+        return "How long they were watched is not recorded."
+    told = (
+        f"They were watched for {_quantity(time)} after the robot was let go, and what came later "
+        "was not seen."
+    )
+    late = _fell_later(report, name, time["value"])
+    if late:
+        told += (
+            f" Longer runs of this program, with other values, were still up then and fell "
+            f"{_between(late[0], late[-1])} after they were let go."
+        )
+    return told
+
+
 def _drawn_briefly(report: dict[str, Any]) -> list[str]:
     """Every outcome of the random draws, by program; the counts add up to all of them."""
     told = [
-        f"{_tag('b', _capital(_program(name)))}, {_plural(len(runs), 'draw')}: {_outcomes(runs)}"
+        f"{_tag('b', _capital(_program(name)))}, {_plural(len(runs), 'draw')}. "
+        f"{_no_longer(report, name, runs)} In that time: {_outcomes(runs)}"
         for name, runs in _draws(report).items()
     ]
     if not told:
@@ -772,7 +824,11 @@ def _outcomes(runs: list[dict[str, Any]]) -> str:
             f"still moving at {spread(rolled, lambda run: run['how_it_stood']['drift'])})"
         )
     if other:
-        told.append(f"{len(other)} stayed up, but not as wanted")
+        whats = dict.fromkeys(str(check["what"]) for run in other for check in run["left"])
+        told.append(
+            f"{len(other)} stayed up, but not as wanted"
+            + (f" (out of its limit: {escape('; '.join(whats))})" if whats else "")
+        )
     if by[FELL]:
         after = spread(by[FELL], lambda run: run["measured"]["body_first_touched_the_floor"])
         hit = [c["worst"] for run in by[FELL] for c in run["left"] if c["key"] == "force"]
@@ -799,7 +855,8 @@ def _outcomes(runs: list[dict[str, Any]]) -> str:
     if never:
         told.append(f"in {len(never)} the motors never came on")
     if open_:
-        told.append(f"{len(open_)} are not decided")
+        whys = dict.fromkeys(str(run["measured"]["outcome"]["reason"]) for run in open_)
+        told.append(f"{len(open_)} ended without a clear answer ({escape('; '.join(whys))})")
     return "; ".join(told) + "."
 
 
@@ -1687,7 +1744,8 @@ def _sweeps(report: dict[str, Any]) -> str:
             _tag("p", f"All {len(report['assumed_numbers'])} assumed numbers drawn at random "
                  f"within their ranges, {_plural(len(drawn), 'time')} (seed {sweeps['seed']}), "
                  f"{_program(name)}: "
-                 f"the robot stood as it should {_plural(len(stood), 'time')}.{between}")
+                 f"the robot stood as it should {_plural(len(stood), 'time')}.{between} "
+                 f"{_no_longer(report, name, drawn)}")
         )  # fmt: skip
         if others:
             whats = [entry["what"] for entry in report["assumed_numbers"]]

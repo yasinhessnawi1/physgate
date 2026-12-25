@@ -840,7 +840,7 @@ def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_a
     page, other = _pages(tmp_path, found, borne)
     first, rest = page.split("Check these before", 1)
     assert "do not hold together" in first and "do not hold together" not in other
-    assert "Own firmware</b>, 2 draws: " in first and "this is no forecast" in first
+    assert "Own firmware</b>, 2 draws. " in first and "this is no forecast" in first
     assert "Two numbers near their ends at once can already spoil it. Get each as near to" in first
     # A value that is not fine alone shows nothing of two that are.
     beyond = copy.deepcopy(found)
@@ -926,7 +926,8 @@ base = json.load(open(sys.argv[2]))
 def run(value, wants, *, left=(), let_go=7, acted=5, stops=(), whole=True, fell=None, away=0.1):
     one = copy.deepcopy(base)
     one["as_the_design_wants"] = wants
-    one["left"] = [{"key": key, "worst": {"value": 299, "unit": "N"}} for key in left]
+    force = {"value": 299, "unit": "N"}
+    one["left"] = [{"key": key, "what": f"its {key}", "worst": force} for key in left]
     one["how_it_stood"]["drift"] = {"value": 0.05, "unit": "m/s"}
     s = lambda v: None if v is None else {"value": v, "unit": "s"}
     one["measured"] |= {
@@ -962,11 +963,12 @@ def test_every_draw_is_told_in_one_outcome_and_none_is_left_out(
     told = ask(FATES, tmp_path / "run.json")
     assert told == (
         "2 stood as wanted; 2 stayed up but rolled away (they ended 0.2 to 0.8 m away, still "
-        "moving at 0.05 m/s); 1 stayed up, but not as wanted; 2 fell (1 to 5 s after they were let "
-        "go, 0.4 to 1.3 m away; in 1 of them the floor hit the body harder than its pads are made "
-        "for, with up to 299 N); in 2 the motors came on in the hand and went off again before it "
-        "opened, so the robot was never let go (the sensor; the run does not say why); in 1 the "
-        "motors never came on; 2 are not decided."
+        "moving at 0.05 m/s); 1 stayed up, but not as wanted (out of its limit: its turned); 2 "
+        "fell (1 to 5 s after they were let go, 0.4 to 1.3 m away; in 1 of them the floor hit the "
+        "body harder than its pads are made for, with up to 299 N); in 2 the motors came on in the "
+        "hand and went off again before it opened, so the robot was never let go (the sensor; the "
+        "run does not say why); in 1 the "
+        "motors never came on; 2 ended without a clear answer (because)."
     )
 
 
@@ -1122,6 +1124,46 @@ def test_the_page_stands_alone_and_says_what_it_is(report: tuple[dict[str, Any],
         assert entry["what"] in page
     assert page.count("<svg") == 5, "a plot for each role, the electrical one's two"
     assert "Where does" not in page and "How does the sensor board sit?" in page
+
+
+def _first(page: str) -> str:
+    return page.split("In your hand, and the first start</h2>")[0].split("Check these before")[0]
+
+
+def test_the_random_draws_are_told_with_the_time_they_were_watched_and_what_fell_later(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    for run, long in zip(found["sweeps"]["drawn"], (3.25, 9), strict=True):
+        run["measured"] |= {"outcome": {"value": "stood", "reason": "seen"},
+                            "let_go_after_power_on": stated(2, "s"),
+                            "simulated_time": stated(2 + long, "s")}  # fmt: skip
+    fell = copy.deepcopy(found)
+    # A robot that fell was no longer watched soon after, and shortens nobody's time.
+    fell["sweeps"]["drawn"][0]["measured"]["outcome"]["value"] = "fell"
+    fell["sweeps"]["drawn"][0]["measured"]["body_first_touched_the_floor"] = stated(1, "s")
+    late, early = copy.deepcopy(found), copy.deepcopy(found)
+    late["long_runs"], early["long_runs"] = _long_runs(), _long_runs()
+    for run in early["long_runs"]["runs"]:
+        run["fell_after"] = run["fell_after"] and stated(3.25, "s")
+    other = copy.deepcopy(late)
+    other["long_runs"]["firmwares"] = ["another"]
+    for run in other["long_runs"]["runs"]:
+        run["firmware"] = "another"
+    unknown = copy.deepcopy(found)
+    for run in unknown["sweeps"]["drawn"]:
+        run["measured"]["simulated_time"] = None
+    later = "were still up then and fell 7 s after they were let go"
+    pages = _pages(tmp_path, found, fell, late, early, other, unknown)
+    times = ("3.25 s", "9 s", "3.25 s", "3.25 s", "3.25 s", None)
+    for page, time, longer in zip(pages, times, (0, 0, 1, 0, 0, 0), strict=True):
+        told = f"They were watched for {time} after the robot was let go, and what came later was"
+        if time is None:
+            told = "How long they were watched is not recorded."
+        first, details = page.split("<h2>Details</h2>")
+        assert told in first and told in details, "wherever the draws are counted"
+        assert (first.count(later), details.count(later)) == (longer, longer)
+        assert ("Longer runs of this program" in page) is bool(longer)
 
 
 REFUSE = """
