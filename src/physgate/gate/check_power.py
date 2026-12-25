@@ -6,7 +6,9 @@ from a battery is both: the supply of its own consumers, and a consumer of the
 battery. The balance is built and evaluated by sympy, exactly, and compared with
 no allowance: the design claims these numbers, and a consumer set drawing more
 than its supply is refused with the deficit in watts and the contributing nodes
-(ARCH-080).
+(ARCH-080). A load that names the supply and states a current, a stall or an
+input power but no ``power_draw`` is in no sum, so a budget that holds without it
+is recorded as unchecked and names it, never passed.
 
 A node that supplies power is either a declared source (the catalogue's
 ``SOURCES``: a battery declares its energy, a bench or mains supply its rated
@@ -96,7 +98,12 @@ def _unchecked(
 
 
 def _judge(view: GraphView, instance: Instance) -> Observation | None:
-    """The finding for one supply, or ``None`` if its consumers fit within it."""
+    """The finding for one supply, or ``None`` if its consumers fit within it.
+
+    Consumers whose declared draws exceed the supply are refused whatever else is on it. Where
+    they fit and another load on the supply states no draw, the budget is unchecked: the load is
+    in no sum, so the consumers are not known to fit.
+    """
     if instance.missing:
         return _unchecked(
             view,
@@ -116,10 +123,19 @@ def _judge(view: GraphView, instance: Instance) -> Observation | None:
         names = tuple(sorted({r.name for r in instance.refs()}))
         return _unchecked(view, instance, "is in a unit the unit check refuses", names)
     margin = residual([(supply.spelled(), supplied)], drawn)
+    total = output(sum((w for _, w in drawn), Fraction(0)), "W")
+    if margin >= 0 and instance.unsummed:
+        return _unchecked(
+            view,
+            instance,
+            f"cannot be closed: the draws declared on it come to {total.value} W of its "
+            f"{output(supplied, 'W').value} W, and these loads on it declare no power_draw: "
+            f"{', '.join(f'{t.node} ({t.name})' for t in instance.unsummed)}",
+            ("power_draw",),
+        )
     if margin >= 0:
         return None
     deficit = output(-margin, "W")
-    total = output(sum((w for _, w in drawn), Fraction(0)), "W")
     return Observation(
         outcome="fail",
         node=instance.subject,
