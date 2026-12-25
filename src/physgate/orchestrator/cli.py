@@ -75,6 +75,8 @@ from physgate.orchestrator.events import (
     OsLayerChecked,
     Resumed,
     RunStarted,
+    SubtaskPlanned,
+    SubtaskRestarted,
     planned_subtasks,
     read_events,
 )
@@ -474,12 +476,24 @@ def add_parsers(
 
 
 def module_dirs_of(events: Sequence[Event]) -> dict[str, str]:
-    """Each subtask's module directory, as the change checker reads it: a restart's successors too.
+    """Each live subtask's module directory, in the order the record holds them.
 
-    From :func:`planned_subtasks`, the one list of every subtask a log plans; a successor a
-    person's restart planned is in its predecessor's directory.
+    From :func:`planned_subtasks`, the one list of every subtask a log plans. A successor a
+    restart planned is in its predecessor's directory and takes its place in the order, and the
+    predecessor is left out: the first subtask of a directory names its module, to the change
+    check as on the record (``RunState.modules``), so a completion declaration both accept names
+    a restarted module by its successor.
     """
-    return {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+    directories = {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+    order: list[str] = []
+    for event in events:
+        if isinstance(event, SubtaskPlanned):
+            order.append(event.subtask_id)
+        elif isinstance(event, SubtaskRestarted):
+            replaced = {event.subtask_id: event.successor}
+            replaced |= {one.subtask_id: one.successor for one in event.superseded}
+            order = [replaced.get(subtask_id, subtask_id) for subtask_id in order]
+    return {subtask_id: directories[subtask_id] for subtask_id in order}
 
 
 def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
