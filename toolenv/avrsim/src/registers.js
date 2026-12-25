@@ -94,7 +94,7 @@ export const FEATURE_EFFECTS = Object.freeze({
 
 /** What a reported feature changes (FEATURE_EFFECTS); a sensor setting changes the values. */
 export function effectsOf(feature) {
-  if (feature.startsWith('lsm6ds33:') || feature.startsWith('lis3mdl:')) return ['behaviour'];
+  if (['lsm6ds33:', 'lis3mdl:', 'mpu6050:'].some((device) => feature.startsWith(device))) return ['behaviour'];
   return FEATURE_EFFECTS[feature] ?? ['timing', 'behaviour'];
 }
 

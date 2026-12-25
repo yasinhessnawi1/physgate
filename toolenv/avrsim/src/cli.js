@@ -3,6 +3,12 @@
 //   avrsim --version
 //   avrsim check --scenario s.json
 //   avrsim run --elf firmware.elf --scenario s.json --out trace.jsonl
+//   avrsim step --elf firmware.elf --setup setup.json
+//
+// `step` runs the Arduino Micro board a caller closes the loop around (step.js): after a header
+// line, each line of inputs on standard input is one millisecond and is answered by one line on
+// standard output; when the input ends, or the run's evidence does, a last line says what the
+// run can stand behind. It writes no file. A line it refuses ends it with status 2.
 //
 // `run` writes the cycle-stamped trace to --out and the summary beside it (the same name with
 // `.summary.json` for its `.jsonl`), and prints the summary. It reads its two inputs and writes
@@ -24,10 +30,13 @@ import { MAX_SCENARIO_BYTES, ScenarioError, readScenario } from './scenario.js';
 let RigError = class extends Error {};
 
 export const RIG_VERSION = '0.5.0';
+/** The longest line of a step's inputs. */
+const MAX_STEP_LINE = 1 << 14;
 const MAX_ELF_BYTES = 4 << 20;
 const USAGE = `usage: avrsim --version
        avrsim check --scenario FILE
-       avrsim run --elf FILE --scenario FILE --out TRACE.jsonl`;
+       avrsim run --elf FILE --scenario FILE --out TRACE.jsonl
+       avrsim step --elf FILE --setup FILE`;
 
 class UsageError extends Error {}
 
@@ -144,6 +153,59 @@ async function run(args) {
   process.stdout.write(text);
 }
 
+/** Standard input line by line, read as it comes; null at its end. */
+function lineReader(limit) {
+  const chunk = Buffer.alloc(1 << 16);
+  let held = Buffer.alloc(0);
+  let ended = false;
+  return () => {
+    for (;;) {
+      const at = held.indexOf(0x0a);
+      if (at > limit || (at < 0 && held.length > limit)) throw new UsageError(`a line is longer than ${limit} bytes`);
+      if (at >= 0) {
+        const line = held.toString('utf8', 0, at);
+        held = held.subarray(at + 1);
+        return line;
+      }
+      if (ended) {
+        if (held.length) throw new UsageError('the last line does not end');
+        return null;
+      }
+      const n = readSync(0, chunk, 0, chunk.length, null);
+      if (n === 0) ended = true;
+      else held = Buffer.concat([held, chunk.subarray(0, n)]);
+    }
+  };
+}
+
+async function step(args) {
+  const given = options(args, ['--elf', '--setup']);
+  const { MAX_SETUP_BYTES, readSetup } = await import('./setup.js');
+  const elfBytes = readBounded(given['--elf'], MAX_ELF_BYTES, 'ELF file');
+  const setupBytes = readBounded(given['--setup'], MAX_SETUP_BYTES, 'setup');
+  const setup = readSetup(setupBytes.toString('utf8'));
+  const { EEPROM_BYTES, FLASH_BYTES } = await import('./mcu.js');
+  ({ RigError } = await import('./rig.js'));
+  const { STEP_BOARD, SteppedRig } = await import('./step.js');
+  const elf = loadElf(new Uint8Array(elfBytes), { flashBytes: FLASH_BYTES, eepromBytes: EEPROM_BYTES });
+  const rig = new SteppedRig(elf, setup);
+  const say = (record) => writeSync(1, `${JSON.stringify(record)}\n`);
+  say({
+    type: 'header',
+    rig: { avrsim: RIG_VERSION, avr8js: avr8jsVersion(), node: process.versions.node, ...STEP_BOARD },
+    elf_sha256: sha256(elfBytes),
+    setup_sha256: sha256(setupBytes),
+    step_s: 0.001,
+  });
+  const next = lineReader(MAX_STEP_LINE);
+  while (!rig.evidenceEnd) {
+    const line = next();
+    if (line === null) break;
+    say({ type: 'step', ...rig.step(line) });
+  }
+  say({ type: 'end', ...rig.end() });
+}
+
 export async function main(argv) {
   try {
     if (argv.length === 1 && argv[0] === '--version') {
@@ -158,6 +220,10 @@ export async function main(argv) {
     }
     if (argv[0] === 'run') {
       await run(argv.slice(1));
+      return 0;
+    }
+    if (argv[0] === 'step') {
+      await step(argv.slice(1));
       return 0;
     }
     throw new UsageError(argv.length ? `unknown command ${JSON.stringify(argv[0])}` : 'no command');
