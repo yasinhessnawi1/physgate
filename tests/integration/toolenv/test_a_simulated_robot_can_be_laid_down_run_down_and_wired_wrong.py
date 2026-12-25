@@ -145,7 +145,7 @@ def test_a_turned_sensor_reads_the_tilt_the_other_way(tmp_path: Path) -> None:
 )
 def test_what_cannot_be_done_to_it_is_refused(tmp_path: Path, asked: str, said: str) -> None:
     found, _, _ = play(tmp_path, write_robot(tmp_path), [], asked)
-    assert said in found["refused"]
+    assert said in found.get("refused", "it was not refused")
 
 
 DRIVES = [(20, {"a": {"forward": 0.2}, "b": {"reverse": 0.2}})]
@@ -216,7 +216,8 @@ def test_the_time_in_the_hand_is_recorded_from_power_on(tmp_path: Path) -> None:
     hand = found["in_the_hand"]
     assert found["let_go_after_power_on"] is None and found["outcome"]["value"] == "not decided"
     assert hand["motors_first_acted_after_power_on"] == {"value": 0.9, "unit": "s"}
-    (stop,) = hand["motors_stopped"]
+    assert len(hand["motors_stopped"]) == 1
+    stop = hand["motors_stopped"][0]
     assert stop["after_power_on"] == {"value": 1.2, "unit": "s"}
     ran = rows[900:1200]
     fastest = max(abs(rate) for row in rows[900:] for rate in row["shaft_rate"])
@@ -292,7 +293,8 @@ def test_why_the_motors_stopped_in_the_hand_is_the_firmware_s_own_word_or_not_kn
         (1200, {**ASLEEP, **watch, **also}),
     ]
     found, rows, _ = play(tmp_path, write_robot(tmp_path, robot), changes, f"seconds=1, {HAND}")
-    (stop,) = found["in_the_hand"]["motors_stopped"]
+    assert len(found["in_the_hand"]["motors_stopped"]) == 1
+    stop = found["in_the_hand"]["motors_stopped"][0]
     assert stop["why"] == why
     assert stop["leant"]["value"] == pytest.approx(rows[1200]["tilt"], abs=0.5)
     ax, _, az = rows[1200]["accel_g"]["given"]

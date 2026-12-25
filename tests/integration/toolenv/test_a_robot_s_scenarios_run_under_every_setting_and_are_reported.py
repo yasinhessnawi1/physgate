@@ -169,7 +169,8 @@ def test_two_programs_that_are_not_built_or_started_alike_prove_no_cause(tmp_pat
         assert ask(REFUSE, path) is None
         case["firmwares"]["new"]["build" if what == "environment" else what] = other
         path.write_text(json.dumps(case), encoding="utf-8")
-        assert words in ask(REFUSE, path)
+        told = ask(REFUSE, path)
+        assert told is not None and words in told
 
 
 def _with_a_cause(where: Path, new: dict[str, str] | None = None, **changed: Any) -> Path:
@@ -1062,6 +1063,9 @@ def test_a_case_that_asks_no_run_to_stand_says_of_no_program_that_it_balances(
             way[how] = {"own": []}
     (page,) = _pages(tmp_path, found)
     assert "robot balances" not in page and "nothing is said of it" in page
+    # Nor does a check say where it stood, were there one way only.
+    (alone,) = _pages(tmp_path, {**found, "settings": found["settings"][:1]})
+    assert "What does it weigh?" in alone and "robot stood only where" not in alone
     ways = page.split("Every way it may be put together")[1].split("</details>")[0]
     assert "&#10003;" not in ways
 
