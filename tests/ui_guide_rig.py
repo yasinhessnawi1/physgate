@@ -565,7 +565,8 @@ def new_guide_data() -> dict[str, Any]:
         {
             "what": "misfit",
             "title": "The holes of a plate do not meet its screw",
-            "text": "The screw is thicker than the hole.",
+            "text": "The screw is thicker than the hole. If they do not go together, stop and "
+            "ask someone who knows the design: do not force them.",
             "source": {"kind": "found_after_the_run_by_a_fit_check"},
             "step": held["assembly"][1]["id"],
         }

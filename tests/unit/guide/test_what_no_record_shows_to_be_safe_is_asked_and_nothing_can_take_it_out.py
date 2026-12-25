@@ -31,8 +31,25 @@ from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _draft
 from physgate.build.guide import check, plugs, power
 from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.hazards import FRESH_AIR, READ_THE_GLUE
-from physgate.build.guide.schema import Count, Drawn, FromRun, Guide, MakeItem, Safety, WiringStep
-from physgate.build.guide.stops import AS_FAR_AS_SAID, HOW_TIGHT, is_question, questions
+from physgate.build.guide.schema import (
+    Count,
+    Drawn,
+    FoundAfter,
+    FromFitCheck,
+    FromRun,
+    Guide,
+    MakeItem,
+    Safety,
+    WiringStep,
+)
+from physgate.build.guide.stops import (
+    AS_FAR_AS_SAID,
+    FOUND_SAYS,
+    HOW_TIGHT,
+    SAID_WITH,
+    is_question,
+    questions,
+)
 from physgate.build.guide.warnings import faults, warned
 from physgate.build.guide.writer.attempt import PROGRAM
 from physgate.build.guide.writer.attempt import finished_by_code as finished
@@ -526,6 +543,26 @@ def test_a_line_that_tightens_a_screw_says_how_far(tmp_path: Path) -> None:
         steps = (step, *guide.assembly[1:])
         found = " ".join(check._stops(guide.model_copy(update={"assembly": steps})))
         assert ("tightens a screw, and does not say how far" in found) is not fine, text
+
+
+def test_what_was_found_says_to_stop_or_to_ask_whatever_it_is(tmp_path: Path) -> None:
+    guide = _powered(tmp_path)
+    source = FromFitCheck(kind="found_after_the_run_by_a_fit_check")
+    for what, parts in FOUND_SAYS.items():
+        whole_text = f"It was seen. {' '.join(parts)}"
+        for text in (whole_text, *(whole_text.replace(one, "It is so.") for one in parts)):
+            one = only(FoundAfter, what=what, title="A thing", text=text, step=None, source=source)
+            found = check._stops(guide.model_copy(update={"found_after": (one,)}))
+            missed = any("does not say to stop or to ask" in line for line in found)
+            assert missed is (text != whole_text), (what, text)
+
+
+def test_a_line_that_goes_with_another_is_missed(tmp_path: Path) -> None:
+    guide = _powered(tmp_path)
+    for said, also in SAID_WITH:
+        for note, fine in ((f"It {said} so. {also}", True), (f"It {said} so.", False)):
+            found = check._stops(guide.model_copy(update={"wiring_note": note}))
+            assert any("leaves out what goes with it" in one for one in found) is not fine, said
 
 
 def _paged(guide: Guide) -> Guide:

@@ -376,7 +376,7 @@
           "kind": "found_after_the_run_by_a_fit_check"
         },
         "step": "screws_in",
-        "text": "The screw is thicker than the hole.",
+        "text": "The screw is thicker than the hole. If they do not go together, stop and ask someone who knows the design: do not force them.",
         "title": "The holes of a plate do not meet its screw",
         "what": "misfit"
       }
@@ -2189,6 +2189,6 @@
     }
   },
   "progress": null,
-  "sha256": "73d12716135a390627699c4e8b1be0a483519643740d172f41851a02cd7a61b7",
+  "sha256": "7a9103ed56a2fb96fc452907bb062d0fe9c1da2d78f78aece0349ebe9dd8dda6",
   "state": "shown"
 }

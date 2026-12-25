@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from physgate.build.guide.plugs import asked
 from physgate.build.guide.schema import (
@@ -58,6 +58,22 @@ FOUND_STOPS: frozenset[Found] = frozenset({"clash", "held_by_nothing"})
 #: The words of a question that has to be answered first.
 ASK = "Ask someone who knows the design"
 FIRST = "before you go on"
+#: What the text of something found has to have, by what it is: each tells a reader to stop or ask.
+FOUND_SAYS: Mapping[Found, tuple[str, ...]] = {
+    "clash": (f"Stop here. {ASK}", "Do not force them."),
+    "fell": (f"Keep the battery out. {ASK}",),
+    "held_by_nothing": (f"Stop here. {ASK}",),
+    "may_fall": (f"Keep the battery out. {ASK}",),
+    "misfit": ("do not force them.",),
+    "not_placed": ("ask someone who knows the design",),
+}
+#: What a line that says the one thing has to say as well.
+SAID_WITH: tuple[tuple[str, str], ...] = (
+    ("say how to connect: ", "Do not guess at those connections."),
+    ("with the hex key that fits it until the end touches", "Do not force the key."),
+    ("press harder by as much as", "and then stop."),
+    ("The teeth reach into each other", "and do not press hard"),
+)
 #: Said where a guide has no steps, whether they were refused or never written.
 NO_ASSEMBLY = (
     "This guide has no assembly steps, so it cannot say when the robot is whole and may get power."

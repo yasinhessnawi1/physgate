@@ -21,7 +21,7 @@ from ui_guide_rig import new_guide_data
 
 from physgate.build.guide import check, power
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
-from physgate.build.guide.stops import tells_of_power
+from physgate.build.guide.stops import FOUND_SAYS, tells_of_power
 from physgate.build.guide.warnings import connects, gives_power, warned
 from physgate.build.guide.writer.attempt import attempt
 from physgate.build.guide.writer.call import Writer, limits, open_work
@@ -98,9 +98,8 @@ def _left_out(guide: Guide) -> Guide:
 
 
 def _hit(guide: Guide, what: Any, step: str | None) -> Guide:  # noqa: ANN401
-    one = FoundAfter(
-        what=what, title="A pin cuts into a plate", text="So.", source=FOUND, step=step
-    )
+    text = " ".join(("So.", *FOUND_SAYS.get(what, ())))
+    one = FoundAfter(what=what, title="A pin cuts into a plate", text=text, source=FOUND, step=step)
     return guide.model_copy(update={"found_after": (one,)})
 
 

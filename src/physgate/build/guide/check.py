@@ -137,8 +137,10 @@ from physgate.build.guide.stops import (
     AS_FAR_AS_SAID,
     ASK,
     BATTERY_IN,
+    FOUND_SAYS,
     HOW_TIGHT,
     MOTORS_UNCHECKED,
+    SAID_WITH,
     bare_fuses,
     batteries_in,
     is_question,
@@ -866,6 +868,17 @@ def _stops(guide: Guide) -> list[str]:
         and not any(MOTORS_UNCHECKED in (one.intro or "") for one in guide.tests)
     ):
         found.append("the guide has motors, and does not say that nobody checked their way")
+    found += [
+        f"what was found, {one.title}, does not say to stop or to ask"
+        for one in guide.found_after
+        if not all(said in one.text for said in FOUND_SAYS.get(one.what, ()))
+    ]
+    found += [
+        f"the {where} leaves out what goes with it: {also}"
+        for where, line in _told(guide)
+        for said, also in SAID_WITH
+        if said in line and also not in line
+    ]
     found += _late_questions(guide) + _asked_and_measured(guide)
     return found + _told_of_power(guide, waits=bool(asked))
 
