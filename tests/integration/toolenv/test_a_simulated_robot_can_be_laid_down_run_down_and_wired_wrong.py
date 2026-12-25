@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import copy
+import json
 import math
 from pathlib import Path
 from typing import Any
 
 import pytest
-from robot_fixture import swapped, write_robot
+from robot_fixture import NETS, ROBOT, said, swapped, write_robot
 from robotsim_rig import ask, play
 
 pytestmark = pytest.mark.integration
 
 G = 9.80665
 FREE = {"a": {"off": 1}, "b": {"off": 1}}
-ASLEEP = {"a": {"standby": 1}, "b": {"standby": 1}}
+ASLEEP: dict[str, Any] = {"a": {"standby": 1}, "b": {"standby": 1}}
 
 
 def test_a_pack_that_runs_down_reaches_the_firmware_s_pin_and_the_motors(tmp_path: Path) -> None:
@@ -198,3 +200,146 @@ out([heavy.body_mass / robot.body_mass, [*loose.values()], wires["setup"]["encod
     left = whole["left"]
     assert loose == [{"a": None, "b": None}, {**left, "a": None}, {**left, "b": None},
                      whole["right"]]  # fmt: skip
+
+
+HAND = "lift=loop.Lift(math.radians(-32), 0.5, 0.5, 0.5)"
+#: Both wheels forward, and both motors the same way round, which turns the robot on the spot.
+FORWARD: dict[str, Any] = {"a": {"forward": 0.4}, "b": {"reverse": 0.4}}
+SPIN: dict[str, Any] = {"a": {"forward": 0.4}, "b": {"forward": 0.4}}
+AWAKE: dict[str, Any] = {"a": {"off": 1}, "b": {"off": 1}}
+
+
+def test_the_time_in_the_hand_is_recorded_from_power_on(tmp_path: Path) -> None:
+    """Motors that run in the hand and stop before it opens did run, and the run says so."""
+    changes = [(0, ASLEEP), (900, FORWARD), (1200, ASLEEP)]
+    found, rows, _ = play(tmp_path, write_robot(tmp_path), changes, f"seconds=1, {HAND}")
+    hand = found["in_the_hand"]
+    assert found["let_go_after_power_on"] is None and found["outcome"]["value"] == "not decided"
+    assert hand["motors_first_acted_after_power_on"] == {"value": 0.9, "unit": "s"}
+    (stop,) = hand["motors_stopped"]
+    assert stop["after_power_on"] == {"value": 1.2, "unit": "s"}
+    ran = rows[900:1200]
+    fastest = max(abs(rate) for row in rows[900:] for rate in row["shaft_rate"])
+    assert hand["fastest_wheel"]["value"] == pytest.approx(fastest / (2 * math.pi), rel=1e-9)
+    assert hand["fastest_wheel"]["unit"] == "turns/s" and fastest > 2
+    assert hand["fastest_wheel"]["value"] > abs(ran[0]["shaft_rate"][0]) / (2 * math.pi)
+    assert hand["moved"]["value"] > 0.005 and abs(hand["turned"]["value"]) < 1
+    assert "never drove or held" not in found["outcome"]["reason"]
+    assert "its motors ran in the hand from 0.900 s after power-on" in found["outcome"]["reason"]
+    assert "were off when the hand was to let go" in found["outcome"]["reason"]
+
+
+def test_never_drove_is_said_only_of_motors_that_never_did(tmp_path: Path) -> None:
+    never, _, _ = play(tmp_path / "a", write_robot(tmp_path / "a"), [(0, ASLEEP)],
+                       f"seconds=1, {HAND}")  # fmt: skip
+    assert "never drove or held a motor" in never["outcome"]["reason"]
+    assert never["in_the_hand"] == {
+        "motors_first_acted_after_power_on": None, "leant_then": None, "motors_stopped": [],
+        "fastest_wheel": None,
+        "turned": None, "moved": None, "whole": True,
+    }  # fmt: skip
+    # A run cut short while they had not acted yet cannot say that they never do.
+    ends = [(0, ASLEEP), (1100, {"ended": "adc_input"})]
+    cut, _, _ = play(tmp_path / "b", write_robot(tmp_path / "b"), ends, f"seconds=1, {HAND}")
+    assert cut["in_the_hand"]["whole"] is False
+    assert "never" not in cut["outcome"]["reason"] and "cut short" in cut["outcome"]["reason"]
+    # One let go is told of up to there: what its motors do afterwards is no part of it.
+    good, _, _ = play(tmp_path / "c", write_robot(tmp_path / "c"),
+                      [(0, ASLEEP), (900, {"a": {"brake": 1}, "b": {"brake": 1}}), (1700, ASLEEP)],
+                      f"seconds=1, {HAND}")  # fmt: skip
+    assert good["let_go_after_power_on"]["value"] == pytest.approx(1.5, abs=0.002)
+    assert good["in_the_hand"]["whole"] is True and good["in_the_hand"]["motors_stopped"] == []
+    # Held in place until its motors act, a robot has no time in the hand with them running.
+    placed, _, _ = play(tmp_path / "d", write_robot(tmp_path / "d"), [(0, ASLEEP), (300, FORWARD)],
+                        "seconds=1")  # fmt: skip
+    assert placed["in_the_hand"]["motors_first_acted_after_power_on"]["value"] == 0.3
+    assert placed["in_the_hand"]["fastest_wheel"]["value"] == 0
+
+
+def test_how_far_the_robot_turned_in_the_hand_is_counted_past_a_whole_turn(tmp_path: Path) -> None:
+    changes = [(0, ASLEEP), (900, SPIN)]
+    asked = f"seconds=1, {HAND}".replace("0.5, 0.5, 0.5)", "0.5, 0.5, 3)")
+    found, rows, _ = play(tmp_path, write_robot(tmp_path), changes, asked)
+    turned = 0.0
+    before = rows[899]["heading"]
+    for row in rows[900:4001]:
+        turned += math.remainder(row["heading"] - before, 360)
+        before = row["heading"]
+    assert abs(turned) > 400 and found["in_the_hand"]["turned"]["value"] == pytest.approx(
+        turned, abs=1
+    )
+    assert max(abs(row["tilt"]) for row in rows[1100:4000]) < 6, "the hand keeps it upright"
+
+
+@pytest.mark.parametrize(
+    ("also", "why"),
+    [
+        ({"resets": 1}, "the chip reset itself"),
+        ({"watch": {"failed_checks": 1, "ready": 1}}, "the firmware's own self-check failed"),
+        ({"watch": {"ready": 0}}, "the firmware gave up on its inertial sensor"),
+        ({}, None),
+    ],
+)
+def test_why_the_motors_stopped_in_the_hand_is_the_firmware_s_own_word_or_not_known(
+    tmp_path: Path, also: dict[str, Any], why: str | None
+) -> None:
+    robot = copy.deepcopy(ROBOT)
+    robot["firmware"]["sensor_ready"] = said("ready:uint8")
+    watch = {"watch": {"ready": 1}}
+    changes: list[tuple[int, dict[str, Any]]] = [
+        (0, {**ASLEEP, **watch}),
+        (900, {**FORWARD, **watch}),
+        (1200, {**ASLEEP, **watch, **also}),
+    ]
+    found, rows, _ = play(tmp_path, write_robot(tmp_path, robot), changes, f"seconds=1, {HAND}")
+    (stop,) = found["in_the_hand"]["motors_stopped"]
+    assert stop["why"] == why
+    assert stop["leant"]["value"] == pytest.approx(rows[1200]["tilt"], abs=0.5)
+    ax, _, az = rows[1200]["accel_g"]["given"]
+    assert stop["leant_by_its_sensor"]["value"] == pytest.approx(
+        math.degrees(math.atan2(-ax, az)), abs=0.5
+    )
+
+
+def test_a_hand_may_hold_the_robot_off_the_upright_and_against_turning(tmp_path: Path) -> None:
+    changes = [(0, ASLEEP), (1100, SPIN)]
+
+    def asked(more: str = "") -> str:
+        lift = "math.radians(-32), 0.5, 0.5, 0.5, upright=math.radians(3)"
+        return f"seconds=1, lift=loop.Lift({lift}{more})"
+
+    free, rows, _ = play(tmp_path / "a", write_robot(tmp_path / "a"), changes,
+                         asked())  # fmt: skip
+    assert rows[1090]["tilt"] == pytest.approx(3, abs=0.6)
+    assert free["asked"]["lifted"]["held_at"] == {"value": pytest.approx(3), "unit": "deg"}
+    firm, _, _ = play(tmp_path / "b", write_robot(tmp_path / "b"), changes,
+                      asked(", against_turning=True"))  # fmt: skip
+    assert abs(free["in_the_hand"]["turned"]["value"]) > 5 * abs(
+        firm["in_the_hand"]["turned"]["value"]
+    )
+
+
+NEVER = """
+from verdict import never_acted
+out([never_acted(json.loads(one)) for one in sys.argv[2:]])
+"""
+
+
+def test_a_robot_let_go_before_its_motors_are_first_driven_did_not_stay_quiet(
+    tmp_path: Path,
+) -> None:
+    """A driver kept awake is let go of; what its motors do afterwards belongs to the run too."""
+    nets = copy.deepcopy(NETS)
+    nets["+5V"] = [node for node in nets["+5V"] if node[1] != "STBY"]
+    nets["/STBY"] = [("U1", "20", "A2_(D20_PF5_ADC5)_20"), ("U2", "STBY", "STBY_STBY")]
+    late, _, _ = play(tmp_path / "a", write_robot(tmp_path / "a", nets=nets),
+                      [(0, ASLEEP), (300, AWAKE), (600, FORWARD)], "seconds=1")  # fmt: skip
+    assert late["let_go_after_power_on"]["value"] == pytest.approx(0.4, abs=0.002)
+    assert late["in_the_hand"]["motors_first_acted_after_power_on"] is None
+    assert late["motors_first_acted_after_power_on"] == {"value": 0.6, "unit": "s"}
+    asleep, _, _ = play(tmp_path / "b", write_robot(tmp_path / "b", nets=nets), [(0, ASLEEP)],
+                        "seconds=1")  # fmt: skip
+    cut, _, _ = play(tmp_path / "c", write_robot(tmp_path / "c", nets=nets),
+                     [(0, ASLEEP), (500, {"ended": "adc_input"})], "seconds=1")  # fmt: skip
+    told = ask(NEVER, *(json.dumps(one) for one in (late, asleep, cut)))
+    assert told == [False, True, False]

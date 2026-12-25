@@ -51,6 +51,17 @@ def recovered(expect: dict[str, str] | None, measured: dict[str, Any]) -> bool:
     )
 
 
+def never_acted(measured: dict[str, Any]) -> bool:
+    """Whether a run shows that the motors never ran, in the hand or after it.
+
+    A robot that was held to the end may still have had its motors running in the hand, and a run
+    cut short there does not show what they would have done.
+    """
+    return bool(
+        measured["simulated_whole"] and measured["motors_first_acted_after_power_on"] is None
+    )
+
+
 def crossed(
     expect: dict[str, str] | None, measured: dict[str, Any], left: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:

@@ -37,7 +37,7 @@ import mujoco
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from board import ANSWER_S, AVRSIM, Board, BoardError  # noqa: E402 - the line above finds it
-from body import SIDES, Robot, read_robot  # noqa: E402
+from body import SIDES, FirmwareSays, Robot, read_robot  # noqa: E402
 from faults import FAULTS, broken  # noqa: E402
 from machine import Machine, PackError  # noqa: E402
 from quantities import RobotError, digest, digests_under  # noqa: E402
@@ -67,12 +67,26 @@ NEVER_LET_GO = (
     "the firmware never drove or held a motor, so the robot was held throughout and nothing of "
     "its motion was measured"
 )
+#: Why the motors went off in the hand, where something in the run says it; the first that does.
+RESET, CHECK, SENSOR = (
+    "the chip reset itself",
+    "the firmware's own self-check failed",
+    "the firmware gave up on its inertial sensor",
+)
 #: What no run shows, each with a few words for it.
 NOT_SHOWN = {
     "supply dips": "the chip's 5 V stays exact, so a chip that resets because the motors pull the "
     "supply down (a brown-out) is not seen",
     "missed encoder counts": "every edge of an encoder reaches the chip clean: counts lost to "
     "noise, bounce or a weak signal are not seen",
+    "a real hand": "the simulated hand holds the robot at a tilt and slows its rolling, does not "
+    "keep it from turning on the spot unless a line says so, and opens only while the motors run: "
+    "a real hand does all of that differently",
+    "friction that sticks": "the simulated friction only slows a wheel: a real gearbox holds still "
+    "until it is pushed hard enough, and a balancing robot then rocks a little all the time",
+    "rolling at a crawl": "the simulated rolling resistance fades to almost nothing as a wheel "
+    "gets slow, and a real floor's does not: a slow roll's speed, and how far it gets in a "
+    "minute, are the simulation's figures and not the robot's",
     "ways of assembly": "which way a motor turns on red positive, which encoder channel leads and "
     "how the inertial sensor is mounted, where the design does not say: a run holds for the "
     "setting it names only, and a bench check settles it",
@@ -85,7 +99,9 @@ NOT_SHOWN = {
     "simulated wheels then bounce, so what follows a hard shove or a hand on the robot is a rough "
     "picture",
     "floors": "uneven or soft floors, and the flex of the frame, tyres and gears",
-    "heat": "the motors' inductance and heating; the driver's current limit and thermal shutdown",
+    "the driver's current limit": "that the motor driver limits its current, and switches itself "
+    "off when it gets hot",
+    "heat": "the motors' inductance and heating",
     "a battery running down": "the pack's discharge: its voltage sags with current and does not "
     "fall with time",
     "the supply wiring": "the supply wiring, the switch and the fuse, which the netlist reader "
@@ -134,13 +150,17 @@ class Lift:
 
     From power-on it leans at ``rests_at`` on its own for ``still_s``. Then a hand turns it upright
     over ``over_s`` and steadies it there for ``held_s``. The motors may start in the hand, and it
-    opens only when they have: nobody lets go of a robot that does nothing.
+    opens only while they run: nobody lets go of a robot that does nothing.
     """
 
     rests_at: float
     still_s: float
     over_s: float
     held_s: float
+    #: How far off the upright the hand steadies it, forward positive.
+    upright: float = 0.0
+    #: Whether it also keeps the robot from turning on the spot, which it leaves free otherwise.
+    against_turning: bool = False
 
     def __post_init__(self) -> None:
         """Refuse a hand that takes no time to lift, or longer than a person would."""
@@ -190,6 +210,57 @@ def driven_and_closed(
 
 
 @dataclass
+class Hand:
+    """What the motors did before the robot was let go; the steps count from power-on."""
+
+    acted: int | None = None
+    leant: float = 0.0
+    running: bool = False
+    stops: list[dict[str, Any]] = field(default_factory=list)
+    fastest: float = 0.0
+    turned: float = 0.0
+    faced: float = 0.0
+    began_at: tuple[float, float] = (0.0, 0.0)
+    moved: float = 0.0
+
+    def see(self, step: int, acts: bool, off: bool, machine: Machine) -> bool:
+        """Take one millisecond in the hand; whether the motors went off in it."""
+        if self.acted is None:
+            if not acts:
+                return False
+            self.acted, self.running = step, True
+            self.faced, self.began_at = machine.heading(), machine.place()
+            self.leant = machine.tilt()
+        faces = machine.heading()
+        self.turned += math.remainder(faces - self.faced, 2 * math.pi)
+        self.faced = faces
+        self.moved = max(self.moved, math.dist(machine.place(), self.began_at))
+        rates = (abs(float(machine.data.qvel[at])) for at in machine.shaft_rate)
+        self.fastest = max(self.fastest, *rates)
+        stopped = self.running and off
+        self.running = not off if self.running else acts
+        return stopped
+
+    def told(self, whole: bool) -> dict[str, Any]:
+        """As the answer has it; ``whole`` is whether all of the time in the hand was simulated."""
+        ran = self.acted is not None
+        return {
+            "motors_first_acted_after_power_on": (
+                None if self.acted is None else _seconds(self.acted / 1000)
+            ),
+            "leant_then": {"value": math.degrees(self.leant), "unit": "deg"} if ran else None,
+            "motors_stopped": self.stops,
+            # The furthest and the fastest since the motors first acted.
+            "fastest_wheel": (
+                {"value": self.fastest / (2 * math.pi), "unit": "turns/s"} if ran else None
+            ),
+            "turned": {"value": math.degrees(self.turned), "unit": "deg"} if ran else None,
+            "moved": {"value": self.moved, "unit": "m"} if ran else None,
+            "whole": whole,
+        }
+
+
+@dataclass
 class Seen:
     """What a run showed, gathered as it goes; the steps count from power-on."""
 
@@ -217,6 +288,9 @@ class Seen:
     #: Where on the floor it was let go.
     origin: tuple[float, float] = (0.0, 0.0)
     says_on: bool | None = None
+    hand: Hand = field(default_factory=lambda: Hand())
+    #: When a motor was first driven or held, in the hand or after it.
+    acted: int | None = None
 
     def motors(self) -> str:
         """What the motors are now: ``ON``, ``OFF`` or ``NO_COMMAND``."""
@@ -268,7 +342,7 @@ def outcome(seen: Seen) -> dict[str, str]:
         }
     wrong = spoiled(seen)
     if seen.released is None and seen.ended is None and seen.done == seen.steps:
-        return undecided("; ".join([NEVER_LET_GO, *wrong]))
+        return undecided("; ".join([_never_let_go(seen.hand), *wrong]))
     if wrong:
         return undecided("; ".join(wrong))
     if seen.laid is not None:
@@ -289,6 +363,16 @@ def outcome(seen: Seen) -> dict[str, str]:
         + ("its motors on" if motors == ON else "its motors given no command")
         + " at the end",
     }
+
+
+def _never_let_go(hand: Hand) -> str:
+    """Why a robot simulated whole was held to the end: its motors never ran, or did and stopped."""
+    if hand.acted is None:
+        return NEVER_LET_GO
+    return (
+        f"its motors ran in the hand from {hand.acted / 1000:.3f} s after power-on and were off "
+        "when the hand was to let go, so it was held throughout"
+    )
 
 
 def _within(what: str, at_s: float, let_go: float, seconds: float) -> None:
@@ -366,6 +450,7 @@ def simulate(
                 *watch,
                 *([check] if check else []),
                 *([says.motors_on] if says.motors_on else []),
+                *([says.sensor_ready] if says.sensor_ready else []),
                 *((symbol, kind) for symbol, kind, _ in (says.counts or {}).values()),
             ]
         )
@@ -373,6 +458,8 @@ def simulate(
     setup, steady = board_setup(robot, wiring, [{"symbol": s, "type": t} for s, t in watched])
     setup["imu"] = {**setup["imu"], "filter": filter_shape}
     machine = Machine(robot, tilt if lift is None else lift.rests_at, it.strength, hand)
+    if lift is not None:
+        machine.against_turning = lift.against_turning
     standby_wired = setup["driver"]["stby"] not in ("high", "low")
     waiting = sorted(pushes, key=lambda push: push.at_s)
     fading = sorted(pack, key=lambda change: change.at_s)
@@ -398,7 +485,7 @@ def simulate(
                 if lay is not None:
                     _hand(machine, lay, (step - released) / 1000, seen, step)
             if released is None and lift is not None:
-                _lifted(machine, lift, step / 1000, tilt, seen)
+                _lifted(machine, lift, step / 1000, tilt + lift.upright, seen)
             in_place = released is None and lift is None
             felt = machine.imu_held() if in_place else machine.imu()
             accel, gyro = it.sensed(*felt)
@@ -433,6 +520,19 @@ def simulate(
                 seen.faced = machine.heading()
                 for what, at_s in planned:
                     _within(what, at_s, step / 1000, seconds)
+            if says.motors_on:
+                seen.says_on = answer["watch"][says.motors_on[0]] != 0
+            if acts and seen.acted is None:
+                seen.acted = step
+            # Off is the driver put to sleep, or the firmware's own word with nothing driven.
+            off = not awake or (seen.says_on is False and not acts)
+            if released in (None, step) and seen.hand.see(step, acts, off, machine):
+                seen.hand.stops.append(
+                    {
+                        "after_power_on": _seconds(step / 1000),
+                        **_stopped(says, answer, seen, machine, accel),
+                    }
+                )
             if released is not None or lift is not None:
                 driven, closed = driven_and_closed(answer["driver"], wiring)
                 machine.advance(driven, closed)
@@ -443,10 +543,6 @@ def simulate(
                     break
             if released is not None:
                 seen.quiet = 0 if acts else seen.quiet + 1
-                if says.motors_on:
-                    seen.says_on = answer["watch"][says.motors_on[0]] != 0
-                # Off is the driver put to sleep, or the firmware's own word with nothing driven.
-                off = not awake or (seen.says_on is False and not acts)
                 seen.off_ms = seen.off_ms + 1 if off else 0
                 tilted = machine.tilt()
                 peak = max(peak, abs(tilted))
@@ -508,6 +604,8 @@ def simulate(
                 "still": _seconds(lift.still_s),
                 "over": _seconds(lift.over_s),
                 "held": _seconds(lift.held_s),
+                "held_at": {"value": math.degrees(tilt + lift.upright), "unit": "deg"},
+                "against_turning": lift.against_turning,
             },
             "tilt": {"value": math.degrees(tilt), "unit": "deg"},
             "pushes": [
@@ -561,6 +659,12 @@ def simulate(
         "let_go_after_power_on": (
             None if seen.released is None else _seconds(seen.released / 1000)
         ),
+        # Over the whole run: a driver may be awake for a while before it is first given a command.
+        "motors_first_acted_after_power_on": (
+            None if seen.acted is None else _seconds(seen.acted / 1000)
+        ),
+        "simulated_whole": seen.ended is None and (seen.done == seen.steps or seen.stopped),
+        "in_the_hand": seen.hand.told(let_go or seen.ended is None and seen.done == seen.steps),
         "largest_tilt": {"value": math.degrees(peak), "unit": "deg"} if let_go else None,
         "tilt_in_the_last_second": (
             None
@@ -587,6 +691,32 @@ def simulate(
         "simulated_time": _seconds(seen.done / 1000),
         "wall_time": _seconds(wall),
         "board": {**(board.header if board else {}), "end": end},
+    }
+
+
+def _stopped(
+    says: FirmwareSays, answer: dict[str, Any], seen: Seen, machine: Machine, accel: list[float]
+) -> dict[str, Any]:
+    """Why the motors went off just now, as far as the run says it, and how the robot leant then.
+
+    A firmware is not asked for a reason it does not keep: where nothing says why, ``why`` is
+    None, and the lean beside it is a fact and no cause.
+    """
+    why = None
+    if answer["resets"]:
+        why = RESET
+    elif seen.check_failed is not None:
+        why = CHECK
+    elif says.sensor_ready and answer["watch"][says.sensor_ready[0]] == 0:
+        why = SENSOR
+    taken = machine.robot.imu_mounted if says.mounting is None else says.mounting
+    ahead, up = (sum(a * f for a, f in zip(accel, taken[:, at], strict=True)) for at in (0, 2))
+    return {
+        "why": why,
+        "leant": {"value": math.degrees(machine.tilt()), "unit": "deg"},
+        "leant_by_its_sensor": {"value": math.degrees(math.atan2(-ahead, up)), "unit": "deg"},
+        "turned": {"value": math.degrees(seen.hand.turned), "unit": "deg"},
+        "pack": {"value": machine.pack_voltage, "unit": "V"},
     }
 
 
