@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 /** Every part the app can draw is a real shape, of the sizes it is given and not too heavy. */
-import { Box3, Vector3 } from "three";
+import { Box3, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { DRAWINGS, DRAWN_SIZES, type Drawing } from "../api/buildGuide";
-import { draw, rings } from "./drawn";
-import { threaded } from "./kit";
+import { draw, PART_VIEW, partView, rings } from "./drawn";
+import { type Piece, threaded } from "./kit";
+import type { FinishName } from "./materials";
 
 type Sizes = Readonly<Record<string, number>>;
 
@@ -180,5 +181,61 @@ describe("the drawn parts", () => {
     expect(threaded(1.5, 16).length).toBeGreaterThan(60);
     expect(threaded(1.5, 16).length).toBeLessThan(70);
     expect(threaded(1.5, 1e6).length).toBeLessThan(500);
+  });
+});
+
+describe("the two halves of an XT60 pair", () => {
+  /** What an eye meets first, looking from ``eye`` along ``way``, and how far away it is. */
+  const met = (pieces: readonly Piece[], eye: Vector3, way: Vector3) => {
+    const seen = new Raycaster(eye, way.clone().normalize());
+    const sides = new MeshBasicMaterial({ side: DoubleSide });
+    let first: { finish: FinishName | null; far: number } = { finish: null, far: Infinity };
+    for (const { geometry, finish } of pieces)
+      for (const { distance } of seen.intersectObject(new Mesh(geometry, sides)))
+        if (distance < first.far) first = { finish, far: distance };
+    return first;
+  };
+  /** Straight into the mouth of the plug about ``at``, at the two contacts and between them. */
+  const into = (name: Drawing, at: Vector3, mouth: 1 | -1) => {
+    const pieces = draw(name, SIZES[name] ?? {});
+    return [-3.6, 0, 3.6].map((x) =>
+      met(pieces, at.clone().add(new Vector3(x, mouth * 40, 0)), new Vector3(0, -mouth, 0)),
+    );
+  };
+
+  it("has two pins that stand free in a hollow on the robot, which takes the power", () => {
+    const [left, between, right] = into("xt60_socket", new Vector3(), 1);
+    expect(left?.finish).toBe("pin");
+    expect(right?.finish).toBe("pin");
+    expect((between?.far ?? 0) - (left?.far ?? 0)).toBeGreaterThan(5);
+    // Inside the rim, so the rim still guards them.
+    expect(left?.far).toBeGreaterThan(32);
+  });
+
+  it("has two holes in a full block on the battery, whose metal is live", () => {
+    // Folded back over the cells: 12 mm in from their end and 16 mm over them.
+    const [left, between, right] = into("lipo_2s_xt60", new Vector3(0, 48, 27), -1);
+    expect(left?.finish).toBe("hole");
+    expect(right?.finish).toBe("hole");
+    expect(between?.finish).toBe("xt60");
+    expect(between?.far).toBeCloseTo(32, 0);
+  });
+
+  it.each([
+    ["xt60_socket", new Vector3(), 1, "pin"],
+    ["lipo_2s_xt60", new Vector3(0, 48, 27), -1, "hole"],
+  ] as const)("the small picture of %s looks into the mouth", (name, at, mouth, finish) => {
+    const from = new Vector3(...partView(name));
+    const pieces = draw(name, SIZES[name] ?? {});
+    for (const x of [-3.6, 3.6]) {
+      const tip = at.clone().add(new Vector3(x, mouth * (mouth > 0 ? 7 : 8), 0));
+      const eye = tip.clone().addScaledVector(from.clone().normalize(), 200);
+      expect(met(pieces, eye, from.clone().negate()).finish).toBe(finish);
+    }
+  });
+
+  it("any other part is seen from where every part is", () => {
+    expect(partView("fuse_holder")).toEqual(PART_VIEW);
+    expect(partView(null)).toEqual(PART_VIEW);
   });
 });

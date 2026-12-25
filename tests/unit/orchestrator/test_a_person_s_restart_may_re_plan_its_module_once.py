@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -327,6 +328,21 @@ def test_a_replanned_restart_issues_the_model_s_specification_and_never_asks_aga
     assert isinstance(loop.state.integration, IntegrationGateRan)
     loop.close()
     assert len(endpoint.sent) == 1
+
+
+def test_a_replan_s_session_id_is_a_uuid_with_its_dashes(tmp_path: Path) -> None:
+    # Given the bare digits, the binary exits before a turn and says so on standard error alone
+    # (measured on 2.1.272, 2.1.301 and 2.1.322), and the restart's one re-plan is spent. The
+    # scripted endpoint stands in for the binary, so the form is held here.
+    rig = _rejected(tmp_path / "run")
+    endpoint = Endpoint()
+    line = _made(rig, _store(rig), endpoint).line
+    argv = endpoint.sent[0]["argv"]
+    given = argv[argv.index("--session-id") + 1]
+    dashed = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+    assert re.fullmatch(dashed, given), given
+    # The line names the session the call was made as.
+    assert line is not None and line.session_id == given
 
 
 def test_a_replan_is_refused_in_a_measured_run(tmp_path: Path) -> None:

@@ -32,6 +32,8 @@ export const FINISHES = {
   foam: f(0x33363e, 0, 1),
   glass: { colour: 0xa9cfe0, metal: 0, rough: 0.1, clear: 0.38 },
   gilt: f(0xe2b34f, 0.9, 0.3),
+  // Paler and less of a mirror, so that a contact in a dark hollow is not dark itself.
+  pin: f(0xffe39a, 0.15, 0.4),
   lamp: f(0x1f9d55, 0, 0.5),
   hole: f(0x07080a, 0, 0.9),
   ink: f(0x1b2230, 0, 0.7),

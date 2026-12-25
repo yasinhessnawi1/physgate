@@ -363,25 +363,49 @@ function lipo(kit: Kit, sizes: Sizes): void {
   (["wireBlack", "wireWhite", "wireRed"] as const).forEach((colour, i) => {
     kit.wire(colour, [[-11.5 + i * 2.5, end - 1, -1], [-11.5 + i * 2.5, end + 2.5, 1]], 0.6); // prettier-ignore
   });
-  xt60(kit, plug, -1);
+  xt60(kit, plug, -1, "holes");
 }
 
-/** Half of an XT60 pair about ``at``, its mouth towards ``way`` along y. */
-function xt60(kit: Kit, [x, y, z]: Vec3, way: 1 | -1): void {
-  const body = outline([
-    [-8, -4],
-    [5.4, -4],
-    [8, -1.6],
-    [8, 1.6],
-    [5.4, 4],
-    [-8, 4],
-  ]);
-  kit.plate("xt60", body, 16, [x, y + 8, z], { turn: [Math.PI / 2, 0, 0] });
-  for (const at of [-3.6, 3.6]) {
-    kit.bar(way > 0 ? "hole" : "gilt", 2.4, 0.3, [x + at, y + way * 8, z], "y", 20);
-    kit.bar("gilt", 2, 0.4, [x + at, y - way * 8, z], "y", 20);
+/** The five-sided face of an XT60, smaller all round by ``inside``. */
+function xt60Face(inside = 0): Shape {
+  const [x, y, cut] = [8 - inside, 4 - inside, 2.5 - inside * 0.6];
+  return outline([[-x, -y], [x - cut, -y], [x, -y + cut], [x, y - cut], [x - cut, y], [-x, y]]); // prettier-ignore
+}
+
+/**
+ * Half of an XT60 pair about ``at``, its mouth towards ``way`` along y. A battery has the half
+ * with two holes, so nothing can touch its live metal. What takes the power has the two pins.
+ */
+function xt60(kit: Kit, [x, y, z]: Vec3, way: 1 | -1, half: "pins" | "holes"): void {
+  const turn: Vec3 = [Math.PI / 2, 0, 0];
+  const pinned = half === "pins";
+  // Behind the pins the block is full; round them it is a hollow rim, 9 mm deep.
+  const [mouth, floor] = [y + way * 8, y + way * (pinned ? -1 : 8)];
+  const back = y - way * 8;
+  kit.plate("xt60", xt60Face(), Math.abs(floor - back), [x, Math.max(floor, back), z], { turn });
+  if (pinned) {
+    const rim = xt60Face();
+    rim.holes.push(xt60Face(1));
+    kit.plate("xt60", rim, 9, [x, Math.max(floor, mouth), z], { turn });
+    // The hollow is dark, as it is in the hand, so that the bright pins are what is seen in it.
+    const lining = xt60Face(0.99);
+    lining.holes.push(xt60Face(1.1));
+    kit.plate("hole", lining, 8.4, [x, Math.max(floor, floor + way * 8.4), z], { turn });
+    kit.plate("hole", xt60Face(1), 0.1, [x, Math.max(floor, floor + way * 0.1), z], { turn });
   }
-  for (const line of [-3, 0, 3]) kit.box("xt60", [14, 0.7, 8.5], [x - 0.6, y + line, z]);
+  for (const at of [-3.6, 3.6]) {
+    if (pinned) {
+      kit.bar("pin", 1.75, 7.8, [x + at, floor + way * 3.9, z], "y", 24);
+      kit.turned("pin", [[1.75, 0], [1.3, way * 0.6], [0, way * 0.6]], [x + at, floor + way * 7.8, z], "y", 24); // prettier-ignore
+      kit.bar("gilt", 2, 3, [x + at, back - way * 1.5, z], "y", 20);
+    } else {
+      kit.bar("hole", 2.4, 0.3, [x + at, mouth, z], "y", 20);
+      kit.bar("gilt", 2, 0.4, [x + at, back, z], "y", 20);
+    }
+  }
+  // The grip's lines, on the full part of the block.
+  for (const line of pinned ? [-6.5, -4.5, -2.5] : [-3, 0, 3])
+    kit.box("xt60", [14, 0.7, 8.5], [x - 0.6, y + way * line, z]);
 }
 
 function fuseHolder(kit: Kit, sizes: Sizes): void {
@@ -889,13 +913,24 @@ const DRAW: Readonly<Record<Drawing, (kit: Kit, sizes: Sizes, ohm: number) => vo
   tb6612_carrier: driver,
   washer,
   xt60_plug: (kit) => {
-    xt60(kit, [0, 0, 0], -1);
+    xt60(kit, [0, 0, 0], -1, "pins");
     for (const x of [-3.6, 3.6]) kit.bar("gilt", 1.7, 7, [x, -11.5, 0], "y", 20);
   },
   xt60_socket: (kit) => {
-    xt60(kit, [0, 0, 0], 1);
+    xt60(kit, [0, 0, 0], 1, "pins");
   },
 };
+
+/** Where a part is seen from in its small picture. */
+export const PART_VIEW: Vec3 = [0.75, -0.95, 0.8];
+/** The parts whose telling side is another: what is known by its mouth is seen into it. */
+const VIEW: Readonly<Partial<Record<Drawing, Vec3>>> = {
+  xt60_socket: [0.45, 1.4, 0.45],
+};
+/** Where the small picture of ``name`` is taken from; none is a maker's model or a print. */
+export function partView(name: Drawing | null): Vec3 {
+  return (name === null ? undefined : VIEW[name]) ?? PART_VIEW;
+}
 
 /** The pieces of one drawn part, in its own frame; ``ohm`` is what a resistor's rings say. */
 export function draw(name: Drawing, sizes: Sizes, ohm: number | null = null): readonly Piece[] {

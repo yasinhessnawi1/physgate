@@ -26,9 +26,20 @@ from physgate.gate.catalogue import (
     RELATIONS,
     SOURCES,
     Relation,
+    inferred_by,
 )
 from physgate.gate.graph import GraphView
-from physgate.gate.units import UREG, Measured, add, measure, multiply
+from physgate.gate.tolerances import holds_within_rounding
+from physgate.gate.units import (
+    PINT_ERRORS,
+    UREG,
+    Measured,
+    UnitRefusedError,
+    add,
+    measure,
+    multiply,
+    parse,
+)
 from physgate.orchestrator.protocols import NumericOutput, Term
 
 
@@ -180,6 +191,10 @@ class Instance:
     right: tuple[Factor, ...]
     #: Quantity names the relation needs here and the graph does not give.
     missing: tuple[str, ...] = ()
+    #: What a member states of a load this relation sums, where it leaves the summed quantity
+    #: out: one term a member. It is no term of either side, so :meth:`refs` and the unit check
+    #: do not read it; the judging check leaves a relation that holds without it unchecked.
+    unsummed: tuple[TermRef, ...] = ()
 
     def expression(self) -> str:
         """The instance as one line: which quantities of which nodes, and how."""
@@ -198,6 +213,10 @@ class Instance:
         """Every node the instance reads, its subject included."""
         return frozenset({self.subject, *(r.node for r in self.refs())})
 
+    def loads_unsummed(self) -> str:
+        """The members the sum leaves out, each with what it states instead, for a record."""
+        return ", ".join(f"{t.node} ({t.name})" for t in self.unsummed)
+
 
 def _has(view: GraphView, node_id: str, name: str) -> bool:
     return name in view.nodes[node_id].quantities
@@ -205,6 +224,118 @@ def _has(view: GraphView, node_id: str, name: str) -> bool:
 
 def _members(view: GraphView, target: str, name: str) -> tuple[TermRef, ...]:
     return tuple(TermRef(n, name) for n in view.constrained_by(target) if _has(view, n, name))
+
+
+#: What a node that takes electrical power may state of it. A power budget sums the first, under
+#: that very name. None of the others is the power the node draws from its supply: a current needs
+#: the voltage it is drawn at, a stall is what a motor can draw and not what it draws, and an
+#: input power names no supply. A power or a heat budget that would miss such a node says so
+#: instead of passing.
+ELECTRICAL_LOADS: tuple[str, ...] = (
+    "power_draw",
+    "current_draw",
+    "input_power",
+    "stall_current",
+    "peak_stall_current",
+    "rated_stall_current",
+    "no_load_current",
+    "motor_current",
+)
+
+
+def _read_as(name: str) -> str:
+    """The catalogued name ``name`` is read as: ``current_draw`` for ``current_draw_max``."""
+    reading = inferred_by(name)
+    return name if reading is None else reading.base.removeprefix("_")
+
+
+def restates(view: GraphView, node_id: str, interface: str, name: str) -> bool:
+    """Whether ``node_id`` holds ``name`` at the value ``interface`` fixes for it.
+
+    A node joined to an interface writes the interface's figures again under their own names. The
+    two may be rounded apart, so they may differ by that and no more
+    (:mod:`physgate.gate.tolerances`): a figure further off is another one. So is one in a unit
+    the two cannot be compared in, unless both are written alike.
+    """
+    held = view.nodes[node_id].quantities.get(name)
+    fixed = view.nodes[interface].quantities.get(name)
+    if held is None or fixed is None:
+        return False
+    if (held.value, held.unit) == (fixed.value, fixed.unit):
+        return True
+    try:
+        here, there = (parse(q.value, q.unit).to_root_units() for q in (held, fixed))
+    except (UnitRefusedError, *PINT_ERRORS):
+        return False
+    terms = (Fraction(here.magnitude), Fraction(there.magnitude))
+    return bool(here.units == there.units) and holds_within_rounding(terms[0] - terms[1], terms)
+
+
+def _copies(view: GraphView, node_id: str, target: str) -> bool:
+    """Whether ``target`` is an interface and ``node_id`` holds all it fixes, value for value."""
+    fixed = view.nodes[target]
+    return fixed.kind == "interface" and all(
+        restates(view, node_id, target, name) for name in fixed.quantities
+    )
+
+
+def _unsummed(view: GraphView, target: str, summed: str) -> tuple[TermRef, ...]:
+    """What each member of ``target`` states of its load, where it leaves ``summed`` out.
+
+    One term a member: the first of ``summed`` and :data:`ELECTRICAL_LOADS` it states, or states
+    under a name the catalogue reads as that one. A sum takes in the plain name alone, so a member
+    that states only ``power_draw_max`` is in none either. On an interface, a member that holds
+    all the interface fixes is the interface written again, so what the two both state is not one
+    more load. A member that holds only some of it, or another value, is a load of its own.
+    """
+    found: list[TermRef] = []
+    for member in view.constrained_by(target):
+        held = view.nodes[member].quantities
+        if summed in held:
+            continue
+        repeated = view.nodes[target].quantities if _copies(view, member, target) else {}
+        read = {_read_as(n): n for n in sorted(held, reverse=True) if n not in repeated}
+        stated = [read[load] for load in (summed, *ELECTRICAL_LOADS) if load in read]
+        if stated:
+            found.append(TermRef(member, stated[0]))
+    return tuple(found)
+
+
+def upstream(view: GraphView, node_id: str) -> tuple[str, ...]:
+    """The supplies ``node_id`` draws from: the nodes its edges name that declare one."""
+    return tuple(
+        t
+        for t in view.nodes[node_id].constrains
+        if t in view.nodes and _has(view, t, "power_supply")
+    )
+
+
+def unsaid_feeds(view: GraphView, node_id: str) -> tuple[str, ...]:
+    """Where :func:`upstream` names none, the nodes that may supply ``node_id`` unsaid.
+
+    Of the nodes its edges name: one not written yet; an interface, whose supply stands on the
+    node of the module that produces it; a module, whose own budget is left unchecked where it
+    declares no supply; and a part that passes power on, such as a fuse or a switch, where its
+    own edges lead on to one of these or to a supply. A part that leads to none feeds nothing,
+    and no node feeds itself.
+    """
+    return tuple(t for t in view.nodes[node_id].constrains if _may_feed(view, t, but=node_id))
+
+
+def _may_feed(view: GraphView, node_id: str, *, but: str) -> bool:
+    """Whether power may come from ``node_id``, or through it, and not from ``but`` itself."""
+    seen, ahead = {but}, [node_id]
+    while ahead:
+        at = ahead.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        if at not in view.nodes or view.nodes[at].kind in ("interface", "module"):
+            return True
+        if _has(view, at, "power_supply"):
+            return True
+        ahead.extend(view.nodes[at].constrains)
+    return False
 
 
 def _bounded(view: GraphView, node_id: str) -> bool:
@@ -244,13 +375,16 @@ def instances(view: GraphView) -> list[Instance]:
                     op="<=",
                     right=(TermRef(node_id, "power_supply"),) if "power_supply" in q else (),
                     missing=() if "power_supply" in q else ("power_supply",),
+                    unsummed=_unsummed(view, node_id, "power_draw"),
                 )
             )
         markers = [m for m in SOURCES if m in q]
         if "power_supply" in q and markers:
-            # A declared source: its supply is held to its rating, plus its draw.
+            # A declared source: its supply is held to its rating, plus its draw where a node
+            # it names is charged with that draw, or may be. A draw nothing feeds adds nothing.
             ratings = [SOURCES[m] for m in markers if SOURCES[m] in q]
-            draw = (TermRef(node_id, "power_draw"),) if "power_draw" in q else ()
+            fed = "power_draw" in q and (upstream(view, node_id) or unsaid_feeds(view, node_id))
+            draw = (TermRef(node_id, "power_draw"),) if fed else ()
             found.append(
                 Instance(
                     relation=RELATIONS["source_rating"],
@@ -364,6 +498,7 @@ def instances(view: GraphView) -> list[Instance]:
                     left=_members(view, node_id, "heat_dissipation"),
                     op="<=",
                     right=(TermRef(node_id, "heat_rejection_capacity"),),
+                    unsummed=_unsummed(view, node_id, "heat_dissipation"),
                 )
             )
         junction = (

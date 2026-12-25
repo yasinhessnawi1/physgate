@@ -10,7 +10,10 @@ Arithmetic on the graph, exact, with absolute temperatures converted to kelvin
 first. A negative margin is a finding with the margin (ARCH-080). Whether it
 blocks is the architecture's: it warns at module scope and blocks at system
 scope, where the same margin is checked again over the whole graph. A component
-that gives some of its thermal quantities but not all is recorded as unchecked.
+that gives some of its thermal quantities but not all is recorded as unchecked,
+and so is a module with a member that takes in power and gives no heat: that heat
+is in no sum. The record names the member. Declared heat that already exceeds what
+the module can reject is a negative margin whatever the other members leave out.
 """
 
 from __future__ import annotations
@@ -72,9 +75,17 @@ def _judge(view: GraphView, instance: Instance) -> Observation | None:
     except (UnitRefusedError, *PINT_ERRORS):
         names = tuple(sorted({r.name for r in instance.refs()}))
         return _unchecked(view, instance, "is in a unit the unit check refuses", names)
+    shown = output(margin, unit)
+    if margin >= 0 and instance.unsummed:
+        return _unchecked(
+            view,
+            instance,
+            f"cannot be computed: it is {shown.value} {unit} without the heat of members that "
+            f"take in power and declare no heat_dissipation: {instance.loads_unsummed()}",
+            ("heat_dissipation",),
+        )
     if margin >= 0:
         return None
-    shown = output(margin, unit)
     terms = terms_of(view, instance)
     return Observation(
         outcome="fail",
@@ -101,6 +112,10 @@ def run(ctx: CheckContext) -> CheckRun:
     margins = [
         i for i in instances(view) if i.relation.name in MARGINS and _in_scope(view, i, touched)
     ]
-    observations = [o for o in (_judge(view, i) for i in margins) if o is not None]
-    evaluated = sum(1 for i in margins if not i.missing)
-    return CheckRun(tool=TOOL, evaluated=evaluated, observations=tuple(observations))
+    judged = [_judge(view, i) for i in margins]
+    # Evaluated means judged, as in the power check: a margin left unchecked was recorded and not
+    # compared, so it is not counted, and no pass is written over it.
+    evaluated = sum(1 for o in judged if o is None or o.outcome != "unchecked")
+    return CheckRun(
+        tool=TOOL, evaluated=evaluated, observations=tuple(o for o in judged if o is not None)
+    )

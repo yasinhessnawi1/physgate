@@ -30,6 +30,14 @@ It says why it stopped, and after how many drives, on one line of standard error
 signal during a drive ends the process in that drive's own handler, so no line is written for it
 then. Nothing is written to the run's record for a stop, so a run at level 4 is recorded as it
 was.
+
+A re-plan's call is made once per restart, never again. A command that ended before the restart
+the call was for, or a call the harness refused once it had ended, does not cost the module that
+restart: the rule's next pass makes it, in the same command if that drives again and in the next
+one if not. The module restarts under the answer the log holds of the rule's own re-plan, or under
+the old specification where that gave no answer or left no result on the log. An answer to a
+re-plan a person made is theirs to confirm: the rule's restart of that module is refused, and the
+module waits for them. A person's re-plan that gave no answer is spent, as the rule's own is.
 """
 
 from __future__ import annotations
@@ -51,17 +59,17 @@ from types import FrameType
 from typing import TypeVar
 
 from physgate.build.bom.sheet import SheetError
-from physgate.orchestrator import autonomy
+from physgate.orchestrator import autonomy, restart_rules
 from physgate.orchestrator.common import utc_now
 from physgate.orchestrator.credentials import remove_held_secrets
-from physgate.orchestrator.events import FindsRechecked, RuleApplied, read_events
+from physgate.orchestrator.events import Event, FindsRechecked, RuleApplied, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
 from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
 from physgate.orchestrator.record import RunRecord
-from physgate.orchestrator.replan import Called, Replanned, ReplanStore
-from physgate.orchestrator.replay import replay
+from physgate.orchestrator.replan import Called, Replanned, ReplanStore, call_dir
+from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.stop_signals import (
     STOP_SIGNALS,
@@ -229,7 +237,7 @@ def _decide(
 
 def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[str]]:
     from physgate.orchestrator.replan import replan_role  # noqa: PLC0415
-    from physgate.orchestrator.restart import restart_role  # noqa: PLC0415
+    from physgate.orchestrator.restart import replanned_line, restart_role  # noqa: PLC0415
 
     def restarted(subtask_id: str, *, dry_run: bool, sha256: str | None, replan: bool) -> str:
         done = restart_role(
@@ -265,24 +273,46 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             caller=ports.caller,
         )
 
+    def restart_one(state: RunState, events: Sequence[Event], subtask_id: str) -> str:
+        """Restart one owed module; what came of its re-plan, in the words of the rule's line.
+
+        A restart's re-plan is one call, never made again. Where it was made before, by an earlier
+        command, an earlier pass of this one or a person, what it left is used: its line on the
+        log, or its folder alone. The answer a person's gave is not the rule's to use, and
+        ``restart_role`` refuses it.
+        """
+        number = restart_rules.taken(state, subtask_id) + 1
+        line = replanned_line(events, subtask_id, number)
+        left = call_dir(run_dir, subtask_id, number)
+        answered, unanswered = False, "the re-plan gave no answer"
+        sha256: str | None = None
+        if line is not None:
+            answered = line.spec is not None
+        elif left.exists() or left.is_symlink():
+            # Cut off, or refused once it had ended: spent, and nothing of it is an answer.
+            unanswered = "the re-plan's call left no result on the log and is spent"
+            remove_left_credentials(run_dir)
+        else:
+            # The call's own stop: a signal during it stops its process and removes its
+            # credential before the command ends, as restart-role's does.
+            with on_stop_signals():
+                shown = replanned(subtask_id, dry_run=True, sha256=None)
+                made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
+            if made.restart is not None:
+                answered, sha256 = True, made.restart.sha256
+        if sha256 is None:
+            # Under the answer on the log; with none, under the old specification.
+            sha256 = restarted(subtask_id, dry_run=True, sha256=None, replan=answered)
+        restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered)
+        return "re-planned" if answered else unanswered
+
     def restart() -> list[str]:
         events = read_events(run_dir / "events.jsonl")
+        state = replay(events)
         done: list[str] = []
-        for subtask_id in autonomy.owed_restarts(replay(events), events):
+        for subtask_id in autonomy.owed_restarts(state, events):
             try:
-                # The call's own stop: a signal during it stops its process and removes its
-                # credential before the command ends, as restart-role's does.
-                with on_stop_signals():
-                    shown = replanned(subtask_id, dry_run=True, sha256=None)
-                    made = replanned(subtask_id, dry_run=False, sha256=shown.bound.sha256)
-                answered = made.restart
-                sha256 = (
-                    answered.sha256
-                    if answered is not None
-                    # The re-plan's call is spent with no answer: the restart is under the old one.
-                    else restarted(subtask_id, dry_run=True, sha256=None, replan=False)
-                )
-                restarted(subtask_id, dry_run=False, sha256=sha256, replan=answered is not None)
+                said = restart_one(state, events, subtask_id)
             except OrchestratorError as exc:
                 # Refused: said on a line of its own, which no count takes as a rule applied.
                 _emit(run_dir)(
@@ -294,13 +324,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
                 )
                 continue
             # Written once the restart is taken: a line names only a restart that was made.
-            _emit(run_dir)(
-                {
-                    "rule": "restart_replan",
-                    "subtask_id": subtask_id,
-                    "detail": "re-planned" if answered else "the re-plan gave no answer",
-                }
-            )
+            _emit(run_dir)({"rule": "restart_replan", "subtask_id": subtask_id, "detail": said})
             done.append(subtask_id)
         return done
 

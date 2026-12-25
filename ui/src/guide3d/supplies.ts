@@ -173,11 +173,14 @@ function solder(kit: Kit): void {
   kit.wire("tin", [[0, -6, 53], [22, -8, 58], [40, -12, 48], [48, -18, 24], [44, -30, 8], [28, -44, 3]], 1.5); // prettier-ignore
 }
 
+/**
+ * Ceramic ones, white and not clear. A guide's data names no kind, and of the two this is the
+ * one to be led to by a picture: it breaks a battery's short circuit, where a glass one may not.
+ */
 function fuses(kit: Kit): void {
   [-13, 0, 13].forEach((y, i) => {
     const x = (i - 1) * 4;
-    kit.bar("glass", 4.6, 28, [x, y, 5], "x", 36);
-    kit.wire("darkSteel", [[x - 14, y, 5], [x - 5, y, 5.6], [x + 5, y, 4.4], [x + 14, y, 5]], 0.55); // prettier-ignore
+    kit.bar("nylonPale", 4.6, 28, [x, y, 5], "x", 36);
     for (const side of [-1, 1]) {
       kit.bar("tin", 5, 9, [x + side * 17, y, 5], "x", 36);
       kit.bar("darkSteel", 5.05, 0.5, [x + side * 13.6, y, 5], "x", 36);

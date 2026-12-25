@@ -668,7 +668,8 @@ def replan_role(
             msg = "a re-plan's call is made with the run's credential, and none was given"
             raise RunStateError(msg, subtask=subtask_id)
         make = caller(config)
-        called = make(prompt, where, uuid.uuid4().hex)
+        # With its dashes: given the bare digits, the binary exits before a turn.
+        called = make(prompt, where, str(uuid.uuid4()))
         cause, detail, answer = called.cause, called.detail, called.answer
         with_change = None
         if answer is not None:

@@ -77,6 +77,8 @@ Size = Annotated[float, Field(gt=0, le=REACH_MM, allow_inf_nan=False)]
 Degrees = Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)]
 
 #: The pictures the app can draw of a bought part. The app's own list is held to this one.
+#: ``lipo_2s_xt60`` has the plug half with two holes, as battery packs do, and ``xt60_socket`` is
+#: the half that goes into it, with two pins. No name here is a half with holes on a board's side.
 Drawing = Literal[
     "arduino_micro",
     "balboa_board",
@@ -156,6 +158,7 @@ DRAWN_SIZES: Mapping[str, tuple[str, ...]] = {
 #: The tools and supplies the app draws. They are pictures only: one is no part of the build, has
 #: no size or place, and counts for nothing. Each is a general drawing of its kind. A multimeter
 #: is off, set to the sound it makes where two points are joined, or set to volts.
+#: The ``fuses`` are ceramic; no name here is a glass one.
 Supply = Literal[
     "battery_bag",
     "battery_charger",
