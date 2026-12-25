@@ -633,6 +633,8 @@ def test_the_checker_refuses_a_guide_without_the_check_at_the_plug(tmp_path: Pat
     mild = steps[at].model_copy(update={"warning": None})
     assert "word for word" in told([*steps[:at], mild, *steps[at + 1 :]])
     assert "word for word" in told([*steps[:at], *steps[at + 1 :], steps[at]])
+    early = steps[0].model_copy(update={"id": "early", "title": "Stop here", "stops": True})
+    assert "word for word" in told([early, *steps]), "nobody reads on after a stop"
 
 
 def test_the_checker_refuses_a_guide_that_does_not_ask_about_the_plug(tmp_path: Path) -> None:
@@ -673,6 +675,8 @@ def test_a_guide_is_never_believed_that_the_two_fit_without_both_numbers(tmp_pat
     for lacks in ({"pack": None}, {"robot": None}, {"name": None}, {"robot": "XT60H-F"}):
         assert asks in said(fits.model_copy(update=lacks))
     assert asks in said(None)
+    # The parts alone say so too, whatever the shopping list has.
+    assert plugs.joined_by(guide.parts, None) == "not_told"
     # A picture of the other half gives the lie to it.
     assert asks in said(guide.battery_plug, "xt60_holes")
     assert asks not in said(guide.battery_plug, "xt60_socket")

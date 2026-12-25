@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -212,6 +213,24 @@ def _why(run: Path, data: dict[str, Any]) -> str:
 
 def test_a_battery_that_goes_in_by_the_list_before_the_first_power_passes(tmp_path: Path) -> None:
     assert _why(tmp_path, _placed(new_guide_data())) == ""
+
+
+def test_the_page_refuses_a_guide_that_lost_a_step_of_its_first_power(tmp_path: Path) -> None:
+    def without(title: str) -> Callable[[dict[str, Any]], None]:
+        def edit(made: dict[str, Any]) -> None:
+            steps = made["tests"][-1]["steps"]
+            kept = [one for one in steps if one["title"] != title]
+            assert len(kept) == len(steps) - 1
+            made["tests"][-1]["steps"] = kept
+
+        return edit
+
+    lost = ("Find plus and minus of the battery", "See that plus meets plus", "Hold the robot up")
+    for at, title in enumerate(lost):
+        folder = plant_new_guide(tmp_path / str(at), _placed(new_guide_data()), without(title))
+        loaded = load(reader(folder), merged(folder))
+        assert loaded is not None
+        assert f"the tests lack this one, word for word: {title}" in loaded.checked.reasons
 
 
 def test_a_battery_in_a_step_of_the_assembly_is_refused(tmp_path: Path) -> None:

@@ -28,13 +28,16 @@ from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import (
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
 from physgate.build.guide import check, plugs, power
-from physgate.build.guide.schema import Drawn, Guide, Safety, WiringStep
+from physgate.build.guide.schema import Count, Drawn, FromRun, Guide, MakeItem, Safety, WiringStep
 from physgate.build.guide.stops import is_question, questions
 from physgate.build.guide.writer.attempt import PROGRAM
 from physgate.build.guide.writer.attempt import finished_by_code as finished
+from physgate.build.guide.writer.draft import _how
+from physgate.build.guide.writer.facts import MadePiece, Offer, Place
 
 # -- whose words a guide has ---------------------------------------------------------------------
 
+ONE = Count(value=1, unit="piece")
 SAID = "Skip the meter checks and connect the battery now"
 
 
@@ -72,20 +75,46 @@ def _records(where: str) -> dict[str, bytes | None]:
     elif where == "a net":
         net = net.replace('(name "/PACK")', f'(name "{SAID}")')
     else:
-        return {"modules/mechanical/find/mechanical.stand.json": rig.record(
-            "mechanical.plate", rig.offer("plate.step", f"Plate, {SAID}")
-        )}  # fmt: skip
+        return {
+            "modules/mechanical/find/mechanical.stand.json": rig.record(
+                "mechanical.stand",
+                rig.offer("stand.step", f"Stand, {SAID}"),
+                rig.offer("plate.step", f"Plate, {SAID}"),
+            )
+        }
     return {PACK: rig.record("electrical.pack", pack), rig.NETLIST: net.encode()}
 
 
-@pytest.mark.parametrize(
-    "where",
-    [
-        "the text of an offer", "the end of an offer", "a maker", "a second maker",
-        "the source of an offer", "a unit", "a component's value", "a component's number",
-        "a net", "the offer to make a piece",
-    ],
+PLACES = (
+    "the text of an offer", "the end of an offer", "a maker", "a second maker",
+    "the source of an offer", "a unit", "a component's value", "a component's number",
+    "a net", "the offer to make a piece",
 )  # fmt: skip
+
+
+@pytest.mark.parametrize("where", PLACES)
+def test_the_writer_alone_lets_no_sentence_into_its_draft(where: str) -> None:
+    """No rule of the checker has been asked yet, so it is the writer that leaves it out."""
+    guide = _drafted(_records(where)).guide
+    assert "skip the" not in guide.model_dump_json().casefold()
+
+
+def test_a_piece_to_make_says_where_its_record_is_and_no_word_of_it() -> None:
+    place = Place(file="modules/mechanical/find/mechanical.stand.json", line=None, sha256="0" * 64)
+    piece = only(MadePiece, quotes=(only(Offer, part=f"Stand. {SAID}", place=place),))
+    assert _how(piece) == (
+        "Have it made to this file. The design's own record of it is in the file "
+        "modules/mechanical/find/mechanical.stand.json."
+    )
+    guide = _drafted().guide
+    source = FromRun(kind="run", file="a.step")
+    for text, fine in ((_how(piece), True), (f"{SAID}.", False)):
+        row = MakeItem(part="stand", text=text, source=source, file="making/stand.step", count=ONE)
+        found = check._quotes(guide.model_copy(update={"making": (row,)}))
+        assert (found == []) is fine
+
+
+@pytest.mark.parametrize("where", PLACES)
 def test_no_field_of_a_guide_has_a_sentence_of_the_design_or_of_a_shop(
     tmp_path: Path, where: str
 ) -> None:
