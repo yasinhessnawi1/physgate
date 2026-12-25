@@ -345,7 +345,7 @@ def _criteria(spec: str) -> dict[str, list[str]]:
     blank = False
     current: list[str] | None = None
     for line in spec.splitlines():
-        mark = _FENCE.match(line)
+        mark = _FENCE.fullmatch(line)
         fenced = bool(fence or mark)
         if fence:
             if mark and mark["mark"].startswith(fence) and not mark["info"].strip():
@@ -365,7 +365,7 @@ def _criteria(spec: str) -> dict[str, list[str]]:
         if not line.strip():
             blank = True
             continue
-        if not fenced and _DRAWN.match(line):
+        if not fenced and _DRAWN.fullmatch(line):
             continue
         numbered = _WORDED.match(line) if section else None
         if numbered:
