@@ -112,7 +112,10 @@ def the(parts: Iterable[tuple[Part, int | None]]) -> str:
 #: The side of a picture of the wiring that is no part.
 SHARED = "the shared joints"
 #: What the guide itself calls the end of a part: a leg, the end of a fuse, a wire by its colour.
-_OWN_PIN = re.compile(r"(?:plus|minus) leg|(?:end|leg) \S{1,6}|[a-z]+ wire")
+_OWN_PIN = re.compile(
+    r"(?:plus|minus) (?:contact|leg)|contact marked [+\u2212]|(?:end|leg) \S{1,6}|[a-z]+ wire"
+    r"|contact \S{1,8}, its mark not recorded"
+)
 
 
 def quoted(name: str) -> str:
@@ -125,6 +128,20 @@ def pin_said(name: str) -> str:
     if re.match(r"(?:end|leg) ", name):
         return name
     return f"the {name}" if _OWN_PIN.fullmatch(name) else quoted(name)
+
+
+#: What stands in the guide in the place of a design's or a shop's own words, which are never shown.
+IN_THE_FILE = r"in the file [A-Za-z0-9_./-]{1,256}(?:, line \d+)?"
+USED = "The design uses it. Its own record of it is {where}."
+RECORDED = "The design's own record of it is {where}"
+NO_RECORD = "The design uses it, and none of its shopping records names one to buy."
+MADE = "Have it made to this file. The design's own record of it is {where}."
+MADE_UNSAID = "Cut and bend it to this file. The design does not record how it is to be made."
+
+
+def where_said(file: str, line: int | None) -> str:
+    """Where in the run's files a thing is described."""
+    return f"in the file {file}" + ("" if line is None else f", line {line}")
 
 
 def begun(text: str) -> str:

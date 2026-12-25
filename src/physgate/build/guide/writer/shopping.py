@@ -18,6 +18,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import PurePosixPath
 from typing import Literal
 
+from physgate.build.guide.stops import tells_of_power
+from physgate.build.guide.words import is_company
 from physgate.build.guide.writer import safety
 from physgate.build.guide.writer.facts import (
     Figure,
@@ -49,6 +51,8 @@ _NUMBER = re.compile(rb'(?<!\\)"part_number"\s*:\s*("(?:[^"\\]|\\.)*")?')
 _PAGE = re.compile(r"(?:https://)?((?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s,;)]+)", re.IGNORECASE)
 _FILAMENT = re.compile(r"\bfilament\b", re.IGNORECASE)
 _IN_MODULE = 4
+#: What a unit looks like, in a text that a guide prints.
+_UNIT = re.compile(r"[^\s\u201c\u201d]{1,12}")
 Standing = Literal["wired", "counted", "first", "other"]
 _RANKS: tuple[Standing, ...] = ("wired", "counted", "first", "other")
 
@@ -234,7 +238,8 @@ def makers_of(said: Iterable[str]) -> tuple[str, ...]:
 
 def _two_things(about: str, name: str, held: tuple[Figure, ...], places: tuple[Place, ...]) -> Gap:
     said = " and ".join(
-        f"{one.value:g} {one.unit}" for one in sorted(held, key=lambda one: (one.unit, one.value))
+        f"{one.value:g} {one.unit if _UNIT.fullmatch(one.unit) else 'of a unit that is none'}"
+        for one in sorted(held, key=lambda one: (one.unit, one.value))
     )
     return Gap(
         kind="conflict",
@@ -319,9 +324,11 @@ def shopping_of(
         why = (
             "the wiring gives it no part number"
             if part.part_number is None
-            else f"the wiring calls it {part.part_number}, which is more than one part number"
+            else "the wiring gives it more than one part number"
             if named
             else f"no find record names its part number {part.part_number}"
+            if re.fullmatch(r"[\w./+-]{1,40}", part.part_number)
+            else "no find record names the part number that the wiring gives it"
         )
         gaps.append(Gap(kind="not_recorded", about=part.ref, text=why, places=(part.place,)))
     # A part number is one thing to buy, whoever its records say makes it.
@@ -365,8 +372,9 @@ def shopping_of(
         offers = tuple(held[number])
         by = makers_of(makers[number])
         if len(by) > 1:
-            text = (
-                f"the run names {len(by)} makers of it, and does not say which: {' and '.join(by)}"
+            names = [one for one in by if is_company(one) and not tells_of_power(one)]
+            text = f"the run names {len(by)} makers of it, and does not say which" + (
+                f": {' and '.join(names)}" if len(names) == len(by) else ""
             )
             places = tuple(one.place for one in offers)
             gaps.append(Gap(kind="conflict", about=number, text=text, places=places))

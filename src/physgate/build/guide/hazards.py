@@ -49,6 +49,9 @@ SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     )
 )
 
+#: What is said of a battery itself, and only in a step that has one.
+OF_A_BATTERY: frozenset[str] = frozenset(said for _, said in SAID[:2])
+
 
 def dangers(text: str) -> tuple[str, ...]:
     """The guide's own sentences on the dangers that ``text`` speaks of."""

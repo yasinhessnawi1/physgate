@@ -28,6 +28,7 @@ import whole_run_rig as whole
 from scripted_session import LIMITED, SETTINGS, Clock, Say, ScriptedSession
 
 from physgate.build.guide.folder import GUIDE_FILE, guide_of
+from physgate.build.guide.power import BY_CODE
 from physgate.build.guide.progress import (
     A_FOLDER,
     GONE,
@@ -56,7 +57,7 @@ from physgate.build.guide.writer.attempt import (
     finished_by_code,
 )
 from physgate.build.guide.writer.call import Writer, limits, open_work
-from physgate.build.guide.writer.fixed import BY_CODE, DOUBT
+from physgate.build.guide.writer.fixed import DOUBT
 from physgate.build.guide.writer.prompts import DATA
 from physgate.build.guide.writer.record import read_cost
 from physgate.build.guide.writer.sections import About, Building, Telling, schema_of

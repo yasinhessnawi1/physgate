@@ -16,12 +16,13 @@ from dataclasses import dataclass, field, replace
 from itertools import product
 from typing import Literal
 
+from physgate.build.guide.said import is_power, short_name
 from physgate.build.guide.schema import Cylinder, Part
 from physgate.build.guide.solids import Placed, Vec, plus, turned
 from physgate.build.guide.stops import drawing_of, is_strap
+from physgate.build.guide.words import is_joint
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import NUTS, SCREWS, Resolved
-from physgate.build.guide.writer.said import is_power, short_name
 from physgate.build.guide.writer.tables import (
     Listed,
     TableRow,
@@ -44,7 +45,6 @@ from physgate.build.guide.writer.tables import (
     tightened,
     turned_back,
 )
-from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources
 
 Form = Literal["nut", "nut_in_pocket", "metal", "plastic", "set", "unknown"]
@@ -510,24 +510,10 @@ def _not_named(unnamed: Sequence[Listed]) -> list[tuple[str, str, str]]:
     ]
 
 
-#: What a table's name for a joint may have between its nouns.
-_WHERE = frozenset({"and", "far", "near", "to"})
-
-
 def _plain_label(label: str, parts: Iterable[Part]) -> str:
-    """A table's own name for a joint, where it says no more than a number and names of parts.
-
-    Its words are those of the guide's own parts, as "pan" of a pan plate, and names of things in
-    :mod:`.words`: with no verb and no "not" among them, it can tell nobody to do anything. Any
-    other name is empty.
-    """
+    """A table's own name for a joint, where it is one (:func:`.words.is_joint`); empty if not."""
     name = " ".join(label.replace("_", " ").split())
-    known = {word for one in parts for word in re.findall(r"[a-z]+", one.name.lower())}
-    words = re.sub(r"^J\d{1,2}\b ?", "", name).lower().split()
-    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and all(
-        one in _WHERE or one in known or is_name(one) for one in words
-    )
-    return name if fits else ""
+    return name if is_joint(name, [one.name for one in parts]) else ""
 
 
 def _called(one: Listed) -> str:

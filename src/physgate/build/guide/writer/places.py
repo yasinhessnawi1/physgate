@@ -71,6 +71,7 @@ from physgate.build.guide.solids import (
     turned,
 )
 from physgate.build.guide.stops import ON_WIRES
+from physgate.build.guide.words import is_name
 from physgate.build.guide.writer.catalogue import (
     CATALOGUE,
     Entry,
@@ -121,7 +122,6 @@ from physgate.build.guide.writer.references import (
 from physgate.build.guide.writer.safety import head_of, judge, worst
 from physgate.build.guide.writer.spaces import length, position, space_of, turn
 from physgate.build.guide.writer.tables import in_one, names_two, several_in, size_said
-from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 # -- what comes out ------------------------------------------------------------------------------

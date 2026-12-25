@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from physgate.build.guide.check import OVERLAP_MM3, TOUCH_MM
+from physgate.build.guide.said import begun, in_sentence, is_power, short_name, the
 from physgate.build.guide.schema import Id, Part
 from physgate.build.guide.solids import Placed, touches
 from physgate.build.guide.stops import drawing_of, is_washer
@@ -37,7 +38,6 @@ from physgate.build.guide.writer.meets import (
 )
 from physgate.build.guide.writer.meshes import sides_of
 from physgate.build.guide.writer.places import NUTS
-from physgate.build.guide.writer.said import begun, in_sentence, is_power, short_name, the
 from physgate.build.guide.writer.views import way_in
 
 Verb = Literal[

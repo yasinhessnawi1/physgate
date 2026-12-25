@@ -153,7 +153,7 @@ class Judged(_Held):
     rating: Figure | None = None
     #: What its sources say the rating is, where they disagree: none of it is stated then.
     over: tuple[Figure, ...] = ()
-    #: The most direct current a fuse can cut off, and the most a battery gives.
+    #: The most direct current a fuse can cut off, and what a battery gives when its lines touch.
     breaks: Figure | None = None
     can_give: Figure | None = None
     #: The nets a polarised capacitor's plus and minus legs go to.

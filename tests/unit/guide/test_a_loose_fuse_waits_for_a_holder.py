@@ -16,13 +16,13 @@ from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _part
 
-from physgate.build.guide import check
+from physgate.build.guide import check, power
+from physgate.build.guide.power import NO_HOLDER_YET, NO_SOLDER
+from physgate.build.guide.said import pin_said
 from physgate.build.guide.schema import Drawn, Guide
 from physgate.build.guide.stops import bare_fuses, is_question, questions
 from physgate.build.guide.writer import fixed
-from physgate.build.guide.writer.fixed import NO_HOLDER_YET, NO_SOLDER
 from physgate.build.guide.writer.joints import Held
-from physgate.build.guide.writer.said import pin_said
 
 RECORD = ".physgate/find/electrical.fuse.json"
 
@@ -147,10 +147,10 @@ def test_the_joints_to_it_wait_for_a_holder(guide: Guide) -> None:
             assert (one.text or "").startswith(NO_HOLDER_YET)
             assert "Once you have a holder, join end" in (one.text or "")
     # It is asked again of what was written already, and says the same.
-    again = fixed.with_wiring(fixed.with_wiring(guide))
+    again = power.with_wiring(power.with_wiring(guide))
     assert again.wiring == guide.wiring
     # With a holder they are joints as all others.
-    held = fixed.with_wiring(_with_holder(guide))
+    held = power.with_wiring(_with_holder(guide))
     for one in held.wiring:
         if name in (one.left_part, one.right_part) and not battery & {
             one.left_part,
@@ -166,8 +166,8 @@ def test_a_joint_to_a_fuse_is_marked_as_one_that_waits_and_no_other_is(tmp_path:
     fuse = next(one for one in lamp.parts if one.safety and one.safety.category == "fuse")
     loose = fuse.model_copy(update={"drawn": only(Drawn, name="cartridge_fuse", sizes={})})
     parts = tuple(loose if one.id == fuse.id else one for one in lamp.parts)
-    before = {one.id: one.stops for one in fixed.with_wiring(lamp).wiring}
-    after = fixed.with_wiring(lamp.model_copy(update={"parts": parts})).wiring
+    before = {one.id: one.stops for one in power.with_wiring(lamp).wiring}
+    after = power.with_wiring(lamp.model_copy(update={"parts": parts})).wiring
     waits = {one.id for one in after if one.stops and not before[one.id]}
     assert waits == {
         one.id for one in after if fuse.id in (one.left_part, one.right_part) and not before[one.id]
@@ -186,7 +186,7 @@ def test_the_checks_with_the_meter_wait_for_the_holder_and_use_another_end(guide
     # Its second end is on a line that has other pins, so no tip is held on the fuse there.
     (net,) = [one for one in guide.power_nets if one.name == "+5V"]
     assert "fuse" not in (net.at or "")
-    held = fixed.checks(_with_holder(guide))
+    held = power.checks(_with_holder(guide))
     assert held is not None
     assert "see that the fuse is in its place" in held.steps[look].text
 
@@ -199,7 +199,7 @@ def test_the_checker_refuses_a_guide_that_forgets_the_holder(guide: Guide) -> No
         for one in guide.wiring
     )
     wrong = " ".join(check._stops(guide.model_copy(update={"wiring": wiring})))
-    assert "joins a loose fuse that has no holder, and does not wait" in wrong
+    assert "joins a loose fuse that has no holder, and does not say that it waits" in wrong
     first = guide.instances[0]
     comes = first.model_copy(update={"id": "fuse_1", "part": name})
     move = guide.assembly[0].arrivals[0].model_copy(update={"instances": ("fuse_1",)})

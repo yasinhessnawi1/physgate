@@ -474,10 +474,11 @@ class Safety(_Held):
     #: The rating the design states; none where it states none, and the guide then says so.
     rating: Figure | None = None
     polarity: Polarity | None = None
-    #: The most direct current a fuse can cut off, by the design's records; none where they do not
-    #: say it, or say it of alternating current alone.
+    #: The most direct current a fuse can cut off, by a figure of the design's records that says it
+    #: is of direct current; none where no figure says so.
     breaks: Figure | None = None
-    #: The most current a battery gives, by the design's records.
+    #: What a battery gives when its two lines touch, by a figure of the design's records that says
+    #: it is the short-circuit current. What a battery may give in use is another figure.
     can_give: Figure | None = None
 
     @model_validator(mode="after")
@@ -1132,15 +1133,20 @@ class Listed(_Held):
     what: Line
 
 
+#: The halves of a battery plug that are known by their number: AMASS's own part numbers.
+PlugNumber = Literal["XT60-F", "XT60-M", "XT60H-F", "XT60H-M"]
+
+
 class BatteryPlug(_Held):
     """The robot's own plug for the battery, as the design's records have it."""
 
     #: What the pictures of the wiring call it; none where the design lists none.
     name: Line | None
-    #: Whether it goes together with the plug of a LiPo pack, which has the half of an XT60 pair
-    #: with two holes: ``fit`` where the robot has the half with pins, ``same`` where it has the
-    #: one with holes too, ``not_told`` where the records do not say. None of any other battery.
-    halves: Literal["fit", "not_told", "same"] | None
+    #: The half that the battery has and the half that the robot has, each by its maker's own part
+    #: number in the records; none where they name no such number, or more than one. Whether the two
+    #: go together is worked out from these (:func:`.plugs.joined`), and is never stated.
+    pack: PlugNumber | None = None
+    robot: PlugNumber | None = None
 
 
 class Guide(_Held):
@@ -1189,8 +1195,13 @@ class Guide(_Held):
     wiring_rule_warnings: Annotated[tuple[RuleWarning, ...], Field(max_length=100)] = ()
     #: The nets that feed something, each checked with a meter before any power.
     power_nets: Annotated[tuple[PowerNet, ...], Field(max_length=50)] = ()
-    #: None where the design has no such plug, or no battery.
+    #: What is known of how the battery is joined to the robot. None where the design has no
+    #: battery, or has cells that lie in a holder; in any other guide with a battery, none is a
+    #: question.
     battery_plug: BatteryPlug | None = None
+    #: The lines that battery power reaches and that no check with the meter covers, by the names
+    #: the guide has for them.
+    unmeasured: Annotated[tuple[Line, ...], Field(max_length=50)] = ()
     #: The parts with a danger in how they are powered that the design's wiring list leaves out.
     unwired: Annotated[tuple[Id, ...], Field(max_length=50)] = ()
     #: How the wires are joined; none where the design does not record it.
@@ -1252,6 +1263,7 @@ _ADDED = frozenset(
         "safety",
         "sized",
         "stops",
+        "unmeasured",
         "unplaced",
         "unshown",
         "unsure",

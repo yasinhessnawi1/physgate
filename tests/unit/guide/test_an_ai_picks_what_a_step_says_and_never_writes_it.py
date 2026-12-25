@@ -23,6 +23,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _at
 
 from physgate.build.guide.check import touching
 from physgate.build.guide.folder import GUIDE_FILE
+from physgate.build.guide.said import is_power, several, the
 from physgate.build.guide.schema import (
     Box,
     Drawn,
@@ -34,6 +35,7 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.stops import is_question
+from physgate.build.guide.words import NAMES, WORDS, is_name, named, unlisted
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import (
     Action,
@@ -51,10 +53,8 @@ from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.meets import lies_on
 from physgate.build.guide.writer.prompts import ASSEMBLY, PLACES, _wording
 from physgate.build.guide.writer.quantities import FIGURES, Reading, ReadingError, quantity
-from physgate.build.guide.writer.said import is_power, several, the
 from physgate.build.guide.writer.sections import Building, Placing
 from physgate.build.guide.writer.steps import Assembly, Ordered
-from physgate.build.guide.writer.words import NAMES, WORDS, is_name, named, unlisted
 from physgate.build.guide.writer.work import Sources
 
 SENTENCES = (
@@ -827,7 +827,7 @@ def test_what_floats_is_told_with_what_it_does_touch() -> None:
         schema_="2",
         shopping=(),
     )
-    building = Building(SimpleNamespace(guide=guide), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
+    building = Building(SimpleNamespace(guide=guide, said={}), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     steps = tuple(
         SimpleNamespace(
             id=f"step_{n}", arrivals=(SimpleNamespace(instances=names),), aside=(), moves=()
@@ -924,7 +924,7 @@ def _beside(*steps: dict[str, Any]) -> tuple[tuple[Any, ...], list[str]]:
         schema_="2",
         shopping=(),
     )
-    draft_ = SimpleNamespace(guide=guide)
+    draft_ = SimpleNamespace(guide=guide, said={})
     building = Building(draft_, resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     building.__dict__["_held"] = Held(kinds={one: one for one in MAST_SOLIDS})
     given = Assembly.model_validate_json(json.dumps({"steps": steps}))

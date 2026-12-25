@@ -16,7 +16,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 
-from physgate.build.guide.plugs import DEAD_SWITCH, asked
+from physgate.build.guide.plugs import asked
 from physgate.build.guide.schema import (
     RATED,
     AssemblyStep,
@@ -216,10 +216,8 @@ def tells_of_power(line: str) -> bool:
     """Whether a line tells its reader to give the build power, or to put its battery in.
 
     Each clause is asked by itself, so that no "do not" in one of them covers the next. A name in
-    quotes is the design's own label and no word of the line. The one line of a check that puts a
-    switch on while the battery is out gives no power.
+    quotes is the design's own label and no word of the line.
     """
-    line = line.replace(DEAD_SWITCH, "")
     said = re.sub(r"\u201c[^\u201d]*\u201d", "it", line.casefold())
     for clause in _CLAUSES.split(_HOLDS_ONE.sub("part", said)):
         found = _LIVE_WORDS.search(clause)

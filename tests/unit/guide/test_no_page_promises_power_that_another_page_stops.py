@@ -7,11 +7,12 @@ from typing import Any
 import guide_writer_rig as rig
 import pytest
 import whole_run_rig as whole
+from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted, _wired
 
-from physgate.build.guide import check
-from physgate.build.guide.schema import RATED, Count, Figure, Guide, Part, Safety
+from physgate.build.guide import check, plugs, power
+from physgate.build.guide.schema import RATED, Count, Drawn, Figure, Guide, Part, Safety
 from physgate.build.guide.warnings import connects, gives_power, required, warned
 from physgate.build.guide.writer import fixed, names
 from physgate.build.guide.writer.attempt import PROGRAM
@@ -19,16 +20,16 @@ from physgate.build.guide.writer.attempt import PROGRAM
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
-    return whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
+    return whole.battery_known(whole.settled(_attempt(tmp_path, *_good().values())[0].guide))
 
 
 def _written(guide: Guide, told: bool) -> Guide:  # noqa: FBT001
     """``guide`` with the fixed pages written anew, its power all stated or not."""
     battery = next(one.id for one in guide.parts if gives_power(one))
     held = guide.model_copy(update={"unwired": () if told else (battery,)})
-    assert bool(fixed.unknown(held)) is not told
-    held = fixed.with_wiring(held)
-    program, tests = fixed.program(held, PROGRAM, own_way=False), fixed.tests(held)
+    assert bool(power.unknown(held)) is not told
+    held = power.with_wiring(held)
+    program, tests = power.program(held, PROGRAM, own_way=False), power.tests(held)
     return held.model_copy(update={
         "program": () if program is None else (program,),
         "tests": () if tests is None else (tests,),
@@ -81,7 +82,7 @@ def test_a_joint_that_waits_is_never_followed_by_how_to_join_it(
         assert one.text is not None
         assert one.text.startswith("Do not make this joint")
         assert "Join " not in one.text
-        assert ("What goes together then" in one.text) is told
+        assert plugs.LEADS in one.text
 
 
 def test_whatever_says_stop_or_not_yet_is_marked_so_and_nothing_else_is(guide: Guide) -> None:
@@ -94,6 +95,7 @@ def test_whatever_says_stop_or_not_yet_is_marked_so_and_nothing_else_is(guide: G
 
 
 def test_the_checker_refuses_a_joint_of_the_power_that_does_not_say_it_waits(guide: Guide) -> None:
+    guide = _written(guide, told=True)
     assert check._stops(guide) == []
     ticked = tuple(one.model_copy(update={"stops": False}) for one in guide.wiring)
     found = check._stops(guide.model_copy(update={"wiring": ticked}))
@@ -144,10 +146,21 @@ def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
             rating=Figure(value=volts, unit="V"),
             can_give=Figure(value=20.0, unit="A"),
         )
-        return one.model_copy(update={"safety": safety, "count": Count(value=count, unit="piece")})
+        cell = only(Drawn, name="round_cell", sizes={}) if category == "battery" else None
+        many = Count(value=count, unit="piece")
+        return one.model_copy(update={"safety": safety, "count": many, "drawn": cell})
 
-    parts = tuple(rated(one) if gives_power(one) else one for one in guide.parts)
-    held = fixed.tests(guide.model_copy(update={"parts": parts, "unwired": ()}))
+    # What several cells give together is in no record, so a fuse behind them leaves a question.
+    fuse = Safety(category="none")
+    parts = tuple(
+        rated(one)
+        if gives_power(one)
+        else one.model_copy(update={"safety": fuse})
+        if each and one.safety is not None and one.safety.category == "fuse"
+        else one
+        for one in guide.parts
+    )
+    held = power.tests(guide.model_copy(update={"parts": parts, "unwired": ()}))
     assert held is not None
     finds = next(one for one in held.steps if one.title.startswith("Find plus"))
     assert finds.right_when is not None
@@ -171,7 +184,7 @@ def test_a_source_of_power_without_a_category_waits_like_a_battery(kind: str) ->
     waits = [one for one in guide.wiring if part.id in (one.left_part, one.right_part)]
     assert waits
     assert all(one.stops for one in waits)
-    assert any("Power source" in one for one in fixed.unknown(guide))
+    assert any("Power source" in one for one in power.unknown(guide))
 
 
 # -- what a sentence calls a part ----------------------------------------------------------------
@@ -184,13 +197,13 @@ FUSE = Safety(category="fuse", rating=Figure(value=2, unit="A"))
     ("name", "safety", "said", "left_open"),
     [
         ("SAFE pack you may leave plugged in", Safety(category="lithium_battery"),
-         "Battery (“SAFE pack you may leave plugged in”)", "what its name says"),
-        ("Fuse 10 A", FUSE, "Fuse (“Fuse 10 A”)", "its record states 2 A"),
+         "Battery", "what its name says"),
+        ("Fuse 10 A", FUSE, "Fuse (“Fuse 10 A”)", "which states 2 A"),
         ("Fuse 2 A", FUSE, None, None),
         ("Fuse 2000 mA", FUSE, None, None),
         ("12 V mains", Safety(category="none"), "Part “12 V mains”", "what its name says"),
         ("Tilt support", None, None, None),
-        ("Hold it", None, "Part “Hold it”", None),
+        ("Hold it", None, "Part", None),
     ],
 )  # fmt: skip
 def test_a_name_of_the_run_is_a_label_and_the_sentence_says_what_the_part_is(
@@ -269,8 +282,8 @@ def test_a_rating_the_design_does_not_state_ends_the_tests_before_any_power(
         update={"id": "unrated", "name": "Thing", "safety": Safety(category=category)}
     )
     held = guide.model_copy(update={"parts": (*guide.parts, unrated), "unwired": ()})
-    assert [one for one in fixed.unknown(held) if "the rating of these: Thing" in one]
-    tests = fixed.tests(held)
+    assert [one for one in power.unknown(held) if "the rating of these: Thing" in one]
+    tests = power.tests(held)
     assert tests is not None
     assert tests.steps[-1].title.startswith("Stop here")
     assert "the rating of these: Thing" in tests.steps[-1].text
@@ -283,10 +296,10 @@ def test_a_build_whose_voltage_can_kill_is_given_nothing_to_measure_or_to_connec
     mains = guide.parts[0].model_copy(update={"id": "mains", "safety": Safety(category="mains")})
     held = guide.model_copy(update={"parts": (*guide.parts, mains)})
     assert held.wiring
-    assert fixed.checks(guide) is not None
-    assert fixed.checks(held) is None
-    assert fixed.tests(held) is None
-    assert fixed.program(held, PROGRAM, own_way=False) is None
+    assert power.checks(guide) is not None
+    assert power.checks(held) is None
+    assert power.tests(held) is None
+    assert power.program(held, PROGRAM, own_way=False) is None
 
 
 def _texts(held: Any) -> list[str]:  # noqa: ANN401
@@ -296,7 +309,7 @@ def _texts(held: Any) -> list[str]:  # noqa: ANN401
     return [text for one in each for text in _texts(one)]
 
 
-def test_a_name_that_is_a_promise_stands_in_quotes_wherever_the_guide_prints_it(
+def test_a_name_that_is_a_promise_stands_nowhere_in_the_guide_and_is_an_open_point(
     tmp_path: Any,  # noqa: ANN401
 ) -> None:
     claim = "SAFE LiPo pack you may leave plugged in"
@@ -306,10 +319,9 @@ def test_a_name_that_is_a_promise_stands_in_quotes_wherever_the_guide_prints_it(
     )
     changed: dict[str, bytes | None] = {".physgate/find/electrical.pack.json": record}
     guide = _attempt(tmp_path, *_good().values(), changed=changed)[0].guide
-    said = [one for one in _texts(guide.model_dump(mode="json")) if claim in one]
-    assert len(said) > 3, "the guide names the battery in more than one place"  # noqa: PLR2004
-    for one in said:
-        assert one.count(claim) == one.count(f"“{claim}”"), one
+    said = _texts(guide.model_dump(mode="json"))
+    assert not [one for one in said if "SAFE" in one or "leave plugged in" in one]
+    assert any("Battery PACK-7V4" in one for one in said)
     assert any("what its name says" in one.title for one in guide.open_points)
 
 
@@ -331,7 +343,7 @@ def test_a_guide_without_steps_promises_no_first_power_up(guide: Guide) -> None:
     assert "does not have the steps" in held.wiring_checks.steps[-1].text
     assert all("Do not make this joint." in (one.text or "") for one in _live(held))
     assert not connects(held)
-    assert fixed.power_is_told(held) is connects(held)
+    assert power.power_is_told(held) is connects(held)
 
 
 @pytest.mark.parametrize("told", [True, False])
@@ -340,4 +352,4 @@ def test_the_page_and_the_warnings_agree_on_whether_power_comes(
     told: bool,  # noqa: FBT001
 ) -> None:
     held = _written(guide, told)
-    assert fixed.power_is_told(held) is connects(held) is told
+    assert power.power_is_told(held) is connects(held) is told

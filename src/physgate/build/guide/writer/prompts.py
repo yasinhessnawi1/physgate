@@ -10,8 +10,10 @@ import json
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
+from physgate.build.guide.said import is_power
 from physgate.build.guide.schema import DRAWN_SIZES, Guide
 from physgate.build.guide.solids import Bounds, MeshError, bounds_of
+from physgate.build.guide.words import SO_ONLY, WORDS
 from physgate.build.guide.writer import catalogue
 from physgate.build.guide.writer.facts import Collected
 from physgate.build.guide.writer.joints import Held
@@ -23,8 +25,6 @@ from physgate.build.guide.writer.meshes import (
 )
 from physgate.build.guide.writer.places import Resolved
 from physgate.build.guide.writer.quantities import FIGURES, SETTINGS, Known
-from physgate.build.guide.writer.said import is_power
-from physgate.build.guide.writer.words import SO_ONLY, WORDS
 from physgate.build.guide.writer.work import Sources, Work, WorkError
 
 #: The most of the run's files one section is sent.

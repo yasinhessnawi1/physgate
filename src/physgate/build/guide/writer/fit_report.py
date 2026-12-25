@@ -17,23 +17,25 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from physgate.build.guide.schema import Found, FoundAfter, FromFitCheck, Guide
+from physgate.build.guide.said import several
+from physgate.build.guide.schema import MOST_LINES, Found, FoundAfter, FromFitCheck, Guide
 from physgate.build.guide.solids import Placed, Vec
 from physgate.build.guide.stops import ASK, FIRST, FOUND_STOPS, on_wires
+from physgate.build.guide.words import is_known
 from physgate.build.guide.writer.facts import MadePiece
-from physgate.build.guide.writer.said import several
-from physgate.build.guide.writer.words import is_known
 from physgate.build.guide.writer.work import Work
 
 FORMAT = "physgate.assembly_fit/1"
 MAX_BYTES = 4 * 1024 * 1024
 FOUND = FromFitCheck(kind="found_after_the_run_by_a_fit_check")
+#: The longest line a page takes.
+MOST_TEXT = 1200
 #: How many findings a guide holds.
 MOST = 100
 #: How near a part's solid the point of a finding must lie for the part to be meant.
@@ -511,6 +513,21 @@ def _words(held: list[Finding], what: Found, *, meant: bool) -> tuple[str, str]:
     return f"{first} cuts into {second}", f"{text} {NOT_YET}"
 
 
+#: The first line of a step at which the check found what nobody may build past.
+FOUND_HERE = (
+    f"Stop here. {ASK} what to do about what a check found at this step, {FIRST}. What it found "
+    "stands beside this step."
+)
+
+
+def _asked_first(text: Sequence[str]) -> tuple[str, ...]:
+    """``text`` of a step with that question before all its work, and in no more lines than fit."""
+    if len(text) < MOST_LINES:
+        # One line stops the reader, and each after it only asks.
+        return (FOUND_HERE, *(line.removeprefix("Stop here. ") for line in text))
+    return (f"{FOUND_HERE} {text[0]}"[:MOST_TEXT], *text[1:])
+
+
 def with_findings(guide: Guide, report: FitReport, solids: dict[str, Placed]) -> Guide:
     """``guide`` with what the report found, alike findings together.
 
@@ -552,7 +569,9 @@ def with_findings(guide: Guide, report: FitReport, solids: dict[str, Placed]) ->
         update={
             "found_after": tuple(found),
             "assembly": tuple(
-                one.model_copy(update={"stops": True, "link": None}) if one.id in at else one
+                one.model_copy(update={"stops": True, "link": None, "text": _asked_first(one.text)})
+                if one.id in at
+                else one
                 for one in guide.assembly
             ),
         }

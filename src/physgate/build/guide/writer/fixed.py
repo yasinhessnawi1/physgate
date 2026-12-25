@@ -13,12 +13,6 @@ Where the facts in them come from, each page read in December 2026:
   Nickel Metal Hydride Handbook and Application Manual (NiMH02.01), "Care and Handling"
 - not to solder on a battery, not to mix kinds or old and new, and what a cell put in the wrong way
   round does: Toshiba, https://www.toshiba-lifestyle.com/jp/batteries-other-en/precautions
-- the black lead belongs in COM and the red one in V, never in A, and a minus sign shows that the
-  tips are the other way round: Fluke, "How to Measure DC Voltage with a Digital Multimeter"
-- continuity is tested with no power, and a large capacitor makes one short sound: Adafruit,
-  https://learn.adafruit.com/multimeters/continuity
-- the shape of an XT60 plug keeps it from going in the wrong way round: SparkFun,
-  https://www.sparkfun.com/xt60-connectors-male-female-pair.html
 - the gears in a motor can break when its shaft is turned from outside: a reply of the maker
   Pololu, https://forum.pololu.com/t/25d-37d-gearmotors-reverse-mechanical-input/7026
 
@@ -37,51 +31,54 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from physgate.build.guide import plugs
+from physgate.build.guide.power import (
+    BATTERIES,
+    BATTERY_FIRE,
+    BY_CODE,
+    NO_SOLDER,
+    Steps,
+    is_of,
+    shows,
+)
+from physgate.build.guide.said import (
+    begun,
+    in_sentence,
+    is_power,
+    several,
+    short_name,
+    the,
+)
 from physgate.build.guide.schema import (
     MOST_LINES,
-    RATED,
     Above,
     Angle,
     DoList,
-    DoStep,
     Guide,
     Note,
     Part,
     PointArrow,
     Safety,
-    SafetyCategory,
     ShoppingItem,
     Shown,
     ShownBuild,
-    ShownPart,
     ShownSupply,
     Supply,
     Trouble,
-    WiringStep,
-    WrittenByCode,
 )
 from physgate.build.guide.stops import (
     ASK,
     BATTERY_IN,
     FIRST,
-    MOTORS_UNCHECKED,
-    bare_fuses,
-    batteries_in,
     drawing_of,
     is_question,
     is_strap,
     is_washer,
-    motors_unchecked,
-    on_wires,
-    questions,
 )
 from physgate.build.guide.warnings import (
     SOLDER_FIRST,
     connects,
     dangerous,
     gives_power,
-    has_joints,
 )
 from physgate.build.guide.writer.actions import (
     AS_FAR_AS_SHOWN,
@@ -94,113 +91,13 @@ from physgate.build.guide.writer.actions import (
     turning,
 )
 from physgate.build.guide.writer.joints import Held, asked_of, screws_said
-from physgate.build.guide.writer.said import (
-    SHARED,
-    begun,
-    in_sentence,
-    is_power,
-    pin_said,
-    quoted,
-    several,
-    short_name,
-    side,
-    the,
-)
 from physgate.build.guide.writer.tables import Listed
 
-BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
-_BATTERY: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
-#: The most wires of one picture that are said in words beside it.
-MOST_WIRES = 8
-#: No more than this is the voltage of one cell that is not of lithium.
-ONE_CELL_V = 1.6
 #: The longest text the page takes in one piece.
 MOST_TEXT = 1200
-NOT_YET = (
-    "Do not make this joint yet. It is what gives the robot its power, so it is the last one of "
-    "all: the first power-up, under Test, says when."
-)
-NEVER_YET = (
-    "Do not make this joint. It is what gives the robot its power, and this guide does not have "
-    "the steps that must come first. The picture is here only so that you know what it shows."
-)
-LAST = (
-    "Do not connect the battery until the robot is fully assembled and every check of the wiring "
-    "is right."
-)
-LAST_POWER = (
-    "Do not connect any power until the robot is fully assembled and every check of the wiring is "
-    "right."
-)
-STOP_AT_ONCE = (
-    "If anything gets hot, smells, smokes or sparks, disconnect the power at once. Leave it alone "
-    "until it is cold, and then look for the fault."
-)
-NEVER_CONNECTED = (
-    "Do not connect {what}: this guide does not have the steps that must come before it."
-)
-KEEP_PLUG = (
-    "The battery's wires end in a plug, and that plug goes into the robot's own: the "
-    "two together make the joints of this picture. Never cut the plug off, and join nothing to "
-    "the battery's own wires."
-)
-#: The same where nobody knows yet that the two plugs go together.
-KEEP_UNSURE_PLUG = (
-    "The battery's wires end in a plug, which has to go together with the robot's own: the open "
-    "points say how to see whether it does. Never cut the plug off, and join nothing to the "
-    "battery's own wires."
-)
-BATTERY_FIRE = (
-    "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: get "
-    "everyone outside, stay outside, and call the fire service."
-)
-
-
-#: Said once, where something moves: a first run is a thing of its own, and no record has its steps.
-def _no_moves(guide: Guide) -> str:
-    """Where the tests end: only of what has wheels is it said that it does not drive yet."""
-    rolls = any(re.search(r"\bwheels?\b", one.name, re.IGNORECASE) for one in guide.parts)
-    drives = ", such as the first balancing or driving" if rolls else ""
-    return (
-        f"This guide ends before the robot moves by itself{drives}: the design gives no steps "
-        "for that."
-    )
-
-
 #: The line of the shopping list that has the keys for every screw.
 HEX_KEYS = "Hex keys"
 SOLDERING = "Soldering iron and solder"
-
-
-def _is(part: Part, kinds: frozenset[SafetyCategory]) -> bool:
-    return part.safety is not None and part.safety.category in kinds
-
-
-def _shows(parts: Sequence[str], *supplies: Supply) -> tuple[Shown, ...]:
-    held: list[Shown] = [ShownPart(kind="part", part=one) for one in dict.fromkeys(parts)]
-    held += [ShownSupply(kind="supply", supply=one) for one in supplies]
-    return tuple(held[-4:])
-
-
-class _Steps:
-    """The steps of one list, each with an id of its own."""
-
-    def __init__(self, prefix: str) -> None:
-        self.prefix = prefix
-        self.held: list[DoStep] = []
-
-    def add(
-        self, title: str, text: str, *, right: str | None = None, warning: str | None = None,
-        shows: tuple[Shown, ...] = (), file: str | None = None, stops: bool = False,
-    ) -> None:  # fmt: skip
-        """One more thing to do."""
-        name = f"{self.prefix}_step_{len(self.held) + 1}"
-        self.held.append(
-            DoStep(
-                source=BY_CODE, id=name, title=title[:200], text=text[:1200], right_when=right,
-                warning=warning, shows=shows, file=file, stops=stops,
-            )
-        )  # fmt: skip
 
 
 # -- in the assembly -----------------------------------------------------------------------------
@@ -276,10 +173,6 @@ def _in_place(
     name = in_sentence(part)
     had = any(one in about and in_sentence(parts[kind]) == name for one, kind in coming.items())
     return _put(f"the {'other ' if had else ''}{name}", many=False)
-
-
-#: Said wherever a wire goes to a fuse that has none of its own: heat spoils it.
-NO_SOLDER = "Solder nothing to the fuse itself."
 
 
 def _ask(what: str, why: str) -> str:
@@ -397,30 +290,31 @@ def _they(many: bool) -> str:  # noqa: FBT001
 
 
 def lacking(name: str, said_at: int | None, *, keeps: bool, count: int = 0) -> str:
-    """That the design counts on a ``name`` round each screw, and lists none to buy or to make.
+    """What is asked of a ``name`` round each screw that the design counts on and does not list.
 
-    It is said in full once. ``said_at`` is the step that did, and later ones point there.
+    A screw that is tightened without it squeezes the part, so this is asked before the first
+    screw goes in. ``said_at`` is the step that asked it first, and later ones point there.
     ``keeps`` says whether a table of the design has it so that the plastic is not clamped, and
     ``count`` how many the joints of the step take, where the design's list says it.
     """
+    many = f"the {count} {name}s" if count > 1 else f"the {name}"
+    what = f"what to use in place of {many} round the screws of this step"
     if said_at is not None:
-        if count > 1:
-            return f"The {count} {name}s of these screws are missing here too: see step {said_at}."
-        return f"The {name} is missing here too: see step {said_at}."
-    return (
-        f"Each screw here also takes a {name} round it{f', {count} in all' if count > 1 else ''}"
-        f"{', so that the screw does not squeeze the plastic' if keeps else ''}. The design lists "
-        f"none to buy or to make. {ASK} what to use in its place. Look at every screw that "
-        "takes one before each use of the robot."
-    )
+        return _ask(what, f"the design lists none here too, as in step {said_at}")
+    why = "the design counts on one round each screw, and lists none to buy or to make"
+    return _ask(what, f"{why}{'. Without it a screw squeezes the plastic' if keeps else ''}")
+
+
+#: Said once, beside the first step whose screws lack something round them.
+LOOK_AT_EACH = "Look at every screw that takes a {name} before each use of the robot."
 
 
 def not_for(name: str) -> str:
-    """What to do where the design's notes cut or drill for a ``name`` that nobody can get."""
-    return (
-        f"The design’s notes on this step also speak of work for the {name}s: holes that are made "
-        f"wider for them, or {name}s that are cut. The design lists none. {ASK} what takes their "
-        "place, and change no hole for them until then."
+    """What is asked where the design's notes cut or drill for a ``name`` that nobody can get."""
+    return _ask(
+        f"whether a hole is made wider or a {name} is cut in this step",
+        f"the design’s notes speak of such work, and the design lists no {name}. Change no "
+        "hole until then",
     )
 
 
@@ -537,14 +431,14 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
     live = [(parts[kind], n) for kind, n in sorted(kinds.items())]
     them, many = the(live), sum(kinds.values()) > 1
     it = _it(many)
-    steps = _Steps(BATTERY_IN)
+    steps = Steps(BATTERY_IN)
     steps.add(
         "See that nothing is left to solder",
         f"{_capital(them)} {'go' if many else 'goes'} into the robot now, and "
         f"{'are' if many else 'is'} connected later. Before that, every wire is in its place, "
         "every check of the wiring is right, and the soldering iron is off.",
         warning="Never solder while a battery is in the robot.",
-        shows=_shows([], "soldering_iron") if guide.joints != "plugged" else (),
+        shows=shows([], "soldering_iron") if guide.joints != "plugged" else (),
     )
     if last.over:
         over = the((parts[kind], None) for kind, _ in last.over)
@@ -554,17 +448,22 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
             "Open the way in",
             f"{_capital(over)} {'covers' if len(last.over) == 1 else 'cover'} the place. Undo "
             f"what {where} did there, so that {them} can go in.",
-            shows=_shows([kind for kind, _ in last.over]),
+            shows=shows([kind for kind, _ in last.over]),
         )
     straps = [(parts[kind], None) for kind in last.straps]
     strap = the(straps) if straps else "the strap"
+    unknown_one = not straps and held.strap is None and not any(map(is_strap, parts.values()))
+    # Asked in the first of the two steps that need one.
+    which = (
+        f"{ASK} which strap fits, {FIRST}: the design lists none to buy. " if unknown_one else ""
+    )
     if held.strapped and held.slots is not None:
         one = strap if straps or held.strap or any(map(is_strap, parts.values())) else "a strap"
         steps.add(
             "Lay the strap ready",
-            f"Pull {one} through the slots in the walls of {the([(parts[held.slots], None)])}, "
-            "and leave it open.",
-            shows=_shows([held.slots], *(("strap",) if held.strap is not None else ())),
+            f"{which}Pull {one} through the slots in the walls of "
+            f"{the([(parts[held.slots], None)])}, and leave it open.",
+            shows=shows([held.slots], *(("strap",) if held.strap is not None else ())),
         )
     text = f"Put {them} in {'their places' if many else 'its place'}, as the picture shows."
     if last.shut and not last.over:
@@ -590,7 +489,7 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         text,
         right=f"{'They lie' if many else 'It lies'} in place, and no wire is caught under {it}.",
         warning=f"Leave {it} unplugged, and let no metal touch the ends.",
-        shows=(*_shows(list(kinds)[:3]), *build),
+        shows=(*shows(list(kinds)[:3]), *build),
     )
     glues = [held.glue[one.id] for one, _ in live if held.glue.get(one.id)]
     if glues:
@@ -603,13 +502,12 @@ def battery_in(guide: Guide, tests: DoList, held: Held, last: Last) -> DoList | 
         need = f" You need: {several(list(told.tools))}." if told.tools else ""
         steps.add(told.title, f"{lines}{need}", right=told.right_when)
     if held.strapped or straps:
-        unknown_one = not straps and held.strap is None and not any(map(is_strap, parts.values()))
         steps.add(
             "Close the strap",
-            f"Close {strap} over {them}."
-            + (f" The design lists no strap to buy. {ASK} which one fits." if unknown_one else ""),
+            f"{'' if held.strapped and held.slots is not None else which}Close {strap} over "
+            f"{them}.",
             right=f"{_capital(them)} {'do' if many else 'does'} not slide when you tilt the robot.",
-            shows=_shows(list(last.straps)),
+            shows=shows(list(last.straps)),
         )
     elif not (glues or last.did or last.over):
         steps.add(
@@ -1005,321 +903,6 @@ def within(text: Sequence[str]) -> tuple[str, ...]:
     return tuple(text)
 
 
-# -- the wiring ----------------------------------------------------------------------------------
-
-
-def _live(guide: Guide, step: WiringStep) -> bool:
-    parts = {one.id: one for one in guide.parts}
-    sides = [parts[one] for one in (step.left_part, step.right_part) if one is not None]
-    # A step may already say it of an end that the parts list does not hold. One that waits for the
-    # holder of a fuse, or for the right plug, gives no power.
-    waits = step.stops and not (step.text or "").startswith((NO_HOLDER_YET, plugs.PLUG_YET))
-    return waits or any(gives_power(one) for one in sides)
-
-
-def _holds_nothing(guide: Guide, step: WiringStep) -> bool:
-    """Whether a picture has the end of a loose fuse for which the design lists no holder."""
-    return bool(bare_fuses(guide.parts) & {step.left_part, step.right_part})
-
-
-def _wrong_plug(guide: Guide, step: WiringStep) -> bool:
-    """Whether a picture has the robot's battery plug, and that may be the wrong one."""
-    return plugs.plug_waits(guide) and step in plugs.plug_steps(guide)
-
-
-def _plugged(guide: Guide) -> bool:
-    """Whether the battery and the robot of this design each have a half of an XT60 pair."""
-    drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
-    return "lipo_2s_xt60" in drawn and bool(drawn & plugs.HALVES)
-
-
-def power_is_told(guide: Guide) -> bool:
-    """Whether the guide will say when the power is connected: nothing before may promise more."""
-    return bool(guide.assembly and guide.wiring) and not (
-        unknown(guide) or questions(guide) or dangerous(guide)
-    )
-
-
-def _end(step: WiringStep, name: str) -> str:
-    """The far end of a wire: a pin, or a joint that several wires share."""
-    if step.right.lower() == SHARED:
-        return f"the shared joint {quoted(name)}"
-    return pin_said(name)
-
-
-def _net_at(name: str, at: str | None) -> str:
-    """A net where a tip of the meter finds it."""
-    return quoted(name) if at is None else f"{at}, on the line {quoted(name)}"
-
-
-def _wires(step: WiringStep) -> str:
-    said: list[str] = []
-    for (start, end, colour), n in Counter(
-        (one.start, one.end, one.colour) for one in step.wires[:MOST_WIRES]
-    ).items():
-        pin, wire = pin_said(start), colour.replace("_", " ")
-        # A board may have several pins of one name, each with a wire of its own.
-        pin = pin if n == 1 else f"{'both' if n == 2 else f'all {n}'} pins {pin}"  # noqa: PLR2004
-        by = f"{'an' if wire[0] in 'aeiou' else 'a'} {wire}{'' if n == 1 else ' each'}"
-        # The part's own wire needs no other: it is long enough, or gets one of its own colour.
-        said.append(f"{pin} to {_end(step, end)}" + ("" if pin == f"the {wire}" else f" with {by}"))
-    return "; ".join(said)
-
-
-TO_ITS_HOLDER = (
-    f"The wires go to its holder. {NO_SOLDER} It works either way round: take either end as end 1."
-)
-NO_HOLDER_YET = (
-    "Do not make this joint yet. The loose fuse goes into a holder, and the design lists none to "
-    f"get. {ASK} which holder it goes into, {FIRST}."
-)
-
-
-def wiring_words(guide: Guide, step: WiringStep) -> str:
-    """What stands beside one picture of the wiring."""
-    drawn = {one.id: one.drawn.name for one in guide.parts if one.drawn is not None}
-    ends = {drawn.get(one) for one in (step.left_part, step.right_part) if one is not None}
-    live, told = _live(guide, step), power_is_told(guide)
-    if "lipo_2s_xt60" in ends and live and _plugged(guide):
-        # The wires of this picture are the battery's own, so nothing is said of joining them.
-        keep = KEEP_UNSURE_PLUG if plugs.plug_waits(guide) else KEEP_PLUG
-        return f"{NOT_YET if told else NEVER_YET} {keep}"
-    fuse = ""
-    if "cartridge_fuse" in ends:
-        fuse = f" {TO_ITS_HOLDER}"
-    said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
-    if live and not told:
-        return f"{NEVER_YET} {said}"[:1200]
-    if _wrong_plug(guide, step) and not live:
-        also = f" {NO_HOLDER_YET}" if _holds_nothing(guide, step) else ""
-        return (
-            f"{plugs.PLUG_YET}{also} {said} Once you have the right plug, join "
-            f"{_wires(step)}.{fuse}"
-        )[:1200]
-    if _holds_nothing(guide, step) and not live:
-        return f"{NO_HOLDER_YET} {said} Once you have a holder, join {_wires(step)}.{fuse}"[:1200]
-    if live:
-        return f"{NOT_YET} {said} What goes together then: {_wires(step)}.{fuse}"[:1200]
-    if len(step.wires) > MOST_WIRES:
-        return (
-            f"{said} Join each pin on the left to the one beside it on the right, with a wire in "
-            "the colour between them, one at a time."
-        )[:1200]
-    return f"{said} Join {_wires(step)}.{fuse}"[:1200]
-
-
-def _plug_minus(guide: Guide, returns: str) -> str | None:
-    """The robot's own battery plug, where the wiring leads one of its wires to ``returns``."""
-    own = {one.id for one in guide.parts if drawing_of(one) in plugs.HALVES}
-    for step in guide.wiring:
-        for part, end in ((step.left_part, "end"), (step.right_part, "start")):
-            if part in own and any(getattr(one, end) == returns for one in step.wires):
-                return part
-    return None
-
-
-def checks(guide: Guide) -> DoList | None:
-    """What to look at and to measure before any power, in order; the battery stays unplugged."""
-    if not guide.wiring or dangerous(guide):
-        return None
-    steps = _Steps("wiring_check")
-    steps.add(
-        "Compare each joint with its picture",
-        "Go through the pictures again from the top. Follow each wire with your finger from one "
-        "end to the other.",
-        right="Each wire goes where its picture has it, and no bare metal touches another wire.",
-    )
-    if guide.joints != "plugged":
-        steps.add(
-            "Look at each soldered joint",
-            "Where you have soldered, look at the joint from all sides, and pull the wire lightly.",
-            right="The solder has flowed round the wire and onto what it is joined to, it reaches "
-            "no neighbour, and the wire does not move.",
-            warning=SOLDER_FIRST,
-        )
-    fuses = [one for one in guide.parts if one.safety is not None and one.safety.category == "fuse"]
-    for part in guide.parts:
-        if part.safety is None:
-            continue
-        name = the([(part, 1)])
-        if part.safety.category == "fuse" and _pictured(part, "fuse_holder") and len(fuses) > 1:
-            # The fuse in it is looked at by its own name.
-            continue
-        if part.safety.category == "polarised_capacitor" and part.safety.polarity is not None:
-            legs = part.safety.polarity
-            steps.add(
-                f"Look at the legs of {name}",
-                f"The plus leg goes to {quoted(legs.plus)}, and the minus leg to "
-                f"{quoted(legs.minus)}. The marks "
-                "on the part itself tell which leg is which: read what its maker says of them.",
-                shows=_shows([part.id]),
-            )
-        if part.safety.category == "fuse" and part.safety.rating is not None:
-            rating = part.safety.rating
-            bare = part.id in bare_fuses(guide.parts)
-            steps.add(
-                f"Look at {name}",
-                f"The design states {rating.value:g} {rating.unit}. Read the figure on the fuse "
-                + (
-                    "itself. It goes into a holder that the design does not list. Do this check, "
-                    "and those below it, once you have that holder, its joints are made and the "
-                    "fuse is in it."
-                    if bare
-                    else "itself, and see that the fuse is in its place."
-                ),
-                right=f"The fuse is in{' its holder' if bare else ''}, and says {rating.value:g} "
-                f"{rating.unit}.",
-                shows=_shows([part.id]),
-            )
-    if guide.power_nets or plugs.plug_checks(guide):
-        steps.add(
-            "Set the multimeter to its sound",
-            "Nothing has power yet. Put the black lead in the socket COM and the red one in the "
-            "socket marked V. Set the multimeter to the sound it makes when its two tips touch.",
-            right="It sounds when you touch the two tips together, and is silent when you take "
-            "them apart.",
-            shows=_shows([], "multimeter_beep"),
-        )
-    for net in guide.power_nets:
-        steps.add(
-            f"Listen for a short between {quoted(net.name)} and {quoted(net.returns)}",
-            "Hold one tip on "
-            f"{_net_at(net.name, net.at)}, and the other on "
-            f"{_net_at(net.returns, net.returns_at)}.",
-            right="The multimeter is silent. A short sound that stops by itself is a capacitor "
-            "filling up, and is right too.",
-            warning="If it goes on sounding, stop. Something is joined that must not be: find it "
-            "first.",
-            shows=_shows([], "multimeter_beep"),
-        )
-    for net in guide.power_nets:
-        if (at := _plug_minus(guide, net.returns)) is not None:
-            steps.add(
-                f"Hear that minus of the plug reaches {quoted(net.returns)}",
-                "Look into the robot's own XT60 plug: its two contacts are marked + and \u2212. "
-                "Hold one tip on the contact marked \u2212, and the other on "
-                f"{_net_at(net.returns, net.returns_at)}.",
-                right="The multimeter sounds, and goes on sounding.",
-                warning="If it is silent, touch the contact marked +. If it sounds there, the "
-                "wires of the plug are swapped, and the battery would go in the wrong way round. "
-                "Put that right before you go on.",
-                shows=_shows([at], "multimeter_beep"),
-            )
-            break
-    plugged = [one.id for one in guide.parts if drawing_of(one) in plugs.HALVES]
-    for one in plugs.plug_checks(guide):
-        steps.add(
-            one.title,
-            one.text,
-            right=one.right,
-            warning=one.warning,
-            shows=_shows(plugged[:1], "multimeter_beep"),
-        )
-    live = [one for one in guide.parts if gives_power(one)]
-    battery = any(_is(one, _BATTERY) for one in live)
-    # Last, for a tip of the meter does not reach a joint that is covered.
-    hung = on_wires(guide) & {one.part for one in guide.unplaced}
-    # A holder that no list counts is the one that the fuse sits in.
-    small = [(one, one.count.value if one.count else 1) for one in guide.parts if one.id in hung]
-    if small:
-        steps.add(
-            "Hold the small parts in place",
-            f"The design records no place for {the(small)}: the wires hold them. Cover every joint "
-            "of them with heat-shrink tube or insulating tape. Then fix them so that they cannot "
-            "reach a wheel, a moving part or bare metal.",
-            right="No bare metal shows, and none of them moves when you turn the robot about.",
-            shows=_shows([one.id for one, _ in small]),
-        )
-    title = "Leave the battery out" if battery else "Leave the power off"
-    if power_is_told(guide):
-        text = (
-            f"{LAST} The section Test says when it goes in, and how it is connected."
-            if battery
-            else f"{LAST_POWER} The section Test says when and how."
-        )
-    else:
-        text = NEVER_CONNECTED.format(what="the battery" if battery else "any power")
-    steps.add(title, text, stops=True)
-    return DoList(id="wiring_checks", title="Before any power", steps=tuple(steps.held))
-
-
-def with_wiring(guide: Guide) -> Guide:
-    """``guide`` with the words of its wiring, all of them from its own table."""
-    if dangerous(guide):
-        return guide
-    return guide.model_copy(
-        update={
-            "wiring": tuple(
-                one.model_copy(
-                    update={
-                        "text": wiring_words(guide, one),
-                        "stops": _live(guide, one)
-                        or _holds_nothing(guide, one)
-                        or _wrong_plug(guide, one),
-                    }
-                )
-                for one in guide.wiring
-            ),
-            "wiring_checks": checks(guide),
-            "wiring_warning": SOLDER_FIRST if has_joints(guide) else guide.wiring_warning,
-        }
-    )
-
-
-# -- the program and the first power -------------------------------------------------------------
-
-
-def program(guide: Guide, file: str, *, own_way: bool) -> DoList | None:
-    """How the program gets onto the board; ``own_way`` where its settings name another way."""
-    if dangerous(guide):
-        return None
-    steps = _Steps("program_1")
-    steps.add(
-        "Save the program",
-        "Save this file on your computer and unpack it into a folder of its own.",
-        file=file,
-        shows=_shows([], "laptop"),
-    )
-    steps.add(
-        "Open it",
-        "Install the editor Visual Studio Code, and in it the extension PlatformIO. Then open the "
-        "folder you unpacked.",
-        right="The editor shows a small row of PlatformIO buttons at the bottom.",
-    )
-    way = "The settings of this program name their own way to reach the board."
-    if unknown(guide) or questions(guide):
-        # The cable gives the board power too, whichever way the program is sent.
-        lacks = (
-            ["The design leaves out something about its power: the section Test says what."]
-            if unknown(guide)
-            else []
-        )
-        steps.add(
-            "Stop here: do not connect the board",
-            f"The computer's cable gives the board power. "
-            f"{' '.join((*lacks, *questions(guide), *([way] if own_way else [])))} "
-            "Do not connect the board until someone who knows the design has answered that.",
-            stops=True,
-        )
-    elif own_way:
-        steps.add(
-            "Ask how it is sent",
-            f"{way} Ask someone who knows the design before you connect the board to anything.",
-            stops=True,
-        )
-    else:
-        steps.add(
-            "Send it to the board",
-            "Leave the battery out, and see that every check of the wiring is right. Connect "
-            "the board to the computer with its USB cable. Press the button with the arrow to the "
-            "right, which is called Upload.",
-            right="The text at the bottom ends with the word SUCCESS.",
-            shows=_shows([], "micro_usb_cable"),
-        )
-        steps.add("Take the cable out again", "Disconnect the USB cable before you go on.")
-    return DoList(id="program_1", title="Put the program on the board", steps=tuple(steps.held))
-
-
 def _by_cable(guide: Guide) -> bool:
     """Whether the guide tells to join the board to a computer with its cable."""
     return any(
@@ -1388,211 +971,6 @@ def to_get(guide: Guide, held: Held = Held()) -> tuple[ShoppingItem, ...]:  # no
         if name not in have
     ]  # fmt: skip
     return tuple(items)
-
-
-def unknown(guide: Guide) -> tuple[str, ...]:
-    """What of the power the design leaves out: with any of it, nobody is told to connect it."""
-    names = {one.id: short_name(one) for one in guide.parts}
-    found: list[str] = []
-    if guide.unwired:
-        found.append(
-            f"how these are joined to power: {several([names[one] for one in guide.unwired])}"
-        )
-    rated = [
-        short_name(one)
-        for one in guide.parts
-        if one.safety is not None and one.safety.category in RATED and one.safety.rating is None
-    ]
-    if rated:
-        found.append(f"the rating of these: {several(rated)}")
-    legs = [
-        short_name(one)
-        for one in guide.parts
-        if one.safety is not None
-        and one.safety.category == "polarised_capacitor"
-        and one.safety.polarity is None
-    ]
-    if legs:
-        found.append(f"which leg goes where on these: {several(legs)}")
-    if any(gives_power(one) for one in guide.parts) and not guide.power_nets:
-        found.append("which lines of the wiring carry the power")
-    return tuple(found)
-
-
-def _pictured(part: Part, name: str) -> bool:
-    return part.drawn is not None and part.drawn.name == name
-
-
-def _loose(batteries: Sequence[Part]) -> str:
-    """What to do with cells that come loose, before the ends of the battery can be measured."""
-    if not any(one.safety is not None and one.safety.category == "battery" for one in batteries):
-        return ""
-    return (
-        "If its cells are loose, put them into their holder now, each with its plus end at the "
-        "mark + of the holder. "
-    )
-
-
-def _shows_volts(batteries: Sequence[Part]) -> str:
-    """What the multimeter shows on a battery, by the rating the design states of it."""
-    rated = [one.safety.rating for one in batteries if one.safety is not None]
-    volts = {one.value for one in rated if one is not None and one.unit == "V"}
-    if len(volts) != 1:
-        return "The multimeter shows a voltage, with no minus sign."
-    alone = len(batteries) == 1 and batteries[0].count is not None and batteries[0].count.value == 1
-    if not alone or min(volts) <= ONE_CELL_V:
-        return (
-            f"Each battery by itself shows about {volts.pop():g} V, or somewhat more when it is "
-            "newly charged. Those that sit one after another in a holder add up, so the whole "
-            "holder shows that many times more. There is no minus sign."
-        )
-    return (
-        f"The multimeter shows about {volts.pop():g} V, or somewhat more when the battery is newly "
-        "charged, with no minus sign."
-    )
-
-
-def tests(guide: Guide) -> DoList | None:
-    """The first tests, from the safest on; the power is connected once all before it is right."""
-    if dangerous(guide) or not (guide.assembly or guide.wiring or guide.program):
-        return None
-    steps = _Steps("test_1")
-    live = [one for one in guide.parts if gives_power(one)]
-    moves = bool(guide.assembly) and any(_is(one, frozenset({"motor"})) for one in guide.parts)
-    if moves:
-        steps.add(
-            "Look at what will move",
-            "Nothing has power yet. Look at each part that will move, and follow with your eyes "
-            "the way it will take. Do not turn it by hand where a motor holds it: that can break "
-            "the gears in the motor.",
-            right="Nothing stands in its way: no wire, no screw and no other part.",
-        )
-    lacks = [f"The design does not say {'; nor '.join(unknown(guide))}."] if unknown(guide) else []
-    lacks += questions(guide)
-    if lacks:
-        steps.add(
-            "Stop here: do not connect the power",
-            f"{' '.join(lacks)} Do not connect any power until someone who knows the design has "
-            "answered that.",
-            shows=_shows([one.id for one in live][:3]),
-            stops=True,
-        )
-    elif live and guide.wiring:
-        battery = [one for one in live if _is(one, _BATTERY)]
-        at = [n + 1 for n, one in enumerate(guide.wiring) if _live(guide, one)]
-        joints = "; ".join(_wires(one) for one in guide.wiring if _live(guide, one))
-        where = f"picture{'' if len(at) == 1 else 's'} {several([str(n) for n in at])}"
-        shown = _shows([one.id for one in live][:3])
-        plug = bool(battery) and _plugged(guide)
-        switch = [one for one in guide.parts if _pictured(one, "slide_switch_board")]
-        if battery:
-            steps.add(
-                "Set the multimeter to voltage",
-                "Put the black lead in the socket COM and the red one in the socket marked V, "
-                "never in one marked A. Set the multimeter to direct voltage.",
-                right="It shows zero, or nearly zero, while its tips touch nothing.",
-                shows=_shows([], "multimeter_volts"),
-            )
-            steps.add(
-                "Find plus and minus of the battery",
-                ("" if batteries_in(guide) else _loose(battery))
-                + (
-                    "The ends of the battery are the two metal contacts in its plug: plus is the "
-                    "one its red wire goes to, and minus the one of its black wire. "
-                    if plug
-                    else ""
-                )
-                + "Hold the red tip on the plus end of the battery and the black tip on its minus "
-                "end. The tips must not touch each other.",
-                right=_shows_volts(battery),
-                warning="A minus sign means that plus and minus are the other way round than you "
-                "thought. Mark the ends before you go on.",
-                shows=_shows([one.id for one in battery][:2], "multimeter_volts"),
-            )
-            steps.add(
-                "See that plus meets plus",
-                "Hold the plug of the battery in front of the robot's own, the way it would go in, "
-                "and do not push it in yet. The plus end you measured must face the contact of the "
-                "robot's plug marked +, and the minus end the one marked \u2212."
-                if plug
-                else "Hold the ends of the battery beside what they are to be joined to, and do "
-                f"not join them yet. By {where} of the wiring: {joints}.",
-                right="The plus end you measured meets the plus side, and the minus end the minus "
-                "side.",
-                warning="A battery the wrong way round can destroy the electronics at once. If you "
-                "are not sure, ask someone who works with electronics to look.",
-                shows=shown,
-            )
-        if switch:
-            steps.add(
-                "Set the power switch to off",
-                f"Slide {the((one, 1) for one in switch)} to off, so that nothing runs when the "
-                "power is connected.",
-                shows=_shows([one.id for one in switch][:2]),
-            )
-        steps.add(
-            "Hold the robot up",
-            "Have someone hold the robot, or stand it on a box, so that its wheels and moving "
-            "parts are off the ground and touch nothing."
-            + (f" {MOTORS_UNCHECKED}" if motors_unchecked(guide) else ""),
-            right="It cannot fall, and what turns touches nothing.",
-        )
-        steps.add(
-            "Connect the battery, last of all" if battery else "Connect the power, last of all",
-            f"{LAST if battery else LAST_POWER} "
-            + (
-                f"Then push the plug of the battery into the robot's own, which makes the joints "
-                f"of {where} of the wiring. It goes in one way round only: do not force it."
-                if plug
-                else f"Then make the joints of {where} of the wiring: {joints}."
-                + (
-                    " Do not solder them, for the battery is in the robot: use a plug or a clamp."
-                    if battery and guide.joints != "plugged"
-                    else ""
-                )
-            ),
-            right="Nothing gets hot, smells or smokes.",
-            warning=f"{STOP_AT_ONCE} {BATTERY_FIRE}" if battery else STOP_AT_ONCE,
-            shows=shown,
-        )
-        if switch:
-            steps.add(
-                "Switch it on",
-                "Its wheels and moving parts still touch nothing. Keep a hand near the switch, "
-                "and switch it on.",
-                right="Nothing gets hot, smells or smokes.",
-                warning="If anything gets hot, smells or smokes, switch it off and disconnect the "
-                "power at once.",
-                shows=_shows([one.id for one in switch][:2]),
-            )
-        for one in guide.power_nets:
-            if one.volts is None:
-                continue
-            steps.add(
-                f"Measure the supply “{one.name}”",
-                "Set the multimeter to direct voltage. Hold its red tip on "
-                f"{_net_at(one.name, one.at)}, and its black tip on "
-                f"{_net_at(one.returns, one.returns_at)}. Let the tips touch nothing else. If "
-                "a joint there is covered, leave the cover on, and use another bare "
-                "end of the same line, such as a pin of a board.",
-                right=f"The multimeter shows about {one.volts.value:g} V, with no minus sign.",
-                warning="If it shows anything else, disconnect the power and go through the "
-                "wiring again.",
-                shows=_shows([], "multimeter_volts"),
-            )
-        steps.add(
-            "Disconnect it again",
-            "Disconnect the power before you change anything, and whenever nobody is watching the "
-            "robot."
-            + (" Take the battery out before you solder anything again." if battery else ""),
-        )
-    if not steps.held:
-        return None
-    title = "First power-up" if live and not lacks else "First tests"
-    intro = _no_moves(guide) if moves else None
-    if guide.assembly and motors_unchecked(guide):
-        intro = f"{MOTORS_UNCHECKED} {intro or ''}".strip()
-    return DoList(id="test_1", title=title, intro=intro, steps=tuple(steps.held))
 
 
 def troubles(guide: Guide) -> tuple[Trouble, ...]:
@@ -1705,7 +1083,7 @@ def _with_power(guide: Guide) -> list[Trouble]:
             reason="Two lines may be joined that must not be, or a part is the wrong way round.",
             fix="Disconnect the power at once, and touch nothing until it is cold. Then go through "
             "the pictures of the wiring and the checks under them again."
-            + (f" {BATTERY_FIRE}" if any(_is(one, _BATTERY) for one in guide.parts) else ""),
+            + (f" {BATTERY_FIRE}" if any(is_of(one, BATTERIES) for one in guide.parts) else ""),
         ),
         Trouble(
             source=BY_CODE,
@@ -1715,7 +1093,7 @@ def _with_power(guide: Guide) -> list[Trouble]:
             "picture.",
         ),
     ]
-    if any(_is(one, frozenset({"fuse"})) for one in guide.parts):
+    if any(is_of(one, frozenset({"fuse"})) for one in guide.parts):
         found.append(
             Trouble(
                 source=BY_CODE,
@@ -1735,7 +1113,7 @@ def _with_power(guide: Guide) -> list[Trouble]:
                 fix="Try another USB cable, and then another socket of the computer.",
             )
         )
-    if any(_is(one, frozenset({"motor"})) for one in guide.parts):
+    if any(is_of(one, frozenset({"motor"})) for one in guide.parts):
         found.append(
             Trouble(
                 source=BY_CODE,

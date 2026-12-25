@@ -284,10 +284,20 @@ _RATINGS: Mapping[SafetyCategory, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "fuse": ("A", (("rated_current", "current_rating"),)),
     "supply": ("V", (("output_voltage",), ("rated_voltage", "supply_voltage"))),
 }
-#: What a record calls the most current that a fuse can cut off, and the most a battery gives.
+#: What a record calls the most direct current that a fuse can cut off. It is the whole name that is
+#: read: with any other word in it, nobody knows what the figure holds for, and it is not taken. A
+#: name with a voltage in it is one of these, for whether that is enough is not for this program.
+_BREAKS_DC = re.compile(
+    r"(?:dc_)(?:rated_|max_|maximum_)?(?:break|breaking|interrupt|interrupting)"
+    r"_(?:capacity|current|rating)"
+    r"|(?:rated_|max_|maximum_)?(?:break|breaking|interrupt|interrupting)"
+    r"_(?:capacity|current|rating)_v?dc"
+)
+#: Any figure at all that is about cutting off, whatever it holds for.
 _BREAKS = re.compile(r"(?:^|_)(?:break|interrupt)(?:ing)?(?:_|$)")
-_OF_AC = re.compile(r"(?:^|_)\d*v?ac(?:_|$)")
-_GIVES = re.compile(r"(?:^|_)discharge(?:_|$)")
+#: What a record calls the current that a battery gives when its two lines touch, the whole name
+#: again. What it may give in use, for long or in a burst, is another figure and settles nothing.
+_SHORTED = re.compile(r"(?:max_|maximum_)?short_?circuit_(?:discharge_)?current")
 #: What every record of a part states, by the rating's name: one figure for each that differs.
 Stated = Mapping[str, tuple[Figure, ...]]
 
@@ -414,37 +424,35 @@ def rating_of(
     return None, tuple(Figure(value=one, unit=unit) for one in sorted(frozenset.union(*sources)))
 
 
-def _amperes(
-    stated: Stated, name: re.Pattern[str], never: re.Pattern[str] | None = None
-) -> list[float]:
-    """What the records state in amperes under a name that has ``name`` in it, and not ``never``."""
+def _amperes(stated: Stated, name: re.Pattern[str]) -> list[float]:
+    """What the records state in amperes under a name that is ``name`` and nothing more."""
     return [
         round(one.value * _SCALE[one.unit[:-1]], 9)
         for said, figures in stated.items()
-        if name.search(said) and (never is None or never.search(said) is None)
+        if name.fullmatch(said)
         for one in figures
         if one.unit in ("A", "mA", "kA") and one.value > 0
     ]
 
 
 def breaks_of(stated: Stated) -> Figure | None:
-    """The most current a fuse can cut off from a battery: the least that any record says of it.
+    """The most direct current a fuse can cut off: the least that any figure of it says.
 
-    What is said of alternating current holds for no battery: that current stops by itself many
-    times a second, and a battery's does not.
+    Only a figure whose own name says that it is of direct current counts. Alternating current stops
+    by itself many times a second, and a battery's does not.
     """
-    said = _amperes(stated, _BREAKS, _OF_AC)
+    said = _amperes(stated, _BREAKS_DC)
     return Figure(value=min(said), unit="A") if said else None
 
 
-def breaks_ac(stated: Stated) -> bool:
-    """Whether the records say what a fuse cuts off, and only of alternating current."""
-    return breaks_of(stated) is None and bool(_amperes(stated, _BREAKS))
+def breaks_unsaid(stated: Stated) -> bool:
+    """Whether the records have a figure for what a fuse cuts off, and none of direct current."""
+    return breaks_of(stated) is None and any(_BREAKS.search(said) for said in stated)
 
 
 def can_give_of(stated: Stated) -> Figure | None:
-    """The most current a battery gives, by its records: the most that any of them says."""
-    said = _amperes(stated, _GIVES)
+    """What a battery gives when its two lines touch: the most that any figure of it says."""
+    said = _amperes(stated, _SHORTED)
     return Figure(value=max(said), unit="A") if said else None
 
 

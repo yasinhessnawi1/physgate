@@ -14,6 +14,7 @@ import pytest
 import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
 from test_an_ai_picks_what_a_step_says_and_never_writes_it import _part
 
+from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.joints import Held
 from physgate.build.guide.writer.notes import Pointed
@@ -34,7 +35,8 @@ def _without_sleeves() -> Any:  # noqa: ANN401
 
 def test_a_step_says_what_to_do_about_the_holes() -> None:
     said = fixed.not_for("sleeve")
-    assert "change no hole for them until then" in said
+    assert "Change no hole until then" in said
+    assert is_question(said)
     building = _without_sleeves()
     building.sources = SimpleNamespace(lines=lambda _: ["Ream each hole until a sleeve goes in."])
     building.__dict__["pointable"] = frozenset({"a.md"})
@@ -80,10 +82,19 @@ def test_the_page_has_the_pointer_and_the_question_at_the_step_that_misses_the_p
     answer = building._without_later(answer)
     brings, told, _ = building.brings(answer.steps)
     _, done, _, _ = building.steps(Ordered(answer, brings, told))
-    asks = fixed.not_for("sleeve")
+    asks = fixed.not_for("sleeve").removeprefix("Stop here. ")
     # The first step lays the motor down, and the second fastens the deck to it.
     assert [n for n, one in enumerate(done) if one.unshown] == [1]
-    assert [n for n, one in enumerate(done) if asks in one.remarks] == [1]
+    assert [n for n, one in enumerate(done) if asks in one.text] == [1]
+    # What a screw goes round is asked for before the first one is tightened, and the step stops.
+    screws = [one for one in done if any("Turn each screw" in line for line in one.text)]
+    assert screws
+    for one in screws:
+        asked = [is_question(line) for line in one.text]
+        assert asked == sorted(asked, reverse=True)
+        assert "in place of the" in " ".join(one.text)
+        assert one.stops
+        assert one.link is None
 
 
 # -- what a set screw holds ----------------------------------------------------------------------
@@ -131,7 +142,7 @@ def test_which_parts_a_set_screw_holds_is_known_by_their_drawing(drawn: str, hol
     assert (fixed.HELD_BY_SET_SCREW.fullmatch(drawn) is not None) is holds
 
 
-def _clamped(why: str, *, joined: bool = False) -> dict[str, bool]:
+def _clamped(said: str, *, joined: bool = False) -> dict[str, bool]:
     """What the cart's hub is held by, were it a shaft collar that a shop has with these words."""
     building = cart._building()
     parts = tuple(
@@ -141,9 +152,10 @@ def _clamped(why: str, *, joined: bool = False) -> dict[str, bool]:
         for one in cart.PARTS
     )
     gives = [SimpleNamespace(part="hub")]
-    shopping = [SimpleNamespace(name="Shaft collar", why=why, gives=gives)]
+    shopping = [SimpleNamespace(name="Shaft collar", gives=gives)]
     building.draft = SimpleNamespace(  # type: ignore[assignment]
-        guide=SimpleNamespace(parts=parts, shopping=shopping, wiring=(), unplaced=())
+        guide=SimpleNamespace(parts=parts, shopping=shopping, wiring=(), unplaced=()),
+        said={"hub": said},
     )
     if not joined:
         building.__dict__["_held"] = Held()

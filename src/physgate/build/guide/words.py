@@ -2,8 +2,9 @@
 
 A guide is followed by a person with batteries and motors in their hands. No list of harmless
 words keeps harm out of a free sentence: "press the lever until it bends" is made of nothing else.
-So nobody but the program tells a reader to do anything (:mod:`.actions`, :mod:`.fixed`). What is
-left for others is naming and describing, and each of the three has its own list:
+So nobody but the program tells a reader to do anything (:mod:`.power`, :mod:`.writer.actions`,
+:mod:`.writer.fixed`). What is left for others is naming and describing, and each of the three has
+its own list:
 
 - :data:`NAMES`, for the name of a part or of a figure: nouns and what says which one is meant.
   With no verb, no article and no "not", nothing in it can be read as an instruction.
@@ -20,7 +21,7 @@ safe, tested, finished or needed, or that something may be skipped.
 from __future__ import annotations
 
 import re
-import string
+from collections.abc import Callable, Iterable
 
 #: What a thing is like, and where on it.
 _KINDS = """
@@ -77,7 +78,7 @@ SO_ONLY = (
     'side"; "stops" where the clause ends, or before "and" ("It turns and stops.")'
 )
 
-_LETTERS = f"{string.ascii_letters} ,.-"
+_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ ,.-"
 _BEGINS = re.compile(r"(?:A|An|The|It|Its) ")
 MOST_NAMED = 12
 
@@ -137,9 +138,72 @@ vout vreg vo
 _WIRED = NAMES | frozenset(_ELECTRIC.split())
 
 
+#: What a run may call a piece of its own: a noun of a build, in a name and in no order.
+_PIECES = frozenset(
+    [
+        "bumper",
+        "bumpers",
+        "cap",
+        "case",
+        "chassis",
+        "cover",
+        "deck",
+        "decks",
+        "hex",
+        "shell",
+        "support",
+        "supports",
+    ]
+)
+
+
 def is_known(word: str) -> bool:
     """Whether ``word`` is a usual one for a part, electric or not."""
     return word.lower() in _WIRED
+
+
+def is_noun(word: str) -> bool:
+    """The same, or what a run may call a piece of its own."""
+    return is_known(word) or word.lower() in _PIECES
+
+
+def is_label(text: str) -> bool:
+    """Whether ``text`` is a name that a guide may print as the run writes it.
+
+    Nouns that are listed here, and codes. Anything else a run calls a thing may be a sentence, and
+    then the guide has a word of its own for the thing.
+    """
+    said = " ".join(text.split())
+    return bool(said) and _named(said, is_noun)
+
+
+#: What a table's name for a joint may have between its nouns.
+_WHERE = frozenset({"and", "far", "near", "to"})
+
+
+def is_joint(name: str, parts: Iterable[str]) -> bool:
+    """Whether ``name`` is what a table calls a joint: a number, and names of parts.
+
+    Its words are those of the guide's own ``parts``, as "pan" of a pan plate, and nouns: with no
+    verb and no "not" among them, it can tell nobody to do anything.
+    """
+    known = {word for one in parts for word in re.findall(r"[a-z]+", one.lower())}
+    words = re.sub(r"^J\d{1,2}\b ?", "", name).lower().split()
+    return re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) is not None and all(
+        one in _WHERE or one in known or is_name(one) for one in words
+    )
+
+
+def is_company(text: str) -> bool:
+    """Whether ``text`` looks like a maker's name: one word, or a few that each begin large."""
+    words = text.split()
+    return bool(words) and (
+        re.fullmatch(r"[\w.&'-]{1,30}", text) is not None
+        or (
+            len(words) <= _MOST_OF_A_MAKER
+            and all(re.fullmatch(r"\(?[A-Z0-9&][\w.&'-]{0,20}\)?", one) for one in words)
+        )
+    )
 
 
 #: A code's own letters are few, and it has no vowel or stands beside a digit. "Put", "in" and "it"
@@ -147,6 +211,7 @@ def is_known(word: str) -> bool:
 _CODE = 4
 _CODED = re.compile(r"[^\W\d_aeiouyAEIOUY]{1,4}")
 _MOST_WORDS = 8
+_MOST_OF_A_MAKER = 4
 MOST_NAME = 60
 
 
@@ -157,14 +222,16 @@ def named(text: str | None, instead: str) -> str:
     reader to do. A sentence there would read as the guide's own.
     """
     said = " ".join((text or "").split())
+    return said if said and _named(said, is_known) else instead
+
+
+def _named(said: str, noun: Callable[[str], bool]) -> bool:
+    """Whether every word of ``said`` is one that ``noun`` knows, or a short code."""
     words = re.findall(r"[^\W\d_]+", said)
     coded = set(re.findall(r"(?<=\d)[^\W\d_]+|[^\W\d_]+(?=\d)", said))
 
     def known(one: str) -> bool:
         short = len(one) == 1 or _CODED.fullmatch(one) or one in coded or len(words) == 1
-        return one.lower() in _WIRED or (len(one) <= _CODE and bool(short))
+        return noun(one) or (len(one) <= _CODE and bool(short))
 
-    strange = [one for one in words if not known(one)]
-    if not said or strange or len(words) > _MOST_WORDS or len(said) > MOST_NAME:
-        return instead
-    return said
+    return all(map(known, words)) and len(words) <= _MOST_WORDS and len(said) <= MOST_NAME

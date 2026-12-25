@@ -9,7 +9,7 @@ import pytest
 from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
-from physgate.build.guide import check
+from physgate.build.guide import check, power
 from physgate.build.guide.schema import RATED, Drawn, Figure, Guide, RatedPower, SafetyCategory
 from physgate.build.guide.stops import is_washer, on_wires
 from physgate.build.guide.writer import fixed
@@ -72,13 +72,13 @@ def test_the_step_lays_it_aside_and_says_how_to_hold_it(guide: Guide) -> None:
 
 
 def test_the_pages_of_the_wires_come_back_to_it(guide: Guide) -> None:
-    held = fixed.checks(guide)
+    held = power.checks(guide)
     assert held is not None
     (told,) = (one for one in held.steps if one.title == "Hold the small parts in place")
     assert "aluminium electrolytic 100 uF" in told.text
     assert "cannot reach a wheel, a moving part or bare metal" in told.text
     assert "Cover every joint" in told.text
-    none = fixed.checks(guide.model_copy(update={"unplaced": ()}))
+    none = power.checks(guide.model_copy(update={"unplaced": ()}))
     assert none is not None
     assert not any(one.title == told.title for one in none.steps)
 
@@ -165,7 +165,7 @@ def test_a_loose_fuse_goes_into_its_holder_and_both_wait_for_the_wires(guide: Gu
     assert {fuse.id, "holder"} <= on_wires(counted)
     # It has the bare joints, so the checks before any power name it too.
     aside = guide.unplaced[0].model_copy(update={"part": "holder", "count": None})
-    checked = fixed.checks(counted.model_copy(update={"unplaced": (*guide.unplaced, aside)}))
+    checked = power.checks(counted.model_copy(update={"unplaced": (*guide.unplaced, aside)}))
     assert checked is not None
     (told,) = (one for one in checked.steps if one.title == "Hold the small parts in place")
     assert "the fuse holder" in told.text

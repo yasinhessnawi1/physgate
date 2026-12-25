@@ -16,11 +16,12 @@ from ui_guide_rig import new_guide_data, plant_new_guide
 
 from physgate.build.guide.components import merged, reader
 from physgate.build.guide.folder import Loaded, load
+from physgate.build.guide.power import BY_CODE
 from physgate.build.guide.schema import DoList, DoStep, Guide
 from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.stops import BATTERY_IN, MOTORS_UNCHECKED
 from physgate.build.guide.writer import fixed
-from physgate.build.guide.writer.fixed import BY_CODE, Last
+from physgate.build.guide.writer.fixed import Last
 from physgate.build.guide.writer.sections import Building, read
 from physgate.build.guide.writer.spaces import box, turn
 from physgate.build.guide.writer.steps import Assembly
@@ -105,10 +106,12 @@ def test_the_battery_goes_in_over_its_strap_and_the_strap_is_closed_after_it() -
     assert "Ask someone" not in _text(steps)
 
 
-def test_a_strap_nobody_named_is_asked_for_beside_the_step_that_closes_it() -> None:
+def test_a_strap_nobody_named_is_asked_for_before_the_first_step_that_needs_it() -> None:
     steps = _put_in(f"{TRAY}\n\n| 7 | pack | foam tape; the pack by its strap |")
     assert "Pull a strap through" in _text(steps)
-    assert "lists no strap to buy. Ask someone who knows the design" in steps[-1].text
+    asks = "Ask someone who knows the design which strap fits, before you go on: the design lists"
+    assert steps[1].text.startswith(asks)
+    assert _text(steps).count(asks) == 1
 
 
 def test_a_battery_that_nothing_is_recorded_to_hold_is_tried() -> None:
@@ -148,9 +151,9 @@ SHOWN = {"kind": "part", "part": "battery"}
 def _placed(data: dict[str, Any], *, arrives: bool = False) -> dict[str, Any]:
     """The rig's guide with its battery in a place on the plate, and nothing left to ask."""
     data["found_after"] = []
-    data["unplaced"] = []
+    data["unplaced"] = [one for one in data["unplaced"] if one["part"] == "fuse"]
     gone = {"battery", "fuse", "capacitor", "tape", "motor"} & {one["id"] for one in data["parts"]}
-    gone -= {"battery", "motor"}
+    gone -= {"battery", "fuse", "motor"}
     data["parts"] = [one for one in data["parts"] if one["id"] not in gone]
     data["shopping"] = [
         one for one in data["shopping"]
@@ -170,14 +173,17 @@ def _placed(data: dict[str, Any], *, arrives: bool = False) -> dict[str, Any]:
                 "id": f"{part['id']}_1", "part": part["id"], "source": where, "rotation": turn,
                 "position": {"value": [x, 14, 4], "unit": "mm"},
             })  # fmt: skip
-    # Without its fuse, the check at the battery's plug says nothing of one.
-    (listen,) = [one for one in data["wiring_checks"]["steps"] if one["id"] == "at_the_plug"]
-    listen["text"] = (
-        listen["text"].replace(" and the fuse is in", "").partition(", and the fuse")[0] + "."
-    )
+        if part["id"] == "fuse":
+            # One with wires of its own hangs on them, and asks for no place.
+            size = {"value": [5, 15, 5], "unit": "mm"}
+            middle = {"value": [0, 0, 0], "unit": "mm"}
+            part["shape"] = [{"kind": "box", "size": size, "centre": middle}]
+            sizes = {"radius": {"value": 2.5, "unit": "mm"}, "length": {"value": 15, "unit": "mm"}}
+            part["drawn"] = {"name": "pigtail_fuse", "sizes": sizes}
     step = data["assembly"][-1]
     step["stops"] = False
     step["remarks"] = []
+    step["text"] = step["text"][1:]
     coming = ["motor_1"] + (["battery_1"] if arrives else [])
     start = {"value": [0, 0, 40], "unit": "mm"}
     step["arrivals"].append({"instances": coming, "start": start})

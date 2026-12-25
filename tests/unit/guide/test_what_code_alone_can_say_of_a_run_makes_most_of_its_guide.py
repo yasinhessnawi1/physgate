@@ -201,10 +201,13 @@ def test_every_part_that_is_bought_is_on_one_line_and_every_piece_has_its_file()
     assert {one.file for one in guide.files} == set(made.files)
 
 
-def test_a_shopping_line_says_the_record_s_words_and_what_else_it_offers() -> None:
+def test_a_shopping_line_says_where_its_record_is_and_what_else_that_offers() -> None:
     guide = _drafted().guide
     (line,) = [one for one in guide.shopping if "FUSE-2A" in one.name]
-    assert "Fuse 2 A glass" in line.why
+    assert line.why == (
+        "The design uses it. Its own record of it is in the file "
+        ".physgate/find/electrical.fuse.json, line 7."
+    )
     assert line.note is not None
     assert "2026-01-05" in line.note
     assert "CLIP-1" in line.note

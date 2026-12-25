@@ -19,11 +19,10 @@ from test_what_a_fit_check_found_stands_at_the_step_it_concerns import _clash, _
 from test_what_a_fit_check_found_stands_at_the_step_it_concerns import _written as _report_in
 from ui_guide_rig import new_guide_data
 
-from physgate.build.guide import check
+from physgate.build.guide import check, power
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
 from physgate.build.guide.stops import tells_of_power
 from physgate.build.guide.warnings import connects, gives_power, warned
-from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.attempt import attempt
 from physgate.build.guide.writer.call import Writer, limits, open_work
 from physgate.build.guide.writer.fit_report import read_report
@@ -34,7 +33,9 @@ QUESTION = "Stop here. Ask someone who knows the design what the pin holds, befo
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Path) -> Guide:
-    return whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
+    return power.with_wiring(
+        whole.battery_known(whole.settled(_attempt(tmp_path, *_good().values())[0].guide))
+    )
 
 
 def _first(guide: Guide, **changed: Any) -> Guide:  # noqa: ANN401
@@ -253,14 +254,12 @@ def test_the_page_of_the_wiring_says_first_when_nobody_solders(guide: Guide) -> 
         found = check._stops(guide.model_copy(update={"wiring_warning": wrong}))
         assert any("before its first joint" in one for one in found)
     more = guide.model_copy(update={"wiring_warning": f"{said} Connect the battery now."})
-    assert any(
-        "page of the wiring tells its reader to give power" in one for one in check._stops(more)
-    )
+    assert any("wiring_warning tells its reader to give power" in one for one in check._stops(more))
     # A design whose list leaves a part of the power out has joints too, and one with none has not.
     out = guide.model_copy(update={"wiring": (), "wiring_warning": None, "joints": None})
     left = out.model_copy(update={"unwired": (guide.parts[0].id,)})
-    assert fixed.with_wiring(left).wiring_warning == said
-    assert fixed.with_wiring(out).wiring_warning is None
+    assert power.with_wiring(left).wiring_warning == said
+    assert power.with_wiring(out).wiring_warning is None
     assert not any("before its first joint" in one for one in check._stops(out))
     assert any("before its first joint" in one for one in check._stops(left))
 
@@ -298,7 +297,7 @@ def test_a_line_that_gives_power_and_shows_nothing_is_refused(guide: Guide, wher
 def test_a_line_of_the_assembly_that_gives_power_beside_a_question_is_refused(guide: Guide) -> None:
     held = _written(_asking(guide), told=True)
     edited = _first(held, text=(POWER[0], *held.assembly[0].text))
-    assert any("the step step_1 tells its reader to give power" in one
+    assert any("step_1, text tells its reader to give power" in one
                for one in check._stops(edited))  # fmt: skip
 
 

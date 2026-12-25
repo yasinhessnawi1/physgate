@@ -17,6 +17,7 @@ from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _at
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _good as _lamp
 from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _good, _judged
 
+from physgate.build.guide import power
 from physgate.build.guide.schema import MOST_LINES
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import Action, Bench, Making, in_words, made
@@ -113,20 +114,20 @@ def test_what_a_joint_holds_is_held_in_its_place_before_the_screw_goes_in() -> N
 
 def test_the_meter_is_set_once_and_each_check_after_it_is_one_thing(tmp_path: Path) -> None:
     guide = whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide)
-    held = fixed.checks(guide)
+    held = power.checks(guide)
     assert held is not None
     (at,) = [
         n for n, one in enumerate(held.steps) if one.title == "Set the multimeter to its sound"
     ]
-    shorts = [one for one in held.steps if one.title.startswith("Listen for a short")]
+    shorts = [one for one in held.steps if one.title.startswith("Listen for a short between")]
     assert shorts
     assert held.steps[at + 1] == shorts[0]
     assert all("COM" not in one.text and _sentences(one.text) == 1 for one in shorts)
 
 
 def test_the_first_power_up_is_told_in_short_steps(tmp_path: Path) -> None:
-    guide = whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide)
-    held = fixed.tests(guide.model_copy(update={"unwired": ()}))
+    guide = whole.battery_known(whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide))
+    held = power.tests(guide.model_copy(update={"unwired": ()}))
     assert held is not None
     titles = [one.title for one in held.steps]
     order = [

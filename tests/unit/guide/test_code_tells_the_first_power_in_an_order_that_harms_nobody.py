@@ -9,6 +9,7 @@ import whole_run_rig as whole
 from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
+from physgate.build.guide import plugs, power
 from physgate.build.guide.schema import Drawn, Figure, Guide, Part, Safety
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.facts import Collected, Judged, Offer, ShoppingFact
@@ -18,7 +19,10 @@ from physgate.build.guide.writer.places import with_holders_rated
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
-    return whole.settled(_attempt(tmp_path, *_good().values())[0].guide)
+    return whole.battery_known(whole.settled(_attempt(tmp_path, *_good().values())[0].guide))
+
+
+CELL = only(Drawn, name="round_cell", sizes={})
 
 
 def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN401
@@ -29,7 +33,7 @@ def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN40
         can_give=Figure(value=20.0, unit="A") if "battery" in category else None,
     )
     parts = tuple(
-        one.model_copy(update={"safety": safety})
+        one.model_copy(update={"safety": safety, "drawn": CELL if category == "battery" else None})
         if one.safety is not None and one.safety.category in ("battery", "lithium_battery")
         else one
         for one in guide.parts
@@ -38,7 +42,7 @@ def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN40
 
 
 def _titles(guide: Guide) -> list[str]:
-    held = fixed.tests(guide)
+    held = power.tests(guide)
     assert held is not None
     return [one.title for one in held.steps]
 
@@ -55,7 +59,7 @@ def test_plus_is_found_with_a_meter_before_the_battery_goes_in_and_it_goes_in_la
 
 
 def test_the_meter_is_plugged_for_volts_before_it_touches_a_battery(guide: Guide) -> None:
-    held = fixed.tests(_with(guide, "lithium_battery"))
+    held = power.tests(_with(guide, "lithium_battery"))
     assert held is not None
     first = next(one for one in held.steps if one.title.startswith("Find plus"))
     before = held.steps[held.steps.index(first) - 1]
@@ -67,7 +71,7 @@ def test_the_meter_is_plugged_for_volts_before_it_touches_a_battery(guide: Guide
 
 def test_loose_cells_go_into_their_holder_only_when_they_are_measured(guide: Guide) -> None:
     loose = _with(guide, "battery")
-    held = fixed.tests(loose)
+    held = power.tests(loose)
     assert held is not None
     (told,) = (one for one in held.steps if "into their holder" in one.text)
     assert told.title == "Find plus and minus of the battery"
@@ -92,7 +96,7 @@ def test_nobody_is_told_to_connect_a_power_the_design_does_not_state(guide: Guid
 
 def test_nobody_is_told_to_turn_a_motor_s_shaft_by_hand(guide: Guide) -> None:
     motor = guide.parts[0].model_copy(update={"safety": Safety(category="motor")})
-    held = fixed.tests(guide.model_copy(update={"parts": (motor, *guide.parts[1:])}))
+    held = power.tests(guide.model_copy(update={"parts": (motor, *guide.parts[1:])}))
     assert held is not None
     assert held.steps[0].title == "Look at what will move"
     assert "Do not turn it by hand" in held.steps[0].text
@@ -133,29 +137,18 @@ def test_a_fuse_holder_is_rated_as_the_one_fuse_that_goes_into_it(
 
 
 def test_a_battery_with_a_plug_is_plugged_in_and_its_wires_are_never_cut(guide: Guide) -> None:
-    held = _with(guide, "lithium_battery")
-    named = {"battery": "lipo_2s_xt60"}
-    parts = [
-        one.model_copy(update={"drawn": only(Drawn, name=named["battery"], sizes={})})
-        if one.safety is not None and one.safety.category == "lithium_battery"
-        else one
-        for one in held.parts
-    ]
-    socket = parts[0].model_copy(
-        update={"id": "socket", "drawn": only(Drawn, name="xt60_socket", sizes={})}
-    )
-    plugged = held.model_copy(update={"parts": (*parts, socket)})
-    for one, wanted in ((held, False), (plugged, True)):
-        steps = fixed.tests(one)
+    cells, plugged = _with(guide, "battery"), _with(guide, "lithium_battery")
+    for one, wanted in ((cells, False), (plugged, True)):
+        steps = power.tests(one)
         assert steps is not None
         joins = next(s.text for s in steps.steps if s.title.startswith("Connect the battery"))
         assert ("push the plug of the battery into the robot's own" in joins) is wanted
         assert ("make the joints of" in joins) is not wanted
         finds = next(s.text for s in steps.steps if s.title.startswith("Find plus"))
         assert ("the two metal contacts in its plug" in finds) is wanted
-        live = [fixed.wiring_words(one, w) for w in one.wiring if fixed._live(one, w)]
+        live = [power.wiring_words(one, w) for w in one.wiring if power._live(one, w)]
         assert live
-        assert all(("Never cut the plug off" in text) is wanted for text in live)
+        assert all((plugs.LEADS in text) is wanted for text in live)
         assert not any("Join " in text for text in live), "two orders that clash"
         assert all(("What goes together then" in text) is not wanted for text in live)
 
@@ -172,7 +165,7 @@ def test_the_fuse_is_looked_at_once_and_its_holder_only_where_no_fuse_is_named(
         for name in ("fuse_holder", "cartridge_fuse")
     )  # fmt: skip
     for parts, wanted in (([holder, fuse], ["cartridge fuse"]), ([holder], ["fuse holder"])):
-        checks = fixed.checks(
+        checks = power.checks(
             guide.model_copy(update={"parts": tuple(parts), "wiring": guide.wiring})
         )
         assert checks is not None
@@ -195,22 +188,21 @@ def test_nobody_is_told_to_solder_on_a_loose_fuse(guide: Guide) -> None:
             parts += (parts[0].model_copy(update={"id": "its_holder", "drawn": its}),)
         changed = guide.model_copy(update={"parts": parts})
         return [
-            fixed.wiring_words(changed, one)
+            power.wiring_words(changed, one)
             for one in guide.wiring
             if fuse in (one.left_part, one.right_part)
         ]
 
     for holder in ("fuse_holder", "fuse_clip", None):
         loose = told("cartridge_fuse", holder)
+        # The battery's own picture has no joint that anybody makes, so nothing is said of one.
+        loose = [said for said in loose if "what gives the robot its power" not in said]
         assert loose
         for said in loose:
-            if holder is None and "what gives the robot its power" in said:
-                # Nobody makes that joint, so nothing more is said of it.
-                continue
             assert "Solder nothing to the fuse itself." in said
             # A holder that the design does not have is not spoken of as if it were there.
             assert ("the design lists none to get" in said) is (holder is None)
             assert ("Once you have a holder, join" in said) is (holder is None)
     # One with wires of its own has no holder, and a holder is no fuse.
     for own in ("pigtail_fuse", "fuse_holder"):
-        assert not any("Solder nothing" in said for said in told(own))
+        assert not any("Solder nothing to the fuse" in said for said in told(own))

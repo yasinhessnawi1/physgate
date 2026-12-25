@@ -1,9 +1,9 @@
-"""What a run's records say of the robot's own battery plug, and of the fuse behind it.
+"""What a run's records say of how the battery is joined, and of the fuse behind it.
 
-A half of an XT60 pair is known by the ending its maker gives the part number, and by nothing
-else: shops and designs call the same half male and female by turns. Where the records name no such
-number, or name both halves, nobody can say from them whether the two plugs go together, and the
-guide asks.
+A half of a plug is known by its maker's own part number, and by nothing else: shops and designs
+call the same half male and female by turns, and a name such as XT60 is of both halves. Where the
+records name no such number for the battery or for the robot, or name more than one, nobody can say
+from them whether the two go together, and the guide asks.
 """
 
 from __future__ import annotations
@@ -11,27 +11,56 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Literal
 
-from physgate.build.guide.plugs import APART, FUSE_TITLE, HALVES, HOLD, PLUG_TITLE
-from physgate.build.guide.schema import FromRun, OpenPoint, Part, SafetyCategory
-from physgate.build.guide.stops import drawing_of
+from physgate.build.guide.plugs import (
+    APART,
+    ENDINGS,
+    FUSE_TITLE,
+    HOLD,
+    LEADS,
+    LINES_TITLE,
+    NO_FUSE_TITLE,
+    NO_SOURCE_TITLE,
+    PLUG_TITLE,
+    given_by,
+    is_cell,
+    lacks_fuse,
+    lacks_source,
+    plug_waits,
+    unmeasured,
+    weak_fuses,
+)
+from physgate.build.guide.said import several, the
+from physgate.build.guide.schema import (
+    BatteryPlug,
+    FromRun,
+    Guide,
+    OpenPoint,
+    Part,
+    PlugNumber,
+    SafetyCategory,
+)
 from physgate.build.guide.writer import safety
 from physgate.build.guide.writer.facts import Collected, Place, ShoppingFact, WiredPart, stated
-from physgate.build.guide.writer.said import several, the
 
-#: AMASS's own part numbers, by the contacts the half has.
-ENDINGS: Mapping[str, Literal["holes", "pins"]] = MappingProxyType(
-    {"XT60-F": "holes", "XT60H-F": "holes", "XT60-M": "pins", "XT60H-M": "pins"}
-)
-_NUMBER = re.compile(r"(?<![A-Za-z0-9-])XT60H?-[FM](?![A-Za-z0-9-])", re.IGNORECASE)
-_XT60 = re.compile(r"\bXT-?60", re.IGNORECASE)
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
-_ASK = "Ask someone who knows the design which plug to get, before you join any wire to it."
+_KNOWN: Mapping[str, PlugNumber] = {one.casefold(): one for one in ENDINGS}
+_MAKER = "amass"
+_NUMBER = r"(XT60H?-[FM])"
+#: A component's own number, and nothing beside it but its maker.
+_ITS_OWN = re.compile(rf"(?:amass )?{_NUMBER}", re.IGNORECASE)
+#: A battery's own plug, as a phrase that stands alone in what its record calls it. "For an
+#: XT60-F" is of the robot's half, so nothing but these words is read.
+_OF_PACK = re.compile(rf"(?:with )?(?:an? )?amass {_NUMBER}(?: (?:connector|plug))?", re.IGNORECASE)
+#: What says that the plug a record names is not the one on the wires, or not on them any more.
+_NOT_ON_IT = re.compile(
+    r"\b(?:cut|instead|less|loose|missing|no|not|or|removed|separate|without)\b", re.IGNORECASE
+)
+_XT60 = re.compile(r"\bXT[ -]?60", re.IGNORECASE)
+_ASK = "Ask someone who knows the design which plug the robot gets, before you join any wire to it."
 _NORMALLY = (
-    "A LiPo pack normally has the half with two holes, and the robot then needs the half with two "
-    "pins."
+    "A LiPo pack with an XT60 plug normally has the half with two holes, and the robot then needs "
+    "the half with two pins."
 )
 
 
@@ -41,22 +70,42 @@ class Plug:
 
     #: Its component in the wiring list, where that has one.
     component: WiredPart | None
-    halves: Literal["fit", "not_told", "same"] | None
-    #: Why nobody can be sure, in the guide's words; empty where the two fit.
+    pack: PlugNumber | None
+    robot: PlugNumber | None
+    #: What is not known, in the guide's words.
     why: str
     #: Where that was read.
     place: Place | None
 
+    def said(self, name: str | None) -> BatteryPlug:
+        """What the guide keeps of it; ``name`` is what its pictures call the robot's plug."""
+        return BatteryPlug(name=name, pack=self.pack, robot=self.robot)
 
-def _numbers(*said: str | None) -> set[str]:
-    return {one.upper() for text in said if text for one in _NUMBER.findall(text)}
+
+def _number(found: re.Match[str] | None) -> PlugNumber | None:
+    return None if found is None else _KNOWN[found[1].casefold()]
+
+
+def _of_pack(texts: Sequence[str]) -> PlugNumber | None:
+    """The one half that a battery's records say it has; none where they say none, or two."""
+    if any(_NOT_ON_IT.search(text) for text in texts):
+        return None
+    # Only the last thing that a record says: what stands behind it may take it back.
+    phrases = [re.split(r"[,;()]", safety.plain(text).rstrip(" .)"))[-1].strip() for text in texts]
+    said = {number for one in phrases if (number := _number(_OF_PACK.fullmatch(one))) is not None}
+    # A half that is named anywhere else in the text may be the one the battery really has.
+    also = {
+        _KNOWN[one.casefold()]
+        for text in texts
+        for one in re.findall(_NUMBER, safety.plain(text), re.IGNORECASE)
+    }
+    return next(iter(said)) if len(said) == 1 and also == said else None
 
 
 def plug_of(collected: Collected, parts: Sequence[Part]) -> Plug | None:
-    """The robot's own plug for its battery; none where it has no battery or no such plug."""
+    """How the robot is joined to its battery; none where it has none, or cells in a holder."""
     facts = {one.part_number: one for one in collected.shopping}
     judged = {(one.place.file, one.ref): one for one in collected.components}
-    drawn = {drawing_of(one) for one in parts}
 
     def fact(one: WiredPart) -> ShoppingFact | None:
         return facts.get(judged[one.place.file, one.ref].part_number or "")
@@ -72,56 +121,76 @@ def plug_of(collected: Collected, parts: Sequence[Part]) -> Plug | None:
 
     wired = [one for held in collected.wiring for one in held.parts]
     kind = {id(one): judged[one.place.file, one.ref].safety.category for one in wired}
-    kinds = {one.safety.category for one in parts if one.safety is not None} | set(kind.values())
-    if not kinds & _BATTERIES:
-        return None
-    packs = [words(one) for one in wired if kind[id(one)] == "lithium_battery"]
-    packs += [
-        of_fact(one)
+    them = [one for one in parts if one.safety is not None and one.safety.category in _BATTERIES]
+    bought = [
+        one
         for one in collected.shopping
-        if one.safety.category == "lithium_battery" and one.standing != "other"
+        if one.safety.category in _BATTERIES and one.standing != "other"
     ]
-    of_pack = "lipo_2s_xt60" in drawn or any(_XT60.search(one) for one in packs)
+    if (them and all(map(is_cell, them))) or not (them or bought):
+        return None
     # A fuse or a motor whose words name the plug it is wired to is no plug.
     others = [one for one in wired if kind[id(one)] in (None, "none")]
     named = [one for one in others if _XT60.search(words(one))]
-    joined = [one for one in others if _on_the_battery(one, collected, kind)]
-    component = next(iter([one for one in named if one in joined] or named or joined), None)
+    on_it = [one for one in others if _on_the_battery(one, collected, kind)]
+    component = next(iter([one for one in named if one in on_it] or on_it or named), None)
     listed = [
         one
         for one in collected.shopping
         if one.safety.category in (None, "none") and _XT60.search(of_fact(one))
     ]
-    of_robot = bool(named or listed or drawn & HALVES)
-    if "lithium_battery" not in kinds or not (of_pack or of_robot):
-        return None if component is None else Plug(component, None, "", component.place)
-    numbers: set[str] = set()
-    for one in named:
-        known = fact(one)
-        numbers |= (
-            _numbers(one.part_number, one.value) if known is None else {known.part_number.upper()}
-        )
-    if not numbers:
-        # The wiring list does not say which of what there is to buy it is.
-        numbers = {one.part_number.upper() for one in listed}
-    has = {ENDINGS.get(one) for one in numbers}
-    place = component.place if component else listed[0].offers[0].place if listed else None
-    known_halves = " and ".join(
-        f"{one} with two {ENDINGS[one]}" for one in sorted(numbers) if one in ENDINGS
-    )
-    if not of_pack:
-        why = "The design does not say which plug the battery has."
-    elif not of_robot:
-        why = "The battery has an XT60 plug, and the design lists no plug for the robot."
-    elif has == {"holes"}:
-        return Plug(component, "same", f"For the robot the design names {known_halves}.", place)
-    elif has == {"pins"} and "xt60_holes" not in drawn:
-        return Plug(component, "fit", "", place)
-    elif known_halves:
-        why = f"For the robot the design names {known_halves}, and does not say which it gets."
+    packs = [one for one in wired if kind[id(one)] in _BATTERIES]
+    texts = [text for one in packs for text in (one.value, one.description) if text]
+    texts += [offer.part for one in bought for offer in one.offers]
+    pack = _of_pack(texts)
+    robot = None
+    if component is not None and on_it == [component] and named in ([], [component]):
+        robot = _of_robot(component, fact(component))
+    why = ["The design has more than one battery."] if len(bought) > 1 or len(them) > 1 else []
+    if pack is None:
+        why.append("The design does not say which plug the battery has, by its maker's own number.")
     else:
-        why = "The design does not say which half of the pair the robot gets."
-    return Plug(component, "not_told", why, place)
+        why.append(f"For the battery the design names {pack} with two {ENDINGS[pack]}.")
+    why.append(_why_robot(robot, component, [*named, *on_it], listed))
+    if any(map(_XT60.search, [*texts, *map(words, named), *map(of_fact, listed)])):
+        why.append(_NORMALLY)
+    place = component.place if component else listed[0].offers[0].place if listed else None
+    return Plug(component, pack, robot, " ".join(why), place)
+
+
+def _of_robot(one: WiredPart, known: ShoppingFact | None) -> PlugNumber | None:
+    """The half that a component of the wiring is, by its own number and its maker."""
+    number = _number(_ITS_OWN.fullmatch(" ".join((one.part_number or "").split())))
+    makers = [one.maker or ""] if known is None else list(known.makers)
+    own = known is None or known.part_number.casefold() == (number or "").casefold()
+    by = all(re.search(rf"\b{_MAKER}\b", maker, re.IGNORECASE) for maker in makers)
+    return number if own and by else None
+
+
+def _why_robot(
+    robot: PlugNumber | None,
+    component: WiredPart | None,
+    named: Sequence[WiredPart],
+    listed: Sequence[ShoppingFact],
+) -> str:
+    """What the records say of the robot's own half, in the guide's words."""
+    numbers = {
+        _KNOWN[found.casefold()]
+        for text in (
+            *(one.part_number or "" for one in named),
+            *(one.part_number for one in listed),
+        )
+        for found in re.findall(_NUMBER, text, re.IGNORECASE)
+    }
+    known = " and ".join(f"{one} with two {ENDINGS[one]}" for one in sorted(numbers))
+    if robot is not None:
+        return f"For the robot the design names {robot} with two {ENDINGS[robot]}."
+    if known:
+        which = ", and does not say which it gets" if len(numbers) > 1 else ""
+        return f"For the robot the design names {known}{which}."
+    if component is None and not listed:
+        return "The design lists no plug for the robot."
+    return "The design does not say which half of a plug the robot gets."
 
 
 def _on_the_battery(
@@ -142,54 +211,85 @@ def _on_the_battery(
     return {"+", "-"} <= ends
 
 
-def plug_point(plug: Plug | None, file: str) -> list[OpenPoint]:
-    """The open point on the two plugs, where nobody knows that they go together."""
-    if plug is None or plug.halves not in ("not_told", "same"):
-        return []
-    text = (
-        f"{HOLD} {APART} One must have two holes and the other two pins. {plug.why} "
-        f"{_NORMALLY} {_ASK}"
-    )
-    source = FromRun(kind="run", file=file if plug.place is None else plug.place.file)
-    return [OpenPoint(title=PLUG_TITLE, text=text, source=source)]
-
-
-def fuse_point(
-    weak: Sequence[Part], parts: Sequence[Part], facts: Mapping[str, ShoppingFact], file: str
+def points(
+    guide: Guide, plug: Plug | None, facts: Mapping[str, ShoppingFact], file: str
 ) -> list[OpenPoint]:
-    """The open point on fuses that no record shows to be strong enough for the battery.
+    """What has to be asked of the battery, its fuse and its lines, before anything gets power.
 
-    ``facts`` is the shopping record of a part, by the part's id.
+    ``guide`` is what is written so far, and ``facts`` the shopping record of a part, by its id.
     """
-    if not weak:
-        return []
+    found = _of_plug(plug, file) if plug_waits(guide) else []
+    if lacks_source(guide):
+        text = (
+            "The wiring has lines that carry power, and no part of the design is a battery or a "
+            "supply that feeds them. Ask someone who knows the design what does, and what is to be "
+            "checked before that, before anything gets power."
+        )
+        found.append(OpenPoint(title=NO_SOURCE_TITLE, text=text, source=_from(plug, file)))
+    if lacks_fuse(guide):
+        text = (
+            "A fuse has to come right after the battery, before anything else that it feeds, or "
+            "nothing cuts the battery off when two lines there touch, and the wires can burn. The "
+            "design has no fuse, or joins something to the battery before it. Ask someone who "
+            "knows the design which fuse goes in, and where, before the battery goes in."
+        )
+        found.append(OpenPoint(title=NO_FUSE_TITLE, text=text, source=_from(plug, file)))
+    weak = weak_fuses(guide.parts)
+    if weak:
+        found.append(_of_fuses(weak, guide.parts, facts, file))
+    lines = unmeasured(guide)
+    if lines:
+        text = (
+            f"The battery's power reaches these lines, and the design does not record that they "
+            f"carry it: {', '.join(lines)[:600]}. So this guide has no check that finds a short "
+            "there. Ask someone who works with electronics how to check each of them against the "
+            "minus line, before anything gets power."
+        )
+        found.append(OpenPoint(title=LINES_TITLE, text=text, source=_from(plug, file)))
+    return found
+
+
+def _from(plug: Plug | None, file: str) -> FromRun:
+    return FromRun(kind="run", file=file if plug is None or plug.place is None else plug.place.file)
+
+
+def _of_plug(plug: Plug | None, file: str) -> list[OpenPoint]:
+    """The open point on the two plugs, where nobody knows that they go together."""
+    why = "The design does not say how the battery is joined to the robot."
+    text = (
+        f"{HOLD} {APART} They have to be the two halves of one kind of plug, one with holes and "
+        f"the other with pins. {why if plug is None else plug.why} {LEADS} {_ASK}"
+    )
+    return [OpenPoint(title=PLUG_TITLE, text=text, source=_from(plug, file))]
+
+
+def _of_fuses(
+    weak: Sequence[Part], parts: Sequence[Part], facts: Mapping[str, ShoppingFact], file: str
+) -> OpenPoint:
+    """The open point on fuses that no record shows to be strong enough for the battery."""
     why: list[str] = []
-    gives = [
-        one.safety.can_give
-        for one in parts
-        if one.safety is not None and one.safety.category in _BATTERIES
-    ]
-    most = max((one.value for one in gives if one is not None), default=None)
+    most = given_by(parts)
     for part in weak:
         name, fact = the([(part, None)]), facts.get(part.id)
         breaks = None if part.safety is None else part.safety.breaks
-        if breaks is None and fact is not None and safety.breaks_ac(stated(fact.offers)):
+        if breaks is None and fact is not None and safety.breaks_unsaid(stated(fact.offers)):
             why.append(
-                f"The design records what {name} can cut off for alternating current only, and a "
-                "battery gives direct current."
+                f"The design has a figure for what {name} can cut off, and that figure does not "
+                "say that it is of direct current alone. A battery gives direct current."
             )
         elif breaks is None:
-            why.append(f"The design does not record how much current {name} can cut off.")
-        elif None in gives or most is None:
-            why.append(
-                f"The design records that {name} can cut off {breaks.value:g} A, and not how much "
-                "the battery can give."
-            )
-        else:
+            why.append(f"The design does not record how much direct current {name} can cut off.")
+        elif most is not None:
             why.append(
                 f"The design records that {name} can cut off {breaks.value:g} A, and that the "
-                f"battery can give {most:g} A. That is too weak."
+                f"battery gives {most:g} A when its two lines touch. That is too weak."
             )
+    if most is None:
+        why.append(
+            "The design does not record the battery's short-circuit current, which is what it "
+            "gives when its two lines touch. What it may give in use is less, and does not settle "
+            "this."
+        )
     text = (
         "A fuse has to cut off all that the battery gives when its two lines touch. One that is "
         f"too weak for that can go on burning. {' '.join(dict.fromkeys(why))} Ask someone who "
@@ -198,4 +298,4 @@ def fuse_point(
     )
     first = facts.get(weak[0].id)
     source = FromRun(kind="run", file=file if first is None else first.offers[0].place.file)
-    return [OpenPoint(title=FUSE_TITLE, text=text[:1200], source=source)]
+    return OpenPoint(title=FUSE_TITLE, text=text[:1200], source=source)

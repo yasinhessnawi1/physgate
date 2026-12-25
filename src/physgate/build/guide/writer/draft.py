@@ -16,13 +16,36 @@ import hashlib
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import cycle
 from typing import get_args
 
 from pydantic import ValidationError
 
-from physgate.build.guide.plugs import weak_fuses
+from physgate.build.guide.plugs import (
+    ENDINGS,
+    HALVES,
+    HOLDER_TITLE,
+    LEAST_OHM,
+    OPEN_PLUG,
+    is_switch,
+    joined_by,
+)
+from physgate.build.guide.power import NO_HOLDER_YET, ONE_CELL_V
+from physgate.build.guide.said import (
+    MADE,
+    MADE_UNSAID,
+    NO_RECORD,
+    RECORDED,
+    SHARED,
+    USED,
+    pin_said,
+    quoted,
+    short_name,
+    side,
+    the,
+    where_said,
+)
 from physgate.build.guide.schema import (
     BatteryPlug,
     Bytes,
@@ -53,32 +76,34 @@ from physgate.build.guide.schema import (
     WiringStep,
     WrittenAfter,
 )
-from physgate.build.guide.stops import bare_fuses, drawing_of
+from physgate.build.guide.stops import bare_fuses, drawing_of, tells_of_power
 from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, dangerous
-from physgate.build.guide.writer.battery import fuse_point, plug_of, plug_point
+from physgate.build.guide.words import is_company
+from physgate.build.guide.writer.battery import plug_of, points
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
 from physgate.build.guide.writer.facts import (
     Collected,
     Gap,
     MadePiece,
+    Offer,
     ShoppingFact,
     WiredJudged,
     WiredNet,
     WiredPart,
     WiredPin,
 )
-from physgate.build.guide.writer.fixed import HEX_KEYS, NO_HOLDER_YET, ONE_CELL_V, SOLDERING
+from physgate.build.guide.writer.fixed import HEX_KEYS, SOLDERING
 from physgate.build.guide.writer.joints import named_by_joint
 from physgate.build.guide.writer.names import (
     disagrees,
     is_plain,
     labelled,
+    named_by,
     noun_of,
     open_name,
 )
 from physgate.build.guide.writer.netlist import returns
 from physgate.build.guide.writer.places import Resolved, safety_of
-from physgate.build.guide.writer.said import SHARED, pin_said, quoted, short_name, side, the
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Sources, Work
 
@@ -115,6 +140,7 @@ _ELECTRIC: frozenset[Drawing] = frozenset(
 _IN_TURN: tuple[WireColour, ...] = (
     "blue_wire", "yellow_wire", "green_wire", "white_wire", "purple_wire", "grey_wire",
 )  # fmt: skip
+_CELLS: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 _POWER_GROUP: frozenset[SafetyCategory] = frozenset(
     {"battery", "fuse", "lithium_battery", "mains", "supply"}
 )
@@ -129,6 +155,9 @@ class Draft:
 
     guide: Guide
     files: Mapping[str, bytes]
+    #: What the design's records call each part that is bought, by its id. For the program's own
+    #: reading alone: no word of it is ever shown.
+    said: Mapping[str, str] = field(default_factory=dict)
 
 
 def _name_id(text: str, taken: set[str]) -> str:
@@ -188,9 +217,14 @@ class _Drafter:
             name: (data, "The part's shape, for the picture")
             for name, data in resolved.models.items()
         }
+        #: Lines that power goes on and that no check can be told of, by their names.
+        self.unchecked: list[str] = []
         self.join()
         self.name()
         self.plug = plug_of(collected, self.parts)
+        #: The component that is the robot's own plug, where nobody knows that it is the right one.
+        self.open_plug: str | None = None
+        self.unsettled()
         #: What to know of a part number that stands for one of several lengths, by part.
         self.lengths: dict[str, str] = {}
         sources = Sources(work)
@@ -200,6 +234,22 @@ class _Drafter:
                 if named is not None:
                     self.parts[at] = part.model_copy(update={"name": named[0][:200]})
                     self.lengths[part.id] = named[1]
+
+    def unsettled(self) -> None:
+        """Call the robot's own battery plug an open question, for as long as it is one.
+
+        A part that is named by the half the design chose reads as the one to get and to solder.
+        """
+        one = None if self.plug is None else self.plug.component
+        plug = None if self.plug is None else self.plug.said(None if one is None else one.ref)
+        if plug is None or joined_by(self.parts, plug) not in ("not_told", "same"):
+            return
+        self.open_plug = None if one is None else one.ref
+        mine = self.part_of.get(self.open_plug or "")
+        refs = [ref for ref, part in self.part_of.items() if part == mine]
+        for at, part in enumerate(self.parts):
+            if (part.id == mine and len(refs) == 1) or drawing_of(part) in HALVES:
+                self.parts[at] = part.model_copy(update={"name": OPEN_PLUG})
 
     def name(self) -> None:
         """Give each part that only the run names a name a sentence can hold."""
@@ -231,7 +281,8 @@ class _Drafter:
             head, _, rest = part.name.partition(", ") if own else (part.name, "", "")
             if part.id in known or is_plain(head, part.safety):
                 continue
-            named = labelled(self.noun(part), head) + (f", {rest}" if rest else "")
+            number = self.resolved.numbers.get(part.id) or f"no. {at + 1}"
+            named = named_by(self.noun(part), head, number) + (f", {rest}" if rest else "")
             self.parts[at] = part.model_copy(update={"name": named[:200]})
 
     @staticmethod
@@ -315,7 +366,7 @@ class _Drafter:
         names = {one.id: one.name for one in self.parts}
         found = names.get(about) or names.get(number.get(about, ""))
         if found is None and about in self.facts:
-            found = f"{shown(self.facts[about], self.work).name} ({about})"
+            found = self.called_by_number(self.facts[about])
         wired = [one for one in self.wired if one.ref == about]
         if found is None and wired:
             found = self.component(wired[0])
@@ -323,6 +374,15 @@ class _Drafter:
             # A find record is named after what it was made for.
             found = about.partition(".")[2].replace("_", " ").capitalize()
         return found or about
+
+    def called_by_number(self, fact: ShoppingFact) -> str:
+        """A thing to get, by its own number and by what the guide calls it."""
+        known = shown(fact, self.work)
+        if known.entry is not None or is_plain(known.name, safety_of(fact.safety)):
+            return f"{known.name} ({fact.part_number})"
+        noun = noun_of(known.name, safety_of(fact.safety), known.role)
+        said = labelled(noun, known.name)
+        return f"{noun} ({fact.part_number})" if said == noun else f"{said} ({fact.part_number})"
 
     def file_of(self, gap: Gap) -> str:
         """The run's file a gap is read from."""
@@ -340,8 +400,11 @@ class _Drafter:
         wired = [one.place.file for one in self.collected.wiring]
         return next(iter((*made, *wired, *sorted(self.work.names))))
 
-    def open_points(self) -> tuple[OpenPoint, ...]:
-        """What the design leaves open: its log's points, then each gap, alike ones together."""
+    def open_points(self, guide: Guide) -> tuple[OpenPoint, ...]:
+        """What the design leaves open: its log's points, then each gap, alike ones together.
+
+        ``guide`` is what is written so far: its parts, its wiring and its lines.
+        """
         found = [
             OpenPoint(
                 title=one.title[:200],
@@ -378,11 +441,7 @@ class _Drafter:
         file = self.file_of_any()
         numbers = self.resolved.numbers
         facts = {one: self.facts[n] for one, n in numbers.items() if n in self.facts}
-        first = [
-            *self.no_holder(),
-            *plug_point(self.plug, file),
-            *fuse_point(weak_fuses(self.parts), self.parts, facts, file),
-        ]
+        first = [*self.no_holder(), *points(guide, self.plug, facts, file)]
         return tuple([*first, *found][:100])
 
     def no_holder(self) -> list[OpenPoint]:
@@ -397,7 +456,7 @@ class _Drafter:
             file = offer.place.file if offer is not None else self.file_of_any()
             read = part.source if isinstance(part.source, FromRun) else None
             said = (
-                " Its record speaks of a holder: read it under What to get, and ask whether it is "
+                f" Its record speaks of a holder: read it, {_where(offer)}, and ask whether it is "
                 "that one."
                 if offer is not None and re.search(r"\bholders?\b", offer.part, re.IGNORECASE)
                 else ""
@@ -405,7 +464,7 @@ class _Drafter:
             count = "" if part.count is None else f": {part.count.value} to get"
             found.append(
                 OpenPoint(
-                    title=f"Fuse holder{count}",
+                    title=f"{HOLDER_TITLE}{count}",
                     text=f"{the([(part, None)])[:1].upper()}{the([(part, None)])[1:]} is a loose "
                     "one: it goes into a holder that has the wires, and nothing is soldered to the "
                     f"fuse itself. The design lists no holder.{said}",
@@ -457,7 +516,7 @@ class _Drafter:
             id=_name_id(f"get_{part.id}", ids),
             group=_group(part),
             name=part.name,
-            why="The design uses it, and none of its shopping records names one to buy.",
+            why=NO_RECORD,
             gives=tuple(Given(part=one.id, count=one.count) for one in parts),
             safety=part.safety,
         )
@@ -472,7 +531,7 @@ class _Drafter:
         """A line for one part number, with every part of the build it is."""
         offer = fact.offers[0]
         others = [
-            f"{shown(one, self.work).name} ({one.part_number})"
+            self.called_by_number(one)
             for file in dict.fromkeys(one.place.file for one in fact.offers)
             for one in beside.get(file, ())
         ]
@@ -486,14 +545,26 @@ class _Drafter:
             id=_name_id(f"get_{fact.part_number}", ids),
             group=_group(parts[0]),
             name=f"{parts[0].name} ({fact.part_number})"[:200],
-            why=f"The design's record of it says: {quoted(offer.part[:900])}",
-            note=(self.lengths.get(parts[0].id, "") + " " + _when(fact) + more[:800]).strip(),
+            why=USED.format(where=_where(offer)),
+            note=(
+                self.not_yet(parts)
+                + self.lengths.get(parts[0].id, "")
+                + " "
+                + _when(fact)
+                + more[:800]
+            ).strip(),
             price=_price(fact),
             price_each=True,
             shops=_shops(fact),
             gives=tuple(Given(part=one.id, count=one.count) for one in parts),
             safety=parts[0].safety,
         )
+
+    def not_yet(self, parts: Sequence[Part]) -> str:
+        """That a plug is not to be got before somebody has said which one it is."""
+        if not any(one.name == OPEN_PLUG for one in parts):
+            return ""
+        return "Do not buy it before the open point on the battery's plug is answered. "
 
     def material(self, fact: ShoppingFact, supply: Supply, ids: set[str]) -> ShoppingItem:
         """A line for something the pieces are made of, or that is used up."""
@@ -505,8 +576,8 @@ class _Drafter:
             source=FromRun(kind="run", file=offer.place.file),
             id=_name_id(f"get_{fact.part_number}", ids),
             group="Material",
-            name=f"{shown(fact, self.work).name} ({fact.part_number})"[:200],
-            why=f"The design's record of it says: {quoted(offer.part[:900])}" + use,
+            name=self.called_by_number(fact)[:200],
+            why=RECORDED.format(where=_where(offer)) + use,
             note=_when(fact) + other,
             price=_price(fact),
             shops=_shops(fact),
@@ -592,6 +663,8 @@ class _Drafter:
 
     def pin(self, pin: WiredPin, component: WiredPart) -> str:
         """What a builder finds at a pin."""
+        if (contact := self.contact(pin, component)) is not None:
+            return contact
         judged = self.judged[component.place.file, component.ref].safety
         if judged.plus is not None or judged.minus is not None:
             net = self.net_of(pin)
@@ -603,6 +676,36 @@ class _Drafter:
             loose = judged.category == "fuse" and self.drawn_as(component) != "pigtail_fuse"
             return f"{'end' if loose else 'leg'} {pin.pin}"
         return name[:200]
+
+    def contact(self, pin: WiredPin, component: WiredPart) -> str | None:
+        """A contact of the robot's own battery plug, by the mark that stands on the part.
+
+        A design numbers the contacts, and one drawing of the same plug has plus on 1 and another
+        has it on 2. So which contact it is follows from the battery's own ends on the same line.
+        """
+        ours = self.plug is not None and self.plug.component == component
+        half = self.drawn_as(component) in HALVES or (
+            ours and (component.part_number or "").upper() in ENDINGS
+        )
+        if not ours and not half:
+            return None
+        net = next(
+            net
+            for wiring in self.collected.wiring
+            for net in wiring.nets
+            if any((one.ref, one.pin) == (pin.ref, pin.pin) for one in net.pins)
+        )
+        ends = {
+            (one.label or "")[:1]
+            for one in net.pins
+            if self.judged[one.place.file, one.ref].safety.category in _CELLS
+        }
+        plus = ends == {"+"}
+        if not plus and ends != {"-"}:
+            return f"contact {pin.pin}, its mark not recorded" if half else None
+        if half:
+            return f"contact marked {'+' if plus else '\u2212'}"
+        return f"{'plus' if plus else 'minus'} contact"
 
     def drawn_as(self, component: WiredPart) -> str:
         """The name of the picture that a component of the wiring has; empty where it has none."""
@@ -699,6 +802,8 @@ class _Drafter:
         return labelled(noun_of(value, safety), value, where)[:200]
 
     def component(self, one: WiredPart) -> str:
+        if one.ref == self.open_plug:
+            return f"{OPEN_PLUG} ({one.ref})"
         names = {part.id: part.name for part in self.parts}
         name = names.get(self.part_of.get(one.ref, ""))
         harmless = self.judged[one.place.file, one.ref].safety.category == "none"
@@ -749,6 +854,7 @@ class _Drafter:
                 )
                 source = FromRun(kind="run", file=wiring.place.file)
                 if near is None:
+                    self.unchecked.append(net.name)
                     text = (
                         f"The wiring list names no net that power returns by from {net.name}, so "
                         "the guide cannot say what to check it against."
@@ -768,6 +874,7 @@ class _Drafter:
                     )
                 )  # fmt: skip
         names = Counter(one.name for one in found)
+        self.unchecked += [one for one, n in names.items() if n > 1]
         return tuple(one for one in found if names[one.name] == 1)
 
     def battery_plug(self, wiring: Sequence[WiringStep]) -> BatteryPlug | None:
@@ -778,7 +885,63 @@ class _Drafter:
         name = None if one is None else self.component(one)
         sides = {side.casefold() for step in wiring for side in (step.left, step.right)}
         seen = name is not None and name.casefold() in sides
-        return BatteryPlug(name=name if seen else None, halves=self.plug.halves)
+        return self.plug.said(name if seen else None)
+
+    def unmeasured(self, nets: Sequence[PowerNet]) -> tuple[str, ...]:
+        """The lines that the battery's power reaches and that no check of the guide covers.
+
+        From the battery's plus, line by line, through each part that may pass power on. One does
+        not where the records say so: a pin of it takes power on that line, as a board's does, or
+        it is a connector, a capacitor, a battery, or a resistor of a recorded size.
+        """
+        known = {one.name for one in nets}
+        found = list(self.unchecked)
+        for wiring in self.collected.wiring:
+            parts = {one.ref: one for one in wiring.parts}
+            on: dict[str, list[WiredNet]] = defaultdict(list)
+            for net in wiring.nets:
+                for ref in dict.fromkeys(pin.ref for pin in net.pins):
+                    on[ref].append(net)
+            todo = [
+                net
+                for net in wiring.nets
+                if any(
+                    (pin.label or "").startswith("+")
+                    and self.judged[pin.place.file, pin.ref].safety.category in _CELLS
+                    for pin in net.pins
+                )
+            ]
+            seen = {net.name for net in todo}
+            while todo:
+                net = todo.pop()
+                if net.name not in known and net.form != "open":
+                    found.append(net.name)
+                for ref in dict.fromkeys(pin.ref for pin in net.pins):
+                    if not self.passes(parts[ref], net):
+                        continue
+                    after = [
+                        one
+                        for one in on[ref]
+                        if one.name not in seen and not returns(one.name) and one.form != "open"
+                    ]
+                    seen |= {one.name for one in after}
+                    todo += after
+        return tuple(quoted(one) for one in dict.fromkeys(found))
+
+    def passes(self, one: WiredPart, net: WiredNet) -> bool:
+        """Whether power that reaches ``one`` by ``net`` may go on from it to its other lines."""
+        kind = self.judged[one.place.file, one.ref].safety.category
+        symbol = one.symbol or ""
+        if kind in _CELLS or kind in ("motor", "polarised_capacitor"):
+            return False
+        if symbol.startswith(("Connector", "Device:C")):
+            return False
+        part = next((p for p in self.parts if p.id == self.part_of.get(one.ref)), None)
+        if part is not None and drawing_of(part) == "slide_switch_board":
+            return True
+        if part is not None and part.drawn is not None and part.drawn.resistance is not None:
+            return part.drawn.resistance.value < LEAST_OHM
+        return not any(pin.ref == one.ref and pin.kind == "power_in" for pin in net.pins)
 
     def one_of_several(self, gives: WiredJudged) -> bool:
         """Whether the voltage stated of a battery is one cell's, and the line may have more."""
@@ -796,10 +959,17 @@ class _Drafter:
         """
         parts = {(one.place.file, one.ref): one for one in self.wired}
 
-        def rank(pin: WiredPin) -> tuple[bool, bool, bool]:
+        back = returns(net.name)
+
+        def rank(pin: WiredPin) -> tuple[bool, bool, bool, bool]:
             judged = self.judged[pin.place.file, pin.ref].safety.category
-            loose = self.drawn_as(parts[pin.place.file, pin.ref]) == "cartridge_fuse"
-            return judged in _POWER_GROUP - {"fuse"}, loose, pin.ref not in self.part_of
+            one = parts[pin.place.file, pin.ref]
+            drawn = self.drawn_as(one)
+            part = next((p for p in self.parts if p.id == self.part_of.get(one.ref)), None)
+            # What lies behind a switch is measured at the switch's own contact.
+            beside = back or not is_switch(self.component(one), part)
+            loose = drawn == "cartridge_fuse"
+            return judged in _POWER_GROUP - {"fuse"}, beside, loose, pin.ref not in self.part_of
 
         for pin in sorted(net.pins, key=rank):
             one = parts[pin.place.file, pin.ref]
@@ -863,11 +1033,9 @@ class _Drafter:
         prints, making = self.made()
         unwired, note = self.wiring_covers()
         shopping = self.shopping()
-        points = self.open_points()
         run = self.collected.status
         if run.state != "unfinished":
-            state = "finished_with_open_points" if points else "finished"
-            run = run.model_copy(update={"state": state})
+            run = run.model_copy(update={"state": "finished"})
         listed = tuple(
             Listed(
                 file=name, sha256=hashlib.sha256(data).hexdigest(),
@@ -881,7 +1049,6 @@ class _Drafter:
             title="Build guide",
             summary="What the run designed: its parts, what to get, and how it is wired.",
             run=run,
-            open_points=points,
             facts=(),
             notes=(),
             changes=(),
@@ -900,6 +1067,7 @@ class _Drafter:
             wiring_warning=SOLDER_FIRST if wiring or unwired else None,
             power_nets=nets,
             battery_plug=self.battery_plug(wiring),
+            unmeasured=self.unmeasured(nets),
             unwired=unwired,
             rails=rails,
             wiring=wiring,
@@ -907,8 +1075,17 @@ class _Drafter:
             tests=(),
             troubles=(),
         )
+        points = self.open_points(guide)
+        if points and run.state != "unfinished":
+            run = run.model_copy(update={"state": "finished_with_open_points"})
+        guide = guide.model_copy(update={"open_points": points, "run": run})
         guide = without_wiring(guide) if dangerous(guide) else guide
-        return Draft(guide, {name: data for name, (data, _) in self.files.items()})
+        said = {
+            part: "\n".join(one.part for one in self.facts[number].offers)
+            for part, number in self.resolved.numbers.items()
+            if number in self.facts
+        }
+        return Draft(guide, {name: data for name, (data, _) in self.files.items()}, said)
 
 
 def without_wiring(guide: Guide) -> Guide:
@@ -917,6 +1094,7 @@ def without_wiring(guide: Guide) -> Guide:
         update={
             "rails": (), "wiring": (), "wiring_checks": None, "wiring_note": None,
             "wiring_warning": None, "program": (), "tests": (), "battery_plug": None,
+            "unmeasured": (),
         }
     )  # fmt: skip
 
@@ -965,12 +1143,23 @@ def _shops(fact: ShoppingFact) -> tuple[Shop, ...]:
             return (Shop(name=page.split("/")[2].removeprefix("www.")[:200], url=page),)
     except (ValidationError, IndexError):
         pass
-    return tuple(Shop(name=one[:200]) for one in fact.makers if one.strip())
+    # Whoever a record names in other words than a name is to be read there.
+    return tuple(
+        Shop(name=one) for one in fact.makers if is_company(one) and not tells_of_power(one)
+    )
+
+
+def _where(offer: Offer) -> str:
+    """Where the design's own record of a thing to get is: its words are never shown."""
+    line = offer.place.line
+    return where_said(offer.place.file, None if line is None else line.value)
 
 
 def _material(piece: MadePiece) -> str | None:
     for one in piece.quotes:
-        found = re.search(r"\S+(?: aluminium| steel| brass)? sheet(?: [\d.]+ mm)?", one.part)
+        found = re.search(
+            r"(?:\b\d{4} )?\b(?:aluminium|brass|steel) sheet\b(?: [\d.]+ mm)?", one.part
+        )
         if found is not None:
             return found[0][:200]
     return None
@@ -978,9 +1167,8 @@ def _material(piece: MadePiece) -> str | None:
 
 def _how(piece: MadePiece) -> str:
     if not piece.quotes:
-        return "Cut and bend it to this file. The design does not record how it is to be made."
-    said = quoted(piece.quotes[0].part[:900])
-    return f"Have it made to this file. The design's record of it says: {said}"
+        return MADE_UNSAID
+    return MADE.format(where=_where(piece.quotes[0]))
 
 
 def draft(work: Work, collected: Collected, resolved: Resolved) -> Draft:

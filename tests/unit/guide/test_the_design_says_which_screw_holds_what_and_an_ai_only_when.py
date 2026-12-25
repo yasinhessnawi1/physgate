@@ -16,12 +16,12 @@ import guide_writer_rig as rig
 import pytest
 from guide_writer_rig import only
 
+from physgate.build.guide.said import several
 from physgate.build.guide.schema import Count, Drawn, FromRun, Part, Safety
 from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.actions import Bench, Making, made
 from physgate.build.guide.writer.joints import Held, held_together
-from physgate.build.guide.writer.said import several
 from physgate.build.guide.writer.sections import Building, read
 from physgate.build.guide.writer.spaces import bar, box, drilled, turn
 from physgate.build.guide.writer.steps import Assembly, Ordered
@@ -121,7 +121,7 @@ def _building(
     )
     guide = SimpleNamespace(parts=PARTS, unplaced=(), wiring=wiring, unwired=(), shopping=())
     sources = Sources(rig.work({TABLE: said.encode(), LIST: ROWS.encode()}))
-    return Building(SimpleNamespace(guide=guide), resolved, sources)  # type: ignore[arg-type]
+    return Building(SimpleNamespace(guide=guide, said={}), resolved, sources)  # type: ignore[arg-type]
 
 
 def _held(**given: Any) -> Held:  # noqa: ANN401
@@ -438,11 +438,16 @@ def test_what_every_joint_lacks_is_said_in_full_once(monkeypatch: pytest.MonkeyP
     monkeypatch.setitem(globals(), "ROWS", f"{ROWS}sleeve, lid to deck\t0\n")
     rows = {"short": "short screw M3x6, motor plate", "long": "long screw M3x16, lid to deck"}
     steps, _, _ = _judged(_good(), rows=rows)
-    said = [" ".join(one.remarks) for one in steps if "sleeve" in " ".join(one.remarks)]
+    said = [" ".join(one.text) for one in steps if "sleeve" in " ".join(one.text)]
     assert len(said) == 2  # noqa: PLR2004
-    assert "The design lists none to buy or to make" in said[0]
-    assert "The 2 sleeves of these screws are missing here too: see step 2." in said[1]
-    assert "The design lists none" not in said[1]
+    assert "what to use in place of the 2 sleeves round the screws of this step" in said[0]
+    assert "lists none to buy or to make" in said[0]
+    assert "in place of the 2 sleeves" in said[1]
+    assert "lists none here too, as in step 2" in said[1]
+    assert "to buy or to make" not in said[1]
+    # What to look at later is no question, and is said once.
+    beside = [one for one in steps if "before each use" in " ".join(one.remarks)]
+    assert len(beside) == 1
 
 
 def _wired_guide(*pairs: tuple[str, str], stops: bool = False) -> Any:  # noqa: ANN401

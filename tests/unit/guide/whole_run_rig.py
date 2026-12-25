@@ -19,7 +19,7 @@ from typing import Any
 import guide_writer_rig as rig
 from ui_rig import run_config
 
-from physgate.build.guide.schema import Guide
+from physgate.build.guide.schema import BatteryPlug, Figure, Guide, Part
 from physgate.build.guide.writer.work import Work
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.replay import replay
@@ -222,5 +222,26 @@ def settled(guide: Guide) -> Guide:
                 one.model_copy(update={"text": ("Do it.",), "remarks": (), "stops": False})
                 for one in guide.assembly
             ),
+        }
+    )
+
+
+def battery_known(guide: Guide) -> Guide:
+    """``guide`` as if its records settled how the battery is joined, and what it gives.
+
+    Few designs record either, so a test that is about the first power has to say so.
+    """
+
+    def known(one: Part) -> Part:
+        safety = one.safety
+        if safety is None or safety.category not in ("battery", "lithium_battery"):
+            return one
+        gives = Figure(value=50.0, unit="A")
+        return one.model_copy(update={"safety": safety.model_copy(update={"can_give": gives})})
+
+    return guide.model_copy(
+        update={
+            "parts": tuple(map(known, guide.parts)),
+            "battery_plug": BatteryPlug(name="Plug (J1)", pack="XT60-F", robot="XT60-M"),
         }
     )

@@ -58,7 +58,7 @@ def _built(
         schema_="2",
         shopping=(),
     )
-    building = Building(SimpleNamespace(guide=guide), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
+    building = Building(SimpleNamespace(guide=guide, said={}), resolved, Sources(rig.work({})))  # type: ignore[arg-type]
     given = held or Held()
     building.__dict__["_held"] = Held(glue=given.glue, inside=given.inside, kinds=kinds)
     answer = Assembly.model_validate_json(json.dumps({"steps": steps, "front": front}))

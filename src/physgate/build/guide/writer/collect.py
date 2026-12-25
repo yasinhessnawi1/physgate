@@ -7,6 +7,7 @@ recorded, is listed beside the facts and never filled in.
 
 from __future__ import annotations
 
+from physgate.build.guide.words import named
 from physgate.build.guide.writer.facts import (
     Collected,
     Gap,
@@ -19,7 +20,6 @@ from physgate.build.guide.writer.made import pieces_of, placed_of
 from physgate.build.guide.writer.netlist import wiring_of
 from physgate.build.guide.writer.shopping import shopping_of
 from physgate.build.guide.writer.status import ended
-from physgate.build.guide.writer.words import named
 from physgate.build.guide.writer.work import Work, WorkError
 
 NETLIST = ".net"

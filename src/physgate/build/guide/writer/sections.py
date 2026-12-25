@@ -3,8 +3,9 @@
 Three are asked for. *Places* says where in the run's files each part's place is recorded, and
 never a number (:mod:`.references`). *Assembly* puts the placed parts into steps, and picks what
 to do with them from a closed list (:mod:`.actions`). *Texts* says what the robot is, in listed
-words (:mod:`.words`), and which figures of the run to show (:mod:`.quantities`). No sentence of
-an AI tells the reader to do anything: every such sentence is the program's own.
+words (:mod:`physgate.build.guide.words`), and which figures of the run to show
+(:mod:`.quantities`). No sentence of an AI tells the reader to do anything: every such sentence is
+the program's own.
 
 Each answer is judged here. A refused answer goes back with every reason that was found, so one
 try can mend them all. Where no answer's actions hold and its order does, the actions that hold
@@ -23,9 +24,12 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from physgate.build.guide import power
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
 from physgate.build.guide.cutting import cuts
-from physgate.build.guide.hazards import dangers
+from physgate.build.guide.hazards import OF_A_BATTERY, dangers
+from physgate.build.guide.power import BY_CODE
+from physgate.build.guide.said import is_power, the
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
     MOST_UNSHOWN,
@@ -49,11 +53,13 @@ from physgate.build.guide.stops import (
     bare_fuses,
     drawing_of,
     is_battery,
+    is_question,
     is_strap,
     is_washer,
     on_wires,
 )
 from physgate.build.guide.warnings import gives_power, warned
+from physgate.build.guide.words import unlisted
 from physgate.build.guide.writer import fixed, tables
 from physgate.build.guide.writer.actions import (
     Action,
@@ -70,7 +76,6 @@ from physgate.build.guide.writer.catalogue import shown
 from physgate.build.guide.writer.draft import AFTER, Draft
 from physgate.build.guide.writer.facts import Collected, _Held
 from physgate.build.guide.writer.finish import finished, on_the_way
-from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together, thread_of
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
@@ -87,12 +92,10 @@ from physgate.build.guide.writer.quantities import (
     quantity,
 )
 from physgate.build.guide.writer.references import Bought, Described, References
-from physgate.build.guide.writer.said import is_power, the
 from physgate.build.guide.writer.spaces import length, position
 from physgate.build.guide.writer.steps import Assembly, Fault, Ordered, Step, StepTooLongError
 from physgate.build.guide.writer.tables import forward_of
 from physgate.build.guide.writer.views import camera_of, moves_in
-from physgate.build.guide.writer.words import unlisted
 from physgate.build.guide.writer.work import Sources, Work
 
 #: The most reasons sent back at once.
@@ -469,9 +472,10 @@ class Building:
         says = {
             given.part
             for item in self.draft.guide.shopping
-            if _SET_SCREW.search(f"{item.name} {item.why or ''}")
+            if _SET_SCREW.search(item.name)
             for given in item.gives
         }
+        says |= {one for one, words in self.draft.said.items() if _SET_SCREW.search(words)}
         found: dict[str, bool] = {}
         for one in self.resolved.instances:
             drawn = parts[one.part].drawn
@@ -682,7 +686,9 @@ class Building:
         said: dict[str, str] = {}
         for item in self.draft.guide.shopping:
             for given in item.gives:
-                said[given.part] = f"{said.get(given.part, '')} {item.name}. {item.why or ''}"
+                said[given.part] = f"{said.get(given.part, '')} {item.name}."
+        for part, words in self.draft.said.items():
+            said[part] = f"{said.get(part, '')} {words}"
         return {
             one.id: sticks_by_itself(f"{one.name}. {said.get(one.id, '')}")
             for one in self.draft.guide.parts
@@ -808,7 +814,7 @@ class Building:
             return guide, tuple(reasons[:MOST_REASONS])
         guide, _ = finished(guide, self.resolved, ordered.brings)
         # The words and checks of the wiring are the program's own, and are written after these.
-        whole = warned(fixed.with_wiring(guide))
+        whole = warned(power.with_wiring(guide))
         return guide, passes(whole, self.draft.files).reasons[:MOST_REASONS]
 
     def _floating(self, guide: Guide) -> list[str]:
@@ -1067,7 +1073,9 @@ class Building:
             for name in dict.fromkeys(one.lacks for one in did if one.lacks is not None):
                 count = sum(one.lacks_count for one in did if one.lacks == name)
                 keeps = name in self.held.keeps
-                remarks.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
+                text.append(fixed.lacking(name, missed.get(name), keeps=keeps, count=count))
+                if name not in missed:
+                    remarks.append(fixed.LOOK_AT_EACH.format(name=name))
                 missed.setdefault(name, at + 1)
             moved, start = self._moved(bench, began, start)
             for since in {began[name] for name in moved}:
@@ -1102,7 +1110,7 @@ class Building:
                     moves=(Move(instances=moved, start=position((0, 0, 1))),) if moved else (),
                     aside=tuple(name for body in bench.beside for name in body),
                     camera=_ANY_CAMERA,
-                    stops=words.stops or at in doubt or bool(unnamed),
+                    stops=any(map(is_question, text)),
                 )
             )
             subjects.append(words.subject)
@@ -1134,20 +1142,36 @@ class Building:
         # What a note is about is known once each step has said what it fastens.
         moved_to = self._where_it_is_done(ordered.given.steps, missed)
         notes, _ = self._notes(moved_to)
+        # A step with no battery in it has nothing to say of piercing one.
+        live = {at for one, at in told_at.items() if is_battery(parts[one])}
+        live |= {
+            at for at, names in enumerate(brings) for n in names if is_battery(parts[part_of[n]])
+        }
         done = [
             step.model_copy(
                 update={
-                    "remarks": (
-                        *step.remarks, *map(fixed.not_for, self._for_nothing(given.notes))
-                    ),
+                    **self._asked_of_notes(at, step, given),
                     "unshown": tuple(said.unshown),
-                    "warning": " ".join(said.dangers) or None,
+                    "warning": " ".join(
+                        one for one in said.dangers if at in live or one not in OF_A_BATTERY
+                    )
+                    or None,
                 }
             )
-            for step, given, said in zip(done, moved_to, notes, strict=True)
+            for at, (step, given, said) in enumerate(zip(done, moved_to, notes, strict=True))
         ]  # fmt: skip
         ordered = replace(ordered, brings=brings, told=told_at)
         return ordered, self.linked(done, when), refused, [one.screw for one in never]
+
+    def _asked_of_notes(self, at: int, step: AssemblyStep, given: Step) -> dict[str, Any]:
+        """The lines of ``step`` with what its notes leave to be asked, and that it then stops."""
+        asks = [fixed.not_for(name) for name in self._for_nothing(given.notes)]
+        text = fixed.questions_first((*step.text, *asks))
+        try:
+            fixed.within(text)
+        except fixed.TooMuchError as exc:
+            raise StepTooLongError(at, str(exc)) from exc
+        return {"text": tuple(text), "stops": step.stops or bool(asks)}
 
     def _told_apart(
         self, steps: Sequence[AssemblyStep], subjects: Sequence[str | None], front: Front | None
@@ -1387,7 +1411,7 @@ def passes(guide: Guide, files: Mapping[str, bytes]) -> Checked:
             ),
             (),
         )
-    return check(again, files, NO_SHA256)
+    return check(again, files, NO_SHA256, finished=False)
 
 
 # -- the texts -----------------------------------------------------------------------------------

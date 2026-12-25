@@ -19,6 +19,7 @@ from guide_writer_rig import only
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _good as _lamp
 
+from physgate.build.guide import power
 from physgate.build.guide.schema import Drawn, Guide, Safety, Wire
 from physgate.build.guide.stops import is_question
 from physgate.build.guide.writer import fixed
@@ -167,10 +168,12 @@ def test_what_a_missing_piece_is_for_is_said_where_a_table_says_it() -> None:
     assert not kept_from_squeezing(
         cart._rows(row.replace("is unclamped", "is not unclamped")), "sleeve"
     )
-    purpose = "so that the screw does not squeeze the plastic"
+    purpose = "Without it a screw squeezes the plastic"
     assert purpose in fixed.lacking("sleeve", None, keeps=True)
     assert purpose not in fixed.lacking("sleeve", None, keeps=False)
-    assert "before you go on" not in fixed.lacking("sleeve", None, keeps=True)
+    for at in (None, 1):
+        assert is_question(fixed.lacking("sleeve", at, keeps=True, count=2))
+    assert "the 2 sleeves" in fixed.lacking("sleeve", None, keeps=True, count=2)
 
 
 # -- the battery ---------------------------------------------------------------------------------
@@ -217,7 +220,7 @@ def test_what_the_text_settles_is_not_said_to_be_open_beside_its_part() -> None:
     guide.instances = tuple(
         SimpleNamespace(id=one, unsure=WHICH_WAY) for one in ("grub_1", "pack_1")
     )
-    building.draft = SimpleNamespace(guide=guide)  # type: ignore[assignment]
+    building.draft = SimpleNamespace(guide=guide, said={})  # type: ignore[assignment]
     assert building.settled() == {"grub_1"}
 
 
@@ -226,7 +229,7 @@ def test_what_the_text_settles_is_not_said_to_be_open_beside_its_part() -> None:
 
 @pytest.fixture(name="guide")
 def _guide(tmp_path: Path) -> Guide:
-    return whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide)
+    return whole.battery_known(whole.settled(_attempt(tmp_path, *_lamp().values())[0].guide))
 
 
 def _socketed(guide: Guide, minus: str) -> Guide:
@@ -241,10 +244,12 @@ def _socketed(guide: Guide, minus: str) -> Guide:
     )  # fmt: skip
     joint = next(one for one in guide.wiring if one.right_part is None)
     wires = (
-        Wire(start="1", end="+5V", colour="red_wire"),
-        Wire(start="2", end=minus, colour="black_wire"),
+        Wire(start="contact marked +", end="+5V", colour="red_wire"),
+        Wire(start="contact marked −", end=minus, colour="black_wire"),
     )
-    made_ = joint.model_copy(update={"id": "socket", "left_part": "socket", "wires": wires})
+    made_ = joint.model_copy(
+        update={"id": "socket", "left": "Plug (J1)", "left_part": "socket", "wires": wires}
+    )
     return guide.model_copy(
         update={"parts": (*guide.parts, socket), "wiring": (*guide.wiring, made_)}
     )
@@ -252,12 +257,12 @@ def _socketed(guide: Guide, minus: str) -> Guide:
 
 def test_the_meter_finds_that_minus_of_the_socket_reaches_the_shared_minus(guide: Guide) -> None:
     def titles(of: Guide) -> list[str]:
-        held = fixed.checks(of)
+        held = power.checks(of)
         assert held is not None
         return [one.title for one in held.steps]
 
     title = "Hear that minus of the plug reaches “GND”"
-    held = fixed.checks(_socketed(guide, "GND"))
+    held = power.checks(_socketed(guide, "GND"))
     assert held is not None
     (step,) = [one for one in held.steps if one.title == title]
     assert "marked −" in step.text
@@ -272,12 +277,12 @@ def test_the_meter_finds_that_minus_of_the_socket_reaches_the_shared_minus(guide
 
 
 def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: Guide) -> None:
-    still = fixed.tests(guide)
+    still = power.tests(guide)
     assert still is not None
     assert still.intro is None, "nothing of it moves"
     board = guide.parts[0]
     motor = board.model_copy(update={"id": "motor", "safety": only(Safety, category="motor")})
-    held = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor)}))
+    held = power.tests(guide.model_copy(update={"parts": (*guide.parts, motor)}))
     assert held is not None
     assert held.intro == (
         "Nobody has checked which way its motors turn. They may turn the other way than its "
@@ -286,7 +291,7 @@ def test_the_tests_say_in_one_line_that_they_end_before_the_robot_moves(guide: G
     )
     # Only what has wheels is told that it does not drive yet.
     wheel = board.model_copy(update={"id": "wheel", "name": "Wheel"})
-    rolls = fixed.tests(guide.model_copy(update={"parts": (*guide.parts, motor, wheel)}))
+    rolls = power.tests(guide.model_copy(update={"parts": (*guide.parts, motor, wheel)}))
     assert rolls is not None
     assert rolls.intro is not None
     assert rolls.intro.endswith(
@@ -305,7 +310,7 @@ def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
     pack = net.model_copy(
         update={"name": "PACK", "volts": net.volts.model_copy(update={"value": 3.3})}
     )
-    listed = fixed.tests(guide.model_copy(update={"power_nets": (net, pack)}))
+    listed = power.tests(guide.model_copy(update={"power_nets": (net, pack)}))
     assert listed is not None
     said = {
         one.title: one.right_when or ""
@@ -361,8 +366,8 @@ def test_pins_of_one_name_are_told_together_and_a_part_s_own_wire_needs_no_other
     step = joint.model_copy(
         update={"wires": tuple(Wire(start=a, end="N", colour=c) for a, c in wires)}  # type: ignore[arg-type]
     )
-    said = fixed._wires(step)
-    end = fixed._end(step, "N")
+    said = power._wires(step)
+    end = power._end(step, "N")
     assert said == (
         f"both pins “GND” to {end} with a black wire each; the red wire to {end}; "
         f"“A” to {end} with a red wire"

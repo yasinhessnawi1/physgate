@@ -25,6 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from physgate.build.guide import power
 from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.folder import GUIDE_FILE, load
 from physgate.build.guide.progress import Failed, Stage, cleaned
@@ -187,7 +188,7 @@ def finished_by_code(
     last: fixed.Last | None = None,
 ) -> Guide:
     """``guide`` with its tests, what to know first and what may go wrong, and the way on."""
-    tests = fixed.tests(guide)
+    tests = power.tests(guide)
     battery = None if tests is None or last is None else fixed.battery_in(guide, tests, held, last)
     # What to know first depends on whether the tests end in power.
     guide = guide.model_copy(
@@ -282,7 +283,7 @@ class _Attempt:
         first = draft(self.work, collected, resolve(self.work, collected, References()))
         if collected.status.state == "unfinished":
             guide = self.found(without_steps(first.guide))
-            return self.checked(fixed.with_wiring(guide), first.files)
+            return self.checked(power.with_wiring(guide), first.files)
         if dangerous(first.guide):
             return self.checked(self.told(without_steps(first.guide)), first.files)
         self.tell("places")
@@ -305,10 +306,10 @@ class _Attempt:
             held = draft(self.work, collected, placing.best)
             guide, files = self.assembled(held, Building(held, placing.best, self.sources))
         # What the check found may stop a step, and every page after this asks which steps stop.
-        guide = self.told(fixed.with_wiring(self.found(guide)))
+        guide = self.told(power.with_wiring(self.found(guide)))
         program = program_of(self.work)
         if program is not None:
-            steps = fixed.program(guide, PROGRAM, own_way=sent_its_own_way(program))
+            steps = power.program(guide, PROGRAM, own_way=sent_its_own_way(program))
             guide = guide.model_copy(update={"program": () if steps is None else (steps,)})
         guide = finished_by_code(guide, self.held, self.last)
         if program is not None and guide.program:
