@@ -1166,6 +1166,53 @@ def test_the_random_draws_are_told_with_the_time_they_were_watched_and_what_fell
         assert ("Longer runs of this program" in page) is bool(longer)
 
 
+def test_the_first_start_is_told_before_the_answer_and_in_the_words_of_the_case_s_own_checks(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    guided = _started(copy.deepcopy(report[0]))
+    guided["how_to_check"] = {"a": "Test 1 of the check program.", "b": "See tests 2 and 3.",
+                              "c": "In test 2 or 10."}  # fmt: skip
+    guided["long_runs"] = _long_runs()
+    near = copy.deepcopy(guided)
+    for run in near["long_runs"]["runs"]:
+        run["after"][0]["moved"] = stated(1.9, "m")
+    pages = _pages(tmp_path, report[0], guided, near)
+    parts = [page.split("At the first start</h2>")[1].split("<h2>")[0] for page in pages]
+    for page, part in zip(pages, parts, strict=True):
+        assert page.index("At the first start</h2>") < page.index("The short answer</h2>")
+        for word in ("wheels in the air", "unplug the battery each time before you load",
+                     "never on a table", "more than two metres free", "one hand at the power",
+                     "half a metre", "shake, turn or pull", "Hold the top and switch"):  # fmt: skip
+            assert word in part
+    own, by_guide, close = parts
+    assert "First do the checks below" in own and "build guide" not in own
+    assert "The motors start by themselves" not in own, "nothing showed that they do"
+    assert "Tests 1, 2, 3 and 10 must be right" in by_guide and "build guide has every" in by_guide
+    assert "The motors start by themselves while you lift the robot." in by_guide
+    assert "one simulated robot was 7 m away after 60 s, still upright" in by_guide
+    assert "away after" not in own and "away after" not in close, "the free floor held it"
+
+
+def test_the_first_words_say_for_the_program_a_person_loads_whether_it_balances(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    sure, open_, never, unasked = (copy.deepcopy(report[0]) for _ in range(4))
+    for one in (*open_["settings"], *never["settings"]):
+        one["stood_through"] = {"own": []}
+    for one in never["settings"]:
+        one["usually_stood_through"] = {"own": []}
+    unasked["to_stand_through"] = []
+    never["tested_further"] = None  # as in a case that breaks and sweeps nothing
+    never["sweeps"] |= dict.fromkeys(("alone", "drawn", "fine", "grid", "together"), [])
+    never["faults"] |= {"runs": [], "ticked": []}
+    pages = _pages(tmp_path, sure, open_, never, unasked)
+    told = [page.split("At the first start</h2>")[0] for page in pages]
+    assert "it balances in the simulation. A real robot may not." in told[0]
+    assert "Nobody can promise that it balances." in told[1]
+    assert "the simulated robot does not balance." in told[2]
+    assert "In short" not in told[3]
+
+
 REFUSE = """
 from scenarios import read_case
 try:

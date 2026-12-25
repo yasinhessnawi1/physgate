@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sys
 from collections.abc import Callable, Sequence
 from html import escape
@@ -118,6 +119,8 @@ AT_REST = 0.001
 #: Turned less than this in the hand, in degrees, a robot is told not to have twisted; and wheels
 #: slower than this, in turns a second, are no racing ones. Our own figures.
 TWIST, RACING = 5.0, 0.5
+#: The free floor, in metres, that the advice for the first start asks for on each side.
+ROOM = 2.0
 _MARGIN = (44, 8, 10, 22)  # left, right, top, bottom
 
 
@@ -885,6 +888,96 @@ def _says(report: dict[str, Any], name: str) -> str:
 def _blind(report: dict[str, Any]) -> list[str]:
     """The parts broken on purpose that still got a tick."""
     return [f"{escape(name)} (it still gets a tick)" for name in report["faults"]["ticked"]]
+
+
+def _tests_named(report: dict[str, Any]) -> list[str]:
+    """The numbers of a check program's tests that the case's own checks name, in order."""
+    found: set[str] = set()
+    for words in report["how_to_check"].values():
+        for named in re.findall(r"\b[Tt]ests? (\d+(?:(?:, | and | or )\d+)*)", words):
+            found.update(re.findall(r"\d+", named))
+    return sorted(found, key=int)
+
+
+def _and(words: Sequence[str]) -> str:
+    return " and ".join(filter(None, [", ".join(words[:-1]), *words[-1:]]))
+
+
+def _in_short(report: dict[str, Any]) -> str:
+    """The answer in two sentences, for the program that a person loads."""
+    if not report["to_stand_through"]:
+        return ""
+    # A case that breaks and sweeps nothing names no program for it.
+    name = report["tested_further"] or [*report["firmwares"], *_by_hand(report)][-1]
+    if _full(report, name, "stood_through"):
+        told = f"With the {_program(name)} it balances in the simulation. A real robot may not."
+    elif _full(report, name, "usually_stood_through"):
+        told = (
+            f"Nobody can promise that it balances. With the {_program(name)} the simulated robot "
+            "stood in some runs, and rolled away or fell in others. Expect that at the first start."
+        )
+    else:
+        told = f"With the {_program(name)} the simulated robot does not balance."
+    return _tag("p", _tag("b", "In short: ") + told)
+
+
+def _first_start(report: dict[str, Any]) -> str:
+    """What to do at the first start, whatever this page says of balancing."""
+    tests = _tests_named(report)
+    first = (
+        f"First do the check program's tests with both wheels in the air. "
+        f"{'Test' if len(tests) == 1 else 'Tests'} {_and(tests)} must be right: they find a robot "
+        "that is put together wrong. If one of them is wrong, do not go on."
+        if tests
+        else "First do the checks below, with both wheels in the air. If one of them is wrong, do "
+        "not go on."
+    )
+    alone = [
+        run["measured"]
+        for run in report["runs"]
+        if run["firmware"] in _by_hand(report)
+        and run["setting"] == report["shown_setting"]
+        and run["measured"]["in_the_hand"]["motors_first_acted_after_power_on"] is not None
+    ]
+    wide = (report.get("long_runs") or {"runs": []})["runs"]
+    up = [
+        run
+        for run in wide
+        if run["firmware"] == report["tested_further"] and run["outcome"]["value"] == STOOD
+    ]
+    far = max(
+        (run["after"][-1] for run in up if run["after"] and run["after"][-1]["moved"]),
+        key=lambda one: float(one["moved"]["value"]),
+        default=None,
+    )
+    items = [
+        first,
+        "Switch off and unplug the battery each time before you load a program."
+        + (" With the battery in, the motors can start by themselves." if alone else ""),
+        "Start on a clear, hard floor, never on a table. Keep more than two metres free in front "
+        "and behind."
+        + (
+            f" That does not replace your hand: one simulated robot was {_quantity(far['moved'])} "
+            f"away after {_quantity(far['after'])}, still upright."
+            if far is not None and far["moved"]["value"] > ROOM
+            else ""
+        ),
+        "Keep one hand at the power switch. Hold the robot by its top with the other.",
+        *(
+            ["The motors start by themselves while you lift the robot. You press no button."]
+            if alone
+            else []
+        ),
+        "Let go slowly and keep your hands close. Does it roll half a metre? Does it shake, turn "
+        "or pull away in your hand, or do its wheels race? Hold the top and switch off. "
+        "Keep holding it, because it falls over when the motors are off. Then unplug the battery.",
+    ]
+    return (
+        _tag("h2", "At the first start")
+        + _tag("ol", *(_tag("li", item) for item in items))
+        + _tag("p", "Two metres and half a metre are advice, not results of the simulation."
+               + (" The build guide has every step. Follow it." if tests else ""))
+    )  # fmt: skip
 
 
 def _short_answer(report: dict[str, Any]) -> str:
@@ -1844,6 +1937,7 @@ def page(report: dict[str, Any]) -> str:
         _tag("p", "A computer ran the robot's own design: its parts, its wiring and its real "
              "program. This report advises. It approves nothing. All of it is simulated, and none "
              "of its numbers is a forecast."),
+        _in_short(report), _first_start(report),
         _tag("h2", "The short answer"), _short_answer(report),
         _hand_part(report), _wrong_part(report), _bench(report),
         _not_covered(report), _simulated(report),
