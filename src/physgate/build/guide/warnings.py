@@ -17,6 +17,7 @@ The table finds the dangers of a kind of part. It cannot see a fault of the desi
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -160,6 +161,8 @@ SOLDER = (
 )
 #: What stands before the first joint of the wiring, whatever else is said there.
 SOLDER_FIRST = "Solder only while nothing has power, and never on a battery itself."
+#: A step that sends its reader to pictures of the wiring has joints before that page is reached.
+JOINS_NOW = re.compile(r"\bpictures? [0-9][0-9, and]* of the wiring\b")
 MAINS = (
     "This design has mains voltage, or a voltage that can kill. This guide gives no steps to build "
     "it. A person qualified for electrical work must plan and check the build."
@@ -385,7 +388,10 @@ def required(guide: Guide) -> dict[Place, tuple[RuleWarning, ...]]:
         asked.at(measured, "power_check", _power_check(net, told))
     # Wires whose joints the design does not record may well be soldered.
     if guide.wiring and guide.joints != "plugged":
-        asked.at(wiring, "solder", SOLDER)
+        early = tuple(
+            ("step", one.id) for one in guide.assembly if JOINS_NOW.search("\n".join(one.text))
+        )
+        asked.at((*wiring, *early), "solder", SOLDER)
     if not powered:
         asked.at((GUIDE,), "mains", MAINS)
     return {place: tuple(held) for place, held in asked.held.items()}

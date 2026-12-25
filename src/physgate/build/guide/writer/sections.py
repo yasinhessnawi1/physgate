@@ -1048,7 +1048,8 @@ class Building:
                 self.bare,
                 self._tapes,
             )
-            text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
+            joining = fixed.on_the_table(self.draft.guide, coming)
+            text = [*joining, *words.text]
             unnamed = self.held.unnamed if at == end else ()
             text += fixed.of_unnamed(unnamed)
             threads = {
@@ -1091,7 +1092,7 @@ class Building:
                     title=words.title,
                     text=tuple(text),
                     remarks=tuple(remarks),
-                    tools=words.tools,
+                    tools=(*fixed.for_the_joints(self.draft.guide, joining), *words.tools),
                     right_when=words.right_when,
                     arrivals=(Move(instances=tuple(coming), start=position((0, 0, 1))),)
                     if coming

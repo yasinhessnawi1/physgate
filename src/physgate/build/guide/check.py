@@ -104,7 +104,14 @@ from physgate.build.guide.stops import (
     questions,
     tells_of_power,
 )
-from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, faults, gives_power, has_joints
+from physgate.build.guide.warnings import (
+    JOINS_NOW,
+    SOLDER_FIRST,
+    dangerous,
+    faults,
+    gives_power,
+    has_joints,
+)
 from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The guides written in the first version of the layout, before it had safety rules, by their
@@ -572,10 +579,6 @@ def _gives(guide: Guide, step: DoStep) -> bool:
     )
 
 
-#: A step that sends its reader to pictures of the wiring has joints before that page is reached.
-_JOINS_NOW = re.compile(r"\bpictures? [0-9][0-9, and]* of the wiring\b")
-
-
 def _stops(guide: Guide) -> list[str]:
     """That what must wait says so, and that nothing gives power while a question stands."""
     if guide.schema_ == FIRST_SCHEMA:
@@ -601,7 +604,7 @@ def _stops(guide: Guide) -> list[str]:
         if any(is_question(late) and not is_question(one) for one, late in pairwise(step.text)):
             found.append(f"the step {step.id} asks its question after work that must wait for it")
         said = "\n".join(step.text)
-        joins = _JOINS_NOW.search(said)
+        joins = JOINS_NOW.search(said)
         if joins is not None and SOLDER_FIRST not in said[: joins.start()]:
             found.append(f"the step {step.id} joins wires, and says too late when nobody solders")
         if step.stops and step.link is not None:

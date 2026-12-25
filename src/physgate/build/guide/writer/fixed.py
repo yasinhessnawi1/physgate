@@ -162,6 +162,7 @@ def _no_moves(guide: Guide) -> str:
 
 #: The line of the shopping list that has the keys for every screw.
 HEX_KEYS = "Hex keys"
+SOLDERING = "Soldering iron and solder"
 
 
 def _is(part: Part, kinds: frozenset[SafetyCategory]) -> bool:
@@ -968,6 +969,11 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
         f"{SOLDER_FIRST} Join these wires as {'pictures' if many else 'picture'} {numbers} of the "
         f"wiring {'show' if many else 'shows'}.",
     )
+
+
+def for_the_joints(guide: Guide, joining: Sequence[str]) -> tuple[str, ...]:
+    """The tools of the lines ``joining`` that :func:`on_the_table` gave a step, if it gave any."""
+    return (SOLDERING,) if joining and guide.joints != "plugged" else ()
 
 
 def _some(parts: Sequence[tuple[Part, int | None]], most: int = 3) -> str:

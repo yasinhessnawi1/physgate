@@ -479,6 +479,21 @@ def test_joints_nobody_recorded_are_warned_of_as_soldered(
     assert ("solder" in _said(warned_data(data))["wiring"]) == warned_of
 
 
+@pytest.mark.parametrize(
+    ("joints", "warned_of"), [("plugged", False), ("soldered", True), (None, True)]
+)
+def test_a_step_with_the_first_joints_warns_of_the_hot_iron_itself(
+    joints: str | None, warned_of: bool
+) -> None:
+    """The page of the wiring, which has the same warning, comes after every step."""
+    data = new_guide_data() | {"joints": joints}
+    step, other = data["assembly"][:2]
+    step["text"] = ["Join these wires as pictures 1 and 2 of the wiring show."]
+    said = _said(warned_data(data))
+    assert ("solder" in said.get(f"assembly.{step['id']}", set())) == warned_of
+    assert "solder" not in said.get(f"assembly.{other['id']}", set())
+
+
 def _assembled(guide: Data) -> None:
     held = new_guide_data()
     guide["instances"], guide["assembly"] = held["instances"], held["assembly"]

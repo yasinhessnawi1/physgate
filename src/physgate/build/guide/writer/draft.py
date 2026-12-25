@@ -64,7 +64,7 @@ from physgate.build.guide.writer.facts import (
     WiredPart,
     WiredPin,
 )
-from physgate.build.guide.writer.fixed import HEX_KEYS, NO_HOLDER_YET, ONE_CELL_V
+from physgate.build.guide.writer.fixed import HEX_KEYS, NO_HOLDER_YET, ONE_CELL_V, SOLDERING
 from physgate.build.guide.writer.joints import named_by_joint
 from physgate.build.guide.writer.names import (
     disagrees,
@@ -515,7 +515,7 @@ class _Drafter:
             ),
             (
                 bool(self.collected.wiring),
-                "Soldering iron and solder",
+                SOLDERING,
                 "The design does not record how its wires are joined, so some may be soldered.",
                 ("soldering_iron", "solder"),
             ),

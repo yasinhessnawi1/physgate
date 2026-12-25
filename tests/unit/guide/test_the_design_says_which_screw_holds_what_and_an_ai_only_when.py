@@ -473,6 +473,12 @@ def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() 
         "Join these wires as pictures 2 and 3 of the wiring show."
     )
     assert "motor" not in cut
+    # The step lists what these joints are made with, unless the design has plugs.
+    guide.joints = None
+    assert fixed.for_the_joints(guide, said) == ("Soldering iron and solder",)
+    assert fixed.for_the_joints(guide, ()) == ()
+    guide.joints = "plugged"
+    assert fixed.for_the_joints(guide, said) == ()
 
 
 @pytest.mark.parametrize(
