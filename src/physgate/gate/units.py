@@ -151,7 +151,8 @@ def pint_message(exc: Exception) -> str:
             f"'{unit_text(exc.units2)}' ({_dimensions(exc.dim2)})"
         )
     if isinstance(exc, pint.OffsetUnitCalculusError):
-        said = ", ".join(unit_text(u) for u in exc.yield_units())
+        units = [exc.units1, *([exc.units2] if exc.units2 else [])]
+        said = ", ".join(unit_text(u) for u in units)
         guide = pint.errors.OFFSET_ERROR_DOCS_HTML
         return f"pint: Ambiguous operation with offset unit ({said}). See {guide} for guidance."
     return f"pint: {exc}"
