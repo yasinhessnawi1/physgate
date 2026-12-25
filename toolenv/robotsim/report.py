@@ -20,7 +20,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from loop import ON  # noqa: E402 - the line above finds it
+from loop import ON, simulation_files  # noqa: E402 - the line above finds it
 from verdict import felled, never_acted  # noqa: E402
 
 #: How a person says a setting, and how they find out on the bench which one is true.
@@ -1111,6 +1111,39 @@ def _in_these_words(report: dict[str, Any]) -> str:
         "&#8220;N\u00b7m&#8221; measures a turning force. Here it is how hard a motor's own "
         "friction holds back.",
     ])  # fmt: skip
+
+
+def _rewritten(report: dict[str, Any], now: dict[str, str]) -> str:
+    """That the page's words are younger than the calculation, where the code says so."""
+    told = []
+    for name, found in report["firmwares"].items():
+        then = found.get("simulation_files") or {}
+        others = sorted(file for file in {*then, *now} if then.get(file) != now.get(file))
+        if not others:
+            continue
+        code = f"<code>{found['simulation_sha256'][:16]}</code>"
+        words = then.get("robotsim/report.py")
+        written = f"<code>{words[:16]}</code>" if words else "not recorded"
+        line = (
+            f"The calculation ran on the simulation code {code}. In it, the file that writes this "
+            f"page was {written}; now it is <code>{now.get('robotsim/report.py', '')[:16]}</code>. "
+        )
+        rest = [file for file in others if file != "robotsim/report.py"]
+        line += (
+            "No other file of the code has changed."
+            if not rest
+            else f"{_plural(len(rest), 'other file')} changed too: {escape(', '.join(rest[:5]))}"
+            f"{' and more' if len(rest) > 5 else ''}."
+        )
+        told.append((line, _program(name)))
+    if not told:
+        return ""
+    lines = dict.fromkeys(line for line, _ in told)
+    return _tag(
+        "p",
+        f"{_tag('b', 'The words of this page were corrected after the calculation.')} Nothing was "
+        f"simulated again, and the numbers in report.json are the old ones. {' '.join(lines)}",
+    )
 
 
 def _short_answer(report: dict[str, Any]) -> str:
@@ -2232,6 +2265,7 @@ def page(report: dict[str, Any]) -> str:
         _tag("p", "A computer ran the robot's own design: its parts, its wiring and its real "
              "program. This report advises. It approves nothing. All of it is simulated, and none "
              "of its numbers is a forecast."),
+        _rewritten(report, simulation_files()),
         _in_short(report), _first_start(report),
         _in_these_words(report), _tag("h2", "The short answer"), _short_answer(report),
         _hand_part(report), _wrong_part(report), _bench(report),

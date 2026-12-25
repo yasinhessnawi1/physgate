@@ -1407,6 +1407,26 @@ def test_a_repaired_fault_is_told_of_the_two_programs_it_was_shown_with_and_of_n
     assert "A fault was found:" not in one_pair
 
 
+def test_words_written_after_the_calculation_say_so_and_name_the_code_it_ran_on(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    words, more, unknown = (copy.deepcopy(report[0]) for _ in range(3))
+    for found in (words, more):
+        found["firmwares"]["own"]["simulation_files"]["robotsim/report.py"] = "ab" * 32
+    more["firmwares"]["own"]["simulation_files"]["robotsim/verdict.py"] = "cd" * 32
+    del unknown["firmwares"]["own"]["simulation_files"]["robotsim/report.py"]
+    pages = _pages(tmp_path, report[0], words, more, unknown)
+    code = report[0]["firmwares"]["own"]["simulation_sha256"][:16]
+    told = "The words of this page were corrected after the calculation."
+    for page, says in zip((report[1], *pages), (0, 0, 1, 1, 1), strict=True):
+        assert page.split("At the first start</h2>")[0].count(told) == says
+    assert f"The calculation ran on the simulation code <code>{code}</code>." in pages[1]
+    assert "<code>abababababababab</code>" in pages[1]
+    assert "No other file of the code has changed." in pages[1]
+    assert "1 other file changed too: robotsim/verdict.py." in pages[2]
+    assert "was not recorded; now" in pages[3]
+
+
 def test_no_word_that_a_beginner_misreads_is_left_and_the_page_s_own_are_told_first(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
