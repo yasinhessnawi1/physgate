@@ -49,7 +49,8 @@ def _records(where: str) -> dict[str, bytes | None]:
     elif where == "the end of an offer":
         pack["part"] = f"Two-cell LiPo pack, 7.4 V, XT60 plug. {SAID}."
     elif where == "a maker":
-        pack["maker"] = SAID
+        # Where the record names no page, the one to buy from is its maker.
+        pack |= {"maker": SAID, "source": "the maker's own sheet"}
     elif where == "a second maker":
         return {
             PACK: rig.record("electrical.pack", pack),
