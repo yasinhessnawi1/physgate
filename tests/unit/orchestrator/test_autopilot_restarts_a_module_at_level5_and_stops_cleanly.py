@@ -6,9 +6,10 @@ re-plan, and its successor runs to the run's end, with no person. The restart's 
 once the restart is taken. A stop signal between drives ends the command at once, with its reason
 said and the credential files of every call it made removed; its drives are bounded.
 
-A command that ends during a re-plan, or between its answer and the restart, does not cost the
-module its restart: the next command restarts it by what the run holds of that one call, and
-never makes the call again.
+A re-plan's call that is cut off, or that the harness refuses once it has ended, does not cost the
+module its restart: the rule's next pass makes it by what the run holds of that one call, in the
+same command where that drives again and in the next one otherwise, and never makes the call
+again.
 """
 
 from __future__ import annotations
@@ -29,11 +30,13 @@ from test_a_person_s_restart_may_re_plan_its_module_once import (
     ANSWER,
     BRIEF,
     BRIEF_SHA256,
+    MODEL,
     TOKEN,
     Endpoint,
     ReplanStore,
     _made,
     _restart,
+    stream,
 )
 
 import physgate.orchestrator.replan as replan
@@ -52,12 +55,20 @@ from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 
 
-def _level5(run_dir: Path, **overrides: object) -> Rig:
-    """s1 and s3 merge; s2 fails every attempt and waits on its last, with no person to decide."""
+def _level5(
+    run_dir: Path,
+    *,
+    verdicts: Sequence[str] = ("pass", *["fail"] * 5, "pass", "pass"),
+    **overrides: object,
+) -> Rig:
+    """s1 and s3 merge; s2 fails every attempt and waits on its last, with no person to decide.
+
+    ``verdicts`` are the reviews', in order; every review after them passes.
+    """
     run_dir.mkdir(parents=True, exist_ok=True)
     rig = Rig(
         run_dir,
-        reviewer=FakeReviewer(verdicts=["pass", *["fail"] * 5, "pass", "pass"]),
+        reviewer=FakeReviewer(verdicts=list(verdicts)),
         dispatcher=FakeDispatcher(trajectories=run_dir / "sessions"),
         config_overrides={
             **ACT,
@@ -92,7 +103,10 @@ def _ports(rig: Rig, endpoint: Endpoint) -> Ports:
     def store_for(_config: object) -> ReplanStore:
         state = replay(read_events(rig.run_dir / "events.jsonl"))
         assert state.run_head is not None
-        return stores.setdefault("store", ReplanStore(head_at=state.run_head))
+        store = stores.setdefault("store", ReplanStore(head_at=state.run_head))
+        # A merge moves the run branch. The stand-in merger has no branch, so it is moved here.
+        store.head_at = state.run_head
+        return store
 
     stores: dict[str, ReplanStore] = {}
     return Ports(
@@ -178,8 +192,9 @@ def test_a_restart_the_harness_refuses_is_said_and_never_counted(
 
 # -- what an interrupted re-plan leaves ----------------------------------------------------------
 
-#: What the rule's line says of a restart whose re-plan's call left no line on the log.
-CUT_OFF = "the re-plan's call was cut off and is spent"
+#: What the rule's line says of a restart whose re-plan's call left no line of its own: it was
+#: cut off, or the harness refused it once it had ended. The words are true of both.
+NO_RESULT = "the re-plan's call left no result on the log and is spent"
 #: An answer the harness refuses: it holds more than one specification.
 REFUSED = {"spec": ANSWER, "extra": 1}
 #: The log's lines of a call killed before its own line, and of one whose line was written.
@@ -196,6 +211,42 @@ class KilledInCall(Endpoint):
     def caller(self, config: RunConfig) -> Callable[[str, Path, str], replan.Called]:
         self.kill = len(self.sent) + 1 == self.number
         return super().caller(config)
+
+
+#: Where the scripted endpoint takes its binary's stream from.
+STREAM = "test_a_person_s_restart_may_re_plan_its_module_once.stream"
+
+
+def _miscounted(answer: object) -> str:
+    """The call's stream, its result's totals one token more than its one message holds."""
+    message, result = stream(answer).splitlines()
+    totals = {MODEL: {"inputTokens": 1801, "outputTokens": 420}}
+    return f"{message}\n{json.dumps({**json.loads(result), 'modelUsage': totals})}\n"
+
+
+@dataclass
+class RefusedAtItsEnd(Endpoint):
+    """The scripted endpoint, its first call run to its end and then refused by the harness.
+
+    Its token count does not add up. Or, where ``meanwhile`` is given, it does, and that is
+    called while the call runs: it writes on the run's log.
+    """
+
+    meanwhile: Callable[[], object] | None = None
+
+    def caller(self, config: RunConfig) -> Callable[[str, Path, str], replan.Called]:
+        make = super().caller(config)
+
+        def first_refused(prompt: str, workdir: Path, session_id: str) -> replan.Called:
+            first = not self.sent
+            with pytest.MonkeyPatch.context() as patch:
+                if first and self.meanwhile is None:
+                    patch.setattr(STREAM, _miscounted)
+                if first and self.meanwhile is not None:
+                    self.meanwhile()
+                return make(prompt, workdir, session_id)
+
+        return first_refused
 
 
 def _killed(*_args: object, **_kwargs: object) -> object:
@@ -262,8 +313,8 @@ def _issued(rig: Rig, ports: Ports) -> list[str]:
 @pytest.mark.parametrize(
     ("killed_in", "answer", "left", "under", "said"),
     [
-        pytest.param("the call", {"spec": ANSWER}, [], SPEC, CUT_OFF, id="during its call"),
-        pytest.param("its line", {"spec": ANSWER}, SPENT, SPEC, CUT_OFF, id="before its line"),
+        pytest.param("the call", {"spec": ANSWER}, [], SPEC, NO_RESULT, id="during its call"),
+        pytest.param("its line", {"spec": ANSWER}, SPENT, SPEC, NO_RESULT, id="before its line"),
         pytest.param(
             "the restart", {"spec": ANSWER}, MADE, ANSWER, "re-planned", id="after its answer"
         ),
@@ -342,6 +393,66 @@ def test_a_restart_refused_after_its_replan_is_made_by_the_next_command(tmp_path
     assert [text.startswith(ANSWER) for text in _issued(rig, ports)] == [True]
 
 
+#: Why the harness refuses a call that ran to its end, in the words of the rule's line.
+MISCOUNTED = "the restart was refused: the per-message account differs from the binary's own totals"
+LOG_CHANGED = (
+    "the restart was refused: the run's log changed while the re-plan was made: nothing is written"
+)
+
+
+@pytest.mark.parametrize(
+    ("written_meanwhile", "why"),
+    [
+        pytest.param(False, MISCOUNTED, id="its tokens do not add up"),
+        pytest.param(True, LOG_CHANGED, id="the log changed while it ran"),
+    ],
+)
+def test_a_replan_refused_once_it_ended_is_not_said_to_be_cut_off(
+    tmp_path: Path, written_meanwhile: bool, why: str
+) -> None:
+    rig = _level5(tmp_path / "run")
+
+    def another_line() -> None:
+        _emit(rig.run_dir)({"rule": "part_make_and_find", "detail": "another command's line"})
+
+    first = RefusedAtItsEnd(meanwhile=another_line if written_meanwhile else None)
+    ports = _ports(rig, first)
+    assert _command(rig, tmp_path, ports) == 0
+    # The binary's whole output is there: the call ended by itself, and is on no line.
+    assert (replan.call_dir(rig.run_dir, "s2", 1) / "stdout.jsonl").exists()
+    assert len(first.sent) == 1 and _replan_lines(rig) == []
+    assert _said(rig) == [("restart_refused", why)] and _restarts(rig) == []
+
+    # No other module was restarted, so that command ended: the next one restarts this one.
+    second = Endpoint()
+    ports = replace(ports, caller=second.caller)
+    assert _command(rig, tmp_path, ports) == 0
+    assert _said(rig) == [("restart_refused", why), ("restart_replan", NO_RESULT)]
+    assert second.sent == []
+    assert [text.startswith(SPEC) for text in _issued(rig, ports)] == [True]
+
+
+def test_a_refused_replan_s_module_restarts_in_the_same_command_where_that_drives_again(
+    tmp_path: Path,
+) -> None:
+    # s2 and s3 each fail every attempt: two modules are owed a restart in one pass.
+    rig = _level5(tmp_path / "run", verdicts=["pass", *["fail"] * 10])
+    endpoint = RefusedAtItsEnd(answers=[{"spec": ANSWER}] * 2)
+    ports = _ports(rig, endpoint)
+    assert _command(rig, tmp_path, ports) == 0
+    # s2's call is refused and s3 restarts, so the run is driven again; the next pass takes s2.
+    assert _said(rig) == [
+        ("restart_refused", MISCOUNTED),
+        ("restart_replan", "re-planned"),
+        ("restart_replan", NO_RESULT),
+    ]
+    assert [(e.subtask_id, e.number) for e in _restarts(rig)] == [("s3", 1), ("s2", 1)]
+    answered, old = _issued(rig, ports)
+    assert answered.startswith(ANSWER) and old.startswith(SPEC)
+    # One call for each module, and s2's was never made again.
+    assert len(endpoint.sent) == 2
+
+
 def test_a_module_s_second_restart_has_a_replan_of_its_own(tmp_path: Path) -> None:
     # s2 and its successor each fail every attempt, so the module is owed two restarts.
     rig = _level5(tmp_path / "run")
@@ -360,7 +471,7 @@ def test_a_module_s_second_restart_has_a_replan_of_its_own(tmp_path: Path) -> No
     second = Endpoint()
     ports = replace(ports, caller=second.caller)
     assert _command(rig, tmp_path, ports) == 0
-    assert _said(rig) == [("restart_replan", "re-planned"), ("restart_replan", CUT_OFF)]
+    assert _said(rig) == [("restart_replan", "re-planned"), ("restart_replan", NO_RESULT)]
     assert second.sent == []
     restarts = _restarts(rig)
     assert [e.number for e in restarts] == [1, 2]
@@ -378,7 +489,7 @@ def test_a_link_where_the_call_s_folder_goes_spends_the_replan_and_is_not_follow
     endpoint = Endpoint()
     ports = _ports(rig, endpoint)
     assert _command(rig, tmp_path, ports) == 0
-    assert _said(rig) == [("restart_replan", CUT_OFF)]
+    assert _said(rig) == [("restart_replan", NO_RESULT)]
     assert endpoint.sent == [] and not outside.exists()
     assert [text.startswith(SPEC) for text in _issued(rig, ports)] == [True]
 
@@ -397,7 +508,7 @@ def test_a_cut_off_call_s_credential_is_gone_before_its_module_restarts(tmp_path
         patch.setattr(restart_module, "restart_role", restarting)
         assert _command(rig, tmp_path, _ports(rig, Endpoint())) == 0
     assert there == [False, False], "gone before the dry run, and before the restart"
-    assert _said(rig) == [("restart_replan", CUT_OFF)]
+    assert _said(rig) == [("restart_replan", NO_RESULT)]
 
 
 def test_a_replan_another_command_is_making_now_is_not_taken_as_cut_off(tmp_path: Path) -> None:

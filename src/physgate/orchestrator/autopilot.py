@@ -31,10 +31,11 @@ signal during a drive ends the process in that drive's own handler, so no line i
 then. Nothing is written to the run's record for a stop, so a run at level 4 is recorded as it
 was.
 
-A command that ended during a re-plan's call, or after it and before its restart, does not cost
-the module that restart. The call is never made again: the next command restarts the module under
-the answer the log holds, or under the old specification where the call gave none or was cut off
-before its line was written.
+A re-plan's call is made once per restart, never again. A command that ended before the restart
+the call was for, or a call the harness refused once it had ended, does not cost the module that
+restart: the rule's next pass makes it, in the same command if that drives again and in the next
+one if not. The module restarts under the answer the log holds, or under the old specification
+where the call gave no answer or left no result on the log.
 """
 
 from __future__ import annotations
@@ -273,8 +274,9 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
     def restart_one(state: RunState, events: Sequence[Event], subtask_id: str) -> str:
         """Restart one owed module; what came of its re-plan, in the words of the rule's line.
 
-        A restart's re-plan is one call, never made again. Where an earlier command ended midway,
-        what it left of that call is used: its line on the log, or its folder alone.
+        A restart's re-plan is one call, never made again. Where it was made before, by an earlier
+        command or an earlier pass of this one, what it left is used: its line on the log, or its
+        folder alone.
         """
         number = restart_rules.taken(state, subtask_id) + 1
         line = replanned_line(events, subtask_id, number)
@@ -284,8 +286,8 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
         if line is not None:
             answered = line.spec is not None
         elif left.exists() or left.is_symlink():
-            # Cut off before its line was written: spent, and nothing of it is an answer.
-            unanswered = "the re-plan's call was cut off and is spent"
+            # Cut off, or refused once it had ended: spent, and nothing of it is an answer.
+            unanswered = "the re-plan's call left no result on the log and is spent"
             remove_left_credentials(run_dir)
         else:
             # The call's own stop: a signal during it stops its process and removes its
