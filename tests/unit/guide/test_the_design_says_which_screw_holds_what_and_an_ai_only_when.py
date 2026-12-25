@@ -467,7 +467,11 @@ def test_wires_between_parts_that_come_together_are_joined_on_the_table_first() 
     said = fixed.on_the_table(guide, ALL_HERE)
     cut, join = said
     assert "the wires between the board and the sensor" in cut
-    assert join == "Join them as pictures 2 and 3 of the wiring show."
+    # These are the first joints of all: the page of the wiring comes later.
+    assert join == (
+        "Solder only while nothing has power, and never on a battery itself. "
+        "Join these wires as pictures 2 and 3 of the wiring show."
+    )
     assert "motor" not in cut
 
 

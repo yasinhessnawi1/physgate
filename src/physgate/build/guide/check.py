@@ -572,6 +572,10 @@ def _gives(guide: Guide, step: DoStep) -> bool:
     )
 
 
+#: A step that sends its reader to pictures of the wiring has joints before that page is reached.
+_JOINS_NOW = re.compile(r"\bpictures? [0-9][0-9, and]* of the wiring\b")
+
+
 def _stops(guide: Guide) -> list[str]:
     """That what must wait says so, and that nothing gives power while a question stands."""
     if guide.schema_ == FIRST_SCHEMA:
@@ -596,6 +600,10 @@ def _stops(guide: Guide) -> list[str]:
             found.append(f"the step {step.id} does not stop, and {why[0]}")
         if any(is_question(late) and not is_question(one) for one, late in pairwise(step.text)):
             found.append(f"the step {step.id} asks its question after work that must wait for it")
+        said = "\n".join(step.text)
+        joins = _JOINS_NOW.search(said)
+        if joins is not None and SOLDER_FIRST not in said[: joins.start()]:
+            found.append(f"the step {step.id} joins wires, and says too late when nobody solders")
         if step.stops and step.link is not None:
             found.append(f"the step {step.id} stops, and has a way on beside it")
     if guide.assembly:
@@ -667,7 +675,7 @@ def _quotes(guide: Guide) -> list[str]:
     """
     if guide.schema_ == FIRST_SCHEMA:
         return []
-    known = [one.name for one in (*guide.parts, *guide.rails)]
+    known = [one.name for one in guide.parts] + [one.name for one in guide.rails]
     for step in guide.wiring:
         known += (
             step.left,

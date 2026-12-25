@@ -265,6 +265,26 @@ def test_the_page_of_the_wiring_says_first_when_nobody_solders(guide: Guide) -> 
     assert any("before its first joint" in one for one in check._stops(left))
 
 
+@pytest.mark.parametrize("wrong", [("{join}",), ("{join}", "{said}"), ("{join} {said}",)])
+def test_a_step_that_joins_wires_says_first_when_nobody_solders(
+    guide: Guide, wrong: tuple[str, ...]
+) -> None:
+    """The steps come before the page of the wiring, so such a step has the first joints of all."""
+    said = "Solder only while nothing has power, and never on a battery itself."
+    join = "Join these wires as pictures 2 and 3 of the wiring show."
+    first = guide.assembly[0]
+
+    def found(*text: str) -> list[str]:
+        step = first.model_copy(update={"text": text})
+        changed = guide.model_copy(update={"assembly": (step, *guide.assembly[1:])})
+        return [one for one in check._stops(changed) if "joins wires" in one]
+
+    assert found("Lay it on the table.") == []
+    assert found(f"{said} {join}") == []
+    assert found(said, join) == []
+    assert len(found(*(one.format(join=join, said=said) for one in wrong))) == 1
+
+
 @pytest.mark.parametrize("where", ["tests", "program"])
 def test_a_line_that_gives_power_and_shows_nothing_is_refused(guide: Guide, where: str) -> None:
     held = _written(_asking(guide), told=True)

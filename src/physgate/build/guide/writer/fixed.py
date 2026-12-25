@@ -965,8 +965,8 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
     return (
         f"Begin on the table, where you reach best. Cut the wires between {ends} so long that they "
         "reach once the parts are in their places.",
-        f"Join them as {'pictures' if many else 'picture'} {numbers} of the wiring "
-        f"{'show' if many else 'shows'}.",
+        f"{SOLDER_FIRST} Join these wires as {'pictures' if many else 'picture'} {numbers} of the "
+        f"wiring {'show' if many else 'shows'}.",
     )
 
 
