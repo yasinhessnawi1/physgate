@@ -319,10 +319,15 @@ def test_a_round_killed_before_its_first_line_is_held_to_its_prices_when_it_is_t
     assert (rig.root / "out").exists()
     _pin(rig, "roles.control", "claude-unpriced-1")
     driver = rig.driver()
-    with pytest.raises(RoundError) as refused:
+    try:
         run_round(rig.inputs(), driver=driver, scorer=_score, resume=True, sleep=lambda _: None)
-    assert refused.value.context["refused_because"] == "model_not_priced"
-    assert driver.decomposed == []
+    except RoundError as refused:
+        reason = str(refused.context["refused_because"])
+    except Exception as exc:  # noqa: BLE001 - what stopped it instead is the row's failure
+        reason = f"stopped: {type(exc).__name__}"
+    else:
+        reason = "not refused"
+    assert (reason, driver.decomposed) == ("model_not_priced", [])
 
 
 def test_a_round_on_its_one_role_s_parameters_records_its_inputs_and_pins_as_it_did(

@@ -111,6 +111,21 @@ def test_limits_gone_from_the_disk_leave_the_run_a_person_s(tmp_path: Path) -> N
     _resolve(tmp_path)
 
 
+def test_an_incident_a_person_may_resolve_beside_another_is_nobody_s(tmp_path: Path) -> None:
+    """The command and the replay resolve one incident alone, so a second one ends the run."""
+    made = FOR_A_PERSON["other policy limits"](tmp_path)
+    assert drive(made) == "halted"
+    assert _refused(tmp_path) is not None
+    log = tmp_path / "events.jsonl"
+    lines = [json.loads(raw) for raw in log.read_bytes().splitlines()]
+    at = next(i for i, line in enumerate(lines) if line["kind"] == "incident")
+    other = lines[at] | {"cause": "trajectory_tampered", "detail": "a forged tail"}
+    lines.insert(at, other)
+    log.write_text("".join(json.dumps(line | {"seq": n}) + "\n" for n, line in enumerate(lines)))
+    assert _refused(tmp_path) is None
+    assert isinstance(outcome_of(lambda: _resolve(tmp_path)), RunStateError)
+
+
 def _halted_after_its_session(root: Path, reason: str) -> None:
     """The run as far as its first session's end, then a halt for ``reason``."""
     assert drive(rig(root, "halt", dispatcher=FakeDispatcher())) == "done"
@@ -137,6 +152,18 @@ def test_a_halt_a_resume_goes_on_from_is_no_end_and_any_other_is(
 ) -> None:
     _halted_after_its_session(tmp_path, reason)
     assert (_refused(tmp_path) is None) is over
+
+
+def test_a_run_that_ended_for_good_with_every_session_ended_is_over(tmp_path: Path) -> None:
+    _halted_after_its_session(tmp_path, "disk_full")
+    log = tmp_path / "events.jsonl"
+    lines = [json.loads(raw) for raw in log.read_bytes().splitlines()]
+    at = next(i for i, line in enumerate(lines) if line["kind"] == "session_ended")
+    spawned = {k: lines[at][k] for k in ("ts", "run_id", "gate_mode", "session_id")}
+    spawned |= {"kind": "session_spawned", "pid": 7, "started": "then"}
+    lines.insert(at, spawned)
+    log.write_text("".join(json.dumps(line | {"seq": n}) + "\n" for n, line in enumerate(lines)))
+    assert _refused(tmp_path) is None
 
 
 def test_a_run_that_ended_for_good_with_a_session_left_open_is_refused_saying_so(
