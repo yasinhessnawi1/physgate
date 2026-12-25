@@ -128,6 +128,50 @@ def test_an_edge_the_closing_pass_dropped_is_still_owed() -> None:
     assert owed(slice_journal(node(BUS, "sizing", amps=3.0))) == {"s1": [(BUS, DRIVER)]}
 
 
+def test_an_edge_dropped_before_the_closing_pass_is_still_owed() -> None:
+    # As the propagation check reads it: the edge and the value may move in two steps.
+    journal = Journal()
+    journal.merge("z0", node(BUS, "sizing", constrains=[DRIVER]))
+    journal.merge("s1", node(DRIVER, "electrical", constrains=[BUS]))
+    journal.merge("z0", node(BUS, "sizing"), attempt=2)
+    journal.merge("zc", node(BUS, "sizing", amps=3.0))
+    assert owed(journal) == {"s1": [(BUS, DRIVER)]}
+
+
+def test_the_order_drops_the_sentence_on_older_reasons_before_it_outgrows_one_read() -> None:
+    # The bound decides whether a module is owed at all, in records written before the sentence
+    # too: a sentence that pushed an order over it would take the follow-up away.
+    from physgate.orchestrator.events import OwedEdge
+    from physgate.orchestrator.follow_up import OLDER_REASON, follow_up_order
+    from physgate.reviewers.packet import PART_MAX_BYTES, person_order_text
+
+    sizes = {}
+    for count in range(250, 700):
+        bus = node(BUS, "sizing", constrains=[DRIVER], amps=3.0)
+        one = bus["quantities"]["peak_current"]
+        bus["quantities"] = {f"rail_{k:03d}": one for k in range(count)}
+        journal = slice_journal(bus)
+        made = follow_up_order(
+            journal.lines, journal.sets, "zc", [OwedEdge(source=BUS, target=DRIVER)], 1
+        )
+        sizes[len(person_order_text(made))] = OLDER_REASON in made.instruction
+    said = [size for size, holds in sizes.items() if holds]
+    unsaid = [size for size, holds in sizes.items() if not holds]
+    assert said, "no order holds the sentence"
+    assert unsaid, "every order holds the sentence"
+    assert max(said) <= PART_MAX_BYTES
+    assert min(unsaid) <= PART_MAX_BYTES  # one that fits only without it still fits
+
+
+def test_an_edge_first_named_after_the_closing_pass_owes_nothing_from_it() -> None:
+    journal = Journal()
+    journal.merge("z0", node(BUS, "sizing"))
+    journal.merge("s1", node(DRIVER, "electrical", constrains=[BUS]))
+    journal.merge("zc", node(BUS, "sizing", amps=3.0))
+    journal.merge("z0", node(BUS, "sizing", constrains=[DRIVER], amps=3.0), attempt=2)
+    assert owed(journal) == {}
+
+
 def test_a_node_the_closing_pass_created_owes_each_node_it_constrains() -> None:
     journal = slice_journal(node(BUS, "sizing", constrains=[DRIVER]))
     journal.sets.pop()

@@ -4682,7 +4682,7 @@ class Loop:
         return self._results_hold() and self._follow_ups(write=False) and self._scope_holds()
 
     def _owed(
-        self, events: Sequence[Event], *, every: bool = False
+        self, events: Sequence[Event], *, every: bool = False, dropped_before: bool = True
     ) -> Mapping[str, tuple[OwedEdge, ...]]:
         """What sizing's closing pass owed the domain modules on the record up to ``events``.
 
@@ -4691,7 +4691,8 @@ class Loop:
         judges its nodes as written.
         A module whose order its reviewer could not read whole is owed none either: the check
         judges its edges as they stand. With ``every``, each done domain module's edges, owed or
-        not: what the integration item names.
+        not: what the integration item names. ``dropped_before`` is :func:`owed`'s: without it,
+        what the rule a record may have been written by owed.
         """
         state = replay(events)
         closing = state.closing_pass()
@@ -4711,7 +4712,7 @@ class Loop:
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
         lines = [line for line in self._graph.records_after(0) if line.rev <= head]
-        found = owed(lines, change_sets, closing, candidates)
+        found = owed(lines, change_sets, closing, candidates, dropped_before=dropped_before)
         if every:
             return found
         return {
@@ -4789,6 +4790,10 @@ class Loop:
         Otherwise, whether what is recorded holds. A difference halts the run. The line that no
         follow-up is owed is held the same way, to what the journal owed where it was written:
         after it, none is written.
+
+        A record written before an edge dropped earlier was owed holds what that rule gave: it is
+        held to today's rule first and to that one next, and a round begun under it is finished
+        under it. A round with nothing on the record is always today's.
         """
         self._follow_ups_checked = True
         events = self.log.events
@@ -4799,7 +4804,8 @@ class Loop:
             # other reason has no such release: the line is held to what the journal owed.
             call = self.state.integration
             off = isinstance(call, IntegrationGateSkipped) and call.reason == "gate_mode=off"
-            if not off and self._owed(events[: none.seq]):
+            at = events[: none.seq]
+            if not off and self._owed(at) and self._owed(at, dropped_before=False):
                 detail = "the journal owed a follow-up where the record says no follow-up is owed"
                 self._incident(None, "foreign_journal_line", detail)
                 return False
@@ -4813,12 +4819,17 @@ class Loop:
         ]
         if not taken and not write:
             return True
-        found = self._owed(events[: taken[0].seq] if taken else events)
-        wanted = [(s, found[s]) for s in self.state.order if s in found]
+        at = events[: taken[0].seq] if taken else events
         recorded = [(e.subtask_id, e.owed) for e in taken]
         subs = self.state.subtasks
         begun = any(subs[e.subtask_id].attempts[-1].number >= e.attempt for e in taken)
-        if recorded != wanted[: len(recorded)] or ((begun or not write) and recorded != wanted):
+        for dropped_before in (True, False):
+            found = self._owed(at, dropped_before=dropped_before)
+            wanted = [(s, found[s]) for s in self.state.order if s in found]
+            whole = begun or not write
+            if recorded == (wanted if whole else wanted[: len(recorded)]):
+                break
+        else:
             detail = "the follow-ups on the record are not what the journal owed where written"
             self._incident(None, "foreign_journal_line", detail)
             return False

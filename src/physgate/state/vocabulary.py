@@ -182,7 +182,7 @@ def _shadows(flat: str, quantity: str) -> int | None:
 def shadowing_quantity_names(names: object) -> tuple[tuple[str, str], ...]:
     """The unlisted names among names that shadow a relation's quantity, each once.
 
-    A name shadows a relation's quantity when its spelling, underscores aside, is a
+    A name shadows a relation's quantity when its spelling, underscores and case aside, is a
     misspelling of the quantity's by _shadows (stall_currnt, currentlimit, mas, mess, moss,
     mask); a different name (idle_current, max, dry_mass) is written. Each pair is the name
     and the nearest quantity it shadows, then the shortest, sorted by name; the catalogue's
@@ -195,10 +195,13 @@ def shadowing_quantity_names(names: object) -> tuple[tuple[str, str], ...]:
         if name in QUANTITY_NAMES:
             continue
         flat = name.replace("_", "")
+        # In the case as written, and with the case folded: no catalogued name is told from
+        # another by its case, so ``Stall_Current`` is ``stall_current`` misspelt.
         near = [
             (distance, len(r), r)
             for r in RELATION_QUANTITY_NAMES
-            if (distance := _shadows(flat, r.replace("_", ""))) is not None
+            for spelt in dict.fromkeys((flat, flat.casefold()))
+            if (distance := _shadows(spelt, r.replace("_", ""))) is not None
         ]
         if near:
             found[name] = min(near)[2]
@@ -214,7 +217,7 @@ def unknown_quantity_names(names: object) -> tuple[str, ...]:
 
 def nearest_quantity_names(name: str, count: int = 3) -> tuple[str, ...]:
     """Listed names that share a word with name, the last word first; no library needed."""
-    words = [w for w in name.split("_") if w]
+    words = [w for w in name.casefold().split("_") if w]
     if not words:
         return ()
     last = words[-1]
