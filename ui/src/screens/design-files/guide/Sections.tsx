@@ -53,6 +53,7 @@ export function ticksOf(guide: Guide, section: SectionId): readonly string[] {
       return guide.assembly.filter(tickable).map((one) => `assemble.${one.id}`);
     case "wire":
       return [
+        ...steps(guide.wiringFirst === null ? [] : [guide.wiringFirst]),
         ...guide.wiring.filter(tickable).map((one) => `wire.${one.id}`),
         ...steps(guide.wiringChecks === null ? [] : [guide.wiringChecks]),
       ];
@@ -501,6 +502,7 @@ export function Wire() {
   if (!isListed(guide, "wire")) return <Nothing of="wiring" />;
   return (
     <>
+      {guide.wiringFirst !== null && <Do list={guide.wiringFirst} />}
       {guide.wiringNote !== null && <p className="pg-guide-lead">{guide.wiringNote}</p>}
       {guide.wiringWarning !== null && <Warning>{guide.wiringWarning}</Warning>}
       <Safety of={guide.wiringRuleWarnings} />
@@ -543,7 +545,11 @@ export function Wire() {
       {guide.missing.has("wiring") && <Nothing of="wiring" />}
       {guide.wiringChecks !== null && <Do list={guide.wiringChecks} />}
       <Sources
-        of={[...guide.wiring, ...(guide.wiringChecks?.steps ?? [])].map((one) => one.source)}
+        of={[
+          ...(guide.wiringFirst?.steps ?? []),
+          ...guide.wiring,
+          ...(guide.wiringChecks?.steps ?? []),
+        ].map((one) => one.source)}
       />
     </>
   );

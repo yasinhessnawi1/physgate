@@ -652,7 +652,7 @@
           "file": "modules/wiring/stand.kicad_sch",
           "kind": "run"
         },
-        "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on only when that person has looked at all five and has said yes.",
+        "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. That person looks twice: at the parts, before the first joint of the wiring, and at these five things, before the first power. Go on only when that person has looked at all five and has said yes.",
         "title": "Stop here: a person who knows electronics looks first"
       },
       {
@@ -1251,7 +1251,7 @@
               "kind": "written_after_the_run_by_code"
             },
             "stops": true,
-            "text": "The computer's cable gives the board power. Step 4 of Assemble stops with a question. Do not connect the board until someone who knows the design has answered that.",
+            "text": "The computer's cable gives the board power. Two things come before any power. First, someone who knows the design answers what this step lists. Second, a person who knows electronics looks at the robot itself: that is the stop after this one. An answer to the one is no yes to the other. One person may do both, who knows both. This is open in the design: Step 4 of Assemble stops with a question.",
             "title": "Stop here: do not connect the board",
             "warning": null
           },
@@ -1265,7 +1265,7 @@
               "kind": "written_after_the_run_by_code"
             },
             "stops": true,
-            "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on only when that person has looked at all five and has said yes.",
+            "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. That person looks twice: at the parts, before the first joint of the wiring, and at these five things, before the first power. Go on only when that person has looked at all five and has said yes.",
             "title": "Stop here: a person who knows electronics looks first",
             "warning": null
           }
@@ -1705,7 +1705,7 @@
               "kind": "written_after_the_run_by_code"
             },
             "stops": true,
-            "text": "Step 4 of Assemble stops with a question. Do not connect any power until someone who knows the design has answered that.",
+            "text": "Two things come before any power. First, someone who knows the design answers what this step lists. Second, a person who knows electronics looks at the robot itself: that is the stop after this one. An answer to the one is no yes to the other. One person may do both, who knows both. This is open in the design: Step 4 of Assemble stops with a question.",
             "title": "Stop here: do not connect the power",
             "warning": null
           },
@@ -1719,7 +1719,7 @@
               "kind": "written_after_the_run_by_code"
             },
             "stops": true,
-            "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on only when that person has looked at all five and has said yes.",
+            "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. That person looks twice: at the parts, before the first joint of the wiring, and at these five things, before the first power. Go on only when that person has looked at all five and has said yes.",
             "title": "Stop here: a person who knows electronics looks first",
             "warning": null
           }
@@ -1967,13 +1967,13 @@
           "file": null,
           "id": "wiring_check_step_1",
           "key": null,
-          "right_when": "Each wire goes where its picture has it, and no bare metal touches another wire.",
+          "right_when": "Each wire that you have joined goes where its picture has it, and no bare metal touches another wire.",
           "shows": [],
           "source": {
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Go through the pictures again from the top. Follow each wire with your finger from one end to the other.",
+          "text": "Go through the pictures again from the top. Follow each wire with your finger from one end to the other. Leave out picture 2: what they join has to wait, and is not joined yet.",
           "title": "Compare each joint with its picture",
           "warning": null
         },
@@ -2151,12 +2151,77 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": true,
-          "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on only when that person has looked at all five and has said yes. Do not connect the battery: this guide does not have the steps that must come before it.",
+          "text": "Do not connect the battery: this guide does not have the steps that must come before it.",
+          "title": "Stop here: leave the power off",
+          "warning": null
+        },
+        {
+          "file": null,
+          "id": "wiring_check_step_12",
+          "key": null,
+          "right_when": null,
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_code"
+          },
+          "stops": true,
+          "text": "Give the robot no power yet: no battery, no other supply, no USB cable, and no program. First a person who knows electronics has to look at five things: where the power comes from, the plug of that source, which side of it is plus and which is minus, the fuse, and the check that no two lines are shorted. Show that person the robot, the battery or supply itself, and the open points of this guide. This guide cannot do that for you, and nothing you read in it takes the place of that person. That person looks twice: at the parts, before the first joint of the wiring, and at these five things, before the first power. Go on only when that person has looked at all five and has said yes.",
           "title": "Stop here: a person who knows electronics looks first",
           "warning": null
         }
       ],
       "title": "Check with a multimeter",
+      "warning": null
+    },
+    "wiring_first": {
+      "id": "wiring_first",
+      "intro": null,
+      "rule_warnings": [],
+      "steps": [
+        {
+          "file": null,
+          "id": "wiring_first_step_1",
+          "key": null,
+          "right_when": "You have found each part of the list, and you know which one it is.",
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_code"
+          },
+          "stops": false,
+          "text": "Have every part of the wiring where you can see it from all sides: on the table, or in the robot where you have built it in already. These are all of them: Plug; Sensor; LiPo battery; Fuse.",
+          "title": "Lay out all parts of the wiring",
+          "warning": null
+        },
+        {
+          "file": null,
+          "id": "wiring_first_step_2",
+          "key": null,
+          "right_when": null,
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_code"
+          },
+          "stops": false,
+          "text": "Every battery and every cell that can be taken out is out: of the robot, and of each part in the list. No cable leads to a computer, a charger or a socket in the wall.",
+          "title": "Take out what can be taken out",
+          "warning": null
+        },
+        {
+          "file": null,
+          "id": "wiring_first_step_3",
+          "key": null,
+          "right_when": null,
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_code"
+          },
+          "stops": true,
+          "text": "Make no joint yet, and touch nothing with the tips of a multimeter. Show every part of the list above to a person who knows electronics. It is the same person who looks again before the first power. Ask of each part whether it holds or gives power of its own: one with a battery inside, a lead that comes from a battery, a supply, a solar panel. What that person names, or is not sure of, is joined to nothing, and no tip of a multimeter touches it, until that person looks again before the first power. That holds also where a picture or a check of this guide says to do it. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on to the first picture only when that person has looked at every part of the list and has said of each one what it is.",
+          "title": "Stop here: a person who knows electronics looks at the parts",
+          "warning": null
+        }
+      ],
+      "title": "Before the first joint",
       "warning": null
     },
     "wiring_note": null,
@@ -2189,6 +2254,6 @@
     }
   },
   "progress": null,
-  "sha256": "f7ec67a9d0af82b4945e4ed4cf1153398996a4954c5d7af8ca1bb925df8f879d",
+  "sha256": "bce7b0b1431abb4a996dfbf4fc9a7a99612607a0ba953b0648dd01e1625eb373",
   "state": "shown"
 }

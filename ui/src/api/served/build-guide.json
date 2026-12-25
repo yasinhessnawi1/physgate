@@ -1034,6 +1034,7 @@
       "title": "Check with a multimeter",
       "warning": null
     },
+    "wiring_first": null,
     "wiring_note": null,
     "wiring_rule_warnings": [],
     "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch."

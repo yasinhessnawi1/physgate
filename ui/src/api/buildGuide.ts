@@ -437,6 +437,8 @@ export interface Guide {
   readonly wiringRuleWarnings: RuleWarnings;
   readonly rails: readonly { readonly name: string; readonly colour: WireColour }[];
   readonly wiring: readonly WiringStep[];
+  /** The look at every part before the first joint; none in a guide that was written without. */
+  readonly wiringFirst: DoList | null;
   readonly wiringChecks: DoList | null;
   readonly program: readonly DoList[];
   readonly tests: readonly DoList[];
@@ -1038,6 +1040,7 @@ function guideOf(answer: Json): Guide {
       };
     }),
     wiring: list(held.wiring, "the wiring steps").map(wiring),
+    wiringFirst: held.wiring_first === null ? null : doList(held.wiring_first),
     wiringChecks: held.wiring_checks === null ? null : doList(held.wiring_checks),
     program: list(held.program, "the program steps").map(doList),
     tests: list(held.tests, "the tests").map(doList),
