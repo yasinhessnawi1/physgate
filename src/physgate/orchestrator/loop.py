@@ -719,7 +719,9 @@ class Loop:
         """Take over a run a previous process left, then drive it.
 
         The interrupted attempt restarts at its checkpoint with a fresh session,
-        never the binary's own resume, and keeps its attempt number. A run halted
+        never the binary's own resume, and keeps its attempt number. One whose merge had begun
+        writing is merged as decided instead, with no ``Resumed`` line (:meth:`_merge_begun`).
+        A run halted
         because its infrastructure retries ran out continues the same attempt with
         a fresh schedule. A run halted on the account's usage limit goes on only after its
         reset (:meth:`_limit_reset`), exactly where it stopped: the same attempt, and the
@@ -784,7 +786,11 @@ class Loop:
             return self.state.next_step()
         if sub is not None and self.state.interrupted() is None:
             sub = None
-        if sub is not None:
+        if sub is not None and self._merge_begun(sub):
+            now = sub.attempts[-1]
+            if self._merge_attempt(sub.plan.subtask_id, now.number):
+                self._diff(sub.plan.subtask_id, now.number)
+        elif sub is not None:
             now = sub.attempts[-1]
             self._emit(
                 Resumed(
@@ -869,6 +875,19 @@ class Loop:
                 if commit is not None:
                     return sub, commit
         return None
+
+    def _merge_begun(self, sub: SubtaskState) -> bool:
+        """Whether the attempt a process left was decided for a merge that had begun writing.
+
+        Its gate result and its review's pass are on the record and at least one of its nodes is
+        in the store, which takes none back. Judged again, a review could reject it and leave its
+        nodes in the design, and its change check would follow no interface, since the store
+        already holds the values. So its merge is finished from the record, as an approve's is
+        (:meth:`_merge_attempt`, with every check a merge is held to). Never in a halted run, and
+        an attempt with nothing in the store is judged again.
+        """
+        now = sub.attempts[-1]
+        return self.state.halted is None and bool(now.applied) and self.state.mergeable(now)
 
     def _require_confirmable(self, confirm: Sequence[str], confirmed_by: str | None) -> None:
         """Refuse a confirmation the run cannot take: of nothing held, or in a run that records.
@@ -2917,18 +2936,7 @@ class Loop:
             node_id = str(payload["id"])
             if node_id in now.applied:
                 continue
-            expected = self.state.journal_head + 1
-            self._emit(
-                WriteIntended(
-                    **self._env(),
-                    subtask_id=subtask_id,
-                    attempt=attempt,
-                    node_id=node_id,
-                    payload_sha256=payload_digest(payload),
-                    actor_role=role,
-                    expected_revision=expected,
-                )
-            )
+            expected = self._intend(subtask_id, now, node_id, payload_digest(payload), role)
             try:
                 revision = self._graph.write(payload, role)
             except StoreStaleError:
@@ -2965,6 +2973,38 @@ class Loop:
             self._graph.commit(f"Nodes of subtask {subtask_id}, attempt {attempt}\n")
         return True
 
+    def _intend(
+        self, subtask_id: str, now: AttemptState, node_id: str, payload_sha256: str, role: str
+    ) -> int:
+        """Put the intent of a store write on the record; the revision the write must take.
+
+        A process stopped between an intent and its write left the intent on the record, and the
+        journal, accounted for before anything is written, showed that the write never landed.
+        The same write is then made under that intent, never a second one. An intent of any other
+        write is no cover for this one: the writer refuses the new line.
+        """
+        expected = self.state.journal_head + 1
+        left = now.pending
+        if left is not None and (
+            left.node_id,
+            left.payload_sha256,
+            left.actor_role,
+            left.expected_revision,
+        ) == (node_id, payload_sha256, role, expected):
+            return expected
+        self._emit(
+            WriteIntended(
+                **self._env(),
+                subtask_id=subtask_id,
+                attempt=now.number,
+                node_id=node_id,
+                payload_sha256=payload_sha256,
+                actor_role=role,
+                expected_revision=expected,
+            )
+        )
+        return expected
+
     def _apply_followed(
         self,
         subtask_id: str,
@@ -2984,18 +3024,7 @@ class Loop:
         for entry in followed:
             if entry.interface in now.applied:
                 continue
-            expected = self.state.journal_head + 1
-            self._emit(
-                WriteIntended(
-                    **self._env(),
-                    subtask_id=subtask_id,
-                    attempt=attempt,
-                    node_id=entry.interface,
-                    payload_sha256=entry.payload_sha256,
-                    actor_role=role,
-                    expected_revision=expected,
-                )
-            )
+            expected = self._intend(subtask_id, now, entry.interface, entry.payload_sha256, role)
             try:
                 revision = self._graph.follow(entry.after, role, entry.joined)
             except StoreStaleError:
