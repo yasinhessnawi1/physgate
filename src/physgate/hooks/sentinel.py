@@ -246,10 +246,15 @@ LAZY_MODULES = (
     "token", "tokenize", "urllib", "uuid", "weakref", "zipfile", "zlib", "zoneinfo",
 )  # fmt: skip
 _CODE_SUFFIXES = (".py", ".so", ".pyd")
+#: Data files the rare paths decide by, by the package of :data:`LAZY_MODULES` that holds them:
+#: the role register, which says who owns the cross nodes and the completion declaration. No
+#: loaded module names such a file, so it is watched by name. Only the files listed here are:
+#: every other package's data stays out of the record.
+LAZY_DATA = {"physgate.roles": ("register.json",)}
 
 
 def _lazy_code() -> list[str]:
-    """The files of :data:`LAZY_MODULES`, found without importing any of them."""
+    """The files of :data:`LAZY_MODULES` and :data:`LAZY_DATA`, found without importing any."""
     # Imported here: only the first hook of a session needs it.
     import importlib.util
 
@@ -267,6 +272,7 @@ def _lazy_code() -> list[str]:
                     files.extend(
                         os.path.join(directory, n) for n in names if n.endswith(_CODE_SUFFIXES)
                     )
+                files.extend(os.path.join(location, n) for n in LAZY_DATA.get(name, ()))
         elif spec.origin and os.path.isfile(spec.origin):
             files.append(spec.origin)
         elif spec.origin == "frozen":

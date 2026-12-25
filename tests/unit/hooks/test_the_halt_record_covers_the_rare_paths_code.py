@@ -21,6 +21,8 @@ from pathlib import Path
 from hook_helpers import SESSION
 from hook_process import InstalledSession, hot_path_calls, proposal
 
+from physgate.roles.register import REGISTER_FILE
+
 #: Run in place of ``-m physgate.hooks``: run the module, then write down the file
 #: of every module the process loaded.
 PRELUDE = """
@@ -89,3 +91,45 @@ def test_every_file_the_rare_paths_load_is_in_the_first_hooks_record(tmp_path: P
     assert any("/pydantic/" in f for f in rare)
     assert any(f.endswith("physgate/state/schema.py") for f in rare)
     assert sorted(rare - first_record) == []
+
+
+def test_the_role_register_file_is_in_the_first_hooks_record(tmp_path: Path) -> None:
+    # The register is data and not code, so no loaded module names it, but a proposal's owner is
+    # looked up in it: changed during a session, it would change who may write what.
+    session = InstalledSession(tmp_path / "session")
+    first = session.run("SessionStart", session.event("SessionStart", source="startup"))
+    assert first.returncode == 0, first.stderr
+    record_path = (
+        tmp_path / "session" / "outside" / "state" / "sessions" / SESSION / "sentinel"
+    ) / "baseline.json"
+    halt = json.loads(record_path.read_text())["halt"]
+    assert [f for f in halt if f.endswith("physgate/roles/register.json")] == [
+        os.path.realpath(REGISTER_FILE)
+    ]
+
+
+#: Run in place of ``-m physgate.hooks``: the role register's file reads as damaged, for this
+#: process alone, and the module then runs as it does. The real file is never touched.
+DAMAGED = """
+import pathlib, runpy, sys
+real = pathlib.Path.read_bytes
+
+def read_bytes(self):
+    return b"{" if self.as_posix().endswith("physgate/roles/register.json") else real(self)
+
+pathlib.Path.read_bytes = read_bytes
+sys.argv = ["physgate.hooks", *sys.argv[1:]]
+runpy.run_module("physgate.hooks", run_name="__main__", alter_sys=True)
+"""
+
+
+def test_a_damaged_role_register_refuses_a_node_proposal(tmp_path: Path) -> None:
+    session = InstalledSession(tmp_path / "session")
+    first = session.run("SessionStart", session.event("SessionStart", source="startup"))
+    assert first.returncode == 0, first.stderr
+    session.read_everything()
+    allowed = session.run("PreToolUse", proposal(session))
+    assert allowed.returncode == 0, allowed.stderr
+    refused = session.run("PreToolUse", proposal(session), prelude=DAMAGED)
+    assert refused.returncode == 2, refused.stderr
+    assert "RoleRegisterError" in refused.stderr

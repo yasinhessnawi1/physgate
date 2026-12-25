@@ -1,7 +1,7 @@
 [
  {
   "name": "baseline_first",
-  "file": "src/physgate/roles/mechanical.py",
+  "file": "src/physgate/roles/__init__.py",
   "old": "",
   "new": "",
   "tests": [
@@ -34,9 +34,9 @@
  },
  {
   "name": "mechanical_is_registered_for_planning_only_again",
-  "file": "src/physgate/roles/mechanical.py",
-  "old": "MECHANICAL = Role(name=\"mechanical\", domain=\"mechanical\", architecture=\"ARCH-050\")",
-  "new": "MECHANICAL = Role(\n    name=\"mechanical\", domain=\"mechanical\", architecture=\"ARCH-050\", planning_only=True\n)",
+  "file": "src/physgate/roles/register.json",
+  "old": "    {\"kind\": \"domain\", \"name\": \"mechanical\", \"domain\": \"mechanical\", \"architecture\": \"ARCH-050\", \"planning_only\": false,",
+  "new": "    {\"kind\": \"domain\", \"name\": \"mechanical\", \"domain\": \"mechanical\", \"architecture\": \"ARCH-050\", \"planning_only\": true,",
   "tests": [
    "tests/unit/roles/test_role_definitions.py",
    "tests/unit/orchestrator/test_a_run_refuses_a_role_the_register_does_not_hold.py",
@@ -60,9 +60,9 @@
  },
  {
   "name": "electrical_is_registered_for_planning_only_again",
-  "file": "src/physgate/roles/electrical.py",
-  "old": "ELECTRICAL = Role(name=\"electrical\", domain=\"electrical\", architecture=\"ARCH-050\")",
-  "new": "ELECTRICAL = Role(\n    name=\"electrical\", domain=\"electrical\", architecture=\"ARCH-050\", planning_only=True\n)",
+  "file": "src/physgate/roles/register.json",
+  "old": "    {\"kind\": \"domain\", \"name\": \"electrical\", \"domain\": \"electrical\", \"architecture\": \"ARCH-050\", \"planning_only\": false,",
+  "new": "    {\"kind\": \"domain\", \"name\": \"electrical\", \"domain\": \"electrical\", \"architecture\": \"ARCH-050\", \"planning_only\": true,",
   "tests": [
    "tests/unit/roles/test_role_definitions.py",
    "tests/unit/orchestrator/test_a_run_refuses_a_role_the_register_does_not_hold.py",
