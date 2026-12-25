@@ -135,8 +135,9 @@ PAST = "The end of each screw that has a nut comes out of it."
 AS_SHOWN = "Each part sits as it does in the picture."
 #: The same where the picture lacks a part of the step.
 AS_FAR_AS_SHOWN = "What the picture shows sits the same way in front of you."
-#: How far from the screw a finger presses on the key, in metre, and what one kilogram weighs.
-_ARM_M, _NEWTON = 0.05, 9.81
+#: How far from the screw a finger presses on the key, in metre, and what one kilogram weighs. The
+#: long arm of a small key is not much longer than this.
+_ARM_M, _NEWTON = 0.04, 9.81
 _NUTS_ON = "Turn a nut onto each screw with your fingers."
 #: How each kind of joint is made, a line for each thing done, and what is then to be seen. Each
 #: holds for every one of its kind: what depends on the design is said only where the design was
@@ -232,14 +233,30 @@ def tight(joint: Joint, *, plastic: bool) -> tuple[str, str, tuple[str, ...]]:
     # Two figures are all that a finger can feel.
     grams = round(grams, 1 - math.floor(math.log10(grams)))
     weight = f"{grams / 1000:g} kg" if grams >= 1000 else f"{grams:g} g"  # noqa: PLR2004
-    more = " more than it took to turn it before that" if known.above else ""
+    figure = f"{known.value:g} N\u00b7m"
+    tool = f"{figure} is a small torque tool\u2019s figure."
+    press = f"Without such a tool, press on the key {_ARM_M * 100:g} cm from the screw"
+    if known.above:
+        # Such a screw is stiff before it touches: a patch of plastic on it keeps it from working
+        # loose. What that takes is in the whole of it, and no table can state it.
+        return (
+            " Feel how hard it turns on the way, before it touches. Then tighten it by "
+            f"{figure} more than that, as the design states.",
+            "Nothing you have fastened wobbles",
+            (
+                f"{tool} With one, read what the screw takes while it still turns freely, and add "
+                f"{figure} to that. {press}, and feel how hard you press while it still turns "
+                f"freely. Once it touches, press harder by as much as {weight} weighs, and then "
+                "stop. To learn how much that is, press on a kitchen scale as hard as you pressed "
+                f"on the key, and then harder until it shows {weight} more.",
+            ),
+        )
     return (
-        f" Then tighten it with {known.value:g} N\u00b7m{more}, as the design states.",
+        f" Then tighten it with {figure}, as the design states.",
         "Nothing you have fastened wobbles",
         (
-            f"{known.value:g} N\u00b7m is a small torque tool\u2019s figure. Without such a tool: "
-            f"press on the key 5 cm from the screw, as hard as {weight} weighs, and then stop. "
-            f"To feel how hard that is, press on a kitchen scale until it shows {weight}.",
+            f"{tool} {press}, as hard as {weight} weighs, and then stop. To feel how hard that is, "
+            f"press on a kitchen scale until it shows {weight}.",
         ),
     )
 

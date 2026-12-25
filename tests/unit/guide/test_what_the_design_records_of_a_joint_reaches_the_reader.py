@@ -461,14 +461,29 @@ def test_a_set_screw_without_a_torque_is_turned_until_what_it_holds_stops_slidin
 
 
 def test_a_recorded_torque_is_said_with_its_unit_and_in_plain_words() -> None:
-    said = _joint("nut", torque=Torque(value=0.1, above=True))
-    (line,) = [one for one in said.lines if "N\u00b7m" in one]
-    assert "touch what is between them. Then tighten it with 0.1 N\u00b7m more than it took" in line
-    (plain,) = [one for one in said.remarks if "Without such a tool" in one]
-    assert "5 cm from the screw, as hard as 200 g weighs" in plain
     big = _joint("set", torque=Torque(value=1.0, above=False))
-    assert any("as hard as 2 kg weighs" in one for one in big.remarks)
+    assert any("4 cm from the screw, as hard as 2.5 kg weighs" in one for one in big.remarks)
     assert any("tighten it with 1 N\u00b7m, as the design" in one for one in big.lines)
+    assert not any("more" in one for one in big.remarks)
+
+
+@pytest.mark.parametrize("form", ["set", "nut"])
+def test_a_torque_above_what_a_screw_takes_is_felt_for_first_and_added(form: str) -> None:
+    """The line and what stands beside it say the same: so much more, and never so much in all."""
+    said = _joint(form, torque=Torque(value=0.1, above=True))
+    (line,) = [one for one in said.lines if "N\u00b7m" in one]
+    assert line.index("Feel how hard it turns on the way") < line.index(
+        "tighten it by 0.1 N\u00b7m"
+    )
+    assert "tighten it by 0.1 N\u00b7m more than that, as the design states." in line
+    (plain,) = [one for one in said.remarks if "Without such a tool" in one]
+    assert "still turns freely, and add 0.1 N\u00b7m to that" in plain
+    felt, _, then = plain.partition("Once it touches, ")
+    assert "4 cm from the screw, and feel how hard you press while it still turns freely" in felt
+    assert then.startswith("press harder by as much as 250 g weighs")
+    assert then.endswith("until it shows 250 g more.")
+    # 250 g at 4 cm is 0.1 N m, and nowhere is the reader to stop at that weight alone.
+    assert "as hard as 250 g" not in plain
 
 
 def test_a_torque_that_counts_on_a_missing_sleeve_is_not_given_to_the_plastic() -> None:
