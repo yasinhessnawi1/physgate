@@ -88,6 +88,7 @@ from physgate.orchestrator.events import (
     planned_subtasks,
 )
 from physgate.orchestrator.protocols import Usage
+from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import RunConfig
 from physgate.orchestrator.session_ends import halted_with
 
@@ -865,6 +866,30 @@ def _append(path: Path, line: TrendLine, known: dict[str, str] | None) -> None:
         out.write(line.model_dump_json().encode() + b"\n")
         out.flush()
         os.fsync(out.fileno())
+
+
+#: The steps a run is over at: nothing more of it runs unless a person orders more. A halted run
+#: is resumed, one that waits goes on, and one that owes a restart spends on it.
+OVER = frozenset({"done", "unrun", "escalated"})
+
+
+def require_over(run_dir: Path) -> None:
+    """Refuse a run that will spend more, before its cost is put on a trend.
+
+    The trend holds one line per run at a sheet's prices and names the run by its manifest,
+    which is the same before and after a resume: a line written too early stays, too low, and
+    the whole one is then refused as a repeat.
+
+    Raises:
+        TrendError: the run halted, waits, or has more to do.
+    """
+    step = replay(read_run_events(run_dir)).next_step().kind
+    if step not in OVER:
+        msg = (
+            "the run is not over, and a trend keeps one line per run: its cost so far is "
+            "printed without a trend to append to"
+        )
+        raise TrendError(msg, run_dir=str(run_dir), next_step=step)
 
 
 def append_cost_line(path: Path, line: CostLine, *, known: dict[str, str] | None = None) -> None:

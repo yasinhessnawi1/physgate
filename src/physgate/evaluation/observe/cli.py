@@ -27,6 +27,7 @@ from physgate.evaluation.observe.cost import (
     explained_differences,
     load_price_sheet,
     price_run,
+    require_over,
 )
 from physgate.evaluation.observe.exceptions import ObserveError
 from physgate.evaluation.observe.manifest import read_manifest
@@ -86,8 +87,11 @@ def _cost(args: argparse.Namespace) -> int:
     The line is printed, and appended when asked, either way: a disagreement or a lower
     bound is a finding about the run's cost, recorded on its line, not a reason to keep
     no line. A lower bound is also said on standard error, with the calls it is short by, and
-    those whose difference from the binary's figure their unread cache writes explain.
+    those whose difference from the binary's figure their unread cache writes explain. A run
+    that is not over is priced and not appended: a trend keeps one line per run.
     """
+    if args.append is not None:
+        require_over(args.run_dir)
     prices = load_price_sheet(args.prices)
     line = price_run(args.run_dir, prices, review_roots=args.review_roots)
     if args.append is not None:
