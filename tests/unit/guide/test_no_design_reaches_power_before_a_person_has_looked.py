@@ -13,6 +13,7 @@ import random
 import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import guide_writer_rig as rig
@@ -49,6 +50,9 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.warnings import warned
 from physgate.build.guide.writer.attempt import PROGRAM, finished_by_code
+from physgate.build.guide.writer.draft import Draft
+from physgate.build.guide.writer.joints import Held
+from physgate.build.guide.writer.sections import Building
 
 #: How many turns the designs are tried in, and how many in each.
 PARTS, EACH = 6, 30
@@ -435,6 +439,24 @@ def test_the_stop_is_whole_however_much_there_is_to_ask(tmp_path: Path) -> None:
     assert look.text == source.PERSON
     assert full.program[-1].steps[-1].text == source.PERSON
     assert looked.lacks_look(full) == []
+
+
+def test_the_stop_stays_the_first_open_point_whatever_the_joints_leave_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a table of joints leaves open comes to the points later, and may be a lot."""
+    guide = _waiting(tmp_path)
+    building = object.__new__(Building)
+    building.draft = Draft(guide, {})
+    more = tuple((f"No sleeve {n}", "The design lists none.", "a.step") for n in range(120))
+    building.held = Held(open=more)
+    ordered: Any = SimpleNamespace(told={}, given=SimpleNamespace(front=None))
+    monkeypatch.setattr(building, "settled", set)
+    built = building.built(ordered, guide.assembly)
+    assert built.open_points[0].title == TITLE
+    assert built.open_points[1].title == "No sleeve 0"
+    assert len(built.open_points) == 100  # noqa: PLR2004
+    assert looked.lacks_look(built) == []
 
 
 # -- the one exception ---------------------------------------------------------------------------

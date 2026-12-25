@@ -31,7 +31,6 @@ from physgate.build.guide.folder import GUIDE_FILE, load
 from physgate.build.guide.progress import Failed, Stage, cleaned
 from physgate.build.guide.schema import Bytes, DoList, Guide, Listed, Missing
 from physgate.build.guide.solids import Placed
-from physgate.build.guide.source import PERSON_TITLE
 from physgate.build.guide.warnings import dangerous, warned
 from physgate.build.guide.writer import fixed, prompts
 from physgate.build.guide.writer.call import LOGIN_REFUSED, NOT_BEGUN, Section, Writer, Written
@@ -402,10 +401,7 @@ class _Attempt:
             for one in self.failed
             if one.section != "guide"
         )
-        # What a check or a joint left open came to the points later, and is still behind the stop.
-        points = sorted(guide.open_points, key=lambda one: one.title != PERSON_TITLE)
-        guide = guide.model_copy(update={"missing": missing, "open_points": tuple(points)})
-        guide = with_cells_out(warned(guide))
+        guide = with_cells_out(warned(guide.model_copy(update={"missing": missing})))
         # What the run's own files say may name a folder of the computer they were written on.
         guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))
         used = {one.file for one in guide.files}

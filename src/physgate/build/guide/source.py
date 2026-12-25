@@ -14,8 +14,16 @@ warnings, the plug, the fuse and the questions of a battery.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
-from physgate.build.guide.schema import FIRST_SCHEMA, Guide, Part, SafetyCategory, ShoppingItem
+from physgate.build.guide.schema import (
+    FIRST_SCHEMA,
+    Guide,
+    OpenPoint,
+    Part,
+    SafetyCategory,
+    ShoppingItem,
+)
 
 _BATTERIES: frozenset[SafetyCategory] = frozenset({"battery", "lithium_battery"})
 
@@ -44,6 +52,12 @@ AFTER_YES_INTRO = (
     "All of this comes after the person who knows electronics has looked and has said yes. Until "
     "then, read it and do none of it."
 )
+
+
+def stop_first(points: Iterable[OpenPoint], most: int) -> tuple[OpenPoint, ...]:
+    """The first ``most`` of ``points``, with the stop before all of them: it is never cut off."""
+    return tuple(sorted(points, key=lambda one: one.title != PERSON_TITLE)[:most])
+
 
 # -- the only sources that need no such person ---------------------------------------------------
 

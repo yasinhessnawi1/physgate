@@ -48,7 +48,7 @@ from physgate.build.guide.schema import (
     Unshown,
 )
 from physgate.build.guide.solids import Vec, touches
-from physgate.build.guide.source import is_battery
+from physgate.build.guide.source import is_battery, stop_first
 from physgate.build.guide.stops import (
     BATTERY_IN,
     bare_fuses,
@@ -1378,7 +1378,7 @@ class Building:
             OpenPoint(title=title[:200], text=text[:1200], source=FromRun(kind="run", file=file))
             for title, text, file in self.held.open
         )
-        points = (*open_, *self.draft.guide.open_points)[:MOST_POINTS]
+        points = stop_first((*open_, *self.draft.guide.open_points), MOST_POINTS)
         settled = self.settled()
         return self.draft.guide.model_copy(
             update={
