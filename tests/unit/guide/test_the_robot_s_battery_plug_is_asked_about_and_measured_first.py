@@ -123,6 +123,8 @@ def test_the_writer_says_all_of_it_by_itself_and_not_because_a_checker_refused_i
     assert steps
     assert all(one.stops and (one.text or "").startswith(plugs.PLUG_YET) for one in steps)
     assert _titles(guide).count(FIRST) == 1
+    # Asked again of what it wrote, it says the same: a joint that waits gives no power.
+    assert power.with_wiring(guide).wiring == guide.wiring
 
 
 # -- the two plugs -------------------------------------------------------------------------------
