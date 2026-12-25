@@ -341,6 +341,27 @@ def _files(given: References) -> set[str]:
 # -- assembly ------------------------------------------------------------------------------------
 
 
+#: That a tape has glue of its own, and what says that it has none.
+_STICKS = re.compile(
+    r"\bself[- ]adhesive\b|\badhesive[- ]backed\b|\bdouble[- ]sided\b"
+    r"|\b(?:tape|film|foam|pad|strip)s?,? with (?:an? )?(?:[a-z]+ ){0,2}adhesive\b"
+    r"|\badhesive (?:tape|film|foam|pad|strip)s?\b",
+    re.IGNORECASE,
+)
+_NO_STICK = re.compile(
+    r"\b(?:no|not|without)\b[^.;,]*\badhesive\b|\bnon[- ]?adhesive\b|\badhesive[- ]free\b",
+    re.IGNORECASE,
+)
+
+
+def sticks_by_itself(said: str) -> bool:
+    """Whether ``said``, what a design records of a tape, gives it glue of its own.
+
+    That something is a tape says nothing of it: tape of PTFE is sold with glue and without.
+    """
+    return _STICKS.search(said) is not None and _NO_STICK.search(said) is None
+
+
 _SET_SCREW = re.compile(r"(?<!no )(?<!without )\bset[- ]?screw", re.IGNORECASE)
 
 
@@ -654,6 +675,21 @@ class Building:
             for one in them
         )
         return fixed.WASHERS if told else fixed.WASHERS_UNSAID
+
+    @cached_property
+    def _tapes(self) -> dict[str, bool]:
+        """The tapes that no table sticks on, each with whether the design records glue on it."""
+        said: dict[str, str] = {}
+        for item in self.draft.guide.shopping:
+            for given in item.gives:
+                said[given.part] = f"{said.get(given.part, '')} {item.name}. {item.why or ''}"
+        return {
+            one.id: sticks_by_itself(f"{one.name}. {said.get(one.id, '')}")
+            for one in self.draft.guide.parts
+            if one.drawn is not None
+            and one.drawn.name == "foam_tape"
+            and one.id not in self.held.glue
+        }
 
     @cached_property
     def bare(self) -> frozenset[str]:
@@ -1010,6 +1046,7 @@ class Building:
                 self._sizes,
                 self._clamped,
                 self.bare,
+                self._tapes,
             )
             text = [*fixed.on_the_table(self.draft.guide, coming), *words.text]
             unnamed = self.held.unnamed if at == end else ()

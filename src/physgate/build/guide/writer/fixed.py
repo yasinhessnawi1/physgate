@@ -692,6 +692,72 @@ def _title(
     return f"Put {the([(parts[coming[first]], 1)])} together with {others}", first
 
 
+def _sticking(
+    coming: Mapping[str, str], did: Sequence[Told], tapes: Mapping[str, bool]
+) -> set[str]:
+    """The placed pieces of tape with glue of their own that an action puts against something."""
+    return {
+        name
+        for one in did
+        if one.puts and one.to
+        for name in one.parts - one.to
+        if tapes.get(coming.get(name, "")) is True
+    }
+
+
+def _taped(
+    lines: Sequence[str],
+    one: Told,
+    coming: Mapping[str, str],
+    parts: Mapping[str, Part],
+    tapes: Mapping[str, bool],
+) -> list[str]:
+    """``lines`` of an action, with how a tape that has glue of its own stays where it is put."""
+    found = Counter(coming[name] for name in _sticking(coming, [one], tapes))
+    if not found:
+        return list(lines)
+    them = [(parts[kind], n) for kind, n in found.items()]
+    many = sum(found.values()) > 1
+    has, its = ("have glue of their own", "each piece") if many else ("has glue of its own", "it")
+    return [
+        f"By the design\u2019s record {the(them)} {has}. "
+        "Peel off the backing first, if there is one.",
+        *lines,
+        f"Press {its} on there with the sticky side for a moment, so that it stays.",
+    ]
+
+
+def _untold(
+    coming: Mapping[str, str],
+    did: Sequence[Told],
+    held: Held,
+    parts: Mapping[str, Part],
+    tapes: Mapping[str, bool],
+) -> list[str]:
+    """What there is to ask of a tape of which nothing says how it stays where it is.
+
+    Between two parts that a screw pulls together it needs no glue.
+    """
+    known = _sticking(coming, did, tapes)
+    known |= {one for told in did if told.by is not None for one in told.parts}
+    known |= {one for joint in held.joints for one in joint.holds}
+    left = Counter(kind for one, kind in coming.items() if kind in tapes and one not in known)
+    return [
+        _ask(
+            f"what {the([(parts[kind], n)])} {'stick' if n > 1 else 'sticks'} to",
+            f"the design records that {'they have' if n > 1 else 'it has'} glue, and not on which "
+            "side",
+        )
+        if tapes[kind]
+        else _ask(
+            f"how {the([(parts[kind], n)])} {'stay' if n > 1 else 'stays'} in place",
+            f"the design does not record whether {'they have' if n > 1 else 'it has'} glue of "
+            f"{'their' if n > 1 else 'its'} own",
+        )
+        for kind, n in left.items()
+    ]
+
+
 def step_words(
     parts: Mapping[str, Part],
     coming: Mapping[str, str],
@@ -702,6 +768,7 @@ def step_words(
     sizes: Mapping[str, float] = MappingProxyType({}),
     clamped: Mapping[str, bool] = MappingProxyType({}),
     bare: Collection[str] = (),
+    tapes: Mapping[str, bool] = MappingProxyType({}),
 ) -> StepWords:
     """The words of a step that brings ``coming``, its placed parts each with its kind.
 
@@ -710,7 +777,8 @@ def step_words(
     kinds of these that their wires alone may hold, and ``sizes`` how much room each part takes.
     ``clamped`` are the placed parts that nothing but a screw of their own can hold on their shaft,
     each with whether the design says that it has one. ``bare`` are the kinds of loose fuse that
-    nothing in the design's lists holds.
+    nothing in the design's lists holds. ``tapes`` are the kinds of tape that no table sticks on,
+    each with whether the design records that it has glue of its own.
     """
 
     def counted(kinds: Iterable[str]) -> list[tuple[Part, int]]:
@@ -760,7 +828,8 @@ def step_words(
             text += [_in_place(parts[kind], coming, about, parts) for _, kind in meshing]
             meshing = []
         with_it = sticks.pop((one.by, one.edged), one.lines) if one.by else one.lines
-        text += with_it if at not in said_so else ()
+        if at not in said_so:
+            text += _taped(with_it, one, coming, parts, tapes)
     if put:
         text.append(_put(the(put), sum(n for _, n in put) > 1))
     text += [line for lines in sticks.values() for line in lines]
@@ -807,6 +876,7 @@ def step_words(
                 f"the design gives {_it(many)} a place, and does not show it",
             )
         )
+    text += _untold(coming, did, held, parts, tapes)
     lists = [(kind, one) for kind in dict.fromkeys(coming.values()) for one in
              held.listed.get(kind, ())]  # fmt: skip
     text += [_listed(parts[kind], one) for kind, one in lists]
@@ -819,6 +889,7 @@ def step_words(
     text = questions_first(text)
     right = [*(one.right_when for one in did), *([STUCK] if glued else [])]
     right += [CLAMPED] if tight else []
+    right += [STUCK] if _sticking(coming, did, tapes) else []
     tools = [*(tool for one in did for tool in one.tools), *(begun(by) for by, _ in glued)]
     tools += ["Small hex keys"] if tight else []
     main = [one for one in (*put, *others, *live) if one[0].role != "fastener"]
