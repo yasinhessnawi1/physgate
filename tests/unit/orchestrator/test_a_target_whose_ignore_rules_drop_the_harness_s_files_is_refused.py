@@ -62,7 +62,7 @@ def _dropped(repo: Path, commit: str) -> dict[str, str]:
         require_nothing_ignored(repo, commit, LIBRARY)
     except RunStateError as exc:
         lines = exc.context["ignored"].split("; ")
-        return dict(line.split(" by ", 1) for line in lines)  # type: ignore[misc]
+        return dict(line.split(" by ", 1) for line in lines)
     return {}
 
 
