@@ -47,7 +47,7 @@ import {
 } from "../api/buildGuide";
 import { NO_WEBGL } from "../models3d/engine";
 import { arrowLine, arrowShape } from "./arrows";
-import { draw } from "./drawn";
+import { draw, PART_VIEW, partView } from "./drawn";
 import type { GuideEngine, Shop } from "./engine";
 import type { Piece } from "./kit";
 import {
@@ -66,8 +66,6 @@ import { drawSupply, SUPPLY_VIEW } from "./supplies";
 const RAD = Math.PI / 180;
 /** Faces that meet at more than this many degrees get a line, on a printed part. */
 const EDGE_DEGREES = 28;
-/** Where a part is seen from in its small picture. */
-const PART_VIEW: Vec3 = [0.75, -0.95, 0.8];
 /** An arrow's line, as a share of the build's own size. */
 const ARROW_THICK = 0.02;
 
@@ -571,7 +569,10 @@ export const openShop: GuideEngine = async (guide: Guide, base: string): Promise
     }
     const asset = assets.get(what.part);
     if (asset === undefined) return;
-    pictures.one(canvas, asset, guide.parts.get(what.part)?.role === "printed", PART_VIEW, ground);
+    const part = guide.parts.get(what.part);
+    // A maker's model stands as its maker drew it, so a drawing's own view is not for it.
+    const drawn = guide.models.has(what.part) ? null : (part?.drawn?.name ?? null);
+    pictures.one(canvas, asset, part?.role === "printed", partView(drawn), ground);
   };
   return {
     open: (host, options) => new GuideStage(host, guide, assets, options),

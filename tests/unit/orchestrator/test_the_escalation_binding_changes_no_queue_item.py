@@ -37,12 +37,19 @@ from escalation_paths import (
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
 from stand_in_drive_plan import DRIVE_MODULE, POWER_BUS
 
-from physgate.gate import check_laws, check_timing
+from physgate.gate import check_laws, check_power, check_timing
 from physgate.gate.catalogue import catalogue_digest
 from physgate.gate.laws import load_laws
 from physgate.gate.registry import CADENCE
 from physgate.orchestrator import decompose
-from physgate.orchestrator.protocols import CHECK_NUMBERS, CheckRecord, PassDetails
+from physgate.orchestrator.protocols import (
+    CHECK_NUMBERS,
+    CheckRecord,
+    PassDetails,
+    RunningGateMode,
+    Scope,
+    UncheckedDetails,
+)
 
 #: The two comparisons with the golden file hold a run to the records the loop wrote before the
 #: escalation interface existed, recorded before the sign-off rule table did too: so each of those
@@ -150,13 +157,39 @@ def _without_a_bound(node_id: str) -> list[str]:
     return sorted(found)
 
 
+def _the_motors_together(scope: Scope, mode: RunningGateMode) -> dict[str, Any]:
+    """What the power check now writes of the plan's two motors on their one driver."""
+    return CheckRecord(
+        check=CHECK_NUMBERS["power"],
+        name="power",
+        scope=scope,
+        outcome="unchecked",
+        blocking=CADENCE["power"][scope] == "block",
+        node="electrical.driver",
+        module="electrical.drive",
+        value=None,
+        expected=None,
+        tool=check_power.TOOL,
+        message=(
+            "the stall currents on electrical.driver cannot be judged together: "
+            "electrical.motor_left 2.4 A, electrical.motor_right 2.4 A come to 4.8 A, more than "
+            "its 3 A current limit, which covers each of them alone; the graph does not say "
+            "whether that limit is for each or for all of them"
+        ),
+        gate_mode=mode,
+        details=UncheckedDetails(quantities=("current_limit", "stall_current")),
+    ).model_dump(mode="json")
+
+
 def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
     """A recorded gate result as the gate's later coverage rules write it, and nothing else.
 
     What changed after the golden file was written, all in the gate: its catalogue (so its
     digest); the stall-current headroom, which the unit check recorded as a relation no check
-    judged and the power check now judges (the plan's motors fit their driver, so it writes
-    nothing); and which quantities the magnitude check has a bound for. The stall current's
+    judged and the power check now judges (each of the plan's motors fits their driver, so it
+    refuses neither); the two motors' stalls together, which exceed that driver's limit, so the
+    power check names them in one unchecked record after its others at each scope it ran at;
+    and which quantities the magnitude check has a bound for. The stall current's
     range is gone, so it joins the quantities with no range; the temperature envelope holds
     the driver's two temperatures, so they leave that list. A quantity that leaves the list
     joins the count of those evaluated, and one that joins it leaves that count; the unchecked
@@ -211,6 +244,10 @@ def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
         )
     ]
     ran_at = {r["scope"] for r in checks}
+    for scope in CADENCE["power"]:
+        own = [k for k, r in enumerate(checks) if (r["name"], r["scope"]) == ("power", scope)]
+        if own:
+            checks.insert(own[-1] + 1, _the_motors_together(scope, result["mode"]))
     checks.extend(
         CheckRecord(
             check=CHECK_NUMBERS["laws"],
