@@ -117,6 +117,14 @@ def test_pieces_split_by_an_escape_or_an_invisible_character_are_read_as_what_th
     assert _kept(_redacted([_start(), *split]), "text_delta") == ""
 
 
+def test_a_credential_that_itself_reads_as_an_escape_is_found_as_it_is_written() -> None:
+    # With its escapes undone the text shows other characters, so only the first reading finds it.
+    secret = "tok\\u0041-not-a-real-credential"
+    lines = [_start(), *_pieces("text_delta", secret[:9] + "\u200b" + secret[9:], 5)]
+    out = redact_text("\n".join(lines).encode(), secret, MARK)
+    assert _kept(out, "text_delta") == ""
+
+
 def test_each_time_it_is_written_goes() -> None:
     said = f"{SECRET} and once more, after a good many other words, {SECRET}"
     left = _kept(_redacted([_start(), *_pieces("text_delta", said, 5)]), "text_delta")
