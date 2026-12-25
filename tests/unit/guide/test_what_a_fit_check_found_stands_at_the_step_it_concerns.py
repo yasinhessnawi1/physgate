@@ -13,7 +13,7 @@ import whole_run_rig as whole
 from assembly_records import helper
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 
-from physgate.build.guide.schema import FoundAfter, Guide
+from physgate.build.guide.schema import MOST_LINES, FoundAfter, Guide
 from physgate.build.guide.solids import Placed
 from physgate.build.guide.writer import fit_report
 from physgate.build.guide.writer.attempt import attempt
@@ -119,6 +119,27 @@ def test_a_clash_stands_at_the_step_after_which_both_parts_are_there(
     assert "Do not force them" in both.text
     assert all(one.source.kind == "found_after_the_run_by_a_fit_check" for one in (both, far))
     assert "no sentence of its own" not in both.text
+
+
+def test_a_step_at_which_something_clashes_asks_about_it_before_its_work(
+    made: tuple[Guide, dict[str, Placed]], tmp_path: Path
+) -> None:
+    guide, solids = made
+    clash = _clash("plate", "pin", (0.0, 0.0, 0.0))
+    held = fit_report.with_findings(guide, read_report(_written(tmp_path, _report(clash))), solids)
+    at = held.found_after[0].step
+    (before,) = [one for one in guide.assembly if one.id == at]
+    (step,) = [one for one in held.assembly if one.id == at]
+    assert step.stops
+    assert step.text[0] == fit_report.FOUND_HERE
+    assert [one.startswith("Stop here.") for one in step.text] == [True] + [False] * len(
+        before.text
+    )
+    # A step that is full already asks it in its first line all the same.
+    full = tuple(f"Line {n}." for n in range(MOST_LINES))
+    asked = fit_report._asked_first(full)
+    assert len(asked) == MOST_LINES
+    assert asked[0] == f"{fit_report.FOUND_HERE} Line 0."
 
 
 def test_alike_findings_are_one_and_a_screw_s_head_is_not_the_screw(

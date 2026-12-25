@@ -197,6 +197,16 @@ def test_a_joint_is_called_by_names_of_parts_alone(label: str, fine: bool) -> No
     assert (found == []) is fine
 
 
+def test_the_writer_asks_for_the_holder_of_a_loose_fuse_by_itself() -> None:
+    fuse = rig.offer("TCC-1.5A", "Fuse 1.5 A, 5x20 mm, in a holder", maker="Optifuse")
+    net = rig.LAMP.replace("Maker FUSE-2A (fast)", "TCC-1.5A").encode()
+    guide = _drafted({FUSE: rig.record("electrical.fuse", fuse), rig.NETLIST: net}).guide
+    asked = [one for one in guide.open_points if one.title.startswith(plugs.HOLDER_TITLE)]
+    assert ["in the file .physgate/find/electrical.fuse.json" in one.text for one in asked] == [
+        True
+    ]
+
+
 # -- the lines behind a switch -------------------------------------------------------------------
 
 
