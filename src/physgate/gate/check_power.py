@@ -33,6 +33,9 @@ back-EMF and draws its whole stall current, so a driver rated below it is overru
 start. A node that holds both a stall current and a current limit is held to its own limit
 (a consumer aggregated with the supply that carries it), and a stall current that no limit
 bounds, on its node or on a node its edges name, is recorded as unchecked, never passed.
+Each stall is held to the limit on its own. Where every stall on one limit fits alone and
+together they exceed it, one more record names the motors and leaves their sum unchecked:
+the graph does not say whether a limit is for each motor or for all of them.
 A store's maximum continuous discharge is at most its stored energy times the
 fastest rate any store class the catalogue confirms can give (the catalogue's
 ``STORE_CLASSES``; for a capacitor, the most power a cell can deliver into any load, from
@@ -50,6 +53,7 @@ balance but together exceed their battery are refused.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from fractions import Fraction
 
 from physgate.gate.catalogue import FASTEST, SOURCES
@@ -331,6 +335,8 @@ def _judge_headroom(view: GraphView, instance: Instance) -> Observation | None:
     - **An aggregate node.** A node that holds a consumer's stall current beside some other
       supply's limit is held to that limit too: the relation still holds physically, since
       that supply must carry the stall as well.
+    - **Several motors on one limit.** Each is held to the limit alone. Their sum is not
+      judged here: where it exceeds the limit, :func:`_judge_together` records it as unchecked.
     - **Paralleled drivers.** A motor naming two drivers is held to each driver's limit alone;
       two 1 A drivers sharing a 1.5 A stall are each refused, though together they carry it.
       The relation does not sum the limits of the supplies one consumer names.
@@ -409,6 +415,94 @@ def _judge_headroom(view: GraphView, instance: Instance) -> Observation | None:
     )
 
 
+def _interface_of(view: GraphView, stall: TermRef) -> str | None:
+    """The interface that fixes the motor ``stall`` is written for, or ``None``.
+
+    The stall's own node where that is an interface, else an interface that holds the same
+    quantity and is joined to the node by an edge either way.
+    """
+    node = view.nodes[stall.node]
+    if node.kind == "interface":
+        return stall.node
+    joined = (*node.constrains, *view.constrained_by(stall.node))
+    fixing = [
+        t
+        for t in joined
+        if t in view.nodes
+        and view.nodes[t].kind == "interface"
+        and stall.name in view.nodes[t].quantities
+    ]
+    return min(fixing, default=None)
+
+
+def _motors(
+    view: GraphView, subject: str, stalls: Mapping[TermRef, Fraction]
+) -> dict[TermRef, Fraction]:
+    """The stalls on ``subject``'s limit that are motors of their own, in the order given.
+
+    One motor is written in several nodes. A module's own stall is its members' together, so it
+    is not added to theirs. Each role that reads an interface keeps a node joined to it that
+    holds every one of its quantities, so of the roles that write one interface's motor again,
+    the one whose stalls come to the most stands for them all.
+    """
+    alone: set[TermRef] = set()
+    written: dict[str, dict[str, set[TermRef]]] = {}
+    for stall in stalls:
+        node = view.nodes[stall.node]
+        if stall.node == subject and node.kind == "module":
+            continue
+        fixed_by = _interface_of(view, stall)
+        if fixed_by is None:
+            alone.add(stall)
+        else:
+            role = "" if node.kind == "interface" else node.owner_role
+            written.setdefault(fixed_by, {}).setdefault(role, set()).add(stall)
+    for roles in written.values():
+        alone |= max(roles.values(), key=lambda own: sum(stalls[t] for t in own))
+    return {t: amps for t, amps in stalls.items() if t in alone}
+
+
+def _judge_together(view: GraphView, held: Sequence[Instance]) -> Observation | None:
+    """The record of one current limit that covers each stall on it alone and not their sum.
+
+    A driver's rating is often for each of its channels, while a battery or a fuse carries every
+    motor at once, and the graph does not say which a limit is. So the sum is neither passed nor
+    refused: the record names the motors and leaves it unchecked. ``None`` where they fit
+    together, and where one does not fit alone, is in a refused unit or is negative: the record
+    of its own headroom says that.
+    """
+    pairs = [_amperes(view, i) for i in held]
+    stall, limit = pairs[0]
+    subject = limit.node
+    try:
+        most = _magnitude(view, limit)
+        stalls = {t: _magnitude(view, t) for t, _ in pairs}
+    except (UnitRefusedError, *PINT_ERRORS):
+        return None
+    if any(not 0 <= amps <= most for amps in stalls.values()):
+        return None
+    motors = _motors(view, subject, stalls)
+    total = sum(motors.values(), Fraction(0))
+    if total <= most:
+        return None
+    said = "peak stall" if held[0].relation.name == "peak_current_limit" else "stall"
+    each = ", ".join(f"{t.node} {output(amps, 'A').value} A" for t, amps in motors.items())
+    return Observation(
+        outcome="unchecked",
+        node=subject,
+        module=view.module_of(subject),
+        value=None,
+        expected=None,
+        message=(
+            f"the {said} currents on {subject} cannot be judged together: {each} come to "
+            f"{output(total, 'A').value} A, more than its {output(most, 'A').value} A current "
+            "limit, which covers each of them alone; the graph does not say whether that limit "
+            "is for each or for all of them"
+        ),
+        details=UncheckedDetails(quantities=(limit.name, stall.name)),
+    )
+
+
 def _judge_discharge(view: GraphView, instance: Instance) -> Observation | None:
     """The finding for a store rated to discharge faster than any store class can."""
     (rating,), (stored,) = instance.left, instance.right
@@ -466,10 +560,27 @@ BETWEEN = {"current_limit", "peak_current_limit"}
 SECONDS_PER_HOUR = Fraction(3600)
 
 
+def _limits(formed: Iterable[Instance], reached: Iterable[Instance]) -> list[list[Instance]]:
+    """Every headroom of each current limit that ``reached`` holds one of, limit by limit.
+
+    A limit is judged together with every stall on it, those the attempt did not reach included.
+    """
+    held: dict[tuple[str, str], list[Instance]] = {
+        (i.relation.name, i.subject): []
+        for i in reached
+        if i.relation.name in BETWEEN and not i.missing
+    }
+    for i in formed:
+        if (i.relation.name, i.subject) in held:
+            held[i.relation.name, i.subject].append(i)
+    return list(held.values())
+
+
 def run(ctx: CheckContext) -> CheckRun:
     """Balance every supply in scope against its consumers, and against what it draws."""
     view = ctx.view
-    budgets = [i for i in instances(view) if i.relation.name in JUDGES]
+    formed = [i for i in instances(view) if i.relation.name in JUDGES]
+    budgets = formed
     if ctx.scope == "module":
         touched = set(view.modules_touched())
         near = touched | set(view.affected())
@@ -480,7 +591,8 @@ def run(ctx: CheckContext) -> CheckRun:
             or i.subject in (near if i.relation.name in OWN else touched)
         ]
     judged = [(i, JUDGES[i.relation.name](view, i)) for i in budgets]
-    observations = [o for _, o in judged if o is not None]
+    together = [_judge_together(view, held) for held in _limits(formed, budgets)]
+    observations = [o for o in (*(o for _, o in judged), *together) if o is not None]
     # Evaluated means judged: a relation with a term missing, or one left unchecked because
     # a side is in a refused unit, was recorded and not compared, so it is not counted.
     evaluated = sum(
