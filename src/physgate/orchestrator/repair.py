@@ -218,7 +218,8 @@ def _withdraw(helds: Sequence[Held]) -> str:
         'unit the graph holds, as given above, and a reason such as "Withdrawn.", to withdraw '
         f"{'it' if len(paths) < 2 else 'them'}"
     )
-    notes = [note for held in helds if (note := _unit_note(held)) is not None]
+    # Said once for a name two nodes share.
+    notes = dict.fromkeys(note for held in helds if (note := _unit_note(held)) is not None)
     return f"{text} ({'; '.join(notes)})" if notes else text
 
 
@@ -438,14 +439,20 @@ def _standing(sized: Sequence[tuple[Held, Writer | None]]) -> list[str]:
 
 
 def chose_sizing_retry_instruction(
-    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None, *, budget: int
+    attempt: int,
+    sized: Sequence[tuple[Held, Writer | None]],
+    note: str | None,
+    *,
+    budget: int,
+    deleting: bool = False,
 ) -> str:
     """The next attempt's instruction after a person chose sizing's value on ``attempt``'s dispute.
 
     A fixed template: the graph's value of each quantity the item ruled above the gate and who
     wrote it, never the dispute's reason or the words sizing typed beside its value, then the
     person's note when there is one, each quoted as data. No model phrases any of it. ``budget``
-    is the repair budget the run ran under.
+    is the repair budget the run ran under. ``deleting`` gives the words the order had before a
+    dispute could be taken back, only to measure a choice taken then.
 
     Raises:
         RepairBudgetExhaustedError: ``attempt`` was the last one; the choice orders the fix then.
@@ -459,8 +466,9 @@ def chose_sizing_retry_instruction(
         lines += ["A person wrote:", *quoted(note), ""]
     remaining = budget - attempt
     value = "value" if len(sized) == 1 else "values"
+    how = _delete if deleting else _withdraw
     lines += [
-        f"Work to the {value} the graph holds; {_withdraw([h for h, _ in sized])}. A dispute file "
+        f"Work to the {value} the graph holds; {how([h for h, _ in sized])}. A dispute file "
         "left in place disputes its quantity again on the next attempt, and a quantity disputed "
         "again goes to a person.",
         STILL_GOVERNS,
@@ -472,12 +480,18 @@ def chose_sizing_retry_instruction(
 
 
 def chose_sizing_fix_instruction(
-    attempt: int, sized: Sequence[tuple[Held, Writer | None]], note: str | None, *, budget: int
+    attempt: int,
+    sized: Sequence[tuple[Held, Writer | None]],
+    note: str | None,
+    *,
+    budget: int,
+    deleting: bool = False,
 ) -> str:
     """The one fix's instruction after a person chose sizing's value on the last attempt's dispute.
 
     The same quotation as the retry's, then that the fix may not supply an input it lacks and is
-    the subtask's last attempt. ``budget`` is the repair budget the run ran under.
+    the subtask's last attempt. ``budget`` is the repair budget the run ran under, and
+    ``deleting`` as for the retry's.
     """
     it = "it" if len(sized) == 1 else "them"
     lines = [
@@ -490,8 +504,9 @@ def chose_sizing_fix_instruction(
     else:
         lines += [f"A person ordered one attempt to work to {it}.", ""]
     value = "value" if len(sized) == 1 else "values"
+    how = _delete if deleting else _withdraw
     lines += [
-        f"Work to the {value} the graph holds; {_withdraw([h for h, _ in sized])}. A dispute left "
+        f"Work to the {value} the graph holds; {how([h for h, _ in sized])}. A dispute left "
         "in place goes to a person again, and choosing sizing's value then ends the subtask.",
         f"{STILL_GOVERNS} {NO_INPUT_SUPPLIED}",
         LAST_ATTEMPT,

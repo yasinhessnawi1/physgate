@@ -294,6 +294,37 @@ def test_an_order_its_reviewer_could_not_read_whole_ends_the_subtask_without_a_n
     assert len(rig.dispatcher.requests) == 3
 
 
+def test_a_choice_whose_order_fitted_in_the_older_words_replays_as_it_was_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = repeat(tmp_path)
+    chose(rig.run_dir, "sizing", NOTE)
+    driven(rig, resume)
+    lines = [json.loads(e.model_dump_json()) for e in events_of(rig)]
+    at = next(i for i, ln in enumerate(lines) if ln["kind"] == "decision_taken")
+    assert lines[at]["order_too_long"] is False
+    # The order told the session to delete its files, in fewer words, and fitted in one read.
+    monkeypatch.setattr(decisions_module, "fits_one_read", lambda data: b"; delete .phys" in data)
+    assert _refusal_of(lines) is None
+    # Too long in both: no version took it.
+    monkeypatch.setattr(decisions_module, "fits_one_read", lambda data: False)
+    said = _refusal_of(lines[: at + 1])
+    assert said is not None and "could not be read whole" in said, said
+
+
+def test_a_choice_taken_now_is_measured_in_the_present_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = repeat(tmp_path)
+    monkeypatch.setattr(decisions_module, "fits_one_read", lambda data: b"; delete .phys" in data)
+    chose(rig.run_dir, "sizing", NOTE)
+    driven(rig, resume)
+    events = events_of(rig)
+    line = one(taken(events))
+    assert (line.effect, line.order_too_long) == ("end_subtask", True)
+    assert refusal(events) is None
+
+
 # --- held, then confirmed ---------------------------------------------------------------------
 
 

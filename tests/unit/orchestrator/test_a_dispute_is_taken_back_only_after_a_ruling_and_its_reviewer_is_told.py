@@ -470,6 +470,15 @@ def test_a_unit_that_could_not_be_written_as_shown_is_said_to_be_copied() -> Non
     assert copy in _finding("N*m*s/rad")
 
 
+def test_what_is_said_of_a_unit_is_said_once_for_a_name_two_nodes_share() -> None:
+    long, sized = "N*m*s/rad", []
+    for node in ("sizing.bus", "sizing.other"):
+        position = QuantityRef(node_id=node, name="damping", value=3, unit=long)
+        held = Held(position=position, source="datasheet", written_by="sizing", revision=2)
+        sized.append((held, None))
+    assert Finding.from_arbitration(sized).text.count("copy the unit") == 1
+
+
 def test_a_unit_the_gate_refuses_is_said_not_to_be_withdrawable() -> None:
     text = _finding("UNITWORD")
     assert "so its dispute cannot be withdrawn" in text
