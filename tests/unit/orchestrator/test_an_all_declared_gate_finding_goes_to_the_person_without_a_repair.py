@@ -13,7 +13,7 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from parts_rig import body, decide, log_of, started
@@ -21,9 +21,13 @@ from plan_hold_rig import again
 from release_rig import failing, ref
 
 from physgate.orchestrator.budget import REPAIR_BUDGET
+from physgate.orchestrator.decisions import source_of
 from physgate.orchestrator.escalation import forced
 from physgate.orchestrator.escalation_state import GatePart
+from physgate.orchestrator.events import read_events
+from physgate.orchestrator.protocols import RunningGateMode
 from physgate.orchestrator.queue import QueueResolution
+from physgate.orchestrator.replay import SubtaskState, replay
 
 MOTOR = "control.motor_left"
 IMU = "control.imu"
@@ -232,6 +236,83 @@ def test_an_all_declared_finding_goes_to_the_queue_after_the_first_attempt(
     assert "declared" in item.decision_required
     assert f"{MOTOR} mass = 0.4 kg" in item.decision_required
     assert "no repair attempt was spent" in item.decision_required
+
+
+def _alone(mode: RunningGateMode) -> Any:  # noqa: ANN401
+    """The gate's rejection for the declared mass and nothing else."""
+    return failing(mode, [("magnitude", MOTOR)], [ref(MOTOR, "mass", 0.4, "kg")])
+
+
+def _mixed(mode: RunningGateMode) -> Any:  # noqa: ANN401
+    """The gate's rejection for the declared mass and a value the role can change."""
+    named = [ref(MOTOR, "mass", 0.4, "kg"), ref(MOTOR, "torque", 9.0, "N*m")]
+    return failing(mode, [("magnitude", MOTOR)], named)
+
+
+def _open_item_of_s1(run_dir: Path) -> Any:  # noqa: ANN401
+    from physgate.orchestrator.queue import read_queue
+
+    (item,) = [i for i in read_queue(run_dir).open_items() if i.subtask_id == "s1"]
+    return item
+
+
+def test_an_all_declared_finding_on_the_last_attempt_goes_to_a_person_as_a_spent_budget(
+    tmp_path: Path,
+) -> None:
+    the_rig = _released(tmp_path, _mixed)
+    the_rig.gate.results = dict.fromkeys(range(1, REPAIR_BUDGET), _mixed) | {REPAIR_BUDGET: _alone}
+    again(the_rig)
+    last = _decided(log_of(the_rig.run_dir))[REPAIR_BUDGET - 1]
+    assert (last["subtask_id"], last["attempt"]) == ("s1", REPAIR_BUDGET)
+    assert last["state"]["gate"]["all_declared"] is True
+    # No attempt is left, so the item is the spent budget's: nothing of the attempt can merge.
+    item = _open_item_of_s1(the_rig.run_dir)
+    assert item.source == "repair_budget_exhausted"
+    assert item.consequence.on_reject == "end_subtask"
+    assert item.consequence.on_approve == "record_only"
+
+
+def test_a_person_who_rejects_each_all_declared_item_is_asked_until_the_budget_is_spent(
+    tmp_path: Path,
+) -> None:
+    the_rig = _released(tmp_path, _alone)
+    # The gate's answers are by its calls in the run: this subtask's, and one of the other's,
+    # which runs while the first item waits.
+    the_rig.gate.results = dict.fromkeys(range(1, REPAIR_BUDGET + 2), _alone)
+    asked = []
+    for _ in range(REPAIR_BUDGET):
+        again(the_rig)
+        item = _open_item_of_s1(the_rig.run_dir)
+        asked.append((item.source, item.consequence.on_reject))
+        decide(the_rig.run_dir, item.item_id, None, verb="reject", note="try again")
+    early = ("escalation_decision", "retry")
+    assert asked == [early] * (REPAIR_BUDGET - 1) + [("repair_budget_exhausted", "end_subtask")]
+    # The last reject ends the subtask, and the run goes on: it is replayed as it was written.
+    again(the_rig)
+    state = replay(read_events(the_rig.run_dir / "events.jsonl"))
+    assert state.subtasks["s1"].status == "rejected"
+
+
+@pytest.mark.parametrize(
+    ("attempt", "budget", "source"),
+    [
+        (1, 1, "repair_budget_exhausted"),
+        (1, 2, "escalation_decision"),
+        (2, 2, "repair_budget_exhausted"),
+    ],
+)
+def test_the_item_of_an_all_declared_rejection_is_the_spent_budget_s_at_the_run_s_own_last_attempt(
+    attempt: int, budget: int, source: str
+) -> None:
+    decided = SimpleNamespace(
+        decision=SimpleNamespace(forced=True),
+        state=SimpleNamespace(all_declared=True, attempt_count=attempt, budget=budget),
+    )
+    now = SimpleNamespace(
+        number=attempt, queued=False, blocked=None, unavailable_final=None, rejected=object(),
+        decided=decided,
+    )  # fmt: skip
+    assert source_of(cast(SubtaskState, SimpleNamespace(attempts=[now]))) == source
 
 
 def test_a_mixed_finding_goes_back_to_the_role_marking_the_declared_value_fixed(
