@@ -37,10 +37,11 @@ def owed(
 
     Each change set of the closing pass is judged on its own, as the propagation check judges
     them: a set that created a node, or wrote it with other quantities than it had before the set,
-    changed it. An edge is owed from a node a closing set changed, from its constrains before or
-    after any such set (a dropped edge still owes), into a node that exists, is not an interface
-    node, was last written before the last closing set that changed the source, and was last
-    written by a candidate: one of the domain modules that merged. So a closing pass that merges
+    changed it. An edge is owed from a node a closing set changed, from its constrains in any
+    revision up to the end of that set (a dropped edge still owes, dropped then or earlier), into
+    a node that exists, is not an interface node, was last written before the last closing set
+    that changed the source, and was last written by a candidate: one of the domain modules that
+    merged. So a closing pass that merges
     twice owes from its later set too, a value changed and then changed back included. ``lines``
     is the journal up to the change history's end.
     """
@@ -66,7 +67,7 @@ def owed(
             if after is None or (before is not None and _as_written(before) == _as_written(after)):
                 continue
             since = min(revs)
-            targets |= set(after.constrains) | set(before.constrains if before else ())
+            targets |= {t for r, n in revisions if r <= max(revs) for t in n.constrains}
         if since is None:
             continue
         for target in targets:
@@ -150,7 +151,8 @@ def follow_up_order(
             *quoted("\n".join(changed)),
             "For each node of this module named above: rewrite it so it agrees with the changed "
             "values, or keep its values and write in its no_change_justified, under the changed "
-            "node's id, why it need not change.",
+            "node's id, why it need not change. A reason that stood there before this change does "
+            "not count: write one that names the new value.",
             "The specification as issued otherwise still governs.",
         ]
     )

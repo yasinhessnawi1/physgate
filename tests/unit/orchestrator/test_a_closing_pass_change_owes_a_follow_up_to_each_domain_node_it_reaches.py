@@ -128,6 +128,25 @@ def test_an_edge_the_closing_pass_dropped_is_still_owed() -> None:
     assert owed(slice_journal(node(BUS, "sizing", amps=3.0))) == {"s1": [(BUS, DRIVER)]}
 
 
+def test_an_edge_dropped_before_the_closing_pass_is_still_owed() -> None:
+    # As the propagation check reads it: the edge and the value may move in two steps.
+    journal = Journal()
+    journal.merge("z0", node(BUS, "sizing", constrains=[DRIVER]))
+    journal.merge("s1", node(DRIVER, "electrical", constrains=[BUS]))
+    journal.merge("z0", node(BUS, "sizing"), attempt=2)
+    journal.merge("zc", node(BUS, "sizing", amps=3.0))
+    assert owed(journal) == {"s1": [(BUS, DRIVER)]}
+
+
+def test_an_edge_first_named_after_the_closing_pass_owes_nothing_from_it() -> None:
+    journal = Journal()
+    journal.merge("z0", node(BUS, "sizing"))
+    journal.merge("s1", node(DRIVER, "electrical", constrains=[BUS]))
+    journal.merge("zc", node(BUS, "sizing", amps=3.0))
+    journal.merge("z0", node(BUS, "sizing", constrains=[DRIVER], amps=3.0), attempt=2)
+    assert owed(journal) == {}
+
+
 def test_a_node_the_closing_pass_created_owes_each_node_it_constrains() -> None:
     journal = slice_journal(node(BUS, "sizing", constrains=[DRIVER]))
     journal.sets.pop()

@@ -95,6 +95,8 @@ def test_the_follow_up_is_told_each_owed_edge_and_the_changed_values_by_code(
     assert f'"{BUS}"' in told and f'"{DRIVER}"' in told, told
     assert '"peak_current"' in told and '3.0 "ampere"' in told, told
     assert "no_change_justified" in told and "rewrite" in told, told
+    # The propagation check does not count a reason that is older than the change.
+    assert "A reason that stood there before this change does not count" in told, told
     assert "SOURCE-CANARY" not in told and "WRITER-CANARY" not in told
     assert request.kind == "attempt"
 
