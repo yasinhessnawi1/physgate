@@ -1054,7 +1054,6 @@ class Loop:
                 )
             if (
                 left.unreconciled is not None
-                and not left.recorded
                 and not self._halts_on(left.kind, left.unreconciled)
                 and not any(
                     isinstance(e, AccountRecorded) and e.account == left.unreconciled

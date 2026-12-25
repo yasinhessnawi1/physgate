@@ -10,6 +10,7 @@ no finding is found twice, and a session whose tokens are all written is left as
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -34,13 +35,16 @@ from test_a_session_s_findings_are_on_the_record_before_it_is_ended import (
     CANARY,
     EndedBySession,
 )
+from unreconciled_rig import REVIEW_LINES, UnreconciledDispatcher, drive, figures
+from unreconciled_rig import rig as unreconciled_run
 
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.exceptions import HeldOutExposedError
-from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
+from physgate.orchestrator.ports import Leftover, SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.protocols import MessageUsage
 from physgate.orchestrator.session_ends import open_sessions
+from physgate.state.exceptions import CorruptRecordError
 
 #: The stream's two messages, three tokens in and one out each.
 WHOLE = usage(6).model_copy(update={"output_tokens": 2})
@@ -172,3 +176,53 @@ def test_a_gone_stream_of_a_recorded_session_refuses_no_resume(tmp_path: Path) -
     (rig.run_dir / "sessions" / "sess-1" / "stdout.jsonl").unlink()
     assert taken_over(rig) == "halted"
     assert _spent(rig, "session:sess-1") is None
+
+
+def test_an_incident_that_is_not_the_session_s_does_not_say_its_end_was_read(
+    tmp_path: Path,
+) -> None:
+    """A record refused at the open is an incident too, and says nothing of what the stream shows.
+
+    The session is then not taken as read: its line would say so of an exposure no line holds.
+    """
+    rig = _role_rig(tmp_path)
+    _killed(rig, 1, "tokens_used")
+    stream = rig.run_dir / "sessions" / "sess-1" / "stdout.jsonl"
+    said = {"type": "tool_result", "content": f"the task reads: <!-- {CANARY} -->"}
+    shown = {"type": "user", "message": {"content": [said]}}
+    stream.write_text(json.dumps(shown) + "\n" + SPENT)
+    ledger = rig.run_dir / "ledger.jsonl"
+    held = ledger.read_bytes()
+    ledger.write_bytes(held + b'{"x":1}\n')
+    with pytest.raises(CorruptRecordError):
+        rig.open()
+    ledger.write_bytes(held)
+    taken_over(rig)
+    rows = lines(rig)
+    assert [r["cause"] for r in rows if r["kind"] == "incident"] == ["run_records_changed"]
+    assert "leftover_read" not in kinds(rows)
+    left = open_sessions(read_events(rig.run_dir / "events.jsonl"))
+    assert [one.session_id for one in left] == ["sess-1"]
+
+
+def test_a_recorded_session_s_difference_is_settled_with_its_spend(tmp_path: Path) -> None:
+    """In a run that records an account its totals do not bear out, the difference is spend too."""
+    account = figures("reviewer:left-1", REVIEW_LINES)
+    leftover = Leftover(
+        session_id="left-1",
+        pid=1,
+        killed=0,
+        stopped=False,
+        kind="reviewer",
+        usage=REVIEW_LINES,
+        complete=True,
+        unreconciled=account,
+        recorded=True,
+    )
+    made = unreconciled_run(
+        tmp_path, "record", dispatcher=UnreconciledDispatcher(unreconciled_on=0)
+    )
+    made.dispatcher.leftover = leftover  # type: ignore[attr-defined]
+    assert drive(made) == "done"
+    assert _spent(made, "reviewer:left-1") == account.totals
+    assert kinds(lines(made)).count("account_recorded") == 1

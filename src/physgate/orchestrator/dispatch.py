@@ -1267,17 +1267,27 @@ def _unended(session_id: str, events: Sequence[Event]) -> bool:
 def _spend_may_lack(session_id: str, events: Sequence[Event]) -> bool:
     """Whether the log may lack token lines of the session ``session_id``, whose end was found.
 
-    It may while nothing ends the session. And for a review that showed held-out material, whose
-    incident comes before its tokens: a process killed between those leaves the halt owed, and the
-    next one writes it right after them, so there the halt does not say that all of them came.
+    It may while nothing ends the session and a finding of its end is on the record. A record
+    refused when the run opened (``run_records_changed``) is no such finding: nothing read the
+    stream then, and to end the session after it would say so of whatever the stream shows.
+
+    And it may for a review that showed held-out material, whose incident comes before its tokens:
+    a process killed between those leaves the halt owed, and the next one writes it right after
+    them, so there the halt does not say that all of them came.
     """
+    spawned = [e for e in events if isinstance(e, SessionSpawned) and e.session_id == session_id]
+    if not spawned:
+        return False
+    since = [e for e in events if e.seq > spawned[-1].seq]
     end = ended_by(session_id, events)
     if end is None:
-        return session_open(session_id, events)
-    spawned = [e for e in events if isinstance(e, SessionSpawned) and e.session_id == session_id]
+        return any(
+            isinstance(e, FindingsRecorded)
+            or (isinstance(e, Incident) and e.cause != "run_records_changed")
+            for e in since
+        )
     return isinstance(end, Halted) and any(
-        isinstance(e, Incident) and e.cause == "held_out_read" and spawned[-1].seq < e.seq < end.seq
-        for e in events
+        isinstance(e, Incident) and e.cause == "held_out_read" and e.seq < end.seq for e in since
     )
 
 
