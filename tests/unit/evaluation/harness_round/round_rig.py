@@ -78,7 +78,6 @@ from physgate.orchestrator.decompose import (  # noqa: E402
 )
 from physgate.orchestrator.design_rounds import (  # noqa: E402
     decompose_in_rounds,
-    decomposition_streams,
 )
 from physgate.orchestrator.escalation import bind  # noqa: E402
 from physgate.orchestrator.events import SubtaskPlanned, read_events  # noqa: E402
@@ -104,6 +103,7 @@ from physgate.orchestrator.protocols import (  # noqa: E402
 )
 from physgate.orchestrator.record import ReviewInstall, RunRecord  # noqa: E402
 from physgate.orchestrator.review_root_record import record_review_root  # noqa: E402
+from physgate.orchestrator.round_streams import decomposition_streams  # noqa: E402
 from physgate.orchestrator.run_config import (  # noqa: E402
     RunConfig,
     account_in_effect,

@@ -48,10 +48,10 @@ from physgate.evaluation.observe.rerun import _restarted
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.credentials import LOGIN_FILE
 from physgate.orchestrator.decompose import SPEC_MAX_CHARS
-from physgate.orchestrator.design_rounds import decomposition_streams
 from physgate.orchestrator.events import ProposalsChecked, RestartReplanned, read_events
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.replay import replay
+from physgate.orchestrator.round_streams import decomposition_streams
 from physgate.orchestrator.stop_signals import credential_places
 
 #: Where the scripted endpoint takes its stream from.

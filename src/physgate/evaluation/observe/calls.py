@@ -53,8 +53,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from physgate.evaluation.observe.exceptions import ManifestError
 from physgate.lines import split_lines
-from physgate.orchestrator.design_rounds import RETRY_NAME, decomposition_streams
 from physgate.orchestrator.events import Event, LeftoverRead, RestartReplanned, SessionEnded
+from physgate.orchestrator.round_streams import RETRY_NAME, decomposition_streams
 from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 from physgate.orchestrator.trajectory import Seal, seal
 

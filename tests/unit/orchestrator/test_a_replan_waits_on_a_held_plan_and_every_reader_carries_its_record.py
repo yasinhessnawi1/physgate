@@ -43,10 +43,10 @@ from physgate.evaluation.observe.calls import run_calls, stream_seals
 from physgate.evaluation.observe.manifest import manifest_id_of
 from physgate.evaluation.observe.trace import read_traces
 from physgate.orchestrator.accounting import TokenAccount
-from physgate.orchestrator.design_rounds import decomposition_streams
 from physgate.orchestrator.events import RestartReplanned, SubtaskRestarted, read_events
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.replay import replay
+from physgate.orchestrator.round_streams import decomposition_streams
 from physgate.orchestrator.run_config import load_run_config
 from physgate.orchestrator.stop_signals import REPLAN_CALL_PREFIX
 
