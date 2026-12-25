@@ -529,12 +529,18 @@ describe("the ticks", () => {
     expect(boxes()).toBe(0);
     await open("&section=wire");
     expect(text()).toContain("The battery, last of all");
-    expect(text()).toContain("Leave the battery unplugged");
-    // The guide has two pictures and three checks, and one of each waits.
-    expect(boxes()).toBe(3);
+    expect(text()).toContain("Leave the battery out");
+    // One picture waits, and the last of the checks does: every other one is ticked off.
+    const open_ = served2.guide.wiring_checks.steps.filter((one) => !one.stops);
+    expect(open_).toHaveLength(served2.guide.wiring_checks.steps.length - 1);
+    expect(boxes()).toBe(2 + open_.length);
     const guide = guideAnswer(structuredClone(served2));
     if (guide.state !== "shown") throw new Error("the guide is not shown");
-    expect(ticksOf(guide.guide, "wire")).toEqual(["wire.power", "do.beep", "do.at_the_plug"]);
+    expect(ticksOf(guide.guide, "wire")).toEqual([
+      "wire.power",
+      "wire.fuse",
+      ...open_.map((one) => `do.${one.id}`),
+    ]);
     expect(ticksOf(guide.guide, "assemble")).toHaveLength(3);
   });
 });
@@ -991,7 +997,11 @@ describe("a guide of the second version", () => {
     await show(served2, "assemble&step=4");
     const lines = [...box.querySelectorAll(".pg-guide-do > li")].map((one) => one.textContent);
     // Two joints of one step may ask for the same thing in the same words.
-    expect(lines).toEqual(["Lay it on.", "Lay it on."]);
+    expect(lines).toEqual([
+      "Stop here. Ask someone who knows the design how it is held, before you go on.",
+      "Lay it on.",
+      "Lay it on.",
+    ]);
     // It drills, and the robot has a battery: that is out before anything is cut.
     const before = box.querySelector(".pg-guide-before");
     expect(before?.querySelector("h3")?.textContent).toBe("Before you start");

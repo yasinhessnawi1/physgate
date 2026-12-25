@@ -21,8 +21,10 @@ from ui_models_rig import STEP, glb_bytes
 
 from physgate.build.guide.cutting import CELLS_OUT, with_cells_out
 from physgate.build.guide.folder import guide_of
-from physgate.build.guide.stops import NO_ASSEMBLY
-from physgate.build.guide.warnings import SOLDER_FIRST, warned
+from physgate.build.guide.power import checks, has_to_wait, tests, wiring_words
+from physgate.build.guide.schema import DoStep, Guide
+from physgate.build.guide.stops import questions
+from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AFTER = {"kind": "written_after_the_run_by_an_ai"}
@@ -387,8 +389,8 @@ def guide_data() -> dict[str, Any]:
                 "left_part": "plug",
                 "right_part": "sensor",
                 "wires": [
-                    {"start": "Plus", "end": "VCC", "colour": "red_wire"},
-                    {"start": "Minus", "end": "GND", "colour": "white_wire"},
+                    {"start": "contact marked +", "end": "VCC", "colour": "red_wire"},
+                    {"start": "contact marked \u2212", "end": "GND", "colour": "white_wire"},
                 ],
                 "source": run_file("modules/wiring/stand.kicad_sch"),
             }
@@ -479,6 +481,9 @@ def first_guide_data() -> dict[str, Any]:
         del one["safety"]
     for one in held["assembly"]:
         del one["before"]
+    # That version asked for no marks of a plug.
+    for wire, start in zip(held["wiring"][0]["wires"], ("Plus", "Minus"), strict=True):
+        wire["start"] = start
     return held
 
 
@@ -570,7 +575,11 @@ def new_guide_data() -> dict[str, Any]:
             "id": "bracket_on",
             "title": "Bracket on the sensor",
             "before": [CELLS_OUT],
-            "text": ["Lay it on.", "Lay it on."],
+            "text": [
+                "Stop here. Ask someone who knows the design how it is held, before you go on.",
+                "Lay it on.",
+                "Lay it on.",
+            ],
             "remarks": ["Its wires hold the capacitor."],
             "unshown": [
                 {
@@ -591,41 +600,40 @@ def new_guide_data() -> dict[str, Any]:
             "id": "battery",
             "title": "The battery, last of all",
             "left": "LiPo battery",
-            "right": "Plug",
+            "right": "The shared joints",
             "left_part": "battery",
-            "right_part": "plug",
-            "wires": [{"start": "Plus", "end": "Plus", "colour": "red_wire"}],
+            "right_part": None,
+            "wires": [{"start": "+", "end": "/PACK", "colour": "red_wire"}],
             "text": "Do not make this joint yet.",
             "source": run_file("modules/wiring/stand.kicad_sch"),
             "stops": True,
         }
     )
-    held["battery_plug"] = {"name": "Plug", "halves": "fit"}
-    held["wiring_checks"]["steps"] += [
+    held["wiring"].append(
         {
-            "id": "at_the_plug",
-            "title": "Listen for a short at the robot's own battery plug",
-            "text": "The pictures call this plug \u201cPlug\u201d. See that the battery is "
-            "unplugged and away from the robot and the fuse is in. Hold the red tip on the plus "
-            "contact of the "
-            "robot's own battery plug and the black tip on its minus contact. The two tips must "
-            "not touch each other. What is joined by mistake here shorts the battery at "
-            "once, and the fuse does not help, for it comes after this plug.",
-            "right_when": "The multimeter is silent. A short sound that stops by itself is a "
-            "capacitor filling up, and is right too.",
-            "warning": "If it goes on sounding, never plug the battery in. Look for a bridge of "
-            "solder between the two contacts and for wires that touch, put it right, and do this "
-            "check again.",
-            "source": AFTER,
-        },
+            "id": "fuse",
+            "title": "The fuse",
+            "left": "Fuse",
+            "right": "The shared joints",
+            "left_part": "fuse",
+            "right_part": None,
+            "wires": [
+                {"start": "end 1", "end": "/PACK", "colour": "red_wire"},
+                {"start": "end 2", "end": "+5V", "colour": "orange_wire"},
+            ],
+            "source": run_file("modules/wiring/stand.kicad_sch"),
+        }
+    )
+    held["battery_plug"] = {"name": "Plug", "pack": "XT60-F", "robot": "XT60-M"}
+    held["wiring_checks"]["steps"].append(
         {
             "id": "wait",
             "title": "Leave the battery unplugged",
             "text": "Test says when.",
             "source": AFTER,
             "stops": True,
-        },
-    ]
+        }
+    )
     for name in ("program", "tests"):
         held[name][0]["steps"].append(
             {
@@ -671,7 +679,7 @@ def new_guide_data() -> dict[str, Any]:
             "material": "Aluminium, 1.5 mm",
             "text": "Cut it out.",
             "file": "making/bracket.step",
-            "source": run_file("modules/stand/assembly.py"),
+            "source": AFTER,
         }
     ]
     held["power_nets"] = [
@@ -704,18 +712,66 @@ def unfinished_guide_data() -> dict[str, Any]:
     del held["front"]
     held["found_after"][0]["step"] = None
     held["tests"][0]["steps"][0]["shows"].pop()
-    for one in (*held["program"], *held["tests"]):
-        one["steps"][-1]["text"] = NO_ASSEMBLY
     for one in (*held["making"], *held["power_nets"]):
         one["source"] = AFTER
     return held
 
 
+def with_its_power(guide: Guide) -> Guide:
+    """``guide`` with every check and every stop that a design with a battery has to have.
+
+    They are the program's own sentences, so the made-up guide takes them from the program. What it
+    has to do beside them stays before them, and its own lines on stopping give way to them.
+    """
+    if dangerous(guide):
+        return guide
+    whole = guide.model_copy(
+        update={
+            "wiring": tuple(
+                one
+                if has_to_wait(guide, one) is None
+                else one.model_copy(update={"text": wiring_words(guide, one), "stops": True})
+                for one in guide.wiring
+            )
+        }
+    )
+    asked = " ".join(questions(whole))
+
+    def stopped(one: DoStep) -> DoStep:
+        return one.model_copy(update={"text": asked}) if one.stops and asked else one
+
+    def own(steps: tuple[DoStep, ...]) -> tuple[DoStep, ...]:
+        return tuple(one for one in steps if not one.stops)
+
+    lists, first = checks(whole), tests(whole)
+    if whole.wiring_checks is not None and lists is not None:
+        listed = whole.wiring_checks
+        steps = (*own(listed.steps), *lists.steps)
+        whole = whole.model_copy(
+            update={"wiring_checks": listed.model_copy(update={"steps": steps})}
+        )
+    if whole.tests and first is not None:
+        last = whole.tests[-1]
+        steps = (*own(last.steps), *first.steps)
+        whole = whole.model_copy(
+            update={"tests": (*whole.tests[:-1], last.model_copy(update={"steps": steps}))}
+        )
+    return whole.model_copy(
+        update={
+            "program": tuple(
+                one.model_copy(update={"steps": tuple(map(stopped, one.steps))})
+                for one in whole.program
+            )
+        }
+    )
+
+
 def warned_data(data: dict[str, Any]) -> dict[str, Any]:
-    """``data`` with the warnings the table asks of it."""
+    """``data`` with the warnings the table asks of it, and with the checks of its power."""
     guide, reasons = guide_of(json.dumps(data).encode())
     assert guide is not None, reasons
-    held: dict[str, Any] = json.loads(with_cells_out(warned(guide)).model_dump_json(by_alias=True))
+    whole = with_cells_out(warned(with_its_power(guide)))
+    held: dict[str, Any] = json.loads(whole.model_dump_json(by_alias=True))
     return held
 
 
