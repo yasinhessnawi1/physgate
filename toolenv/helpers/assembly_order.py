@@ -257,7 +257,10 @@ def as_text(report: Mapping[str, Any]) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Print the report on the run at ROOT; 0 whatever it finds, 2 where the record is refused."""
+    """Print the report on the run at ROOT; 0 whatever it finds.
+
+    2 where the record is refused, the report breaks down, or it cannot be written to ``--out``.
+    """
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("root", help="the run's merged work, which holds modules/")
     parser.add_argument("--out", help="also write the report here, as JSON")
@@ -276,10 +279,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"broke down: {type(broken).__name__}: {broken}", file=sys.stderr)
         why = f"the report broke down on it ({type(broken).__name__}: {broken})"
         report, code = not_recorded(why), 2
-    if args.out is not None:
-        with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    # Printed first, so that a report that cannot be written is still read.
     print(as_text(report), end="")
+    if args.out is not None:
+        try:
+            with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        except OSError as refused:
+            print(f"not written: {refused}", file=sys.stderr)
+            code = 2
     return code
 
 

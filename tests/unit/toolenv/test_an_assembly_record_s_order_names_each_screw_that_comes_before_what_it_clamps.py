@@ -242,6 +242,57 @@ def test_the_order_of_a_record_s_entries_changes_nothing(order: ModuleType) -> N
     }
 
 
+MANY_AS_TEXT = """\
+Assembly order, as the record gives it. It advises only: it blocks nothing.
+
+Screws in a step before a part they clamp (2):
+- Screw sw_a is in step 1. lid, which it clamps, comes in step 4. \
+plate, which it clamps, comes in step 2.
+- Screw sw_b is in step 1. lid, which it clamps, comes in step 4. \
+plate, which it clamps, comes in step 2.
+
+Screws in a step after all they clamp is there, no fault by itself (2):
+- Screw sw_c is in step 5. All it clamps is there by step 4. Placed since: arm, cover. \
+See that the screw can still be reached.
+- Screw sw_d is in step 5. All it clamps is there by step 4. Placed since: arm, cover. \
+See that the screw can still be reached.
+
+Bought items with no part number in the record (6):
+- arm, places: 1
+- cover, places: 1
+- kit, places: 1
+- lid, places: 1
+- plate, places: 1
+- strap, places: 1
+
+Pieces with no join stated, no fault by itself (2):
+- kit
+- strap
+
+Pieces in another step than the piece they are part of (2):
+- kit_a is in step 2. kit, which it is part of, is in step 1.
+- kit_b is in step 3. kit, which it is part of, is in step 1.
+
+Steps (5):
+- Step 1. Pieces: kit, strap. Screws: sw_a, sw_b.
+- Step 2. Pieces: kit_a, plate. Screws: none.
+- Step 3. Pieces: kit_b. Screws: none.
+- Step 4. Pieces: lid. Screws: none.
+- Step 5. Pieces: arm, cover. Screws: sw_c, sw_d.
+
+Not covered by this report:
+"""
+
+
+def test_a_person_reads_every_entry_under_the_heading_that_says_what_it_is(
+    order: ModuleType,
+) -> None:
+    found = _report(order, _many())
+    assert found["advice"] == "for a person to read; it blocks nothing and proves no order right"
+    left_open = "".join(f"- {line}\n" for line in order.NOT_COVERED)
+    assert order.as_text(found) == MANY_AS_TEXT + left_open
+
+
 def _placed(root: Path, given: dict[str, Any]) -> Path:
     path = root / "modules" / "integration" / "assembly.json"
     path.parent.mkdir(parents=True)
@@ -305,6 +356,17 @@ def test_a_report_that_breaks_down_says_so_and_ends_in_2(
     report = json.loads(out.read_text(encoding="utf-8"))
     assert report["state"] == "not recorded" and "no one thought of" in report["reason"]
     assert "no one thought of" in capsys.readouterr().err
+
+
+def test_a_report_that_cannot_be_written_is_still_printed_and_ends_in_2(
+    order: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = _screwed(screw_step=2)
+    out = tmp_path / "no_such_folder" / "order.json"
+    assert order.main([str(_placed(tmp_path, given)), "--out", str(out)]) == 2
+    told = capsys.readouterr()
+    assert told.out == order.as_text(_report(order, given))
+    assert told.err.startswith("not written: ") and "no_such_folder" in told.err
 
 
 def test_a_report_that_lists_nothing_says_what_it_leaves_open_and_never_that_the_order_is_right(
