@@ -167,6 +167,7 @@ def test_what_waited_for_that_person_is_seen_to_before_the_power(tmp_path: Path)
     first = power.tests(guide)
     assert first is not None
     titles = [one.title for one in first.steps]
+    assert "See that nothing is left to join but the power" in titles
     seen = titles.index("See that nothing is left to join but the power")
     assert f"picture {at} had to wait" in first.steps[seen].text
     assert seen < titles.index("Connect the battery, last of all")
@@ -182,6 +183,8 @@ def test_each_page_says_who_answers_and_who_looks(tmp_path: Path) -> None:
         ask, look = held.steps[-2:]
         assert ask.stops
         assert look.stops
+        assert "someone who knows the design answers" in ask.text
+        assert "a person who knows electronics looks at the robot itself" in ask.text
         first = ask.text.index("someone who knows the design answers")
         assert first < ask.text.index("a person who knows electronics looks at the robot itself")
         assert "the stop after this one" in ask.text

@@ -518,7 +518,9 @@ def test_cells_with_no_holder_in_the_design_are_asked_about(tmp_path: Path) -> N
     assert any("which holder the cells go into" in one for one in questions(without))
     checks = power.checks(without)
     assert checks is not None
-    (asks,) = [one for one in checks.steps if one.title == "Stop here: ask where the cells go"]
+    named = [one for one in checks.steps if one.title == "Stop here: ask where the cells go"]
+    assert len(named) == 1
+    (asks,) = named
     assert asks.stops
     # Nothing to do stands behind a question: only the two stops that end the list.
     assert [one.title for one in checks.steps[-3:]] == [

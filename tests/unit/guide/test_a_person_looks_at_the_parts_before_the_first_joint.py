@@ -14,10 +14,12 @@ from pathlib import Path
 import guide_writer_rig as rig
 import pytest
 from test_no_design_reaches_power_before_a_person_has_looked import _both, _by_usb, _pages, _told
+from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _part
 from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import PACK
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
-from physgate.build.guide import check, looked, power
+from physgate.build.guide import check, looked, power, source
+from physgate.build.guide.cutting import with_cells_out
 from physgate.build.guide.schema import DoList, DoStep, Guide
 
 #: The end of the text at a joint that waits for that person, by this file's own copy of it.
@@ -224,3 +226,50 @@ def test_the_checker_misses_each_part_of_that_look(tmp_path: Path) -> None:
     late = guide.wiring[0].model_copy(update={"id": "wire_more", "left": "Another thing (J8)"})
     later = guide.model_copy(update={"wiring": (*guide.wiring, late)})
     assert missed in looked.lacks_look(later)
+
+
+def test_a_part_that_is_only_on_the_right_of_a_picture_is_in_the_list() -> None:
+    guide = _drafted().guide
+    pair = next(one for one in guide.wiring if one.right.casefold() != "the shared joints")
+    alone = pair.model_copy(update={"right": "Another thing (J8)", "right_part": None})
+    said = _said(power.with_wiring(guide.model_copy(update={"wiring": (alone,)})).wiring_first)
+    assert "Another thing (J8)" in said
+    assert pair.left in said
+
+
+def test_a_step_that_joins_wires_sends_its_reader_to_that_look_first(tmp_path: Path) -> None:
+    """The steps come before the page of the wiring, so such a step has the first joints of all."""
+    guide = _pages(_told(tmp_path))
+    first, *rest = guide.assembly
+    joins = first.model_copy(
+        update={"text": ("Join these wires as pictures 2 and 3 of the wiring show.",)}
+    )
+    held = guide.model_copy(update={"assembly": (joins, *rest)})
+    missed = f"the step {first.id} joins wires before a person has looked at the parts"
+    assert missed in looked.lacks_look(held)
+    assert missed not in looked.lacks_look(guide)
+    (told, *others) = with_cells_out(held).assembly
+    assert told.before[-1].startswith("This step joins wires. Before you make any joint, do the")
+    assert "a person who knows electronics looks at every part of the wiring" in told.before[-1]
+    assert not any("joins wires" in line for one in others for line in one.before)
+    assert missed not in looked.lacks_look(with_cells_out(held))
+
+
+@pytest.mark.parametrize("drawn", ["plain_block", "plain_cylinder", "pin_strip", "header_socket"])
+def test_a_picture_that_may_be_anything_shows_nothing(drawn: str) -> None:
+    """An answer may call a battery a board and draw it as a block."""
+    guide = _second("PiSugar 3 board")
+    (mine,) = [one for one in guide.wiring if "J9" in one.left]
+
+    def held(picture: str) -> Guide:
+        part = _part("j9", "bought", picture)
+        joint = mine.model_copy(update={"left_part": "j9", "text": "Join them.", "stops": False})
+        wiring = tuple(joint if one == mine else one for one in guide.wiring)
+        return guide.model_copy(update={"parts": (*guide.parts, part), "wiring": wiring})
+
+    says = f"the wiring step {mine.id} joins a source, and does not wait for that person"
+    assert says in looked.lacks_look(held(drawn))
+    assert mine.left in source.unknown_sources(held(drawn))
+    # The picture of a thing of its own kind shows what it is.
+    assert says not in looked.lacks_look(held("mpu6050_board"))
+    assert mine.left not in source.unknown_sources(held("mpu6050_board"))
