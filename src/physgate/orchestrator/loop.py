@@ -764,7 +764,12 @@ class Loop:
             return self._drive()
         halted = self.state.halted
         if halted is not None and not self.state.halt_resumable():
-            msg = f"the run halted for {halted.reason}; a person resolves that before any resume"
+            msg = (
+                "the run halted for disk_full, and that halt is final: no command lifts it; free "
+                "the space and start a new run from the plan"
+                if halted.reason == "disk_full"
+                else f"the run halted for {halted.reason}; a person resolves that before any resume"
+            )
             raise RunStateError(msg, run_dir=str(self.run_dir), detail=halted.detail)
         self._require_confirmable(confirm, confirmed_by)
         self._confirm = (frozenset(confirm), confirmed_by)
@@ -5100,12 +5105,12 @@ class Loop:
         if cause == "disk_full":
             # Never retried: the binary said a full disk lost the session's own records,
             # and the harness measured the volume as full. Nothing the session did is
-            # taken, and a person looks before anything else runs.
+            # taken, and no line lifts the halt: a person starts a new run.
             detail = (
                 f"subtask {subtask_id} attempt {attempt}: the session's binary said a full "
                 "disk lost the session's own records, and the volume holding them was "
-                "measured full when it ended; free the space and look at the session "
-                "before the run goes on"
+                "measured full when it ended. This halt is final: the run is not resumed; free "
+                "the space and start a new run from the plan"
             )
             self._emit(Halted(**self._env(), reason="disk_full", detail=detail))
             return
