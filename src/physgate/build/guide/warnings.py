@@ -158,6 +158,8 @@ SOLDER = (
     "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder "
     "with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
 )
+#: What stands before the first joint of the wiring, whatever else is said there.
+SOLDER_FIRST = "Solder only while nothing has power, and never on a battery itself."
 MAINS = (
     "This design has mains voltage, or a voltage that can kill. This guide gives no steps to build "
     "it. A person qualified for electrical work must plan and check the build."
@@ -286,6 +288,11 @@ def _is_drawn(part: Part, name: str) -> bool:
 def gives_power(part: Part) -> bool:
     """Whether power comes from the part: a battery, or a supply."""
     return part.safety is not None and part.safety.category in _POWERED
+
+
+def has_joints(guide: Guide) -> bool:
+    """Whether the design has something to solder or to join, on a page that says how."""
+    return bool(guide.wiring or guide.unwired) and not dangerous(guide)
 
 
 def connects(guide: Guide) -> bool:

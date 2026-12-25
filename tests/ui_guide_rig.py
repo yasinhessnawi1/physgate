@@ -22,7 +22,7 @@ from ui_models_rig import STEP, glb_bytes
 from physgate.build.guide.cutting import CELLS_OUT, with_cells_out
 from physgate.build.guide.folder import guide_of
 from physgate.build.guide.stops import NO_ASSEMBLY
-from physgate.build.guide.warnings import warned
+from physgate.build.guide.warnings import SOLDER_FIRST, warned
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AFTER = {"kind": "written_after_the_run_by_an_ai"}
@@ -376,7 +376,7 @@ def guide_data() -> dict[str, Any]:
                 "source": AFTER,
             }
         ],
-        "wiring_warning": "Plus and minus must never touch.",
+        "wiring_warning": f"{SOLDER_FIRST} Plus and minus must never touch.",
         "rails": [{"name": "GND", "colour": "black_wire"}],
         "wiring": [
             {

@@ -75,7 +75,13 @@ from physgate.build.guide.stops import (
     on_wires,
     questions,
 )
-from physgate.build.guide.warnings import connects, dangerous, gives_power
+from physgate.build.guide.warnings import (
+    SOLDER_FIRST,
+    connects,
+    dangerous,
+    gives_power,
+    has_joints,
+)
 from physgate.build.guide.writer.actions import (
     AS_FAR_AS_SHOWN,
     AS_SHOWN,
@@ -1031,7 +1037,7 @@ def checks(guide: Guide) -> DoList | None:
             "Where you have soldered, look at the joint from all sides, and pull the wire lightly.",
             right="The solder has flowed round the wire and onto what it is joined to, it reaches "
             "no neighbour, and the wire does not move.",
-            warning="Solder only while nothing has power, and never on a battery itself.",
+            warning=SOLDER_FIRST,
         )
     fuses = [one for one in guide.parts if one.safety is not None and one.safety.category == "fuse"]
     for part in guide.parts:
@@ -1146,6 +1152,7 @@ def with_wiring(guide: Guide) -> Guide:
                 for one in guide.wiring
             ),
             "wiring_checks": checks(guide),
+            "wiring_warning": SOLDER_FIRST if has_joints(guide) else guide.wiring_warning,
         }
     )
 

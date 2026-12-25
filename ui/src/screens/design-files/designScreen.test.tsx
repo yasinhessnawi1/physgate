@@ -962,6 +962,20 @@ describe("a guide of the second version", () => {
     expect(warnings()).toEqual([expect.stringContaining("Bracket is cut metal")]);
   });
 
+  it("says before the first joint, and before all else, when nobody may solder", async () => {
+    await show(served2, "wire");
+    const [first] = box.querySelectorAll(".pg-guide-warning");
+    expect(first?.textContent).toContain(
+      "Solder only while nothing has power, and never on a battery itself.",
+    );
+    const joints = box.querySelector(".pg-guide-wirings");
+    expect(
+      first !== undefined && joints !== null
+        ? first.compareDocumentPosition(joints) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).not.toBe(0);
+  });
+
   it("lists what the design gives no position, with its step and without a picture", async () => {
     await show(served2, "assemble&step=4");
     expect(text()).toContain("1 × Bracket");

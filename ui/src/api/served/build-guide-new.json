@@ -1757,7 +1757,7 @@
         "text": "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
       }
     ],
-    "wiring_warning": "Plus and minus must never touch."
+    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch."
   },
   "models": {
     "bracket": {
@@ -1768,6 +1768,6 @@
     }
   },
   "progress": null,
-  "sha256": "bbd28390aeeb7b73e3887cd2898871b9e7c7941b6cd8e00b7584173c326573b7",
+  "sha256": "ae62c13591deae54cd3b3d68716002220955b670109bbb24d9f52b56da28557f",
   "state": "shown"
 }

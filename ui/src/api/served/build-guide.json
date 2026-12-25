@@ -1034,7 +1034,7 @@
     },
     "wiring_note": null,
     "wiring_rule_warnings": [],
-    "wiring_warning": "Plus and minus must never touch."
+    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch."
   },
   "models": {
     "plate": {
@@ -1042,6 +1042,6 @@
     }
   },
   "progress": null,
-  "sha256": "d3feaf784c28da79d13f1ae46f77f70a400228fbbeb273516c928ea761b9f0af",
+  "sha256": "97a3c26d8da558c2e13c38f77b89e3f35682d5ce040673e084f45ae89a03743f",
   "state": "shown"
 }

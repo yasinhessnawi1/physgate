@@ -103,7 +103,7 @@ from physgate.build.guide.stops import (
     questions,
     tells_of_power,
 )
-from physgate.build.guide.warnings import dangerous, faults, gives_power
+from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, faults, gives_power, has_joints
 from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The guides written in the first version of the layout, before it had safety rules, by their
@@ -581,6 +581,8 @@ def _stops(guide: Guide) -> list[str]:
         for one in guide.wiring
         if not one.stops and live & {one.left_part, one.right_part}
     ]
+    if has_joints(guide) and not (guide.wiring_warning or "").startswith(SOLDER_FIRST):
+        found.append("the wiring does not say before its first joint when nobody may solder")
     bare = bare_fuses(guide.parts)
     found += [
         f"the wiring step {one.id} joins a loose fuse that has no holder, and does not wait"
@@ -653,6 +655,7 @@ def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
             for one in guide.assembly
         ]
         said += [("page on troubles", (one.see, one.reason, one.fix)) for one in guide.troubles]
+    said.append(("page of the wiring", (guide.wiring_note, guide.wiring_warning)))
     said += [(f"wiring step {one.id}", (one.title, one.text, one.warning)) for one in guide.wiring]
     lists = [] if guide.wiring_checks is None else [guide.wiring_checks]
     lists += [

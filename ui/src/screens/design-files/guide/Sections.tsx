@@ -502,8 +502,8 @@ export function Wire() {
   return (
     <>
       {guide.wiringNote !== null && <p className="pg-guide-lead">{guide.wiringNote}</p>}
-      <Safety of={guide.wiringRuleWarnings} />
       {guide.wiringWarning !== null && <Warning>{guide.wiringWarning}</Warning>}
+      <Safety of={guide.wiringRuleWarnings} />
       {guide.rails.length > 0 && (
         <section aria-label={COPY.rails}>
           <h3>{COPY.rails}</h3>

@@ -52,7 +52,7 @@ from physgate.build.guide.schema import (
     WrittenAfter,
 )
 from physgate.build.guide.stops import bare_fuses, drawing_of
-from physgate.build.guide.warnings import GRAVEST, dangerous
+from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, dangerous
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
 from physgate.build.guide.writer.facts import (
     Collected,
@@ -875,6 +875,7 @@ class _Drafter:
             prints=prints,
             making=making,
             wiring_note=note,
+            wiring_warning=SOLDER_FIRST if wiring or unwired else None,
             power_nets=nets,
             unwired=unwired,
             rails=rails,
@@ -892,7 +893,7 @@ def without_wiring(guide: Guide) -> Guide:
     return guide.model_copy(
         update={
             "rails": (), "wiring": (), "wiring_checks": None, "wiring_note": None,
-            "program": (), "tests": (),
+            "wiring_warning": None, "program": (), "tests": (),
         }
     )  # fmt: skip
 

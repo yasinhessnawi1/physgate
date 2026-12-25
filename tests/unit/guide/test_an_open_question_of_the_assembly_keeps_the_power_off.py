@@ -23,6 +23,7 @@ from physgate.build.guide import check
 from physgate.build.guide.schema import FoundAfter, FromFitCheck, Guide, Unplaced
 from physgate.build.guide.stops import tells_of_power
 from physgate.build.guide.warnings import connects, gives_power, warned
+from physgate.build.guide.writer import fixed
 from physgate.build.guide.writer.attempt import attempt
 from physgate.build.guide.writer.call import Writer, limits, open_work
 from physgate.build.guide.writer.fit_report import read_report
@@ -42,7 +43,7 @@ def _first(guide: Guide, **changed: Any) -> Guide:  # noqa: ANN401
 
 
 def _asking(guide: Guide) -> Guide:
-    return _first(guide, stops=True, link=None, text=(*guide.assembly[0].text, QUESTION))
+    return _first(guide, stops=True, link=None, text=(QUESTION, *guide.assembly[0].text))
 
 
 def test_a_step_that_stops_also_stops_the_cable_and_every_step_with_power(guide: Guide) -> None:
@@ -203,6 +204,16 @@ POWER = (
     "Plug the USB cable into the board.",
     "Press the button that is called Upload.",
     "Turn it on.",
+    # A board has power from a cable, and nobody who looks for a fault thinks of that.
+    "Try another cable.",
+    "Use another charger, and wait.",
+    "Try another USB cable, and then another socket of the computer.",
+    "Try the cable, and then another port.",
+    "Fit a new cable.",
+    "Connect the board again.",
+    "Look at each joint, and then connect the robot again.",
+    "Take the cable out and connect it again.",
+    "Reconnect the leads.",
 )
 NO_POWER = (
     "Stop here: connect no power.",
@@ -214,6 +225,12 @@ NO_POWER = (
     "Turn a nut onto each screw with your fingers.",
     "The computer's cable gives the board power.",
     "Join “battery” on the left to “USB” on the right.",
+    "Do not try another cable yet.",
+    "Disconnect the board, and leave it so.",
+    "Connect nothing to the board yet.",
+    "Lay another shim ring round each hole.",
+    "Put another washer over the end of each screw.",
+    "Solder only while nothing has power, and never on a battery itself.",
 )
 
 
@@ -225,6 +242,27 @@ def test_words_that_give_power_are_known(line: str) -> None:
 @pytest.mark.parametrize("line", NO_POWER)
 def test_words_that_keep_the_power_off_are_no_such_words(line: str) -> None:
     assert not tells_of_power(line)
+
+
+def test_the_page_of_the_wiring_says_first_when_nobody_solders(guide: Guide) -> None:
+    said = "Solder only while nothing has power, and never on a battery itself."
+    assert guide.wiring
+    assert guide.wiring_warning == said
+    assert check._stops(guide) == []
+    for wrong in (None, "Take care.", f"Take care. {said}"):
+        found = check._stops(guide.model_copy(update={"wiring_warning": wrong}))
+        assert any("before its first joint" in one for one in found)
+    more = guide.model_copy(update={"wiring_warning": f"{said} Connect the battery now."})
+    assert any(
+        "page of the wiring tells its reader to give power" in one for one in check._stops(more)
+    )
+    # A design whose list leaves a part of the power out has joints too, and one with none has not.
+    out = guide.model_copy(update={"wiring": (), "wiring_warning": None, "joints": None})
+    left = out.model_copy(update={"unwired": (guide.parts[0].id,)})
+    assert fixed.with_wiring(left).wiring_warning == said
+    assert fixed.with_wiring(out).wiring_warning is None
+    assert not any("before its first joint" in one for one in check._stops(out))
+    assert any("before its first joint" in one for one in check._stops(left))
 
 
 @pytest.mark.parametrize("where", ["tests", "program"])

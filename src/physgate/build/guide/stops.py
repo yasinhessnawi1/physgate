@@ -188,6 +188,11 @@ _LIVE_WORDS = re.compile(
     rf".*{_SOURCE}"
     r"|(?<!the )(?<!that )(?<!its )(?<!a )\bplug\b.*\b(?:in|into|usb|cable|board|computer)\b"
     r"|\busb\b.*\b(?:in|into)\b|\b(?:try|use|take|fit) (?:another|a|the|its) (?:\w+ )?usb\b"
+    # A cable that carries data gives the board power too, and so does the one after it.
+    r"|\banother (?:\w+ ){0,2}(?:adapter|cable|charger|lead|outlet|port|socket|supply)\b"
+    r"|\b(?:use|try|fit|take) (?:a|the) (?:different|new|other|second) (?:\w+ )?(?:cable|charger)\b"
+    r"|\bconnect(?:ing|s)?\b.*\b(?:board|controller|electronics|robot)\b"
+    r"|\breconnect(?:ing|s)?\b|\bconnect (?:it|them) (?:again|back|up)\b"
     r"|\bgive\b.*\bpower\b"
     r"|\b(?:switch|turn|power)(?: \w+){0,4} (?:on|up)\b(?! (?:the|each|its|a)\b)"
     r"|\b(?:switch|turn|power) (?:on|up)\b"
