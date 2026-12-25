@@ -37,6 +37,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from physgate.build.guide import plugs
 from physgate.build.guide.schema import (
     MOST_LINES,
     RATED,
@@ -143,6 +144,12 @@ KEEP_PLUG = (
     "two together make the joints of this picture. Never cut the plug off, and join nothing to "
     "the battery's own wires."
 )
+#: The same where nobody knows yet that the two plugs go together.
+KEEP_UNSURE_PLUG = (
+    "The battery's wires end in a plug, which has to go together with the robot's own: the open "
+    "points say how to see whether it does. Never cut the plug off, and join nothing to the "
+    "battery's own wires."
+)
 BATTERY_FIRE = (
     "If the battery itself swells, hisses, smokes or gets too hot to touch, do not touch it: get "
     "everyone outside, stay outside, and call the fire service."
@@ -160,8 +167,6 @@ def _no_moves(guide: Guide) -> str:
     )
 
 
-#: The halves of an XT60 pair that a robot may have, by their pictures.
-HALVES = frozenset({"xt60_holes", "xt60_socket"})
 #: The line of the shopping list that has the keys for every screw.
 HEX_KEYS = "Hex keys"
 SOLDERING = "Soldering iron and solder"
@@ -1007,8 +1012,8 @@ def _live(guide: Guide, step: WiringStep) -> bool:
     parts = {one.id: one for one in guide.parts}
     sides = [parts[one] for one in (step.left_part, step.right_part) if one is not None]
     # A step may already say it of an end that the parts list does not hold. One that waits for the
-    # holder of a fuse gives no power.
-    waits = step.stops and not (step.text or "").startswith(NO_HOLDER_YET)
+    # holder of a fuse, or for the right plug, gives no power.
+    waits = step.stops and not (step.text or "").startswith((NO_HOLDER_YET, plugs.PLUG_YET))
     return waits or any(gives_power(one) for one in sides)
 
 
@@ -1017,10 +1022,15 @@ def _holds_nothing(guide: Guide, step: WiringStep) -> bool:
     return bool(bare_fuses(guide.parts) & {step.left_part, step.right_part})
 
 
+def _wrong_plug(guide: Guide, step: WiringStep) -> bool:
+    """Whether a picture has the robot's battery plug, and that may be the wrong one."""
+    return plugs.plug_waits(guide) and step in plugs.plug_steps(guide)
+
+
 def _plugged(guide: Guide) -> bool:
     """Whether the battery and the robot of this design each have a half of an XT60 pair."""
     drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
-    return "lipo_2s_xt60" in drawn and bool(drawn & HALVES)
+    return "lipo_2s_xt60" in drawn and bool(drawn & plugs.HALVES)
 
 
 def power_is_told(guide: Guide) -> bool:
@@ -1072,13 +1082,20 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     live, told = _live(guide, step), power_is_told(guide)
     if "lipo_2s_xt60" in ends and live and _plugged(guide):
         # The wires of this picture are the battery's own, so nothing is said of joining them.
-        return f"{NOT_YET if told else NEVER_YET} {KEEP_PLUG}"
+        keep = KEEP_UNSURE_PLUG if plugs.plug_waits(guide) else KEEP_PLUG
+        return f"{NOT_YET if told else NEVER_YET} {keep}"
     fuse = ""
     if "cartridge_fuse" in ends:
         fuse = f" {TO_ITS_HOLDER}"
     said = f"On the left is {side(step.left)}, on the right {side(step.right)}."
     if live and not told:
         return f"{NEVER_YET} {said}"[:1200]
+    if _wrong_plug(guide, step) and not live:
+        also = f" {NO_HOLDER_YET}" if _holds_nothing(guide, step) else ""
+        return (
+            f"{plugs.PLUG_YET}{also} {said} Once you have the right plug, join "
+            f"{_wires(step)}.{fuse}"
+        )[:1200]
     if _holds_nothing(guide, step) and not live:
         return f"{NO_HOLDER_YET} {said} Once you have a holder, join {_wires(step)}.{fuse}"[:1200]
     if live:
@@ -1093,10 +1110,10 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
 
 def _plug_minus(guide: Guide, returns: str) -> str | None:
     """The robot's own battery plug, where the wiring leads one of its wires to ``returns``."""
-    plugs = {one.id for one in guide.parts if drawing_of(one) in HALVES}
+    own = {one.id for one in guide.parts if drawing_of(one) in plugs.HALVES}
     for step in guide.wiring:
         for part, end in ((step.left_part, "end"), (step.right_part, "start")):
-            if part in plugs and any(getattr(one, end) == returns for one in step.wires):
+            if part in own and any(getattr(one, end) == returns for one in step.wires):
                 return part
     return None
 
@@ -1154,7 +1171,7 @@ def checks(guide: Guide) -> DoList | None:
                 f"{rating.unit}.",
                 shows=_shows([part.id]),
             )
-    if guide.power_nets:
+    if guide.power_nets or plugs.plug_checks(guide):
         steps.add(
             "Set the multimeter to its sound",
             "Nothing has power yet. Put the black lead in the socket COM and the red one in the "
@@ -1189,6 +1206,15 @@ def checks(guide: Guide) -> DoList | None:
                 shows=_shows([at], "multimeter_beep"),
             )
             break
+    plugged = [one.id for one in guide.parts if drawing_of(one) in plugs.HALVES]
+    for one in plugs.plug_checks(guide):
+        steps.add(
+            one.title,
+            one.text,
+            right=one.right,
+            warning=one.warning,
+            shows=_shows(plugged[:1], "multimeter_beep"),
+        )
     live = [one for one in guide.parts if gives_power(one)]
     battery = any(_is(one, _BATTERY) for one in live)
     # Last, for a tip of the meter does not reach a joint that is covered.
@@ -1227,7 +1253,9 @@ def with_wiring(guide: Guide) -> Guide:
                 one.model_copy(
                     update={
                         "text": wiring_words(guide, one),
-                        "stops": _live(guide, one) or _holds_nothing(guide, one),
+                        "stops": _live(guide, one)
+                        or _holds_nothing(guide, one)
+                        or _wrong_plug(guide, one),
                     }
                 )
                 for one in guide.wiring

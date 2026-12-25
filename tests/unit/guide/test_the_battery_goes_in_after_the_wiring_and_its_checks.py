@@ -170,6 +170,11 @@ def _placed(data: dict[str, Any], *, arrives: bool = False) -> dict[str, Any]:
                 "id": f"{part['id']}_1", "part": part["id"], "source": where, "rotation": turn,
                 "position": {"value": [x, 14, 4], "unit": "mm"},
             })  # fmt: skip
+    # Without its fuse, the check at the battery's plug says nothing of one.
+    (listen,) = [one for one in data["wiring_checks"]["steps"] if one["id"] == "at_the_plug"]
+    listen["text"] = (
+        listen["text"].replace(" and the fuse is in", "").partition(", and the fuse")[0] + "."
+    )
     step = data["assembly"][-1]
     step["stops"] = False
     step["remarks"] = []

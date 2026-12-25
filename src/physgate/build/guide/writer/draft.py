@@ -22,7 +22,9 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from physgate.build.guide.plugs import weak_fuses
 from physgate.build.guide.schema import (
+    BatteryPlug,
     Bytes,
     Count,
     Drawing,
@@ -53,6 +55,7 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.stops import bare_fuses, drawing_of
 from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, dangerous
+from physgate.build.guide.writer.battery import fuse_point, plug_of, plug_point
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
 from physgate.build.guide.writer.facts import (
     Collected,
@@ -187,6 +190,7 @@ class _Drafter:
         }
         self.join()
         self.name()
+        self.plug = plug_of(collected, self.parts)
         #: What to know of a part number that stands for one of several lengths, by part.
         self.lengths: dict[str, str] = {}
         sources = Sources(work)
@@ -370,8 +374,16 @@ class _Drafter:
                 )
             )
         found += self.points
-        # First of all: without a holder the build cannot be wired.
-        return tuple([*self.no_holder(), *found][:100])
+        # First of all: without a holder or the right plug the build cannot be wired.
+        file = self.file_of_any()
+        numbers = self.resolved.numbers
+        facts = {one: self.facts[n] for one, n in numbers.items() if n in self.facts}
+        first = [
+            *self.no_holder(),
+            *plug_point(self.plug, file),
+            *fuse_point(weak_fuses(self.parts), self.parts, facts, file),
+        ]
+        return tuple([*first, *found][:100])
 
     def no_holder(self) -> list[OpenPoint]:
         """What to get for a loose fuse, where nothing that the design lists holds one."""
@@ -758,6 +770,16 @@ class _Drafter:
         names = Counter(one.name for one in found)
         return tuple(one for one in found if names[one.name] == 1)
 
+    def battery_plug(self, wiring: Sequence[WiringStep]) -> BatteryPlug | None:
+        """The robot's own battery plug, by the name its pictures have; without one if unwired."""
+        if self.plug is None:
+            return None
+        one = self.plug.component
+        name = None if one is None else self.component(one)
+        sides = {side.casefold() for step in wiring for side in (step.left, step.right)}
+        seen = name is not None and name.casefold() in sides
+        return BatteryPlug(name=name if seen else None, halves=self.plug.halves)
+
     def one_of_several(self, gives: WiredJudged) -> bool:
         """Whether the voltage stated of a battery is one cell's, and the line may have more."""
         rating = gives.safety.rating
@@ -877,6 +899,7 @@ class _Drafter:
             wiring_note=note,
             wiring_warning=SOLDER_FIRST if wiring or unwired else None,
             power_nets=nets,
+            battery_plug=self.battery_plug(wiring),
             unwired=unwired,
             rails=rails,
             wiring=wiring,
@@ -893,7 +916,7 @@ def without_wiring(guide: Guide) -> Guide:
     return guide.model_copy(
         update={
             "rails": (), "wiring": (), "wiring_checks": None, "wiring_note": None,
-            "wiring_warning": None, "program": (), "tests": (),
+            "wiring_warning": None, "program": (), "tests": (), "battery_plug": None,
         }
     )  # fmt: skip
 

@@ -139,7 +139,11 @@ def test_the_voltage_of_one_cell_is_not_said_of_the_whole_holder(
     each: bool,  # noqa: FBT001
 ) -> None:
     def rated(one: Part) -> Part:
-        safety = Safety(category=category, rating=Figure(value=volts, unit="V"))
+        safety = Safety(
+            category=category,
+            rating=Figure(value=volts, unit="V"),
+            can_give=Figure(value=20.0, unit="A"),
+        )
         return one.model_copy(update={"safety": safety, "count": Count(value=count, unit="piece")})
 
     parts = tuple(rated(one) if gives_power(one) else one for one in guide.parts)

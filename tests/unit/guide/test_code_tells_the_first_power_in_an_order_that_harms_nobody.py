@@ -23,10 +23,13 @@ def _guide(tmp_path: Any) -> Guide:  # noqa: ANN401
 
 def _with(guide: Guide, category: Any, unit: str = "V") -> Guide:  # noqa: ANN401
     """``guide`` with its battery of this category, and all of the power stated."""
+    safety = Safety(
+        category=category,
+        rating=Figure(value=7.4, unit=unit),
+        can_give=Figure(value=20.0, unit="A") if "battery" in category else None,
+    )
     parts = tuple(
-        one.model_copy(
-            update={"safety": Safety(category=category, rating=Figure(value=7.4, unit=unit))}
-        )
+        one.model_copy(update={"safety": safety})
         if one.safety is not None and one.safety.category in ("battery", "lithium_battery")
         else one
         for one in guide.parts

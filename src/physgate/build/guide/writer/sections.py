@@ -53,7 +53,7 @@ from physgate.build.guide.stops import (
     is_washer,
     on_wires,
 )
-from physgate.build.guide.warnings import gives_power
+from physgate.build.guide.warnings import gives_power, warned
 from physgate.build.guide.writer import fixed, tables
 from physgate.build.guide.writer.actions import (
     Action,
@@ -807,7 +807,9 @@ class Building:
         if reasons:
             return guide, tuple(reasons[:MOST_REASONS])
         guide, _ = finished(guide, self.resolved, ordered.brings)
-        return guide, passes(guide, self.draft.files).reasons[:MOST_REASONS]
+        # The words and checks of the wiring are the program's own, and are written after these.
+        whole = warned(fixed.with_wiring(guide))
+        return guide, passes(whole, self.draft.files).reasons[:MOST_REASONS]
 
     def _floating(self, guide: Guide) -> list[str]:
         """What touches nothing when it is put on, and what it does touch in the finished build."""

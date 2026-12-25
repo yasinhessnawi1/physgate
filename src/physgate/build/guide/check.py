@@ -38,6 +38,10 @@ In order, and each a sentence when it fails:
    part that its own wires hold is no such question. While a step stops, no way on stands beside
    it, and no program and no test leads to power, by what it shows or by what it says. A guide
    that has no assembly stops in the same way. No page of the wiring ever tells to give power.
+11. **The battery's plug.** Where the records do not show that the battery's plug and the robot's
+   are the two halves of a pair, or that the fuse can cut off what the battery gives, an open point
+   says so and no power is told of. The checks of the wiring measure at the robot's own battery
+   plug, which lies before the fuse, and once more with the switch on (:mod:`.plugs`).
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -55,10 +59,11 @@ import struct
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import combinations, pairwise
+from itertools import combinations, pairwise, takewhile
 
 from pydantic import BaseModel
 
+from physgate.build.guide import plugs
 from physgate.build.guide.cutting import without_cells_out
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
@@ -95,6 +100,7 @@ from physgate.build.guide.stops import (
     MOTORS_UNCHECKED,
     bare_fuses,
     batteries_in,
+    is_battery,
     is_question,
     is_strap,
     is_washer,
@@ -569,6 +575,54 @@ def _battery_goes_in(guide: Guide) -> list[str]:
     return [f"nothing puts {one} in" for one in sorted(batteries - shown)]
 
 
+def _battery_plug(guide: Guide) -> list[str]:
+    """That the robot's own battery plug is asked about and measured at, and its fuse asked about.
+
+    The writer says what plug a design has. A picture of a half that the guide has and does not
+    speak of, or that gives the lie to what it says, is refused.
+    """
+    if dangerous(guide):
+        return []
+    found: list[str] = []
+    drawn = {one.drawn.name for one in guide.parts if one.drawn is not None}
+    plug = guide.battery_plug
+    battery = any(is_battery(one) for one in guide.parts)
+    if plug is None and ("lipo_2s_xt60" in drawn or (battery and drawn & plugs.HALVES)):
+        found.append("the battery has a plug, and the guide does not say what it goes into")
+    if plug is not None and "lipo_2s_xt60" in drawn:
+        if plug.halves is None:
+            found.append("the guide does not say whether the battery's plug fits the robot's")
+        if plug.halves == "fit" and "xt60_holes" in drawn:
+            found.append("both plugs have holes, and the guide is sure that they fit")
+    if plug is not None and plug.name is not None and guide.wiring and not plugs.plug_steps(guide):
+        found.append("the guide names a battery plug that no picture of the wiring has")
+    titles = {one.title: one.text for one in guide.open_points}
+    if plugs.plug_waits(guide):
+        if plugs.HOLD not in titles.get(plugs.PLUG_TITLE, ""):
+            found.append("no open point says to hold the battery's plug and the robot's together")
+        found += [
+            f"the wiring step {one.id} joins a plug that may be the wrong one, and does not wait"
+            for one in plugs.plug_steps(guide)
+            if not one.stops
+        ]
+    if plugs.weak_fuses(guide.parts) and plugs.FUSE_TITLE not in titles:
+        found.append("no open point says that a person must check the fuse of the battery")
+    steps = () if guide.wiring_checks is None else guide.wiring_checks.steps
+    # What comes after a step that stops is read by nobody.
+    read = [
+        (one.title, one.text, one.right_when, one.warning)
+        for one in takewhile(lambda step: not step.stops, steps)
+    ]
+    at = -1
+    for want in plugs.plug_checks(guide):
+        said = (want.title, want.text, want.right, want.warning)
+        if said not in read[at + 1 :]:
+            found.append(f"the checks of the wiring lack this one, word for word: {want.title}")
+            continue
+        at = read.index(said, at + 1)
+    return found
+
+
 def _gives(guide: Guide, step: DoStep) -> bool:
     """Whether a thing to do shows what power comes from: the computer's cable, or a source."""
     live = {one.id for one in guide.parts if gives_power(one)}
@@ -640,6 +694,7 @@ def _stops(guide: Guide) -> list[str]:
         and not any(MOTORS_UNCHECKED in (one.intro or "") for one in guide.tests)
     ):
         found.append("the guide has motors, and does not say that nobody checked their way")
+    found += _battery_plug(guide)
     return found + _told_of_power(guide, waits=bool(asked))
 
 

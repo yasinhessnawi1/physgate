@@ -128,13 +128,21 @@ def files() -> dict[str, bytes]:
             offer(
                 "PACK-7V4",
                 "Two-cell LiPo pack, 7.4 V",
-                ratings=rated(nominal_voltage=(7.4, "V"), capacity=(1000, "mA*h")),
+                ratings=rated(
+                    nominal_voltage=(7.4, "V"),
+                    capacity=(1000, "mA*h"),
+                    max_discharge_current=(20, "A"),
+                ),
             ),
             offer("PACK-ALT", "Two-cell LiPo pack, other make"),
         ),
         ".physgate/find/electrical.fuse.json": record(
             "electrical.fuse",
-            offer("FUSE-2A", "Fuse 2 A glass", ratings=rated(rated_current=(2, "A"))),
+            offer(
+                "FUSE-2A",
+                "Fuse 2 A glass",
+                ratings=rated(rated_current=(2, "A"), breaking_capacity_dc=(100, "A")),
+            ),
             offer("CLIP-1", "Fuse clip for 5 mm fuses"),
         ),
         ".physgate/find/electrical.cap.json": record(

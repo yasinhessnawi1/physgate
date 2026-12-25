@@ -248,6 +248,10 @@
         "warning": null
       }
     ],
+    "battery_plug": {
+      "halves": "fit",
+      "name": "Plug"
+    },
     "cables": [
       {
         "colour": "red_wire",
@@ -641,6 +645,8 @@
         "name": "Plate",
         "role": "printed",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -673,6 +679,8 @@
         "name": "Screw M3 × 10",
         "role": "fastener",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -748,6 +756,8 @@
         "name": "Washer M3",
         "role": "fastener",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -805,6 +815,8 @@
         "name": "Nut M3",
         "role": "fastener",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -869,6 +881,8 @@
         "name": "Sensor",
         "role": "bought",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -911,6 +925,8 @@
         "name": "Plug",
         "role": "bought",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -945,6 +961,8 @@
         "name": "Bracket",
         "role": "made",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "cut_metal",
           "polarity": null,
           "rating": null
@@ -966,6 +984,11 @@
         "name": "LiPo battery",
         "role": "bought",
         "safety": {
+          "breaks": null,
+          "can_give": {
+            "unit": "A",
+            "value": 20.0
+          },
           "category": "lithium_battery",
           "polarity": null,
           "rating": {
@@ -990,6 +1013,11 @@
         "name": "Fuse",
         "role": "bought",
         "safety": {
+          "breaks": {
+            "unit": "A",
+            "value": 1000.0
+          },
+          "can_give": null,
           "category": "fuse",
           "polarity": null,
           "rating": {
@@ -1014,6 +1042,8 @@
         "name": "Capacitor 100 uF",
         "role": "bought",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "polarised_capacitor",
           "polarity": {
             "minus": "GND",
@@ -1038,6 +1068,8 @@
         "name": "Motor",
         "role": "bought",
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "motor",
           "polarity": null,
           "rating": null
@@ -1214,6 +1246,8 @@
         "price_each": false,
         "rule_warnings": [],
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -1254,6 +1288,8 @@
         "price_each": false,
         "rule_warnings": [],
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -1283,6 +1319,8 @@
         "price_each": false,
         "rule_warnings": [],
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "none",
           "polarity": null,
           "rating": null
@@ -1321,6 +1359,11 @@
           }
         ],
         "safety": {
+          "breaks": null,
+          "can_give": {
+            "unit": "A",
+            "value": 20.0
+          },
           "category": "lithium_battery",
           "polarity": null,
           "rating": {
@@ -1364,6 +1407,11 @@
           }
         ],
         "safety": {
+          "breaks": {
+            "unit": "A",
+            "value": 1000.0
+          },
+          "can_give": null,
           "category": "fuse",
           "polarity": null,
           "rating": {
@@ -1402,6 +1450,8 @@
         "price_each": false,
         "rule_warnings": [],
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "polarised_capacitor",
           "polarity": {
             "minus": "GND",
@@ -1440,6 +1490,8 @@
         "price_each": false,
         "rule_warnings": [],
         "safety": {
+          "breaks": null,
+          "can_give": null,
           "category": "motor",
           "polarity": null,
           "rating": null
@@ -1722,6 +1774,20 @@
         },
         {
           "file": null,
+          "id": "at_the_plug",
+          "key": null,
+          "right_when": "The multimeter is silent. A short sound that stops by itself is a capacitor filling up, and is right too.",
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_an_ai"
+          },
+          "stops": false,
+          "text": "The pictures call this plug “Plug”. See that the battery is unplugged and away from the robot and the fuse is in. Hold the red tip on the plus contact of the robot's own battery plug and the black tip on its minus contact. The two tips must not touch each other. What is joined by mistake here shorts the battery at once, and the fuse does not help, for it comes after this plug.",
+          "title": "Listen for a short at the robot's own battery plug",
+          "warning": "If it goes on sounding, never plug the battery in. Look for a bridge of solder between the two contacts and for wires that touch, put it right, and do this check again."
+        },
+        {
+          "file": null,
           "id": "wait",
           "key": null,
           "right_when": null,
@@ -1768,6 +1834,6 @@
     }
   },
   "progress": null,
-  "sha256": "ae62c13591deae54cd3b3d68716002220955b670109bbb24d9f52b56da28557f",
+  "sha256": "ace5a2fd53df41af0f567ea6486b76988ea9b5febf8edd742d9ccf62928693cd",
   "state": "shown"
 }

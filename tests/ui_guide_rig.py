@@ -492,9 +492,20 @@ NEW_FILES = FILES | {
 _UNSIZED: dict[str, tuple[str, dict[str, Any] | None]] = {
     "battery": (
         "LiPo battery",
-        {"category": "lithium_battery", "rating": {"value": 7.4, "unit": "V"}},
+        {
+            "category": "lithium_battery",
+            "rating": {"value": 7.4, "unit": "V"},
+            "can_give": {"value": 20, "unit": "A"},
+        },
     ),
-    "fuse": ("Fuse", {"category": "fuse", "rating": {"value": 2, "unit": "A"}}),
+    "fuse": (
+        "Fuse",
+        {
+            "category": "fuse",
+            "rating": {"value": 2, "unit": "A"},
+            "breaks": {"value": 1000, "unit": "A"},
+        },
+    ),
     "capacitor": (
         "Capacitor 100 uF",
         {"category": "polarised_capacitor", "polarity": {"plus": "+5V", "minus": "GND"}},
@@ -589,15 +600,32 @@ def new_guide_data() -> dict[str, Any]:
             "stops": True,
         }
     )
-    held["wiring_checks"]["steps"].append(
+    held["battery_plug"] = {"name": "Plug", "halves": "fit"}
+    held["wiring_checks"]["steps"] += [
+        {
+            "id": "at_the_plug",
+            "title": "Listen for a short at the robot's own battery plug",
+            "text": "The pictures call this plug \u201cPlug\u201d. See that the battery is "
+            "unplugged and away from the robot and the fuse is in. Hold the red tip on the plus "
+            "contact of the "
+            "robot's own battery plug and the black tip on its minus contact. The two tips must "
+            "not touch each other. What is joined by mistake here shorts the battery at "
+            "once, and the fuse does not help, for it comes after this plug.",
+            "right_when": "The multimeter is silent. A short sound that stops by itself is a "
+            "capacitor filling up, and is right too.",
+            "warning": "If it goes on sounding, never plug the battery in. Look for a bridge of "
+            "solder between the two contacts and for wires that touch, put it right, and do this "
+            "check again.",
+            "source": AFTER,
+        },
         {
             "id": "wait",
             "title": "Leave the battery unplugged",
             "text": "Test says when.",
             "source": AFTER,
             "stops": True,
-        }
-    )
+        },
+    ]
     for name in ("program", "tests"):
         held[name][0]["steps"].append(
             {
