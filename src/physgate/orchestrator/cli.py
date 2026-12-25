@@ -12,7 +12,8 @@ is recorded without any credential in it, and ``run`` and ``resume`` refuse a
 different one.
 
 ``queue list`` prints the open approval items; ``queue resolve`` records a
-person's decision on one.
+person's decision on one; ``queue review`` prints what the decisions left standing
+in the design, and who took each.
 """
 
 from __future__ import annotations
@@ -111,11 +112,13 @@ from physgate.orchestrator.queue import (
     PartsBody,
     PersonDecision,
     ShownItem,
+    events_of_run,
     queue_listing,
     read_queue,
     record_decision,
     statuses_now,
 )
+from physgate.orchestrator.queue_review import review_json, review_run, review_text
 from physgate.orchestrator.queue_words import with_what_each_decision_does
 from physgate.orchestrator.record import ReviewInstall
 from physgate.orchestrator.replan import Called, invoke, replan_role
@@ -349,6 +352,20 @@ def add_parsers(
     listing = actions.add_parser("list", help="print the open items")
     listing.add_argument("--run-dir", required=True, type=Path)
     listing.set_defaults(func=_queue_list)
+    review = actions.add_parser(
+        "review",
+        help="print what the decisions left standing in the design, and who took each",
+        description=(
+            "Print what a run's queue decisions left standing in its design: first the few points "
+            "to look at, each with who decided it (a rule or a person), then how many decisions "
+            "are not among them and why. Work merged over its review is always listed. It says "
+            "what stands, not whether it is right, and names what no decision covers. Read from "
+            "the run's records, without writing."
+        ),
+    )
+    review.add_argument("--run-dir", required=True, type=Path)
+    review.add_argument("--json", action="store_true", help="print it as one JSON object")
+    review.set_defaults(func=_queue_review)
     resolve = actions.add_parser(
         "resolve",
         help="record a decision on one item",
@@ -1640,6 +1657,24 @@ def _queue_list(args: argparse.Namespace) -> int:
     except OrchestratorError as exc:
         return _fail(str(exc), **exc.context)
     _print(with_what_each_decision_does(listing, args.run_dir.resolve()))
+    return 0
+
+
+def _queue_review(args: argparse.Namespace) -> int:
+    run_dir = args.run_dir.resolve()
+    try:
+        # The log first: whatever it names was in the queue before, so a run that is going on
+        # meanwhile only adds items to the queue that the log read here does not name.
+        events = events_of_run(run_dir)
+        if not events:
+            return _fail("no run-event log in the run directory", run_dir=str(args.run_dir))
+        found = review_run(events, read_queue(run_dir))
+    except OrchestratorError as exc:
+        return _fail(str(exc), **exc.context)
+    if args.json:
+        _print(review_json(found))
+    else:
+        print(review_text(found))
     return 0
 
 
