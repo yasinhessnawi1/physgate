@@ -157,3 +157,20 @@ def test_a_relation_s_quantity_in_capitals_is_refused(
     told = rf"{name} shadows {shadowed} \(nearest [^)]*{shadowed}"
     with pytest.raises(ProposalRefusedError, match=told):
         read_proposals(root, base, commit, tmp_path / "graph", role="electrical")
+
+
+@pytest.mark.parametrize("where", ["name", "edge"])
+def test_a_proposal_holding_half_a_character_is_refused(
+    repo: tuple[Path, str], tmp_path: Path, where: str
+) -> None:
+    """The store would write it, and no reader could take the journal back."""
+    root, base = repo
+    path = ".physgate/proposals/electrical.driver.json"
+    payload = _node("logic_\ud800" if where == "name" else "logic_voltage")
+    if where == "edge":
+        payload["constrains"] = ["electrical.\ud800"]
+    text = json.dumps(payload)
+    assert "\\ud800" in text  # an escape: the file itself is plain ASCII
+    commit = _commit(root, {path: text}, "proposal")
+    with pytest.raises(ProposalRefusedError, match="lone surrogate"):
+        read_proposals(root, base, commit, tmp_path / "graph", role="electrical")

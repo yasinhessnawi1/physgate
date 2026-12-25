@@ -381,6 +381,15 @@ def _content_refusal(
         raise ProposalRefusedError(problem, path, INVALID)
 
 
+def _holds_half_a_character(payload: object) -> bool:
+    """Whether any text in parsed JSON holds a lone surrogate, which UTF-8 cannot carry."""
+    try:
+        json.dumps(payload, ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
 def read_proposals(
     repo: Path,
     base: str,
@@ -426,6 +435,14 @@ def read_proposals(
             payload = json.loads(raw)
         except json.JSONDecodeError:
             raise ProposalRefusedError(f"{change.path} is not JSON", change.path, INVALID) from None
+        # An escape can spell half a character, which no text holds: the store would write it and
+        # no reader could take the journal back, so the gate would have no graph to judge.
+        if _holds_half_a_character(payload):
+            raise ProposalRefusedError(
+                f"{change.path} holds a character that is not valid UTF-8 (a lone surrogate)",
+                change.path,
+                INVALID,
+            )
         if not isinstance(payload, dict) or payload.get("id") != named["id"]:
             raise ProposalRefusedError(
                 f"{change.path} is not one whole node named for its file", change.path, INVALID
