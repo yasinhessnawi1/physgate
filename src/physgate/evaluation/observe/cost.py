@@ -87,10 +87,12 @@ from physgate.orchestrator.events import (
     TokensUsed,
     planned_subtasks,
 )
+from physgate.orchestrator.exceptions import RunStateError
+from physgate.orchestrator.managed import policy_limits_change
 from physgate.orchestrator.protocols import Usage
-from physgate.orchestrator.replay import replay
+from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig
-from physgate.orchestrator.session_ends import halted_with
+from physgate.orchestrator.session_ends import halted_with, open_sessions
 
 PRICES = Path(__file__).resolve().parent / "prices"
 
@@ -868,28 +870,85 @@ def _append(path: Path, line: TrendLine, known: dict[str, str] | None) -> None:
         os.fsync(out.fileno())
 
 
-#: The steps a run is over at: nothing more of it runs unless a person orders more. A halted run
-#: is resumed, one that waits goes on, and one that owes a restart spends on it.
+#: The steps a run is over at: nothing more of it runs unless a person orders more. One that
+#: waits goes on, and one that owes a restart spends on it. A halted run is over only where no
+#: resume and no person can lift its halt (:func:`_ended_for_good`).
 OVER = frozenset({"done", "unrun", "escalated"})
 
 
+def _a_person_may_resolve(state: RunState) -> bool:
+    """Whether the record supports a person's resolution of the incident the run halted on.
+
+    As ``physgate incident resolve`` and the replay hold it: one incident alone, of an account
+    whose figures one line settles, or of a session's end under other policy limits. Asked of
+    the record and not of the files the command shows a person, which may be put back.
+    """
+    # Imported here: the command's module opens a run's record, which no reader of a cost does.
+    from physgate.orchestrator.incident import unreconciled_shown
+
+    incident = state.incident
+    if incident is None or state.open_incidents != [incident]:
+        return False
+    if incident.cause == "account_unreconciled":
+        try:
+            return unreconciled_shown(state) is not None
+        except RunStateError:
+            return False
+    sub = state.subtasks.get(incident.subtask_id or "")
+    ended = sub.attempts[-1].session if sub is not None and sub.attempts else None
+    return (
+        incident.cause == "managed_settings_changed"
+        and ended is not None
+        and incident.detail
+        == policy_limits_change(state.policy_baseline, ended.policy_limits_sha256)
+    )
+
+
+def _ended_for_good(state: RunState) -> bool:
+    """Whether the run is halted, and neither a resume nor a person's word ever lifts the halt.
+
+    A plan call that failed, a full disk, or an incident no command resolves.
+    """
+    halted = state.halted
+    if halted is None or state.halt_resumable():
+        return False
+    return halted.reason != "incident" or not _a_person_may_resolve(state)
+
+
 def require_over(run_dir: Path) -> None:
-    """Refuse a run that will spend more, before its cost is put on a trend.
+    """Refuse a run that may spend more, before its cost is put on a trend.
 
     The trend holds one line per run at a sheet's prices and names the run by its manifest,
     which is the same before and after a resume: a line written too early stays, too low, and
-    the whole one is then refused as a repeat.
+    the whole one is then refused as a repeat. A run whose halt nothing can lift spends no
+    more, so its line is whole, unless a session it started has no end on the log.
 
     Raises:
-        TrendError: the run halted, waits, or has more to do.
+        TrendError: the run waits, has more to do, or halted where a resume or a person may
+            still take it on; or it ended for good with a session that has no end on its log.
     """
-    step = replay(read_run_events(run_dir)).next_step().kind
-    if step not in OVER:
+    events = read_run_events(run_dir)
+    state = replay(events)
+    step = state.next_step().kind
+    if step in OVER:
+        return
+    if step == "halted" and _ended_for_good(state):
+        # A process killed as it wrote the halt leaves one, and no resume reads it any more.
+        left = open_sessions(events, run_dir)
+        if not left:
+            return
         msg = (
-            "the run is not over, and a trend keeps one line per run: its cost so far is "
-            "printed without a trend to append to"
+            "the run ended for good, and a session it started has no end on its log, so not all "
+            "it spent may be there: its cost could be too low on the trend, and is printed "
+            "without one to append to"
         )
-        raise TrendError(msg, run_dir=str(run_dir), next_step=step)
+        named = ", ".join(one.session_id for one in left)
+        raise TrendError(msg, run_dir=str(run_dir), sessions=named)
+    msg = (
+        "the run is not over, and a trend keeps one line per run: its cost so far is "
+        "printed without a trend to append to"
+    )
+    raise TrendError(msg, run_dir=str(run_dir), next_step=step)
 
 
 def append_cost_line(path: Path, line: CostLine, *, known: dict[str, str] | None = None) -> None:

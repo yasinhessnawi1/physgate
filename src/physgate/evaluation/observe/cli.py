@@ -88,7 +88,8 @@ def _cost(args: argparse.Namespace) -> int:
     bound is a finding about the run's cost, recorded on its line, not a reason to keep
     no line. A lower bound is also said on standard error, with the calls it is short by, and
     those whose difference from the binary's figure their unread cache writes explain. A run
-    that is not over is priced and not appended: a trend keeps one line per run.
+    that is not over is priced and not appended: a trend keeps one line per run. One whose halt
+    nothing can lift is over.
     """
     if args.append is not None:
         require_over(args.run_dir)

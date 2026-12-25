@@ -48,8 +48,10 @@ or when the line is a lower bound (`lower_bound`: a call's cache lifetime was no
 read, or its result was not reached, as a review's is when no `--review-root` names
 where it ran); a lower bound is said on standard error too, with the calls it is
 short by. The line, with what it found named, is printed and appended either way.
-Only a run that is over is appended: a halted or waiting run is refused with `--append`,
-since a trend holds one line per run, and printed without it.
+Only a run that is over is appended: one that waits, or halted where a resume or a person may
+still take it on, is refused with `--append`, since a trend holds one line per run, and printed
+without it. A run whose halt nothing can lift (a failed plan call, a full disk, an incident no
+command resolves) is over, unless a session it started has no end on the log.
 
 ## Reproduction
 

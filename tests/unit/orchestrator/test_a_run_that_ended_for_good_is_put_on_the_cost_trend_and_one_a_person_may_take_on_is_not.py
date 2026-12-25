@@ -1,0 +1,155 @@
+"""A run whose halt nothing can lift is over, and its cost may be put on the trend.
+
+The trend takes a run once, when it spends no more. Any halted run used to be refused, and one
+that ended for good (its stream tampered with, its account past settling, its disk full) for ever,
+with words that said it was not over. A run that a resume or a person may still take on is
+refused as before, and which those are is held here to what the command that resolves an incident
+takes and to what a resume refuses.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from design_review_rig import outcome_of
+from loop_fakes import FakeDispatcher, Rig
+from test_a_change_of_policy_limits_is_resolved_on_the_record import BEFORE
+from test_a_change_of_policy_limits_is_resolved_on_the_record import _rig as limits_rig
+from unreconciled_rig import STREAM_BYTES, UnreconciledDispatcher, drive, rig
+
+from physgate.evaluation.observe.cost import require_over
+from physgate.evaluation.observe.exceptions import TrendError
+from physgate.orchestrator.exceptions import RunStateError
+from physgate.orchestrator.incident import record_resolution
+
+#: Limits with a restriction gone: never the rule's to resolve, so a person's.
+LOOSER = json.dumps({"restrictions": {}}).encode()
+
+
+def _account(root: Path, *, short: bool = False) -> Rig:
+    made = rig(root, "halt", dispatcher=UnreconciledDispatcher(short=short))
+    sdir = root / "sessions" / "sess-1"
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / "stdout.jsonl").write_bytes(STREAM_BYTES)
+    return made
+
+
+#: Runs halted on an incident that the command for it resolves.
+FOR_A_PERSON: dict[str, Callable[[Path], Rig]] = {
+    "an account one line settles": _account,
+    "other policy limits": lambda root: limits_rig(root, {1: LOOSER}),
+}
+#: Runs halted on an incident that no command resolves.
+FOR_NOBODY: dict[str, Callable[[Path], Rig]] = {
+    "an account no line settles": lambda root: _account(root, short=True),
+    "a tampered stream": lambda root: rig(
+        root, "halt", dispatcher=FakeDispatcher(tampered={1: "a forged tail"})
+    ),
+    "other managed settings": lambda root: rig(
+        root, "halt", dispatcher=FakeDispatcher(drift={1: "remote managed settings were delivered"})
+    ),
+    "other policy limits beside other settings": lambda root: limits_rig(
+        root, {1: LOOSER}, drift={1: "remote managed settings were delivered"}
+    ),
+}
+
+
+def _refused(run_dir: Path) -> TrendError | None:
+    try:
+        require_over(run_dir)
+    except TrendError as refused:
+        return refused
+    return None
+
+
+def _resolve(run_dir: Path) -> None:
+    record_resolution(
+        run_dir,
+        by="a person",
+        reason="read by hand",
+        confirm=lambda _: "yes",
+        notice=lambda _: None,
+    )
+
+
+@pytest.mark.parametrize("case", FOR_NOBODY)
+def test_a_run_halted_on_an_incident_nobody_may_resolve_is_over(tmp_path: Path, case: str) -> None:
+    made = FOR_NOBODY[case](tmp_path)
+    assert drive(made) == "halted"
+    refused = _refused(tmp_path)
+    assert refused is None, f"nothing can take the run on, and its cost is refused: {refused}"
+    # What says that nothing can: the command that resolves an incident, and the resume.
+    assert isinstance(outcome_of(lambda: _resolve(tmp_path)), RunStateError)
+    assert isinstance(outcome_of(lambda: drive(made, resume=True)), RunStateError)
+
+
+@pytest.mark.parametrize("case", FOR_A_PERSON)
+def test_a_run_halted_on_an_incident_a_person_may_resolve_is_not_over(
+    tmp_path: Path, case: str
+) -> None:
+    made = FOR_A_PERSON[case](tmp_path)
+    assert drive(made) == "halted"
+    refused = _refused(tmp_path)
+    assert refused is not None and refused.context["next_step"] == "halted"
+    # Nor once it is resolved, when a resume takes it on; it is over once that has ended.
+    _resolve(tmp_path)
+    assert _refused(tmp_path) is not None
+    assert outcome_of(lambda: drive(made, resume=True)) in ("done", "halted")
+
+
+def test_limits_gone_from_the_disk_leave_the_run_a_person_s(tmp_path: Path) -> None:
+    """The record still supports the resolution, and the file may be put back."""
+    limits = tmp_path / "decomposition" / "config" / "policy-limits.json"
+    assert drive(FOR_A_PERSON["other policy limits"](tmp_path)) == "halted"
+    limits.unlink()
+    assert isinstance(outcome_of(lambda: _resolve(tmp_path)), RunStateError)
+    assert _refused(tmp_path) is not None
+    limits.write_bytes(BEFORE)
+    _resolve(tmp_path)
+
+
+def _halted_after_its_session(root: Path, reason: str) -> None:
+    """The run as far as its first session's end, then a halt for ``reason``."""
+    assert drive(rig(root, "halt", dispatcher=FakeDispatcher())) == "done"
+    log = root / "events.jsonl"
+    kept = log.read_bytes().splitlines(keepends=True)
+    ended = next(i for i, raw in enumerate(kept) if json.loads(raw)["kind"] == "session_ended")
+    last = json.loads(kept[ended])
+    halt = {k: last[k] for k in ("ts", "run_id", "gate_mode")}
+    halt |= {"seq": last["seq"] + 1, "kind": "halted", "reason": reason, "detail": "it stopped"}
+    log.write_bytes(b"".join(kept[: ended + 1]) + json.dumps(halt).encode() + b"\n")
+
+
+@pytest.mark.parametrize(
+    ("reason", "over"),
+    [
+        ("disk_full", True),
+        ("infrastructure_exhausted", False),
+        ("credential_refused", False),
+        ("os_layer_unavailable", False),
+    ],
+)
+def test_a_halt_a_resume_goes_on_from_is_no_end_and_any_other_is(
+    tmp_path: Path, reason: str, over: bool
+) -> None:
+    _halted_after_its_session(tmp_path, reason)
+    assert (_refused(tmp_path) is None) is over
+
+
+def test_a_run_that_ended_for_good_with_a_session_left_open_is_refused_saying_so(
+    tmp_path: Path,
+) -> None:
+    """No resume reads the session any more, so the figure may stay too low."""
+    _halted_after_its_session(tmp_path, "disk_full")
+    log = tmp_path / "events.jsonl"
+    *kept, halt = map(json.loads, log.read_bytes().splitlines())
+    lost = {k: halt[k] for k in ("ts", "run_id", "gate_mode")}
+    lost |= {"kind": "session_spawned", "session_id": "lost-1", "pid": 7, "started": "then"}
+    lines = [*kept, lost | {"seq": halt["seq"]}, halt | {"seq": halt["seq"] + 1}]
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    refused = _refused(tmp_path)
+    assert refused is not None and "not over" not in str(refused)
+    assert refused.context["sessions"] == "lost-1"
