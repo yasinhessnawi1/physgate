@@ -114,6 +114,8 @@ def test_the_record_binds_the_image_to_every_source_it_was_built_from(
         "[platformio]\nboards_dir = src",
         "[other]\nbuild_flags = -Wall",
         "[DEFAULT]\nextra_scripts = pre:plant.py",
+        # Even an allowed option: PlatformIO knows no section that sets it for all.
+        "[DEFAULT]\nboard = micro",
         "no configuration",
     ],
 )
