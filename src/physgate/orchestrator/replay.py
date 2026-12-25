@@ -3266,6 +3266,11 @@ class RunState:
         if not settled:
             _refuse("a resolution of an account follows the line that settles its difference")
         self.account_resolved = event
+        if self.design_review is not None and not any(s.attempts for s in self.subtasks.values()):
+            # The plan's review's account, before anything was dispatched: a resume names an
+            # attempt it takes over, and there is none, so the resolution itself ends the halt.
+            self.halted = None
+            self.open_incidents, self.ruled = [], None
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
         """Take a resolution: from the baseline as it stands, of the one change it names.
