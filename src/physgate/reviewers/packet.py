@@ -69,6 +69,10 @@ reviewer judges the work without another session's free text in it.
   it was handed as a merge revised it, which it read in place of its worktree's older copy: the
   export above is the attempt's commit and holds that older copy. Built by code from the run's
   record; no session's text. Absent for every other attempt.
+- ``disputes-withdrawn.md``: for an attempt of a subtask that took back a dispute of a cross node's
+  value after a ruling, one line per quantity with the value disputed and the value the graph
+  holds, built by code from the run's record; never the dispute's reason. Absent for every other
+  attempt.
 - ``parts-NN-of-MM.md``: for an attempt of a run whose decisions named parts, the parts record its
   session read, rendered from the record its release line named (``orchestrator.parts_reading``:
   a person's words cleaned, capped and fenced as data), each file held to its digest. Absent for
@@ -147,6 +151,7 @@ from physgate.orchestrator.git import (
 )
 from physgate.orchestrator.protocols import (
     Artefact,
+    DisputeWithdrawn,
     InterfacesIssued,
     IssuedSpec,
     IssuedState,
@@ -313,6 +318,7 @@ INTEGRATION_STATE_NAME = "integration_state.md"
 FOLLOWED_NAME = "interface-followed.md"
 INTERFACES_ISSUED_NAME = "interfaces-as-issued.md"
 ASSUMPTIONS_NAME = "assumptions-stated.md"
+WITHDRAWN_NAME = "disputes-withdrawn.md"
 KNOWLEDGE_NAME = "knowledge"
 RECORD_NAME = "packet.json"
 
@@ -395,6 +401,9 @@ class Packet(BaseModel):
     #: that admits them. Left out of the record when absent, so every other packet reads and
     #: hashes as before.
     assumptions_sha256: Sha256 | None = None
+    #: The digest of ``disputes-withdrawn.md``, for an attempt whose subtask took back a dispute.
+    #: Left out of the record when absent, so every other packet reads and hashes as before.
+    withdrawn_sha256: Sha256 | None = None
     #: Each file the parts record is rendered to, by name and digest, for an attempt of a run
     #: whose decisions named parts. Left out of the record when empty, so every other packet
     #: reads and hashes as before.
@@ -445,6 +454,8 @@ class Packet(BaseModel):
             data.pop("interfaces_issued_sha256", None)
         if self.assumptions_sha256 is None:
             data.pop("assumptions_sha256", None)
+        if self.withdrawn_sha256 is None:
+            data.pop("withdrawn_sha256", None)
         if not self.parts_record_sha256:
             data.pop("parts_record_sha256", None)
         if self.earlier_sha256 is None:
@@ -1798,6 +1809,34 @@ def assumptions_text(
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+def withdrawn_text(withdrawn: tuple[DisputeWithdrawn, ...]) -> bytes:
+    """What the reviewer is shown of the disputes a subtask took back: both values, no reason.
+
+    Built by code from the run's record, one line per quantity, each id, value and unit in the
+    form integration's issued state gives them: no word a session wrote is shown.
+    """
+    # Read here: the module reads this package's own.
+    from physgate.orchestrator import integration_state as render
+    from physgate.orchestrator.repair import quantity_named
+
+    lines = [
+        "# Disputes this subtask withdrew",
+        "",
+        "The harness built this file from the run's record. This subtask disputed each value "
+        "below, which sizing wrote on a cross node of the design graph, and took the dispute back "
+        "after a ruling. Judge whether the module works at the value the graph holds.",
+        "",
+    ]
+    lines += [
+        f"- Node {render.held(one.held.node_id)}, quantity {quantity_named(one.held.name)}: "
+        f"disputed at attempt {one.attempt} as "
+        f"{render.measure(one.disputed.value, one.disputed.unit)}, then withdrawn. The graph "
+        f"holds {render.measure(one.held.value, one.held.unit)}."
+        for one in withdrawn
+    ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 def interfaces_issued_text(issued: InterfacesIssued) -> bytes:
     """What the reviewer is shown of the interfaces an attempt's last session was issued.
 
@@ -1966,6 +2005,15 @@ def build_packet(
         (read / ASSUMPTIONS_NAME).write_bytes(stated)
         stated_digest = _digest(stated)
         reading.append(read / ASSUMPTIONS_NAME)
+    withdrawn_digest = None
+    if artefact.withdrawn:
+        taken_back = withdrawn_text(artefact.withdrawn)
+        if not fits_one_read(taken_back):
+            msg = "the disputes the subtask withdrew are longer than one read shows whole"
+            raise PacketError(msg, bytes=str(len(taken_back)))
+        (read / WITHDRAWN_NAME).write_bytes(taken_back)
+        withdrawn_digest = _digest(taken_back)
+        reading.append(read / WITHDRAWN_NAME)
     order_digest = None
     if artefact.ordered_by_person is not None:
         order = person_order_text(artefact.ordered_by_person)
@@ -2029,6 +2077,7 @@ def build_packet(
         followed_sha256=followed_digest,
         interfaces_issued_sha256=issued_interfaces_digest,
         assumptions_sha256=stated_digest,
+        withdrawn_sha256=withdrawn_digest,
         parts_record_sha256=parts_digests,
         earlier_sha256=_digest(earlier.data) if earlier.data else None,
         earlier_parts=earlier_parts,
@@ -2214,6 +2263,7 @@ def check_parts(packet: Packet, *, repo: Path, base_commit: str) -> None:
     _check_followed(packet, artefact, read)
     _check_interfaces_issued(packet, artefact, read)
     _check_assumptions(packet, artefact, read)
+    _check_withdrawn(packet, artefact, read)
     _check_parts_record(packet, artefact, read)
     _check_copies(packet, artefact, read, Path(repo))
     # The listing names every file under ``read/`` as it stands now, and nothing else.
@@ -2446,6 +2496,21 @@ def _check_assumptions(packet: Packet, artefact: Artefact, read: Path) -> None:
     found = _digest(path.read_bytes()) if path.is_file() else None
     if packet.assumptions_sha256 != expected or found != expected:
         msg = "the assumptions the attempt stated are missing or are not the attempt's"
+        raise PacketError(msg, read=str(read))
+
+
+def _check_withdrawn(packet: Packet, artefact: Artefact, read: Path) -> None:
+    """Hold ``disputes-withdrawn.md`` to what the attempt carries: there exactly when it does."""
+    path = read / WITHDRAWN_NAME
+    if not artefact.withdrawn:
+        if packet.withdrawn_sha256 is not None or path.exists():
+            msg = "the packet shows withdrawn disputes for an attempt that carries none"
+            raise PacketError(msg, read=str(read))
+        return
+    expected = _digest(withdrawn_text(artefact.withdrawn))
+    found = _digest(path.read_bytes()) if path.is_file() else None
+    if packet.withdrawn_sha256 != expected or found != expected:
+        msg = "the withdrawn disputes are missing or are not the ones the attempt carries"
         raise PacketError(msg, read=str(read))
 
 
