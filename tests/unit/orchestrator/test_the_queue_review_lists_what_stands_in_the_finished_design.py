@@ -21,6 +21,7 @@ from typing import Any, get_args
 
 import plan_hold_rig
 import pytest
+from arbitration_runs import CLOSING as SIZED_AGAIN
 from arbitration_runs import RAIL, TWO, dispute, resume, rig_of
 from arbitration_runs import run as drive_disputes
 from loop_fakes import (
@@ -60,6 +61,9 @@ from test_a_drawing_s_release_item_is_listed_after_its_run_s_end_and_the_run_ope
 from test_a_failing_line_s_item_is_listed_after_its_run_s_end_and_the_run_opened_again_is_as_it_was import (  # noqa: E501
     BOUND as BOM_LINE,
 )
+from test_a_follow_up_after_the_closing_pass_is_recorded_and_replayed_as_the_record_owes import (
+    slice_rig,
+)
 from test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing import (
     DRIVE,
     FW,
@@ -86,6 +90,7 @@ from test_choosing_the_domain_s_value_waits_for_the_closing_pass_and_returns_to_
 
 from physgate import roles
 from physgate.cli import main
+from physgate.orchestrator import decisions as decisions_module
 from physgate.orchestrator.autonomy import LEVEL5_BY, decide_open_items, unapproved_modules
 from physgate.orchestrator.budget import REPAIR_BUDGET
 from physgate.orchestrator.events import DecisionTaken, Merged, read_events
@@ -126,6 +131,7 @@ from physgate.orchestrator.queue_review import (
 )
 
 YASIN = Decider("person", "yasin")
+CONTROL_FOLDER = f"modules/{CONTROL}"
 DRIVE_SIGN_OFF = f"run-1-SIGNOFF-{DRIVE}"
 
 
@@ -439,9 +445,18 @@ def test_values_a_person_turned_down_are_never_said_to_be_signed(tmp_path: Path)
     run_dir = rig.run_dir
     rig.dispatcher.during[3] = lambda: decides(run_dir, "reject", NOTE, item_id=FIRST)
     driven(journal_start(rig))
-    assert said(reviewed(run_dir)) == [
-        "The values of modules/c1 were turned down, and one fix was ordered."
+    found = reviewed(run_dir)
+    assert said(found) == [
+        "The values of modules/c1 were turned down, and one fix was ordered. The fix did not "
+        "merge, so the values turned down are still in the design."
     ]
+    assert (found.not_in_design, found.earlier_version) == ((), (CONTROL_FOLDER,))
+    # Read while the fix is being made: how it ends is not known, and nothing is said of it.
+    events = read_events(run_dir / "events.jsonl")
+    ended = next(e for e in events if e.kind == "sign_off_fix_ended")
+    during = review_run(events[: ended.seq], read_queue(run_dir))
+    assert said(during) == ["The values of modules/c1 were turned down, and one fix was ordered."]
+    assert during.earlier_version == (CONTROL_FOLDER,)
     # With the fix spent on the first, a reject of the next item changes nothing.
     rig, _ = journal_rig(tmp_path / "spent")
     spent = rig.run_dir
@@ -572,6 +587,27 @@ def test_a_choice_of_the_held_value_that_left_no_attempt_says_the_task_ended(
     ]
     assert counted(found) == {"points": REPAIR_BUDGET}
     assert found.not_in_design == ("modules/s1",)
+
+
+@pytest.mark.parametrize(
+    ("position", "outcome"),
+    [
+        ("sizing", "The held value was kept, and the task ended"),
+        ("domain", "The stated value was chosen but never written, and the task ended"),
+    ],
+)
+def test_a_choice_whose_order_was_too_long_says_which_value_was_chosen_and_why_the_task_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, position: str, outcome: str
+) -> None:
+    rig = rig_of(tmp_path / "run")
+    drive_disputes(rig, plan=SIZED_AGAIN)
+    monkeypatch.setattr(decisions_module, "fits_one_read", lambda data: False)
+    chose(rig.run_dir, position)
+    resume(rig)
+    first = reviewed(rig.run_dir).look_first[0]
+    assert first.said.split("held 3 A. ")[1] == (
+        f"{outcome}: the order for the next session was too long for its reviewer to read whole."
+    )
 
 
 def test_a_person_s_choice_of_the_module_s_value_is_listed(tmp_path: Path) -> None:
@@ -847,6 +883,22 @@ def test_a_module_that_merged_before_is_never_said_to_be_missing(
     text = review_text(found)
     assert "ONLY AN EARLIER VERSION IS IN THE DESIGN: modules/drive" in text
     assert "NOT IN THE DESIGN: modules/integration" in text
+
+
+@pytest.mark.parametrize("verdict", ["fail", "pass"])
+def test_a_follow_up_that_did_not_merge_leaves_an_earlier_version_and_no_item_says_so(
+    tmp_path: Path, verdict: str
+) -> None:
+    # Sizing's closing pass changed a value the module is built on. The fourth review is of the
+    # module's follow-up; whatever it says, the task is done and the queue holds nothing.
+    rig = slice_rig(tmp_path)
+    rig.reviewer = FakeReviewer(verdicts=["pass", "pass", "pass", verdict])
+    assert drive_disputes(rig, plan=SIZED_AGAIN) == "done"
+    found = reviewed(rig.run_dir)
+    assert (found.look_first, found.open_items, found.not_in_design) == ((), (), ())
+    assert found.earlier_version == (("modules/s1",) if verdict == "fail" else ())
+    heading = "ONLY AN EARLIER VERSION IS IN THE DESIGN: modules/s1"
+    assert (heading in review_text(found)) == (verdict == "fail")
 
 
 def test_a_restarted_module_that_merged_is_not_said_to_be_missing_or_earlier(

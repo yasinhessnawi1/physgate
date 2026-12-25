@@ -41,7 +41,7 @@ from physgate.orchestrator.queue import (
     QueueSource,
     QueueView,
 )
-from physgate.orchestrator.replay import AttemptState, RunState
+from physgate.orchestrator.replay import AttemptState, RunState, SubtaskState, sign_off_fixing
 
 #: The form ``--json`` prints; a change of its fields or their meaning is another number.
 FORMAT = "physgate.queue-review/1"
@@ -369,6 +369,23 @@ def _contract_point(run: _Run, taken: DecisionTaken, by: Decider) -> Point:
     return Point("contract", about, (taken.item_id,), said, None, by)
 
 
+def _ended_unmerged(sub: SubtaskState) -> bool:
+    """Whether the task is done and its last attempt did not merge, so an earlier merge stands.
+
+    So ends a follow-up after sizing's closing pass, and a rejected sign-off's one fix, that was
+    not accepted: the task counts as done again, and no queue item says that the work is missing.
+    """
+    return sub.status == "done" and bool(sub.attempts) and sub.attempts[-1].merged is None
+
+
+def _fix_unmerged(run: _Run, taken: DecisionTaken) -> bool:
+    """Whether the one fix this reject of a sign-off ordered has ended without a merge."""
+    sub = run.state.subtasks[run.state.sign_offs[taken.item_id].module]
+    ordered = sub.sign_off_fixed
+    named = ordered is not None and ordered.item_id == taken.item_id
+    return named and sign_off_fixing(sub) and _ended_unmerged(sub)
+
+
 def _sign_off_point(
     run: _Run, taken: DecisionTaken, by: Decider, overruled: Iterable[Merged]
 ) -> Point:
@@ -382,6 +399,8 @@ def _sign_off_point(
     if taken.verb == "reject":
         then = "one fix was ordered" if taken.acts else "nothing was changed"
         said = f"The values of {folder} were turned down, and {then}."
+        if _fix_unmerged(run, taken):
+            said += " The fix did not merge, so the values turned down are still in the design."
     elif taken.acts:
         over = ", on work its review did not pass" if unpassed else ""
         said = f"The values of {folder} were signed{over}."
@@ -394,10 +413,21 @@ def _dispute_outcome(taken: DecisionTaken) -> str:
     """What a decision on a dispute did with the two values.
 
     Only a choice acts on a dispute: the stated value's has sizing write it, and the held one's
-    orders another attempt or, where none is left, ends the task.
+    orders another attempt or, where none is left, ends the task. Either choice ends the task
+    where the order it would give is too long for the next session's reviewer to read whole.
     """
     if not taken.acts:
         return "The decision was only recorded."
+    if taken.order_too_long:
+        chosen = (
+            "The stated value was chosen but never written"
+            if taken.position == "domain"
+            else "The held value was kept"
+        )
+        return (
+            f"{chosen}, and the task ended: the order for the next session was too long for its "
+            "reviewer to read whole."
+        )
     if taken.effect == "resize":
         return "The stated value was chosen."
     if taken.effect == "end_subtask":
@@ -460,13 +490,17 @@ def _unmerged(run: _Run) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The module folders with work not merged: those of which nothing is, then the others.
 
     A module that merged and was opened again keeps its earlier merge in the design whatever
-    becomes of the later attempt, so it is never said to be missing.
+    becomes of the later attempt, so it is never said to be missing. A task can be done and its
+    last attempt not merged (:func:`_ended_unmerged`): that is an earlier version too.
     """
     nothing: list[str] = []
     earlier: list[str] = []
     for folder in run.folders():
         subs = [s for s in run.state.subtasks.values() if s.plan.module_dir == folder]
-        if any(sub.status not in ("done", "superseded", "removed") for sub in subs):
+        if any(
+            sub.status not in ("done", "superseded", "removed") or _ended_unmerged(sub)
+            for sub in subs
+        ):
             (earlier if run.merges(folder) else nothing).append(folder)
     return tuple(nothing), tuple(earlier)
 
