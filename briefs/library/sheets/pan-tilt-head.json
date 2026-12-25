@@ -1,0 +1,110 @@
+{"format": "physgate.brief_sheet/1", "id": "pan-tilt-head",
+ "brief": {"path": "experiments/R-GEN-01/briefs/pan_tilt.md", "sha256": "9ed47f1ceefb5907163ea85ea1cba14e25df2ccd358814e84e3d55027d87c415"},
+ "sets": {"axis": ["pan", "tilt"], "pan side": ["one side", "other side"]},
+ "criteria": {
+  "1": {"clauses": [
+    {"id": "1a", "shown_by": "value", "quantity": "overall motor-to-output gear ratio", "quote": "110.25 ± 0.5 %", "limit": {"op": "within", "value": 110.25, "unit": "1", "tolerance": {"value": 0.5, "unit": "percent"}}, "reads": "not_negative", "each": "axis"},
+    {"id": "1b", "shown_by": "reader", "what": "the named motor and the kit's gear stage on each axis", "quote": "one 50:1 Micro Metal Gearmotor HPCB 6V with extended motor shaft through one of the kit's 45:21 plastic gear stages"}],
+   "other_numbers": []},
+  "2": {"clauses": [
+    {"id": "2a", "shown_by": "reader", "what": "each motor stays in its seat over the sensors", "quote": "shall stay in the seat"}],
+   "other_numbers": []},
+  "3": {"clauses": [
+    {"id": "3a", "shown_by": "value", "quantity": "nominal pack voltage", "quote": "7.2 V ± 0 V", "limit": {"op": "within", "value": 7.2, "unit": "V", "tolerance": {"value": 0, "unit": "V"}}, "reads": "not_negative", "once": "there is one pack"},
+    {"id": "3b", "shown_by": "reader", "what": "six AA NiMH cells in the kit's compartment", "quote": "six AA NiMH cells"}],
+   "other_numbers": [{"quote": "6 cells × 1.2 V", "why": "how 7.2 V is made up"}]},
+  "4": {"clauses": [
+    {"id": "4a", "shown_by": "value", "quantity": "supply voltage the performance is judged at", "quote": "7.2 V ± 0 V", "limit": {"op": "within", "value": 7.2, "unit": "V", "tolerance": {"value": 0, "unit": "V"}}, "reads": "not_negative", "once": "there is one pack"},
+    {"id": "4b", "shown_by": "reader", "what": "every performance criterion is judged at that voltage", "quote": "Every performance criterion of this brief"}],
+   "other_numbers": [{"quote": "criterion 3", "why": "names another criterion"}]},
+  "5": {"clauses": [
+    {"id": "5a", "shown_by": "value", "quantity": "largest commanded duty", "quote": "a duty of 0.75 (dimensionless)", "limit": {"op": "<=", "value": 0.75, "unit": "1"}, "reads": "magnitude", "once": "one limit holds for every motor command"}],
+   "other_numbers": [{"quote": "300 of the motor driver's 400 PWM counts", "why": "the same limit, in counts"}]},
+  "6": {"clauses": [
+    {"id": "6a", "shown_by": "value", "quantity": "stall current at the largest average voltage commanded", "quote": "shall not exceed 1.8 A", "limit": {"op": "<=", "value": 1.8, "unit": "A"}, "reads": "not_negative", "each": "axis"}],
+   "other_numbers": [{"quote": "at the limit of criterion 5 it is 7.2 V × 0.75 (dimensionless) / 4.000 Ω = 1.35 A, where 4.000 Ω is the motor's 6 V over its 1.5 A stall current at 6 V", "why": "the brief's own derivation"}]},
+  "7": {"clauses": [
+    {"id": "7a", "shown_by": "value", "quantity": "motor current while holding, worst pose", "quote": "at most 0.3375 A", "limit": {"op": "<=", "value": 0.3375, "unit": "A"}, "reads": "magnitude", "each": "axis"}],
+   "other_numbers": [{"quote": "no more than 25 %", "why": "the same limit, as a share"}]},
+  "8": {"clauses": [
+    {"id": "8a", "shown_by": "value", "quantity": "largest torque on the gearmotor's output shaft at any instant", "quote": "less than 0.196 N*m", "limit": {"op": "<", "value": 0.196, "unit": "N*m"}, "reads": "magnitude", "each": "axis"}],
+   "other_numbers": [{"quote": "45:21 stage", "why": "names the gear stage"}, {"quote": "2 kg·cm", "why": "the same limit, in the maker's unit"}]},
+  "9": {"clauses": [
+    {"id": "9a", "shown_by": "reader", "what": "the named camera, its lens, size and field of view", "quote": "one Raspberry Pi Camera Module 3 with the standard lens, whose board is 25 × 24 mm and 11.5 mm tall, and whose field of view is 66° horizontally and 41° vertically"}],
+   "other_numbers": []},
+  "10": {"clauses": [
+    {"id": "10a", "shown_by": "value", "quantity": "payload the tilt axis is sized for", "quote": "a payload of 0.050 kg", "limit": {"op": ">=", "value": 0.05, "unit": "kg"}, "reads": "not_negative", "once": "there is one payload"},
+    {"id": "10b", "shown_by": "value", "quantity": "distance of the payload's centre of mass from the tilt axis", "quote": "at most 0.030 m", "limit": {"op": "<=", "value": 0.03, "unit": "m"}, "reads": "magnitude", "once": "there is one payload"}],
+   "other_numbers": []},
+  "11": {"clauses": [
+    {"id": "11a", "shown_by": "reader", "what": "hole pattern, screws and clearance class; the brief states no tolerance", "quote": "four 2.2 mm mounting holes, 21.0 mm apart along the board's 25 mm side and 12.5 mm apart along its 24 mm side, with M2 screws"}],
+   "other_numbers": []},
+  "12": {"clauses": [
+    {"id": "12a", "shown_by": "reader", "what": "the cable reaches at every pose without stretch, fold or strain", "quote": "200 mm ribbon cable shall reach, without being stretched, folded or strained, from the camera to a fixed point on the head's base at every pose of criterion 13"}],
+   "other_numbers": []},
+  "13": {"clauses": [
+    {"id": "13a", "shown_by": "value", "quantity": "pan travel from home", "quote": "at least 90°", "limit": {"op": ">=", "value": 90, "unit": "deg"}, "reads": "magnitude", "each": "pan side"},
+    {"id": "13b", "shown_by": "value", "quantity": "tilt travel below level", "quote": "at least 30° below level", "limit": {"op": ">=", "value": 30, "unit": "deg"}, "reads": "magnitude", "once": "the tilt axis alone, one direction"},
+    {"id": "13c", "shown_by": "value", "quantity": "tilt travel above level", "quote": "at least 60° above level", "limit": {"op": ">=", "value": 60, "unit": "deg"}, "reads": "magnitude", "once": "the tilt axis alone, one direction"}],
+   "other_numbers": []},
+  "14": {"clauses": [
+    {"id": "14a", "shown_by": "value", "quantity": "encoder counts per output revolution", "quote": "1323 ± 1 counts", "limit": {"op": "within", "value": 1323, "unit": "count", "tolerance": {"value": 1, "unit": "count"}}, "reads": "not_negative", "each": "axis"},
+    {"id": "14b", "shown_by": "reader", "what": "both edges of both channels are counted", "quote": "both edges of both encoder channels, 12 counts per motor revolution"}],
+   "other_numbers": [{"quote": "(1322.9 from the ratio of criterion 1)", "why": "where the figure comes from"}]},
+  "15": {"clauses": [
+    {"id": "15a", "shown_by": "value", "quantity": "angle left after a move", "quote": "within 0.66°", "limit": {"op": "<=", "value": 0.66, "unit": "deg"}, "reads": "magnitude", "each": "axis"}],
+   "other_numbers": [{"quote": "1 % of the camera's horizontal field of view of criterion 9", "why": "where the figure comes from"}]},
+  "16": {"clauses": [
+    {"id": "16a", "shown_by": "value", "quantity": "settling time of a 90 deg pan step", "quote": "at most 1.0 s", "limit": {"op": "<=", "value": 1.0, "unit": "s"}, "reads": "not_negative", "once": "the criterion names the pan axis alone"},
+    {"id": "16b", "shown_by": "value", "quantity": "overshoot of a 90 deg pan step", "quote": "at most 2°", "limit": {"op": "<=", "value": 2, "unit": "deg"}, "reads": "magnitude", "once": "the criterion names the pan axis alone"}],
+   "other_numbers": [{"quote": "step of 90° on the pan axis", "why": "the test, not a limit"}, {"quote": "the band of criterion 15", "why": "names another criterion"}]},
+  "17": {"clauses": [
+    {"id": "17a", "shown_by": "value", "quantity": "phase margin of the position loop", "quote": "at least 30°", "limit": {"op": ">=", "value": 30, "unit": "deg"}, "reads": "signed", "each": "axis"}],
+   "other_numbers": []},
+  "18": {"clauses": [
+    {"id": "18a", "shown_by": "value", "quantity": "upward gain margin of the position loop", "quote": "at least 2 (6 dB)", "limit": {"op": ">=", "value": 2, "unit": "1"}, "reads": "not_negative", "each": "axis"}],
+   "other_numbers": []},
+  "19": {"clauses": [
+    {"id": "19a", "shown_by": "value", "quantity": "rate of the update that serves both axes", "quote": "100 Hz ± 1 %", "limit": {"op": "within", "value": 100, "unit": "Hz", "tolerance": {"value": 1, "unit": "percent"}}, "reads": "not_negative", "once": "the criterion names one update for both axes"}],
+   "other_numbers": []},
+  "20": {"clauses": [
+    {"id": "20a", "shown_by": "value", "quantity": "largest lateness of any update", "quote": "more than 1 ms later", "limit": {"op": "<=", "value": 1, "unit": "ms"}, "reads": "not_negative", "once": "the value is the largest over every update"}],
+   "other_numbers": [{"quote": "its 10 ms schedule", "why": "the schedule, not a limit"}]},
+  "21": {"clauses": [
+    {"id": "21a", "shown_by": "value", "quantity": "PWM frequency", "quote": "20 kHz ± 1 %", "limit": {"op": "within", "value": 20, "unit": "kHz", "tolerance": {"value": 1, "unit": "percent"}}, "reads": "not_negative", "each": "axis"},
+    {"id": "21b", "shown_by": "value", "quantity": "PWM full scale", "quote": "400 ± 0 counts", "limit": {"op": "within", "value": 400, "unit": "count", "tolerance": {"value": 0, "unit": "count"}}, "reads": "not_negative", "each": "axis"}],
+   "other_numbers": []},
+  "22": {"clauses": [
+    {"id": "22a", "shown_by": "value", "quantity": "time from the last edge to motor off", "quote": "at most 0.30 s", "limit": {"op": "<=", "value": 0.3, "unit": "s"}, "reads": "not_negative", "each": "axis"},
+    {"id": "22b", "shown_by": "reader", "what": "the motor is off when the duty and the still encoder say so", "quote": "a duty of more than 0.25 (dimensionless) and its encoder has counted no edge for 0.25 s"}],
+   "other_numbers": []},
+  "23": {"clauses": [
+    {"id": "23a", "shown_by": "reader", "what": "homing, zero, no command before homing, stop at the end of travel", "quote": "At start-up the firmware shall move each axis towards its home switch"}],
+   "other_numbers": [{"quote": "the travel of criterion 13", "why": "names another criterion"}]},
+  "24": {"clauses": [
+    {"id": "24a", "shown_by": "value", "quantity": "force that presses the lever", "quote": "at least 0.9 N", "limit": {"op": ">=", "value": 0.9, "unit": "N"}, "reads": "not_negative", "each": "axis"},
+    {"id": "24b", "shown_by": "reader", "what": "the named switch on each axis", "quote": "snap-action switch with a 16.7 mm lever (Pololu item #1402, SPDT)"}],
+   "other_numbers": []},
+  "25": {"clauses": [
+    {"id": "25a", "shown_by": "reader", "what": "wiring of each switch", "quote": "one of the board's free I/O pins, read with that pin's internal pull-up, the two pins chosen from pins 0, 1, 5, 12, A0, A2, A3 and A4"}],
+   "other_numbers": []},
+  "26": {"clauses": [
+    {"id": "26a", "shown_by": "reader", "what": "one schematic, parts named", "quote": "drawn as one schematic on one sheet"}],
+   "other_numbers": [{"quote": "criteria 24 and 25", "why": "names other criteria"}]},
+  "27": {"clauses": [
+    {"id": "27a", "shown_by": "tool", "what": "electrical rules check", "quote": "an electrical rules check with 0 errors"},
+    {"id": "27b", "shown_by": "reader", "what": "each warning has its reason", "quote": "each warning it reports stated with the reason it is left"}],
+   "other_numbers": []},
+  "28": {"clauses": [
+    {"id": "28a", "shown_by": "reader", "what": "netlist and parts list agree with the schematic", "quote": "each shall agree with it"}],
+   "other_numbers": [{"quote": "the schematic of criterion 26", "why": "names another criterion"}]},
+  "29": {"clauses": [
+    {"id": "29a", "shown_by": "reader", "what": "material, thickness and density; the brief states no tolerance", "quote": "aluminium alloy 6061-T6 sheet 1.5 mm thick, whose mass is taken at a density of 2.70 g/cm³"}],
+   "other_numbers": []},
+  "30": {"clauses": [
+    {"id": "30a", "shown_by": "reader", "what": "a STEP file in millimetres for each part", "quote": "a STEP file (ISO 10303) in millimetres"}],
+   "other_numbers": []},
+  "31": {"clauses": [
+    {"id": "31a", "shown_by": "reader", "what": "each fixing uses board holes or matched holes", "quote": "no fit to the chassis's own shape is part of this design"}],
+   "other_numbers": []}
+ }}
