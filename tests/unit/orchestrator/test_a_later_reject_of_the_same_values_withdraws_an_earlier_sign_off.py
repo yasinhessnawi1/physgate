@@ -4,8 +4,8 @@ A module's new work can merge with the same values as before, and the merge rais
 The digest of the values cannot tell the two apart, so an older approve matches the new item too.
 The latest decision on those values stands: a reject after the approve leaves the module not
 complete, as its item says, until a person approves again. A held reject counts from its
-confirmation, and one of other values, of another module or taken after the module was recorded
-complete changes nothing.
+confirmation. One of other values, of another module, on an item a later one superseded, or taken
+after the module was recorded complete changes nothing.
 """
 
 from __future__ import annotations
@@ -38,6 +38,8 @@ from physgate.orchestrator.queue import read_queue, sign_off_item_id
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.sign_off import RaisedSignOff
 
+FIRST = sign_off_item_id("run-1", CONTROL, 1)
+SECOND = sign_off_item_id("run-1", CONTROL, 2)
 THIRD = sign_off_item_id("run-1", CONTROL, 3)
 FOURTH = sign_off_item_id("run-1", CONTROL, 4)
 WHY = "the margins were not measured on the loop that runs"
@@ -126,6 +128,36 @@ def test_a_reject_after_the_module_was_recorded_complete_leaves_the_run_as_it_en
     assert (step.kind, completions(events)) == ("done", [CONTROL, ELECTRICAL])
 
 
+@pytest.mark.usefixtures("before_the_budget_was_recorded")
+def test_a_reject_of_a_superseded_item_leaves_the_later_item_s_signature_standing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The queue says a decision on the superseded item is recorded only and to decide the later
+    # one: a person who signed the later and then clears the older one has withdrawn nothing.
+    rig, graph = journal_rig(tmp_path)
+    graph.writes[CLOSING] = [[plant(0.40)]]
+    take = Loop._take_decisions  # noqa: SLF001 - wrapped, never replaced
+    decided: set[str] = set()
+
+    def person(self: Loop) -> bool:
+        items = {i.item_id for i in read_queue(self.run_dir).open_items()}
+        if FIRST in items and FIRST not in decided:
+            decide(self.run_dir, "approve", "ok", item_id=FIRST)
+            decided.add(FIRST)
+        if THIRD in items and THIRD not in decided:
+            decide(self.run_dir, "approve", "ok", item_id=THIRD)
+            decide(self.run_dir, "reject", WHY, item_id=SECOND)
+            decided.add(THIRD)
+        return take(self)
+
+    monkeypatch.setattr(Loop, "_take_decisions", person)
+    events, step = drive(rig, closing=True)
+    _rounds_of_the_same_values(events)
+    (reject,) = [e for e in events if isinstance(e, DecisionTaken) and e.verb == "reject"]
+    assert (reject.item_id, reject.why_not, reject.acts) == (SECOND, "superseded", False)
+    assert (step.kind, completions(events)) == ("done", [CONTROL, ELECTRICAL])
+
+
 # --- the order of the decisions ------------------------------------------------------------------
 
 
@@ -137,6 +169,9 @@ class _Decisions:
         self._seq = 1_000
 
     def raised(self, item_id: str, digest: str, module: str = CONTROL) -> None:
+        earlier = [i for i, line in self.state.sign_offs.items() if line.module == module]
+        if earlier and self.state.undecided(earlier[-1]):
+            self.state.superseded[earlier[-1]] = item_id
         self.state.sign_offs[item_id] = RaisedSignOff(
             item_id=item_id, module=module, values_sha256=digest * 64
         )
@@ -177,7 +212,7 @@ def run(tmp_path: Path) -> _Decisions:
 
 @pytest.mark.parametrize(
     "why_not",
-    [None, "record_only_source", "no_attempt_left", "order_too_long", "superseded"],
+    [None, "record_only_source", "no_attempt_left", "order_too_long", "module_reopened"],
 )
 def test_a_reject_withdraws_the_approve_whether_it_orders_a_fix_or_records_only(
     run: _Decisions, why_not: str | None
@@ -213,24 +248,19 @@ def test_a_held_reject_withdraws_the_approve_once_it_is_confirmed(run: _Decision
     assert "the reject of queue item b" in str(run.why())
 
 
-def test_a_held_decision_counts_from_its_confirmation_and_not_from_when_it_was_held(
-    tmp_path: Path,
+def test_a_decision_on_a_superseded_item_neither_signs_nor_withdraws(run: _Decisions) -> None:
+    run.raised("c", "1")  # nobody decided b, so c supersedes it
+    run.taken("b", "reject", "superseded")
+    assert run.why() is None
+    run.taken("c", "reject")
+    assert "the reject of queue item c" in str(run.why())
+
+
+def test_a_held_reject_superseded_before_it_was_confirmed_withdraws_nothing(
+    run: _Decisions,
 ) -> None:
-    # The approve was held before the reject was taken, and confirmed after it: it is the later.
-    late_approve = _Decisions(tmp_path / "approve")
-    late_approve.raised("a", "1")
-    late_approve.taken("a", "approve", "held_os_layer_off")
-    late_approve.raised("b", "1")
-    late_approve.taken("b", "reject")
-    assert late_approve.why() is not None
-    late_approve.confirmed("a")
-    assert late_approve.why() is None
-    # The reject was held before the approve was taken, and confirmed after it.
-    late_reject = _Decisions(tmp_path / "reject")
-    late_reject.raised("a", "1")
-    late_reject.taken("a", "reject", "held_os_layer_off")
-    late_reject.raised("b", "1")
-    late_reject.taken("b", "approve")
-    assert late_reject.why() is None
-    late_reject.confirmed("a")
-    assert "the reject of queue item a" in str(late_reject.why())
+    run.taken("b", "reject", "held_os_layer_off")
+    run.raised("c", "1")
+    run.taken("c", "approve")
+    run.confirmed("b")
+    assert run.why() is None

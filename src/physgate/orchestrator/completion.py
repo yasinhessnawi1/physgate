@@ -110,23 +110,22 @@ def _withdrawn_by(state: RunState, module: str, signed: str) -> str | None:
     The latest decision on a module's values stands. A digest binds the values and not the work
     that wrote them, so new work can raise an item an older approve matches; a person who rejects
     it has refused those values since. A reject counts whether it orders the fix or records only,
-    each decision from when it was taken, and a held one from its confirmation, never before.
+    and a held one once it is confirmed. One on an item a later raise superseded counts no more
+    than an approve of it does: the person is told to decide the later item. An item still
+    undecided when the next is raised is superseded, so the items that count were decided in the
+    order they were raised.
     """
-
-    def since(item_id: str) -> int:
-        return state.confirmed_at.get(item_id, state.taken[item_id].seq)
-
+    raised = [item_id for item_id, line in state.sign_offs.items() if line.module == module]
     values = state.sign_offs[signed].values_sha256
-    rejected = [
-        item_id
-        for item_id, line in state.sign_offs.items()
-        if line.module == module
-        and line.values_sha256 == values
-        and (taken := state.taken.get(item_id)) is not None
-        and taken.verb == "reject"
-        and (taken.why_not != "held_os_layer_off" or item_id in state.confirmed)
-    ]
-    return next((item_id for item_id in rejected if since(item_id) > since(signed)), None)
+    for item_id in raised[raised.index(signed) + 1 :]:
+        if item_id in state.superseded or state.undecided(item_id):
+            continue
+        if (
+            state.sign_offs[item_id].values_sha256 == values
+            and state.taken[item_id].verb == "reject"
+        ):
+            return item_id
+    return None
 
 
 def _sign_off(state: RunState, module: str) -> str | None:
