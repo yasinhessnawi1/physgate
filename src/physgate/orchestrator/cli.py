@@ -103,7 +103,7 @@ from physgate.orchestrator.invocation import (
     session_search_path,
 )
 from physgate.orchestrator.loop import Loop, escalation_for, refuse_unregistered, require_gate
-from physgate.orchestrator.merge import GitMerger, RunGit
+from physgate.orchestrator.merge import GitMerger, RunGit, require_nothing_ignored
 from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.protocols import Gate, PlanReviewer, Reviewer
 from physgate.orchestrator.queue import (
@@ -176,6 +176,7 @@ from physgate.reviewers.claude import ReviewerSetup, claude_reviewers, design_re
 from physgate.reviewers.exceptions import ReviewError
 from physgate.reviewers.places import require_review_root, review_root_path
 from physgate.roles import require_registered
+from physgate.series.collect import series_library
 from physgate.state.exceptions import DesignStateError, RecordMovedError
 
 #: Example parameters files, one per auth mode.
@@ -1225,6 +1226,10 @@ def _decompose_run(
         if config.skills == "off":
             # A target the arm could not keep its skill files out of, refused before the call too.
             require_no_skill_file(args.target.resolve(), config.target_head, skill_files(curated))
+        # And a target whose ignore rules would keep the harness's own files out of its commits.
+        left_out = skill_files(curated) if config.skills == "off" else {}
+        library = (curated.keys() | series_library().keys()) - left_out.keys()
+        require_nothing_ignored(args.target.resolve(), config.target_head, library)
     except (LibraryError, OrchestratorError) as exc:
         return _fail(str(exc), **exc.context)
     try:

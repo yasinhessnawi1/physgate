@@ -39,7 +39,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -62,7 +62,7 @@ from physgate.orchestrator.exports import (
     free_text,
     is_export,
 )
-from physgate.orchestrator.find import FindRecordError, is_find_path, parse
+from physgate.orchestrator.find import FIND_DIR, FindRecordError, is_find_path, parse
 from physgate.orchestrator.git import (
     GitDir,
     add_worktree,
@@ -76,6 +76,7 @@ from physgate.orchestrator.git import (
     git_bytes,
     git_timed,
     head_of,
+    ignored_paths,
     merge_base,
     merges_of,
     utf8_name,
@@ -266,6 +267,60 @@ class RunGit:
         path = self.subtask_worktree(subtask_id, reopen)
         add_worktree(self.repo, path, self.subtask_branch(subtask_id, reopen), self.run_branch)
         return path
+
+
+#: Names that stand, in the start check, for the ones only a plan gives: a module, its subtask,
+#: a node and an export. A rule that drops a kind of file or a folder drops these; one written for
+#: a single name is not seen.
+_ANY_MODULE = "modules/module"
+_ANY_SUBTASK = "module-000000"
+_ANY_NODE = "mechanical.part"
+_ANY_EXPORT = "part"
+
+
+def committed_paths(library: Iterable[Path]) -> list[str]:
+    """The paths the harness commits to a run's branches in the target, as known before its plan.
+
+    ``library`` are the files decomposition puts in: the curated content and the series writer.
+    With them, the specifications and interface contracts, what a session hands over beneath
+    ``.physgate`` (node proposals, disputes, find records, the completion declaration), the closing
+    record, and a module's exports, one of each kind. A file whose name the plan gives is stood
+    for by one of its form.
+    """
+    nodes = (CONTRACTS_DIR, str(PROPOSALS), DISPUTES_DIR, FIND_DIR)
+    return [
+        *sorted(path.as_posix() for path in library),
+        f".physgate/specs/{_ANY_SUBTASK}.md",
+        *(f"{directory}/{_ANY_NODE}.json" for directory in nodes),
+        DECLARATION_PATH,
+        CLOSING_RECORD_PATH,
+        *(f"{_ANY_MODULE}/{EXPORTS_DIR}/{_ANY_EXPORT}{suffix}" for suffix in EXPORT_SUFFIXES),
+    ]
+
+
+def require_nothing_ignored(repo: Path, commit: str, library: Iterable[Path]) -> None:
+    """Refuse a target whose ignore rules would leave a file of the harness's out of a commit.
+
+    The harness stages with ``git add``, which passes over an ignored file without a word: a run
+    started there loses its series writer, its contracts or its sessions' proposals, and shows it
+    only once its calls are paid. Asked at ``commit``, which the run branch starts from.
+
+    Raises:
+        RunStateError: a rule leaves one out; each path is named with the rule and its place.
+        GitError: as :func:`~physgate.orchestrator.git.ignored_paths`.
+    """
+    dropped = ignored_paths(repo, commit, committed_paths(library))
+    if dropped:
+        msg = (
+            "the target's ignore rules would leave files the harness commits out of the run; "
+            "commit a change to the rules in the target (a later line such as !.physgate/** "
+            "takes a path back where no folder above it is ignored), then decompose again"
+        )
+        raise RunStateError(
+            msg,
+            target=str(repo),
+            ignored="; ".join(f"{one.path} by {one.rule} ({one.where})" for one in dropped),
+        )
 
 
 def attempt_message(subtask_id: str, attempt: int, session_id: str) -> str:

@@ -27,9 +27,9 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Annotated
 
@@ -963,6 +963,72 @@ def worktree_config_files(admin: GitDir) -> None:
             continue
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         os.close(os.open(target, flags, 0o644))
+
+
+#: What git keeps a directory's ignore rules in.
+_IGNORE_FILE = ".gitignore"
+#: The modes of a file git reads those rules from; it reads none through a link.
+_REGULAR_MODES = ("100644", "100755")
+
+
+@dataclass(frozen=True)
+class Ignored:
+    """A path ``git add`` would leave out, and the rule that drops it, with where it is written."""
+
+    path: str
+    rule: str
+    where: str
+
+
+def ignored_paths(repo: Path, commit: str, paths: Iterable[str]) -> list[Ignored]:
+    """Which of ``paths`` ``git add --all`` would leave out in a worktree made at ``commit``.
+
+    git is asked itself (``check-ignore``), by the rules such a worktree has: the ignore files
+    ``commit`` holds beside and above each path, written into an empty directory of the harness's
+    own, which stands for the worktree; and the repository's ``info/exclude`` and configured
+    excludes file, which every worktree of it reads. The target's own checkout is neither read nor
+    written, so a rule changed there and not committed says nothing. A path ``commit`` already
+    holds is not left out: git goes on tracking a file its rules match.
+
+    Raises:
+        GitError: the repository's git directory does not verify, ``commit`` cannot be read, or
+            git did not answer for every path.
+    """
+    asked = sorted(set(paths))
+    if not asked:
+        return []
+    pinned = verified_git_dir(repo, linked=False)
+    rules = {
+        (above / _IGNORE_FILE).as_posix() for path in asked for above in PurePosixPath(path).parents
+    }
+    listing = git(
+        repo, "ls-tree", "-r", "-z", "--full-tree", commit, "--", *sorted(rules | set(asked)),
+        objects_only=True, git_dir=pinned,
+    )  # fmt: skip
+    modes = {name: meta.split()[0] for meta, _, name in
+             (item.partition("\t") for item in listing.split("\0") if item)}  # fmt: skip
+    with tempfile.TemporaryDirectory(prefix="physgate-ignore-", dir=harness_temp_dir()) as made:
+        worktree = Path(made)
+        for name in sorted(rules):
+            if modes.get(name) in _REGULAR_MODES:
+                (worktree / name).parent.mkdir(parents=True, exist_ok=True)
+                (worktree / name).write_bytes(git_blob(repo, f"{commit}:{name}", git_dir=pinned))
+        # git exits 1 where it ignores none and 128 where it fails, so the exit code is not read:
+        # with every path answered for, matched or not, a whole answer is one line for each.
+        answer = git(
+            worktree, "check-ignore", "--no-index", "--verbose", "--non-matching", "-z", "--stdin",
+            check=False, stdin="".join(f"{path}\0" for path in asked), git_dir=pinned,
+        ).split("\0")  # fmt: skip
+    lines = [answer[i : i + 4] for i in range(0, len(answer) - 1, 4)]
+    if [line[-1] for line in lines] != asked:
+        msg = "git did not say which of the harness's files the target's ignore rules leave out"
+        raise GitError(msg, cwd=str(repo), commit=commit)
+    # A rule that takes a path back (``!``) is given as its match too, and drops nothing.
+    return [
+        Ignored(path=path, rule=rule, where=f"{source}:{line}")
+        for source, line, rule, path in lines
+        if rule and not rule.startswith("!") and path not in modes
+    ]
 
 
 def nested_git(worktree: Path) -> Path | None:
