@@ -242,13 +242,6 @@ export interface RunEnd {
   readonly why: readonly string[];
 }
 
-/** Sentences of the design's own notes, word by word: a quote, and none of the guide's words. */
-export interface DesignNote extends Sourced {
-  readonly text: string;
-  /** Whether it is about work that comes before the first line of its step. */
-  readonly before: boolean;
-}
-
 /** Lines of the design's own notes on a step that the guide does not show. */
 export interface UnshownNote extends Sourced {
   readonly first: number;
@@ -264,7 +257,6 @@ export interface AssemblyStep extends Sourced {
   readonly text: readonly string[];
   /** What to know beside it, and nothing to do. */
   readonly remarks: readonly string[];
-  readonly quotes: readonly DesignNote[];
   readonly unshown: readonly UnshownNote[];
   readonly tools: readonly string[];
   readonly rightWhen: string;
@@ -737,14 +729,6 @@ function assembly(raw: unknown): AssemblyStep {
     ),
     text: list(held.text, "a step's text").map((v) => text(v, "a step's text")),
     remarks: list(held.remarks, "a step's remarks").map((v) => text(v, "a step's remark")),
-    quotes: list(held.quotes, "a step's quotes").map((raw_) => {
-      const quote = object(raw_, "a quote of the design");
-      return {
-        text: text(quote.text, "a quote's text"),
-        before: quote.before === true,
-        source: source(quote.source),
-      };
-    }),
     unshown: list(held.unshown, "a step's notes that are not shown").map((raw_) => {
       const note = object(raw_, "a note that is not shown");
       return {

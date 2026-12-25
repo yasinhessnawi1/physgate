@@ -299,8 +299,7 @@ GUIDE_IMPORTS = {
     "hashlib", "itertools", "json", "math", "pydantic", "re", "struct", "threading", "typing",
     "unicodedata",
     "physgate.build.guide.check", "physgate.build.guide.cutting", "physgate.build.guide.hazards",
-    "physgate.build.guide.quotes", "physgate.build.guide.schema", "physgate.build.guide.solids",
-    "physgate.build.guide.stops", "physgate.build.guide.vocabulary",
+    "physgate.build.guide.schema", "physgate.build.guide.solids", "physgate.build.guide.stops",
     "physgate.build.guide.warnings",
     "physgate.build.models3d.glb", "physgate.build.models3d.record",
 }  # fmt: skip
@@ -311,8 +310,8 @@ REACHES = {
     "__loader__", "__spec__", "__subclasses__", "__globals__", "Path", "ProcessPoolExecutor",
 }  # fmt: skip
 GUIDE_RULES = (
-    "schema.py", "solids.py", "stops.py", "warnings.py", "vocabulary.py", "hazards.py",
-    "cutting.py", "quotes.py", "check.py", "folder.py", "progress.py",
+    "schema.py", "solids.py", "stops.py", "warnings.py", "hazards.py",
+    "cutting.py", "check.py", "folder.py", "progress.py",
 )  # fmt: skip
 
 
@@ -362,8 +361,8 @@ def test_the_guide_s_rules_open_no_file_and_never_import_its_command(module: str
     ],
 )
 def test_what_reaches_out_of_the_guide_s_rules_is_seen_inside_a_function_too(planted: str) -> None:
-    """In the rules on quotes, which read what strangers wrote."""
-    text = (PACKAGE.parent / "build" / "guide" / "quotes.py").read_text(encoding="utf-8")
+    """In the rules on dangers, which read what strangers wrote."""
+    text = (PACKAGE.parent / "build" / "guide" / "hazards.py").read_text(encoding="utf-8")
     assert _guide_reaches(f"{text}\n\ndef planted(text):\n    {planted}\n") != []
 
 

@@ -16,7 +16,6 @@ from dataclasses import dataclass, field, replace
 from itertools import product
 from typing import Literal
 
-from physgate.build.guide.quotes import quote_faults
 from physgate.build.guide.schema import Cylinder, Part
 from physgate.build.guide.solids import Placed, Vec, plus, turned
 from physgate.build.guide.stops import drawing_of, is_strap
@@ -45,6 +44,7 @@ from physgate.build.guide.writer.tables import (
     tightened,
     turned_back,
 )
+from physgate.build.guide.writer.words import is_name
 from physgate.build.guide.writer.work import Sources
 
 Form = Literal["nut", "nut_in_pocket", "metal", "plastic", "set", "unknown"]
@@ -392,7 +392,7 @@ def held_together(resolved: Resolved, sources: Sources, boards: Collection[str] 
     for one in in_table:
         piece = piece_of(one.label, solid)
         if piece is None:
-            unnamed.append(one)
+            unnamed.append(replace(one, label=_plain_label(one.label, resolved.parts)))
         if piece is None or piece in joined:
             continue
         # Two switches with two screws each are four alike screws for the switches.
@@ -510,13 +510,29 @@ def _not_named(unnamed: Sequence[Listed]) -> list[tuple[str, str, str]]:
     ]
 
 
+#: What a table's name for a joint may have between its nouns.
+_WHERE = frozenset({"and", "far", "near", "to"})
+
+
+def _plain_label(label: str, parts: Iterable[Part]) -> str:
+    """A table's own name for a joint, where it says no more than a number and names of parts.
+
+    Its words are those of the guide's own parts, as "pan" of a pan plate, and names of things in
+    :mod:`.words`: with no verb and no "not" among them, it can tell nobody to do anything. Any
+    other name is empty.
+    """
+    name = " ".join(label.replace("_", " ").split())
+    known = {word for one in parts for word in re.findall(r"[a-z]+", one.name.lower())}
+    words = re.sub(r"^J\d{1,2}\b ?", "", name).lower().split()
+    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and all(
+        one in _WHERE or one in known or is_name(one) for one in words
+    )
+    return name if fits else ""
+
+
 def _called(one: Listed) -> str:
-    """The table's own name for a joint, where it is plain words that say nothing to do."""
-    name = " ".join(one.label.replace("_", " ").split())
-    # The number of a joint is no word, and does no harm.
-    words = re.sub(r"\bJ\d{1,2}\b", "joint", name)
-    fits = re.fullmatch(r"[A-Za-z0-9 ]{2,40}", name) and not quote_faults(f"The {words} is here.")
-    return f" for the joint \u201c{name}\u201d" if fits else ""
+    """The table's own name for a joint, as :func:`_plain_label` left it."""
+    return f" for the joint \u201c{one.label}\u201d" if one.label else ""
 
 
 def asked_of(one: Listed) -> tuple[str, str]:

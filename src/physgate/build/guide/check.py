@@ -58,11 +58,9 @@ from itertools import combinations
 
 from pydantic import BaseModel
 
-from physgate.build.guide.cutting import comes_before, without_cells_out
-from physgate.build.guide.quotes import names_of, quote_faults
+from physgate.build.guide.cutting import without_cells_out
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
-    MOST_IN_GUIDE,
     AdjustedAfter,
     Arrow,
     Camera,
@@ -621,32 +619,11 @@ def _stops(guide: Guide) -> list[str]:
     return found + _told_of_power(guide, waits=bool(asked))
 
 
-def _quoted(guide: Guide) -> list[str]:
-    """That each quote of the design may stand in a guide, and that they are not too many.
-
-    The writer asked the same. A guide is a file, and may have been changed since.
-    """
-    names = names_of(guide.parts, guide.wiring)
-    found = [
-        f"the step {step.id} has a quote that may not stand in a guide: {why}"
-        for step in guide.assembly
-        for one in step.quotes
-        for why in quote_faults(one.text, names)
-    ]
-    if guide.schema_ != FIRST_SCHEMA:
-        found += [
-            f"the step {one} may drill or cut, and does not begin with the cells out"
-            for one in without_cells_out(guide)
-        ]
-        found += [
-            f"the step {step.id} does not show a quote on work before the assembly as that"
-            for step in guide.assembly
-            for one in step.quotes
-            if one.before != comes_before(one.text)
-        ]
-    if sum(len(step.quotes) for step in guide.assembly) > MOST_IN_GUIDE:
-        found.append(f"the guide has more than {MOST_IN_GUIDE} quotes of its design")
-    return found
+def _cells_out(guide: Guide) -> list[str]:
+    """That every step of the assembly begins with the cells out of the robot."""
+    if guide.schema_ == FIRST_SCHEMA:
+        return []
+    return [f"the step {one} does not begin with the cells out" for one in without_cells_out(guide)]
 
 
 def _told_of_power(guide: Guide, *, waits: bool) -> list[str]:
@@ -1103,7 +1080,7 @@ def check(guide: Guide, files: Mapping[str, bytes], sha256: str) -> Checked:
         reasons += faults(guide)
         ran.append("safety: every warning that follows from the parts, word for word")
     reasons += _files(guide, files) + _steps(guide) + _stops(guide) + _counts(guide)
-    reasons += _quoted(guide)
+    reasons += _cells_out(guide)
     ran += [
         f"files: {len(guide.files)} held to their sha256",
         f"steps: {len(guide.instances)} placed parts, each arriving once",

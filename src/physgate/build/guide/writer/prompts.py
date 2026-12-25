@@ -189,20 +189,10 @@ Leave an action out rather than guess at one.
 
 - notes: lines of the design's documents below that a builder must know at this step, and that no \
 action says: a hole to drill or ream first, a turn to try out, a sharp edge, that the cells or the \
-power come out. Give the file, the first and the last line. The program prints those sentences as \
-a quote of the design. The most is 5 for a step and 20 in all, and for each 12 lines and 900 \
-letters. A quote is the whole paragraph, the whole item of a list with all it stands under and the \
-paragraph that begins the list, or the whole row of a table, each with the headings above it. If \
-one word of these cannot be shown, none is. Point at each line that would make the build go wrong \
-or hurt somebody if nobody read it, and leave it to the program to judge its words. It prints only \
-plain workshop words, figures with a unit, and the names of parts. It leaves out what speaks of \
-cells, wires, switches, boards or power, unless a sentence does no more than take them out or say \
-which way a board faces; what stands under a "not" or a doubt; and what tells of motors that run, \
-of a start, or of a step that is left out. Where the design counts on a sleeve, a bushing or an \
-insert that no list offers, it leaves out each line that drills, reams or cuts for it too, and the \
-step says so in the program's own words. For what it leaves out, the step tells its reader where \
-the design has more to say, so such a line is worth pointing at too. It costs you nothing, and is \
-told to you if this section is asked for again.
+power come out. Give the file, the first and the last line. The program shows none \
+of those words. The step tells its reader the file and the lines, and says what it knows of their \
+dangers in the program's own words. The most is 20 for a step. Point at each line that would make \
+the build go wrong or hurt somebody if nobody read it. It costs you nothing.
 
 Two steps of another guide, as an example:
 {"brings": ["side_wall", "hinge"], "actions": [{"do": "lay_down", "part": "side_wall"}, {"do": \

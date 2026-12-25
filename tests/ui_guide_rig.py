@@ -465,6 +465,8 @@ def guide_data() -> dict[str, Any]:
     }
     for one in (*held["parts"], *held["shopping"]):
         one["safety"] = {"category": "none"}
+    for one in held["assembly"]:
+        one["before"] = [CELLS_OUT]
     return held
 
 
@@ -475,6 +477,8 @@ def first_guide_data() -> dict[str, Any]:
         del held[name]
     for one in (*held["parts"], *held["shopping"]):
         del one["safety"]
+    for one in held["assembly"]:
+        del one["before"]
     return held
 
 
@@ -557,17 +561,6 @@ def new_guide_data() -> dict[str, Any]:
             "before": [CELLS_OUT],
             "text": ["Lay it on.", "Lay it on."],
             "remarks": ["Its wires hold the capacitor."],
-            "quotes": [
-                {
-                    "text": "Ream the bore of the deck to 4.1 mm before the shaft is in.",
-                    "before": True,
-                    "source": {"kind": "run", "file": "modules/stand/assembly.py"},
-                },
-                {
-                    "text": "Press the shaft in straight, with the deck on the bench.",
-                    "source": {"kind": "run", "file": "modules/stand/assembly.py"},
-                },
-            ],
             "unshown": [
                 {
                     "source": {"kind": "run", "file": "modules/stand/assembly.py"},

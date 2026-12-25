@@ -1,7 +1,7 @@
 """What a guide says in its own words of a danger that a note of the design tells of.
 
-A note may speak of a battery, of eyes or of fingers, and no quote does. The note is not shown, and
-its reader is sent to it. But whoever builds does not look up every note, so of the common dangers
+A note may speak of a battery, of eyes or of fingers. No note is shown, and its reader is sent to
+it. But whoever builds does not look up every note, so of the common dangers
 the program has a sentence of its own. It is asked of the note's words, whatever they tell to do:
 one that says to pierce a cell brings the sentence that says never to.
 """

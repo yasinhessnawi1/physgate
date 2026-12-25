@@ -274,4 +274,4 @@ def test_the_notes_of_a_step_that_is_gone_stand_at_the_one_before(tmp_path: Path
     )[0]
     assert len(made.guide.assembly) == 2
     assert made.guide.assembly[-1].stops
-    assert [one.text for one in made.guide.assembly[-1].quotes] == [text]
+    assert [one.first.value for one in made.guide.assembly[-1].unshown] == [1]

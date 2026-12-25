@@ -26,10 +26,6 @@ import { useTicks } from "./ticks";
 import { GUIDE_COPY as COPY } from "./words";
 
 /** The kinds of part a step brings, each with how many, in the order they come in. */
-/** What a quote calls a step, a joint or a table of its own, and a reader would look for here. */
-const OWN_NUMBERS =
-  /\b(?:steps?|joints?|tables?|figures?|figs?\.?|sections?|items?|notes?) \d|\bJ\d{1,2}\b/;
-
 export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [string, number])[] {
   const kind = new Map(guide.instances.map((one) => [one.id, one.part]));
   const found = new Map<string, number>();
@@ -121,23 +117,6 @@ function Stepped({ index, children }: { readonly index: number; readonly childre
     <StageView show={{ kind: "step", index }} plays>
       {children}
     </StageView>
-  );
-}
-
-/** What the design's own notes say of the step, or of what comes before its first line. */
-function Quotes({ of: step, before }: { readonly of: AssemblyStep; readonly before: boolean }) {
-  const quotes = step.quotes.filter((one) => one.before === before);
-  if (quotes.length === 0) return null;
-  return (
-    <figure className={`pg-guide-quotes${step.stops ? " is-apart" : ""}`}>
-      <figcaption>{COPY.designSays}</figcaption>
-      {step.stops && <p>{before ? COPY.noAnswerBelow : COPY.noAnswer}</p>}
-      {quotes.some((one) => OWN_NUMBERS.test(one.text)) && <p>{COPY.ownNumbers}</p>}
-      {quotes.map((one) => (
-        <blockquote key={one.text}>{one.text}</blockquote>
-      ))}
-      <p>{COPY.guideFirst}</p>
-    </figure>
   );
 }
 
@@ -247,13 +226,12 @@ export function Assemble({ index }: { readonly index: number }) {
           <Warning key={one.title}>{COPY.foundHere(one.title, one.text)}</Warning>
         ))}
         {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
-        {(step.before.length > 0 || step.quotes.some((one) => one.before)) && (
+        {step.before.length > 0 && (
           <section className="pg-guide-before" aria-label={COPY.beforeYouStart}>
             <h3>{COPY.beforeYouStart}</h3>
             {step.before.map((one) => (
               <p key={one}>{one}</p>
             ))}
-            <Quotes of={step} before />
           </section>
         )}
         <ol className="pg-guide-do">
@@ -268,7 +246,6 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </div>
         )}
-        <Quotes of={step} before={false} />
         {step.unshown.length > 0 && <p className="pg-guide-more">{COPY.moreNotes}</p>}
         {step.link !== null && !step.stops && (
           <p>
@@ -323,7 +300,6 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
-            ...step.quotes.map((one) => one.source),
             ...found.map((one) => one.source),
             ...arrangedIn(guide, step),
             ...missing.map((one) => one.source),

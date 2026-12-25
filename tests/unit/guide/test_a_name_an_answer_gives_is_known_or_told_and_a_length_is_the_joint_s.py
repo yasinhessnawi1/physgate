@@ -22,7 +22,7 @@ from physgate.build.guide.writer.collect import collect
 from physgate.build.guide.writer.joints import asked_of, held_together, named_by_joint
 from physgate.build.guide.writer.references import Bought
 from physgate.build.guide.writer.sections import Building, Placing
-from physgate.build.guide.writer.tables import in_one, listed_joints, names_two, rows_in, several_in
+from physgate.build.guide.writer.tables import in_one, names_two, several_in
 from physgate.build.guide.writer.work import Sources
 
 # -- names in the answer about places ------------------------------------------------------------
@@ -235,8 +235,12 @@ def test_the_guide_s_own_list_names_every_length_and_the_shopping_says_which_one
     assert "is the screw that is 6 mm long" in (line.note or "")
 
 
-def _held() -> tuple[Any, Building]:
+def _held(called: str | None = None) -> tuple[Any, Building]:
+    """What the table holds; ``called`` is its last joint by another name."""
     screw, sources = _small()
+    if called is not None:
+        row = JOINTS.replace("J3_far_side", called).encode()
+        sources = Sources(rig.work({cart.LIST: row}))
     building = cart._building()
     resolved = SimpleNamespace(**{
         **vars(building.resolved), "parts": [*cart.PARTS, screw],
@@ -251,7 +255,7 @@ def test_each_joint_says_its_own_screws_and_nobody_is_asked_twice() -> None:
     assert lengths == {"board": ("12",), "pack": ("5", "8")}
     # No question is left for the screw itself: each of its joints asks its own.
     assert held.by_joint == {"tiny"}
-    assert [one.label for one in held.unnamed] == ["J3_far_side"]
+    assert [one.label for one in held.unnamed] == ["J3 far side"]
 
 
 def test_nuts_and_spacers_that_no_list_has_are_named_as_missing() -> None:
@@ -263,7 +267,21 @@ def test_nuts_and_spacers_that_no_list_has_are_named_as_missing() -> None:
     assert "J3 far side" in unknown
 
 
-def test_a_name_of_a_joint_that_tells_to_do_something_is_not_repeated() -> None:
-    row = JOINTS.replace("J3_far_side", "connect_the_battery_now").encode()
-    (*_, last) = listed_joints(rows_in(Sources(rig.work({cart.LIST: row}))))
-    assert "battery" not in " ".join(asked_of(last))
+@pytest.mark.parametrize(
+    ("called", "said"),
+    [
+        ("J3_far_side", "J3 far side"),
+        ("J3_deck_to_frame", "J3 deck to frame"),
+        ("connect_the_battery_now", ""),
+        ("J3_leave_out", ""),
+        ("J3_not_this_side", ""),
+        ("optional", ""),
+    ],
+)
+def test_a_name_of_a_joint_is_repeated_only_where_it_names_parts(called: str, said: str) -> None:
+    held, _ = _held(called)
+    (last,) = held.unnamed
+    assert last.label == said
+    assert (f"\u201c{said}\u201d" in " ".join(asked_of(last))) is bool(said)
+    if not said:
+        assert called.replace("_", " ") not in " ".join(text for _, text, _ in held.open)

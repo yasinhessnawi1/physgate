@@ -23,7 +23,9 @@
           }
         ],
         "aside": [],
-        "before": [],
+        "before": [
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out for the whole of this step."
+        ],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -46,7 +48,6 @@
         "id": "plate_down",
         "link": null,
         "moves": [],
-        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -78,7 +79,9 @@
           }
         ],
         "aside": [],
-        "before": [],
+        "before": [
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out for the whole of this step."
+        ],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -101,7 +104,6 @@
         "id": "screws_in",
         "link": null,
         "moves": [],
-        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -126,7 +128,9 @@
           }
         ],
         "aside": [],
-        "before": [],
+        "before": [
+          "First see that every battery and every cell is out of the robot, and that nothing has power. They stay out for the whole of this step."
+        ],
         "blocked": [],
         "camera": {
           "azimuth": {
@@ -149,7 +153,6 @@
         "id": "sensor_on",
         "link": "wire",
         "moves": [],
-        "quotes": [],
         "remarks": [],
         "right_when": "Nothing wobbles.",
         "rule_warnings": [],
@@ -199,24 +202,6 @@
         "id": "bracket_on",
         "link": null,
         "moves": [],
-        "quotes": [
-          {
-            "before": true,
-            "source": {
-              "file": "modules/stand/assembly.py",
-              "kind": "run"
-            },
-            "text": "Ream the bore of the deck to 4.1 mm before the shaft is in."
-          },
-          {
-            "before": false,
-            "source": {
-              "file": "modules/stand/assembly.py",
-              "kind": "run"
-            },
-            "text": "Press the shaft in straight, with the deck on the bench."
-          }
-        ],
         "remarks": ["Its wires hold the capacitor."],
         "right_when": "It lies flat.",
         "rule_warnings": [
@@ -1783,6 +1768,6 @@
     }
   },
   "progress": null,
-  "sha256": "01d10c5c5f6556f2014a3970a161539bc86edbf7677724c65f9d94ffdf043901",
+  "sha256": "bbd28390aeeb7b73e3887cd2898871b9e7c7941b6cd8e00b7584173c326573b7",
   "state": "shown"
 }

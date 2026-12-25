@@ -78,16 +78,10 @@ export const GUIDE_COPY = {
   tools: "Tools",
   rightWhen: "Right when",
   beforeYouStart: "Before you start",
-  designSays: "The design's own notes say",
-  noAnswer: "This does not answer the question above. Ask that first.",
-  noAnswerBelow: "This does not answer the question below. Ask that first.",
-  ownNumbers:
-    "Numbers such as “step 1” or “J1” in these words are the design's own. They are not the steps or the pictures of this guide.",
   moreNotes:
-    "The design has more notes on this step that this guide does not show. “Where this comes from” at the end of the step says where they are. Read them, or ask someone who knows the design.",
+    "The design has notes of its own on this step, which this guide does not show. “Where this comes from” at the end of the step says where they are. Read them, or ask someone who knows the design. Where they differ from this guide, follow the guide.",
   unshown: (first: number, last: number) =>
     `A note that is not shown here, ${first === last ? `line ${String(first)}` : `lines ${String(first)} to ${String(last)}`} of`,
-  guideFirst: "These are the design's words. Where they differ from this guide, follow the guide.",
   done: "Done",
   newParts:
     "New parts stand out in a bright colour. Drag to turn the picture. The left and right arrow keys change the step.",

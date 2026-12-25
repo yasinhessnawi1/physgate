@@ -26,22 +26,17 @@ from pydantic import BaseModel, ValidationError
 from physgate.build.guide.check import AT_FRONT, TOUCH_MM, Checked, check, touching
 from physgate.build.guide.cutting import cuts
 from physgate.build.guide.hazards import dangers
-from physgate.build.guide.quotes import Names, names_of
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
-    MOST_IN_GUIDE,
-    MOST_IN_STEP,
     MOST_UNSHOWN,
     Angle,
     AssemblyStep,
     Camera,
-    DesignNote,
     Fact,
     FromRun,
     Front,
     Guide,
     Line,
-    LineNumber,
     Move,
     OpenPoint,
     Setting,
@@ -79,7 +74,7 @@ from physgate.build.guide.writer.fixed import BY_CODE
 from physgate.build.guide.writer.joints import Held, Joint, held_together, thread_of
 from physgate.build.guide.writer.mending import mended
 from physgate.build.guide.writer.meshes import middle_of
-from physgate.build.guide.writer.notes import NoteError, NotThereError, Pointed, noted
+from physgate.build.guide.writer.notes import NotThereError, Pointed, pointer
 from physgate.build.guide.writer.places import WHICH_WAY, Resolved, resolve, side_of, stands_on
 from physgate.build.guide.writer.prompts import shown_for
 from physgate.build.guide.writer.quantities import (
@@ -346,28 +341,16 @@ def _files(given: References) -> set[str]:
 # -- assembly ------------------------------------------------------------------------------------
 
 
-#: A torque, however it is written.
-_TORQUE = re.compile(r"\d\s*(?:N\s*[\u00b7*\u22c5.]?\s*c?m)\b")
 _SET_SCREW = re.compile(r"(?<!no )(?<!without )\bset[- ]?screw", re.IGNORECASE)
 
 
 @dataclass
 class _Noted:
-    """What the design's documents say of one step, by the lines its answer points at."""
+    """Where the design's documents say more of one step, by the lines its answer points at."""
 
-    quotes: list[DesignNote] = field(default_factory=list)
     unshown: list[Unshown] = field(default_factory=list)
-    #: What the guide says itself of the dangers that the lines it does not show speak of.
+    #: What the guide says itself of the dangers that those lines speak of.
     dangers: dict[str, None] = field(default_factory=dict)
-
-    def leave(self, sources: Sources, one: Pointed) -> None:
-        """Say that the lines are there, and not what they say."""
-        first, last = (LineNumber(value=at, unit="line") for at in (one.first, one.last))
-        there = Unshown(source=FromRun(kind="run", file=one.file), first=first, last=last)
-        if there not in self.unshown and len(self.unshown) < MOST_UNSHOWN:
-            self.unshown.append(there)
-        said = " ".join(sources.lines(one.file)[one.first - 1 : one.last])
-        self.dangers.update(dict.fromkeys(dangers(said)))
 
 
 @dataclass
@@ -390,18 +373,14 @@ class Building:
     _tries: list[tuple[int, Assembly]] = field(default_factory=list)
 
     @cached_property
-    def quotable(self) -> frozenset[str]:
+    def pointable(self) -> frozenset[str]:
         """The run's files that the reader of the steps was shown, whose lines it may point at."""
         return shown_for("assembly", self.sources)
 
-    @cached_property
-    def _names(self) -> Names:
-        return names_of(self.draft.guide.parts, self.draft.guide.wiring)
-
     def _notes(self, steps: Sequence[Step]) -> tuple[list[_Noted], list[str]]:
-        """What the lines that each step points at become; and which are not shown, and why.
+        """Where the lines are that each step points at; and which are not there.
 
-        One that may not stand costs the step nothing, and no try: the step says where it is.
+        One that is not there costs the step nothing, and no try.
         """
         found: list[_Noted] = []
         left: list[str] = []
@@ -409,26 +388,15 @@ class Building:
             ours = _Noted()
             found.append(ours)
             for n, one in enumerate(step.notes):
-                where = f"step {at + 1}, note {n + 1}"
                 try:
-                    quoted = noted(self.sources, one, self.quotable, self._names)
-                    self._possible(quoted.text)
-                    if quoted in ours.quotes:
-                        continue
-                    if len(ours.quotes) >= MOST_IN_STEP:
-                        msg = f"a step shows {MOST_IN_STEP} quotes at the most"
-                        raise NoteError(msg)  # noqa: TRY301
-                    if sum(len(each.quotes) for each in found) >= MOST_IN_GUIDE:
-                        msg = f"a guide shows {MOST_IN_GUIDE} quotes at the most"
-                        raise NoteError(msg)  # noqa: TRY301
+                    there = pointer(self.sources, one, self.pointable)
                 except NotThereError as exc:
-                    left.append(f"{where}: {exc}")
+                    left.append(f"step {at + 1}, note {n + 1}: {exc}")
                     continue
-                except NoteError as exc:
-                    left.append(f"{where}: {exc}")
-                    ours.leave(self.sources, one)
-                    continue
-                ours.quotes.append(quoted)
+                if there not in ours.unshown and len(ours.unshown) < MOST_UNSHOWN:
+                    ours.unshown.append(there)
+                said = " ".join(self.sources.lines(one.file)[one.first - 1 : one.last])
+                ours.dangers.update(dict.fromkeys(dangers(said)))
         return found, left
 
     @cached_property
@@ -437,28 +405,12 @@ class Building:
         them = {one.lacks for one in self.held.joints if one.lacks is not None}
         return {one: re.compile(rf"\b{re.escape(one)}s?\b", re.IGNORECASE) for one in sorted(them)}
 
-    def _possible(self, text: str) -> None:
-        """Hold that nobody is told to do what the guide itself says cannot be done.
-
-        Raises:
-            NoteError: it cuts or drills for a part that is not to be had, or turns a screw as
-                tight as only that part could take.
-        """
-        for name, word in self._never_there.items():
-            if cuts(text) and word.search(text):
-                msg = f"it cuts or drills for a {name}, and the design lists none to get"
-                raise NoteError(msg)
-        crushes = any(one.lacks is not None and one.torque for one in self.held.joints)
-        if crushes and _TORQUE.search(text):
-            msg = "it states a torque, and what the design counts on to take that is in no list"
-            raise NoteError(msg)
-
     def _for_nothing(self, notes: Iterable[Pointed]) -> list[str]:
         """The parts nobody can get that ``notes`` describe work for: a hole, or a cut."""
         said = " ".join(
             " ".join(self.sources.lines(one.file)[one.first - 1 : one.last])
             for one in notes
-            if one.file in self.quotable
+            if one.file in self.pointable
         )
         return [
             name for name, word in self._never_there.items() if cuts(said) and word.search(said)
@@ -1136,7 +1088,6 @@ class Building:
                     "remarks": (
                         *step.remarks, *map(fixed.not_for, self._for_nothing(given.notes))
                     ),
-                    "quotes": tuple(said.quotes),
                     "unshown": tuple(said.unshown),
                     "warning": " ".join(said.dangers) or None,
                 }

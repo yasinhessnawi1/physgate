@@ -734,33 +734,15 @@ class Move(_Held):
 
 #: The most lines one step has.
 MOST_LINES = 40
-#: The shortest and the longest quote of the design, in letters.
-SHORTEST_QUOTE, LONGEST_QUOTE = 12, 900
-#: The most quotes one step has, and the whole guide.
-MOST_IN_STEP, MOST_IN_GUIDE = 5, 20
 #: The most notes that one step says it does not show.
 MOST_UNSHOWN = 20
-
-
-class DesignNote(_Sourced):
-    """Words of the design's own documents, shown as a quote and as nothing else.
-
-    What may stand here is in :mod:`.quotes`: the writer asks it, and the checker again.
-    """
-
-    source: FromRun
-    text: Annotated[
-        str,
-        StringConstraints(min_length=SHORTEST_QUOTE, max_length=LONGEST_QUOTE, pattern=r"\S"),
-    ]
-    #: Whether it is about work that comes before the first line of its step (:mod:`.cutting`).
-    before: bool = False
 
 
 class Unshown(_Sourced):
     """Lines of the design's own documents on a step, which the guide does not show.
 
-    Nobody knows that they do no harm as a quote. Their reader is told that they are there.
+    Nobody knows that their words do no harm, so there is no field here for a word of them. Their
+    reader is told that they are there.
     """
 
     source: FromRun
@@ -779,9 +761,7 @@ class AssemblyStep(_Sourced):
     text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=MOST_LINES)]
     #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
     remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
-    #: What the design's own documents say of it, that a builder has to know.
-    quotes: Annotated[tuple[DesignNote, ...], Field(max_length=MOST_IN_STEP)] = ()
-    #: Where they say more of it, which is not shown.
+    #: Where the design's own documents say more of it, which is not shown.
     unshown: Annotated[tuple[Unshown, ...], Field(max_length=MOST_UNSHOWN)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
     right_when: Text
@@ -1235,7 +1215,6 @@ _ADDED = frozenset(
         "open_points",
         "power",
         "power_nets",
-        "quotes",
         "rule_warnings",
         "remarks",
         "run",

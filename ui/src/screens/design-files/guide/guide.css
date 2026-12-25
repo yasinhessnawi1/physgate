@@ -376,40 +376,6 @@
   color: var(--color-text-2);
 }
 
-.pg-guide-quotes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 72ch;
-  margin: 0;
-  padding-left: var(--space-4);
-  border-left: 3px solid var(--color-surface-3);
-}
-
-/* After a question, the design's words are no part of what there is to do. */
-.pg-guide-quotes.is-apart {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-surface-3);
-}
-
-.pg-guide-quotes figcaption {
-  font-weight: 600;
-}
-
-.pg-guide-quotes blockquote {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.pg-guide-quotes blockquote::before {
-  content: open-quote;
-}
-
-.pg-guide-quotes blockquote::after {
-  content: close-quote;
-}
-
 .pg-guide-before {
   display: flex;
   flex-direction: column;
@@ -419,10 +385,6 @@
 
 .pg-guide-more {
   max-width: 72ch;
-  color: var(--color-text-2);
-}
-
-.pg-guide-quotes p {
   color: var(--color-text-2);
 }
 
