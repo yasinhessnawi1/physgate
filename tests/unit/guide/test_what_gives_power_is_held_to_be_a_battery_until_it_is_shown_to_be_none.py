@@ -113,6 +113,21 @@ def test_a_supply_is_warned_of_as_what_may_have_a_battery_in_it(tmp_path: Path) 
     )
 
 
+def test_the_plug_of_a_supply_is_found_by_the_lines_it_is_on(tmp_path: Path) -> None:
+    """Nothing in its name says that the robot's own plug is there for it."""
+    said = _netlist(None, "JST lead").decode()
+    said = said.replace(DRAWN, rig.comp("BT1", "pack", "Connector:Conn_01x02", "PACK-7V4"))
+    guide = _guide(
+        tmp_path, None, pack="Portable supply 7.4 V", gives={"output_voltage": (7.4, "V")},
+        also={rig.NETLIST: said.encode()},
+    )  # fmt: skip
+    assert guide.battery_plug is not None
+    assert guide.battery_plug.name == "Robot-side plug, still an open question (J1)"
+    (step,) = [one for one in guide.wiring if plugs.of_the_plug(guide, one)]
+    assert step.stops
+    assert (step.text or "").startswith(plugs.PLUG_YET)
+
+
 @pytest.mark.parametrize(
     ("name", "battery"),
     [
