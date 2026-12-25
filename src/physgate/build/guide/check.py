@@ -834,6 +834,7 @@ def _quotes(guide: Guide) -> list[str]:
     if guide.schema_ == FIRST_SCHEMA:
         return []
     known = [one.name for one in guide.parts] + [one.name for one in guide.rails]
+    known += [one.strip("\u201c\u201d") for one in guide.unmeasured]
     for step in guide.wiring:
         known += (
             step.left,

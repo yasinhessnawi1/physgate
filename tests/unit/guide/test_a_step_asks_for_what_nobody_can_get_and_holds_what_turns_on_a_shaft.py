@@ -97,6 +97,29 @@ def test_the_page_has_the_pointer_and_the_question_at_the_step_that_misses_the_p
         assert one.link is None
 
 
+def test_a_step_without_a_battery_warns_of_nothing_that_is_done_to_one() -> None:
+    """The lines a step points at may speak of the battery, and the step has none in it."""
+    lines = ["Never pierce the battery.", "Keep fingers away from the gears."]
+    for unplaced, wanted in (((), False), (("pack",), True)):
+        building = cart._building()
+        rest = building.sources
+        building.sources = SimpleNamespace(
+            lines=lambda name, rest=rest: lines if name == "a.md" else rest.lines(name),
+            work=rest.work,
+        )
+        building.__dict__["pointable"] = frozenset({"a.md"})
+        steps = cart._good()
+        steps[0]["notes"] = [{"file": "a.md", "first": 1, "last": 2}]
+        answer, why = read(Assembly, {"steps": steps})
+        assert answer is not None, why
+        answer = building._without_later(answer)
+        brings, told, _ = building.brings(answer.steps)
+        told = {**told, **dict.fromkeys(unplaced, 0)}
+        _, done, _, _ = building.steps(Ordered(answer, brings, told))
+        assert "Keep fingers, hair and cables away" in (done[0].warning or "")
+        assert ("Never pierce, crush, bend or cut" in (done[0].warning or "")) is wanted
+
+
 # -- what a set screw holds ----------------------------------------------------------------------
 
 

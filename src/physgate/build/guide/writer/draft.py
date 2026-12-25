@@ -895,7 +895,7 @@ class _Drafter:
         it is a connector, a capacitor, a battery, or a resistor of a recorded size.
         """
         known = {one.name for one in nets}
-        found = list(self.unchecked)
+        found = [quoted(one) for one in self.unchecked]
         for wiring in self.collected.wiring:
             parts = {one.ref: one for one in wiring.parts}
             on: dict[str, list[WiredNet]] = defaultdict(list)
@@ -915,7 +915,9 @@ class _Drafter:
             while todo:
                 net = todo.pop()
                 if net.name not in known and net.form != "open":
-                    found.append(net.name)
+                    # A wire from one part to another has no joint that a picture names.
+                    at = self.probe(net) if net.form == "wire" else None
+                    found.append(at or quoted(net.name))
                 for ref in dict.fromkeys(pin.ref for pin in net.pins):
                     if not self.passes(parts[ref], net):
                         continue
@@ -926,7 +928,7 @@ class _Drafter:
                     ]
                     seen |= {one.name for one in after}
                     todo += after
-        return tuple(quoted(one) for one in dict.fromkeys(found))
+        return tuple(dict.fromkeys(found))
 
     def passes(self, one: WiredPart, net: WiredNet) -> bool:
         """Whether power that reaches ``one`` by ``net`` may go on from it to its other lines."""

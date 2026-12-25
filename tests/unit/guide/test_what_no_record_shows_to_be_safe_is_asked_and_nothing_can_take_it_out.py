@@ -190,13 +190,34 @@ def test_a_line_behind_a_switch_that_no_check_covers_is_asked_about() -> None:
     known, unknown = _switched("power_in"), _switched("passive")
     assert plugs.unmeasured(known) == ()
     assert "/VSW" in {one.name for one in known.power_nets}
-    assert "\u201c/VSW\u201d" in plugs.unmeasured(unknown)
+    assert plugs.unmeasured(unknown) == ("\u201cB\u201d of the slide switch (SW1)",)
     (point,) = [one for one in unknown.open_points if one.title == plugs.LINES_TITLE]
-    assert "\u201c/VSW\u201d" in point.text
-    assert any("no check covers these: \u201c/VSW\u201d" in one for one in plugs.asked(unknown))
+    assert "\u201cB\u201d of the slide switch (SW1)" in point.text
+    assert any(
+        "no check covers these: \u201cB\u201d of the slide" in one for one in plugs.asked(unknown)
+    )
     points = tuple(one for one in unknown.open_points if one != point)
     forgot = unknown.model_copy(update={"open_points": points})
     assert any("names the lines that no check covers" in one for one in check._stops(forgot))
+
+
+def test_a_line_whose_name_no_page_can_print_is_asked_about_in_the_guide_s_own_words() -> None:
+    """A guide that has a question is worth more than none, so its own words for a line pass."""
+    nets = rig.net("/VSW take the fuse out", *(
+        ("Q1", "2", "D", "passive"), ("X1", "1", "IN", "passive"), ("X2", "1", "IN", "passive"),
+    ))  # fmt: skip
+    parts = rig.comp("Q1", "AO3401", "Device:Q_PMOS") + "".join(
+        rig.comp(ref, "lamp", "lib:Lamp") for ref in ("X1", "X2")
+    )
+    said = rig.LAMP.replace("  )\n  (nets\n", parts + "  )\n  (nets\n").replace(
+        '(name "+5V")', '(name "+5V")\n      (node (ref "Q1") (pin "1") (pintype "passive"))'
+    )
+    said = said[: -len("  ))\n")] + nets + "  ))\n"
+    guide = _drafted({rig.NETLIST: said.encode()}).guide
+    (line,) = plugs.unmeasured(guide)
+    assert line.startswith("\u201cnet ")
+    assert "fuse out" not in guide.model_dump_json()
+    assert check._quotes(guide) == []
 
 
 def test_a_switch_that_tells_a_board_something_has_no_line_of_the_power_behind_it() -> None:
