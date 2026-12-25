@@ -207,6 +207,13 @@ _MADE: Mapping[Form, tuple[tuple[str, ...], str]] = {
 }
 
 
+def _felt_first(how: Sequence[str], form: Form) -> tuple[str, ...]:
+    """``how``, with what to feel for told before the line in which there is something to feel."""
+    each = "each set screw" if form == "set" else "each screw"
+    feel = f"As you do the next line, feel how hard {each} turns while it still turns freely."
+    return tuple(line for one in how for line in ((feel, one) if "{stop}" in one else (one,)))
+
+
 def tight(joint: Joint, *, plastic: bool) -> tuple[str, str, tuple[str, ...]]:
     """How a screw that touches is made tight: the end of that line, what is seen, what to know.
 
@@ -240,8 +247,7 @@ def tight(joint: Joint, *, plastic: bool) -> tuple[str, str, tuple[str, ...]]:
         # Such a screw is stiff before it touches: a patch of plastic on it keeps it from working
         # loose. What that takes is in the whole of it, and no table can state it.
         return (
-            " Feel how hard it turns on the way, before it touches. Then tighten it by "
-            f"{figure} more than that, as the design states.",
+            f" Then tighten it by {figure} more than that, as the design states.",
             "Nothing you have fastened wobbles",
             (
                 f"{tool} With one, read what the screw takes while it still turns freely, and add "
@@ -806,6 +812,9 @@ def made(making: Making, bench: Bench, put: Collection[str] = ()) -> Told:
         remarks = (*remarks, *about)
     if first.gap is not None:
         how = _with_gap(how, first.gap, heads, bench)
+    if first.torque is not None and first.torque.above and first.lacks is None:
+        # Last, for the line it speaks of has to be the next one.
+        how = _felt_first(how, first.form)
     turned = {
         "nut" if drawing_of(part) in NUTS else "key": tool_for(part)
         for part in (bench.parts[bench.kind(one)] for one in first.fasteners)

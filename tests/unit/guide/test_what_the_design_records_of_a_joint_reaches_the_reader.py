@@ -471,19 +471,32 @@ def test_a_recorded_torque_is_said_with_its_unit_and_in_plain_words() -> None:
 def test_a_torque_above_what_a_screw_takes_is_felt_for_first_and_added(form: str) -> None:
     """The line and what stands beside it say the same: so much more, and never so much in all."""
     said = _joint(form, torque=Torque(value=0.1, above=True))
-    (line,) = [one for one in said.lines if "N\u00b7m" in one]
-    assert line.index("Feel how hard it turns on the way") < line.index(
-        "tighten it by 0.1 N\u00b7m"
+    ((at, line),) = [(n, one) for n, one in enumerate(said.lines) if "N\u00b7m" in one]
+    assert line.endswith(". Then tighten it by 0.1 N\u00b7m more than that, as the design states.")
+    # Whoever reads of it after the screw has touched has nothing left to feel.
+    which = "the set screw" if form == "set" else "each screw"
+    assert said.lines[at - 1] == (
+        f"As you do the next line, feel how hard {which} turns while it still turns freely."
     )
-    assert "tighten it by 0.1 N\u00b7m more than that, as the design states." in line
     (plain,) = [one for one in said.remarks if "Without such a tool" in one]
     assert "still turns freely, and add 0.1 N\u00b7m to that" in plain
     felt, _, then = plain.partition("Once it touches, ")
+    assert "read what the screw takes while it still turns freely" in felt
     assert "4 cm from the screw, and feel how hard you press while it still turns freely" in felt
     assert then.startswith("press harder by as much as 250 g weighs")
     assert then.endswith("until it shows 250 g more.")
     # 250 g at 4 cm is 0.1 N m, and nowhere is the reader to stop at that weight alone.
     assert "as hard as 250 g" not in plain
+
+
+def test_what_there_is_to_feel_stands_right_before_the_line_that_needs_it() -> None:
+    """Also where a gap is set first: between the two lines nothing may come."""
+    held, _ = _held(GAPS)
+    (gap,) = {one.gap for one in held.joints if one.gap is not None}
+    lines = _joint("set", torque=Torque(value=0.1, above=True), gap=gap).lines
+    assert any(one.startswith("Leave a gap of 0.5 mm") for one in lines)
+    (at,) = [n for n, one in enumerate(lines) if one.startswith("As you do the next line")]
+    assert "Then tighten it by" in lines[at + 1]
 
 
 def test_a_torque_that_counts_on_a_missing_sleeve_is_not_given_to_the_plastic() -> None:

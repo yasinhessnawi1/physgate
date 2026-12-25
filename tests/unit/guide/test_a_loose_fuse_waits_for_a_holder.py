@@ -63,7 +63,7 @@ def _with_holder(guide: Guide, drawing: str = "fuse_holder") -> Guide:
 
 
 def test_which_fuse_has_no_holder_is_read_from_the_lists() -> None:
-    fuse = _part("f", "bought", "cartridge_fuse", category="fuse", name="Fuse with holder clips")
+    fuse = _part("f", "bought", "cartridge_fuse", category="fuse", name="Fuse for a fuse holder")
     # What a fuse is called holds nothing.
     assert bare_fuses([fuse]) == {"f"}
     for drawing in ("fuse_holder", "fuse_clip"):
@@ -94,8 +94,8 @@ def test_a_loose_fuse_has_ends_and_no_legs(guide: Guide) -> None:
 
 
 def test_the_design_gets_an_open_point_for_the_holder(tmp_path: Path, guide: Guide) -> None:
-    (point,) = [one for one in guide.open_points if one.title.startswith("Fuse holder")]
-    assert guide.open_points[0] == point
+    assert [one.title.startswith("Fuse holder") for one in guide.open_points[:2]] == [True, False]
+    point = guide.open_points[0]
     assert "The design lists no holder." in point.text
     assert "speaks of a holder" not in point.text
     assert point.source.kind == "run"
@@ -106,7 +106,9 @@ def test_the_design_gets_an_open_point_for_the_holder(tmp_path: Path, guide: Gui
 
 
 def test_the_step_that_brings_it_stops_and_asks_which_holder(guide: Guide) -> None:
-    (step,) = [one for one in guide.assembly if any("which holder" in line for line in one.text)]
+    asking = [one for one in guide.assembly if any("which holder" in line for line in one.text)]
+    assert len(asking) == 1
+    step = asking[0]
     assert step.stops
     asked = next(line for line in step.text if "which holder" in line)
     assert is_question(asked)
@@ -156,6 +158,21 @@ def test_the_joints_to_it_wait_for_a_holder(guide: Guide) -> None:
         }:
             assert "The wires go to its holder." in (one.text or "")
             assert NO_HOLDER_YET not in (one.text or "")
+
+
+def test_a_joint_to_a_fuse_is_marked_as_one_that_waits_and_no_other_is(tmp_path: Path) -> None:
+    """Of the words alone: here no rule of the checker has been asked yet."""
+    lamp = _attempt(tmp_path, *_good().values())[0].guide
+    fuse = next(one for one in lamp.parts if one.safety and one.safety.category == "fuse")
+    loose = fuse.model_copy(update={"drawn": only(Drawn, name="cartridge_fuse", sizes={})})
+    parts = tuple(loose if one.id == fuse.id else one for one in lamp.parts)
+    before = {one.id: one.stops for one in fixed.with_wiring(lamp).wiring}
+    after = fixed.with_wiring(lamp.model_copy(update={"parts": parts})).wiring
+    waits = {one.id for one in after if one.stops and not before[one.id]}
+    assert waits == {
+        one.id for one in after if fuse.id in (one.left_part, one.right_part) and not before[one.id]
+    }
+    assert waits
 
 
 def test_the_checks_with_the_meter_wait_for_the_holder_and_use_another_end(guide: Guide) -> None:
