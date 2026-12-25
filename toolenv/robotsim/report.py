@@ -26,10 +26,11 @@ from verdict import felled, never_acted  # noqa: E402
 #: How a person says a setting, and how they find out on the bench which one is true.
 WORDS: dict[str, Callable[[str], str]] = {
     "motor.red_positive_turns": lambda way: (
-        f"each motor turns {way} on red positive, seen from its shaft"
+        f"each motor turns {way} while its red wire is on plus, seen from its shaft's end"
     ),
     "motor.a_leads_b_turning": lambda way: (
-        f"yellow leads white while the shaft turns {way}, seen from the shaft"
+        f"the yellow encoder wire changes before the white one while the shaft turns {way}, seen "
+        "from its end"
     ),
     "imu.mounting": lambda way: _mounting(way),
 }
@@ -39,8 +40,8 @@ WRONG = {
     "motor.a_leads_b_turning": "both encoders count the other way",
 }
 SHORT = {
-    "motor.red_positive_turns": "Red positive turns the shaft",
-    "motor.a_leads_b_turning": "Yellow leads white turning",
+    "motor.red_positive_turns": "Red wire on plus turns the shaft",
+    "motor.a_leads_b_turning": "Yellow changes before white while it turns",
     "imu.mounting": "Sensor board",
 }
 BENCH = {
@@ -119,6 +120,9 @@ AT_REST = 0.001
 #: Turned less than this in the hand, in degrees, a robot is told not to have twisted; and wheels
 #: slower than this, in turns a second, are no racing ones. Our own figures.
 TWIST, RACING = 5.0, 0.5
+#: The assumed numbers that show in the lean at which a finished robot balances.
+SHOWS_AS_LEAN = ("weight_ahead", "imu.accel_zero.x")
+AS_ABOVE = " No safe range is known for that reading, as said above."
 #: The free floor, in metres, that the advice for the first start asks for on each side.
 ROOM = 2.0
 _MARGIN = (44, 8, 10, 22)  # left, right, top, bottom
@@ -140,14 +144,20 @@ def _setting(setting: dict[str, str]) -> str:
     return "; ".join(said(what, str(value)) for what, value in setting.items())
 
 
-def _usual(report: dict[str, Any]) -> str:
-    """The usual settings by name, and what is kinder in them than in any real robot."""
-    frictionless = any(
+def _frictionless(report: dict[str, Any]) -> bool:
+    """Whether the usual settings take the motors for free of friction."""
+    return any(
         entry["what"] == "motor.friction_torque" and entry["value"] == 0
         for entry in report["assumed_numbers"]
     )
+
+
+def _usual(report: dict[str, Any]) -> str:
+    """The usual settings by name, and what is kinder in them than in any real robot."""
     return "the usual settings" + (
-        " (with no friction in the motors, which no real motor has)" if frictionless else ""
+        " (with no friction in the motors, which no real motor has)"
+        if _frictionless(report)
+        else ""
     )
 
 
@@ -218,7 +228,7 @@ def _mark(run: dict[str, Any]) -> str:
     kind, sign, words = {
         True: ("good", "&#10003;", "as the design wants"),
         False: ("bad", "&#10007;", "not as the design wants"),
-        None: ("open", "?", "not decided"),
+        None: ("open", "?", "no clear answer"),
     }[good]
     return _tag("span", _tag("b", sign), " ", words, class_=f"mark {kind}")
 
@@ -328,18 +338,18 @@ def _after_the_hand(measured: dict[str, Any], fell: dict[str, Any] | None) -> st
     """What became of the robot once the hand was to open, in a sentence."""
     if measured["let_go_after_power_on"] is None:
         if not measured["in_the_hand"]["whole"]:
-            return "Not decided: the run broke off."
+            return "No clear answer: the run broke off."
         return (
             "The hand did not open, as nothing moved."
             if never_acted(measured)
-            else "The motors were off when the hand was to open, so it stayed shut. Whether such a "
-            "robot stands is not decided."
+            else "The motors were off when the hand was to open, so the simulated hand never let "
+            "go. Nobody knows whether such a robot would stand."
         )
     if fell is not None:
         return f"It fell {_quantity(fell)} after the hand opened."
     if measured["outcome"]["value"] == STOOD:
         return "It stayed up."
-    return f"Not decided: {escape(measured['outcome']['reason'])}."
+    return f"No clear answer: {escape(measured['outcome']['reason'])}."
 
 
 def _capital(text: str) -> str:
@@ -593,9 +603,32 @@ def _verdict(report: dict[str, Any], name: str) -> str:
     for when, does in wrong.items():
         by.setdefault(" or ".join(does), []).append(escape(when))
     return " ".join(
-        [f"{_tag('b', 'not decided.')} {told}"]
+        [f"{_tag('b', 'nobody can promise it.')} {told}"]
         + [f"But it {does} when {', or when '.join(whens)}." for does, whens in by.items()]
+        + [
+            told_longer
+            for what in dict.fromkeys(what for run in hanging for what in run["flips_with"])
+            if (told_longer := _longer_at(report, name, what))
+        ]
     )
+
+
+def _longer_at(report: dict[str, Any], name: str, what: str) -> str:
+    """How a program's long runs went at the one value that changed the answer, where some fell."""
+    wide = report.get("long_runs")
+    if not wide:
+        return ""
+    unit = next(e["unit"] for e in report["assumed_numbers"] if e["what"] == wide["down"]["what"])
+    runs = [
+        run
+        for run in wide["runs"]
+        if run["firmware"] == name
+        and what == f"{wide['down']['what']} at {run['set'][wide['down']['what']]:g} {unit}"
+    ]
+    if all(run["fell_after"] is None for run in runs):
+        return ""
+    floors = _on_the_floors(report, runs, wide["across"])
+    return f"Left alone for longer at that value, by floor: {floors}"
 
 
 def _kindest(report: dict[str, Any]) -> list[str]:
@@ -611,7 +644,7 @@ def _kindest(report: dict[str, Any]) -> list[str]:
         return []
     told = (
         "The usual settings (with no friction in the motors, which no real motor has) are "
-        "the kindest case, not a middle one."
+        "a mild case, not a middle one."
     )
     wide = report.get("long_runs")
     if not wide or wide["down"]["what"] != entry["what"]:
@@ -619,6 +652,7 @@ def _kindest(report: dict[str, Any]) -> list[str]:
     name = report["tested_further"]
     if name not in wide["firmwares"]:
         name = wide["firmwares"][0]
+    told += _friction_s_turn(report, name)
     rows = []
     for friction in wide["down"]["values"]:
         runs = [
@@ -635,6 +669,41 @@ def _kindest(report: dict[str, Any]) -> list[str]:
         f"friction in the motors and on {len(wide['across']['values'])} floors:{_list(rows)}"
         "All of this is simulated, and no distance here is a forecast."
     ]
+
+
+def _friction_s_turn(report: dict[str, Any], name: str) -> str:
+    """From which friction on a program's robot fell, and whether less was better all the way."""
+    wide = report["long_runs"]
+    what, floor = wide["down"]["what"], wide["across"]["what"]
+    runs = [run for run in wide["runs"] if run["firmware"] == name]
+    fell = [run["set"][what] for run in runs if run["fell_after"] is not None]
+    unit = next(e["unit"] for e in report["assumed_numbers"] if e["what"] == what)
+    told = (
+        f" With friction of {escape(_with_unit(min(fell), unit))} the robot fell on some floors."
+        if fell
+        else ""
+    )
+    without = {
+        run["set"][floor]: run["after"][-1]["moved"]
+        for run in runs
+        if run["set"][what] == 0 and run["fell_after"] is None and run["after"]
+    }
+    nearer = [
+        run
+        for run in runs
+        if run["set"][what] > 0
+        and run["fell_after"] is None
+        and run["after"]
+        and run["after"][-1]["moved"]
+        and without.get(run["set"][floor])
+        and run["after"][-1]["moved"]["value"] < without[run["set"][floor]]["value"]
+    ]
+    if nearer:
+        told += (
+            f" They are not the best case in everything: in {_plural(len(nearer), 'run')} with "
+            "friction it ended nearer to where it was let go."
+        )
+    return told
 
 
 def _on_the_floors(
@@ -666,7 +735,7 @@ def _on_the_floors(
             told.append(f"it stayed up on {len(up)} of {len(runs)}")
     other = len(runs) - len(down) - len(up)
     if other:
-        told.append(f"on {other} of {len(runs)} it is not decided")
+        told.append(f"on {other} of {len(runs)} there was no clear answer")
     return "; ".join(told) + "."
 
 
@@ -682,7 +751,7 @@ def _goes_wrong(other: dict[str, Any]) -> str:
     if other["outcome"] == FELL:
         return "falls"
     if "drift" in other["left"]:
-        return "rolls away"
+        return "rolls away in the short runs"
     return "does not stand as it should"
 
 
@@ -699,24 +768,60 @@ def _when(report: dict[str, Any], what: str) -> str:
     return f"the simulation takes {_otherwise(what)}"
 
 
+def _repaired(report: dict[str, Any], cause: dict[str, Any]) -> str:
+    """Which program had a fault and which has not, where the report's sources leave one pair."""
+    programs = report["firmwares"]
+
+    def stood(name: str) -> int:
+        return len(_full(report, name, "usually_stood_through"))
+
+    def changed(one: str, other: str) -> int:
+        a, b = (
+            {source["path"]: source["sha256"] for source in programs[name]["sources"]}
+            for name in (one, other)
+        )
+        return sum(a.get(path) != b.get(path) for path in {*a, *b})
+
+    pairs = [
+        (one, other)
+        for one in programs
+        for other in programs
+        if one != other
+        and changed(one, other) == 1
+        and all(programs[one][key] == programs[other][key]
+                for key in ("project", "environment", "started"))
+        and (stood(one), stood(other)) == (cause["stood_before"], cause["stood_after"])
+    ]  # fmt: skip
+    if len(pairs) != 1:
+        return "Which program had it is not recorded."
+    ((before, after),) = pairs
+    others = [_program(name) for name in programs if name not in (before, after)]
+    told = f"The {_program(before)} had it, and the {_program(after)} does not."
+    if others:
+        told += f" This says nothing of the {_and(others)}."
+    return told
+
+
 def _proven(report: dict[str, Any]) -> list[str]:
     """Each cause that was shown by its one change, with the ways the robot stood in."""
     out = []
     for cause in report["proven_causes"]:
         told = (
-            f"{_tag('b', 'A fault was found:')} {escape(cause['what'])} Only this was changed: "
-            f"{escape(cause['changed'])}. In {_usual(report)} the robot stood in "
+            f"{_tag('b', 'One fault was found and repaired.')} {_repaired(report, cause)} "
+            f"{escape(cause['what'])} Only this was changed: {escape(cause['changed'])}. "
+            f"In {_usual(report)} the robot stood in "
             f"{cause['stood_before']} of {cause['of']} ways before and in {cause['stood_after']} "
             "after. "
             + (
-                "In no way did it stand under every unsettled choice, before or after."
+                "But in no way did it stand with every unmeasured value changed too, before or "
+                "after."
                 if not cause["stood_surely_before"] and not cause["stood_surely_after"]
-                else "Under every unsettled choice it stood in "
+                else "With every unmeasured value changed too it stood in "
                 f"{cause['stood_surely_before']} before and in {cause['stood_surely_after']} after."
             )
         )
         if not cause["stood_surely_after"]:
-            told += " This fixes this fault, it does not make the robot sure to stand."
+            told += " This repairs that one fault. It does not make the robot sure to stand."
         out.append(told)
     return out
 
@@ -865,13 +970,9 @@ def _outcomes(runs: list[dict[str, Any]]) -> str:
 
 def _pairs(report: dict[str, Any]) -> str:
     """The runs with several numbers changed together, in a sentence each."""
-    numbers = {entry["what"]: entry for entry in report["assumed_numbers"]}
     told = []
     for pair in report["sweeps"]["together"]:
-        what = " and ".join(
-            f"{called(numbers[name])} {escape(_with_unit(value, numbers[name]['unit']))}"
-            for name, value in pair["set"].items()
-        )
+        what = _values(report, pair["set"])
         bad = [run for run in pair["runs"] if run["as_the_design_wants"] is not True]
         ends = " ".join(
             f"&#8220;{escape(_says(report, run['scenario']))}&#8221;: " + _what_happened(run)
@@ -980,6 +1081,38 @@ def _first_start(report: dict[str, Any]) -> str:
     )  # fmt: skip
 
 
+def _in_these_words(report: dict[str, Any]) -> str:
+    """What the page's own words mean, for a reader who meets them for the first time."""
+    stood = [
+        run
+        for run in report["runs"]
+        if run["scenario"] in report["to_stand_through"]
+        and run["setting"] == report["shown_setting"]
+        and run["measured"]["outcome"]["value"] == STOOD
+    ]
+    times = [time for run in stood if (time := _free(run["measured"])) is not None]
+    lasted = (
+        f" The runs in which it must stand ended "
+        f"{_between(*({'value': end, 'unit': 's'} for end in (min(times), max(times))))} after the "
+        "robot was let go. What comes later was not seen."
+        if times
+        else ""
+    )
+    slow = report["limits"].get("drift")
+    stays = f", moving away at no more than {_quantity(slow)} at the end" if slow else ""
+    return _tag("h2", "What the words here mean") + _list([
+        "&#8220;Stood&#8221; or &#8220;stood as wanted&#8221;: the simulated robot was "
+        f"upright until the run ended{stays}. It is no promise for longer.{lasted}",
+        "&#8220;Usual settings&#8221;: the values the simulation takes where nobody has measured. "
+        "They are not your robot's values.",
+        "&#8220;No clear answer&#8221;: the run ended too early to tell, or it came out otherwise "
+        "when one unmeasured value was changed.",
+        "&#8220;The hand&#8221;: a simulated hand that lifts the robot and lets go.",
+        "&#8220;N\u00b7m&#8221; measures a turning force. Here it is how hard a motor's own "
+        "friction holds back.",
+    ])  # fmt: skip
+
+
 def _short_answer(report: dict[str, Any]) -> str:
     out = ["Does it balance?" + _list(_verdicts(report)), *_kindest(report), *_proven(report)]
     out += _drawn_briefly(report)
@@ -990,15 +1123,16 @@ def _short_answer(report: dict[str, Any]) -> str:
     others = [one for one in fine if one not in first]
     if others:
         out.append(
-            f"{'Other numbers' if first else 'Numbers'} that can spoil it alone with the "
-            f"{_program(report['tested_further'])}, and that nobody has measured:"
+            f"{'Other numbers' if first else 'Numbers'} that alone can make it fall or roll "
+            f"away with the {_program(report['tested_further'])}, and that nobody has measured:"
             + _list([_spoils_briefly(report, one) for one in others])
         )
+    out += _fell_all_the_same(report)
     out += _harmless(report)
     if fine:
         names = dict.fromkeys(_swept(report, which) for which in ("scenario", "fine_scenario"))
         out.append(
-            f"These fine values are from {_plural(len(names), 'scenario')} only, "
+            f"These ranges are from {_plural(len(names), 'scenario')} only, "
             + " and ".join(f"&#8220;{escape(name)}&#8221;" for name in names)
             + f", with the {_program(report['tested_further'])}, each number changed "
             f"alone and all else as in {_usual(report)}, with the robot put together in the one "
@@ -1020,7 +1154,7 @@ def _short_answer(report: dict[str, Any]) -> str:
         aim = "the value used here" if any(used[one["what"]] for one in fine) else "zero"
         out.append(
             (
-                f"{_tag('b', 'The fine values do not hold together.')} Two numbers near their "
+                f"{_tag('b', 'The ranges do not hold together.')} Two numbers near their "
                 "ends at once can already spoil it."
                 if spoiled
                 else "Whether two numbers near their ends at once spoil it was not shown."
@@ -1040,6 +1174,11 @@ def _short_answer(report: dict[str, Any]) -> str:
     return _list(out)
 
 
+def _for_so_long(report: dict[str, Any]) -> str:
+    time = _watched([run for _, runs in _alone(report) for _, run in runs])
+    return "" if time is None else f", in runs that ended {_quantity(time)} after let-go"
+
+
 def _harmless(report: dict[str, Any]) -> list[str]:
     """The numbers that alone spoiled nothing at any value that was tried."""
     spoil = {one["what"] for one in report["sweeps"]["fine"]}
@@ -1053,8 +1192,9 @@ def _harmless(report: dict[str, Any]) -> list[str]:
     told = [f"{called(e)}, {_number(e['range'][0])} to " + escape(
         _with_unit(e["range"][1], e["unit"])) for e in calm]  # fmt: skip
     return [
-        f"Alone, these did not spoil it with the {_program(report['tested_further'])} at any value "
-        f"tried in their range: {'; '.join(told)}."
+        f"These spoiled nothing with the {_program(report['tested_further'])} at any value tried, "
+        f"each {_alone_only(report)}{_for_so_long(report)}: {'; '.join(told)}. Together, or with "
+        "friction, they may."
     ]
 
 
@@ -1063,13 +1203,73 @@ def _fine(report: dict[str, Any], one: dict[str, Any]) -> tuple[dict[str, Any], 
     entry = next(e for e in report["assumed_numbers"] if e["what"] == one["what"])
     low, high = one["from"], one["to"]
     values = [_with_unit(end["value"], entry["unit"]) for end in (low, high)]
-    fine = f"between {_number(low['value'])} and {values[1]}"
+    fine = f"from {_number(low['value'])} to {values[1]}"
     if low["fine_to_the_end"]:
         fine = f"up to {values[1]}"
     elif high["fine_to_the_end"]:
-        fine = f"from {values[0]} up"
+        fine = f"from {values[0]} on"
     could = f"{_number(entry['range'][0])} to {_with_unit(entry['range'][1], entry['unit'])}"
     return entry, escape(fine), escape(could)
+
+
+def _alone_only(report: dict[str, Any], what: str = "") -> str:
+    """What a range or a value found for one number took for granted, in a few words."""
+    return "changed alone" + (
+        " and with no friction in the motors"
+        if _frictionless(report) and what != "motor.friction_torque"
+        else ""
+    )
+
+
+def _values(report: dict[str, Any], given: dict[str, float]) -> str:
+    """Some assumed numbers with their values, in plain words."""
+    numbers = {entry["what"]: entry for entry in report["assumed_numbers"]}
+    return " and ".join(
+        f"{called(numbers[what])} {escape(_with_unit(value, numbers[what]['unit']))}"
+        for what, value in given.items()
+    )
+
+
+def _inside(report: dict[str, Any], one: dict[str, Any]) -> str:
+    """The runs that went wrong with this number inside its range and something else changed too."""
+    low, high = one["from"]["value"], one["to"]["value"]
+
+    def within(run: dict[str, Any]) -> bool:
+        return bool(low <= run["set"].get(one["what"], math.inf) <= high)
+
+    bad: dict[str, str] = {}
+    for pair in filter(within, report["sweeps"]["together"]):
+        for run in felled(pair["runs"]):
+            fell = run["measured"]["outcome"]["value"] == FELL
+            bad.setdefault(
+                _values(report, pair["set"]),
+                "it fell" if fell else "it did not stand as it should",
+            )
+    for run in filter(within, (report.get("long_runs") or {"runs": []})["runs"]):
+        if run["firmware"] == report["tested_further"] and run["fell_after"] is not None:
+            bad[_values(report, run["set"])] = f"it fell after {_quantity(run['fell_after'])}"
+    return "".join(
+        f" Inside that range it still went wrong with this: {values}. Then {what}."
+        for values, what in bad.items()
+    )
+
+
+def _fell_all_the_same(report: dict[str, Any]) -> list[str]:
+    """The robots put together the right way that fell with one thing about the start changed."""
+    varied = report.get("in_the_hand")
+    fell = [run for run in (varied or {"runs": []})["runs"] if run["fell_after"] is not None]
+    if not varied or not fell:
+        return []
+    return [
+        f"{_tag('b', 'Staying inside these ranges does not make it safe.')} With the "
+        f"{_program(varied['firmware'])}, put together the right way, it fell in these runs too:"
+        + _list([
+            f"&#8220;{escape(run['says'])}&#8221;. {escape(run['under'])}. It fell "
+            f"{_quantity(run['fell_after'])} after it was let go, {_quantity(run['travelled'])} "
+            "away."
+            for run in fell
+        ])
+    ]  # fmt: skip
 
 
 def _to_do(report: dict[str, Any], one: dict[str, Any]) -> str:
@@ -1082,7 +1282,11 @@ def _to_do(report: dict[str, Any], one: dict[str, Any]) -> str:
 def _spoils_briefly(report: dict[str, Any], one: dict[str, Any]) -> str:
     entry, fine, could = _fine(report, one)
     ours = " (our choice of range)" if entry["why"].startswith("ours") else ""
-    return f"{_tag('b', called(entry))}: fine {fine}, could be anything from {could}{ours}."
+    return (
+        f"{_tag('b', called(entry))}: in these runs it stood at every value tried {fine}, "
+        f"{_alone_only(report, one['what'])}. On your robot it could be anything from "
+        f"{could}{ours}.{_inside(report, one)}"
+    )
 
 
 def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
@@ -1090,7 +1294,8 @@ def _spoils(report: dict[str, Any], one: dict[str, Any]) -> str:
     entry, fine, could = _fine(report, one)
     return (
         f"With the {_program(report['tested_further'])} it goes wrong if the "
-        f"{_tag('b', called(entry))} is too far off. Fine is {fine}. "
+        f"{_tag('b', called(entry))} is too far off. In these runs it stood at every value "
+        f"tried {fine}, {_alone_only(report, one['what'])}.{_inside(report, one)} "
         f"It could be anything from {could}, and nobody has measured it. {_to_do(report, one)}"
     )
 
@@ -1266,6 +1471,16 @@ def _hand_part(report: dict[str, Any]) -> str:
                     f"{escape('; '.join(whys))}. So a robot that goes dead in the hand is not "
                     "always put together wrong."
                 )
+            else:
+                words += (
+                    f" {_tag('b', 'A robot that is built rightly can still go dead in your hand.')}"
+                    " None of these draws did, but earlier runs of this simulation did; how often "
+                    "is not recorded here. The program had read a lean that the robot did not have."
+                )
+            words += (
+                " If it goes dead, hold the top and switch off before you touch a wheel or a "
+                "wire: the motors may start again by themselves."
+            )
             told.append(words)
         out.append(_list(told))
         varied = report.get("in_the_hand")
@@ -1345,6 +1560,63 @@ def _wrong_ways(report: dict[str, Any], name: str) -> dict[str, list[dict[str, A
     return found
 
 
+def _ran_for(ways: list[dict[str, Any]]) -> str:
+    """For how long the motors of robots ran in the hand before they first went off again."""
+    times = [
+        stop["after_power_on"]["value"] - hand["motors_first_acted_after_power_on"]["value"]
+        for way in ways
+        for run in way["runs"]
+        if (hand := run["measured"]["in_the_hand"])["motors_first_acted_after_power_on"]
+        for stop in hand["motors_stopped"][:1]
+    ]
+    if not times:
+        return ""
+    low, high = ({"value": round(end, 3), "unit": "s"} for end in (min(times), max(times)))
+    return f" after {_between(low, high)}"
+
+
+def _right_in_the_hand(report: dict[str, Any], name: str) -> list[dict[str, Any]]:
+    """The time in the hand of every run of a program's robot that was put together rightly."""
+    runs = [
+        *(r["measured"] for r in report["runs"]
+          if (r["firmware"], r["setting"]) == (name, report["shown_setting"])),
+        *(run["measured"] for run in _draws(report).get(name, [])),
+        *(r for r in (report.get("in_the_hand") or {"runs": []})["runs"] if r["firmware"] == name),
+    ]  # fmt: skip
+    return [
+        run["in_the_hand"]
+        for run in runs
+        if run["in_the_hand"]["motors_first_acted_after_power_on"] is not None
+    ]
+
+
+def _no_sign_is_sure(report: dict[str, Any], names: Sequence[str]) -> str:
+    """What a person can feel in the hand, and what of it says nothing of how it is built."""
+    quiet = []
+    for name in names:
+        ways = _wrong_ways(report, name)
+        if ways["off"]:
+            quiet.append(f"In {_plural(len(ways['off']), 'wrong way')} the motors went off again"
+                         f"{_ran_for(ways['off'])}")  # fmt: skip
+        if ways["never"]:
+            quiet.append(f"In {_plural(len(ways['never']), 'wrong way')} they never came on")
+    told = "A robot that is put together wrong may throw itself about in your hand. "
+    if quiet:
+        told += f"It may also do almost nothing. {'. '.join(quiet)}. "
+    told += (
+        "If it twists, shakes or races its wheels, do not let it go: hold the top, switch it off "
+        "and do the checks again."
+    )
+    right = [hand for name in names for hand in _right_in_the_hand(report, name)]
+    fastest = max(right, key=lambda hand: float(hand["fastest_wheel"]["value"]), default=None)
+    if fastest is not None and fastest["fastest_wheel"]["value"] >= RACING:
+        told += (
+            " Racing wheels alone do not show that it is built wrong: put together the right way, "
+            f"the wheels still reached {_turns(fastest)} in the hand."
+        )
+    return told
+
+
 def _by_hand(report: dict[str, Any]) -> list[str]:
     return [name for name, about in report["firmwares"].items() if about["started"]]
 
@@ -1371,13 +1643,13 @@ def _put_together_briefly(report: dict[str, Any]) -> list[str]:
             told.append(f"in {len(ways['stood'])} it stood")
         if ways["off"]:
             told.append(
-                f"in {len(ways['off'])} the motors came on in the hand, went off again by "
-                "themselves, and the hand stayed shut"
+                f"in {len(ways['off'])} the motors came on in the hand and went off again by "
+                f"themselves{_ran_for(ways['off'])}, so the simulated hand never let go"
             )
         if ways["never"]:
             told.append(f"in {len(ways['never'])} the motors never came on")
         if ways["open"]:
-            told.append(f"in {len(ways['open'])} it is not decided")
+            told.append(f"in {len(ways['open'])} there was no clear answer")
         if told:
             out.append(
                 f"{_tag('b', 'Put together wrong,')} with the {_program(name)}, in "
@@ -1462,8 +1734,7 @@ def _wrong_part(report: dict[str, Any]) -> str:
         return ""
     return (
         _tag("h2", "If it is put together wrong")
-        + _tag("p", "In the simulation a wrong robot is not a quiet robot. If it twists in your "
-               "hand or its wheels race, do not let it go: switch it off and do the checks again.")
+        + _tag("p", _no_sign_is_sure(report, _by_hand(report)))
         + "".join(out)
         + (
             _tag("p", _tag("b", "A robot that is calm in the hand can still be wrong. ")
@@ -1525,7 +1796,7 @@ def _bench(report: dict[str, Any]) -> str:
                 if value not in good:
                     good.append(value)
         only = (
-            f" In {_usual(report)} the robot stood only where "
+            f" In {_usual(report)} the robot stood as wanted only where "
             f"{escape(said(choice['what'], good[0]))}."
             if len(good) == 1
             else ""
@@ -1534,10 +1805,13 @@ def _bench(report: dict[str, Any]) -> str:
     if any(one["what"].startswith("imu.gyro_zero") for one in report["sweeps"]["fine"]):
         items.append(
             f"{_tag('b', 'What does the sensor read at rest?')} Lay the robot still and read its "
-            "turning rates. The short answer says which readings are fine."
+            "turning rates. The short answer says with which readings the simulated robot stood."
         )
+    lean = [one["what"] for one in report["sweeps"]["fine"] if one["what"] in SHOWS_AS_LEAN]
+    about = {what: AS_ABOVE if at else _no_range(report) for at, what in enumerate(lean)}
     items += [
         f"{_tag('b', _capital(called(entry)) + '.')} {_to_do(report, one)}"
+        f"{about.get(one['what'], '')}"
         for one in report["sweeps"]["fine"]
         for entry in report["assumed_numbers"]
         if entry["what"] == one["what"] and "gyro_zero" not in one["what"]
@@ -1567,6 +1841,25 @@ def _bench(report: dict[str, Any]) -> str:
     )
 
 
+def _no_range(report: dict[str, Any]) -> str:
+    """That no range is known for the lean a finished robot balances at, and what is known."""
+    told = (
+        f" {_tag('b', 'No safe range is known for that reading.')} It shows all these errors at "
+        "once. The ranges in the short answer are for one error at a time"
+        + (", and with no friction in the motors" if _frictionless(report) else "")
+        + ". So the number is an aim, and being near it is no proof."
+    )
+    varied = report.get("in_the_hand") or {"runs": []}
+    fell = [run for run in varied["runs"] if run["fell_after"] is not None]
+    if fell:
+        told += (
+            " A small error can be enough: the simulated robot fell with &#8220;"
+            + "&#8221; and with &#8220;".join(dict.fromkeys(escape(run["says"]) for run in fell))
+            + "&#8221;."
+        )
+    return told + " If the reading is well away from the number, find out why before the floor."
+
+
 def _way_went(report: dict[str, Any], name: str, way: dict[str, Any]) -> str:
     """What else the first run a robot is to stand through showed of a way it did not stand in."""
     if not report["to_stand_through"] or way["upright_through"][name]:
@@ -1585,8 +1878,8 @@ def _way_went(report: dict[str, Any], name: str, way: dict[str, Any]) -> str:
             if not run["in_the_hand"]["whole"]
             else "its motors came on in the hand and went off again, so it was not let go"
         )
-        return f"; not decided: {broke}"
-    return "; not decided"
+        return f"; no clear answer: {broke}"
+    return "; no clear answer"
 
 
 def _settings(report: dict[str, Any]) -> str:
@@ -1748,7 +2041,9 @@ def _cell(run: dict[str, Any], *before: str) -> str:
     kind, sign = {True: ("good", "&#10003;"), False: ("bad", "&#10007;")}.get(
         run["as_the_design_wants"], ("open", "?")
     )
-    text = f"{value}, {_quantity(measured['largest_tilt'])}" if value == STOOD else value
+    text = value if value in (STOOD, FELL) else "no clear answer"
+    if value == STOOD:
+        text += f", {_quantity(measured['largest_tilt'])}"
     if value == STOOD and run["left"]:
         text += f", but {run['left'][0]['key']}"
     return _tag("span", *before, _tag("b", sign), " ", escape(text), class_=f"mark {kind}")
@@ -1773,7 +2068,7 @@ def _felled(report: dict[str, Any]) -> list[str]:
             continue
         good = [_number(value) for value, run in runs if run not in bad]
         told.append(
-            f"{_tag('b', called(entry))} (fine at {', '.join(good) or 'none'}; not at "
+            f"{_tag('b', called(entry))} (it stood at {', '.join(good) or 'none'}; not at "
             + ", ".join(_number(value) for value, run in runs if run in bad)
             + escape(f" {UNITS.get(entry['unit'], entry['unit'])}".rstrip())
             + ")"
@@ -1938,13 +2233,14 @@ def page(report: dict[str, Any]) -> str:
              "program. This report advises. It approves nothing. All of it is simulated, and none "
              "of its numbers is a forecast."),
         _in_short(report), _first_start(report),
-        _tag("h2", "The short answer"), _short_answer(report),
+        _in_these_words(report), _tag("h2", "The short answer"), _short_answer(report),
         _hand_part(report), _wrong_part(report), _bench(report),
         _not_covered(report), _simulated(report),
         _tag("h2", "What happened in each scenario"),
         _tag("p", "Built this way: " + escape(_setting(report["shown_setting"]))
              + f". Run in {_usual(report)}."),
-        _tag("p", "A tick means that the whole run went as the design wants, and that it still "
+        _tag("p", "A tick means that the whole run went as the design wants for as long as it "
+             "lasted, and that it still "
              "did when what nobody has settled was taken otherwise. &#8220;Look first "
              "at&#8221; is a hint and no proof of whose fault it is."),
         _overview(report), _long_runs(report), _side_by_side(report),

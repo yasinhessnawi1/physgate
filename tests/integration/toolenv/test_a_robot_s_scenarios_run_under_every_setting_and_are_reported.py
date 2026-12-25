@@ -371,7 +371,7 @@ def test_a_cause_is_proven_only_where_nothing_stood_before_and_its_change_made_i
     counts, _, page = proven({}, {"ways": ways[:1], "never otherwise": True})
     first = page.split("Check these before")[0]
     assert counts == [[0, 1, 0, 0]] and html.escape(str(CAUSE["what"])) in first
-    assert "This fixes this fault, it does not make the robot sure to stand." in first
+    assert "This repairs that one fault. It does not make the robot sure to stand." in first
     for old, new in (
         ({}, {}),
         ({"ways": ways[:1]}, {"ways": ways[:1]}),
@@ -583,9 +583,12 @@ def test_a_tick_that_a_choice_of_the_model_decides_is_taken_back(
     ):
         stood, verdict, flips, fine, page = _scripted(tmp_path / "b", report, fails, laid=True)
         assert (stood, verdict, flips) == ([[], ["push"]], None, [flipping])
-        assert "so it is open" in page and "not decided" in page
+        assert "so it is open" in page and "no clear answer" in page
         first = page.split("Check these before")[0]
-        assert "<b>not decided.</b> In the usual settings (with no friction in the motors" in first
+        assert (
+            "<b>nobody can promise it.</b> In the usual settings (with no friction in the motors"
+            in first
+        )
         assert "the robot balances" not in first
         assert "it stood in none" not in first, "it did stand, and that is told"
         assert "1 of them not surely" in page and fine, "what it hangs on is looked into"
@@ -659,7 +662,7 @@ def test_each_assumed_number_is_run_alone_at_both_ends_of_its_range(
         == {one["what"] for one in found["sweeps"]["fine"]}
     )
     first = page.split("Check these before")[0]
-    assert first.count(", could be anything from ") == len(spoiled) > 0
+    assert first.count("On your robot it could be anything from ") == len(spoiled) > 0
 
 
 STARTED = {
@@ -719,7 +722,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
     first = told.split("The short answer")[1].split("Check these before")[0]
     gyro_at = first.index("error of the turning-rate sensor at rest, Y axis")
     assert first.index("Does it balance?") < gyro_at < first.index("play in the gears")
-    assert "Fine is between -2.5 and 1.5 degrees/s." in first
+    assert "it stood at every value tried from -2.5 to 1.5 degrees/s, changed alone" in first
     assert "could be anything from -20 to 20 degrees/s" in first
     assert "must measure the error each time it is switched on" in first
     assert first.count("from 1 scenario only") == 1
@@ -729,7 +732,7 @@ def test_the_sensor_s_error_at_rest_is_told_right_after_the_verdict_with_what_to
     assert "Play in the gears" in checks and "Measure it on the real part." in checks
     # What the simulation cannot see at all is said before a reader leaves the short answer.
     assert "brown-out" in first and "missed encoder counts" in first
-    assert first.index("fine up to 1.") < first.index("brown-out")
+    assert first.index("value tried up to 1.") < first.index("brown-out")
     assert "What does the sensor read at rest?" in told
     assert "What does the sensor read at rest?" not in report[1]
 
@@ -766,7 +769,7 @@ def test_a_trace_out_of_its_limits_is_told_beside_a_tick_and_beside_an_unclear_c
     assert "the robot does not balance" in three and "it stood in none" in three
 
 
-def test_no_way_that_surely_stands_is_told_as_not_decided_and_never_as_balancing(
+def test_no_way_that_surely_stands_is_told_as_no_promise_and_never_as_balancing(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
     rolls, falls = (copy.deepcopy(report[0]) for _ in range(2))
@@ -778,9 +781,11 @@ def test_no_way_that_surely_stands_is_told_as_not_decided_and_never_as_balancing
         for other in found["runs"][0]["modelled_otherwise_too"]:
             if other["what"] == what:
                 other |= {"as_the_design_wants": False, "outcome": outcome, "left": trace}
-    for page, does in zip(_pages(tmp_path, rolls, falls), ("rolls away", "falls"), strict=True):
+    for page, does in zip(
+        _pages(tmp_path, rolls, falls), ("rolls away in the short runs", "falls"), strict=True
+    ):
         first = page.split("Check these before")[0]
-        assert "<b>not decided.</b> In the usual settings (with no friction" in first
+        assert "<b>nobody can promise it.</b> In the usual settings (with no friction" in first
         assert "it stood in 1 of the 2 ways" in first
         assert (
             f"But it {does} when the friction in the motor and its gears is high (0.08 N\u00b7m)."
@@ -788,7 +793,7 @@ def test_no_way_that_surely_stands_is_told_as_not_decided_and_never_as_balancing
         assert "the robot balances" not in page
 
 
-def test_usual_settings_without_friction_are_told_as_the_kindest_case_wherever_they_are_named(
+def test_usual_settings_without_friction_are_told_as_a_mild_case_wherever_they_are_named(
     report: tuple[dict[str, Any], str], tmp_path: Path
 ) -> None:
     without, some = (copy.deepcopy(report[0]) for _ in range(2))
@@ -802,10 +807,10 @@ def test_usual_settings_without_friction_are_told_as_the_kindest_case_wherever_t
     for found in (without, some):
         found["long_runs"] = _long_runs()
     page, other = _pages(tmp_path, without, some)
-    assert page.lower().count("usual settings") == page.count(f"usual settings ({kind})") >= 5
+    assert page.lower().count("usual settings") - 1 == page.count(f"usual settings ({kind})") >= 5
     first = page.split("Check these before")[0]
     assert f"In the usual settings ({kind}) it stood in 1 of the 2 ways" in first
-    assert "the kindest case, not a middle one" in first
+    assert "a mild case, not a middle one" in first
     assert (
         "0.03 N\u00b7m (a maker&#x27;s): it stayed up on 2 of 2 and was 0.2 to 0.3 m away" in first
     )
@@ -824,8 +829,8 @@ def test_usual_settings_without_friction_are_told_as_the_kindest_case_wherever_t
         one["usually_stood_through"] = {"own": []}
     del none["long_runs"]
     (never,) = _pages(tmp_path, none)
-    assert "kindest" in never and "no distance here" not in never, "the case ran none"
-    assert kind not in other and "kindest" not in other and "usual settings it stood" in other
+    assert "a mild case" in never and "no distance here" not in never, "the case ran none"
+    assert kind not in other and "mild case" not in other and "usual settings it stood" in other
 
 
 def test_what_spoils_it_together_the_draws_and_the_blind_spot_are_in_the_short_answer(
@@ -875,7 +880,7 @@ def test_a_tick_the_pads_do_not_bear_has_a_mark_of_its_own(
     (page,) = _pages(tmp_path, found)
     table = page.split("What happened in each scenario")[1].split("<h2>Details</h2>")[0]
     assert f'<span class="mark part"><b>!</b> {why}</span>' in table
-    assert "&#10003;" not in table and "not decided" not in table
+    assert "&#10003;" not in table and "no clear answer" not in table
 
 
 SIDE = """
@@ -1015,9 +1020,12 @@ def test_a_robot_put_together_wrong_is_told_by_what_it_did_in_the_hand(
     slow = {"fastest_wheel": stated(0.1, "turns/s")}
     (quiet_hand,) = _pages(tmp_path, _started(copy.deepcopy(base), wrong=slow))
     assert "calm in the hand can still be wrong. </b>In 1 of these runs it did" in quiet_hand
-    assert "The motors were off when the hand was to open, so it stayed shut." in parts[1]
+    assert (
+        "The motors were off when the hand was to open, so the simulated hand never let go."
+        in parts[1]
+    )
     assert "by its own sensor it leant 179 degrees then." in parts[1]
-    assert "in 1 the motors came on in the hand, went off again by themselves" in pages[1]
+    assert "in 1 the motors came on in the hand and went off again by themselves" in pages[1]
     assert "its motors came on in the hand and went off again" in pages[1].split("Details</h2>")[1]
     assert "In the other 1 way the motors never came on" in parts[2]
     assert "The run broke off before the motors came on." in parts[3]
@@ -1211,6 +1219,213 @@ def test_the_first_words_say_for_the_program_a_person_loads_whether_it_balances(
     assert "Nobody can promise that it balances." in told[1]
     assert "the simulated robot does not balance." in told[2]
     assert "In short" not in told[3]
+
+
+def test_a_range_never_stands_without_what_it_took_for_granted_or_the_runs_that_went_wrong_in_it(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = _started(copy.deepcopy(report[0]))
+    play, friction = "motor.gear_play", "motor.friction_torque"
+    for entry in found["assumed_numbers"]:
+        entry["value"] = 0 if entry["what"] == friction else entry["value"]
+    ends = {play: 2, friction: 0.03}
+    found["sweeps"]["fine"] = [
+        {"what": what, "unit": "", "from": {"value": 0, "fine_to_the_end": True},
+         "to": {"value": end, "fine_to_the_end": False}} for what, end in ends.items()
+    ]  # fmt: skip
+    rolls = copy.deepcopy(found["runs"][0]) | {"as_the_design_wants": False}
+    rolls["measured"]["outcome"]["value"] = "stood"
+    well = rolls | {"as_the_design_wants": True}
+    held = {**found["runs"][0]["measured"], "firmware": "own", "drift_at_the_end": None,
+            "after": [], "under": "Some friction", "travelled": stated(2.6, "m")}  # fmt: skip
+
+    def case(pair: dict[str, float], run: dict[str, Any], fell: Any, long: float) -> dict[str, Any]:
+        one = copy.deepcopy(found)
+        one["sweeps"]["together"] = [{"set": pair, "runs": [run]}]
+        one["in_the_hand"] = {
+            "firmware": "own", "runs": [{**held, "says": "Tilted a little", "fell_after": fell}]
+        }  # fmt: skip
+        one["long_runs"] = _long_runs()
+        for each in one["long_runs"]["runs"]:
+            if each["fell_after"]:
+                each["set"][friction] = long
+        one["long_runs"]["down"]["values"][2]["value"] = 0.08
+        return one
+
+    inside = case({play: 1, friction: 0.02}, rolls, stated(16.3, "s"), 0.08)
+    outside = case({play: 3, friction: 0.05}, rolls, None, 0.08)
+    good = case({play: 1, friction: 0.02}, well, None, 0.08)
+    lines = []
+    for page in _pages(tmp_path, inside, outside, good):
+        first = _first(page)
+        lines.append(first)
+        named = first.split("that nobody has measured:")[1].split("</ul>")[0]
+        gears, motors = (part for part in named.split("<li>")[1:])
+        if "play in the gears</b>" not in gears:
+            gears, motors = motors, gears
+        assert "up to 2 degrees, changed alone and with no friction in the motors." in gears
+        assert "up to 0.03 N\u00b7m, changed alone." in motors, "friction is what was changed"
+        assert "fine" not in first
+    wrong = "Inside that range it still went wrong with this:"
+    assert [line.count(wrong) for line in lines] == [2, 0, 0]
+    assert "Then it did not stand as it should." in lines[0]
+    unsafe = "Staying inside these ranges does not make it safe."
+    assert [line.count(unsafe) for line in lines] == [1, 0, 0]
+    assert "&#8220;Tilted a little&#8221;. Some friction. It fell 16.3 s after" in lines[0]
+    # A long run that fell inside the friction's own range is told in its line as well.
+    low = case({play: 3}, well, None, 0.02)
+    low["long_runs"]["down"]["values"] = [{"value": v, "says": "one"} for v in (0, 0.03)]
+    script = "import report; out(report._inside(*json.load(open(sys.argv[2]))))"
+    (tmp_path / "one.json").write_text(json.dumps([low, low["sweeps"]["fine"][1]]), "utf-8")
+    assert "Then it fell after 7 s." in ask(script, tmp_path / "one.json")
+
+
+def test_what_longer_runs_did_at_the_value_that_changed_the_answer_is_told_with_it(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    for one in found["settings"]:
+        one["stood_through"] = {"own": []}
+    what = "motor.friction_torque at 0.08 N*m"
+    found["runs"][0] |= {"as_the_design_wants": None, "flips_with": [what]}
+    for entry in found["assumed_numbers"]:
+        entry["value"] = 0 if entry["what"] == "motor.friction_torque" else entry["value"]
+    found["long_runs"] = _long_runs()
+    stood, nearer = copy.deepcopy(found), copy.deepcopy(found)
+    for run in stood["long_runs"]["runs"]:
+        if run["fell_after"]:
+            run |= {"fell_after": None, "outcome": {"value": "stood", "reason": "seen"}}
+            run["after"][0]["moved"] = stated(3, "m")
+    nearer["long_runs"]["runs"][3]["after"][0]["moved"] = stated(0.05, "m")
+    nearer["long_runs"]["runs"][2]["after"][0]["moved"] = stated(0.1, "m")  # as far as without
+    falls, stands, near = map(_first, _pages(tmp_path, found, stood, nearer))
+    longer = "Left alone for longer at that value, by floor: it fell on 1 of 2"
+    assert longer in falls and "Left alone for longer" not in stands
+    lowest = "With friction of 0.08 N\u00b7m the robot fell on some floors."
+    assert lowest in falls and "fell on some floors" not in stands
+    assert "not the best case in everything: in 1 run with friction it ended nearer" in near
+    assert "best case" not in falls and "kindest" not in falls
+
+
+def test_what_a_hand_can_feel_is_told_from_the_runs_and_as_no_proof_either_way(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    held = {"let_go_after_power_on": None, "body_first_touched_the_floor": None,
+            "outcome": {"value": "not decided", "reason": "motors ran in the hand"}}  # fmt: skip
+    stop = {"after_power_on": stated(5.66, "s"), "why": "its own rule", "leant": stated(1, "deg"),
+            "leant_by_its_sensor": stated(60, "deg")}  # fmt: skip
+    base = report[0]
+    loud = _started(copy.deepcopy(base))
+    calm = _started(copy.deepcopy(base), right={"fastest_wheel": stated(0.4, "turns/s")})
+    quiet = _started(copy.deepcopy(base), wrong={"motors_stopped": [stop]}, let_go=held)
+    dead = _started(copy.deepcopy(base), right={"motors_stopped": [stop]})
+    pages = _pages(tmp_path, loud, calm, quiet, dead)
+    parts = [page.split("If it is put together wrong</h2>")[1].split("<h2>")[0] for page in pages]
+    races = "Racing wheels alone do not show that it is built wrong"
+    assert [races in part for part in parts] == [True, False, True, True]
+    assert ["do almost nothing" in part for part in parts] == [False, False, True, False]
+    assert "In 1 wrong way the motors went off again after 0.06 s." in parts[2]
+    assert "by themselves after 0.06 s, so the simulated hand never let go" in _first(pages[2])
+    # A robot that is built rightly can go dead too, whether or not one of these draws did.
+    hands = [page.split("In your hand, and the first start</h2>")[1].split("<h2>")[0]
+             for page in pages]  # fmt: skip
+    for hand, seen in zip(hands, (False, False, False, True), strict=True):
+        assert ("In 2 of them the motors went off again in the hand: its own rule." in hand) is seen
+        assert ("None of these draws did" in hand) is not seen
+        assert "hold the top and switch off before you touch a wheel" in hand
+
+
+def test_the_lean_a_finished_robot_balances_at_is_told_without_a_range_to_pass(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = _started(copy.deepcopy(report[0]))
+    entry = next(e for e in found["assumed_numbers"] if e["what"] == "motor.gear_play")
+    ahead = {**entry, "what": "weight_ahead", "unit": "mm"}
+    zero = {**entry, "what": "imu.accel_zero.x", "unit": "m/s**2"}
+    ends = {"unit": "", "from": {"value": -1, "fine_to_the_end": False},
+            "to": {"value": 1, "fine_to_the_end": False}}  # fmt: skip
+    found["sweeps"] |= {
+        "grid": [],
+        "alone": [],
+        "drawn": [],
+        "together": [],
+        "fine": [{"what": what, **ends} for what in ("weight_ahead", zero["what"])],
+    }
+    found["assumed_numbers"] += [ahead, zero]
+    fell = {
+        **found["runs"][0]["measured"],
+        "firmware": "own",
+        "drift_at_the_end": None,
+        "after": [],
+        "under": "a",
+        "says": "A crooked board",
+        "fell_after": stated(16, "s"),
+    }
+    falls = found | {"in_the_hand": {"firmware": "own", "runs": [fell]}}
+    for page, small in zip(_pages(tmp_path, found, falls), (False, True), strict=True):
+        checks = page.split("Check these before")[1].split("Not covered</h2>")[0]
+        assert checks.count("<b>No safe range is known for that reading.</b>") == 1
+        assert checks.count("No safe range is known for that reading, as said above.") == 1
+        assert ("the simulated robot fell with &#8220;A crooked board&#8221;" in checks) is small
+
+
+def test_a_repaired_fault_is_told_of_the_two_programs_it_was_shown_with_and_of_no_other(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = copy.deepcopy(report[0])
+    own = found["firmwares"].pop("own") | {"project": "p", "environment": "e"}
+    digests = {"old": "a", "new": "b", "third": "b"}
+    found["firmwares"] = {
+        name: own | {"sources": [{"path": "one.cpp", "sha256": sha}, {"path": "x", "sha256": "x"}]}
+        for name, sha in digests.items()
+    }
+    found["firmwares"]["third"]["project"] = "another"
+    for one in found["settings"]:
+        good = one["usually_stood_through"]["own"]
+        for how in ("stood_through", "usually_stood_through", "upright_through"):
+            one[how] = {"old": [], "new": good, "third": good}
+        one["never_started_for"], one["forward_is_back_for"] = [], []
+    found["runs"] = [run | {"firmware": name} for run in found["runs"] for name in digests]
+    found["sweeps"] = found["sweeps"] | {"drawn": []}
+    found["tested_further"] = "third"
+    stood = sum(one["usually_stood_through"]["new"] == found["to_stand_through"]
+                for one in found["settings"])  # fmt: skip
+    found["proven_causes"] = [{
+        "id": "c", "what": "It read two wires in the wrong order.", "about": [], "changed": "that",
+        "stood_before": 0, "stood_after": stood, "of": 2, "stood_surely_before": 0,
+        "stood_surely_after": 0,
+    }]  # fmt: skip
+    two = copy.deepcopy(found)
+    two["firmwares"]["third"]["project"] = "p"
+    unlike = copy.deepcopy(two)
+    unlike["firmwares"]["third"]["sources"][1]["sha256"] = "y"
+    one_pair, more, again = map(_first, _pages(tmp_path, found, two, unlike))
+    assert "The old firmware had it, and the new firmware does not." in one_pair
+    assert "The old firmware had it, and the new firmware does not." in again, "two files differ"
+    assert "This says nothing of the third firmware." in one_pair
+    assert "Which program had it is not recorded." in more and "had it, and" not in more
+    assert "A fault was found:" not in one_pair
+
+
+def test_no_word_that_a_beginner_misreads_is_left_and_the_page_s_own_are_told_first(
+    report: tuple[dict[str, Any], str], tmp_path: Path
+) -> None:
+    found = _started(copy.deepcopy(report[0]))
+    cut = copy.deepcopy(found["runs"][0])
+    cut |= {"as_the_design_wants": None}
+    cut["measured"]["outcome"]["value"] = "not decided"
+    found["runs"][0] = cut
+    found["sweeps"]["alone"][0]["measured"]["outcome"]["value"] = "not decided"
+    page = _pages(tmp_path, found)[0]
+    for word in ("not decided", "stayed shut", "kindest", "on red positive", "yellow leads",
+                 "fine between", "quiet robot"):  # fmt: skip
+        assert word not in page.split("Everything that is not covered")[0].lower(), word
+    words = page.index("What the words here mean</h2>")
+    assert words < page.index("The short answer</h2>")
+    told = page[words:].split("<h2>")[0]
+    for word in ("Stood", "Usual settings", "No clear answer", "The hand"):
+        assert f"&#8220;{word}&#8221;" in told
+    assert "no clear answer" in page.split("If the assumed numbers are wrong")[1]
 
 
 REFUSE = """
