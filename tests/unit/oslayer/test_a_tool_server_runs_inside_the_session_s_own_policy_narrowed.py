@@ -807,3 +807,60 @@ def test_a_link_beneath_no_directory_the_server_is_given_is_refused(root: Path, 
     with pytest.raises(ContainmentError, match="beneath a directory"):
         _contain(root, "darwin", given)
     assert not (root / "temps" / OWN / "servers" / "builder").exists()
+
+
+def _linux_args(root: Path) -> list[str]:
+    entry = _contain(root, "linux", _builder(root))["builder"]
+    assert isinstance(entry, dict)
+    args = entry["args"]
+    assert isinstance(args, list)
+    return [str(arg) for arg in args]
+
+
+def test_a_linux_server_sees_what_the_session_makes_at_the_top_of_its_worktree(root: Path) -> None:
+    # An empty filesystem laid over the worktree, with the entries of the server's start bound
+    # into it, would hold nothing the session makes there later, and a replaced file's old bytes.
+    worktree = root / "run" / "worktrees" / "s1"
+    (worktree / "model.xml").write_text("<mujoco/>")
+    assert not (worktree / "corpora").exists() and not (worktree / "knowledge").exists()
+    args = _linux_args(root)
+    text = shlex.join(args)
+    assert f"--ro-bind {worktree} {worktree}" in text
+    assert f"--tmpfs {worktree} " not in text, text
+    assert str(worktree / "model.xml") not in args, text
+    # Each denied place that was not there is now, empty, and is masked by its own name: one a
+    # session is given there later is still not there for the server.
+    assert sorted(p.name for p in worktree.iterdir()) == [
+        ".physgate",
+        "corpora",
+        "knowledge",
+        "model.xml",
+    ]
+    for made in ("corpora", "knowledge"):
+        assert (worktree / made).is_dir() and not list((worktree / made).iterdir())
+        assert f"--tmpfs {worktree / made}" in text and f"--remount-ro {worktree / made}" in text
+        assert args.index(str(worktree)) < args.index(str(worktree / made))
+
+
+def test_nothing_is_made_in_the_worktree_where_no_wrapper_needs_it(root: Path) -> None:
+    worktree = root / "run" / "worktrees" / "s1"
+    before = sorted(worktree.rglob("*"))
+    _contain(root, "darwin", _builder(root))
+    contained_servers(
+        _config(root),
+        [],
+        platform="linux",
+        temp_dir=root / "temps" / OWN,
+        profiles_dir=root / "profiles",
+        bwrap=BWRAP,
+    )
+    assert sorted(worktree.rglob("*")) == before
+
+
+def test_a_link_the_session_left_at_a_denied_place_is_followed_to_make_nothing(root: Path) -> None:
+    worktree, outside = root / "run" / "worktrees" / "s1", root / "elsewhere"
+    outside.mkdir()
+    (worktree / "corpora").symlink_to(outside / "made")
+    (worktree / "knowledge").symlink_to(outside)
+    _linux_args(root)
+    assert not list(outside.iterdir())
