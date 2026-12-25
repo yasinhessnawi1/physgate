@@ -17,6 +17,7 @@ from guide_writer_rig import only
 from scripted_session import Say
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_the_design_says_which_screw_holds_what_and_an_ai_only_when import _part
+from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
 from physgate.build.guide import check, plugs
 from physgate.build.guide.schema import (
@@ -94,6 +95,24 @@ def _asks(guide: Guide, title: str) -> str:
 def _titles(guide: Guide) -> list[str]:
     assert guide.wiring_checks is not None
     return [one.title for one in guide.wiring_checks.steps]
+
+
+def test_the_writer_says_all_of_it_by_itself_and_not_because_a_checker_refused_it() -> None:
+    """Of the draft alone: no rule of the checker has been asked yet."""
+    changed: dict[str, bytes | None] = {
+        PACK: rig.record("electrical.pack", rig.offer("PACK-7V4", XT60)),
+        rig.NETLIST: _netlist("XT60-F", "XT60"),
+        PLUG: rig.record("electrical.plug", rig.offer("XT60-F", "XT60 connector", maker="AMASS")),
+        FUSE: rig.record("electrical.fuse", rig.offer("FUSE-2A", "Fuse 2 A")),
+    }
+    guide = _with_switch(_drafted(changed).guide)
+    assert plugs.HOLD in _asks(guide, plugs.PLUG_TITLE)
+    assert "does not record how much current" in _asks(guide, plugs.FUSE_TITLE)
+    steps = plugs.plug_steps(guide)
+    assert steps
+    assert all(one.stops and (one.text or "").startswith(plugs.PLUG_YET) for one in steps)
+    titles = _titles(guide)
+    assert titles.index(FIRST) + 1 == titles.index(AGAIN)
 
 
 # -- the two plugs -------------------------------------------------------------------------------
