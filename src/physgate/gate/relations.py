@@ -36,6 +36,7 @@ from physgate.gate.units import (
     Measured,
     UnitRefusedError,
     add,
+    bounded,
     measure,
     multiply,
     parse,
@@ -538,10 +539,11 @@ def touching(found: Iterable[Instance], nodes: Iterable[str]) -> list[Instance]:
 
 
 def measured(view: GraphView, ref: TermRef) -> Measured:
-    """One term measured against its kind.
+    """One term measured against its kind, and of a size the checks can compute with.
 
     Raises:
-        UnitRefusedError, pint errors: see :func:`physgate.gate.units.measure`.
+        UnitRefusedError, pint errors: see :func:`physgate.gate.units.measure` and
+            :func:`physgate.gate.units.bounded`.
     """
     quantity = view.nodes[ref.node].quantities[ref.name]
     entry = QUANTITIES.get(ref.name)
@@ -550,7 +552,7 @@ def measured(view: GraphView, ref: TermRef) -> Measured:
     if entry is None:
         msg = f"relation term {ref.name!r} is not in the catalogue"
         raise ValueError(msg)
-    return measure(KINDS[entry.kind], quantity.value, quantity.unit)
+    return bounded(measure(KINDS[entry.kind], quantity.value, quantity.unit))
 
 
 def scaled(view: GraphView, term: Scaled) -> Measured:

@@ -418,7 +418,10 @@ def _judge_reading(
                 mount,
                 module,
                 f"balances its loads in total; {SPLIT_UNVERIFIED}",
-                tuple(f"reaction_force of {s}" for s in mount.supports),
+                # Loads that come to nothing balance with no support at all: the loads are
+                # named then, since a record names at least one quantity.
+                tuple(f"reaction_force of {s}" for s in mount.supports)
+                or tuple(f"mount_position of {m}" for m in mount.loads),
             )
     elif determinate and balanced and _matches(declared.reactions, solved):
         return None
