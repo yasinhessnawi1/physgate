@@ -9,6 +9,7 @@ began, however it ended. A person's word that a refused credential was replaced 
 
 from __future__ import annotations
 
+import argparse
 import fcntl
 import json
 import os
@@ -31,7 +32,9 @@ from test_autopilot_restarts_a_module_at_level5_and_stops_cleanly import (
 )
 
 from physgate.orchestrator import autopilot as autopilot_module
+from physgate.orchestrator import replan
 from physgate.orchestrator.autopilot import STOPS_FILE, autopilot, recheck_finds
+from physgate.orchestrator.cli import add_parsers
 from physgate.orchestrator.events import Resumed, read_events
 from physgate.orchestrator.exceptions import QueueError
 
@@ -112,6 +115,41 @@ def test_a_decision_and_its_line_are_written_under_one_hold(
     # And given back after.
     with _driven(rig.run_dir):
         pass
+
+
+@pytest.mark.usefixtures("quick")
+@pytest.mark.parametrize("ended", ["restarted", "refused"])
+def test_a_restart_s_own_line_is_not_written_beside_another_driver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ended: str
+) -> None:
+    rig = _level5(tmp_path / "run")
+    log = rig.run_dir / "events.jsonl"
+    before = log.read_bytes()
+    monkeypatch.setattr(autopilot_module.autonomy, "owed_restarts", lambda *_a: ["s2"])
+
+    def restart_role(*_args: object, **_given: object) -> object:
+        if ended == "refused":
+            raise QueueError("the restart is refused")
+        proposal = type("Proposal", (), {"sha256": "0" * 64})
+        return type("Done", (), {"proposal": proposal})
+
+    monkeypatch.setattr("physgate.orchestrator.restart.restart_role", restart_role)
+    # The re-plan's folder is there, so no call is made: the module restarts as it was.
+    replan.call_dir(rig.run_dir, "s2", 1).mkdir(parents=True)
+    endpoint = Endpoint()
+    restart = autopilot_module._restart(rig.run_dir, brief=b"", ports=_ports(rig, endpoint))
+    said = "written"
+    with _driven(rig.run_dir):
+        try:
+            restart()
+        except QueueError as exc:
+            said = str(exc)
+    assert "autopilot writes nothing and stops" in said
+    assert log.read_bytes() == before and endpoint.sent == []
+    # And written once nothing else drives the run.
+    restart()
+    wrote = {"restarted": "restart_replan", "refused": "restart_refused"}[ended]
+    assert _rules(rig) == [wrote]
 
 
 def test_a_look_of_another_command_does_not_end_this_one(tmp_path: Path) -> None:
@@ -213,6 +251,21 @@ def test_the_word_of_a_replaced_credential_is_given_until_a_drive_resumed_the_ru
     assert word in first
     assert (word in second) is not resumed
     assert [one for one in first if one != word] == [one for one in second if one != word]
+
+
+@pytest.mark.parametrize("word", ["--credential-replaced", "--credential", "--cr"])
+def test_what_resume_is_given_after_the_word_is_what_its_own_parser_reads(word: str) -> None:
+    parser = argparse.ArgumentParser(prog="physgate")
+    add_parsers(parser.add_subparsers())
+    given = ["resume", "--run-dir", "r", "--target", "t", word, "--confirm", "q1"]
+    given += ["--install", "i", "--review-root", "v"]
+    asked = parser.parse_args(given)
+    after = parser.parse_args(autopilot_module.without_replaced_word(given))
+    assert asked.credential_replaced is True and after.credential_replaced is False
+    assert {**vars(asked), "credential_replaced": False, "func": None} == {
+        **vars(after),
+        "func": None,
+    }
 
 
 def test_a_real_resume_takes_the_word_away(tmp_path: Path) -> None:
