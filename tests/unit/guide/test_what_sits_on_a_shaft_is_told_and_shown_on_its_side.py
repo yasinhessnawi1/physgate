@@ -28,14 +28,24 @@ from physgate.build.guide.writer.rings import agreed, in_turn
 from physgate.build.guide.writer.spaces import bar, box, position
 
 do, step = whole.action, whole.step
-OUTER = (
-    "Put the collar onto the shaft after the wheel: it sits on the outer side of the wheel, where "
-    "the shaft ends."
-)
-INNER = (
-    "Put the collar onto the shaft before the wheel: it sits on the inner side of the wheel, away "
-    "from the end of the shaft."
-)
+GENTLY = "Push straight and evenly, and force nothing."
+
+
+def _outer(one: str, other: str) -> str:
+    return (
+        f"Put the {one} onto the shaft after the {other}: it sits on the outer side of the "
+        f"{other}, towards the end of the shaft. {GENTLY}"
+    )
+
+
+def _inner(one: str, other: str) -> str:
+    return (
+        f"Put the {one} onto the shaft before the {other}: it sits on the inner side of the "
+        f"{other}, away from the end of the shaft. {GENTLY}"
+    )
+
+
+OUTER, INNER = _outer("collar", "wheel"), _inner("collar", "wheel")
 ASKS = (
     "Stop here. Ask someone who knows the design on which side of the wheel the collar goes, and "
     "which of the two goes onto the shaft first, before you go on: the design\u2019s shapes do not "
@@ -98,7 +108,8 @@ SAYS = (
 
 
 def _told(solids: dict[str, Placed], actions: list[dict[str, Any]]) -> tuple[Any, list[str]]:
-    (_, on), why = _built(solids, MOTOR, step("wheel", "collar", actions=actions))
+    coming = [one for one in solids if one != "motor"]
+    (_, on), why = _built(solids, MOTOR, step(*coming, actions=actions))
     return on, why
 
 
@@ -183,6 +194,241 @@ def test_the_inner_one_that_comes_too_late_is_sent_back() -> None:
     assert done[2].text == (OUTER,)
 
 
+# -- the small part first ------------------------------------------------------------------------
+
+EARLY = (
+    step("collar", actions=[do("put_against", "collar", "motor")]),
+    step("wheel", actions=[PUSH]),
+)
+IS_ON = (
+    "The collar is on the shaft already: it sits on the inner side of the wheel, away from the end "
+    "of the shaft."
+)
+
+
+@pytest.mark.parametrize("way", [1, -1])
+@pytest.mark.parametrize("where", ["outer", "beside"])
+def test_the_outer_one_that_is_on_too_early_is_sent_back(where: str, way: int) -> None:
+    """The larger part can not go on past it."""
+    done, why = _built(_build(where, way), MOTOR, *EARLY)
+    late = "wheel sits on motor behind collar, which is on it already"
+    assert [late in one for one in why] == [True]
+    assert ASKS in done[2].text
+    assert done[2].stops
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_of_the_inner_one_that_is_on_already_the_side_is_told(way: int) -> None:
+    done, why = _built(_build("inner", way), MOTOR, *EARLY)
+    assert why == []
+    assert done[2].text == (IS_ON, f"Push the wheel onto the motor. {GENTLY}")
+    assert not done[2].stops
+
+
+def test_of_one_that_is_on_already_an_unknown_side_is_asked_about() -> None:
+    done, _ = _built(_build("shut in"), MOTOR, *EARLY)
+    assert ASKS in done[2].text
+    assert done[2].stops
+
+
+# -- a row of parts on one shaft -----------------------------------------------------------------
+
+
+def _ring(way: int, start: float, end: float, radius: float = 5) -> Placed:
+    return _solid(_on_x(way, radius, start, end, bore=4.1))
+
+
+def _row(where: str, way: int = 1) -> dict[str, Placed]:
+    """The motor, the wheel, and a shim and more beside it, named from the wheel outwards."""
+    held = {"motor": _shaft(way), "wheel": _wheel(way)}
+    if where == "outer":
+        return {**held, "shim": _ring(way, 14, 15, 4), "collar": _ring(way, 15, 20)}
+    if where == "pocket":
+        # The shim lies at the bottom of the pocket, and the collar in it on the shim.
+        return {
+            **held, "wheel": _wheel(way, (8.0, 14.0)),
+            "shim": _ring(way, 8, 9), "collar": _ring(way, 9, 13.5),
+        }  # fmt: skip
+    if where == "far apart":
+        # The shim lies at the bottom of a deep pocket, and the collar over its mouth.
+        return {
+            **held, "wheel": _wheel(way, (3.0, 14.0)),
+            "shim": _ring(way, 3, 4), "collar": _ring(way, 14, 20, 8),
+        }  # fmt: skip
+    if where == "inner":
+        return {
+            **held, "wheel": _solid(_on_x(way, 30, 8, 14, bore=4.1)),
+            "shim": _ring(way, 7, 8, 4), "collar": _ring(way, 2, 7),
+        }  # fmt: skip
+    if where == "both sides":
+        return {
+            **held, "wheel": _solid(_on_x(way, 30, 8, 14, bore=4.1)),
+            "shim": _ring(way, 7, 8, 4), "collar": _ring(way, 14, 19),
+        }  # fmt: skip
+    assert where == "three"
+    return {
+        **held, "shim": _ring(way, 14, 15, 4), "washer": _ring(way, 15, 16, 4.5),
+        "collar": _ring(way, 16, 21),
+    }  # fmt: skip
+
+
+WHEEL_ON = f"Push the wheel onto the motor. {GENTLY}"
+ROWS = {
+    "outer": (WHEEL_ON, _outer("shim", "wheel"), _outer("collar", "shim")),
+    "pocket": (WHEEL_ON, _outer("shim", "wheel"), _outer("collar", "shim")),
+    "far apart": (WHEEL_ON, _outer("shim", "wheel"), _outer("collar", "shim")),
+    "inner": (_inner("collar", "shim"), _inner("shim", "wheel"), WHEEL_ON),
+    "both sides": (_inner("shim", "wheel"), WHEEL_ON, _outer("collar", "wheel")),
+    "three": (
+        WHEEL_ON, _outer("shim", "wheel"), _outer("washer", "shim"), _outer("collar", "washer"),
+    ),
+}  # fmt: skip
+ON_MOTOR = do("push_onto", "collar", "motor")
+#: What an answer may say of a row: the shapes give the order, whatever it says.
+ROW_SAYS = (
+    [PUSH],
+    [PUSH, ON_MOTOR, do("put_against", "shim", "wheel")],
+    [PUSH, do("put_against", "shim", "wheel"), do("put_against", "collar", "shim")],
+    [do("put_against", "wheel", "shim"), do("put_against", "shim", "collar")],
+)
+
+
+@pytest.mark.parametrize("actions", ROW_SAYS)
+@pytest.mark.parametrize("way", [1, -1])
+@pytest.mark.parametrize("where", list(ROWS))
+def test_a_row_on_one_shaft_is_told_once_each_from_the_inside_out(
+    where: str, way: int, actions: list[dict[str, Any]]
+) -> None:
+    on, why = _told(_row(where, way), actions)
+    # Two that are not beside each other are never put against each other: that is sent back.
+    assert not [one for one in why if "does not touch" not in one]
+    assert on.text == ROWS[where]
+    assert not on.stops
+
+
+@pytest.mark.parametrize("way", [1, -1])
+@pytest.mark.parametrize("where", list(ROWS))
+def test_the_checker_takes_a_row_as_the_writer_makes_it(where: str, way: int) -> None:
+    solids = _row(where, way)
+    guide, _ = _shown(solids)
+    assert guide.assembly[1].text == ROWS[where]
+    assert _faults(guide, solids) == []
+
+
+def _of_row(text: tuple[str, ...]) -> list[str]:
+    guide, solids = _shown(_row("outer"))
+    return _faults(guide, solids, text=text)
+
+
+def test_the_checker_holds_the_order_of_a_row() -> None:
+    wheel, shim, collar = ROWS["outer"]
+    said = _of_row((wheel, collar, shim))
+    assert "the step step_2 does not put shim on the shaft before collar" in said
+    said = _of_row((shim, wheel, collar))
+    assert "the step step_2 does not put wheel on the shaft before shim" in said
+    # Each is told of, and by its own neighbour.
+    assert any("which side of shim collar goes" in one for one in _of_row((wheel, shim)))
+    assert any("which side of wheel shim goes" in one for one in _of_row((wheel, collar)))
+    said = _of_row((wheel, shim, _outer("collar", "wheel")))
+    assert any("which side of shim collar goes" in one for one in said)
+    # The far one is not pushed on together with the wheel.
+    both = f"Push the wheel and the collar onto the motor. {GENTLY}"
+    assert "the step step_2 says twice where collar goes" in _of_row((both, shim, collar))
+
+
+ROW_ASKS = (
+    "Stop here. Ask someone who knows the design in which order the wheel, the shim and the collar "
+    "go onto the shaft, and on which side of each other they sit, before you go on: the "
+    "design\u2019s shapes do not show it."
+)
+
+
+def test_a_row_whose_order_the_shapes_do_not_show_is_asked_about_once() -> None:
+    solids = _row("outer")
+    # The shim is shut in between two walls of the wheel: no hand gets it there.
+    solids |= {
+        "wheel": _wheel(1, (5.0, 11.0)), "shim": _ring(1, 5, 11), "collar": _ring(1, 14, 20),
+    }  # fmt: skip
+    solids["wheel"] = _wheel(1, (5.0, 11.0))
+    guide, _ = _shown(solids)
+    on = guide.assembly[1]
+    asks = [one for one in on.text if one.startswith("Stop here.")]
+    assert len(asks) == 1
+    assert on.stops
+    assert not any(" side of the wheel, " in one for one in on.text if one not in asks)
+    assert _faults(guide, solids) == []
+
+
+def test_where_sliding_one_of_a_row_does_not_show_its_side_the_whole_row_is_asked_about(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def but_the_shim(ring: shafts.Ring, _: object) -> shafts.Ring:
+        return replace(ring, side=None) if ring.part == "shim" else ring
+
+    monkeypatch.setattr("physgate.build.guide.writer.rings.agreed", but_the_shim)
+    on, _ = _told(_row("outer"), [PUSH])
+    assert [one for one in on.text if "collar" in one] == [ROW_ASKS]
+    assert on.stops
+
+
+def test_two_that_do_not_hold_each_other_back_are_each_told_of_by_the_larger_part() -> None:
+    """A sleeve inside a wide collar: which of the two goes on first is all the same."""
+    solids = {
+        "motor": _shaft(1), "wheel": _wheel(1), "sleeve": _solid(_on_x(1, 2.9, 14, 20, bore=4.1)),
+        "collar": _solid(_on_x(1, 5, 14, 20, bore=6.4)),
+    }  # fmt: skip
+    guide, _ = _shown(solids)
+    text = guide.assembly[1].text
+    assert text[0] == WHEEL_ON
+    assert set(text[1:]) == {_outer("sleeve", "wheel"), _outer("collar", "wheel")}
+    assert _faults(guide, solids) == []
+
+
+def test_what_goes_against_a_part_of_a_row_and_sits_on_no_shaft_is_still_told() -> None:
+    solids = {**_build("beside"), "plate": _solid(box((4, 20, 20), (26, 0, 0)))}
+    solids["collar"] = _ring(1, 14, 24)
+    on, why = _told(solids, [PUSH, do("put_against", "plate", "collar")])
+    assert why == []
+    assert "Put the plate against the collar." in on.text
+    assert OUTER in on.text
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_a_row_that_comes_in_several_steps_keeps_its_order(way: int) -> None:
+    solids = _row("outer", way)
+    wheel, shim, collar = (step(one, actions=[]) for one in ("wheel", "shim", "collar"))
+    wheel = step("wheel", actions=[PUSH])
+    done, why = _built(solids, MOTOR, wheel, shim, collar)
+    assert why == []
+    assert [one.text for one in done[2:]] == [(ROWS["outer"][1],), (ROWS["outer"][2],)]
+    # The shim comes when the collar is on: that is sent back, and asked if it stays so.
+    done, why = _built(solids, MOTOR, wheel, collar, shim)
+    assert any("shim sits on motor behind collar, which is on it already" in one for one in why)
+    assert ROW_ASKS in done[3].text
+    assert done[3].stops
+    # And the wheel when both are on.
+    done, why = _built(solids, MOTOR, step("shim", "collar", actions=[]), wheel)
+    assert any("wheel sits on motor behind" in one for one in why)
+    assert ROW_ASKS in done[2].text
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_several_alike_in_a_row_are_told_of_together(way: int) -> None:
+    solids = {
+        "motor": _shaft(way), "wheel": _wheel(way), "shim_1": _ring(way, 14, 15, 4),
+        "shim_2": _ring(way, 15, 16, 4), "collar": _ring(way, 16, 21),
+    }  # fmt: skip
+    guide, _ = _shown(solids)
+    assert guide.assembly[1].text == (
+        WHEEL_ON,
+        "Put the 2 shims onto the shaft after the wheel, one after the other: they sit on the "
+        f"outer side of the wheel, towards the end of the shaft. {GENTLY}",
+        "Put the collar onto the shaft after the 2 shims: it sits on the outer side of the 2 "
+        f"shims, towards the end of the shaft. {GENTLY}",
+    )
+    assert _faults(guide, solids) == []
+
+
 def test_two_alike_are_told_of_once_each_with_its_own_shaft() -> None:
     right = _build("outer")
     left = _build("outer", -1)
@@ -200,27 +446,32 @@ def test_two_alike_are_told_of_once_each_with_its_own_shaft() -> None:
     ]  # fmt: skip
     assert {shafts.words(one, on, kinds, coming) for one in on} == {
         "Put one collar onto each shaft after its wheel: it sits on the outer side of the wheel, "
-        "where the shaft ends."
+        f"towards the end of the shaft. {GENTLY}"
     }
 
 
 # -- the picture and the checker -----------------------------------------------------------------
 
 
-def _shown(where: str, way: int = 1, actions: Any = SAYS[0]) -> Any:  # noqa: ANN401
-    """The guide of the three parts with its pictures, as the writer makes it."""
-    solids = _build(where, way)
-    done, _ = _built(solids, MOTOR, step("wheel", "collar", actions=list(actions)))
-    parts = tuple(_part(one) for one in solids)
+def _shown(where: str | dict[str, Placed], way: int = 1, *steps: Any) -> Any:  # noqa: ANN401
+    """The guide of these parts with its pictures, as the writer makes it."""
+    solids = _build(where, way) if isinstance(where, str) else where
+    rest = [one for one in solids if one != "motor"]
+    names = tuple(dict.fromkeys(one.partition("_")[0] for one in rest))
+    steps = steps or (step(*names, actions=[PUSH]),)
+    done, _ = _built(solids, MOTOR, *steps)
+    parts = tuple(_part(one) for one in ("motor", *names))
     instances = tuple(
-        SimpleNamespace(id=one, part=one, hangs=None, model_copy=lambda **_: None) for one in solids
+        SimpleNamespace(id=one, part=one.partition("_")[0], hangs=None, model_copy=lambda **_: None)
+        for one in solids
     )
     resolved = SimpleNamespace(solids=solids, parts=parts, instances=instances)
     guide = SimpleNamespace(assembly=done, instances=instances)
     guide.model_copy = lambda update: SimpleNamespace(
         parts=parts, instances=instances, assembly=update["assembly"]
     )
-    made, unseen = with_views(guide, resolved, (("motor",), ("wheel", "collar")))  # type: ignore[arg-type]
+    brings = [tuple(n for move in one.arrivals for n in move.instances) for one in done]
+    made, unseen = with_views(guide, resolved, brings)  # type: ignore[arg-type]
     assert unseen == ()
     return made, solids
 
@@ -249,7 +500,7 @@ def test_the_picture_has_both_apart_and_in_the_order_of_the_words(where: str, wa
     assert gap == pytest.approx(shafts.CLEAR_MM)
 
 
-WHEEL = "Push the wheel onto the motor. Push straight and evenly, and force nothing."
+WHEEL = WHEEL_ON
 SIDE = "the step step_2 does not say on which side of wheel collar goes"
 
 
@@ -366,6 +617,53 @@ def test_the_checker_refuses_an_inner_one_that_comes_after_the_larger_part() -> 
     assert late in why((INNER,), stops=False)
     assert late in why((OUTER,), stops=False)
     assert late not in why((ASKS,), stops=True)
+
+
+def _early(where: str, way: int) -> tuple[Any, dict[str, Placed]]:
+    """The guide in which the collar comes a step before the wheel."""
+    guide, solids = _shown(where, way, *EARLY)
+    return guide, solids
+
+
+def _last(guide: Any, solids: dict[str, Placed], **changed: Any) -> list[str]:  # noqa: ANN401
+    *first, last = guide.assembly
+    held = SimpleNamespace(
+        parts=guide.parts, instances=guide.instances,
+        assembly=(*first, last.model_copy(update=changed)),
+    )  # fmt: skip
+    return _on_shafts(held, solids)[0]  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("way", [1, -1])
+@pytest.mark.parametrize("where", ["outer", "beside"])
+def test_the_checker_refuses_a_larger_part_that_comes_after_the_outer_one(
+    where: str, way: int
+) -> None:
+    guide, solids = _early(where, way)
+    # As the writer leaves it, the step asks.
+    assert _last(guide, solids) == []
+    late = "the step step_3 brings wheel when collar is in its way"
+    assert late in _last(guide, solids, text=(WHEEL,), stops=False)
+    assert late in _last(guide, solids, text=(WHEEL, OUTER), stops=False)
+    assert any("does not stop to ask" in one
+               for one in _last(guide, solids, text=(ASKS, WHEEL), stops=False))  # fmt: skip
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_the_checker_asks_for_the_side_of_one_that_is_on_already(way: int) -> None:
+    guide, solids = _early("inner", way)
+    assert _last(guide, solids) == []
+    side = "the step step_3 does not say on which side of wheel collar goes, or asks"
+    assert _last(guide, solids, text=(WHEEL,)) == [side]
+    # It is on: nobody puts it on once more.
+    assert _last(guide, solids, text=(INNER, WHEEL)) == [side]
+    turn = "the step step_3 does not put wheel on the shaft after collar"
+    assert _last(guide, solids, text=(WHEEL, IS_ON)) == [turn]
+    # The wheel waits clear of it.
+    (wheel,) = guide.assembly[2].arrivals
+    here = wheel.model_copy(update={"start": position((0, 0, 0))})
+    assert any("does not show collar apart from wheel" in one
+               for one in _last(guide, solids, arrivals=(here,)))  # fmt: skip
 
 
 @pytest.mark.parametrize("where", ["outer", "inner"])

@@ -93,7 +93,7 @@ from physgate.build.guide.writer.quantities import (
     quantity,
 )
 from physgate.build.guide.writer.references import Bought, Described, References
-from physgate.build.guide.writer.rings import in_turn, on_shafts, without
+from physgate.build.guide.writer.rings import asked_of, in_turn, on_shafts, without
 from physgate.build.guide.writer.spaces import length, position
 from physgate.build.guide.writer.steps import Assembly, Fault, Ordered, Step, StepTooLongError
 from physgate.build.guide.writer.tables import forward_of
@@ -1024,14 +1024,15 @@ class Building:
             for one in bench.ready():
                 ready.setdefault(one.screw, at)
             on = on_shafts(bench, hold)
-            for ring in on:
-                if ring.side == "inner" and ring.beside in bench.there:
-                    why = (
-                        f"step {at + 1}: {ring.part} sits on {ring.shaft} behind {ring.beside}, "
-                        "which is on it already: bring both in one step"
-                    )
-                    refused.append(Fault(at, why))
-                    on = tuple(replace(o, side=None) if o == ring else o for o in on)
+            late = {ring.row: ring for ring in on if ring.late is not None}
+            for ring in late.values():
+                early, by = ring.late or ("", "")
+                why = (
+                    f"step {at + 1}: {early} sits on {ring.shaft} behind {by}, which is on it "
+                    f"already: bring both in one step, or {by} in a later one than {early}"
+                )
+                refused.append(Fault(at, why))
+            on = asked_of(late, on)
             did, sides = in_turn(in_words(without(hold, on, bench), bench), on, bench)
             open_ += [f"step {at + 1}: {one.open}" for one in did if one.open is not None]
             labels = {

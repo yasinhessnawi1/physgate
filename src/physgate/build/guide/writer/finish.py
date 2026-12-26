@@ -93,7 +93,7 @@ def with_views(
         )
         here |= {name: resolved.solids[name] for name in names}
         changed: dict[str, object] = {"arrivals": coming, "blocked": blocked, "moves": joined}
-        small = [ring.part for ring in on if ring.side is not None]
+        small = [ring.part for ring in on if ring.side is not None and ring.part in names]
         if here:
             camera, whole = camera_of(step.id, coming, here, kinds, joined, small)
             changed["camera"] = camera

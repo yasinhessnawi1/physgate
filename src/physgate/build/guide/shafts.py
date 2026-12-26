@@ -6,6 +6,10 @@ this module reads them with lines along the shaft: what of the one lies in the w
 it slides. So it finds the end of the shaft that is free, and the side of the larger part from
 which the smaller one comes. Where the lines do not show that, nothing is guessed: the step asks.
 
+Several that sit against one another on one shaft are one row, told of from its largest part
+outwards, each once and by its neighbour. What came in an earlier step belongs to the row too: a
+part that has to go past one that is on already cannot get to its place.
+
 The sentences are here too, whole, for the writer to take and the checker to ask for.
 """
 
@@ -13,11 +17,13 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import combinations
 from typing import Literal
 
-from physgate.build.guide.said import in_sentence
+from physgate.build.guide.said import begun, in_sentence, the
 from physgate.build.guide.schema import AssemblyStep, Guide, Part
 from physgate.build.guide.solids import AXES, Placed, Vec, touches
 from physgate.build.guide.stops import ASK, FIRST
@@ -48,16 +54,23 @@ Side = Literal["inner", "outer"]
 
 @dataclass(frozen=True)
 class Ring:
-    """A small part that sits on a shaft against a larger one."""
+    """A part that sits on a shaft against a larger one, or in a row that leads to one."""
 
     part: str
+    #: What it is told of by: the next part towards the largest of the row, of another name.
     beside: str
     shaft: str
     axis: int
     #: Towards which end of the axis both leave the shaft; 0 where that is not known.
     way: int
-    #: Where it sits: between the larger part and the free end, or behind it. None: not known.
+    #: Where it sits: between the other part and the free end, or behind it. None: not known.
     side: Side | None
+    #: All that sits there in a row: from the inside out, or the largest first where not known.
+    row: tuple[str, ...]
+    #: The next part of the row towards its largest one, also where that has the same name.
+    next_to: str
+    #: What of the row this step brings and what it can not get past, for that is on already.
+    late: tuple[str, str] | None = None
 
 
 def _size(one: Placed) -> float:
@@ -170,96 +183,225 @@ def rings(
     coming: Collection[str], there: Collection[str], solids: Mapping[str, Placed],
     parts: Mapping[str, Part],
 ) -> tuple[Ring, ...]:  # fmt: skip
-    """What this step puts on a shaft against something larger that is on it by the step's end.
+    """What is on a shaft against something larger by this step's end, where the step brings of it.
 
     ``coming`` are the placed parts the step brings and ``there`` those of the steps before it, and
     ``parts`` what each of them is. A fastener is told of with its joint.
     """
-    solid = [one for one in (*there, *coming) if parts[one].role != "fastener"]
+    held = {one: solids[one] for one in (*there, *coming) if parts[one].role != "fastener"}
     ours = set(coming)
+    rows: list[_Row] = []
     found: list[Ring] = []
-    for one in solid:
-        if one not in ours:
+    for one, other in combinations(sorted(held, key=lambda name: (_size(held[name]), name)), 2):
+        if not {one, other} & ours or parts[one].id == parts[other].id:
             continue
-        for other in solid:
-            pair = solids[one], solids[other]
-            if other == one or parts[one].id == parts[other].id:
-                continue
-            if (_size(pair[0]), one) > (_size(pair[1]), other) or not touches(*pair, TOUCH_MM):
-                continue
-            ring = _ring(one, other, solid, {name: solids[name] for name in solid}, set(there))
-            if ring is not None:
-                found.append(ring)
+        if any({one, other} <= set(row.names) for row in rows):
+            continue
+        for shaft, axis in _shafts_of(one, other, held, ours):
+            row = _row([one, other], shaft, axis, held, ours)
+            rows.append(row)
+            found += _told(row, held, ours, parts)
+            break
     return tuple(found)
 
 
-def _ring(
-    one: str, other: str, solid: Sequence[str], solids: Mapping[str, Placed], before: set[str]
-) -> Ring | None:
+@dataclass(frozen=True)
+class _Row:
+    """All that sits against one another on one shaft: from the inside out, where that is known."""
+
+    names: tuple[str, ...]
+    shaft: str
+    axis: int
+    way: int
+    #: Each pair of which the first has to be on the shaft before the second; none: not known.
+    before: frozenset[tuple[str, str]] | None
+
+
+def _meets(one: str, other: str, shaft: str, axis: int, solids: Mapping[str, Placed]) -> bool:
+    """Whether two parts touch and close round one shaft, and neither slides through the other."""
+    if not touches(solids[one], solids[other], TOUCH_MM):
+        return False
+    one, other = sorted((one, other), key=lambda name: (_size(solids[name]), name))
+    if not touches(solids[one], solids[shaft], _WALL_MM):
+        return False
     low, high = solids[one].bounds
     centre = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2)
-    for shaft in solid:
-        if shaft in (one, other) or not touches(solids[one], solids[shaft], _WALL_MM):
-            continue
-        if shaft not in before and other in before:
-            # Here the shaft goes into what is there, and the larger one onto no shaft.
+    return all(
+        _on_shaft(solids[name], solids[shaft], axis, centre) for name in (one, other)
+    ) and _held(one, other, axis, solids) != (True, True)
+
+
+def _held(
+    one: str, other: str, axis: int, solids: Mapping[str, Placed]
+) -> tuple[bool | None, bool | None]:
+    """Whether ``one`` is free of ``other`` down the axis and up it, however far away that is."""
+    return _free(in_the_way(solids[one], solids[other], axis, (math.inf, math.inf)))
+
+
+def _shafts_of(
+    one: str, other: str, solids: Mapping[str, Placed], ours: Collection[str]
+) -> Iterable[tuple[str, int]]:
+    """The shafts on which two parts meet, each with its axis."""
+    if not touches(solids[one], solids[other], TOUCH_MM):
+        return
+    for shaft in solids:
+        if shaft in (one, other) or (shaft in ours and not {one, other} <= set(ours)):
+            # A shaft that this step brings goes into what is there, and that onto no shaft.
             continue
         for axis in range(3):
-            if not all(
-                _on_shaft(solids[name], solids[shaft], axis, centre) for name in (one, other)
-            ):
-                continue
-            free = _free(in_the_way(solids[one], solids[other], axis, (math.inf, math.inf)))
-            if free == (True, True):
-                # It slides through the larger one either way: it has no side of it.
-                return None
-            # What else the step brings is not in the way yet: it comes when these are on.
-            rest = {
-                name: solids[name]
-                for name in solid
-                if name in (other, shaft) or (name in before and name != one)
-            }
-            way, from_ = _free_end(other, shaft, axis, rest), _only(free)
-            side: Side | None = None
-            if way and from_:
-                side = "outer" if way == from_ else "inner"
-            return Ring(one, other, shaft, axis, way, side)
-    return None
+            if _meets(one, other, shaft, axis, solids):
+                yield shaft, axis
+
+
+def _row(
+    names: Sequence[str], shaft: str, axis: int, solids: Mapping[str, Placed], ours: Collection[str]
+) -> _Row:
+    """The whole row that ``names`` are of, with what came before this step."""
+    row = list(names)
+    left = [
+        one for one in solids if one not in (*row, shaft) and (shaft not in ours or one in ours)
+    ]
+    for had in row:
+        more = [one for one in left if _meets(one, had, shaft, axis, solids)]
+        row += more
+        left = [one for one in left if one not in more]
+    row.sort(key=lambda name: (_size(solids[name]), name), reverse=True)
+    way = _way_off(row, shaft, axis, solids, ours)
+    before: set[tuple[str, str]] = set()
+    for one, other in combinations(row, 2):
+        free = _held(one, other, axis, solids)
+        if free == (True, True):
+            continue
+        if not way or not _only(free):
+            return _Row(tuple(row), shaft, axis, way, None)
+        before.add((other, one) if _only(free) == way else (one, other))
+    order: list[str] = []
+    while len(order) < len(row):
+        # Of two that do not hold each other back, the one further in is told of first.
+        ready = [
+            one
+            for one in row
+            if one not in order and all(a in order for a, b in before if b == one)
+        ]
+        if not ready:
+            return _Row(tuple(row), shaft, axis, way, None)
+        order.append(min(ready, key=lambda name: way * sum(solids[name].bounds[i][axis]
+                                                           for i in (0, 1))))  # fmt: skip
+    return _Row(tuple(order), shaft, axis, way, frozenset(before))
+
+
+def _way_off(
+    row: Sequence[str], shaft: str, axis: int, solids: Mapping[str, Placed], ours: Collection[str]
+) -> int:
+    """The end of the shaft from which a row, its largest part first, goes on; 0: not known.
+
+    What this step brings goes on last, so its own way off says it, past all that is there. Where
+    the row itself is in its way, only the rest is asked: that it comes too late is found there.
+    """
+    there = [one for one in solids if one not in ours]
+    coming = [one for one in row if one in ours]
+    asked = [(one, (*there, shaft)) for one in coming]
+    asked += [(one, (*(n for n in there if n not in row), shaft)) for one in (*coming, row[0])]
+    ends = (
+        _free_end(one, shaft, axis, {name: solids[name] for name in (*rest, one)})
+        for one, rest in asked
+    )
+    return next((end for end in ends if end), 0)
+
+
+def _told(
+    row: _Row, solids: Mapping[str, Placed], ours: Collection[str], parts: Mapping[str, Part]
+) -> list[Ring]:
+    """What has to be told of a row: each part of it once, the nearest to its largest one first."""
+    names, before = row.names, row.before
+    main = max(names, key=lambda name: (_size(solids[name]), name))
+    if before is None:
+        return [
+            Ring(one, main, row.shaft, row.axis, row.way, None, names, main)
+            for one in names
+            if one != main and parts[one].id != parts[main].id
+        ]
+    late = next(((a, b) for a in names for b in names
+                 if (a, b) in before and a in ours and b not in ours), None)  # fmt: skip
+    at = names.index(main)
+    found: list[Ring] = []
+    for n in (*range(at + 1, len(names)), *range(at - 1, -1, -1)):
+        one = names[n]
+        inwards = names[at:n][::-1] if n > at else names[n + 1 : at + 1]
+        near = [name for name in inwards if (name, one) in before or (one, name) in before]
+        if not near or not {one, near[0]} & set(ours):
+            continue
+        name = in_sentence(parts[one])
+        other = next((two for two in near if in_sentence(parts[two]) != name), near[0])
+        if parts[other].id == parts[one].id:
+            # Two pieces of one part and nothing else: which goes on first is all the same.
+            continue
+        side: Side = "outer" if n > at else "inner"
+        found.append(Ring(one, other, row.shaft, row.axis, row.way, side, names, near[0], late))
+    return found
 
 
 # -- the words -----------------------------------------------------------------------------------
 
 
+#: How a part is put onto a shaft, whatever it is.
+GENTLY = "Push straight and evenly, and force nothing."
+_SAID: Mapping[Side, tuple[str, str]] = {
+    "outer": ("after", "on the outer side of {other}, towards the end of the shaft"),
+    "inner": ("before", "on the inner side of {other}, away from the end of the shaft"),
+}
+
+
 def words(ring: Ring, on: Sequence[Ring], parts: Mapping[str, Part], coming: Iterable[str]) -> str:
-    """Where the small part goes and when, or the question.
+    """Where a part of a row goes and when, or the question.
 
     ``on`` is all that the step puts beside something on a shaft, and ``coming`` all it brings.
     """
-    name, other = in_sentence(parts[ring.part]), in_sentence(parts[ring.beside])
     if ring.side is None:
-        return (
-            f"Stop here. {ASK} on which side of the {other} the {name} goes, and which of the two "
-            f"goes onto the shaft first, {FIRST}: the design\u2019s shapes do not show it."
-        )
-    alike = [
-        one
-        for one in on
-        if one.side == ring.side
-        and in_sentence(parts[one.part]) == name
-        and in_sentence(parts[one.beside]) == other
-    ]
+        return _question(ring, parts)
+    ours = tuple(coming)
+    name, new = in_sentence(parts[ring.part]), ring.part in ours
+
+    def like(one: Ring) -> tuple[object, ...]:
+        return one.side, in_sentence(parts[one.part]), _other(one, parts), one.part in ours
+
+    each = Counter(one.shaft for one in on if like(one) == like(ring))
+    many, other = each[ring.shaft], _other(ring, parts)
     when, where = _SAID[ring.side]
-    if len(alike) > 1 and len({one.shaft for one in alike}) == len(alike):
-        return f"Put one {name} onto each shaft {when} its {other}: {where.format(other=other)}."
-    of_name = sum(in_sentence(parts[one]) == name for one in coming)
-    which = f"the {name}" if of_name == 1 else f"one {name}"
-    return f"Put {which} onto the shaft {when} the {other}: {where.format(other=other)}."
+    them = the([(parts[ring.part], many)])
+    sits = f"{'it sits' if many == 1 else 'they sit'} {where.format(other=other)}"
+    if not new:
+        return f"{begun(them)} {'is' if many == 1 else 'are'} on the shaft already: {sits}."
+    some = f"one {name}" if many == 1 else them.removeprefix("the ")
+    turn = "" if many == 1 else ", one after the other"
+    if len(each) > 1 and len(set(each.values())) == 1:
+        its = other.removeprefix("the ")
+        return f"Put {some} onto each shaft {when} its {its}{turn}: {sits}. {GENTLY}"
+    which = them if sum(in_sentence(parts[one]) == name for one in ours) == many else some
+    return f"Put {which} onto the shaft {when} {other}{turn}: {sits}. {GENTLY}"
 
 
-_SAID: Mapping[Side, tuple[str, str]] = {
-    "outer": ("after", "it sits on the outer side of the {other}, where the shaft ends"),
-    "inner": ("before", "it sits on the inner side of the {other}, away from the end of the shaft"),
-}
+def _other(ring: Ring, parts: Mapping[str, Part]) -> str:
+    """What a part is told of by, with those of the same name that lie against it in the row."""
+    name = in_sentence(parts[ring.beside])
+    many = 0
+    for one in ring.row[ring.row.index(ring.beside) :: 1 if ring.side == "inner" else -1]:
+        if in_sentence(parts[one]) != name:
+            break
+        many += 1
+    return the([(parts[ring.beside], many)])
+
+
+def _question(ring: Ring, parts: Mapping[str, Part]) -> str:
+    """What to ask of a row: one question for all of it."""
+    name, other = in_sentence(parts[ring.part]), in_sentence(parts[ring.beside])
+    if len(ring.row) == 2:  # noqa: PLR2004
+        asks = f"on which side of the {other} the {name} goes, and which of the two goes onto the "
+        asks += "shaft first"
+    else:
+        them = the((parts[one], 1) for one in ring.row)
+        asks = f"in which order {them} go onto the shaft, and on which side of each other they sit"
+    return f"Stop here. {ASK} {asks}, {FIRST}: the design\u2019s shapes do not show it."
 
 
 # -- the checker ---------------------------------------------------------------------------------
@@ -300,36 +442,42 @@ def _of_step(
     step: AssemblyStep, ring: Ring, on: Sequence[Ring], parts: Mapping[str, Part],
     coming: Sequence[str],
 ) -> list[str]:  # fmt: skip
-    """What is wrong with the words of a step on one small part of a shaft."""
-    one, other = (in_sentence(parts[name]) for name in (ring.part, ring.beside))
+    """What is wrong with the words of a step on one part of a row on a shaft."""
+    name = in_sentence(parts[ring.part])
     where = f"the step {step.id} does not say on which side of {ring.beside} {ring.part} goes"
     if words(replace(ring, side=None), on, parts, coming) in step.text:
         return [] if step.stops else [f"{where}, and does not stop to ask"]
-    late = ring.beside not in coming
-    if ring.side == "inner" and late:
-        return [f"the step {step.id} brings {ring.part} when {ring.beside} is in its way"]
+    if ring.late is not None:
+        return [f"the step {step.id} brings {ring.late[0]} when {ring.late[1]} is in its way"]
     said = words(ring, on, parts, coming)
     if said not in step.text:
         return [f"{where}, or asks"]
     at = step.text.index(said)
     found: list[str] = []
-    ours = {words(one, on, parts, coming) for one in on}
-    others = [(n, line) for n, line in enumerate(step.text) if line not in ours]
-    all_told = {name for name in coming if in_sentence(parts[name]) == one} <= {
-        one.part for one in on
-    }
+    own = {one.part: words(one, on, parts, coming) for one in on}
+    others = [(n, line) for n, line in enumerate(step.text) if line not in own.values()]
+    all_told = {one for one in coming if in_sentence(parts[one]) == name} <= set(own)
+    row = {in_sentence(parts[one]) for one in ring.row}
     if all_told and any(
-        _puts(line, one) or (_puts(line, other) and _names(line, one)) for _, line in others
+        _puts(line, name) or (_names(line, name) and any(_puts(line, one) for one in row))
+        for _, line in others
     ):
         found.append(f"the step {step.id} says twice where {ring.part} goes")
-    puts = [
-        n
-        for n, line in others
-        if _puts(line, other) or (_THROUGH.search(line) and _names(line, other))
-    ]
+    next_ = in_sentence(parts[ring.next_to])
+    if ring.next_to in own:
+        puts = [n for n, line in enumerate(step.text) if line == own[ring.next_to] and n != at]
+        # Its own line may be missing, or be one for several alike: the first is told of there.
+        late = not puts
+    else:
+        puts = [
+            n
+            for n, line in others
+            if _puts(line, next_) or (_THROUGH.search(line) and _names(line, next_))
+        ]
+        late = ring.next_to not in coming
     if not late and (not puts or not all((n < at) == (ring.side == "outer") for n in puts)):
         found.append(
-            f"the step {step.id} does not put {ring.beside} on the shaft "
+            f"the step {step.id} does not put {ring.next_to} on the shaft "
             f"{'before' if ring.side == 'outer' else 'after'} {ring.part}"
         )
     if any(line.startswith("Take ") for line in step.text[:at]):
@@ -338,19 +486,20 @@ def _of_step(
 
 
 def _drawn(step: AssemblyStep, ring: Ring, placed: Mapping[str, Placed]) -> list[str]:
-    """What is wrong with how the two come in: in the order of the words, each by itself."""
+    """What is wrong with how two of a row come in: in the order of the words, each by itself."""
     turn = {name: n for n, move in enumerate(step.arrivals) for name in move.instances}
     start = {name: move.start.value for move in step.arrivals for name in move.instances}
+    one, other = ring.part, ring.next_to
     found: list[str] = []
-    if ring.beside in turn and (
-        turn[ring.part] == turn[ring.beside]
-        or (turn[ring.part] > turn[ring.beside]) != (ring.side == "outer")
+    if {one, other} <= set(turn) and (
+        turn[one] == turn[other] or (turn[one] > turn[other]) != (ring.side == "outer")
     ):
-        found.append(f"the picture of {step.id} brings {ring.part} in another order than its words")
-    here = placed[ring.part].moved(start[ring.part]).bounds
-    there = placed[ring.beside].moved(start.get(ring.beside, (0.0, 0.0, 0.0))).bounds
+        found.append(f"the picture of {step.id} brings {one} in another order than its words")
+    here, there = (
+        placed[name].moved(start.get(name, (0.0, 0.0, 0.0))).bounds for name in (one, other)
+    )
     if all(here[0][i] < there[1][i] and here[1][i] > there[0][i] for i in range(3)):
-        found.append(f"the picture of {step.id} does not show {ring.part} apart from {ring.beside}")
+        found.append(f"the picture of {step.id} does not show {one} apart from {other}")
     return found
 
 
@@ -369,8 +518,10 @@ def faults(guide: Guide, placed: Mapping[str, Placed]) -> tuple[list[str], list[
             if passes_both(step.text, ring, parts, coming):
                 continue
             found += _of_step(step, ring, on, parts, coming)
-            if ring.side is not None:
+            new = ring.part in coming
+            if ring.side is not None and (new or ring.late is None):
                 found += _drawn(step, ring, placed)
+            if ring.side is not None and new:
                 held.append((at, ring))
         there += coming
     return found, held
