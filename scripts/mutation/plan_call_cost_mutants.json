@@ -249,6 +249,52 @@
   ]
  },
  {
+  "name": "a_linked_plan_directory_is_searched",
+  "file": "src/physgate/evaluation/observe/calls.py",
+  "old": "    if top.is_symlink():\n        return []\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_whose_plan_call_was_made_more_than_once_is_priced_call_by_call.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/test_a_cost_line_prices_each_call_s_cache_writes_at_the_rate_it_paid.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "every_plan_directory_is_taken_for_a_link",
+  "file": "src/physgate/evaluation/observe/calls.py",
+  "old": "    if top.is_symlink():\n        return []\n",
+  "new": "    if True:\n        return []\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_whose_plan_call_was_made_more_than_once_is_priced_call_by_call.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/test_a_cost_line_prices_each_call_s_cache_writes_at_the_rate_it_paid.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
   "name": "a_plan_call_is_read_through_a_linked_stream",
   "file": "src/physgate/evaluation/observe/calls.py",
   "old": "        and not (place / STREAM_NAME).is_symlink()\n",
@@ -783,6 +829,120 @@
   "new": "        left = [e for e in events if isinstance(e, SessionSpawned)]\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/policy_limits/run7_after.json",
+   "tests/unit/orchestrator/policy_limits/run7_before.json",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/unreconciled_rig.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_plan_the_usage_limit_stopped_is_over",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if _plan_waits_for_the_limit(state):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_only_a_run_that_is_over_is_put_on_the_cost_trend.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/policy_limits/run7_after.json",
+   "tests/unit/orchestrator/policy_limits/run7_before.json",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/unreconciled_rig.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "every_failed_plan_waits_for_the_limit",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "\n        and halted.detail.split(\":\", 1)[0].strip() == LIMIT_CAUSE\n",
+  "new": "\n",
+  "tests": [
+   "tests/unit/evaluation/test_only_a_run_that_is_over_is_put_on_the_cost_trend.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/policy_limits/run7_after.json",
+   "tests/unit/orchestrator/policy_limits/run7_before.json",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/unreconciled_rig.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "only_a_limit_on_the_line_is_waited_for",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "halted.detail.split(\":\", 1)[0].strip() == LIMIT_CAUSE",
+  "new": "halted.usage_limit is not None",
+  "tests": [
+   "tests/unit/evaluation/test_only_a_run_that_is_over_is_put_on_the_cost_trend.py"
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
