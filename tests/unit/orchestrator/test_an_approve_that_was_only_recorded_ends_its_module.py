@@ -64,16 +64,15 @@ from physgate.orchestrator.events import (
 )
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.producer_wait import ended_unmerged
+from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.restart_rules import complete_except, refusal, why_unmerged
 from physgate.orchestrator.waiting import printed_step
 
 TESTS = Path(__file__).resolve().parents[2]
-HERE = Path(__file__).parent / "recorded"
-RECORDED = HERE / "run_incomplete_after_an_approve_that_only_recorded"
-REPLAYED: dict[str, dict[str, Any]] = json.loads(
-    (HERE / "what_the_recorded_logs_replayed_to.json").read_text()
-)
+RECORDED = Path(__file__).parent / "recorded" / "run_incomplete_after_an_approve_that_only_recorded"
+#: What the code before the rule said of every other recorded log here.
+REPLAYED: dict[str, dict[str, Any]] = json.loads((RECORDED / "other_logs.json").read_text())
 OPEN = "it waits on a person's decision on its item: decide the item instead"
 
 
@@ -152,6 +151,10 @@ def test_the_allowance_still_bounds_the_restarts(tmp_path: Path) -> None:
         subtask = line.successor
         rig.reviewer.verdicts[:] = ["fail"] * 40
         assert _resume(rig) == "done"
+        # The next item shows the earlier rounds, the approve that ended each among them.
+        (item,) = read_queue(rig.run_dir).open_items()
+        assert item.subtask_id == subtask and item.earlier_rounds is not None
+        assert {d.verb for r in item.earlier_rounds for d in r.decisions} == {"approve"}
         decide(rig.run_dir, "approve")
         assert _resume(rig) == "done"
         assert ended_unmerged(_state(rig), subtask)

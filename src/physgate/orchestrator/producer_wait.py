@@ -141,13 +141,15 @@ def waiting_item(state: RunState, producer: str) -> str | None:
 
 
 def ended_unmerged(state: RunState, subtask_id: str) -> bool:
-    """Whether ``subtask_id`` has ended without a merge: the one rule every reader of it asks.
+    """Whether ``subtask_id`` has ended without a merge, in a run that acts on decisions.
 
     Ended as rejected, or taken out of the plan; or its item was decided and the decision was
     recorded without taking effect, so nobody is asked anything more and nothing of it runs again.
     An item still open, or decided and held until an operator confirms it, has not ended it. The
     waits of readers and builders, a restart, and what a run's end says of a module all read this,
-    so they cannot tell of the same module that it ended and that it waits.
+    so they cannot tell of the same module that it ended and that it waits. The steps that older
+    logs fix read the status alone still: a failed contract's item, a module that waits for
+    sizing's closing pass, and the end owed after a rejected first pass.
     """
     status = state.subtasks[subtask_id].status
     if status in ("rejected", "removed"):
