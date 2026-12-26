@@ -264,7 +264,7 @@ _SAID: Mapping[Side, tuple[str, str]] = {
 
 # -- the checker ---------------------------------------------------------------------------------
 
-_THROUGH = re.compile(r"\bthrough\b|\bonto the end that has come out\.$")
+_THROUGH = re.compile(r"\bthrough\b|\bonto the end that has come out\.\Z")
 _PUTS = r"(?:Now )?(?:Hold|Push|Put|Set|Slide)"
 
 
@@ -278,9 +278,18 @@ def _puts(line: str, name: str) -> bool:
     return re.match(first, line, re.IGNORECASE) is not None
 
 
-def passes_both(step: AssemblyStep, ring: Ring, parts: Mapping[str, Part]) -> bool:
-    """Whether the shaft goes through both in this step: its lines have them in their order."""
-    passed = [line for line in step.text if _THROUGH.search(line)]
+def passes_both(
+    text: Sequence[str], ring: Ring, parts: Mapping[str, Part], coming: Collection[str]
+) -> bool:
+    """Whether the shaft goes through both in this step: its lines have them in their order.
+
+    Only a shaft that the step brings itself can be pushed through anything, whatever is said.
+    """
+    shaft = re.escape(in_sentence(parts[ring.shaft]))
+    pushed = re.compile(rf"(?:Now )?Push (?:the |one |another )?{shaft} through\b", re.IGNORECASE)
+    if ring.shaft not in coming or not any(pushed.match(line) for line in text):
+        return False
+    passed = [line for line in text if _THROUGH.search(line)]
     return all(
         any(_names(line, in_sentence(parts[name])) for line in passed)
         for name in (ring.part, ring.beside)
@@ -357,7 +366,7 @@ def faults(guide: Guide, placed: Mapping[str, Placed]) -> tuple[list[str], list[
         here = [name for name in there if name not in step.aside]
         on = rings(coming, here, placed, parts)
         for ring in on:
-            if passes_both(step, ring, parts):
+            if passes_both(step.text, ring, parts, coming):
                 continue
             found += _of_step(step, ring, on, parts, coming)
             if ring.side is not None:

@@ -82,7 +82,7 @@ def with_views(
         on = [
             ring
             for ring in rings(names, tuple(here), resolved.solids, parts)
-            if not passes_both(step, ring, parts)
+            if not passes_both(step.text, ring, parts, names)
         ]
         coming = set_apart(coming, on, resolved.solids)
         blocked = tuple(one for one in blocked if drawing[kinds[one]] not in STRETCHES)

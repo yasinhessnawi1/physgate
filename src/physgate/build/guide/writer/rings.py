@@ -52,12 +52,14 @@ def on_shafts(bench: Bench, hold: Sequence[Action | Making]) -> tuple[Ring, ...]
     passed = [
         {name for given in (one.part, *one.to) for name in bench.ones(given)}
         for one in hold
-        if isinstance(one, Action) and one.do == "push_through"
+        if isinstance(one, Action)
+        and one.do == "push_through"
+        and set(bench.ones(one.part)) <= set(bench.coming)
     ]
     return tuple(
         agreed(ring, bench.solids)
         for ring in rings(tuple(bench.coming), tuple(bench.there), bench.solids, parts)
-        if not any({ring.part, ring.beside} <= held for held in passed)
+        if not any({ring.shaft, ring.part, ring.beside} <= held for held in passed)
     )
 
 
