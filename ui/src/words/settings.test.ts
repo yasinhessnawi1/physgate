@@ -105,7 +105,7 @@ const MAPPED: readonly (readonly [string, Table, string, string])[] = [
     "design_review",
     DESIGN_REVIEW_WORDS,
     "on",
-    "A plan reviewer judges the plan before anything is dispatched. A plan it does not pass waits for a person to decide.",
+    "A plan reviewer judges the plan before anything is dispatched. A plan it does not pass is left for a decision: a run that acts on decisions waits for it, a run that only records them ends there, and where fixed rules decide, a rule does.",
   ],
   [
     "design_review",

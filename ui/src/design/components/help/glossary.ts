@@ -532,7 +532,7 @@ export const GLOSSARY = {
   effort: {
     term: "Effort",
     means:
-      "How much reasoning each request may spend before it answers, from low to maximum, passed to every session of the run.",
+      "How much reasoning each request may spend before it answers, from low to maximum, passed to every session of the run, except the plan review where the run records an effort of its own for it.",
     group: "How a run works",
   },
   "token-ceiling": {

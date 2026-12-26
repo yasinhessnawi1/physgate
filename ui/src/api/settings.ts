@@ -63,6 +63,9 @@ export interface RecordedSystem {
   readonly claudeVersion: Field<string>;
   readonly effort: Field<string>;
   readonly maxOutputTokens: Field<Quantity>;
+  /** The plan review's own effort and limit; absent where it runs with the run's. */
+  readonly planReviewEffort: Field<string>;
+  readonly planReviewMaxOutputTokens: Field<Quantity>;
   readonly thinkingDisplay: Field<string>;
   readonly gitBinary: Field<{ readonly path: string; readonly version: string }>;
   readonly rolePython: Field<{
@@ -147,6 +150,13 @@ export function recordedSystem(value: unknown): RecordedSystem {
     claudeVersion: at(config, "claude_version", text),
     effort: at(config, "effort", text),
     maxOutputTokens: at(config, "max_output_tokens", quantity(whole, "tokens")),
+    planReviewEffort: at(config, "plan_review_effort", text, true),
+    planReviewMaxOutputTokens: at(
+      config,
+      "plan_review_max_output_tokens",
+      quantity(whole, "tokens"),
+      true,
+    ),
     thinkingDisplay: at(config, "thinking_display", text),
     gitBinary: at(
       config,
