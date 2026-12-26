@@ -13,9 +13,9 @@ places (or holding one) is refused, as is an interpreter that can import the har
 harness's own interpreter would hand a session the orchestrator's code.
 
 **Held to the record.** The first time a process dispatches a session (a new run, and every
-resume) the environment is measured again in full and compared with the record, between two
-scans that must agree (:func:`hold`); before every later session it is scanned again and
-compared with that scan (:func:`require_unchanged`).
+resume) the environment is measured again in full and compared with the record, its files before
+any of its programs is run, between two scans that must agree (:func:`hold`); before every later
+session it is scanned again and compared with that scan (:func:`require_unchanged`).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from physgate.toolenv.exceptions import ToolEnvironmentError
-from physgate.toolenv.manifest import manifest, scan
+from physgate.toolenv.manifest import Manifest, manifest, scan
 
 AbsolutePath = Annotated[str, StringConstraints(pattern=r"^/")]
 #: Printable text only: what a program of the environment says is recorded, and a control
@@ -60,6 +60,9 @@ INTERPRETER_NAMES = frozenset({"python", "python3"})
 #: Where the interpreter's code is loaded from, as the probe answers: every one must lie
 #: inside the roots, or code every session runs would be outside the manifest.
 _IMPORT_PLACES = ("prefix", "base_prefix", "exec_prefix", "base_exec_prefix")
+
+#: Why an environment that measures otherwise than its record is refused.
+_NOT_RECORDED = "the tool environment is not the one this run recorded"
 
 #: Runs a program with arguments and returns its standard output, or ``None`` if it failed.
 Runner = Callable[[Sequence[str]], str | None]
@@ -196,18 +199,21 @@ def measure(
     native: Mapping[str, str],
     forbidden: Mapping[str, Path],
     runner: Runner = run_program,
+    recorded: ToolEnvironment | None = None,
 ) -> ToolEnvironment:
     """What the environment at ``roots`` is, with the interpreter at ``interpreter``.
 
     ``native`` maps the name a session knows a tool by to its absolute path; ``forbidden`` maps
-    a description to each place the environment may not lie in or hold.
+    a description to each place the environment may not lie in or hold. With ``recorded``, every
+    byte is held to that record before any program of the environment is run: a changed
+    interpreter or tool is refused and never gets to answer for itself.
 
     Raises:
         ToolEnvironmentError: a path is not absolute; a root is not spelt plainly or is named
             twice; a root overlaps a forbidden place; a native tool has the interpreter's name;
             the interpreter or a native tool lies outside the roots, is not executable or does
             not answer; the interpreter can import the harness, or loads code from outside the
-            roots; or the manifest refuses an entry.
+            roots; the manifest refuses an entry; or the files are not those of ``recorded``.
     """
     for path in (interpreter, *roots, *native.values()):
         if not os.path.isabs(path):
@@ -247,6 +253,7 @@ def measure(
         if not (os.path.isfile(real) and os.access(real, os.X_OK)):
             msg = "a program of the tool environment is not an executable file"
             raise ToolEnvironmentError(msg, tool=name, path=path)
+    walked = None if recorded is None else _recorded_files(recorded, roots)
     found = _probe(interpreter, runner)
     if found.get("physgate") is not False:
         msg = "the tool environment's interpreter can import the harness"
@@ -266,7 +273,8 @@ def measure(
             )
             for name, path in sorted(native.items())
         )
-        walked = manifest([Path(root) for root in roots])
+        # Of a new record, only now: what its programs write at their first start belongs to it.
+        walked = walked or manifest([Path(root) for root in roots])
         return ToolEnvironment(
             interpreter=interpreter,
             resolved=os.path.realpath(interpreter),
@@ -283,6 +291,18 @@ def measure(
         # What the environment says is data: anything the record cannot hold refuses it.
         msg = "the tool environment answered something the record cannot hold"
         raise ToolEnvironmentError(msg, error=str(exc.errors()[0].get("msg", ""))[:200]) from None
+
+
+def _recorded_files(recorded: ToolEnvironment, roots: Sequence[str]) -> Manifest:
+    """Walk every file of ``roots``, refused unless they are the ones ``recorded`` was taken of."""
+    walked = manifest([Path(root) for root in roots])
+    was = (recorded.entries, recorded.manifest_digest, recorded.total_bytes)
+    now = (walked.entries, walked.digest, walked.total_bytes)
+    if now != was:
+        names = ("entries", "manifest_digest", "total_bytes")
+        changed = [name for name, a, b in zip(names, was, now, strict=True) if a != b]
+        raise ToolEnvironmentError(_NOT_RECORDED, changed=",".join(changed))
+    return walked
 
 
 def _require_imports_inside(found: Mapping[str, object], roots: Sequence[str]) -> None:
@@ -319,17 +339,23 @@ def require_same(
 ) -> None:
     """Measure the environment again in full; refuse anything but the recorded one.
 
+    Its files are compared first, and its programs run only where every one is as recorded.
+
     Raises:
         ToolEnvironmentError: it is refused now (:func:`measure`), or it measures differently.
     """
     native = {tool.name: tool.path for tool in recorded.native_tools}
     now = measure(
-        recorded.interpreter, recorded.roots, native=native, forbidden=forbidden, runner=runner
+        recorded.interpreter,
+        recorded.roots,
+        native=native,
+        forbidden=forbidden,
+        runner=runner,
+        recorded=recorded,
     )
     if now != recorded:
         changed = sorted(k for k, v in recorded.model_dump().items() if now.model_dump()[k] != v)
-        msg = "the tool environment is not the one this run recorded"
-        raise ToolEnvironmentError(msg, changed=",".join(changed))
+        raise ToolEnvironmentError(_NOT_RECORDED, changed=",".join(changed))
 
 
 def require_unchanged(recorded: ToolEnvironment, at_start: str) -> None:

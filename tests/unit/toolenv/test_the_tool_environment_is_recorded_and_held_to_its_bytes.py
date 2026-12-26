@@ -22,6 +22,7 @@ from physgate.toolenv.manifest import manifest, scan
 from physgate.toolenv.record import (
     Runner,
     ToolEnvironment,
+    hold,
     measure,
     require_same,
     require_unchanged,
@@ -117,6 +118,35 @@ def test_a_library_file_edited_after_the_record_is_refused(tmp_path: Path) -> No
     with pytest.raises(ToolEnvironmentError) as refused:
         require_same(env, forbidden={}, runner=_runner(root))
     assert "manifest_digest" in refused.value.context["changed"]
+
+
+def test_no_program_of_a_changed_environment_is_run_before_it_is_refused(tmp_path: Path) -> None:
+    root, python, tool = _environment(tmp_path)
+    env = _measure(root, python, tool)
+    ran: list[Sequence[str]] = []
+    answers = _runner(root)
+
+    def runner(argv: Sequence[str]) -> str | None:
+        ran.append(argv)
+        return answers(argv)
+
+    # Unchanged, both are asked, and hold it to what it answered then.
+    assert hold(env, forbidden={}, runner=runner) == scan([root])
+    assert [argv[0] for argv in ran] == [str(python), str(tool)]
+    for program in (python, tool):
+        ran.clear()
+        was = program.read_text()
+        program.write_text(was + "touch /ran\n")
+        with pytest.raises(ToolEnvironmentError) as refused:
+            hold(env, forbidden={}, runner=runner)
+        assert "not the one this run recorded" in str(refused.value)
+        assert refused.value.context["changed"] == "manifest_digest,total_bytes"
+        assert ran == [], program.name
+        program.write_text(was)
+    # The same bytes that answer otherwise are refused still, after the programs were asked.
+    with pytest.raises(ToolEnvironmentError) as refused:
+        hold(env, forbidden={}, runner=_runner(root, changes={"version": "3.12.10"}))
+    assert refused.value.context["changed"] == "python_version"
 
 
 def test_a_write_that_puts_the_modification_time_back_is_still_seen(tmp_path: Path) -> None:
