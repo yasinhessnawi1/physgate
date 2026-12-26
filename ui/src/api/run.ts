@@ -227,6 +227,19 @@ export interface RunStatus {
     readonly why: string;
     readonly ranWithout: readonly string[];
   }[];
+  /**
+   * Whether the run ended because its whole design failed the gate, with nothing open that can act:
+   * a decision on that failure is recorded only. Absent where the server did not say.
+   */
+  readonly endedOnFailedGate?: boolean;
+  /**
+   * Each module that is not in the design of a run that ended without its whole-design call, where
+   * the run allows restarts, and whether a person may start it again.
+   */
+  readonly completeExcept?: readonly {
+    readonly subtask: string;
+    readonly restartable: boolean;
+  }[];
 }
 
 function moduleCompletion(value: unknown): ModuleCompletion {
@@ -331,6 +344,20 @@ export function runStatus(value: unknown): RunStatus {
               ranWithout: list(n.ran_without ?? [], "the readers that ran without it").map((r) =>
                 text(r, "a subtask id"),
               ),
+            };
+          }),
+        }),
+    ...(s.ended_on_failed_gate === undefined
+      ? {}
+      : { endedOnFailedGate: flag(s.ended_on_failed_gate, "whether the failed gate ended it") }),
+    ...(s.complete_except === undefined
+      ? {}
+      : {
+          completeExcept: list(s.complete_except, "the modules left out").map((raw) => {
+            const m = object(raw, "a module left out");
+            return {
+              subtask: text(m.subtask, "a subtask id"),
+              restartable: flag(m.restartable, "whether a module may be started again"),
             };
           }),
         }),

@@ -1,0 +1,189 @@
+/**
+ * A run in which fixed rules decide and no person does. The log is one the harness's own loop
+ * wrote: a module its review refused on every try is started again twice, then accepted by a rule
+ * with its review not passed. The run never reads as plainly complete, each act of a rule has a
+ * row that names the rule, and none is told as a person's. A Python test reads the same file with
+ * the harness's own counts.
+ */
+import { describe, expect, it } from "vitest";
+
+import { type RunEvent, runEvent, RULES_SIGN_AS, unapprovedModules } from "../../api/events";
+import type { ModuleCompletion, RunStatus } from "../../api/run";
+import served from "../../api/served/events-level5.json";
+import { endSentence, standingOf } from "../../words/standing";
+import { runEnd, runEndWords } from "../home/runEnd";
+import { rowsOf, subtaskNames, subtaskRoles, taskNames } from "./rows";
+
+const LOG = served.map(runEvent);
+const MODELS = { roleModels: {}, decompositionModel: null, reviewerModels: {} };
+const HELD = "s2-b812bb";
+
+const NO_OWNER: RunStatus["completion"] = { owner: false, modules: [] };
+const complete = (subtask: string): ModuleCompletion => ({
+  subtask,
+  sizing: false,
+  state: "complete",
+  open: [],
+});
+const ALL_COMPLETE: RunStatus["completion"] = {
+  owner: true,
+  modules: ["s1", HELD, "s3"].map(complete),
+};
+const DONE = { kind: "done", halted: null, owedHalt: null } as unknown as RunStatus;
+
+/** The log with each line passed through ``change``; ``null`` leaves a line out. */
+const changed = (change: (e: RunEvent) => RunEvent | null) =>
+  LOG.flatMap((e) => {
+    const now = change(e);
+    return now === null ? [] : [now];
+  });
+const sentences = (events: readonly RunEvent[]) =>
+  rowsOf(events, MODELS).map((r) => `${r.sentence} ${r.meta}`);
+
+describe("the modules a rule accepted with no review that passed", () => {
+  it("are counted as the harness counts them", () => {
+    expect(unapprovedModules(LOG)).toEqual([HELD]);
+  });
+
+  it("are not counted where the rule's module never came into the design", () => {
+    const log = changed((e) => (e.kind === "merged" && e.subtask === HELD ? null : e));
+    expect(unapprovedModules(log)).toEqual([]);
+  });
+
+  it("are not counted where the decision taken is another's: a person's, or another rule's", () => {
+    const signed = changed((e) =>
+      e.kind === "decision_taken" ? { ...e, resolvedBy: "A Person" } : e,
+    );
+    expect(unapprovedModules(signed)).toEqual([]);
+    const other = changed((e) => (e.kind === "decision_taken" ? { ...e, verb: "reject" } : e));
+    expect(unapprovedModules(other)).toEqual([]);
+    const none = changed((e) => (e.kind === "decision_taken" ? null : e));
+    expect(unapprovedModules(none)).toEqual([]);
+  });
+});
+
+describe("the end of a run that holds an unapproved module", () => {
+  it("is never plainly complete: the sentence, the badge and the list say how many and which", () => {
+    const end = runEnd(LOG, 0, ALL_COMPLETE);
+    expect(end.kind).toBe("complete");
+    expect(endSentence(end)).toBe(
+      "Complete with 1 unapproved module: s2. A fixed rule of the run accepted it although its " +
+        "review did not pass; no person decided that.",
+    );
+    expect(standingOf(DONE, end).word).toBe("Complete, 1 unapproved");
+    expect(runEndWords(end)).toBe(`Complete · 1 unapproved module: ${HELD}`);
+  });
+
+  it("names it where every task merged and no module declares completion", () => {
+    const end = runEnd(LOG, 0, NO_OWNER);
+    expect(end.kind).toBe("all-merged");
+    expect(endSentence(end)).toContain("It holds 1 unapproved module: s2.");
+    expect(runEndWords(end)).toContain("1 unapproved module");
+  });
+
+  it("names it on every other end too, one that ended with a task never started among them", () => {
+    const end = runEnd(LOG, 2, NO_OWNER);
+    expect(end.kind).toBe("ended");
+    expect(endSentence(end)).toContain("It holds 1 unapproved module: s2.");
+    const unrun = {
+      ...DONE,
+      kind: "unrun",
+      neverRan: [{ subtask: "s9", why: "held", ranWithout: [] }],
+    } as unknown as RunStatus;
+    expect(standingOf(unrun, end).sentence).toContain("1 unapproved module: s2");
+  });
+
+  it("a run that holds none reads as it did", () => {
+    const log = changed((e) => (e.kind === "rule_applied" ? null : e));
+    const end = runEnd(log, 0, ALL_COMPLETE);
+    expect(endSentence(end)).toBe("Complete: every module is declared complete.");
+    expect(standingOf(DONE, end).word).toBe("Complete");
+    expect(runEndWords(end)).toBe("Complete");
+  });
+});
+
+describe("the timeline of a run in which rules decide", () => {
+  it("has a row for each rule, which names the rule as the one that acted", () => {
+    const rules = rowsOf(LOG, MODELS).filter((r) => r.meta === "fixed rule");
+    const task = LOG.find((e) => e.kind === "subtask_planned" && e.subtask === "s2");
+    const role = task?.kind === "subtask_planned" ? task.role : "";
+    expect(role).not.toBe("");
+    expect(rules.map((r) => r.sentence)).toEqual([
+      `A fixed rule ended the ${role} task 2 with nothing accepted, so that it can be started again`,
+      `A fixed rule ended the ${role} task 2 (restart 1) with nothing accepted, so that it can be started again`,
+      `A fixed rule accepted the last try of the ${role} task 2 (restart 2) into the design ` +
+        "although its review did not pass: this module is unapproved",
+    ]);
+  });
+
+  it("tells no rule's act as a person's: set aside, ended, or decided", () => {
+    const log = changed((e) => (e.kind === "subtask_restarted" ? { ...e, by: RULES_SIGN_AS } : e));
+    for (const said of sentences(log)) expect(said).not.toMatch(/\bperson\b/i);
+    expect(
+      sentences(log).filter((s) => s.includes("fixed rule of the run's decision")),
+    ).toHaveLength(2);
+    expect(sentences(log).join("\n")).toContain("by a fixed rule of the run: restart 1");
+  });
+
+  it("before the decision is taken, a rule's line does not say that it acted", () => {
+    const first = LOG.findIndex((e) => e.kind === "rule_applied");
+    const cut = LOG.slice(0, first + 1);
+    const last = rowsOf(cut, MODELS).at(-1)?.sentence;
+    expect(last).toBe(
+      "A fixed rule of the run was due to decide here, and its decision was not taken",
+    );
+  });
+
+  it("a person's own decision in it is still told as a person's", () => {
+    const signed = changed((e) =>
+      e.kind === "rule_applied"
+        ? null
+        : e.kind === "decision_taken"
+          ? { ...e, resolvedBy: "A Person" }
+          : e,
+    );
+    const said = sentences(signed).join("\n");
+    expect(said).toContain("as a person's decision ordered");
+    expect(said).toContain("Set aside for a person to decide.");
+    expect(said).toContain("decided by A Person");
+  });
+});
+
+describe("a module started again", () => {
+  it("keeps its name and its role, beside the one it took the place of", () => {
+    expect([...taskNames(LOG).keys()]).toEqual(["s1", "s2", "s2-eaab70", HELD, "s3"]);
+    expect(subtaskNames(LOG).get(HELD)).toBe("Subtask 2 (restart 2)");
+    expect(subtaskRoles(LOG)[HELD]).toBe(subtaskRoles(LOG).s2);
+  });
+
+  it("no row names a task by its raw id", () => {
+    for (const said of sentences(LOG)) expect(said).not.toMatch(/s2-[0-9a-f]{6}/);
+  });
+
+  it("counts once, and only when the last one that took its place is in the design", () => {
+    expect(runEnd(LOG, 0, NO_OWNER).kind).toBe("all-merged");
+    const without = changed((e) => (e.kind === "merged" && e.subtask === HELD ? null : e));
+    const end = runEnd(without, 0, NO_OWNER);
+    expect(end.kind === "ended" ? [end.merged, end.planned] : null).toEqual([2, 3]);
+  });
+});
+
+describe("the lines a person needs besides", () => {
+  const at = { seq: 900, ts: "2026-12-01T12:00:00.000000Z" };
+  it.each([
+    [
+      { ...at, kind: "halted", reason: "usage_limit", detail: "resets soon" },
+      "Waiting for the usage limit to reset; a resume after it goes on",
+    ],
+    [{ ...at, kind: "resumed", subtask_id: "s1" }, /^The run went on again, with the .* task 1$/],
+    [
+      { ...at, kind: "incident", subtask_id: null, cause: "merge_conflict", detail: "two hands" },
+      "The harness recorded an incident: merge conflict",
+    ],
+  ])("%o has a row", (line, says) => {
+    const row = rowsOf([...LOG, runEvent(line)], MODELS).at(-1);
+    if (typeof says === "string") expect(row?.sentence).toBe(says);
+    else expect(row?.sentence).toMatch(says);
+    if ("detail" in line) expect(row?.more).toBe(line.detail);
+  });
+});

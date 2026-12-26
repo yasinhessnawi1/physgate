@@ -294,7 +294,8 @@ export const GLOSSARY = {
   },
   merged: {
     term: "Merged",
-    means: "An attempt that passed the gate and the review; its values enter the design.",
+    means:
+      "An attempt whose values entered the design. It passed the gate and the review, except where a person or a fixed rule of the run accepted it over its review; a module a rule accepted so is called unapproved.",
     group: "How a run works",
   },
   blocked: {
