@@ -235,6 +235,7 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </section>
         )}
+        {step.tip !== null && !step.stops && <Tip>{step.tip.text}</Tip>}
         <ol className="pg-guide-do">
           {step.text.map((line, at) => (
             <li key={at}>{line}</li>
@@ -247,7 +248,6 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </div>
         )}
-        {step.tip !== null && !step.stops && <Tip>{step.tip.text}</Tip>}
         {step.unshown.length > 0 && <p className="pg-guide-more">{COPY.moreNotes}</p>}
         {step.link !== null && !step.stops && (
           <p>

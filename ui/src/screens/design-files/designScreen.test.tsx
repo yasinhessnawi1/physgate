@@ -591,6 +591,22 @@ describe("a tip beside a step", () => {
     );
   });
 
+  it("is read before the work of the step, and after its warnings and what comes first", async () => {
+    const guide = withTip(false);
+    Object.assign(guide.guide.assembly[3] ?? {}, {
+      before: ["Look at the shaft."],
+      warning: "Do not press on it.",
+    });
+    answers[`${BASE}/build-guide`] = [200, guide];
+    await open("&section=assemble&step=4");
+    const order = [...box.querySelectorAll(".pg-guide-step > *")].map((one) => one.className);
+    const at = (name: string) => order.findIndex((one) => one.split(" ").includes(name));
+    expect(at("pg-guide-warning")).toBeGreaterThan(-1);
+    expect(at("pg-guide-before")).toBeGreaterThan(at("pg-guide-warning"));
+    expect(at("pg-guide-tip")).toBeGreaterThan(at("pg-guide-before"));
+    expect(at("pg-guide-do")).toBeGreaterThan(at("pg-guide-tip"));
+  });
+
   it("is not shown in a step that stops", async () => {
     answers[`${BASE}/build-guide`] = [200, withTip(true)];
     await open("&section=assemble&step=4");
