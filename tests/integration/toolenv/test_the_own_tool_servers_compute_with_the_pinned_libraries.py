@@ -384,11 +384,42 @@ def test_a_gain_margin_at_standstill_is_found(control: Client) -> None:
     assert answer["phase_crossover_frequency"]["value"] == 0
 
 
+#: Runs the server's own margins with a library that warns of one thing of its own. Which loops
+#: make the numerical library warn differs between processors, so no loop is relied on for it.
+WARNED = """
+import json, runpy, sys, warnings
+import control
+real = control.stability_margins
+def warning(*args, **kwargs):
+    warnings.warn("the figures may be\\ninexact")
+    return real(*args, **kwargs)
+control.stability_margins = warning
+server = runpy.run_path(sys.argv[1])
+print(json.dumps(server["margins"](json.loads(sys.argv[2]))["library_warnings"]))
+"""
+
+
 @needs_env
-def test_what_the_library_warns_of_is_in_the_answer(control: Client) -> None:
-    # 1 / s with an s left in both: the library divides nothing by nothing at 0 rad/s.
+def test_what_the_library_warns_of_is_in_the_answer(tmp_path: Path) -> None:
+    python, _, script = _command("control_server.py")
+    done = subprocess.run(
+        [python, "-I", "-c", WARNED, script, json.dumps({"system": LOOP})],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "MPLBACKEND": "Agg"},
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    # Said twice by the library, told once, on one line.
+    assert json.loads(done.stdout) == ["the figures may be inexact"]
+
+
+@needs_env
+def test_a_loop_with_an_s_left_in_both_has_its_phase_margin(control: Client) -> None:
+    # 1 / s, where the library divides nothing by nothing at 0 rad/s.
     answer = control.call("margins", system=_tf([1, 0], [1, 0, 0]))
-    assert answer["library_warnings"] and all(answer["library_warnings"])
     assert answer["phase_margin"]["value"] == pytest.approx(90)
 
 
