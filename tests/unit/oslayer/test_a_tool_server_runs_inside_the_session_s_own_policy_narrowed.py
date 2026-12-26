@@ -857,6 +857,54 @@ def test_nothing_is_made_in_the_worktree_where_no_wrapper_needs_it(root: Path) -
     assert sorted(worktree.rglob("*")) == before
 
 
+def test_in_a_root_withheld_whole_nothing_is_made_and_a_denied_place_is_not_even_there(
+    root: Path,
+) -> None:
+    """A protected session's server is not to learn that a denied place is there."""
+    work = root / "held"
+    place = work / "trial" / "place"
+    worktree, sdir = place / "worktree", place / "session"
+    for made in (worktree / "corpora", sdir / "state", root / "temps" / OWN):
+        made.mkdir(parents=True, exist_ok=True)
+    (worktree / "corpora" / "key.txt").write_text("an answer key\n")
+    (worktree / "model.xml").write_text("the session's own\n")
+    before = sorted(worktree.rglob("*"))
+    config = build_config(
+        InstallRequest(
+            profile="baseline",
+            role=None,
+            worktree=str(worktree),
+            own_branch=None,
+            store_root=None,
+            state_dir=str(sdir / "state"),
+            target_dir=str(sdir / "session"),
+            claude_config_dir=str(sdir / "config"),
+            user_home=str(sdir / "home"),
+            token_ceiling=1000,
+            sessions_root=str(sdir),
+            held_out=(str(work / "trial" / "harness"),),
+            temp_dir=str(root / "temps" / OWN),
+            session_temps=str(root / "temps"),
+            shared_claude_temp=(str(root / "claude-temp"),),
+            withheld_whole=(str(work),),
+            own_place=str(place),
+        ),
+        installation(),
+    )
+    given = contained_servers(
+        config,
+        [_builder(root)],
+        platform="linux",
+        temp_dir=root / "temps" / OWN,
+        profiles_dir=root / "profiles",
+        bwrap=BWRAP,
+    )
+    (server,) = json.loads(given)["mcpServers"].values()
+    assert sorted(worktree.rglob("*")) == before
+    assert str(worktree / "model.xml") in server["args"], server["args"]
+    assert str(worktree / "corpora") not in server["args"], server["args"]
+
+
 def test_a_link_the_session_left_at_a_denied_place_is_followed_to_make_nothing(root: Path) -> None:
     worktree, outside = root / "run" / "worktrees" / "s1", root / "elsewhere"
     outside.mkdir()

@@ -711,7 +711,9 @@ def contained_servers(
     Each server gets a directory of its own beneath the session's temporary directory, made
     here and empty; on macOS its profile is written into ``profiles_dir``, a place of the
     harness's that no session writes. On Linux a denied place the worktree lacks is first made
-    there, empty (:func:`_make_denied_places`), so a server sees the worktree as it changes.
+    there, empty (:func:`_make_denied_places`), so a server sees the worktree as it changes. In a
+    root withheld whole nothing is made: there the server is not to see even that a denied place
+    exists, and sees the top of the worktree as it was at the start.
 
     Raises:
         ContainmentError: two servers share a name, a server's directory is already there, the
@@ -739,7 +741,9 @@ def contained_servers(
         server.name: _judged(server, temp_dir / SERVERS_DIR / server.name, config.worktree)
         for server in servers
     }
-    if servers and platform != "darwin":
+    # Not around a protected session's worktree: bound as it is, it would show the server that a
+    # denied place is there. Its server keeps the listing of the start, and no denied place.
+    if servers and platform != "darwin" and not withheld:
         _make_denied_places(config.worktree, denied)
     entries: dict[str, dict[str, object]] = {}
     for server in servers:
