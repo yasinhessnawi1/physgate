@@ -207,7 +207,7 @@ def test_an_output_too_fast_to_follow_in_bounded_samples_fails_with_its_reason(
     record = score(_as(task, CONTROL_SCORER_VERSION), path)
     assert record["answer_valid"] and not record["passed"]
     assert _peak(record)["measured"] is None and not _peak(record)["passed"]
-    assert "cannot be read" in record["reason"]
+    assert "cannot be read" in record.get("reason", "")
     assert next(r for r in record["specs"] if r["name"] == "stable")["measured"] is not None
 
 
@@ -273,3 +273,17 @@ def test_a_delay_too_short_for_the_horizon_is_refused_once_the_samples_are_spent
     monkeypatch.setattr(effort, "MAX_SAMPLES", 20_000)
     with pytest.raises(effort.UnresolvedPeakError, match="more than 20000 samples"):
         effort.step_peak(*slow)
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.3], ids=["without a delay", "with a delay"])
+def test_a_reading_too_coarse_is_taken_again_until_two_agree(
+    monkeypatch: pytest.MonkeyPatch, delay: float
+) -> None:
+    # 1 + 0.5 (1 - cos(w t)), dying slowly, tops half a period in, before the plant has moved. Two
+    # samples in 1/w read that top some 0.3 % low; the reading must still come within 0.1 %.
+    w, damping = 1e4, 1e-1 if delay else 1e-2
+    monkeypatch.setattr(effort, "SAMPLES_PER_MODE", 2)
+    ringing = ct.tf([1.0, 2 * damping * w, 1.5 * w * w], [1.0, 2 * damping * w, w * w])
+    peak = effort.step_peak(ringing, ct.tf([1.0], [1.0, 1.0]), delay, 0.29 if delay else 8.0)
+    top = 1.5 + 0.5 * math.exp(-math.pi * damping / math.sqrt(1 - damping**2))
+    assert peak == pytest.approx(top, rel=effort.TOLERANCE)
