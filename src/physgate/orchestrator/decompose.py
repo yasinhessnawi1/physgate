@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import uuid
 from collections import Counter
@@ -175,7 +176,8 @@ def interface_contract(node_id: str) -> str:
 #: knowledge files and its specification. The smallest turn budget any recorded run has
 #: given a session is 80, and 20 contracts keep that preamble to a quarter of it; the
 #: recorded plans have held one or two interface nodes. Checked as a plan problem, not put
-#: on the schema, so the schema the decomposition call is sent stays as it was.
+#: on the schema, so the schema the decomposition call is sent stays as it was; a plan refused
+#: for it alone is asked for once more, told the bound (:func:`form_problems`).
 MAX_INTERFACE_NODES = 20
 
 
@@ -407,11 +409,6 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
             if _overlap(one, other):
                 found.append(f"module directories {one} and {other} overlap")
     ids = [n.id for n in plan.interface_nodes]
-    if len(ids) > MAX_INTERFACE_NODES:
-        found.append(
-            f"the plan has {len(ids)} interface nodes; at most {MAX_INTERFACE_NODES} are "
-            "allowed, since every session reads every contract before it works"
-        )
     if len(set(ids)) != len(ids):
         found.append("two interface nodes share an id")
     owners = {m.role for m in plan.modules}
@@ -420,6 +417,47 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
             found.append(f"node {node.id!r} is not an interface node")
         if node.owner_role not in owners:
             found.append(f"interface node {node.id!r} is owned by a role no module has")
+    return (
+        found
+        + form_problems(plan)
+        + _declared_problems(plan)
+        + _cross_cutting_problems(plan, roles)
+        + _integration_problems(plan, roles, brief)
+        + _component_problems(plan, roles)
+    )
+
+
+#: A module directory as every reader of a run takes it: names joined by single slashes, none
+#: beginning with a dot or a hyphen. The plan's form admits more (a slash at the end, two in a
+#: row, a ``.`` part), which git reads as the same place and the readers pass over.
+_PLAIN_DIRECTORY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
+
+
+def form_problems(plan: Plan) -> list[str]:
+    """What is wrong with how ``plan`` is written, which its designer can put right once told.
+
+    A module directory not written plainly, more interface nodes than a run may hold, and an
+    interface quantity whose name is nearly a relation's own. A plan refused for these alone is
+    asked for once more, told each (:func:`judge`): nothing before the answer says these rules.
+    """
+    found: list[str] = []
+    for module in plan.modules:
+        if _PLAIN_DIRECTORY.fullmatch(module.module_dir):
+            continue
+        plain = str(PurePosixPath(module.module_dir))
+        write = f"; write it as {plain}" if _PLAIN_DIRECTORY.fullmatch(plain) else ""
+        found.append(
+            f"module {module.name!r} has the directory {module.module_dir!r}; a module's directory "
+            "is names joined by single slashes, with none at its end and no name that begins with "
+            f"a dot or a hyphen{write}"
+        )
+    if len(plan.interface_nodes) > MAX_INTERFACE_NODES:
+        found.append(
+            f"the plan has {len(plan.interface_nodes)} interface nodes; at most "
+            f"{MAX_INTERFACE_NODES} are allowed, since every session reads every contract before "
+            "it works"
+        )
+    for node in plan.interface_nodes:
         # The same rule the hook and the apply step hold a session's proposal to: a name
         # that shadows a relation's quantity steps out of the relation without saying so.
         # The plan is written straight into the store, so the check is made here.
@@ -428,13 +466,7 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
                 f"interface node {node.id!r} names {name!r}, which shadows {relation!r}, a "
                 "quantity a relation reads; it is written under the catalogue's name"
             )
-    return (
-        found
-        + _declared_problems(plan)
-        + _cross_cutting_problems(plan, roles)
-        + _integration_problems(plan, roles, brief)
-        + _component_problems(plan, roles)
-    )
+    return found
 
 
 def _declared_problems(plan: Plan) -> list[str]:
@@ -718,10 +750,12 @@ def catalogue_sentence() -> str:
     Every name the catalogue holds, in its kinds' order, so the prompt names what the gate
     checks and nothing else. The sentences after it are the naming rule, held by the prompt
     alone: no plan check refuses a node's name for added words, since a node of part masses and
-    no total is an honest plan, and a refusal there halts the run at its first step after a paid
-    call. They say what the gate does with such a name: it joins no relation and no range by
-    name, and where the added words are the catalogue's closed qualifier words, listed from it,
-    its unit, its sign and its kind's definitional bound are read as the quantity's.
+    no total is an honest plan. Only a name within two letters of a relation's quantity
+    (``gear_ratio_1``) is refused, as a misspelling, and the call made once more, told why
+    (:func:`form_problems`). They say what the gate does with such a name: it joins no relation
+    and no range by name, and where the added words are the catalogue's closed qualifier words,
+    listed from it, its unit, its sign and its kind's definitional bound are read as the
+    quantity's.
     """
     names: dict[str, list[str]] = {}
     for name, entry in QUANTITIES.items():
@@ -1320,7 +1354,7 @@ def replan_prompt(
     )
 
 
-#: The fixed sentence the one retry's prompt adds, where a plan's unit was refused.
+#: The fixed sentence the one retry's prompt adds, where the designer is told the refusal.
 RETRY_SENTENCE = (
     "The plan answered to the prompt above was refused, for the reason below, and nothing of it "
     "was kept. Give the plan again with that corrected. The brief and the rules above are "
@@ -1339,8 +1373,9 @@ def retry_prompt(
 ) -> str | None:
     """What the one retry of a call is sent: ``prompt`` as it was, or with why a unit was refused.
 
-    A plan refused for an interface unit (:data:`UNIT_REFUSAL_HEAD`), or for a module that
-    implements another's design put before it (:data:`ORDER_REFUSAL_HEAD`), is a refusal the
+    A plan refused for an interface unit (:data:`UNIT_REFUSAL_HEAD`), for how it is written
+    (:data:`FORM_REFUSAL_HEAD`), or for a module that implements another's design put before it
+    (:data:`ORDER_REFUSAL_HEAD`), is a refusal the
     designer corrects only if told: its retry is sent the prompt the refused call was sent
     (``prompt``, or the brief's own where that is ``None``), then the refusal's exact text, which
     names the node, the quantity, the unit and the spelling to write, or the two modules and the
@@ -1350,7 +1385,7 @@ def retry_prompt(
     ``parts`` is as the refused call's own prompt took it, so the brief's prompt rebuilt here
     asks for the components, and carries the library's section, exactly when the first did.
     """
-    told = (UNIT_REFUSAL_HEAD, ORDER_REFUSAL_HEAD)
+    told = (UNIT_REFUSAL_HEAD, FORM_REFUSAL_HEAD, ORDER_REFUSAL_HEAD)
     if refused.cause != "schema_refused" or not refused.detail.startswith(told):
         return prompt
     first = (
@@ -1641,7 +1676,11 @@ def judge(
         return "schema_refused", str(exc), None, seen_model, turns
     problems = plan_problems(plan, roles, brief)
     if problems:
-        return "invalid_plan", "; ".join(problems), None, seen_model, turns
+        said = "; ".join(problems)
+        if problems == form_problems(plan):
+            # Nothing else is wrong: a schema-stage refusal, as a unit's is.
+            return "schema_refused", f"{FORM_REFUSAL_HEAD}{said}", None, seen_model, turns
+        return "invalid_plan", said, None, seen_model, turns
     misordered = None if accept_misorder else order_refusal(plan, roles)
     if misordered is not None:
         # A schema-stage refusal as a unit's is: the call is made once more, told why.
@@ -1652,6 +1691,9 @@ def judge(
 #: How the refusal of a plan's interface unit begins: the node and the quantity follow. The
 #: binary's own refusal of an answer never begins so.
 UNIT_REFUSAL_HEAD = "interface node "
+#: How the refusal of a plan for how it is written alone begins (:func:`form_problems`): each
+#: problem follows. The binary's own never begins so.
+FORM_REFUSAL_HEAD = "the plan is not written as a run holds one: "
 #: How the refusal of a plan that puts a module before the module whose design it implements
 #: begins: the two modules and the design's nodes follow. The binary's own never begins so.
 ORDER_REFUSAL_HEAD = "the plan puts module "
@@ -1953,7 +1995,10 @@ def call(
     changed = drift(workdir / "config", system_before)
     seen = traffic_refusal(observed, reported) if observed is not None else None
     if seen is not None:
-        changed = f"{changed}; {seen}" if changed else seen
+        if changed is None and never_answered(cause, answered):
+            detail = f"{detail}; {seen}"
+        else:
+            changed = f"{changed}; {seen}" if changed else seen
     if changed is not None:
         cause, detail, plan, limit = "managed_settings_changed", changed, None, None
     return Outcome(
@@ -1976,6 +2021,18 @@ def call(
         prompt_bytes=len(sent_bytes),
         usage_limit=limit,
     )
+
+
+def never_answered(cause: str | None, answered: frozenset[str]) -> bool:
+    """Whether a call ended for ``cause`` before any model answered it.
+
+    A binary that ends early leaves no debug log, or one that names no catalog, and the log then
+    reads as not seen off (:func:`read_debug_log`). Such a call has no answer to refuse for it:
+    it keeps the cause it ended for, which :func:`traffic_refusal`'s words would hide. A call a
+    model answered is refused for them whatever else is wrong with it, since an answer refused
+    by the schema is asked for again.
+    """
+    return cause is not None and not answering_models(answered)
 
 
 def traffic_refusal(observed: ObservedTraffic, claude_version: str) -> str | None:

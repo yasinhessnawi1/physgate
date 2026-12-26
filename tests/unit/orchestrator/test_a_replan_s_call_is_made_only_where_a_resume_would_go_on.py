@@ -37,7 +37,10 @@ class Reached(Exception):  # noqa: N818 - where the binary would be started
 
 @pytest.fixture
 def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
-    """Ask for the re-plan's call through the command's own caller, in the shell ``env`` gives."""
+    """Ask for the re-plan's call through the command's own caller, in the shell ``env`` gives.
+
+    Gives why it was refused, or ``reached`` where the binary would be started.
+    """
     binary = tmp_path / "claude"
     binary.write_text("the build the run recorded\n")
     binary.chmod(0o755)
@@ -54,7 +57,7 @@ def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
         harness=MEASURED_HARNESS,
     )
 
-    def ask(env: dict[str, str], *, ports: bool = False, change_binary: bool = False) -> None:
+    def ask(env: dict[str, str], *, ports: bool = False, change_binary: bool = False) -> str:
         if change_binary:
             binary.write_text("another build under the same version\n")
         given = {"ANTHROPIC_API_KEY": FIRST, **env}
@@ -66,22 +69,24 @@ def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
         store = _store(rig)
         shown = _replan(rig, store, Endpoint())
         before = (rig.run_dir / "events.jsonl").read_bytes()
+        said = "not refused"
         try:
             _replan(rig, store, Endpoint(), dry_run=False, sha256=shown.bound.sha256, caller=caller)
-        finally:
-            # Nothing is spent by a refusal: no call's directory, and nothing on the log.
-            assert not replan.call_dir(rig.run_dir, "s2", 1).exists()
-            assert (rig.run_dir / "events.jsonl").read_bytes() == before
+        except Reached:
+            said = "reached"
+        except RunConfigError as refused:
+            said = str(refused)
+        # Nothing is spent by a refusal: no call's directory, and nothing on the log.
+        assert not replan.call_dir(rig.run_dir, "s2", 1).exists()
+        assert (rig.run_dir / "events.jsonl").read_bytes() == before
+        return said
 
     return ask
 
 
 @pytest.mark.parametrize("ports", [False, True], ids=["a person's command", "the level 5 rule"])
-def test_the_call_is_reached_on_what_the_run_recorded(
-    run: Callable[..., None], ports: bool
-) -> None:
-    with pytest.raises(Reached):
-        run({}, ports=ports)
+def test_the_call_is_reached_on_what_the_run_recorded(run: Callable[..., str], ports: bool) -> None:
+    assert run({}, ports=ports) == "reached"
 
 
 @pytest.mark.parametrize("ports", [False, True], ids=["a person's command", "the level 5 rule"])
@@ -102,7 +107,7 @@ def test_the_call_is_reached_on_what_the_run_recorded(
     ],
 )
 def test_the_call_is_refused_where_a_resume_is_and_not_spent(
-    run: Callable[..., None],
+    run: Callable[..., str],
     monkeypatch: pytest.MonkeyPatch,
     ports: bool,
     env: dict[str, str],
@@ -111,17 +116,14 @@ def test_the_call_is_refused_where_a_resume_is_and_not_spent(
 ) -> None:
     if changed == "harness":
         monkeypatch.setattr(orchestrator_cli, "harness_state", lambda _root: CLEAN_HARNESS)
-    with pytest.raises(RunConfigError, match=why):
-        run(env, ports=ports, change_binary=changed == "binary")
+    assert why in run(env, ports=ports, change_binary=changed == "binary")
 
 
 def test_the_account_is_the_one_a_person_s_word_put_in_place(
-    run: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+    run: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     word = CredentialReplaced(was=_print(FIRST), now=_print(SECOND), by="a person")
     resumed = Resumed.model_construct(credential_replaced=word)  # type: ignore[call-arg]
     monkeypatch.setattr(orchestrator_cli, "read_events", lambda path: [*read_events(path), resumed])
-    with pytest.raises(Reached):
-        run({"ANTHROPIC_API_KEY": SECOND})
-    with pytest.raises(RunConfigError, match="credential is not the one"):
-        run({"ANTHROPIC_API_KEY": FIRST})
+    assert run({"ANTHROPIC_API_KEY": SECOND}) == "reached"
+    assert "credential is not the one" in run({"ANTHROPIC_API_KEY": FIRST})

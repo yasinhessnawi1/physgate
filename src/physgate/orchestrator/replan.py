@@ -80,6 +80,7 @@ from physgate.orchestrator.decompose import (
     boundary_sizes,
     compact_boundaries,
     model_declined,
+    never_answered,
     read_debug_log,
     read_stream,
     replan_findings,
@@ -693,7 +694,10 @@ def invoke(
     changed = drift(workdir / "config", before)
     seen = traffic_refusal(observed, reported) if observed is not None else None
     if seen is not None:
-        changed = f"{changed}; {seen}" if changed else seen
+        if changed is None and never_answered(cause, answered):
+            detail = f"{detail}; {seen}"
+        else:
+            changed = f"{changed}; {seen}" if changed else seen
     if changed is not None:
         cause, detail, answer = "managed_settings_changed", changed, None
     return Called(
