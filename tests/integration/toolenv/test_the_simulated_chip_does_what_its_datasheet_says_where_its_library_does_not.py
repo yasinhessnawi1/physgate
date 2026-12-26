@@ -427,9 +427,10 @@ def test_an_entry_that_never_returns_hides_no_later_one_and_recursion_counts(
     )  # fmt: skip
     probe = summary["probes"]["deep"]
     assert (probe["entries"], probe["duration_cycles"]["count"]) == (3, 3)
-    # inner: dec r16; breq +3; call itself; ret; pop; pop; jmp the ret. The second entry drops its
-    # own return address and ends in the first one's body: only the first returns.
-    inner = [0x950A, 0xF019, 0x940E, at, *RET, 0x900F, 0x900F, *jmp(at + 4)]
+    # inner: dec r16; breq +3; call itself; ret; SPL += 2; jmp the ret. The second entry drops its
+    # own return address in one write and ends in the first one's body: only the first returns.
+    drop = [*into(24, SPL), 0x5F8E, *out(SPL, 24)]
+    inner = [0x950A, 0xF019, 0x940E, at, *RET, *drop, *jmp(at + 4)]
     summary, _ = run(
         tmp_path, [*ldi(16, 2), 0x940E, at], {40: inner}, functions={"inner": at},
         probes=[{"symbol": "inner"}],
