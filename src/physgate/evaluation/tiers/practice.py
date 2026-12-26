@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from physgate.evaluation.per_role.exceptions import PerRoleError
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.tiers.manifest import TierSet
 from physgate.evaluation.tiers.task import canonical_json
 
@@ -130,7 +131,7 @@ def practice_task(number: int) -> dict[str, Any]:
                 "composes": ["settle_quickly"],
             },
         ],
-        "scorer": {"id": "control", "version": "1.1.0", "params": []},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION, "params": []},
     }
 
 
@@ -393,7 +394,7 @@ def shaped_task(number: int) -> dict[str, Any]:
             }
             for name, metric, op, value, unit, composes in shaped.specs
         ],
-        "scorer": {"id": "control", "version": "1.1.0", "params": []},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION, "params": []},
     }
 
 

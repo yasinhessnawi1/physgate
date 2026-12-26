@@ -12,7 +12,7 @@ from task_fixtures import controller, own_task, write_task_dir
 
 from physgate.evaluation.per_role.answer import power_unit, read_lti_tf
 from physgate.evaluation.per_role.leaks import NUMBER
-from physgate.evaluation.per_role.metrics import CONTROL_METRIC_UNITS
+from physgate.evaluation.per_role.metrics import CONTROL_METRIC_UNITS, CONTROL_SCORER_VERSION
 from physgate.evaluation.per_role.plant import read_plant
 from physgate.evaluation.tiers.authoring import (
     AuthoringError,
@@ -55,7 +55,7 @@ def test_the_author_is_told_every_name_the_scorer_reads_a_plant_and_an_answer_by
     # The actuator's peak, bounded in the unit the task gives its actuator's limit in.
     assert "actuator_peak, in the unit of actuator_limit" in brief
     assert "  - actuator_limit: " in brief and "  - reference_step: " in brief
-    assert '"version": "1.1.0"' in brief
+    assert f'"version": "{CONTROL_SCORER_VERSION}"' in brief
     # The scorer needs a settling-time bound to set its horizon.
     assert "Every task bounds settling_time" in brief
     for metric in CONTROL_METRIC_UNITS:

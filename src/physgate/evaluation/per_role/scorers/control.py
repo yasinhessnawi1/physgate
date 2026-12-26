@@ -16,6 +16,11 @@ domain a delay enters through a Padé approximation of order :data:`PADE_ORDER`,
 checked at :data:`PADE_CHECK_ORDER`; measured against an exact delay-buffer simulation the
 two agree within 0.2 % at every phase margin the public tasks ask for.
 
+Two versions are held. A task is judged by the version it names, and its score says which:
+a task written for 1.1.0 keeps the verdict 1.1.0 gives it. They differ in one reading, the
+controller's peak output: 1.1.0 looks at even samples of the horizon and misses a kick
+between two of them; from 1.2.0 the loop's fastest modes set the steps (:mod:`.effort`).
+
 The score is canonical JSON, so the same answer scored twice gives the same bytes on the
 same machine and library versions, which the score records.
 """
@@ -38,7 +43,14 @@ from physgate.evaluation.per_role.metrics import (
     CONTROL_METRIC_UNITS,
     CONTROL_SCORER_VERSION,
 )
-from physgate.evaluation.per_role.plant import actuator_limit, in_unit, read_plant, reference_step
+from physgate.evaluation.per_role.plant import (
+    actuator_limit,
+    bounds_actuator_peak,
+    in_unit,
+    read_plant,
+    reference_step,
+)
+from physgate.evaluation.per_role.scorers.effort import UnresolvedPeakError, step_peak
 from physgate.evaluation.tiers.task import LoadedTask, Spec, Task, canonical_json
 
 #: A real or complex numpy array. Spelt as ``Any``: the types are checked in the harness's
@@ -47,6 +59,11 @@ type Floats = Any
 
 #: The scorer's version: part of every score, so a changed rule is a changed version.
 SCORER_VERSION = CONTROL_SCORER_VERSION
+#: The version before, which reads the controller's peak output on even samples alone. Kept
+#: for the tasks that name it, so a score taken again is the score it was.
+EVEN_SAMPLES_VERSION = "1.1.0"
+#: Every version a task may name.
+HELD_VERSIONS = (EVEN_SAMPLES_VERSION, SCORER_VERSION)
 PADE_ORDER = 10
 PADE_CHECK_ORDER = 12
 #: The time horizon, in multiples of the settling-time window's upper end, and its samples.
@@ -58,6 +75,11 @@ POINTS_PER_DECADE = 400
 GRID_MARGIN_DECADES = 3.0
 #: A measured value this close to its bound, relative to the bound, is flagged.
 BORDERLINE_FRACTION = 0.005
+#: Why an answer fails whose output cannot be followed.
+UNRESOLVED_PEAK = (
+    "the controller's peak output cannot be read: it moves too fast, for too long, to be "
+    "followed in the samples a score allows"
+)
 #: Settling times at the two Padé orders further apart than this are flagged.
 PADE_TOLERANCE = 0.005
 
@@ -231,8 +253,9 @@ def measure(
     """Every metric of ``answer``'s closed loop with ``task``'s plant, and the flags.
 
     A metric that cannot be measured (the loop is unstable, or its response never settles)
-    is ``None``, which fails any bound. ``points`` and ``secondary`` are for the reference
-    search, which screens many candidates coarsely; a score always uses the defaults.
+    is ``None``, which fails any bound; so is a peak output that cannot be followed. ``points``
+    and ``secondary`` are for the reference search, which screens many candidates coarsely, the
+    peak output on those points alone; a score always uses the defaults.
     """
     plant = Plant(task)
     c, g = _controller_tf(answer), plant.tf()
@@ -268,13 +291,40 @@ def measure(
                     abs(check - settling) > PADE_TOLERANCE * settling
                 )
         values["steady_state_error"] = abs(1.0 - float(ct.dcgain(t_loop)))
-        if any(spec.metric == ACTUATOR_PEAK for spec in task.specs):
-            values[ACTUATOR_PEAK] = actuator_peak(task, c, g, plant.delay, horizon, points)
+        if bounds_actuator_peak(task):
+            even = actuator_peak(task, c, g, plant.delay, horizon, points)
+            if task.scorer.version == EVEN_SAMPLES_VERSION or points < HORIZON_POINTS:
+                values[ACTUATOR_PEAK] = even
+            else:
+                values[ACTUATOR_PEAK] = _resolved_peak(task, c, g, plant.delay, horizon, even)
     return values, flags
 
 
+def _resolved_peak(
+    task: Task, c: Any, g: Any, delay: float, horizon: float, even: float
+) -> float | None:
+    """The peak output on steps the loop's fastest modes set, never below the ``even`` reading.
+
+    ``None`` where it cannot be read in a bounded number of samples: never the even reading
+    in its place, which is what would let a kick pass unseen. An even reading that is no finite
+    number stands: what failed on it before fails still.
+    """
+    if not math.isfinite(even):
+        return even
+    step = reference_step(task)
+    amplitude = 1.0 if step is None else abs(float(step.value))
+    try:
+        peak = step_peak(c, g, delay, horizon) * amplitude
+    except UnresolvedPeakError:
+        return None
+    return max(peak, even)
+
+
 def actuator_peak(task: Task, c: Any, g: Any, delay: float, horizon: float, points: int) -> float:
-    """The largest magnitude of the controller's output over the reference step's response.
+    """The largest magnitude of the controller's output on even samples of the horizon.
+
+    The whole reading of version 1.1.0, and unchanged since. It misses what happens between
+    two samples; :func:`_resolved_peak` does not.
 
     The output is ``U/R = C / (1 + C·G)`` driven by a step of the task's ``reference_step``
     (1 when it gives none), over the same horizon as the settling time. A controller with
@@ -385,13 +435,17 @@ def score(task: Task, answer_path: Path) -> dict[str, Any]:
     Raises:
         TaskFormatError: the task is not one this scorer judges.
     """
-    if task.scorer.id != "control" or task.scorer.version != SCORER_VERSION:
+    if task.scorer.id != "control" or task.scorer.version not in HELD_VERSIONS:
         msg = f"the task {task.id!r} asks for scorer {task.scorer.id} {task.scorer.version}"
         raise TaskFormatError(msg, task=task.id)
     require_known_metrics(task)
     record: dict[str, Any] = {
         "task": task.id,
-        "scorer": {"id": "control", "version": SCORER_VERSION, "libraries": library_versions()},
+        "scorer": {
+            "id": "control",
+            "version": task.scorer.version,
+            "libraries": library_versions(),
+        },
     }
     try:
         answer = read_lti_tf(answer_path)
@@ -426,6 +480,9 @@ def score(task: Task, answer_path: Path) -> dict[str, Any]:
         )
     passed = all(row["passed"] for row in rows if row["counts"] == "headline")
     record.update(answer_valid=True, specs=rows, flags=flags, passed=passed)
+    stable = values["max_real_pole"] is not None and values["max_real_pole"] < 0
+    if stable and bounds_actuator_peak(task) and values[ACTUATOR_PEAK] is None:
+        record["reason"] = UNRESOLVED_PEAK
     return record
 
 

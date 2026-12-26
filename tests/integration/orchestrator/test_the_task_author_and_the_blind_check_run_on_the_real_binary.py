@@ -26,6 +26,7 @@ from physgate.evaluation.per_role.author_session import (  # noqa: E402
     author,
     blind_check,
 )
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION  # noqa: E402
 from physgate.evaluation.tiers.check_tasks import QUESTIONS, bundle  # noqa: E402
 from physgate.evaluation.tiers.store import check_roots, work_root, write_version  # noqa: E402
 from physgate.evaluation.tiers.task import canonical_json  # noqa: E402
@@ -101,7 +102,7 @@ def _task(task_id: str, letter: str) -> dict[str, object]:
                 "composes": ["respond"],
             },
         ],
-        "scorer": {"id": "control", "version": "1.1.0"},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION},
     }
 
 

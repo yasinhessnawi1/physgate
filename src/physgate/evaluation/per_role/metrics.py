@@ -8,7 +8,10 @@ from __future__ import annotations
 
 #: The control scorer's version: part of every task and every score, so a changed rule is
 #: a changed version. 1.1.0 added ``actuator_peak``; every 1.0.0 metric is unchanged.
-CONTROL_SCORER_VERSION = "1.1.0"
+#: 1.2.0 reads ``actuator_peak`` on steps the loop's fastest modes set, where 1.1.0 read it on
+#: even samples and missed a kick between two; every other metric is unchanged. A task that
+#: names 1.1.0 is still judged by 1.1.0; a new task names this one.
+CONTROL_SCORER_VERSION = "1.2.0"
 
 #: The control metric bounded in the unit of the task's own actuator: a controller's output
 #: is a torque, a voltage or a force, so its unit is the one the task gives its input
