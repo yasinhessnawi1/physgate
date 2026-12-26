@@ -10339,7 +10339,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10358,7 +10359,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10377,7 +10379,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10396,7 +10399,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10415,7 +10419,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10434,7 +10439,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10453,7 +10459,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10472,7 +10479,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10491,7 +10499,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10510,7 +10519,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10529,7 +10539,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10548,7 +10559,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10567,7 +10579,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10586,7 +10599,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10605,7 +10619,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10624,7 +10639,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10643,7 +10659,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10662,7 +10679,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10681,7 +10699,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10700,7 +10719,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10719,7 +10739,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10738,7 +10759,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10757,7 +10779,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10776,7 +10799,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10795,7 +10819,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10814,7 +10839,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10825,7 +10851,7 @@
   {
     "name": "pwm_top_not_steady",
     "file": "toolenv/avrsim/src/mcu.js",
-    "old": "(timer[value] === TOP || (orZero && timer[value] === 0))",
+    "old": "(timer[value] >= TOP || (orZero && timer[value] === 0))",
     "new": "(orZero && timer[value] === 0)",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
@@ -10833,7 +10859,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10852,7 +10879,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10871,7 +10899,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10890,7 +10919,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10909,7 +10939,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10928,7 +10959,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10937,17 +10969,18 @@
     "tool_environment": true
   },
   {
-    "name": "motors_short_pulse_only_after_on",
+    "name": "motors_changeover_kept_as_a_stop",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (off && this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1]) {",
-    "new": "if (off && this.offTimeline.length > 1 && !this.offTimeline[this.offTimeline.length - 2][1]) {",
+    "old": "=== off) this.offTimeline.pop();",
+    "new": "=== off) { /* kept */ }",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
     ],
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10958,15 +10991,16 @@
   {
     "name": "stack_half_written_read",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (sp !== this.halfSp) {",
-    "new": "if (true) {",
+    "old": "if (half !== null && half === sp && this.halfFor > 0) {",
+    "new": "if (false) {",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
     ],
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -10977,15 +11011,16 @@
   {
     "name": "stack_push_on_half_unseen",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (sp !== this.halfSp) {",
-    "new": "if (this.halfSp === null) {",
+    "old": "if (half !== null && half === sp && this.halfFor > 0) {",
+    "new": "if (half !== null && this.halfFor > 0) {",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
     ],
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11004,7 +11039,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11023,7 +11059,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11042,7 +11079,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11061,7 +11099,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11080,7 +11119,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11099,7 +11139,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11118,7 +11159,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11137,7 +11179,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11156,7 +11199,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11175,7 +11219,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11194,7 +11239,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11213,7 +11259,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11232,7 +11279,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11251,7 +11299,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11270,7 +11319,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11289,7 +11339,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11308,7 +11359,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11327,7 +11379,8 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
@@ -11346,7 +11399,268 @@
     "paths": [
       "toolenv/avrsim",
       "tests/unit/toolenv/avrsim_node.py",
-      "tests/integration/toolenv/avrsim_rig.py"
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_never_taken",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (half !== null && half === sp && this.halfFor > 0) {",
+    "new": "if (half !== null && half === sp) {",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_held_one_instruction",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "const HALF_SP_INSTRUCTIONS = 2;",
+    "new": "const HALF_SP_INSTRUCTIONS = 1;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_held_longer",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "const HALF_SP_INSTRUCTIONS = 2;",
+    "new": "const HALF_SP_INSTRUCTIONS = 12;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_used_and_not_counted",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "          if (half < minSp) minSp = half;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_kept_after_spl",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "    observeWrite(cpu, REG.SPL, () => {\n      this.halfSp = null;\n",
+    "new": "    observeWrite(cpu, REG.SPL, () => {\n",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_above_top_not_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "timer[value] >= TOP ||",
+    "new": "timer[value] === TOP ||",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_only_above_top_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "timer[value] >= TOP ||",
+    "new": "timer[value] > TOP ||",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_every_value_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "timer[value] >= TOP ||",
+    "new": "timer[value] >= 0 ||",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_open_entries_forgotten_on_a_return",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "      if (open.length) this.lowestOpen = Math.min(this.lowestOpen, open[open.length - 1].sp);\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_open_entries_not_looked_for_after_a_return",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "    this.lowestOpen = Infinity;\n    for (const { open }",
+    "new": "    this.lowestOpen = Infinity;\n    if (this.probes.size) return;\n    for (const { open }",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_written_count_overrides_nothing",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (!timer.tcntUpdated) for (; clocks",
+    "new": "for (; clocks",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_written_count_overrides_all_but_one_clock",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (!timer.tcntUpdated) for (; clocks",
+    "new": "if (timer.tcntUpdated) clocks = Math.min(clocks, 1);\n    for (; clocks",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "motors_changeover_taken_as_a_pulse",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (off && this.offTimeline.length > 1) {",
+    "new": "if (this.offTimeline.length > 1) {",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py",
+      "tests/integration/toolenv/avr_program.py"
     ],
     "args": [
       "-m",
