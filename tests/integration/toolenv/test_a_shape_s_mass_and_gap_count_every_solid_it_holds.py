@@ -68,6 +68,10 @@ print(json.dumps({
     "sheet": mass(Face.make_rect(10, 10)),
     "buried": gap(small, Box(40, 40, 20)), "holding": gap(Box(40, 40, 20), small),
     "buried_deep": gap(Compound(children=[Compound(children=[Box(6, 6, 4)])]), Box(40, 40, 20)),
+    "one_of_many": gap(
+        Compound(children=[Pos(90, 0, 0) * Box(2, 2, 2), Box(6, 6, 4)]),
+        Compound(children=[Pos(0, 90, 0) * Box(2, 2, 2), Box(40, 40, 20)]),
+    ),
     "in_wall": gap(Pos(15, 0, 0) * Box(2, 2, 2), housing),
     "in_cavity": gap(small, housing), "apart": gap(small, Pos(20, 0, 0) * Box(6, 6, 4)),
 }))
@@ -123,7 +127,7 @@ def test_a_shape_that_holds_no_solid_is_given_no_mass(told: dict[str, Any]) -> N
 def test_a_part_inside_another_s_material_has_no_gap_and_one_in_a_cavity_has_its_own(
     told: dict[str, Any],
 ) -> None:
-    for buried in ("buried", "holding", "buried_deep", "in_wall"):
+    for buried in ("buried", "holding", "buried_deep", "one_of_many", "in_wall"):
         assert told[buried] == 0.0, buried
     # 20 x 20 x 10 mm of room round a block of 6 x 6 x 4 mm: 3 mm above and below it.
     assert told["in_cavity"] == pytest.approx(3e-3, rel=1e-9)
