@@ -265,8 +265,10 @@ def margins(arguments: dict[str, Any]) -> dict[str, Any]:
         num, den = (np.atleast_1d(p[0][0]) for p in (polynomials.num, polynomials.den))
         if loop.dt:
             every, phases, nearest, unread = _sampled_margins(num, den, float(loop.dt))
-            gm, wpc = min(every, key=lambda found: abs(math.log(found[0])), default=none)
-            pm, wgc = min(phases, key=lambda found: abs(found[0]), default=none)
+            # None found is none there only where the whole loop was read.
+            absent = (math.nan, math.nan) if unread else none
+            gm, wpc = min(every, key=lambda found: abs(math.log(found[0])), default=absent)
+            pm, wgc = min(phases, key=lambda found: abs(found[0]), default=absent)
             sm, wms = nearest[0]
         else:
             unread = []

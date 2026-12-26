@@ -199,6 +199,10 @@ def test_what_rounding_hides_of_a_sampled_loop_is_named(control: Client) -> None
     assert answer["not_read_between"], answer
     low, high = answer["not_read_between"][0]["value"]
     assert low < high and answer["not_read_between"][0]["unit"] == "rad/s"
+    # A margin not found may lie there, so it is not said to be infinite.
+    assert answer["phase_margin"] == {"value": None, "unit": "deg", "note": "none"}
+    whole = control.call("margins", system=_tf([0.1], [1, -0.5], 0.01))
+    assert whole["not_read_between"] == [] and whole["phase_margin"]["note"] == "infinite"
 
 
 @needs_env
