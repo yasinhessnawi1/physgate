@@ -359,7 +359,8 @@ def test_a_log_with_such_an_approve_replays_step_for_step_and_only_its_end_s_wor
     assert ledger == (RECORDED / "ledger.jsonl").read_bytes()
     printed, code = printed_step(kinds[-1], state)
     assert code == before["exit"]
-    (was,), (now,) = before["printed"].pop("complete_except"), printed.pop("complete_except")  # type: ignore[misc]
+    (was,) = before["printed"].pop("complete_except")
+    named = printed.pop("complete_except")
     assert printed == before["printed"]
     assert was == {
         "subtask": "s2",
@@ -368,9 +369,10 @@ def test_a_log_with_such_an_approve_replays_step_for_step_and_only_its_end_s_wor
         "restartable": False,
         "why_not": OPEN,
     }
-    assert now == {
+    now = {
         "subtask": "s2",
         "role": "electrical",
         "why": "a person's approve of run-1-s2 was only recorded, so nothing merged, attempt 5",
         "restartable": True,
     }
+    assert named == [now]
