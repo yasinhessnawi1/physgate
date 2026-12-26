@@ -259,6 +259,10 @@ def test_files_outside_the_proposals_are_not_this_hooks_business(config: Session
         "rm -rf .physgate",
         "cd .physgate/proposals && echo '{}' > x.json",
         "sed -i '' s/2.4/9.9/ .physgate/proposals/electrical.motor.json",
+        # A pager can write by an option, so it is no reader of a proposal either.
+        "less .physgate/proposals/electrical.motor.json",
+        "more .physgate/proposals/electrical.motor.json",
+        "less {-o,.physgate/proposals/electrical.driver.json} README.md",
     ],
 )
 def test_a_proposal_written_through_the_shell_is_refused(

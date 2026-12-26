@@ -284,6 +284,7 @@ def test_the_same_readers_without_those_flags_still_only_read(root: Path, comman
         "env LESS=-osrc/physgate/gate/log.txt less README.md",
         "timeout 5 less -x4,8osrc/physgate/gate/log.txt README.md",
         "less -x4,8o.physgate/proposals/a.json README.md",
+        "less {-o,.physgate/proposals/a.json} README.md",
         "less -o docs/log.txt README.md",
     ],
 )
