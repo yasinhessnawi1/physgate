@@ -196,7 +196,7 @@ def test_a_package_the_project_names_and_the_lock_lacks_stops_the_build(
         done: subprocess.CompletedProcess[str] = real(argv, env=env, **kwargs)
         return done
 
-    monkeypatch.setattr(install.subprocess, "run", only_the_lock)
+    monkeypatch.setattr(subprocess, "run", only_the_lock)
     with pytest.raises(InvocationError, match="building the hook installation failed") as caught:
         prepare_install(dest, root)
     if drifted:
