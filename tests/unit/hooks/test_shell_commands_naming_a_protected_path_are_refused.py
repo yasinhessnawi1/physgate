@@ -231,6 +231,12 @@ def test_a_writing_command_is_refused_when_the_call_starts_inside_the_gate(root:
         "less -Ko src/physgate/gate/log.txt README.md",
         "less -NO src/physgate/gate/log.txt README.md",
         "less --log-f=src/physgate/gate/log.txt README.md",
+        # After a number, and after the ``$`` that ends a text, options go on.
+        *(f"less -{n}4osrc/physgate/gate/log.txt README.md" for n in "bhjxyz#"),
+        "less -j5O src/physgate/gate/log.txt README.md",
+        "less -bo src/physgate/gate/log.txt README.md",
+        "less '-Pabc$osrc/physgate/gate/log.txt' README.md",
+        "less '-pa$Kpb$o' src/physgate/gate/log.txt README.md",
         "git grep -nOvim CHECK -- src/physgate/gate",
         "git diff --outp=src/physgate/gate/check.py",
     ],
@@ -254,6 +260,8 @@ def test_a_reader_carrying_a_flag_that_writes_is_a_writer(root: Path, command: s
         "tree -a -I node_modules --noreport src/physgate/gate",
         "less -NS src/physgate/gate/check.py",
         "less -pfoo src/physgate/gate/check.py",
+        "less '-pfoo$N' src/physgate/gate/check.py",
+        "less -j5 -x4 -Dd+ko src/physgate/gate/check.py",
         "git grep -n CHECK -- src/physgate/gate",
         "git grep -neOK -- src/physgate/gate",
         "git log --oneline -SFOO -- src/physgate/gate",
@@ -273,6 +281,7 @@ def test_a_protected_path_inside_a_word_is_found_whatever_the_folder_above_it_is
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
     gate, tier = odd / "worktree/src/physgate/gate", odd / "outside/heldout"
+    (odd / "worktree/link").symlink_to(gate)
     for command, reason in (
         (f'dd "of={gate}/check.py"', GATE_REASON),
         (f'sort "--output={gate}/check.py" README.md', GATE_REASON),
@@ -280,6 +289,15 @@ def test_a_protected_path_inside_a_word_is_found_whatever_the_folder_above_it_is
         (f'python3 -c "open(\\"{gate}/check.py\\", 1)"', GATE_REASON),
         (f'python3 -c "print(open(\\"{tier}/scenario_01.json\\").read())"', "held-out"),
         (f"sqlite3 x.db <<'EOF'\n.output \"{gate}/check.py\"\nEOF", GATE_REASON),
+        # Other spellings of the same path.
+        (f'sort "--output={odd}/worktree//src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={odd}/worktree/./src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={odd}/worktree/docs/../src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={odd}/worktree/a/b/../../src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={root}//{name}/./worktree/src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={root}/x/../{name}/worktree/src/physgate/gate/a" README.md', GATE_REASON),
+        (f'sort "--output={odd}/worktree/link/../gate/a" README.md', GATE_REASON),
+        (f"python3 -c \"run('rm -r {gate.parent}//gate now')\"", GATE_REASON),
     ):
         assert reason in _decide(odd, command), command
     for command in (
@@ -287,6 +305,8 @@ def test_a_protected_path_inside_a_word_is_found_whatever_the_folder_above_it_is
         f'dd "of={gate}way/new.py"',
         f'dd "of=/srv{gate}/check.py"',
         f'cp docs/.keep "{odd}/worktree/docs/x"',
+        f'sort "--output={odd}/worktree//docs/../docs/./x" README.md',
+        f'sort "--output={odd}/worktree/src/physgate/gate/../../../docs/x" README.md',
     ):
         assert _decide(odd, command) == "allow", command
 

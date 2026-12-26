@@ -269,14 +269,17 @@ _WRITING_FLAGS: dict[str, tuple[str, ...]] = {
 }  # fmt: skip
 #: The readers whose one-letter options may be run together (``tree -ao FILE``), each with the
 #: letters that write, or run a program, wherever they stand in the run, and the letters whose
-#: value is the rest of the word, after which no letter is an option. ``git`` is ``git grep``:
-#: in git's other readers an ``O`` names a file that is read.
+#: value is the rest of the word, after which no letter is an option. After a letter of ``less``
+#: that takes a number the options go on (``-j5oFILE``), so none of those is among them. ``git``
+#: is ``git grep``: in git's other readers an ``O`` names a file that is read.
 _WRITING_LETTERS: dict[str, tuple[str, str]] = {
     "tree": ("o", ""),
-    "less": ("oO", 'bhjkpPtTxyzD#"'),
+    "less": ("oO", 'kpPtTD"'),
     "file": ("C", "efFmP"),
     "git": ("O", "efABCm"),
 }
+#: What ends such a value before the word does: ``less`` goes on with options after a ``$``.
+_VALUE_ENDS = {"less": "$"}
 #: The readers that take a long option by any beginning of its name.
 _ABBREVIATES = frozenset({"git", "less", "file"})
 _BACKGROUNDERS = {"nohup", "setsid", "disown", "at", "batch", "crontab", "launchctl", "daemonize"}
@@ -314,10 +317,11 @@ def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
     for word in words:
         if not word.startswith("-") or word.startswith("--"):
             continue
-        for letter in word[1:]:
+        letters = iter(word[1:])
+        for letter in letters:
             if letter in writes:
                 return True
-            if letter in takes_value:
+            if letter in takes_value and _VALUE_ENDS.get(head, "") not in letters:
                 break
     return False
 
@@ -400,7 +404,7 @@ def _candidates(word: str, cwd: str) -> Iterator[str]:
     """Every path ``word`` could name, relative to ``cwd``."""
     seen: set[str] = set()
     parts = {word}
-    letters = re.match(r"-[A-Za-z][A-Za-z0-9]*", word)
+    letters = re.match(r'-[A-Za-z#"][A-Za-z0-9#$"]*', word)
     if letters is not None:
         # A short option with its value attached (`-o<file>`): the value is a
         # path on its own, and as one token with the flag it reaches nothing.
@@ -439,16 +443,36 @@ def _oddly_named_roots(config: ConfigView) -> list[re.Pattern[str]]:
     A folder above the root may be named with a space, a ``+``, an ``@`` or another character
     no token goes on past, so a path inside an option's value or a program's text is never one
     token there. Empty where no such folder is on the way, which is nearly every session.
+
+    Each is also given down to the last folder so named, and no further: the rest of the path
+    can be spelt in many ways (``//``, ``/./``, ``x/../``, a link and then ``..``), and what
+    starts there is judged as the path it is.
     """
     roots = [r.path for r in config.protected_roots]
     roots += [*config.held_out, *config.answer_keys, *config.review_material]
     roots += [rule.root for rule in config.experiments]
     spellings = {s.rstrip("/") for root in roots for s in (root, os.path.realpath(root))}
-    return [
-        re.compile(re.escape(s), re.IGNORECASE)
-        for s in sorted(spellings)
-        if s and _PATHLIKE.fullmatch(s) is None
-    ]
+    odd = {s for s in spellings if s and _PATHLIKE.fullmatch(s) is None}
+    for spelling in tuple(odd):
+        parts = spelling.split("/")
+        last = max(n for n, part in enumerate(parts) if part and not _PATHLIKE.fullmatch(part))
+        odd.add("/".join(parts[: last + 1]))
+    return [re.compile(re.escape(s), re.IGNORECASE) for s in sorted(odd)]
+
+
+#: A step of a path that leads nowhere else: ``//``, ``/./``, and a folder left again at once.
+_IDLE_STEP = re.compile(r"/(?:\.?(?=/)|(?!\.\.?/)[^/\n]+/\.\.(?=/))")
+
+
+def _spellings(word: str) -> set[str]:
+    """``word``, and ``word`` with its backslashes, or its idle steps, or both taken out."""
+    found = {word, re.sub(r"\\(.)", r"\1", word)}
+    for spelling in tuple(found):
+        shorter = _IDLE_STEP.sub("", spelling)
+        while shorter != spelling:
+            spelling, shorter = shorter, _IDLE_STEP.sub("", shorter)
+        found.add(spelling)
+    return found
 
 
 def _roots_written_in(word: str, roots: list[re.Pattern[str]]) -> Iterator[str]:
@@ -456,17 +480,18 @@ def _roots_written_in(word: str, roots: list[re.Pattern[str]]) -> Iterator[str]:
 
     Not one the word itself starts with: that word is a path of its own, and is judged whole.
     """
-    for root in roots:
-        for found in root.finditer(word):
+    readings = sorted(_spellings(word)) if roots else []
+    for text, root in itertools.product(readings, roots):
+        for found in root.finditer(text):
             start, end = found.span()
-            if not start or _NAME_CHARACTER.match(word[start - 1]):
+            if not start or _NAME_CHARACTER.match(text[start - 1]):
                 continue
-            after = word[end : end + 1]
+            after = text[end : end + 1]
             if after == "/":
-                stop = _PATH_ENDS.search(word, end)
-                yield word[start : stop.start() if stop else len(word)]
+                stop = _PATH_ENDS.search(text, end)
+                yield text[start : stop.start() if stop else len(text)]
             elif not after or not _NAME_CHARACTER.match(after):
-                yield word[start:end]
+                yield text[start:end]
 
 
 def _protected_names(config: ConfigView) -> set[str]:
