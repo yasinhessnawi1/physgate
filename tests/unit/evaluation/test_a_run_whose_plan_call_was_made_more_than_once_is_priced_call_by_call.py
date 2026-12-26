@@ -109,6 +109,15 @@ def test_a_later_plan_call_s_stream_is_never_read_through_a_link(tmp_path: Path,
     assert _figures(tmp_path, ["planted"]) == {}
 
 
+@pytest.mark.parametrize("where", LATER)
+def test_no_later_plan_call_is_read_where_the_plan_s_own_directory_is_a_link(
+    tmp_path: Path, where: str
+) -> None:
+    _stream(tmp_path / "outside", where, "planted", 0.01)
+    (tmp_path / "decomposition").symlink_to(tmp_path / "outside" / "decomposition")
+    assert _figures(tmp_path, ["planted"]) == {}
+
+
 def _planned_twice(events: Sequence[Event]) -> list[Event]:
     """The run's log with what two plan calls spent, after the lines it has."""
     last = events[-1]

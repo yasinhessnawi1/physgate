@@ -206,10 +206,13 @@ def read_call(stream: Path, session_id: str, sealed: Seal | None = None) -> Reco
 def _later_plan_calls(run_dir: Path) -> list[Path]:
     """Every directory a plan call after the first may have run in: a link is never one.
 
-    Each restart's re-plan's, each later round's, and the second call's of any round, made once
-    more because the first's output was refused.
+    Nor is any beneath a ``decomposition/`` that is a link itself. Each restart's re-plan's, each
+    later round's, and the second call's of any round, made once more because the first's output
+    was refused.
     """
     top = Path(run_dir) / DECOMPOSITION_DIRNAME
+    if top.is_symlink():
+        return []
     patterns = (f"{REPLAN_CALL_PREFIX}*", "round-*", RETRY_NAME, f"round-*/{RETRY_NAME}")
     return [
         place
