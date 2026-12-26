@@ -379,7 +379,7 @@ def _behind_reserved(words: list[str]) -> list[str]:
 
 #: A ``${…}`` that trims, replaces or changes case: in it a single quote quotes, also where the
 #: whole is in a double-quoted string.
-_PATTERN_FORM = re.compile(r"[\w@*#?!$-]+?(?:\[[^]]*\])?[#%/^,]")
+_PATTERN_FORM = re.compile(r"[\w@*#?!$-]+?(?:\[[^]]*\])?[#%/^,].*", re.DOTALL)
 #: What no arithmetic on one line holds: a ``#`` there follows the base of a number (``16#ff``).
 _NO_ARITHMETIC = re.compile(r"[;\n\\]|(?<![0-9A-Za-z_}$)`])#")
 #: What a backslash leaves of these in a backtick substitution, and with ``"`` in a string.
@@ -454,7 +454,7 @@ def _single_end(text: str, i: int) -> int:
 
 def _parameter_end(text: str, i: int, quoted: bool) -> int:
     """The index of the brace that ends the ``${`` whose text starts at ``i``."""
-    singles = not quoted or _PATTERN_FORM.match(text, i) is not None
+    singles = not quoted or _PATTERN_FORM.fullmatch(text, i) is not None
     while i < len(text) and text[i] != "}":
         if text[i] == "\\":
             i += 2

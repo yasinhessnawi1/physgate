@@ -495,7 +495,7 @@ def _roots_written_in(word: str, roots: list[tuple[str, ...]]) -> Iterator[str]:
         starts = [
             at
             for at in range(1, len(text))
-            if text[at] == "/" and not _NAME_CHARACTER.match(text[at - 1])
+            if text[at] == "/" and not _NAME_CHARACTER.fullmatch(text[at - 1])
         ]
         if len(starts) > PATHS_IN_A_WORD:
             raise _TooManyPathsError
@@ -529,7 +529,7 @@ def _roots_reached(line: str, roots: list[tuple[str, ...]], resolving: bool) -> 
             if folded == root[-1]:
                 stop = _PATH_ENDS.search(line, end - 1)
                 yield reached + line[end - 1 : stop.start() if stop else len(line)]
-            elif not _NAME_CHARACTER.match(part[len(root[-1])]):
+            elif not _NAME_CHARACTER.fullmatch(part[len(root[-1])]):
                 yield reached
 
 
