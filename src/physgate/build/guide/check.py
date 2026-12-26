@@ -49,9 +49,14 @@ In order, and each a sentence when it fails:
    what the design calls its battery, and the writer is not asked (:mod:`.looked`).
 13. **Whose words.** No field of a guide holds a sentence of the design or of a shop: what is in
    quotes is a name, and a line of the shopping list or of what to make says where its record is.
+14. **Side of a shaft.** A small part that sits on a shaft against a larger one is told of with the
+   side of it that the shapes show, and goes on after it on the outer side and before it on the
+   inner one; where the shapes do not show it, the step stops and asks. The picture brings the two
+   in that order and apart, and nothing hides the small one (:mod:`.shafts`).
 
 A guide says by which wording it was written, and is held whole to the sentences of that one, so an
-older guide still opens.
+older guide still opens. A guide of the older wording is not held to rule 14, and what was run says
+so.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -107,6 +112,7 @@ from physgate.build.guide.power import tests as wanted_tests
 from physgate.build.guide.said import IN_THE_FILE, MADE, MADE_UNSAID, NO_RECORD, RECORDED, USED
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    OLD_WORDING,
     AdjustedAfter,
     Arrow,
     Camera,
@@ -120,6 +126,8 @@ from physgate.build.guide.schema import (
     ShownPart,
     WheelArrow,
 )
+from physgate.build.guide.shafts import SHOWN_SHARE
+from physgate.build.guide.shafts import faults as shaft_faults
 from physgate.build.guide.solids import (
     AXES,
     Budget,
@@ -1294,6 +1302,49 @@ def view_faults(
     return found
 
 
+def is_plain(name: str, camera: Camera, shown: Mapping[str, Placed]) -> bool:
+    """Whether a small part is plain to see: in the picture, with a good share of its surface."""
+    eye = eye_of(camera)
+    if not in_picture(camera, eye, _middle(shown[name])):
+        return False
+    aims = _aims(shown[name])
+    free = sum(
+        not any(
+            span[1] > 0 and span[0] < 1 - 1e-4
+            for solid in shown.values()
+            if solid.met(eye, minus(aim, eye))
+            for span in solid.spans(eye, minus(aim, eye))
+        )
+        for aim in aims
+    )
+    return free >= SHOWN_SHARE * len(aims)
+
+
+def _on_shafts(guide: Guide, placed: Mapping[str, Placed]) -> tuple[list[str], int]:
+    """That what sits on a shaft against something larger is told of and shown as it lies.
+
+    The shapes are read again here, whatever the step says. With what is wrong comes how many there
+    are.
+    """
+    found, held = shaft_faults(guide, placed)
+    there: list[str] = []
+    for at, step in enumerate(guide.assembly):
+        there += [name for move in step.arrivals for name in move.instances]
+        rings = [ring for n, ring in held if n == at]
+        if not rings:
+            continue
+        waiting = {name: placed[name] for name in there if name not in step.aside}
+        for move in (*step.moves, *step.arrivals):
+            for name in move.instances:
+                waiting[name] = placed[name].moved(move.start.value)
+        found += [
+            f"{ring.part} is hidden in the picture of the step {step.id} before it goes on"
+            for ring in rings
+            if not is_plain(ring.part, step.camera, waiting)
+        ]
+    return found, len(held)
+
+
 def _visible(guide: Guide, placed: Mapping[str, Placed]) -> list[str]:
     """Rule 7."""
     found: list[str] = []
@@ -1476,6 +1527,12 @@ def check(
     room, near = _room(guide, placed)
     reasons = room + touching(guide, placed) + _visible(guide, placed)
     reasons += _directions(guide, placed)
+    if guide.wording == OLD_WORDING:
+        ran.append("older wording: held to its own fixed sentences, and not to the shafts")
+    else:
+        beside, many = _on_shafts(guide, placed)
+        reasons += beside
+        ran.append(f"shafts: {many} small parts told of and shown on their side of a larger one")
     ran += [
         f"room: no pair shares over {OVERLAP_MM3:g} mm^3 outside {len(guide.fits)} declared fits "
         f"({near} pairs share any)",

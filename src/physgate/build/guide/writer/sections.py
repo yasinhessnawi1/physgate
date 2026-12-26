@@ -93,6 +93,7 @@ from physgate.build.guide.writer.quantities import (
     quantity,
 )
 from physgate.build.guide.writer.references import Bought, Described, References
+from physgate.build.guide.writer.rings import in_turn, on_shafts, without
 from physgate.build.guide.writer.spaces import length, position
 from physgate.build.guide.writer.steps import Assembly, Fault, Ordered, Step, StepTooLongError
 from physgate.build.guide.writer.tables import forward_of
@@ -1022,7 +1023,16 @@ class Building:
             )
             for one in bench.ready():
                 ready.setdefault(one.screw, at)
-            did = in_words(hold, bench)
+            on = on_shafts(bench, hold)
+            for ring in on:
+                if ring.side == "inner" and ring.beside in bench.there:
+                    why = (
+                        f"step {at + 1}: {ring.part} sits on {ring.shaft} behind {ring.beside}, "
+                        "which is on it already: bring both in one step"
+                    )
+                    refused.append(Fault(at, why))
+                    on = tuple(replace(o, side=None) if o == ring else o for o in on)
+            did, sides = in_turn(in_words(without(hold, on, bench), bench), on, bench)
             open_ += [f"step {at + 1}: {one.open}" for one in did if one.open is not None]
             labels = {
                 joint.label for one in hold if isinstance(one, Making) for joint in one.joints
@@ -1060,7 +1070,7 @@ class Building:
             joining = fixed.on_the_table(self.draft.guide, coming)
             text = [*joining, *words.text]
             unnamed = self.held.unnamed if at == end else ()
-            text += fixed.of_unnamed(unnamed)
+            text += [*sides, *fixed.of_unnamed(unnamed)]
             threads = {
                 one.thread
                 for one in (*unnamed, *(j for kind in coming.values() for j in lists.get(kind, ())))

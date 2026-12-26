@@ -18,11 +18,13 @@ from physgate.build.guide.schema import (
     Length,
     Move,
 )
+from physgate.build.guide.shafts import passes_both, rings
 from physgate.build.guide.solids import Placed, plus, turned
 from physgate.build.guide.warnings import warned
 from physgate.build.guide.writer.catalogue import CATALOGUE, Entry
 from physgate.build.guide.writer.meshes import middle_of
 from physgate.build.guide.writer.places import Resolved, fit_of
+from physgate.build.guide.writer.rings import set_apart
 from physgate.build.guide.writer.views import (
     End,
     Room,
@@ -67,6 +69,7 @@ def with_views(
     kinds = {one.id: one.part for one in resolved.instances}
     drawing = _drawings(resolved)
     allowed = on_the_way(resolved)
+    resolved_parts = {one.id: one for one in resolved.parts}
     there: dict[str, Placed] = {}
     steps: list[AssemblyStep] = []
     unseen: list[str] = []
@@ -75,6 +78,13 @@ def with_views(
         # Where a step works on one thing, what lies beside it is neither seen nor in the way.
         here = {name: one for name, one in there.items() if name not in step.aside}
         coming, blocked = moves_in(names, here, resolved.solids, kinds, allowed)
+        parts = {name: resolved_parts[kinds[name]] for name in (*here, *names)}
+        on = [
+            ring
+            for ring in rings(names, tuple(here), resolved.solids, parts)
+            if not passes_both(step, ring, parts)
+        ]
+        coming = set_apart(coming, on, resolved.solids)
         blocked = tuple(one for one in blocked if drawing[kinds[one]] not in STRETCHES)
         there |= {name: resolved.solids[name] for name in names}
         # What was put together beside the build goes on before the parts of this step do.
@@ -83,8 +93,9 @@ def with_views(
         )
         here |= {name: resolved.solids[name] for name in names}
         changed: dict[str, object] = {"arrivals": coming, "blocked": blocked, "moves": joined}
+        small = [ring.part for ring in on if ring.side is not None]
         if here:
-            camera, whole = camera_of(step.id, coming, here, kinds, joined)
+            camera, whole = camera_of(step.id, coming, here, kinds, joined, small)
             changed["camera"] = camera
             if not whole:
                 unseen.append(step.id)

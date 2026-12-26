@@ -18,6 +18,7 @@ from physgate.build.guide.check import (
     VIEW_DEGREES,
     eye_of,
     in_picture,
+    is_plain,
     is_seen,
     view_faults,
 )
@@ -254,11 +255,13 @@ def camera_of(
     shown: Mapping[str, Placed],
     kinds: Mapping[str, str],
     also: Sequence[Move] = (),
+    small: Sequence[str] = (),
 ) -> tuple[Camera, bool]:
     """A camera that shows what comes in, by the checker's own test, and whether it does.
 
     ``shown`` is every solid of the picture in its place, what comes in included. ``also`` are the
-    parts of earlier steps that move into their place in this one.
+    parts of earlier steps that move into their place in this one, and ``small`` those of the step
+    that have to be plain to see where they wait.
     """
     coming = dict(shown)
     arriving: dict[str, list[str]] = {}
@@ -285,6 +288,7 @@ def camera_of(
         for azimuth in AZIMUTHS:
             camera = _camera(target, azimuth, elevation, far)
             faults = view_faults(step, camera, arriving, shown, coming)
+            faults += [name for name in small if not is_plain(name, camera, coming)]
             if best is not None and len(faults) > best[0]:
                 continue
             eye = eye_of(camera)
