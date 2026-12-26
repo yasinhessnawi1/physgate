@@ -271,7 +271,8 @@ def test_a_run_with_a_replan_is_priced_call_by_call(tmp_path: Path) -> None:
     # A re-plan's stream rewritten since is named as one whose seal broke.
     stdout = replan.call_dir(rig.run_dir, "s2", 1) / "stdout.jsonl"
     stdout.write_bytes(stdout.read_bytes() + b"\n")
-    assert run_calls(rig.run_dir, [own], seals=seals)[own].seal_broken
+    broken = run_calls(rig.run_dir, [own], seals=seals).get(own)
+    assert broken is not None and broken.seal_broken
 
 
 def test_a_replan_call_with_no_result_is_unread_not_tampered(tmp_path: Path) -> None:

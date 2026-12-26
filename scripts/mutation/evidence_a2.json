@@ -123,8 +123,8 @@
  {
   "name": "line_reads_no_calls",
   "file": "src/physgate/evaluation/evidence.py",
-  "old": "        return price_events(run.config, run.manifest_id, run.log, sheet, calls=calls)",
-  "new": "        return price_events(run.config, run.manifest_id, run.log, sheet, calls=None)",
+  "old": "            run.config, run.manifest_id, run.log, sheet, calls=calls, unnamed=unnamed\n",
+  "new": "            run.config, run.manifest_id, run.log, sheet, calls=None, unnamed=unnamed\n",
   "tests": [
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/evidence/test_the_evidence_spend_route_sums_each_role_s_sessions_as_a_view.py"
