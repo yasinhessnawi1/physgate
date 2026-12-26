@@ -770,8 +770,8 @@ class Relations:
     def unneeded(self, built: Container[str]) -> None:
         """A finding for each relation that no pair, in any pose, needed.
 
-        ``built`` holds the pieces and fasteners that have a body. Of any other nothing was
-        measured, which is a finding of its own, so nothing is said of its relations.
+        ``built`` holds the pieces and fasteners whose every body was built and placed. Any other
+        was not measured whole, which is a finding of its own, so nothing is said of its relations.
         """
         for relation in self.record.relations:
             if relation.kind == "clearance" or id(relation) in self._needed:

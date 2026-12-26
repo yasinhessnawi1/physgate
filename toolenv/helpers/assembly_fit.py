@@ -215,6 +215,8 @@ class Fit:
         self._owned: dict[str, list[Body]] = {}
         for body in self.bodies:
             self._owned.setdefault(body.owner, []).append(body)
+        #: What has a body the kernel could not place: it is measured in part at the most.
+        self._unplaced: set[str] = set()
 
     def _try(self, about: tuple[str, ...], what: str, call: Callable[..., Any], *given: Any) -> Any:  # noqa: ANN401 - whatever the call takes
         """What ``call`` answers, or None and a finding that says why there is nothing."""
@@ -308,6 +310,7 @@ class Fit:
                 if self._try((body.id,), "be placed", self.bounds, body, pose) is None:
                     self.bodies.remove(body)
                     self._owned[body.owner].remove(body)
+                    self._unplaced.add(body.owner)
                     break
 
     def measure(self, a: Body, b: Body, pose: Pose) -> Pair:
@@ -849,8 +852,8 @@ class Fit:
         self._try(("the gears",), "be measured", self.relations.gears, self.bodies)
 
     def unneeded(self) -> None:
-        """Every relation nothing needs, of those whose two sides were built."""
-        self.relations.unneeded(self._owned)
+        """Every relation nothing needs, of those whose two sides were built and placed."""
+        self.relations.unneeded(self._owned.keys() - self._unplaced)
 
     def run(self) -> None:
         """Every check that needs the solids, or as many as the bound on the work lets through."""
