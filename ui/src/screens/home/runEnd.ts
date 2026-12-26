@@ -3,7 +3,10 @@
  * reads from the record. Completion is a declaration (ARCH-051), so "Complete" is said only of a
  * run that plans a subtask declaring it: when every module but sizing's has its completion line
  * and the queue was read and holds no open item a decision can act on. An item a reopen
- * superseded is not one: nothing waits on it, and a decision on it is recorded only. A run
+ * superseded is not one: nothing waits on it, and a decision on it is recorded only. Nor is a
+ * drawing that waits for a signature, or a line of the parts list that failed its check: both are
+ * put up after the run's end and no decision on either changes it, so the run stays "Complete"
+ * and says what waits beside the word. A run
  * without one never reads "Complete": with every planned subtask merged (as many as the
  * decomposition announced), the whole-design gate's verdict a pass and nothing open, it reads
  * "All merged · gate passed". A warn is not a pass here:
@@ -34,9 +37,23 @@ interface ByRules {
   readonly rulesDecide?: boolean;
 }
 
+/** The open items no decision on which changes the run, by kind. */
+export interface AfterRunOpen {
+  /** Drawings that wait for a person's signature. */
+  readonly drawings: number;
+  /** Lines of the parts list that failed their check. */
+  readonly partsLines: number;
+}
+
+const NONE_AFTER_RUN: AfterRunOpen = { drawings: 0, partsLines: 0 };
+
 export type RunEnd = ByRules &
   (
-    | { readonly kind: "complete" }
+    | {
+        readonly kind: "complete";
+        /** What waits beside a complete run and cannot change it; absent where nothing does. */
+        readonly waits?: AfterRunOpen;
+      }
     | { readonly kind: "all-merged" }
     | {
         readonly kind: "ended";
@@ -89,6 +106,43 @@ export function waitingFor(
 }
 
 /**
+ * Of the open items that wait (``waitingFor``), those no decision on which changes the run. The two
+ * kinds are named one by one, so a kind added later counts against "Complete" until it is named.
+ */
+export function afterRunOpen(
+  open: readonly QueueItem[] | null,
+  superseded: RunStatus["superseded"],
+): AfterRunOpen {
+  const waiting = (open ?? []).filter((i) => !Object.hasOwn(superseded, i.itemId));
+  return {
+    drawings: waiting.filter((i) => i.source === "drawing_release").length,
+    partsLines: waiting.filter((i) => i.source === "bom_line").length,
+  };
+}
+
+/** What waits beside a complete run, in words that follow the word; ``null`` where nothing does. */
+export function waitsWords(waits: AfterRunOpen | undefined): string | null {
+  const { drawings, partsLines } = waits ?? NONE_AFTER_RUN;
+  const said = [
+    ...(drawings === 0
+      ? []
+      : [
+          drawings === 1
+            ? "a drawing waits for a signature"
+            : `${String(drawings)} drawings wait for a signature`,
+        ]),
+    ...(partsLines === 0
+      ? []
+      : [
+          partsLines === 1
+            ? "a line of the parts list failed its check"
+            : `${String(partsLines)} lines of the parts list failed their check`,
+        ]),
+  ];
+  return said.length === 0 ? null : said.join(", and ");
+}
+
+/**
  * The modules whose sign-off is owed where the run records decisions only and ended escalated,
  * or ``null`` for any other run: there a person's decision acts, or the run has not ended so.
  */
@@ -123,7 +177,8 @@ function planHeldAtEnd(events: readonly RunEvent[]): boolean {
 
 /**
  * ``openItems`` is what waits for a person (``waitingFor``), or ``null`` when the queue could not be
- * read; ``recorded``, what ``recordedEnd`` gives; ``unsigned``, what ``unsignedEnd`` gives.
+ * read; ``recorded``, what ``recordedEnd`` gives; ``unsigned``, what ``unsignedEnd`` gives;
+ * ``afterRun``, what ``afterRunOpen`` gives: how many of ``openItems`` cannot change the run.
  */
 export function runEnd(
   events: readonly RunEvent[],
@@ -131,6 +186,7 @@ export function runEnd(
   completion: RunStatus["completion"],
   recorded: readonly string[] | null = null,
   unsigned: readonly string[] | null = null,
+  afterRun: AfterRunOpen = NONE_AFTER_RUN,
 ): RunEnd {
   // A task started again is counted by the last one that took its place.
   const next = successors(events);
@@ -164,8 +220,18 @@ export function runEnd(
   const consistent = count === null || count === planned.size;
   const counted = completion.modules.filter((m) => !m.sizing);
   if (completion.owner) {
-    if (counted.length > 0 && counted.every((m) => m.state === "complete") && openItems === 0)
-      return { kind: "complete", ...byRules };
+    if (counted.length > 0 && counted.every((m) => m.state === "complete")) {
+      if (openItems === 0) return { kind: "complete", ...byRules };
+      // Every open item is one that cannot change the run, and nothing else is to be said of it:
+      // no module without a passed review, no gate that failed, no sign-off or decision left over.
+      const clean =
+        found.length === 0 &&
+        (ran?.kind !== "integration_gate_ran" || ["pass", "warn"].includes(ran.verdict)) &&
+        recorded === null &&
+        unsigned === null;
+      if (clean && openItems === afterRun.drawings + afterRun.partsLines)
+        return { kind: "complete", waits: afterRun, ...byRules };
+    }
   } else if (
     planned.size > 0 &&
     mergedCount === planned.size &&
@@ -214,7 +280,10 @@ export function runEndWords(end: RunEnd): string {
 }
 
 function endWords(end: RunEnd): string {
-  if (end.kind === "complete") return "Complete";
+  if (end.kind === "complete") {
+    const waits = waitsWords(end.waits);
+    return waits === null ? "Complete" : `Complete · ${waits}`;
+  }
   if (end.kind === "all-merged") return "All merged · gate passed";
   if (end.recorded !== null) {
     const why =

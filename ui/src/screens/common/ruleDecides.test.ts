@@ -126,6 +126,19 @@ describe("the end of a run that holds an unapproved module", () => {
     expect(runEndWords(end)).toBe("Complete · 1 unapproved module: s2");
   });
 
+  it("a drawing or a parts line that waits beside it keeps the run from Complete, as before", () => {
+    for (const waits of [
+      { drawings: 1, partsLines: 0 },
+      { drawings: 0, partsLines: 1 },
+    ]) {
+      const end = runEnd(LOG, 1, ALL_COMPLETE, null, null, waits);
+      expect(standingOf(DONE, end).word).toBe("Ended");
+      expect(endSentence(end)).toMatch(
+        /^Ended with 1 decision still waiting for a person\. It holds 1 unapproved module: s2\./,
+      );
+    }
+  });
+
   it("names it where every task merged and no module declares completion", () => {
     const end = runEnd(LOG, 0, NO_OWNER);
     expect(end.kind).toBe("all-merged");

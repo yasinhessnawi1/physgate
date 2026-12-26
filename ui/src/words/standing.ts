@@ -15,7 +15,13 @@
  * is going again at its next read of the status.
  */
 import type { RunStatus } from "../api/run";
-import { gateEndedIt, type RunEnd, runEndWords, unsignedEnd } from "../screens/home/runEnd";
+import {
+  gateEndedIt,
+  type RunEnd,
+  runEndWords,
+  unsignedEnd,
+  waitsWords,
+} from "../screens/home/runEnd";
 import { countOf } from "./count";
 import { dayAndMinute } from "./runs";
 
@@ -152,10 +158,15 @@ export function unsignedEndSentence(owed: readonly string[]): string {
   );
 }
 
-/** A complete run's badge: never the bare word where it holds an unapproved module. */
-function completeWord(end: RunEnd): string {
+/**
+ * A complete run's badge: never the bare word where it holds an unapproved module, or where a
+ * drawing or a line of the parts list waits. The badge is also shown with no sentence beside it.
+ */
+function completeWord(end: Extract<RunEnd, { kind: "complete" }>): string {
   const n = (end.unapproved ?? []).length;
-  return n === 0 ? "Complete" : `Complete, ${String(n)} unapproved`;
+  if (n > 0) return `Complete, ${String(n)} unapproved`;
+  const waits = waitsWords(end.waits);
+  return waits === null ? "Complete" : `Complete · ${waits}`;
 }
 
 /** What is said of the modules a rule accepted, each named: its review did not pass it. */
@@ -184,7 +195,10 @@ export function endSentence(end: RunEnd): string {
 const GATE_FAILED = "the whole-design gate did not pass";
 
 function endedAs(end: RunEnd): string {
-  if (end.kind === "complete") return "Complete: every module is declared complete.";
+  if (end.kind === "complete") {
+    const waits = waitsWords(end.waits);
+    return `Complete: every module is declared complete${waits === null ? "" : `; ${waits}`}.`;
+  }
   if (end.kind === "all-merged")
     return "Ended: every subtask merged and the whole-design gate passed.";
   if (end.recorded !== null)

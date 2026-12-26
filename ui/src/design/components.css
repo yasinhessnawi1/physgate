@@ -292,6 +292,12 @@ kbd,
   vertical-align: middle;
 }
 
+/* Where a run stands may say what waits beside it, so its badge wraps rather than run off. */
+.pg-phase {
+  min-width: 0;
+  white-space: normal;
+}
+
 .pg-badge-glyph {
   font-family: var(--font-mono);
   font-weight: 600;

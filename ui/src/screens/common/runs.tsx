@@ -16,7 +16,7 @@ import type { Source } from "../../design/components/data/source";
 import { orderRuns, type RunLabel, runLabels } from "../../words/runs";
 import { queueListing } from "../../api/queue";
 import { type Phase, phaseOf, type Standing, standingOf } from "../../words/standing";
-import { recordedEnd, runEnd, unsignedEnd, waitingFor } from "../home/runEnd";
+import { afterRunOpen, recordedEnd, runEnd, unsignedEnd, waitingFor } from "../home/runEnd";
 import { useJson, useLines, useLiveJson } from "./read";
 import { useResult } from "./useResult";
 
@@ -158,14 +158,16 @@ export function useChosenRun(query: URLSearchParams): ChosenRun {
     const value = status.result.value;
     const events = endEvents.result;
     const queue = endQueue.result;
+    const open = queue?.ok === true ? queue.value.open : null;
     const end =
       phaseOf(value) === "done" && events?.ok === true && queue !== null
         ? runEnd(
             events.value,
-            waitingFor(queue.ok ? queue.value.open : null, value.superseded),
+            waitingFor(open, value.superseded),
             value.completion,
             recordedEnd(value),
             unsignedEnd(value),
+            afterRunOpen(open, value.superseded),
           )
         : null;
     return standingOf(value, end);
