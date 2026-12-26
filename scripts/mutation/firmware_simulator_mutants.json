@@ -11296,5 +11296,62 @@
       "integration or not integration"
     ],
     "tool_environment": true
+  },
+  {
+    "name": "twi_start_retried_from_the_first_try",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "          if (!twi.bus.start(repeated)) {\n            twi.stepFrom = twi.cpu.cycles;\n",
+    "new": "          if (!twi.bus.start(repeated)) {\n",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_txc_is_a_level_too",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "usart.UDRE.constant = true;",
+    "new": "usart.UDRE.constant = usart.TXC.constant = true;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_entry_at_the_same_depth_left",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "open[open.length - 1].sp < sp) open.pop();",
+    "new": "open[open.length - 1].sp <= sp) open.pop();",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
   }
 ]

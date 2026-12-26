@@ -26,7 +26,7 @@ UCSR1A, UCSR1B, UDR1 = 0xC8, 0xC9, 0xCE
 ADCSRA, ADMUX = 0x7A, 0x7C
 PCICR, PCMSK0 = 0x68, 0x6B
 CLI, RET, SPIN = [0x94F8], [0x9508], [0xCFFF]
-INT0, INT6, PCINT0, COMPA1, OVF1, OVF0, UDRE1, ADC = 1, 7, 9, 17, 20, 23, 26, 29
+INT0, INT6, PCINT0, COMPA1, OVF1, OVF0, UDRE1, TX1, ADC = 1, 7, 9, 17, 20, 23, 26, 27, 29
 SENSOR_WRITE = 0x6B << 1
 PORTC7_HIGH, PORTC7_LOW = [0x9A47], [0x9847]
 
@@ -427,6 +427,15 @@ def test_an_entry_that_never_returns_hides_no_later_one_and_recursion_counts(
     )  # fmt: skip
     probe = summary["probes"]["deep"]
     assert (probe["entries"], probe["duration_cycles"]["count"]) == (3, 3)
+    # inner: dec r16; breq +3; call itself; ret; pop; pop; jmp the ret. The second entry drops its
+    # own return address and ends in the first one's body: only the first returns.
+    inner = [0x950A, 0xF019, 0x940E, at, *RET, 0x900F, 0x900F, *jmp(at + 4)]
+    summary, _ = run(
+        tmp_path, [*ldi(16, 2), 0x940E, at], {40: inner}, functions={"inner": at},
+        probes=[{"symbol": "inner"}],
+    )  # fmt: skip
+    probe = summary["probes"]["inner"]
+    assert (probe["entries"], probe["duration_cycles"]["count"]) == (2, 1)
 
 
 # ---- USART1 ------------------------------------------------------------------------------------
@@ -439,6 +448,10 @@ def test_the_data_register_empty_interrupt_comes_again_for_a_second_message(tmp_
     message = [*ldi(21, 3), *store(UCSR1B, 0x28), *pause()]
     summary, _ = run(tmp_path, [*SEI, *message, *message], {UDRE1: handler}, seconds=0.03)
     assert told(summary) == [3, 2, 1, 3, 2, 1]
+    # The transmit complete interrupt is none: its flag "is automatically cleared when a transmit
+    # complete interrupt is executed".
+    once = [*SEI, *store(UCSR1B, 0x48), *ldi(24, 0x41), *send(24)]
+    assert run(tmp_path, once, {TX1: RETI})[0]["vectors"]["USART1_TX"]["count"] == 1
 
 
 def test_a_byte_written_with_the_transmitter_off_is_not_sent(tmp_path: Path) -> None:
@@ -536,6 +549,14 @@ def test_a_start_asked_for_with_sda_held_is_sent_once_it_is_let_go(tmp_path: Pat
     released = round((start + 0.02) * 16e6)
     assert told(summary) == [0x08]
     assert 0 < edges(events, "PC7")[0][0] - released < 200
+    # It is tried again after each SCL period: at 100 kHz it ends a whole number of 160 cycles
+    # after it was asked for, whenever in one of them SDA was let go.
+    slow = [*store(TWBR, 72), *pause(), *store(0x27, 0x80), *store(TWCR, 0xA4), *PORTC7_HIGH,
+            *wait_set(TWCR, 7), *PORTC7_LOW]  # fmt: skip
+    for later in (0, 50, 100):
+        held[0]["end_s"] = start + 0.02 + later / 16e6
+        (rose, _), (fell, _) = edges(run(tmp_path, slow, seconds=0.03, faults=held)[1], "PC7")
+        assert (fell - rose) % 160 <= 12, (later, fell - rose)
 
 
 def test_a_byte_written_after_a_not_acknowledge_is_sent(tmp_path: Path) -> None:
