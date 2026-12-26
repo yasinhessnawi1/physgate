@@ -127,6 +127,20 @@ REFUSED = [
     ("export GIT_{CONFIG_COUNT,{1..2000}}=1", G.GIT_CONFIG_NAMED),
     ("export {G,{1..2000}}IT_CONFIG_COUNT=1", G.GIT_CONFIG_NAMED),
     ("export GIT_{C,{1..2000}}ONFIG_COUNT=1", G.GIT_CONFIG_NAMED),
+    ("export G{IT_CON,{1..2000}}FIG_COUNT", G.GIT_CONFIG_NAMED),
+    ("env G{IT_CON,{1..2000}}FIG_COUNT=1 git pull", G.GIT_CONFIG_NAMED),
+    ("printf -v G{IT_CON,{1..2000}}FIG_COUNT 1", G.GIT_CONFIG_NAMED),
+    ("K=1; set -- G{I,{1..2000}}T_CONFIG_COUNT; export $1", G.GIT_CONFIG_NAMED),
+    ("K=1; set -- GIT_{C,{1..2000}}ONFIG_COUNT; export $1", G.GIT_CONFIG_NAMED),
+    # Wherever the text has the name, also where no word does.
+    ("python3 a.py # sets GIT_CONFIG_COUNT", G.GIT_CONFIG_NAMED),
+    # A wrapper's option may take the reader's name for its value.
+    ("exec -a cat env GIT_CONFIG_COUNT=1 git pull", G.GIT_CONFIG_NAMED),
+    # The name in pieces, in what a redirect gives.
+    ("read K <<< GIT_''CONFIG_COUNT; export $K=1; git pull", G.GIT_CONFIG_NAMED),
+    ("read K <<E\nGIT_\\\nCONFIG_COUNT\nE\nexport $K=1; git pull", G.GIT_CONFIG_NAMED),
+    ("ls > GIT_''CONFIG_COUNT; for K in GIT*; do export $K=1; done", G.GIT_CONFIG_NAMED),
+    ("touch x > {GIT_,X}''CONFIG_COUNT", G.GIT_CONFIG_NAMED),
     # A section renamed into the one its keys are read in.
     ("git config foo.rebase true && git config --rename-section foo pull", G.SECTION_RENAMED),
     ("git config rename-section foo branch.main", G.SECTION_RENAMED),
@@ -196,6 +210,8 @@ ALLOWED = [
     "if grep -q GIT_CONFIG_COUNT f; then echo yes; fi",
     "cat > docs/a.md <<'E'\nGIT_CONFIG_COUNT is a variable\nE",
     "touch a_{1..2000}",
+    "printf '%s\\n' {1..2000}",
+    "for i in {1..2000}; do echo $i; done",
     "git config --type=bool --get pull.rebase",
     "git config --comment --get pull.rebase false",
     "git config get pull.rebase",

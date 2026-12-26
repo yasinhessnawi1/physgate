@@ -222,7 +222,8 @@ otherwise parsed as the command it is. A test with fixed seeds has each installe
 run random lines and holds the reading to seeing every command that ran; it shows no
 more than the shapes it makes. A call that names a `GIT_CONFIG` variable anywhere in
 its text is refused, unless each of its commands only reads (`sort` and `sed` do not
-count); a name put together while the call runs (`export "$A$B=…"`) is not seen. A `&` after a
+count). A name spelt in pieces that only the running call puts together
+(`export "$A$B=…"`) is not seen. A `&` after a
 `( … )` sends that whole group to the background, `coproc` is a background job,
 and zsh's `>! file` writes `file`. A quoted `$` is a literal character, a word whose written
 prefix is already inside a root is judged by that prefix, a variable that could

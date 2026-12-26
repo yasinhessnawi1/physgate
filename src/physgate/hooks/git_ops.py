@@ -381,29 +381,43 @@ def _names_git_config(command: str, commands: list[SimpleCommand]) -> bool:
     Such a variable sets any key, and the key, its number and its value each stand in one of
     their own, which another command may set, add to, or put together. So the name is enough,
     in whatever word it stands, and in every word a brace pattern becomes. A pattern with more
-    words than are followed counts where it has a part of the name.
+    words than are followed counts where it has a part of the name, or could name a variable.
     """
     texts = [command]
     for cmd in commands:
         texts += [*cmd.assignments, *cmd.argv]
         for n, become in cmd.alternatives.items():
-            if become is None and any(part in cmd.argv[n] for part in _GIT_CONFIG_PARTS):
+            if become is None and (
+                any(part in cmd.argv[n] for part in _GIT_CONFIG_PARTS) or _may_name(cmd.argv, n)
+            ):
                 return True
             texts += become or ()
+        for redirect in cmd.redirects:
+            texts += [redirect.target, *(redirect.alternatives or ())]
+            texts.append((redirect.body or "").replace("\\\n", ""))
     return any(_GIT_CONFIG_VARIABLE in text for text in texts)
+
+
+def _may_name(argv: tuple[str, ...], n: int) -> bool:
+    """Whether the word at ``n`` may be the name of a variable that ``argv`` sets."""
+    words = unwrap(argv)
+    head = words[0] if words else ""
+    into = head == "printf" and words[1:2] != () and words[1].startswith("-v")
+    return into or head in _DECLARERS or head == "read" or "=" in argv[n]
 
 
 def _reads_and_no_more(cmd: SimpleCommand) -> bool:
     """Whether ``cmd`` is a plain reader, a ``cd`` or the end of a compound command.
 
     Where every command of a call is, none sets a variable, and none makes a reader's name mean
-    another program. An assignment before a reader may do that (``PATH=``), so it is none.
+    another program. An assignment before a reader may do that (``PATH=``), and an option of the
+    program that runs it may have taken the reader's name for its value, so neither is one.
     """
     from physgate.hooks.shell_paths import _only_reads  # only where the name was met
 
     argv = unwrap(cmd.argv)
     before = cmd.argv[: len(cmd.argv) - len(argv)]
-    if cmd.assignments or any(_is_assignment(word) for word in before):
+    if cmd.assignments or any(_is_assignment(w) or w.startswith("-") for w in before):
         return False
     return not argv or argv[0] in ("cd", "fi", "done", "}") or _only_reads(argv)
 
