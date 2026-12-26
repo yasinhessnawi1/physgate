@@ -13,42 +13,60 @@
  * one, whatever its queue holds: no decision acts there, and the sign-offs owed are named instead.
  * A run that acts and ended escalated owing a sign-off whose latest item was decided (a reject)
  * waits on no one for it either: nothing left in the run can sign it, and it is named so.
+ * A module a fixed rule accepted although its review did not pass is named, however the run ended:
+ * such a run is never said plainly complete. A module started again counts once, by the task that
+ * took its place, which must merge itself.
  * Counts are a view over the records, never a verdict.
  */
-import type { RunEvent } from "../../api/events";
+import { type RunEvent, successors, unapprovedModules } from "../../api/events";
 import type { QueueItem } from "../../api/queue";
 import type { ModuleCompletion, RunStatus } from "../../api/run";
+import { countOf } from "../../words/count";
 
 /** What the log says of the whole-design gate. */
 export type IntegrationGate = "pass" | "not-pass" | "not-run";
 
-export type RunEnd =
-  | { readonly kind: "complete" }
-  | { readonly kind: "all-merged" }
-  | {
-      readonly kind: "ended";
-      /** The first module, sizing's aside, not complete: the open reasons, or its state's words. */
-      readonly withheld: { readonly module: string; readonly reasons: readonly string[] } | null;
-      /** Open queue items, or ``null`` when the queue could not be read. */
-      readonly waiting: number | null;
-      readonly merged: number;
-      readonly planned: number;
-      /** How many subtasks the decomposition announced, or ``null`` when no such line exists. */
-      readonly announced: number | null;
-      readonly gate: IntegrationGate;
-      /** Subtasks the log set aside for a person. */
-      readonly setAside: number;
-      /**
-       * In a run that records decisions and ended escalated, the modules whose sign-off is owed:
-       * no decision acts there, so nothing waits for a person. ``null`` for any other run.
-       */
-      readonly recorded: readonly string[] | null;
-      /**
-       * In a run that acts and ended escalated, the modules whose sign-off is owed with nothing
-       * left in the run that can sign it: each one's latest item was decided. ``null`` otherwise.
-       */
-      readonly unsigned: readonly string[] | null;
-    };
+/** What the log says of the fixed rules that decide in a run where a person would. */
+interface ByRules {
+  /** The modules a rule accepted although no review passed them; absent where none is. */
+  readonly unapproved?: readonly string[];
+  /** Whether rules decide in this run, and start a module again; absent where a person does. */
+  readonly rulesDecide?: boolean;
+}
+
+export type RunEnd = ByRules &
+  (
+    | { readonly kind: "complete" }
+    | { readonly kind: "all-merged" }
+    | {
+        readonly kind: "ended";
+        /** The first module, sizing's aside, not complete: the open reasons, or its state's words. */
+        readonly withheld: { readonly module: string; readonly reasons: readonly string[] } | null;
+        /** Open queue items, or ``null`` when the queue could not be read. */
+        readonly waiting: number | null;
+        readonly merged: number;
+        readonly planned: number;
+        /** How many subtasks the decomposition announced, or ``null`` when no such line exists. */
+        readonly announced: number | null;
+        readonly gate: IntegrationGate;
+        /** Whether the gate was on for the whole design: only then does its failure end a run. */
+        readonly gateOn?: boolean;
+        /** Subtasks the log set aside for a person. */
+        readonly setAside: number;
+        /**
+         * In a run that records decisions and ended escalated, the modules whose sign-off is owed:
+         * no decision acts there, so nothing waits for a person. ``null`` for any other run.
+         */
+        readonly recorded: readonly string[] | null;
+        /**
+         * In a run that acts and ended escalated, the modules whose sign-off is owed with nothing
+         * left in the run that can sign it: each one's latest item was decided. ``null`` otherwise.
+         */
+        readonly unsigned: readonly string[] | null;
+        /** Whether the run still held its plan for a decision that never acted: nothing was started. */
+        readonly planHeld?: boolean;
+      }
+  );
 
 /** A module not complete with nothing open: why, by the state the server read. */
 const STATE_WORDS: Readonly<Record<ModuleCompletion["state"], string>> = {
@@ -94,6 +112,15 @@ export function unsignedEnd(status: RunStatus): readonly string[] | null {
   return owed.length > 0 && owed.every((m) => !open.includes(m)) ? owed : null;
 }
 
+/** Whether the plan's review held the run, and no decision that acts let it go. */
+function planHeldAtEnd(events: readonly RunEvent[]): boolean {
+  const review = events.findLast((e) => e.kind === "design_review_ran");
+  const held = review?.kind === "design_review_ran" ? review.heldItem : null;
+  return (
+    held !== null && !events.some((e) => e.kind === "decision_taken" && e.itemId === held && e.acts)
+  );
+}
+
 /**
  * ``openItems`` is what waits for a person (``waitingFor``), or ``null`` when the queue could not be
  * read; ``recorded``, what ``recordedEnd`` gives; ``unsigned``, what ``unsignedEnd`` gives.
@@ -105,7 +132,27 @@ export function runEnd(
   recorded: readonly string[] | null = null,
   unsigned: readonly string[] | null = null,
 ): RunEnd {
-  const planned = new Set(events.flatMap((e) => (e.kind === "subtask_planned" ? [e.subtask] : [])));
+  // A task started again is counted by the last one that took its place.
+  const next = successors(events);
+  const last = (id: string): string => {
+    let now = id;
+    const seen = new Set<string>();
+    for (let to = next.get(now); to !== undefined && !seen.has(to); to = next.get(now)) {
+      seen.add(to);
+      now = to;
+    }
+    return now;
+  };
+  const planned = new Set(
+    events.flatMap((e) => (e.kind === "subtask_planned" ? [last(e.subtask)] : [])),
+  );
+  const found = unapprovedModules(events);
+  const byRules: ByRules = {
+    ...(found.length === 0 ? {} : { unapproved: found }),
+    ...(events.some((e) => e.kind === "run_started" && e.rulesDecide === true)
+      ? { rulesDecide: true }
+      : {}),
+  };
   const merged = new Set(events.flatMap((e) => (e.kind === "merged" ? [e.subtask] : [])));
   const setAside = new Set(events.flatMap((e) => (e.kind === "escalated" ? [e.subtask] : [])));
   const announced = events.find((e) => e.kind === "decomposed");
@@ -118,7 +165,7 @@ export function runEnd(
   const counted = completion.modules.filter((m) => !m.sizing);
   if (completion.owner) {
     if (counted.length > 0 && counted.every((m) => m.state === "complete") && openItems === 0)
-      return { kind: "complete" };
+      return { kind: "complete", ...byRules };
   } else if (
     planned.size > 0 &&
     mergedCount === planned.size &&
@@ -126,7 +173,7 @@ export function runEnd(
     gate === "pass" &&
     openItems === 0
   )
-    return { kind: "all-merged" };
+    return { kind: "all-merged", ...byRules };
   const held = completion.owner ? counted.find((m) => m.state !== "complete") : undefined;
   return {
     kind: "ended",
@@ -143,20 +190,43 @@ export function runEnd(
     planned: planned.size,
     announced: count,
     gate,
+    ...(ran?.kind === "integration_gate_ran" && ran.mode === "on" ? { gateOn: true } : {}),
     setAside: setAside.size,
     recorded,
     unsigned,
+    ...(planHeldAtEnd(events) && recorded !== null ? { planHeld: true } : {}),
+    ...byRules,
   };
 }
 
-/** The words for the run list's "where it stands" column. */
+/** Whether a run that only recorded its decisions ended on the gate's failure on the whole design. */
+export function gateEndedIt(end: Extract<RunEnd, { kind: "ended" }>): boolean {
+  return end.gate === "not-pass" && end.gateOn === true;
+}
+
+/** The words for the run list's "where it stands" column, with any unapproved module named. */
 export function runEndWords(end: RunEnd): string {
+  const held = end.unapproved ?? [];
+  const words = endWords(end);
+  return held.length === 0
+    ? words
+    : `${words} · ${countOf(held.length, "unapproved module")}: ${held.map((id) => id.replace(/-[0-9a-f]{6}$/, "")).join(", ")}`;
+}
+
+function endWords(end: RunEnd): string {
   if (end.kind === "complete") return "Complete";
   if (end.kind === "all-merged") return "All merged · gate passed";
-  if (end.recorded !== null)
+  if (end.recorded !== null) {
+    const why =
+      end.planHeld === true
+        ? "the plan did not pass its review, nothing was started · "
+        : gateEndedIt(end)
+          ? "the whole-design gate did not pass · "
+          : "";
     return end.recorded.length === 0
-      ? "Ended · decisions recorded, none acted on"
-      : `Ended · decisions recorded, none acted on · sign-off owed: ${end.recorded.join(", ")}`;
+      ? `Ended · ${why}decisions recorded, none acted on`
+      : `Ended · ${why}decisions recorded, none acted on · sign-off owed: ${end.recorded.join(", ")}`;
+  }
   if (end.waiting !== null && end.waiting > 0)
     return `Ended · ${String(end.waiting)} waiting for you`;
   if (end.unsigned !== null) return `Ended · sign-off not given: ${end.unsigned.join(", ")}`;

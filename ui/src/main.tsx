@@ -6,7 +6,7 @@ import "./screens/screens.css";
 import { lazy, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { takeTokenFromAddress } from "./api/client";
+import { takeTokenFromAddress, takeTokenWhenOpenedAgain } from "./api/client";
 import { loadFonts } from "./design/fonts";
 import {
   DENSITY_KEY,
@@ -32,6 +32,7 @@ document.documentElement.dataset.density = densityChoice(readStored(DENSITY_KEY)
 // The operator's address carries the action token in its fragment; it is taken once, kept in
 // memory, and cleared from the address bar before anything else reads the address.
 takeTokenFromAddress();
+takeTokenWhenOpenedAgain();
 loadFonts();
 
 const pages = {

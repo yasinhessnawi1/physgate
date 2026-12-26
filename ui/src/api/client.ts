@@ -158,6 +158,23 @@ export function takeTokenFromAddress(win: Window = window): void {
   win.history.replaceState(null, "", `${pathname}${search}`);
 }
 
+/**
+ * Take the token also when the operator's address is opened in a tab that shows this page already:
+ * only the fragment differs, so the browser loads nothing. The view the page was on stays, and the
+ * token leaves the address bar as it does on a load. Added before the shell listens, so the shell
+ * never reads the token as the address of a view.
+ */
+export function takeTokenWhenOpenedAgain(win: Window = window): void {
+  win.addEventListener("hashchange", (event) => {
+    if (!win.location.hash.startsWith(ACT_FRAGMENT)) return;
+    takeTokenFromAddress(win);
+    const before = event.oldURL.indexOf("#");
+    const view = before === -1 ? "" : event.oldURL.slice(before);
+    if (view !== "" && !view.startsWith(ACT_FRAGMENT))
+      win.history.replaceState(null, "", `${win.location.pathname}${win.location.search}${view}`);
+  });
+}
+
 /** The action token this page holds, or ``null`` when it was opened without the operator's address. */
 export function actToken(): string | null {
   return held;

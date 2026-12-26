@@ -15,7 +15,8 @@
  * is going again at its next read of the status.
  */
 import type { RunStatus } from "../api/run";
-import { type RunEnd, runEndWords, unsignedEnd } from "../screens/home/runEnd";
+import { gateEndedIt, type RunEnd, runEndWords, unsignedEnd } from "../screens/home/runEnd";
+import { countOf } from "./count";
 import { dayAndMinute } from "./runs";
 
 /**
@@ -66,6 +67,11 @@ export function phaseOf(status: RunStatus): Phase {
   if (status.kind === "escalated" && status.acts === false) return "done";
   // Nor does one that acts and ended owing a sign-off whose item was decided: nothing can sign it.
   if (unsignedEnd(status) !== null) return "done";
+  // Nor one whose whole design failed the gate with nothing open that can act: a decision on that
+  // failure is recorded only, before it is made and after.
+  if (status.kind === "escalated" && status.endedOnFailedGate === true) return "done";
+  // The loop ends at this step: nothing runs until a person starts sizing's first pass again.
+  if (status.kind === "restart_owed") return "done";
   // The loop returns at these steps: nothing runs until a person decides and the run is resumed.
   if (status.kind === "wait" || status.kind === "escalated") return "waiting-person";
   if (silentTooLong(status)) return "stopped";
@@ -121,10 +127,14 @@ function namesWords(modules: readonly string[]): string {
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
 }
 
-/** How a run that records decisions and ended escalated ended: nothing waits on a person. */
-export function recordedEndSentence(owed: readonly string[]): string {
+/**
+ * How a run that records decisions and ended escalated ended: nothing waits on a person. What
+ * failed, where the log says it (``why``), is said before that.
+ */
+export function recordedEndSentence(owed: readonly string[], why: string | null = null): string {
   const base =
-    "Ended: this run recorded its decisions and acted on none, so nothing waits for you.";
+    (why === null ? "Ended: this run" : `Ended: ${why}. This run`) +
+    " recorded its decisions and acted on none, so nothing waits for you.";
   if (owed.length === 0) return base;
   const which = owed.length === 1 ? "module still owes" : "modules still owe";
   return `${base} The ${namesWords(owed)} ${which} a person's sign-off.`;
@@ -142,12 +152,50 @@ export function unsignedEndSentence(owed: readonly string[]): string {
   );
 }
 
-/** How an ended run ended, in one short sentence. */
+/** A complete run's badge: never the bare word where it holds an unapproved module. */
+function completeWord(end: RunEnd): string {
+  const n = (end.unapproved ?? []).length;
+  return n === 0 ? "Complete" : `Complete, ${String(n)} unapproved`;
+}
+
+/** What is said of the modules a rule accepted, each named: its review did not pass it. */
+function unapprovedWords(modules: readonly string[]): string {
+  const [it, its] = modules.length === 1 ? ["it", "its"] : ["them", "their"];
+  return (
+    `${countOf(modules.length, "unapproved module")}: ${namesWords(modules)}. A fixed rule of the ` +
+    `run accepted ${it} although ${its} review did not pass; no person decided that.`
+  );
+}
+
+/** ``sentence``, with every unapproved module of the run named after it. */
+function withUnapproved(sentence: string, end: RunEnd | null): string {
+  const held = end?.unapproved ?? [];
+  return held.length === 0 ? sentence : `${sentence} It holds ${unapprovedWords(held)}`;
+}
+
+/** How an ended run ended, in one short sentence, and each unapproved module it holds. */
 export function endSentence(end: RunEnd): string {
+  if (end.kind === "complete" && (end.unapproved ?? []).length > 0)
+    return `Complete with ${unapprovedWords(end.unapproved ?? [])}`;
+  return withUnapproved(endedAs(end), end);
+}
+
+/** The gate's failure, as a run's end says it. */
+const GATE_FAILED = "the whole-design gate did not pass";
+
+function endedAs(end: RunEnd): string {
   if (end.kind === "complete") return "Complete: every module is declared complete.";
   if (end.kind === "all-merged")
     return "Ended: every subtask merged and the whole-design gate passed.";
-  if (end.recorded !== null) return recordedEndSentence(end.recorded);
+  if (end.recorded !== null)
+    return recordedEndSentence(
+      end.recorded,
+      end.planHeld === true
+        ? "the plan did not pass its review, and no design task was started"
+        : gateEndedIt(end)
+          ? GATE_FAILED
+          : null,
+    );
   if (end.waiting !== null && end.waiting > 0)
     return `Ended with ${plural(end.waiting, "decision")} still waiting for a person.`;
   if (end.unsigned !== null) return unsignedEndSentence(end.unsigned);
@@ -161,7 +209,7 @@ export function endSentence(end: RunEnd): string {
   if (end.merged < end.planned)
     return `Ended: ${String(end.merged)} of ${plural(end.planned, "subtask")} merged.`;
   if (end.gate === "not-run") return "Ended: the whole design was not gated.";
-  if (end.gate === "not-pass") return "Ended: the whole-design gate did not pass.";
+  if (end.gate === "not-pass") return `Ended: ${GATE_FAILED}.`;
   return "Ended.";
 }
 
@@ -208,6 +256,60 @@ export function neverRanDetail(status: RunStatus): string | null {
   return `Also, the ${namesWords(never.map((n) => n.subtask))} ${which}: ${never
     .map((n) => `${moduleName(n.subtask)}: ${n.why}`)
     .join(". ")}.`;
+}
+
+/**
+ * How a run that acts on decisions ended when its whole design failed the gate: the failure first,
+ * then any item still open (``waiting``), which no longer changes it.
+ */
+function failedGateSentence(waiting: number | null): string {
+  if (waiting === null || waiting === 0) return `Ended: ${GATE_FAILED}.`;
+  return (
+    `Ended: ${GATE_FAILED}. ${plural(waiting, "decision")} still ` +
+    `${waiting === 1 ? "waits" : "wait"} for a person, and cannot change that.`
+  );
+}
+
+/**
+ * Whether a person is the one to start a module again: not where fixed rules decide, since the run
+ * does it there itself, and not said where the log that tells the two apart was not read.
+ */
+function personRestarts(end: RunEnd | null): boolean {
+  return end !== null && end.rulesDecide !== true;
+}
+
+/** What a run that ended for sizing's first pass to be started again is said to be. */
+function restartOwedWords(end: RunEnd | null): string {
+  return (
+    "Ended: sizing's first pass was rejected, so nothing after it was started. " +
+    (personRestarts(end)
+      ? "A person may start that pass again."
+      : "That pass may be started again.")
+  );
+}
+
+/** Each module that is not in an ended run's design, and whether it may be started again. */
+function leftOutWords(status: RunStatus, end: RunEnd | null): string | null {
+  const left = status.completeExcept ?? [];
+  if (left.length === 0) return null;
+  return `Not in the design: ${left
+    .map(
+      (m) =>
+        `the ${moduleName(m.subtask)} module, which ` +
+        (!m.restartable
+          ? "cannot be started again"
+          : personRestarts(end)
+            ? "a person may start again"
+            : "may be started again"),
+    )
+    .join("; ")}.`;
+}
+
+/** The parts of a detail that are there, each a sentence of its own, or ``null``. */
+function detailOf(...parts: readonly (string | null)[]): string | null {
+  const said = parts.filter((p) => p !== null);
+  if (said.length === 0) return null;
+  return said.map((p, i) => (i === said.length - 1 || p.endsWith(".") ? p : `${p}.`)).join(" ");
 }
 
 /**
@@ -264,19 +366,45 @@ export function standingOf(status: RunStatus, end: RunEnd | null): Standing {
     case "done": {
       const unrun = unrunWords(status);
       if (unrun !== null)
-        return { phase, word: "Ended", sentence: unrun.sentence, detail: unrun.detail };
-      const left = neverRanDetail(status);
+        return {
+          phase,
+          word: "Ended",
+          sentence: withUnapproved(unrun.sentence, end),
+          detail: unrun.detail,
+        };
+      const left = detailOf(neverRanDetail(status), leftOutWords(status, end));
+      if (status.kind === "restart_owed")
+        return {
+          phase,
+          word: "Ended",
+          sentence: withUnapproved(restartOwedWords(end), end),
+          detail: left,
+        };
       if (end === null) {
         const sentence =
-          status.kind === "escalated" ? recordedEndSentence(status.signaturesOwed ?? []) : "Ended.";
+          status.kind !== "escalated"
+            ? "Ended."
+            : status.endedOnFailedGate === true && status.acts !== false
+              ? `Ended: ${GATE_FAILED}.`
+              : recordedEndSentence(
+                  status.signaturesOwed ?? [],
+                  status.endedOnFailedGate === true ? GATE_FAILED : null,
+                );
         return { phase, word: null, sentence, detail: left };
       }
       const ended = end.kind === "ended" ? runEndWords(end) : null;
+      if (status.endedOnFailedGate === true && status.acts === true && end.kind === "ended")
+        return {
+          phase,
+          word: "Ended",
+          sentence: withUnapproved(failedGateSentence(end.waiting), end),
+          detail: detailOf(ended, left),
+        };
       return {
         phase,
-        word: end.kind === "complete" ? "Complete" : "Ended",
+        word: end.kind === "complete" ? completeWord(end) : "Ended",
         sentence: endSentence(end),
-        detail: ended === null ? left : left === null ? ended : `${ended} ${left}`,
+        detail: detailOf(ended, left),
       };
     }
   }

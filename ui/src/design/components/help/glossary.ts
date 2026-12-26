@@ -294,7 +294,8 @@ export const GLOSSARY = {
   },
   merged: {
     term: "Merged",
-    means: "An attempt that passed the gate and the review; its values enter the design.",
+    means:
+      "An attempt whose values entered the design. It passed the gate and the review, except where a person or a fixed rule of the run accepted it over its review; a module a rule accepted so is called unapproved.",
     group: "How a run works",
   },
   blocked: {
@@ -531,7 +532,7 @@ export const GLOSSARY = {
   effort: {
     term: "Effort",
     means:
-      "How much reasoning each request may spend before it answers, from low to maximum, passed to every session of the run.",
+      "How much reasoning each request may spend before it answers, from low to maximum, passed to every session of the run, except the plan review where the run records an effort of its own for it.",
     group: "How a run works",
   },
   "token-ceiling": {

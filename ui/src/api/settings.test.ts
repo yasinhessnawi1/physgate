@@ -79,6 +79,8 @@ const WHOLE: RecordedSystem = {
   claudeVersion: read("2.1.301"),
   effort: read("high"),
   maxOutputTokens: read({ value: 32000, unit: "tokens" }),
+  planReviewEffort: { kind: "absent", missing: true },
+  planReviewMaxOutputTokens: { kind: "absent", missing: true },
   thinkingDisplay: read("summarized"),
   gitBinary: read({ path: "/usr/bin/git", version: "2.47.1" }),
   rolePython: read({
@@ -395,6 +397,21 @@ describe("numbers are the record's own, whole where the record has whole numbers
   it("refuses a fraction where the record holds a whole number", () => {
     expect(recordedSystem(withKey("token_ceiling", 1000.5)).tokenCeiling.kind).toBe("refused");
     expect(recordedSystem(withKey("max_output_tokens", 8.25)).maxOutputTokens.kind).toBe("refused");
+  });
+
+  it("reads the plan review's own effort and limit where the run records them", () => {
+    const got = recordedSystem(withKey("plan_review_effort", "medium"));
+    expect(got.planReviewEffort).toEqual({ kind: "read", value: "medium" });
+    expect(got.effort).toEqual(WHOLE.effort);
+    const limit = recordedSystem(withKey("plan_review_max_output_tokens", 8000));
+    expect(limit.planReviewMaxOutputTokens).toEqual({
+      kind: "read",
+      value: { value: 8000, unit: "tokens" },
+    });
+    expect(recordedSystem(withKey("plan_review_effort", 3)).planReviewEffort.kind).toBe("refused");
+    expect(recordedSystem(withKey("plan_review_effort", null)).planReviewEffort.kind).toBe(
+      "absent",
+    );
   });
 
   it("keeps a fraction where the record holds one, unrounded", () => {

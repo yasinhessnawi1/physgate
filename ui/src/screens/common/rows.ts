@@ -3,9 +3,17 @@
  * trailing verdict. A design task is named by its area ("Sizing task") and a go at it is a try;
  * ids, commits and sizes are kept out of the sentence and the meta line, in the row's fold. Every sentence is built from the fields the line records and nothing else:
  * no cause, no advice, no comparison the record lacks. Lines that say nothing a person reads
- * (stage markers, token counts, worktree clean-ups) make no row.
+ * (stage markers, token counts, worktree clean-ups) make no row. What a fixed rule of the run
+ * decided is said as the rule's, never as a person's.
  */
-import type { RELEASED_HOW, RunEvent } from "../../api/events";
+import {
+  decidedBy,
+  type RELEASED_HOW,
+  type RunEvent,
+  ruleTookEffect,
+  RULES_SIGN_AS,
+  successors,
+} from "../../api/events";
 import type { GateCheck } from "../../api/run";
 import type { GateMode } from "../../design/components/verdict/GateMode";
 import type { Verdict } from "../../design/components/verdict/verdict";
@@ -16,6 +24,8 @@ import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { releasedWords as partsReleasedWords } from "../../words/parts";
 import { causeWords, compactionWords, triesWords } from "../../words/review";
 import { countOf } from "../../words/count";
+import { ruleRowWords } from "../../words/rules";
+import { HALT_SENTENCES } from "../../words/standing";
 
 export type RowEnd =
   | { readonly kind: "gate"; readonly mode: GateMode; readonly outcome: Verdict }
@@ -53,12 +63,40 @@ export interface Row {
   readonly plumbing?: boolean;
 }
 
+/**
+ * ``values``, with each task that took another's place (a restart) straight after it, given what
+ * ``of`` makes of the first one's value and the restart's number.
+ */
+function withRestarts(
+  events: readonly RunEvent[],
+  values: ReadonlyMap<string, string>,
+  of: (value: string, restart: number) => string,
+): ReadonlyMap<string, string> {
+  const next = successors(events);
+  if (next.size === 0) return values;
+  const all = new Map<string, string>();
+  for (const [id, value] of values) {
+    all.set(id, value);
+    let to = next.get(id);
+    for (let n = 1; to !== undefined && !all.has(to); n += 1) {
+      all.set(to, of(value, n));
+      to = next.get(to);
+    }
+  }
+  return all;
+}
+
+/** A task started again, named by the one it took the place of: "Control task (restart 1)". */
+function restarted(name: string, n: number): string {
+  return `${name} (restart ${String(n)})`;
+}
+
 /** Each subtask's name as a person reads it: "Subtask 2", by the order the run planned them. */
 export function subtaskNames(events: readonly RunEvent[]): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
   for (const e of events)
     if (e.kind === "subtask_planned") names.set(e.subtask, `Subtask ${String(names.size + 1)}`);
-  return names;
+  return withRestarts(events, names, restarted);
 }
 
 /**
@@ -81,15 +119,63 @@ export function taskNames(events: readonly RunEvent[]): ReadonlyMap<string, stri
       (total.get(e.role) ?? 1) > 1 ? `${area} task ${String(n)}` : `${area} task`,
     );
   }
-  return names;
+  return withRestarts(events, names, restarted);
 }
 
-/** Each subtask's role, as planned. */
+/** Each subtask's role, as planned; one started again keeps the role it had. */
 export function subtaskRoles(events: readonly RunEvent[]): Readonly<Record<string, string>> {
-  const roles: Record<string, string> = {};
-  for (const e of events) if (e.kind === "subtask_planned") roles[e.subtask] = e.role;
-  return roles;
+  const roles = new Map<string, string>();
+  for (const e of events) if (e.kind === "subtask_planned") roles.set(e.subtask, e.role);
+  return Object.fromEntries(withRestarts(events, roles, (role) => role));
 }
+
+/**
+ * Who the log says decides an item: the rules or a person once it is decided, and before that a
+ * person, or no one named (``unsaid``) in a run whose fixed rules decide where a person would.
+ */
+type Decider = "rule" | "person" | "unsaid";
+
+interface Deciders {
+  /** Who decided the item; the run's own kind where no line decides it or the row names none. */
+  readonly of: (itemId: string | null) => Decider;
+  /** What a rule's line did: it took effect, or it was written and its decision was not taken. */
+  readonly took: (line: Extract<RunEvent, { kind: "rule_applied" }>) => boolean;
+  /** Whether a rule's own row tells this decision already. */
+  readonly told: (line: Extract<RunEvent, { kind: "decision_taken" }>) => boolean;
+}
+
+function decidersOf(events: readonly RunEvent[]): Deciders {
+  const ruled = events.some((e) => e.kind === "run_started" && e.rulesDecide === true);
+  return {
+    of: (itemId) => decidedBy(events, itemId) ?? (ruled ? "unsaid" : "person"),
+    took: (line) => ruleTookEffect(events, line),
+    told: (taken) =>
+      events.some(
+        (e) => e.kind === "rule_applied" && e.itemId === taken.itemId && ruleTookEffect(events, e),
+      ),
+  };
+}
+
+/** A design task set aside, by who decides it. */
+const SET_ASIDE: Readonly<Record<Decider, string>> = {
+  person: "Set aside for a person to decide.",
+  rule: "Set aside for a decision, which a fixed rule of the run made.",
+  unsaid: "Set aside for a decision.",
+};
+
+/** Where an item goes to be decided: "a person", "a fixed rule", or the queue where no one is named. */
+const TO: Readonly<Record<Decider, string>> = {
+  person: "a person",
+  rule: "a fixed rule of the run",
+  unsaid: "the decision queue",
+};
+
+/** Who ordered or chose what a row tells. */
+const WHO: Readonly<Record<Decider, string>> = {
+  person: "a person",
+  rule: "a fixed rule of the run",
+  unsaid: "a queue decision",
+};
 
 function capital(text: string): string {
   return `${(text[0] ?? "").toUpperCase()}${text.slice(1)}`;
@@ -173,39 +259,55 @@ function tryOf(attempt: number): string {
 }
 
 /** A dispute's ruling, by the level that stands. */
-function rulingWords(level: string, attempt: number, what: string): string {
+function rulingWords(level: string, attempt: number, what: string, by: Decider): string {
   const a = tryOf(attempt);
   switch (level) {
     case "gate":
       return `The physics gate refused ${a}, so its refusal stands over the dispute of ${what}`;
     case "person":
-      return `A person's choice stands: ${a} holds the value chosen for ${what}`;
+      return `${capital(WHO[by])}'s choice stands: ${a} holds the value chosen for ${what}`;
     case "sizing":
       return `Sizing's value of ${what} stands over ${a}'s dispute`;
     default:
-      return `The dispute of ${what} goes to a person`;
+      return `The dispute of ${what} goes to ${TO[by]}`;
   }
 }
 
 /** A failed contract clause's ruling: the gate's, or a person's. */
-function clauseWords(event: Extract<RunEvent, { kind: "contract_ruled" }>): string {
+function clauseWords(event: Extract<RunEvent, { kind: "contract_ruled" }>, by: Decider): string {
   const iface = nodeLabel(event.interface);
   if (event.quantity === null && event.level !== "gate")
-    return `Interface ${iface} has no quantity, and a side is not joined to it: ruled for a person`;
+    return `Interface ${iface} has no quantity, and a side is not joined to it: ruled for ${TO[by]}`;
   const clause =
     event.quantity === null
       ? `interface ${iface}`
       : `the agreed value ${quantityLabel(event.quantity)} on interface ${iface}`;
   return event.level === "gate"
     ? `The physics gate's refusal stands over ${clause}`
-    : `${capital(clause)} failed: ruled for a person`;
+    : `${capital(clause)} failed: ruled for ${TO[by]}`;
 }
 
-const REJECTED_WORDS: Readonly<Record<string, string>> = {
-  person: "as a person's decision ordered",
-  fix_not_accepted: "the fix a person ordered was not accepted",
-  closing_pass: "sizing's closing pass ended without accepting the value a person chose",
-};
+/** What a decision that does not act is said to be: held for the operator, or recorded only. */
+function doesNotAct(taken: Extract<RunEvent, { kind: "decision_taken" }>): string {
+  if (taken.acts) return "";
+  return taken.held
+    ? "; it is held, and counts only once the operator confirms it"
+    : "; it is recorded only";
+}
+
+/** What ended a task with nothing accepted, by whose decision it rests on. */
+function rejectedWords(by: string, who: Decider): string {
+  switch (by) {
+    case "person":
+      return who === "unsaid" ? "as a queue decision ordered" : `as ${WHO[who]}'s decision ordered`;
+    case "fix_not_accepted":
+      return `the fix ${WHO[who]} ordered was not accepted`;
+    case "closing_pass":
+      return `sizing's closing pass ended without accepting the value ${WHO[who]} chose`;
+    default:
+      return by;
+  }
+}
 
 /** The ids a row's technical fold holds, one per line, or ``null`` when there are none. */
 function technical(parts: readonly string[]): string | null {
@@ -213,15 +315,16 @@ function technical(parts: readonly string[]): string | null {
 }
 
 /** One line as a row, or ``null`` for a line no person reads as an event. */
-export function rowOf(
+function rowOf(
   event: RunEvent,
   names: ReadonlyMap<string, string>,
   roles: Readonly<Record<string, string>>,
   models: Models,
-  checks?: readonly GateCheck[],
-  going = false,
+  checks: readonly GateCheck[] | undefined,
+  going: boolean,
+  deciders: Deciders,
 ): Row | null {
-  const row = sentenceRow(event, names, roles, models, checks, going);
+  const row = sentenceRow(event, names, roles, models, checks, going, deciders);
   if (row === null) return null;
   const { ids, ...rest } = row;
   const tech = technical(ids ?? []);
@@ -242,6 +345,7 @@ function sentenceRow(
   models: Models,
   checks: readonly GateCheck[] | undefined,
   going: boolean,
+  deciders: Deciders,
 ): Built | null {
   const actor = eventActor(event, roles, models);
   const base = {
@@ -382,9 +486,7 @@ function sentenceRow(
       return {
         ...base,
         depth: 1,
-        sentence: going
-          ? "Set aside for a person to decide. The run goes on with the other design tasks."
-          : "Set aside for a person to decide.",
+        sentence: `${SET_ASIDE[deciders.of(event.itemId)]}${going ? " The run goes on with the other design tasks." : ""}`,
         meta: subtaskName(event.subtask),
         subtask: event.subtask,
         ids: [`item ${event.itemId}`],
@@ -487,7 +589,12 @@ function sentenceRow(
       return {
         ...base,
         depth: 2,
-        sentence: rulingWords(event.level, event.attempt, named(event.quantity, event.node)),
+        sentence: rulingWords(
+          event.level,
+          event.attempt,
+          named(event.quantity, event.node),
+          deciders.of(null),
+        ),
         meta: `${subtaskName(event.subtask)} · ${tryOf(event.attempt)} · sizing's value from revision ${String(event.heldRevision)}`,
         subtask: event.subtask,
         attempt: event.attempt,
@@ -496,14 +603,14 @@ function sentenceRow(
       return {
         ...base,
         depth: 0,
-        sentence: clauseWords(event),
+        sentence: clauseWords(event, deciders.of(null)),
         meta: `contract · ${String(event.failing)} failing ${event.failing === 1 ? "node" : "nodes"}`,
       };
     case "contract_item_raised":
       return {
         ...base,
         depth: 0,
-        sentence: "A failed contract between design areas was sent to a person",
+        sentence: `A failed contract between design areas was sent to ${TO[deciders.of(event.itemId)]}`,
         meta: "contract",
         ids: [`item ${event.itemId}`],
       };
@@ -524,7 +631,7 @@ function sentenceRow(
         sentence:
           event.itemId === null
             ? `${subtaskName(event.subtask)} reopened for ${tryOf(event.attempt)}, once and by code: sizing's closing pass changed values its parts depend on (${String(event.owed)} owed ${event.owed === 1 ? "link" : "links"}); its earlier accepted try stays on the record`
-            : `${subtaskName(event.subtask)} reopened for ${tryOf(event.attempt)}, as a person's choice ordered; its earlier accepted try stays on the record`,
+            : `${subtaskName(event.subtask)} reopened for ${tryOf(event.attempt)}, as ${WHO[deciders.of(event.itemId)]}'s choice ordered; its earlier accepted try stays on the record`,
         meta: "",
         subtask: event.subtask,
         ids: [
@@ -544,7 +651,7 @@ function sentenceRow(
       return {
         ...base,
         depth: 1,
-        sentence: `A person's sign-off was asked for ${event.raised
+        sentence: `${deciders.of(event.raised[0]?.itemId ?? null) === "person" ? "A person's" : "A"} sign-off was asked for ${event.raised
           .map((r) => `the ${subtaskName(r.module).toLowerCase()}`)
           .join(", ")}, after the ${subtaskName(event.subtask).toLowerCase()} was accepted`,
         meta: tryOf(event.attempt),
@@ -566,7 +673,8 @@ function sentenceRow(
         ...base,
         depth: 0,
         sentence:
-          "No follow-up is owed before the whole-design check; the run waits for a person's sign-off",
+          "No follow-up is owed before the whole-design check; the run waits for " +
+          (deciders.of(null) === "person" ? "a person's sign-off" : "a sign-off"),
         meta: "whole design",
       };
     case "sign_off_fix_ended":
@@ -578,7 +686,7 @@ function sentenceRow(
         subtask: event.subtask,
       };
     case "subtask_rejected": {
-      const why = REJECTED_WORDS[event.by] ?? event.by;
+      const why = rejectedWords(event.by, deciders.of(event.itemId));
       return {
         ...base,
         depth: 1,
@@ -595,7 +703,7 @@ function sentenceRow(
       return {
         ...base,
         depth: 1,
-        sentence: `${subtaskName(event.subtask)} is waiting for the ${subtaskName(event.producer).toLowerCase()}, which is with a person`,
+        sentence: `${subtaskName(event.subtask)} is waiting for the ${subtaskName(event.producer).toLowerCase()}, which is with ${TO[deciders.of(event.itemId)]}`,
         meta: `reads ${event.interfaces.map((n) => nodeLabel(n)).join(", ")}`,
         subtask: event.subtask,
         ids: [`item ${event.itemId}`, event.interfaces.join(", ")],
@@ -608,6 +716,7 @@ function sentenceRow(
           subtaskName(event.subtask),
           `the ${subtaskName(event.producer).toLowerCase()}`,
           event.outcome,
+          TO[deciders.of(event.itemId)],
         ),
         meta: "",
         subtask: event.subtask,
@@ -658,6 +767,7 @@ function sentenceRow(
           subtaskName(event.designer),
           event,
           subtaskName,
+          TO[deciders.of(event.itemId)],
         ),
         meta: `builds ${event.nodes.map((n) => nodeLabel(n)).join(", ")}`,
         subtask: event.subtask,
@@ -672,6 +782,84 @@ function sentenceRow(
         subtask: event.subtask,
         ids: [event.nodes.join(", ")],
       };
+    case "rule_applied":
+      return {
+        ...base,
+        depth: event.subtask === null ? 0 : 1,
+        sentence: ruleRowWords(
+          event.rule,
+          event.subtask === null ? null : subtaskName(event.subtask).toLowerCase(),
+          deciders.took(event),
+        ),
+        meta: "fixed rule",
+        subtask: event.subtask,
+        ids: [
+          `rule ${event.rule}`,
+          ...(event.itemId === null ? [] : [`item ${event.itemId}`]),
+          event.detail,
+        ],
+      };
+    case "decision_taken": {
+      // A rule's decision is told by the rule's own row, which names what it did.
+      if (deciders.told(event)) return null;
+      const about =
+        event.subtask === null ? "" : ` on the ${subtaskName(event.subtask).toLowerCase()}`;
+      const did =
+        event.verb === "approve"
+          ? "to approve"
+          : event.verb === "reject"
+            ? "to reject"
+            : event.verb === "choose"
+              ? "for one of the choices offered"
+              : "in words of its own";
+      const by = event.resolvedBy === RULES_SIGN_AS ? "a fixed rule's" : "a person's";
+      return {
+        ...base,
+        depth: event.subtask === null ? 0 : 1,
+        sentence: `The run took ${by} decision${about}, ${did}${doesNotAct(event)}`,
+        meta: event.resolvedBy === RULES_SIGN_AS ? "" : `decided by ${event.resolvedBy}`,
+        subtask: event.subtask,
+        ids: [`item ${event.itemId}`],
+        // A part's choice is counted by the row of the release that follows it.
+        plumbing: ["have", "make", "find"].includes(event.position ?? ""),
+      };
+    }
+    case "subtask_restarted":
+      return {
+        ...base,
+        depth: 1,
+        sentence: `${subtaskName(event.subtask)} started again from its first try, by ${event.by === RULES_SIGN_AS ? "a fixed rule of the run" : "a person"}: restart ${String(event.number)}`,
+        meta: event.by === RULES_SIGN_AS ? "" : `started by ${event.by}`,
+        subtask: event.successor,
+        ids: [`${event.subtask} is now ${event.successor}`],
+      };
+    case "halted":
+      return {
+        ...base,
+        depth: 0,
+        sentence: (
+          HALT_SENTENCES[event.reason] ?? `Halted: ${event.reason.replace(/_/g, " ")}.`
+        ).replace(/\.$/, ""),
+        meta: "",
+        more: event.detail,
+        moreLabel: "The record's own words",
+      };
+    case "resumed":
+      return {
+        ...base,
+        depth: 0,
+        sentence: `The run went on again, with the ${subtaskName(event.subtask).toLowerCase()}`,
+        meta: "",
+      };
+    case "incident":
+      return {
+        ...base,
+        depth: 0,
+        sentence: `The harness recorded an incident: ${event.cause.replace(/_/g, " ")}`,
+        meta: event.subtask === null ? "" : subtaskName(event.subtask),
+        more: event.detail,
+        moreLabel: "The record's own words",
+      };
     default:
       return null;
   }
@@ -683,11 +871,12 @@ function heldWords(
   designer: string,
   event: Extract<RunEvent, { kind: "builder_held" }>,
   subtaskName: (id: string) => string,
+  decider: string,
 ): string {
   const d = `the ${designer.toLowerCase()}`;
   switch (event.why) {
     case "escalated":
-      return `${builder} is held until ${d}'s design is accepted: ${d} is with a person`;
+      return `${builder} is held until ${d}'s design is accepted: ${d} is with ${decider}`;
     case "ended_unmerged":
       return `${builder} is held for good: ${d} ended without being accepted, so there is no design to build`;
     case "designer_held":
@@ -702,6 +891,7 @@ function releasedWords(
   subtask: string,
   producer: string,
   outcome: (typeof RELEASED_HOW)[number],
+  decider: string,
 ): string {
   switch (outcome) {
     case "merged":
@@ -711,7 +901,7 @@ function releasedWords(
     case "waits_for_closing_pass":
       return `${subtask} released: ${producer} waits for sizing's closing pass, which comes after it`;
     case "mutual_readers":
-      return `${subtask} is not held: it and ${producer} read from each other, so it runs while ${producer} is with a person`;
+      return `${subtask} is not held: it and ${producer} read from each other, so it runs while ${producer} is with ${decider}`;
     case "producer_waits_for_reader":
       return `${subtask} released: ${producer} waits for it, so it cannot end first, and it runs without it`;
     case "producer_held_for_good":
@@ -763,9 +953,11 @@ export function rowsOf(
 ): readonly Row[] {
   const names = taskNames(events);
   const roles = subtaskRoles(events);
+  const deciders = decidersOf(events);
   return events.flatMap((event) => {
     const row =
-      rowOf(event, names, roles, models, checks, going) ?? unfinishedGate(event, events, names);
+      rowOf(event, names, roles, models, checks, going, deciders) ??
+      unfinishedGate(event, events, names);
     if (row === null) return [];
     if (event.kind !== "attempt_rejected") return [row];
     // A rejection that repeats the finding an earlier row of the same try already shows says

@@ -31,6 +31,12 @@ export const BUILDER_HELD_WHY = [
   "not_merged",
 ] as const;
 
+/**
+ * The name every decision a fixed rule wrote is signed with, in a run where the rules decide and
+ * no person does. A Python test holds it to the harness's own.
+ */
+export const RULES_SIGN_AS = "no person signed (level 5)";
+
 /** What raises a decided part again at the release, as the loop writes it. */
 export const RAISED_BY = ["gate", "interface"] as const;
 export type RaisedBy = (typeof RAISED_BY)[number];
@@ -42,7 +48,13 @@ interface Line {
 
 export type RunEvent = Line &
   (
-    | { readonly kind: "run_started"; readonly runId: string; readonly mode: GateMode }
+    | {
+        readonly kind: "run_started";
+        readonly runId: string;
+        readonly mode: GateMode;
+        /** Whether fixed rules decide in this run where a person would; absent where none do. */
+        readonly rulesDecide?: boolean;
+      }
     | {
         readonly kind: "decomposed";
         readonly model: string;
@@ -277,6 +289,50 @@ export type RunEvent = Line &
         readonly designer: string;
         readonly nodes: readonly string[];
       }
+    /** A decision on a queue item, taken by the run: a person's, or the one a fixed rule wrote. */
+    | {
+        readonly kind: "decision_taken";
+        readonly subtask: string | null;
+        readonly itemId: string;
+        readonly verb: string | null;
+        readonly position: string | null;
+        readonly note: string | null;
+        readonly resolvedBy: string;
+        /** Whether it acts in the run, or is only recorded. */
+        readonly acts: boolean;
+        /** Whether it is held: it does not act yet, and is taken again once the operator confirms it. */
+        readonly held: boolean;
+      }
+    /** A fixed rule applied where a person would decide; written before what the rule does. */
+    | {
+        readonly kind: "rule_applied";
+        readonly rule: string;
+        readonly subtask: string | null;
+        readonly itemId: string | null;
+        readonly verb: string | null;
+        readonly position: string | null;
+        readonly detail: string;
+      }
+    /** A design task that ended with nothing accepted, started again as ``successor``. */
+    | {
+        readonly kind: "subtask_restarted";
+        readonly subtask: string;
+        readonly successor: string;
+        readonly number: number;
+        readonly by: string;
+        /** The harness's own tasks replaced with it, because their work names the old one. */
+        readonly alsoReplaced: readonly { readonly subtask: string; readonly successor: string }[];
+      }
+    | { readonly kind: "halted"; readonly reason: string; readonly detail: string }
+    | { readonly kind: "resumed"; readonly subtask: string }
+    | {
+        readonly kind: "incident";
+        readonly subtask: string | null;
+        readonly cause: string;
+        readonly detail: string;
+      }
+    /** The plan's review: the item the run is held on where it did not pass, else ``null``. */
+    | { readonly kind: "design_review_ran"; readonly heldItem: string | null }
     | { readonly kind: "other"; readonly recorded: string }
   );
 
@@ -322,6 +378,10 @@ export interface PlanComponent {
   readonly label: string;
   readonly own: readonly string[];
   readonly shared: readonly string[];
+  /** How many pieces the plan says the design needs; absent on a plan made before it said. */
+  readonly quantity?: number;
+  /** The maker's part number the plan names, unverified; absent where it names none. */
+  readonly partNumber?: string;
 }
 
 function designPair(value: unknown): DesignPair {
@@ -331,6 +391,14 @@ function designPair(value: unknown): DesignPair {
     builder: text(p.builder, "a building subtask"),
     nodes: list(p.nodes, "a design's nodes").map((n) => text(n, "a node")),
   };
+}
+
+/** A count of pieces: a whole number of at least one, with the unit one. */
+function pieces(value: unknown): number {
+  const q = object(value, "a count of pieces");
+  const n = count(q.value, "a count of pieces");
+  if (n < 1 || q.unit !== "1") throw new ShapeError("a count of pieces");
+  return n;
 }
 
 function planComponent(value: unknown): PlanComponent {
@@ -343,6 +411,10 @@ function planComponent(value: unknown): PlanComponent {
     label: text(c.label, "a component's label"),
     own: names(c.own, "a component's own names"),
     shared: names(c.shared, "a component's shared names"),
+    ...(c.quantity === undefined || c.quantity === null ? {} : { quantity: pieces(c.quantity) }),
+    ...(c.part_number === undefined || c.part_number === null
+      ? {}
+      : { partNumber: text(c.part_number, "a part number") }),
   };
 }
 
@@ -365,6 +437,7 @@ export function runEvent(value: unknown): RunEvent {
         kind: "run_started",
         runId: text(e.run_id, "a run id"),
         mode: oneOf(e.gate_mode, ["on", "observe", "off"] as const, "a gate mode"),
+        ...(e.autonomy === "level5" ? { rulesDecide: true } : {}),
       };
     case "decomposed":
       return {
@@ -704,9 +777,138 @@ export function runEvent(value: unknown): RunEvent {
         designer: text(e.designer, "a designing subtask"),
         nodes: list(e.nodes, "a design's nodes").map((n) => text(n, "a node")),
       };
+    case "decision_taken":
+      return {
+        ...line,
+        kind: "decision_taken",
+        subtask: optionalText(e.subtask_id, "a subtask id"),
+        itemId: text(e.item_id, "an item id"),
+        verb: optionalText(e.verb, "a verb"),
+        position: optionalText(e.position, "a position"),
+        note: optionalText(e.note, "a note"),
+        resolvedBy: text(e.resolved_by, "who decided"),
+        acts: flag(e.acts, "whether a decision acts"),
+        held: optionalText(e.why_not, "why a decision does not act") === "held_os_layer_off",
+      };
+    case "rule_applied":
+      return {
+        ...line,
+        kind: "rule_applied",
+        rule: text(e.rule, "a rule"),
+        subtask: optionalText(e.subtask_id, "a subtask id"),
+        itemId: optionalText(e.item_id, "an item id"),
+        verb: optionalText(e.verb, "a verb"),
+        position: optionalText(e.position, "a position"),
+        detail: text(e.detail, "a rule's detail"),
+      };
+    case "subtask_restarted":
+      return {
+        ...line,
+        kind: "subtask_restarted",
+        subtask: subtask(),
+        successor: text(e.successor, "a subtask id"),
+        number: count(e.number, "a restart's number"),
+        by: text(e.by, "who restarted a module"),
+        alsoReplaced: list(e.superseded, "the tasks replaced with it").map((raw) => {
+          const one = object(raw, "a task replaced");
+          return {
+            subtask: text(one.subtask_id, "a subtask id"),
+            successor: text(one.successor, "a subtask id"),
+          };
+        }),
+      };
+    case "halted":
+      return {
+        ...line,
+        kind: "halted",
+        reason: text(e.reason, "a halt reason"),
+        detail: text(e.detail, "a detail"),
+      };
+    case "resumed":
+      return { ...line, kind: "resumed", subtask: subtask() };
+    case "incident":
+      return {
+        ...line,
+        kind: "incident",
+        subtask: optionalText(e.subtask_id, "a subtask id"),
+        cause: text(e.cause, "an incident's cause"),
+        detail: text(e.detail, "a detail"),
+      };
+    case "design_review_ran":
+      return {
+        ...line,
+        kind: "design_review_ran",
+        heldItem: optionalText(e.held_item, "an item id"),
+      };
     default:
       return { ...line, kind: "other", recorded: text(e.kind, "an event kind") };
   }
+}
+
+/**
+ * Who decided a queue item, by the log: ``rule`` where a fixed rule signed the decision taken,
+ * ``person`` where another name signed it, ``null`` where no decision on it was taken. A rule's
+ * line alone decides nothing: it is written before the decision, which may never have come.
+ */
+export function decidedBy(
+  events: readonly RunEvent[],
+  itemId: string | null,
+): "rule" | "person" | null {
+  if (itemId === null) return null;
+  const taken = events.findLast((e) => e.kind === "decision_taken" && e.itemId === itemId);
+  if (taken?.kind === "decision_taken")
+    return taken.resolvedBy === RULES_SIGN_AS ? "rule" : "person";
+  return null;
+}
+
+type RuleLine = Extract<RunEvent, { kind: "rule_applied" }>;
+
+/**
+ * Whether a rule's line took effect. It is written before its decision, so a run stopped between
+ * the two, or a decision the queue refused, leaves a line that did nothing: one on an item counts
+ * only where the decision taken last on it is that rule's own, by who signed it, its verb, its
+ * position and, for a reject, the note that names the rule. The harness's own reading of its log.
+ */
+export function ruleTookEffect(events: readonly RunEvent[], line: RuleLine): boolean {
+  if (line.itemId === null) return true;
+  const taken = events.findLast((e) => e.kind === "decision_taken" && e.itemId === line.itemId);
+  return (
+    taken?.kind === "decision_taken" &&
+    taken.resolvedBy === RULES_SIGN_AS &&
+    taken.verb === line.verb &&
+    taken.position === line.position &&
+    (taken.verb !== "reject" || taken.note === `level 5 rule: ${line.rule}`)
+  );
+}
+
+/**
+ * The design tasks a fixed rule accepted into the design although no review passed their last try,
+ * in the log's order. A result reports a run that holds one apart from one whose every module
+ * passed. Counted as the harness counts them; a Python test reads the same log as this one's.
+ */
+export function unapprovedModules(events: readonly RunEvent[]): readonly string[] {
+  const merged = new Set(events.flatMap((e) => (e.kind === "merged" ? [e.subtask] : [])));
+  const found = events.flatMap((e) =>
+    e.kind === "rule_applied" &&
+    e.rule === "merge_unapproved" &&
+    e.subtask !== null &&
+    merged.has(e.subtask) &&
+    ruleTookEffect(events, e)
+      ? [e.subtask]
+      : [],
+  );
+  return [...new Set(found)];
+}
+
+/** Each design task started again, by its id, with the id that took its place. */
+export function successors(events: readonly RunEvent[]): ReadonlyMap<string, string> {
+  return new Map(
+    events.flatMap((e) =>
+      e.kind === "subtask_restarted"
+        ? [e, ...e.alsoReplaced].map((r) => [r.subtask, r.successor] as const)
+        : [],
+    ),
+  );
 }
 
 /** The attempt a line names, when it names one. */

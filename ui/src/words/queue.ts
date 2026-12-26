@@ -12,12 +12,14 @@
  * A sentence that promised more than the record says would be a claim born in the interface.
  */
 import {
-  AFTER_RUN_SOURCES,
+  APPROVE_NEEDS_REASON,
   type Consequence,
   type Decided,
+  type EarlierRound,
   type OnChoose,
   type Position,
   type QueueSource,
+  type StatedAssumption,
   type Taken,
   type WhyRecordOnly,
 } from "../api/queue";
@@ -167,7 +169,57 @@ export const DECISION_COPY = {
     "it does not restart the subtask unless the item says, before you decide, what it will do.",
   /** Under the buttons: which of the two needs a reason. */
   reasonRule: "Approving needs no reason; a rejection must say why.",
+  /** The same on an item whose approve is refused without one. */
+  bothNeedReason: "Approving and rejecting this item must both say why.",
 } as const;
+
+/** The line under the buttons on an item of ``source``: what the server asks a reason for. */
+export function reasonRule(source: QueueSource): string {
+  return APPROVE_NEEDS_REASON.includes(source)
+    ? DECISION_COPY.bothNeedReason
+    : DECISION_COPY.reasonRule;
+}
+
+/** What stands beside the decision on an attempt that assumed values nobody gave it. */
+export function assumedLead(count: number, taken: boolean): string {
+  const values = count === 1 ? "1 value" : `${String(count)} values`;
+  const each = count === 1 ? "it" : "every one of them";
+  return (
+    `This try assumed ${values} that nobody gave it. ` +
+    (taken ? `Approving takes ${each} into the design.` : `An approve here takes in none.`)
+  );
+}
+
+const BASIS_WORDS: Readonly<Record<StatedAssumption["basis"], string>> = {
+  source: "from a source",
+  conservative_bound: "a value on the safe side",
+  deferred_measurement: "to be measured later",
+};
+
+/** Why a value was assumed: what it rests on, the AI agent's own reason, and its test. */
+export function assumedWhy(a: StatedAssumption): string {
+  const test = a.acceptanceTest === null ? "" : ` Test: ${a.acceptanceTest}`;
+  return `Assumed, ${BASIS_WORDS[a.basis]}. The AI agent's reason: ${a.reason}${test}`;
+}
+
+/** One round of a module before it was started again, in a sentence or two. */
+export function earlierRoundWords(r: EarlierRound): string {
+  const tries = r.attempts === 1 ? "1 try" : `${String(r.attempts)} tries`;
+  return `Round ${String(r.round)}: ${tries}, then started again by ${r.restartedBy}. Told to change: ${r.change}`;
+}
+
+/** A decision taken in an earlier round, with its note as the record quotes it. */
+export function earlierDecisionWords(d: EarlierRound["decisions"][number]): string {
+  const did =
+    d.verb === "approve"
+      ? "Approved"
+      : d.verb === "reject"
+        ? "Rejected"
+        : d.verb === "choose"
+          ? "One of the choices offered was taken"
+          : "Decided in words of its own";
+  return `${did} by ${d.resolvedBy}${d.note === null ? "" : `: ${d.note}`}`;
+}
 
 /**
  * The line under a decision's buttons: the item was set aside, and, only on a run going, that the
@@ -308,16 +360,27 @@ export const CHOOSE_WORDS: Readonly<Record<OnChoose, string>> = {
   record_only: "Choose: the decision is recorded, and nothing in the run acts on it.",
   declare:
     "Choose: once every part is decided, what you stated of the part is written onto its node as " +
-    "fixed values, and the physics gate checks each value's unit and range before any agent starts.",
+    "fixed values, and the physics gate checks each value's unit, and its range only where the harness has " +
+    "a sourced one, before any agent starts.",
   find: "Choose: the part is sourced and sized as before, and you state nothing of it.",
 };
+
+/** An attempt as the record tells it apart: by its round too, where it was before a restart. */
+function attemptName(attempt: number, round?: number | null): string {
+  const of = round === undefined || round === null ? "" : `round ${String(round)}, `;
+  return `${of}attempt ${String(attempt)}`;
+}
+
+function indicatorNames(c: Consequence): readonly string[] {
+  return c.confirmedIndicators.map((i) => `${attemptName(i.attempt, i.round)} (${i.kind})`);
+}
 
 /**
  * What choosing a position whose effect is ``effect`` does, as the item states it; on the one
  * that reopens the other module, every reward-hacking indicator a review of that module confirmed.
  */
 export function chooseWords(c: Consequence, effect: OnChoose): string {
-  const named = c.confirmedIndicators.map((i) => `attempt ${String(i.attempt)} (${i.kind})`);
+  const named = indicatorNames(c);
   if (effect !== "reopen" || named.length === 0) return CHOOSE_WORDS[effect];
   const found =
     named.length === 1
@@ -360,7 +423,7 @@ export interface ChoiceWords {
 }
 
 function indicatorWords(c: Consequence): string {
-  const named = c.confirmedIndicators.map((i) => `attempt ${String(i.attempt)} (${i.kind})`);
+  const named = indicatorNames(c);
   return named.length === 1
     ? `the review of ${named[0] ?? ""} confirmed a reward-hacking indicator`
     : `reviews of this subtask confirmed reward-hacking indicators: ${named.join(", ")}`;
@@ -399,12 +462,20 @@ function scanHitWords(c: Consequence): string {
   const attempts = c.scanHitAttempts;
   if (attempts.length === 0 || attempts.some((a) => a === null))
     return WHY_RECORD_ONLY_WORDS.scan_hit;
-  const counts = new Map<number, number>();
-  for (const a of attempts) if (a !== null) counts.set(a, (counts.get(a) ?? 0) + 1);
-  const order = [...counts.keys()].sort((x, y) => x - y);
-  if (attempts.length === 1)
-    return `${WHY_RECORD_ONLY_WORDS.scan_hit}, in attempt ${String(order[0])}`;
-  const each = order.map((a) => `${String(counts.get(a))} in attempt ${String(a)}`);
+  // Two rounds may each have an attempt 2: each is counted under its own round.
+  const hits = attempts.map((attempt, n) => ({
+    attempt: attempt ?? 0,
+    round: c.scanHitRounds?.[n] ?? null,
+  }));
+  hits.sort((x, y) => (x.round ?? Infinity) - (y.round ?? Infinity) || x.attempt - y.attempt);
+  const counts = new Map<string, number>();
+  for (const { attempt, round } of hits) {
+    const name = attemptName(attempt, round);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const [only] = counts.keys();
+  if (attempts.length === 1) return `${WHY_RECORD_ONLY_WORDS.scan_hit}, in ${only ?? ""}`;
+  const each = [...counts].map(([name, n]) => `${String(n)} in ${name}`);
   return (
     `the scan before review found ${String(attempts.length)} reward-hacking indicators that no ` +
     `review judged: ${joined(each)}`
@@ -490,6 +561,37 @@ const COMMAND_POSITION_WORDS: Readonly<Record<string, string>> = {
   consumer: "the consumer's work",
 };
 
+/**
+ * What each verb does to an item raised after its run's end, whose decision changes nothing in
+ * the run and is no less a decision: the command line's own sentences, held to it by the fixture
+ * both read. The button names the act.
+ */
+const AFTER_RUN_WORDS: Readonly<Partial<Record<QueueSource, ChoiceWords>>> = {
+  drawing_release: {
+    approveLabel: "Approve and sign off…",
+    approve:
+      "Approving signs off this drawing as the bytes of its record are, by the sha256 this item " +
+      "shows: the release command then releases exactly that drawing. A drawing made again has " +
+      "another sha256 and is a new item. Nothing in the run changes.",
+    reject:
+      "Rejecting records, with your note, that this drawing is not released: the release command " +
+      "refuses it. Nothing in the run changes; a drawing made again is a new item.",
+  },
+  bom_line: {
+    approveLabel: "Approve the line as it is…",
+    approve:
+      "Approving accepts this line as it is, although the check failed it: say why in your note, " +
+      "which is required. Nothing in the run changes and nothing is ordered.",
+    reject:
+      "Rejecting returns this line to the electrical role: your note, saying what should change, " +
+      "is recorded for the next run. Nothing in this run changes and nothing is ordered.",
+  },
+};
+
+function afterRun(c: Consequence): ChoiceWords | undefined {
+  return c.source === undefined ? undefined : AFTER_RUN_WORDS[c.source];
+}
+
 /** One decision's effect, in plain words, with the verb or position it belongs to. */
 export interface Effect {
   readonly key: string;
@@ -502,6 +604,13 @@ export interface Effect {
  * the record gives; what the run may decline to do is said in the sentence that promises it.
  */
 export function effectWords(c: Consequence): readonly Effect[] {
+  const after = afterRun(c);
+  if (after !== undefined)
+    return [
+      { key: "approve", text: after.approve },
+      { key: "reject", text: after.reject },
+      { key: "note", text: DECISION_FINAL },
+    ];
   let approve: string;
   if (c.onApprove === "release")
     approve = "Approving releases the hold, and the plan runs as it stands.";
@@ -556,6 +665,8 @@ export function effectWords(c: Consequence): readonly Effect[] {
 
 /** What approve and reject will do to an item, made from the consequence the run listed. */
 export function consequenceWords(c: Consequence): ChoiceWords {
+  const after = afterRun(c);
+  if (after !== undefined) return after;
   const reject =
     c.onApprove === "sign" && c.onReject === "record_only"
       ? SIGN_OFF_REJECT_NO_FIX.dialog
@@ -804,10 +915,16 @@ export function decidedWords(d: {
 
 /**
  * The line shown, never folded, on an item where neither approve nor reject acts in the run: a
- * decision is recorded only. On an item raised after its run's end, the run is over.
+ * decision is recorded only. On an item raised after its run's end, the run is over, and the line
+ * says what the decision is for.
  */
 export function recordsOnlyLine(source: QueueSource): string {
-  return AFTER_RUN_SOURCES.includes(source)
-    ? "The run is over: a decision here is recorded and changes nothing in the run."
-    : "Records only: a decision here is recorded and changes nothing in the run.";
+  if (source === "drawing_release")
+    return "The run is over and nothing in it changes. Your approval signs this drawing off for release.";
+  if (source === "bom_line")
+    return (
+      "The run is over and nothing in it changes. Your approval accepts a line that failed its " +
+      "check; a rejection sends it back for the next run."
+    );
+  return "Records only: a decision here is recorded and changes nothing in the run.";
 }

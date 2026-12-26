@@ -69,7 +69,8 @@ export const DESIGN_REVIEW_WORDS: Table = {
     "and the run goes on whatever it says.",
   on:
     "A plan reviewer judges the plan before anything is dispatched. A plan it does not pass " +
-    "waits for a person to decide.",
+    "is left for a decision: a run that acts on decisions waits for it, a run that only records " +
+    "them ends there, and where fixed rules decide, a rule does.",
   "repair:1": replans("once", "and reviewed again"),
   "repair:2": replans("at most 2 times", "each reviewed again"),
   "repair:3": replans("at most 3 times", "each reviewed again"),
@@ -243,6 +244,8 @@ export const SETTINGS_COPY = {
   claudeVersion: "Claude Code version",
   effort: "Effort",
   outputLimit: "Output limit per request",
+  planReviewEffort: "Effort of the plan review",
+  planReviewOutputLimit: "Output limit of the plan review",
   thinking: "Reasoning in transcripts",
   git: "Git used by the harness",
   python: "Python for role sessions",

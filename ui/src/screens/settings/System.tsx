@@ -103,6 +103,18 @@ function EngineFacts({ system }: { readonly system: RecordedSystem }) {
         <Fact field="max-output-tokens" label={C.outputLimit}>
           <Shown field={system.maxOutputTokens}>{(q) => <Quantity {...q} />}</Shown>
         </Fact>
+        {system.planReviewEffort.kind !== "absent" && (
+          <Fact field="plan-review-effort" label={C.planReviewEffort}>
+            <Shown field={system.planReviewEffort}>
+              {(v) => <Words worded={wordsFor(EFFORT_WORDS, v)} />}
+            </Shown>
+          </Fact>
+        )}
+        {system.planReviewMaxOutputTokens.kind !== "absent" && (
+          <Fact field="plan-review-max-output-tokens" label={C.planReviewOutputLimit}>
+            <Shown field={system.planReviewMaxOutputTokens}>{(q) => <Quantity {...q} />}</Shown>
+          </Fact>
+        )}
         <Fact field="thinking-display" label={C.thinking}>
           <Shown field={system.thinkingDisplay}>
             {(v) => <Words worded={wordsFor(THINKING_WORDS, v)} />}

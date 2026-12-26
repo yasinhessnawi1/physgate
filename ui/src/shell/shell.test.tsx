@@ -3,6 +3,7 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { actToken, forgetToken, takeTokenWhenOpenedAgain } from "../api/client";
 import type { OsLayer } from "../design/components/system/OsLayerBadge";
 import { VIEWS, type ViewDef } from "../screens/registry";
 import { AREA_IDS } from "./areas";
@@ -68,6 +69,29 @@ function reporting(header: Header): ViewDef {
     component: Reporter,
   };
 }
+
+describe("the operator's address opened in a tab that shows the page already", () => {
+  it("ends the reading only state on the page, and on the view it was on", () => {
+    const Asks: ViewDef["component"] = () => (
+      <p id="asks">{actToken() === null ? "reads only" : "may decide"}</p>
+    );
+    takeTokenWhenOpenedAgain();
+    window.location.hash = "#/orchestration/probe";
+    const host = mount([{ ...reporting({ title: "Probe" }), component: Asks }]);
+    expect(host.querySelector(".pg-read-only")).not.toBeNull();
+    expect(host.querySelector("#asks")?.textContent).toBe("reads only");
+    window.history.replaceState(null, "", "#act=secret");
+    const event = new Event("hashchange");
+    Object.defineProperty(event, "oldURL", { value: "http://localhost/#/orchestration/probe" });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(host.querySelector(".pg-read-only")).toBeNull();
+    expect(host.querySelector("#asks")?.textContent).toBe("may decide");
+    expect(window.location.hash).toBe("#/orchestration/probe");
+    forgetToken();
+  });
+});
 
 describe("the view registry", () => {
   it("is not empty; every view names one of the groups and one of today's address areas", () => {

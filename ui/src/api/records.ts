@@ -292,6 +292,11 @@ export interface CostRecord {
    * in none of the binary's totals and in no figure here, and whether it was billed is unknown.
    */
   readonly cutShort: readonly string[];
+  /**
+   * The calls with a response cut off that the figures count with what it started with: what it
+   * had written when it was cut is in none, so the cost is a lower bound for these too.
+   */
+  readonly cutCounted?: readonly string[];
 }
 
 function names(value: unknown, what: string): readonly string[] {
@@ -346,6 +351,9 @@ export function costRecord(value: unknown): CostRecord {
     lowerBound,
     unpriced: unpriced(line.reconciliation),
     cutShort: cutShort(line.not_in_binary_totals_billing_unknown),
+    ...(line.cut_short_in_binary_totals === undefined
+      ? {}
+      : { cutCounted: cutShort(line.cut_short_in_binary_totals) }),
   };
 }
 

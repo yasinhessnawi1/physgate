@@ -122,15 +122,15 @@ describe("a drawing to sign off reads in one line, its safety unfolded", () => {
     const host = drawingPage();
     const over = host.querySelector(".pg-queue-records-only");
     expect(over?.textContent).toBe(
-      "The run is over: a decision here is recorded and changes nothing in the run.",
+      "The run is over and nothing in it changes. Your approval signs this drawing off for release.",
     );
     expect(over?.closest("details")).toBeNull();
-    // The approve button says it records only, and the line under the buttons that a rejection
+    // The approve button says it signs the drawing off, and the line under the buttons that a rejection
     // must say why; neither is folded.
     const approve = [...host.querySelectorAll(".pg-queue-actions button")].find((b) =>
       b.textContent.startsWith("Approve"),
     );
-    expect(approve?.textContent).toContain("records only");
+    expect(approve?.textContent).toContain("sign off");
     expect(approve?.closest("details")).toBeNull();
     const rule = [...host.querySelectorAll(".pg-queue-decide .pg-panel-note")].find((p) =>
       p.textContent.includes("a rejection must say why"),
