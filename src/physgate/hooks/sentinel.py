@@ -223,27 +223,33 @@ def _frozen_experiment_paths(config: ConfigView) -> list[str]:
     return out
 
 
-#: What the two rare paths import beyond an ordinary hook: the validation library,
-#: the state package, the role register a proposal's owner is looked up in (with the
-#: reading loader and the exceptions it brings), and the standard library they bring
-#: with them. An ordinary hook no longer loads any of it, so the halt record would
-#: never see it; the first hook finds these files without importing them instead
-#: (finding the exceptions' file imports their package, whose initialiser imports
-#: nothing). A test runs
-#: both rare paths and fails if either loads a file under the installation that
-#: this list leaves out, so a new import upstream cannot slip past it.
+#: What the rare paths (a store change, a node proposal, the completion declaration and a
+#: dispute) import beyond an ordinary hook: the validation library, the state package, the
+#: modules a declaration and a dispute are read with, the role register an owner is looked up
+#: in (with the reading loader and the exceptions it brings), and the standard library they
+#: bring with them. An ordinary hook no longer loads any of it, so the halt record would never
+#: see it; the first hook finds these files without importing them instead (finding a module
+#: inside a package imports that package, whose initialiser imports nothing). A test runs every
+#: rare path and fails if one loads a file under the installation that this list leaves out,
+#: so a new import upstream cannot slip past it.
 LAZY_MODULES = (
     "pydantic", "pydantic_core", "annotated_types", "typing_extensions", "typing_inspection",
     "physgate.state", "physgate.unit_spelling", "physgate.roles", "physgate.knowledge",
-    "physgate.orchestrator.exceptions",
+    "physgate.orchestrator.exceptions", "physgate.flags", "physgate.reviewers", "physgate.series",
+    "physgate.orchestrator.budget", "physgate.orchestrator.common",
+    "physgate.orchestrator.declaration", "physgate.orchestrator.dispute",
+    "physgate.orchestrator.followed", "physgate.orchestrator.managed",
+    "physgate.orchestrator.plan", "physgate.orchestrator.protocols",
+    "physgate.orchestrator.trajectory",
     "_bisect", "_bz2", "_compression", "_contextvars", "_csv", "_datetime", "_decimal",
     "_lzma", "_opcode", "_osx_support", "_random", "_sha2", "_socket", "_struct", "_uuid",
     "_weakrefset", "_zoneinfo", "array", "ast", "base64", "binascii", "bisect", "bz2", "calendar",
     "contextvars", "copy", "csv", "dataclasses", "datetime", "decimal", "dis", "email",
-    "fractions", "importlib", "inspect", "ipaddress", "linecache", "locale", "lzma", "math",
-    "ntpath", "numbers", "opcode", "pathlib", "platform", "quopri", "random", "select", "selectors",
-    "shutil", "socket", "string", "struct", "sysconfig", "tempfile", "textwrap", "threading",
-    "token", "tokenize", "urllib", "uuid", "weakref", "zipfile", "zlib", "zoneinfo",
+    "fractions", "getpass", "importlib", "inspect", "ipaddress", "linecache", "locale", "lzma",
+    "math", "ntpath", "numbers", "opcode", "pathlib", "platform", "quopri", "random", "secrets",
+    "select", "selectors", "shutil", "socket", "string", "struct", "sysconfig", "tempfile",
+    "textwrap", "threading", "token", "tokenize", "urllib", "uuid", "weakref", "zipfile", "zlib",
+    "zoneinfo",
 )  # fmt: skip
 _CODE_SUFFIXES = (".py", ".so", ".pyd")
 
