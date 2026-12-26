@@ -221,6 +221,15 @@ def test_an_edit_is_checked_on_the_content_it_would_leave(config: SessionConfig)
     )
 
 
+def test_a_proposal_in_a_folder_beneath_the_proposals_is_refused(config: SessionConfig) -> None:
+    # The commit reads only the files that lie directly in the folder.
+    good = node("electrical.driver")
+    for name in ("sub/electrical.driver.json", "a/b/electrical.driver.json"):
+        assert graph.NOT_IN_THE_FOLDER in _write(config, name, good)
+    assert _write(config, "sub/../electrical.driver.json", good) == "allow"
+    assert _write(config, "./electrical.driver.json", good) == "allow"
+
+
 def test_a_notebook_edit_into_the_proposals_is_refused(config: SessionConfig) -> None:
     target = Path(config.worktree) / graph.PROPOSALS_DIR / "x.ipynb"
     hook_input = HookInput.model_validate(
