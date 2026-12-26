@@ -49,7 +49,8 @@ from physgate.build.guide.writer import tables as writer_tables
 from physgate.build.guide.writer.actions import _MADE, _SAID, Making, Told, made, sticking, tool_for
 from physgate.build.guide.writer.actions import _lines as action_lines
 from physgate.build.guide.writer.catalogue import CATALOGUE
-from physgate.build.guide.writer.places import Described, _name_of
+from physgate.build.guide.writer.places import _name_of
+from physgate.build.guide.writer.references import Described
 from physgate.build.guide.writer.tables import Torque
 
 BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
