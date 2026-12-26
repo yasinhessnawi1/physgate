@@ -228,8 +228,10 @@ _VALUE_OPTIONS = {
     "symbolic-ref": frozenset({"-m"}),
 }
 #: The short options of each subcommand whose value may follow in the same word (``-mtext``).
+#: ``commit -u`` takes its value there and nowhere else (``-uno`` lists no new files), so it is
+#: here and not above: the word after it is read as an option.
 _VALUE_LETTERS = {
-    "commit": "mFCctS", "merge": "mFsXS", "push": "o", "branch": "u", "pull": "sXSjo",
+    "commit": "mFCctSu", "merge": "mFsXS", "push": "o", "branch": "u", "pull": "sXSjo",
 }  # fmt: skip
 _HEAD_MOVERS = {"checkout", "switch", "symbolic-ref"}
 #: Subcommands that push: ``send-pack`` and ``http-push`` are the plumbing under ``push``.
