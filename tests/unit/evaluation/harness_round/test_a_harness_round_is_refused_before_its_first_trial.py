@@ -296,7 +296,10 @@ def test_a_model_that_spends_nothing_in_the_round_is_held_to_no_price(
     _pin(other, "reviewers.design", "claude-unpriced-1")
     _pin(other, "reviewers.mechanical", "claude-unpriced-1")
     driver = other.driver()
-    status, _ = run_round(other.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    try:
+        status, _ = run_round(other.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    except RoundError as refused:
+        raise AssertionError(f"the round spends nothing on the model: {refused}") from refused
     assert status in {"done", "done_without_caps"} and len(driver.decomposed) == 2
 
 
