@@ -193,7 +193,7 @@ def stand_in_binary(monkeypatch: pytest.MonkeyPatch, *streams: str) -> Binary:
 
     monkeypatch.setattr(decompose, "claude_binary", lambda: BINARY)
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: VERSION)
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     return binary
 
 
@@ -208,7 +208,7 @@ def config_of(roles: tuple[str, ...] = DOMAIN_ROLES, **overrides: Any) -> RunCon
 
 
 def the_run_s_call(config: RunConfig) -> MakeCall:
-    """The run's own decomposition call with its configuration and a dummy credential bound."""
+    """The call as the command makes it, its configuration and a dummy credential bound."""
 
     def make_call(brief: str, *, workdir: Path, prompt: str, session_id: str) -> decompose.Outcome:
         return decompose.call(
@@ -219,6 +219,7 @@ def the_run_s_call(config: RunConfig) -> MakeCall:
             credential=Credential(mode="api_key", secret=SECRET),
             prompt=prompt,
             session_id=session_id,
+            sketch=True,
         )
 
     return make_call

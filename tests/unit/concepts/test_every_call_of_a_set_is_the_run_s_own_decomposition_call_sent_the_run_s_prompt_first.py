@@ -1,11 +1,12 @@
 """Every call of a set is the run's own decomposition call, sent the run's prompt first.
 
-A set makes its calls through ``decompose.call``, unchanged, so each answer is judged by the
-validator a run's plan is judged by, and each stream is written, redacted and sealed as a run's
-is. What the binary is given on its standard input is, for the first call, the prompt a run's
-first call is sent for the same brief and parameters, byte for byte (the library section
-included); for each later call, those same bytes and then one sentence, which names the earlier
-validated alternatives by their modules, roles and interface nodes and nothing else of them.
+A set makes its calls through ``decompose.call``, so each answer is judged by the validator a run's
+plan is judged by, all but how a module's directory is written, and each stream is written,
+redacted and sealed as a run's is. What the binary is given on its standard input is, for the first
+call, the prompt a run's first call is sent for the same brief and parameters, byte for byte (the
+library section included); for each later call, those same bytes and then one sentence, which names
+the earlier validated alternatives by their modules, roles and interface nodes and nothing else of
+them.
 
 The package spawns nothing itself and holds no validator of its own: read from its source.
 """

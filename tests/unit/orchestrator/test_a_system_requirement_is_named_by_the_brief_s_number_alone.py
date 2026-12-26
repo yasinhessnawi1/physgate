@@ -183,7 +183,7 @@ def test_the_call_sends_the_schema_and_the_prompt_of_its_own_brief(
     )
     monkeypatch.setattr(decompose, "claude_binary", lambda: "/nonexistent/claude")
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: "2.1.272")
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     decompose.call(
         brief,
         config=make_config(models=models),

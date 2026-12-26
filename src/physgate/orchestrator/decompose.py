@@ -21,9 +21,12 @@ store, and records the run.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
+import re
+import signal
 import subprocess
 import uuid
 from collections import Counter
@@ -143,6 +146,7 @@ from physgate.orchestrator.record import (
 )
 from physgate.orchestrator.repair import quoted
 from physgate.orchestrator.run_config import RunConfig
+from physgate.orchestrator.stop_signals import track
 from physgate.orchestrator.trajectory import Seal, seal, through_first_result
 from physgate.orchestrator.usage_limit import UsageLimit, session_end
 from physgate.reviewers.contract import criterion_words, issued_criteria
@@ -175,7 +179,8 @@ def interface_contract(node_id: str) -> str:
 #: knowledge files and its specification. The smallest turn budget any recorded run has
 #: given a session is 80, and 20 contracts keep that preamble to a quarter of it; the
 #: recorded plans have held one or two interface nodes. Checked as a plan problem, not put
-#: on the schema, so the schema the decomposition call is sent stays as it was.
+#: on the schema, so the schema the decomposition call is sent stays as it was; a plan refused
+#: for it alone is asked for once more, told the bound (:func:`form_problems`).
 MAX_INTERFACE_NODES = 20
 
 
@@ -366,11 +371,13 @@ def schema_refusal(stdout: str) -> str | None:
     return None
 
 
-def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
+def plan_problems(
+    plan: Plan, roles: Sequence[str], brief: str, *, sketch: bool = False
+) -> list[str]:
     """Everything wrong with a schema-valid plan that the schema cannot say.
 
     ``roles`` are the run's, and ``brief`` the brief the plan was made from: a system
-    requirement is held to the criteria the brief numbers.
+    requirement is held to the criteria the brief numbers. ``sketch`` is as for :func:`judge`.
     """
     found: list[str] = []
     names = [m.name for m in plan.modules]
@@ -407,11 +414,6 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
             if _overlap(one, other):
                 found.append(f"module directories {one} and {other} overlap")
     ids = [n.id for n in plan.interface_nodes]
-    if len(ids) > MAX_INTERFACE_NODES:
-        found.append(
-            f"the plan has {len(ids)} interface nodes; at most {MAX_INTERFACE_NODES} are "
-            "allowed, since every session reads every contract before it works"
-        )
     if len(set(ids)) != len(ids):
         found.append("two interface nodes share an id")
     owners = {m.role for m in plan.modules}
@@ -420,6 +422,49 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
             found.append(f"node {node.id!r} is not an interface node")
         if node.owner_role not in owners:
             found.append(f"interface node {node.id!r} is owned by a role no module has")
+    return (
+        found
+        + form_problems(plan, sketch=sketch)
+        + _declared_problems(plan)
+        + _cross_cutting_problems(plan, roles)
+        + _integration_problems(plan, roles, brief)
+        + _component_problems(plan, roles)
+    )
+
+
+#: A module directory as every reader of a run takes it: names joined by single slashes, none
+#: beginning with a dot or a hyphen. The plan's form admits more (a slash at the end, two in a
+#: row, a ``.`` part), which git reads as the same place and the readers pass over.
+_PLAIN_DIRECTORY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
+
+
+def form_problems(plan: Plan, *, sketch: bool = False) -> list[str]:
+    """What is wrong with how ``plan`` is written, which its designer can put right once told.
+
+    A module directory not written plainly, more interface nodes than a run may hold, and an
+    interface quantity whose name is nearly a relation's own. A plan refused for these alone is
+    asked for once more, told each (:func:`judge`): nothing before the answer says these rules.
+    A ``sketch`` is not held to the first: it is never asked for again, and no run reads its
+    directories.
+    """
+    found: list[str] = []
+    for module in () if sketch else plan.modules:
+        if _PLAIN_DIRECTORY.fullmatch(module.module_dir):
+            continue
+        plain = str(PurePosixPath(module.module_dir))
+        write = f"; write it as {plain}" if _PLAIN_DIRECTORY.fullmatch(plain) else ""
+        found.append(
+            f"module {module.name!r} has the directory {module.module_dir!r}; a module's directory "
+            "is names joined by single slashes, with none at its end and no name that begins with "
+            f"a dot or a hyphen{write}"
+        )
+    if len(plan.interface_nodes) > MAX_INTERFACE_NODES:
+        found.append(
+            f"the plan has {len(plan.interface_nodes)} interface nodes; at most "
+            f"{MAX_INTERFACE_NODES} are allowed, since every session reads every contract before "
+            "it works"
+        )
+    for node in plan.interface_nodes:
         # The same rule the hook and the apply step hold a session's proposal to: a name
         # that shadows a relation's quantity steps out of the relation without saying so.
         # The plan is written straight into the store, so the check is made here.
@@ -428,13 +473,7 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
                 f"interface node {node.id!r} names {name!r}, which shadows {relation!r}, a "
                 "quantity a relation reads; it is written under the catalogue's name"
             )
-    return (
-        found
-        + _declared_problems(plan)
-        + _cross_cutting_problems(plan, roles)
-        + _integration_problems(plan, roles, brief)
-        + _component_problems(plan, roles)
-    )
+    return found
 
 
 def _declared_problems(plan: Plan) -> list[str]:
@@ -718,10 +757,12 @@ def catalogue_sentence() -> str:
     Every name the catalogue holds, in its kinds' order, so the prompt names what the gate
     checks and nothing else. The sentences after it are the naming rule, held by the prompt
     alone: no plan check refuses a node's name for added words, since a node of part masses and
-    no total is an honest plan, and a refusal there halts the run at its first step after a paid
-    call. They say what the gate does with such a name: it joins no relation and no range by
-    name, and where the added words are the catalogue's closed qualifier words, listed from it,
-    its unit, its sign and its kind's definitional bound are read as the quantity's.
+    no total is an honest plan. Only a name within two letters of a relation's quantity
+    (``gear_ratio_1``) is refused, as a misspelling, and the call made once more, told why
+    (:func:`form_problems`). They say what the gate does with such a name: it joins no relation
+    and no range by name, and where the added words are the catalogue's closed qualifier words,
+    listed from it, its unit, its sign and its kind's definitional bound are read as the
+    quantity's.
     """
     names: dict[str, list[str]] = {}
     for name, entry in QUANTITIES.items():
@@ -1320,7 +1361,7 @@ def replan_prompt(
     )
 
 
-#: The fixed sentence the one retry's prompt adds, where a plan's unit was refused.
+#: The fixed sentence the one retry's prompt adds, where the designer is told the refusal.
 RETRY_SENTENCE = (
     "The plan answered to the prompt above was refused, for the reason below, and nothing of it "
     "was kept. Give the plan again with that corrected. The brief and the rules above are "
@@ -1339,8 +1380,9 @@ def retry_prompt(
 ) -> str | None:
     """What the one retry of a call is sent: ``prompt`` as it was, or with why a unit was refused.
 
-    A plan refused for an interface unit (:data:`UNIT_REFUSAL_HEAD`), or for a module that
-    implements another's design put before it (:data:`ORDER_REFUSAL_HEAD`), is a refusal the
+    A plan refused for an interface unit (:data:`UNIT_REFUSAL_HEAD`), for how it is written
+    (:data:`FORM_REFUSAL_HEAD`), or for a module that implements another's design put before it
+    (:data:`ORDER_REFUSAL_HEAD`), is a refusal the
     designer corrects only if told: its retry is sent the prompt the refused call was sent
     (``prompt``, or the brief's own where that is ``None``), then the refusal's exact text, which
     names the node, the quantity, the unit and the spelling to write, or the two modules and the
@@ -1350,7 +1392,7 @@ def retry_prompt(
     ``parts`` is as the refused call's own prompt took it, so the brief's prompt rebuilt here
     asks for the components, and carries the library's section, exactly when the first did.
     """
-    told = (UNIT_REFUSAL_HEAD, ORDER_REFUSAL_HEAD)
+    told = (UNIT_REFUSAL_HEAD, FORM_REFUSAL_HEAD, ORDER_REFUSAL_HEAD)
     if refused.cause != "schema_refused" or not refused.detail.startswith(told):
         return prompt
     first = (
@@ -1570,6 +1612,7 @@ def judge(
     parts: bool = False,
     lost: str | None = None,
     accept_misorder: bool = False,
+    sketch: bool = False,
 ) -> tuple[FailureCause | None, str, Plan | None, str | None, int]:
     """Decide from the result object whether the call produced a usable plan.
 
@@ -1582,6 +1625,8 @@ def judge(
     ``lost`` is what the binary said in the stream it could not save, if anything
     (:func:`~physgate.orchestrator.budget.writes_lost`): a call that ended as a finished
     one and said so gives no plan, under its own cause.
+    ``sketch`` is a plan no run starts from, whose call is never made again: how its module
+    directories are written is not held (:func:`form_problems`); every other rule is.
     """
     end = classify_session_end(result, exit_code=exit_code, stopped_at_wall_clock=timed_out)
     turns = int((result or {}).get("num_turns") or 0)
@@ -1639,9 +1684,13 @@ def judge(
     except UnitSpellingError as exc:
         # A schema-stage refusal: the call is made once more, as for the binary's own refusal.
         return "schema_refused", str(exc), None, seen_model, turns
-    problems = plan_problems(plan, roles, brief)
+    problems = plan_problems(plan, roles, brief, sketch=sketch)
     if problems:
-        return "invalid_plan", "; ".join(problems), None, seen_model, turns
+        said = "; ".join(problems)
+        if problems == form_problems(plan, sketch=sketch):
+            # Nothing else is wrong: a schema-stage refusal, as a unit's is.
+            return "schema_refused", f"{FORM_REFUSAL_HEAD}{said}", None, seen_model, turns
+        return "invalid_plan", said, None, seen_model, turns
     misordered = None if accept_misorder else order_refusal(plan, roles)
     if misordered is not None:
         # A schema-stage refusal as a unit's is: the call is made once more, told why.
@@ -1652,6 +1701,9 @@ def judge(
 #: How the refusal of a plan's interface unit begins: the node and the quantity follow. The
 #: binary's own refusal of an answer never begins so.
 UNIT_REFUSAL_HEAD = "interface node "
+#: How the refusal of a plan for how it is written alone begins (:func:`form_problems`): each
+#: problem follows. The binary's own never begins so.
+FORM_REFUSAL_HEAD = "the plan is not written as a run holds one: "
 #: How the refusal of a plan that puts a module before the module whose design it implements
 #: begins: the two modules and the design's nodes follow. The binary's own never begins so.
 ORDER_REFUSAL_HEAD = "the plan puts module "
@@ -1818,6 +1870,7 @@ def call(
     prompt: str | None = None,
     session_id: str | None = None,
     accept_misorder: bool = False,
+    sketch: bool = False,
 ) -> Outcome:
     """Make one decomposition call, isolated, as session ``session_id``, and judge what came back.
 
@@ -1828,6 +1881,7 @@ def call(
     therefore the first call's prompt whatever the run does with a rejected plan; the
     answer is judged against ``brief`` either way. ``accept_misorder`` is set for the call made once
     more after a refusal, which accepts a plan the order check would refuse (:func:`judge`).
+    ``sketch`` is set for a call whose plan no run starts from (:func:`judge`).
     """
     binary = claude_binary()
     reported = binary_version(binary)
@@ -1871,28 +1925,20 @@ def call(
     # Read only after the call ended on its own: one stopped at its clock may have left a
     # process that writes the log again, so nothing of it is read then.
     observed: ObservedTraffic | None = None
-    ended = False
+    ended = logged = False
     try:
-        done = subprocess.run(
+        done = run_call(
             argv,
             cwd=workdir / "cwd",
             env=env,
-            # On stdin, not as an argument: one argument is capped at 128 KiB on Linux.
             input=sent,
-            capture_output=True,
-            text=True,
-            # The bytes the binary is given are the prompt's UTF-8, whatever the locale: the
-            # digest the record keeps is of these.
-            encoding="utf-8",
-            check=False,
             timeout=config.bounds.session_wall_clock_s,
+            login_dir=workdir / "config",
         )
         stdout, exit_code, timed_out = done.stdout, done.returncode, False
         ended = True
     except subprocess.TimeoutExpired as exc:
-        raw = exc.stdout or b""
-        stdout = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-        exit_code, timed_out = None, True
+        stdout, exit_code, timed_out = partial_output(exc), None, True
     finally:
         # The credential, and every file named like the log (which may hold it), are removed
         # whichever way the call ended, a failure to start included; each step runs whatever
@@ -1902,6 +1948,7 @@ def call(
         finally:
             try:
                 if ended:
+                    logged = os.path.lexists(workdir / DEBUG_LOG)
                     observed = read_debug_log(
                         workdir / DEBUG_LOG,
                         flags_off_by_setting=flags_off_by_setting(reported, env),
@@ -1936,6 +1983,7 @@ def call(
         parts=parts,
         lost=writes_lost(stdout),
         accept_misorder=accept_misorder,
+        sketch=sketch,
     )
     limit: UsageLimit | None = None
     if cause == "api_error":
@@ -1953,7 +2001,10 @@ def call(
     changed = drift(workdir / "config", system_before)
     seen = traffic_refusal(observed, reported) if observed is not None else None
     if seen is not None:
-        changed = f"{changed}; {seen}" if changed else seen
+        if changed is None and never_answered(cause, answered, logged=logged):
+            detail = f"{detail}; {seen}"
+        else:
+            changed = f"{changed}; {seen}" if changed else seen
     if changed is not None:
         cause, detail, plan, limit = "managed_settings_changed", changed, None, None
     return Outcome(
@@ -1976,6 +2027,66 @@ def call(
         prompt_bytes=len(sent_bytes),
         usage_limit=limit,
     )
+
+
+def run_call(
+    argv: list[str], *, cwd: Path, env: dict[str, str], input: str, timeout: float, login_dir: Path
+) -> subprocess.CompletedProcess[str]:
+    """Run a planning call's binary to its end: the decomposition's, and a restart's re-plan.
+
+    The binary leads a process group of its own and is held for a stop signal of the run's
+    (:func:`~physgate.orchestrator.stop_signals.track`), its login file in ``login_dir`` with it,
+    as every role session is: a stop that lands while it runs ends it and its group and removes
+    the file. Stopped at its clock, or by anything raised while it is waited on, its whole group
+    is killed and it is reaped before this raises: nothing of it is left running.
+
+    Raises:
+        subprocess.TimeoutExpired: ``timeout`` seconds passed; it holds what was written.
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        # On stdin, not as an argument: one argument is capped at 128 KiB on Linux.
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        # The bytes the binary is given are the prompt's UTF-8, whatever the locale: the digest
+        # the record keeps is of these.
+        encoding="utf-8",
+        start_new_session=True,
+    )
+    track(process, login_dir)
+    # Closes the pipes on the way out, whichever way that is.
+    with process:
+        try:
+            stdout, stderr = process.communicate(input, timeout=timeout)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def partial_output(stopped: subprocess.TimeoutExpired) -> str:
+    """What a call stopped at its clock had written: bytes, though its output is read as text."""
+    raw = stopped.stdout or b""
+    return raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+
+
+def never_answered(cause: str | None, answered: frozenset[str], *, logged: bool) -> bool:
+    """Whether a call ended for ``cause`` before any model answered it, and left no debug log.
+
+    A binary that ends early leaves no log, and a missing one reads as a catalog not seen off
+    (:func:`read_debug_log`) though nothing says it was served. Such a call has no answer to
+    refuse for it: it keeps the cause it ended for, which :func:`traffic_refusal`'s words would
+    hide. With a log there (``logged``) the call is refused for what the log says or leaves out,
+    and one a model answered is refused whatever else is wrong with it, since an answer refused
+    by the schema is asked for again.
+    """
+    return cause is not None and not logged and not answering_models(answered)
 
 
 def traffic_refusal(observed: ObservedTraffic, claude_version: str) -> str | None:

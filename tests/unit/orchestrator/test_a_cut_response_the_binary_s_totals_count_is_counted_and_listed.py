@@ -357,7 +357,7 @@ def test_the_plan_call_that_retried_after_a_cut_response_is_not_refused(
 
     monkeypatch.setattr(decompose, "claude_binary", lambda: "/nonexistent/claude")
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: "2.1.272")
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     monkeypatch.setattr(decompose, "traffic_refusal", lambda *a, **k: None)
     monkeypatch.setattr(decompose, "drift", lambda *a, **k: None)
     try:
