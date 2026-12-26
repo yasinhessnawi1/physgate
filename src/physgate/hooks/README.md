@@ -155,8 +155,9 @@ without calling the Write tool. So the shell is covered twice.
    redirected into one whatever the command. It finds paths in globs, `~` and
    `$VAR`, after a `cd`, inside `dd of=…` and `python -c "open('…')"`. A reader
    carrying a flag that writes (`git diff --output`, `find -fprint`, `tree -o`,
-   `less -o`, `rg --pre`, …), run together with others (`tree -ao`) or shortened
-   (`file --comp`) too, is a writer. It is deliberately coarse, because a
+   `rg --pre`, …), run together with others (`tree -ao`) or shortened
+   (`file --comp`) too, is a writer. `less`, and `more`, which is the same
+   program on macOS, is a reader only with a short list of options. It is deliberately coarse, because a
    shell cannot be modelled completely.
 2. **After the call, and before the next one**, the sentinel compares every
    protected path's `lstat` signature (type, mode, device, inode, size,
@@ -167,7 +168,9 @@ without calling the Write tool. So the shell is covered twice.
      kept of a file the session may not read (the held-out tier, a withheld run
      record): a change to one is found by its digest, nothing is put back, and
      every later call is refused. A folder in the way that was closed is opened,
-     and gets its recorded mode back at the end. One path that cannot be put back
+     and gets its recorded mode back at the end. Nothing is written, moved or given
+     a mode through a link that stands above it, and what such a link leads to is
+     never taken for the path. One path that cannot be put back
      keeps no other from it, nor does a root whose way down is now a link: the
      rest is put back and logged, and then the call is refused, as is every later
      one while the path is not back (for the link, to the session's end);
@@ -196,8 +199,14 @@ shells read too differently (`\c` in `$'…'`, a zero step, a ksh command
 string), and a `cd` through a value set at run time, is refused. A call whose
 working directory is not absolute is refused. A test puts every such construct
 through each shell installed and holds the layer to checking every word the
-shell produces. What the shell runs from inside a double-quoted string (backticks as well as
-`$(…)`) or an arithmetic expansion is parsed as the command it is, a `&` after a
+shell produces. A command line is read twice, and what either reading finds is judged: once ending a
+string or a substitution at the first character that could end it, and once by the
+shell's own rules for comments, here-documents and `case` inside one. So what the shell
+runs from inside a double-quoted string (backticks as well as `$(…)`) or an arithmetic
+expansion is parsed as the command it is, and a line that bash and zsh split in
+different places is refused. A test with fixed seeds has each installed shell run random
+lines and holds the reading to seeing every command that ran; it shows no more than the
+shapes it makes. A `&` after a
 `( … )` sends that whole group to the background, `coproc` is a background job,
 and zsh's `>! file` writes `file`. A quoted `$` is a literal character, a word whose written
 prefix is already inside a root is judged by that prefix, a variable that could
@@ -234,7 +243,9 @@ watched `none` there is no second layer, so those forms reach it: a recorded
 residual of the same-user kind. One more residual underlies all of these: the
 rules here are lists (the readers and their write options, the constructs
 followed or refused), and a list of what a command may do can never be complete.
-That, not any one form, is why the OS layer exists. **This list is the honest
+That, not any one form, is why the OS layer exists. The put-back has a residual of its own:
+it looks at a path and then acts on it, so a process still running beside the hook could put a
+link in between. **This list is the honest
 boundary of what parsing alone can claim.** A further difference between how this layer and a
 shell read a command is added here, not patched in the parser: the OS layer is
 the closing layer (below). The bypass suite runs fifty attempts
@@ -264,7 +275,8 @@ protected:
   or by copying or moving a directory into place, names nothing these hooks
   can see.
 - **Reads** are denied for the held-out tier, the answer keys, review material,
-  the harness checkout, every session's own files (its credentials and these
+  the harness checkout and the installed package these hooks run from (the rest of
+  that installation stays readable: the reaper runs on its interpreter), every session's own files (its credentials and these
   hooks' records), the queue's decisions file, and the series outbox: whole on
   macOS; on Linux every record an earlier command wrote, unless the command that
   wrote it kept a copy (it can read it back, and link or copy it elsewhere).
