@@ -12,6 +12,8 @@ import fcntl
 import importlib
 import json
 import os
+import shutil
+import signal
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -1340,6 +1342,80 @@ def test_nothing_is_put_back_beneath_a_link_above_a_root_in_the_worktree(root: P
     assert (elsewhere / "gate" / "check.py").read_text() == "someone else's\n"
     assert (elsewhere / "gate" / "other.py").exists() and _quarantine(root) == []
     assert not (elsewhere / "gate" / "bounds" / "table.csv").exists()
+
+
+def _held_with_a_link_above_the_gate(root: Path, elsewhere: Path) -> SessionConfig:
+    """A session under way whose gate's parent folder has become a link to ``elsewhere``."""
+    here = worktree_identity(str(root / "worktree"))
+    config = _config(root).model_copy(update={"worktree_identity": here})
+    assert _check(root, config, name="SessionStart") == "allow"
+    above = (root / GATE).parent
+    if elsewhere.exists():
+        above.rename(root / "moved")
+    else:
+        shutil.copytree(above, elsewhere)
+        shutil.rmtree(above)
+    above.symlink_to(elsewhere)
+    return config
+
+
+def test_a_shut_folder_behind_a_link_above_a_root_ends_the_put_back(root: Path) -> None:
+    # It is opened by nothing, so looking again would never end, and a hook that hangs puts
+    # nothing back and logs nothing.
+    elsewhere = root / "elsewhere"
+    (elsewhere / "gate").mkdir(parents=True)
+    config = _held_with_a_link_above_the_gate(root, elsewhere)
+    (elsewhere / "gate").chmod(0)
+
+    def too_long(*_: object) -> None:
+        pytest.fail("the put-back did not end")
+
+    before = signal.signal(signal.SIGALRM, too_long)
+    signal.alarm(20)
+    try:
+        with pytest.raises(OSError, match="is a link"):
+            _check(root, config)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+        shut = (elsewhere / "gate").stat().st_mode & 0o777
+        (elsewhere / "gate").chmod(0o755)
+    assert shut == 0
+
+
+def test_a_folder_that_cannot_be_opened_keeps_no_other_path_from_its_put_back(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _started(root)
+    bounds = root / GATE / "bounds"
+    set_mode = sentinel._set_mode
+
+    def some(path: str, mode: int) -> None:
+        if path.endswith("bounds"):
+            raise PermissionError(1, "Operation not permitted", path)
+        set_mode(path, mode)
+
+    monkeypatch.setattr(sentinel, "_set_mode", some)
+    (root / GATE / "check.py").write_text("CHECK = False\n")
+    bounds.chmod(0)
+    try:
+        with contextlib.suppress(OSError):
+            _check(root)
+    finally:
+        bounds.chmod(0o755)
+    assert (root / GATE / "check.py").read_text() == "CHECK = True\n"
+
+
+def test_the_same_bytes_behind_a_link_above_a_root_are_not_taken_for_the_root(root: Path) -> None:
+    # What the link leads to can be changed later: it never becomes what is compared against.
+    config = _held_with_a_link_above_the_gate(root, root / "elsewhere")
+    for _ in range(2):
+        with pytest.raises(OSError, match="is a link"):
+            _check(root, config)
+    gate = str(root / GATE)
+    whats, paths = zip(*_decisions(root), strict=True)
+    assert whats == ("unrestorable", "unrestorable")
+    assert all(gate in told and f"{gate}/check.py" in told for told in paths)
 
 
 def test_a_path_left_wrong_without_an_error_is_on_record_when_another_raises(

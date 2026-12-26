@@ -1247,10 +1247,14 @@ class _Directories:
                 and was.signature[0] == "dir"
                 and was.signature[1] & _LISTED == _LISTED
             ]
-            if not shut:
-                return found
+            opened = False
             for path in shut:
-                self.open(path)
+                # One that cannot be opened keeps no other path from its put-back: what is wrong
+                # in it is told when that path is come to.
+                with contextlib.suppress(OSError):
+                    opened = self.open(path) or opened
+            if not opened:
+                return found  # nothing new to see: looking again would never end
 
     def close(self) -> None:
         """Give every recorded directory its recorded mode, deepest first.
@@ -1415,6 +1419,8 @@ def _revert(
         """Put one path back; whether anything was done to it."""
         was, now = recorded.get(path), current.get(path)
         named = here(path)
+        if was is not None and was.signature == now:
+            return False
         if not directories.real(path):
             raise OSError(errno.ELOOP, THROUGH_A_LINK, named)
         if now is None:
@@ -1430,8 +1436,6 @@ def _revert(
             if was is not None:
                 _restore_entry(named, was, state, sealed, path)
             return True
-        if was.signature == now:
-            return False
         if now[0] == "file":
             if path in sealed and file_digest(named) == was.digest:
                 # Its bytes are what they were; only its mode can have moved.
@@ -1491,6 +1495,11 @@ def _revert(
             and not _is_as_recorded(here(path), after[path], entry)
         ):
             failed.append(path)
+        elif path in after and after[path] != entry.signature and not directories.real(path):
+            # What a link above it leads to is not the path, whatever it holds: it can be changed
+            # there later, so it never becomes what the next call compares with.
+            failed.append(path)
+            continue
         if path in after:
             base["revert"][path] = [list(after[path]), entry.digest, entry.link]
     if errors is not None:
