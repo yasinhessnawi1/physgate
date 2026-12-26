@@ -3,11 +3,13 @@
 The helper is loaded from its file as the tool environment's interpreter loads it, and given a
 stand-in ``kicad-cli`` on its search path that writes what the real program writes (a JSON
 report, a netlist with its date and source, a parts list, a PDF) and exits as told. Read here:
-the program's exit code is the number it was; the findings are counted by severity and by type
-over all of them and listed up to a bound, each text cut; the report's date, the netlist's date
-and its source are set so one platform repeats the bytes; the parts list asks for the fixed
-fields; every file is named by name, size and sha256; nothing in an answer is a truth value or
-a judgement's name; and a missing program, a bad name or a file that is no schematic is refused.
+the program's exit code is the number it was; a file an earlier call left is never answered as
+this call's; a module named by a relative path is written into like any other; the findings are
+counted by severity and by type over all of them and listed up to a bound, each text cut; the
+report's date, the netlist's date and its source are set so one platform repeats the bytes; the
+parts list asks for the fixed fields; every file is named by name, size and sha256; nothing in
+an answer is a truth value or a judgement's name; and a missing program, a bad name or a file
+that is no schematic is refused.
 The real program is the integration test's.
 """
 
@@ -77,6 +79,8 @@ if os.environ.get("FAKE_PLACES") and args[:1] == ["sch"]:
 if args == ["--version"]:
     print("10.0.8"); sys.exit(0)
 out = args[args.index("-o") + 1]
+if os.environ.get("FAKE_SILENT", "none") in args:
+    sys.exit(3)  # as the real program ends on a schematic it cannot load: no file, exit code 3
 if args[:2] == ["sch", "erc"]:
     with open(out, "w") as f:
         f.write(open(os.environ["FAKE_REPORT"]).read())
@@ -230,7 +234,72 @@ def test_the_exports_are_named_by_size_and_digest_with_dates_and_source_set(
     bom = next(call for call in calls if call[:3] == ["sch", "export", "bom"])
     assert bom[bom.index("--fields") + 1] == "Reference,Value,Footprint,${QUANTITY},${DNP}"
     assert bom[bom.index("--labels") + 1] == "Reference,Value,Footprint,Quantity,DNP"
+    # A part that is not fitted never shares a line with fitted ones of its value and footprint.
+    assert bom[bom.index("--group-by") + 1] == "Value,Footprint,${DNP}"
     assert _truth_values(found) == []
+
+
+def test_a_rules_check_that_wrote_nothing_is_refused_and_never_answered_with_an_earlier_report(
+    circuit: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module, schematic = _module(tmp_path)
+    _canned(monkeypatch, tmp_path, _report([]))
+    assert circuit.rules_check(schematic, module, "board")["exit_code"] == 0
+    monkeypatch.setenv("FAKE_SILENT", "erc")
+    raised = _raised(lambda: circuit.rules_check(schematic, module, "board"))
+    assert type(raised).__name__ == "HelperRefusedError", raised
+    assert "wrote no report" in str(raised) and "exit code was 3" in str(raised), raised
+    # Nor does the earlier report stay behind to be read as this schematic's.
+    assert not (module / "exports" / "board.erc.json").exists()
+
+
+@pytest.mark.parametrize("silent", ["netlist", "bom"])
+def test_an_export_that_was_not_written_is_refused_and_never_answered_with_an_earlier_one(
+    circuit: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, silent: str
+) -> None:
+    module, schematic = _module(tmp_path)
+    assert len(circuit.exports(schematic, module, "board")["exports"]) == 2
+    monkeypatch.setenv("FAKE_SILENT", silent)
+    raised = _raised(lambda: circuit.exports(schematic, module, "board"))
+    assert type(raised).__name__ == "HelperRefusedError", raised
+    assert "not written" in str(raised), raised
+
+
+def test_a_module_named_by_a_relative_path_is_written_into_like_any_other(
+    circuit: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module, schematic = _module(tmp_path)
+    _canned(monkeypatch, tmp_path, _report([_finding(1)]))
+    wanted = [circuit.rules_check(schematic, module, "board"),
+              circuit.exports(schematic, module, "board")["exports"]]  # fmt: skip
+    for path in (module / "exports").iterdir():
+        path.unlink()
+    monkeypatch.chdir(module)
+    found = [_raised(lambda: circuit.rules_check("board.kicad_sch", ".", "board"))]
+    assert found == [None]
+    assert wanted == [circuit.rules_check("board.kicad_sch", ".", "board"),
+                      circuit.exports("board.kicad_sch", ".", "board")["exports"]]  # fmt: skip
+
+
+def test_a_link_where_an_export_goes_is_replaced_and_never_written_through(
+    circuit: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module, schematic = _module(tmp_path)
+    _canned(monkeypatch, tmp_path, _report([]))
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    (module / "exports").mkdir()
+    for suffix in (".erc.json", ".net", ".csv"):
+        (module / "exports" / f"board{suffix}").symlink_to(victim)
+    circuit.rules_check(schematic, module, "board")
+    circuit.exports(schematic, module, "board")
+    assert victim.read_text(encoding="utf-8") == "kept"
+    assert not any(path.is_symlink() for path in (module / "exports").iterdir())
+    # A folder in a report's place is refused in words, as it cannot be cleared.
+    (module / "exports" / "board.erc.json").unlink()
+    (module / "exports" / "board.erc.json").mkdir()
+    raised = _raised(lambda: circuit.rules_check(schematic, module, "board"))
+    assert type(raised).__name__ == "HelperRefusedError", raised
 
 
 def test_a_link_at_a_fixed_place_in_the_temporary_directory_is_neither_followed_nor_written(
