@@ -217,6 +217,26 @@ def test_a_change_made_with_the_move_is_put_back_and_on_record_beside_it(root: P
     ]
 
 
+def test_a_file_changed_behind_the_link_hides_nothing(root: Path) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    above, settings = root / WORKTREE / "src" / "physgate", root / SETTINGS
+    _moved_behind_a_link(above, root / "moved")
+    (root / GATE).write_text("CHECK = False\n")
+    settings.write_text("forged\n")
+    told = sentinel.MOVED_BEHIND_A_LINK.format(paths=above)
+    assert _check(root, config) == told
+    assert settings.read_text() == "{}\n"
+    assert _decisions(config) == [
+        ("put back", [str(settings)]),
+        ("unrestorable", [str(root / GATE)]),
+        ("anchor not held", [str(above)]),
+    ]
+    above.unlink()
+    (root / "moved").rename(above)
+    assert _check(root, config) == told
+
+
 def _linked_from_the_start(root: Path) -> SessionConfig:
     """A repository whose ``src`` is a link to a folder beside the work, from the start."""
     (root / WORKTREE / "src").rename(root / "shared")
@@ -343,6 +363,12 @@ def test_no_link_is_looked_for_against_a_record_that_names_none(root: Path) -> N
     _moved_behind_a_link(root / WORKTREE / "src", root / WORKTREE / "moved")
     assert _check(root, config) == "allow"
     assert _decisions(config) == []
+    # A file changed behind it is refused as before, and only as long as it is not right again.
+    (root / GATE).write_text("CHECK = False\n")
+    for _ in range(2):
+        with pytest.raises(OSError, match="is a link"):
+            _check(root, config)
+    assert [decision for decision, _ in _decisions(config)] == ["unrestorable", "unrestorable"]
 
 
 GOOD: dict[str, object] = {"form": 1, "folders": ["/"], "links": []}

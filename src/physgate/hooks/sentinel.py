@@ -2197,6 +2197,20 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                 _event(config, hook_input, "unrestorable", [show(p) for p in failed])
             _event(config, hook_input, "anchor not held", [shown])
             return refuse(base["halted"])
+        # After the put-back: a link inside another root is moved aside by it, and is gone.
+        links = _new_links(made)
+        if failure is not None and links:
+            # The link is why, or will be: it is told by name, and to the session's end.
+            show = _namer(config, state.apart, base)
+            shown_links = [show(p) for p in links]
+            base["halted"] = MOVED_BEHIND_A_LINK.format(paths=", ".join(shown_links))
+            state.save(base)
+            if put_back:
+                _event(config, hook_input, "put back", [show(p) for p in put_back])
+            if failed:
+                _event(config, hook_input, "unrestorable", [show(p) for p in failed])
+            _event(config, hook_input, "anchor not held", shown_links)
+            return _keyed(refuse(base["halted"]), show)
         if failure is not None:
             # The record stays as it was, so the next call tries again and is refused as long as
             # the path is not back; what was put back, and what was not, is on record before this
@@ -2207,8 +2221,6 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             if failed:
                 _event(config, hook_input, "unrestorable", [show(p) for p in failed])
             raise failure
-        # After the put-back: a link inside another root is moved aside by it, and is gone.
-        links = _new_links(made)
         journals_changed, appended = _check_journals(base, state)
         records_changed = _check_records(base)
         node_findings = _check_nodes(base)
