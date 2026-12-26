@@ -82,6 +82,7 @@ from physgate.orchestrator.managed import (
     SessionManaged,
     stricter_only,
 )
+from physgate.orchestrator.packages import InstalledPackage
 from physgate.orchestrator.plan import (
     PLAN_MAX_SCALE,
     Components,
@@ -2688,6 +2689,13 @@ class InstallChecked(_Event):
     action: Literal["checked", "built"]
     seconds: Annotated[float, Field(ge=0)]
     entries: Annotated[int, Field(ge=0)]
+    #: Every package the installation holds, with its version, read from the installation: on the
+    #: run's first such line alone, which every later command's installation is held to. Left out
+    #: of every later line, and of a line written before the list was recorded, whose run is held
+    #: to none, so each keeps its bytes.
+    packages: Annotated[tuple[InstalledPackage, ...], Field(min_length=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class OsLayerChecked(_Event):
@@ -3195,6 +3203,14 @@ def parse_events(data: bytes, *, log: str) -> list[Event]:
         CorruptEventLogError: as :func:`read_events`.
     """
     return _events_of(data, log)
+
+
+def first_install(events: Iterable[Event]) -> InstallChecked | None:
+    """The run's first installation line, the one place its packages are listed; ``None`` if none.
+
+    A list on any later line is not the run's: no command writes one there.
+    """
+    return next((event for event in events if isinstance(event, InstallChecked)), None)
 
 
 def _events_of(source: Path | bytes, log: str) -> list[Event]:

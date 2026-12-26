@@ -60,6 +60,29 @@ def test_manifest_and_trace_print_the_run_s_manifest_id(
     assert traced["manifest_id"] == manifest_id and len(traced["sessions"]) == 2
 
 
+def test_manifest_says_how_many_packages_the_run_recorded_and_nothing_where_it_recorded_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = run_of(tmp_path)
+    argv = ["manifest", "--run-dir", str(run)]
+    without = printed(capsys, argv)
+    assert "packages_recorded" not in without
+    log = run / "events.jsonl"
+    last = json.loads(log.read_text().splitlines()[-1])
+    line = {key: last[key] for key in ("ts", "run_id", "gate_mode")} | {
+        "seq": last["seq"] + 1,
+        "kind": "install_checked",
+        "path": "/i",
+        "action": "checked",
+        "seconds": 0.1,
+        "entries": 1,
+        "packages": [{"name": name, "version": "1"} for name in ("physgate", "pint")],
+    }
+    with log.open("a") as out:
+        out.write(json.dumps(line) + "\n")
+    assert printed(capsys, argv)["packages_recorded"] == 2
+
+
 def test_cost_prints_its_line_and_appends_it_to_the_trend(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
