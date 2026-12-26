@@ -20,7 +20,9 @@ writes are refused as the other ways to write a ref are.
 Only commands are matched, never text: the parser hands over each simple
 command, including those inside substitutions, subshells and ``sh -c``, and a
 check looks at a command only when git is in command position. A document or a
-commit message that names a forbidden flag is text and passes.
+commit message that names a forbidden flag is text and passes. One name is looked for in
+every word of a command that does more than read: ``GIT_CONFIG``, since a variable of that
+name sets any configuration, in more ways than can be listed.
 
 A git that another program runs is still a command: behind a reserved word
 (``{``, ``if``, ``then``, ``!``), behind a program that runs its arguments
@@ -49,6 +51,8 @@ from physgate.hooks.shell import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from physgate.hooks.views import ConfigView, InputView
 
 FORCE_PUSH = (
@@ -72,6 +76,16 @@ ROLE_GIT_VARIABLE = (
     "HOME, XDG_CONFIG_HOME, GIT_DIR or another repository variable): a role runs no git, and "
     "the value would hold for whatever ran git later in the same shell."
 )
+GIT_CONFIG_NAMED = (
+    "This command names a GIT_CONFIG variable, which can set any git configuration, so it is "
+    "refused. Use git config, or git -c. To write the name in a commit message, put the message "
+    "in a file and use git commit -F."
+)
+SECTION_RENAMED = (
+    "Renaming a git configuration section into pull, push, remote or branch is refused: "
+    "keys set under another name would come into force. Set the keys themselves with git config."
+)
+_GIT_CONFIG_VARIABLE = "GIT_CONFIG"
 #: Variables that tell git where its user configuration file is. A ``GIT_CONFIG*`` variable
 #: sets keys or names a file outright.
 _CONFIG_HOME_VARIABLES = frozenset({"HOME", "XDG_CONFIG_HOME"})
@@ -231,8 +245,8 @@ _CONFIG_ONLY_READS = ("--get", "--get-all", "--get-regexp", "--unset", "--unset-
 _CONFIG_WITH_VALUE = (
     *("--file", "--blob", "--type", "--default", "--value", "--url", "--comment"),
 )
-#: The sections a renamed section may not become, by the refusal each one's keys would meet.
-_RENAMED_INTO = {"remote": FORCE_PUSH, "push": FORCE_PUSH, "pull": REBASE, "branch": REBASE}
+#: The sections a renamed section may not become, beside ``core`` (:func:`_config_changes_exec`).
+_RENAMED_INTO = frozenset({"remote", "push", "pull", "branch"})
 #: The forbidden long options, each matched spelt out or abbreviated (``_names``).
 _SKIP_HOOKS_LONG = ("--no-verify",)
 _FORCE_PUSH_LONG = (
@@ -360,30 +374,28 @@ def _sets_push_config(assigned: list[str]) -> bool:
     )
 
 
-def _sets_rebase_config(assigned: list[str]) -> bool:
-    """Whether a ``GIT_CONFIG*`` variable names a key that makes a pull rebase.
+def _names_git_config(cmd: SimpleCommand) -> bool:
+    """Whether ``cmd`` holds the name of a ``GIT_CONFIG*`` variable and is no plain reader.
 
-    The key alone is enough: its value stands in a variable of its own, which another command
-    may set.
+    Such a variable sets any key, and the key, its number and its value each stand in one of
+    their own, which another command may set, add to, or put together. So the name is enough,
+    in whatever word it stands, and in every word a brace pattern becomes. A reader's own words
+    are left: ``grep GIT_CONFIG`` looks for it.
     """
-    return any(
-        w.split("=", 1)[0].startswith("GIT_CONFIG") and _REBASE_CONFIG.search(w.lower())
-        for w in assigned
+    argv = unwrap(cmd.argv)
+    offset = len(cmd.argv) - len(argv)
+    texts = [*cmd.assignments, *cmd.argv]
+    texts += [text for become in cmd.alternatives.values() for text in become or ()]
+    if not any(_GIT_CONFIG_VARIABLE in text for text in texts):
+        return False
+    from physgate.hooks.shell_paths import _only_reads  # only where the name was met
+
+    set_before = [*cmd.assignments, *cmd.argv[:offset]]
+    return (
+        any(_GIT_CONFIG_VARIABLE in text for text in set_before)
+        or not argv
+        or not _only_reads(argv)
     )
-
-
-def _sets_unknown_config(assigned: list[str]) -> bool:
-    """Whether a ``GIT_CONFIG*`` variable that names a key takes it from what only a run knows.
-
-    Or adds to what the variable holds: the key is then written in no one place.
-    """
-    for word in assigned:
-        name, _, value = word.partition("=")
-        if name.startswith(("GIT_CONFIG_KEY", "GIT_CONFIG_PARAMETERS")) and (
-            name.endswith("+") or "$" in value or "`" in value
-        ):
-            return True
-    return False
 
 
 def _opaque_env(argv: tuple[str, ...]) -> bool:
@@ -522,10 +534,8 @@ def check_command(
         return FORCE_PUSH
     if role and (reason := _role_environment_refusal(assigned)):
         return reason
-    if _sets_rebase_config(assigned):
-        return REBASE
-    if _sets_unknown_config(assigned):
-        return DYNAMIC_GIT
+    if position == "command" and _names_git_config(cmd):
+        return GIT_CONFIG_NAMED
     argv = unwrap(cmd.argv)
     offset = len(cmd.argv) - len(argv)
     if role and seen and _opaque_env(cmd.argv[: offset + 1]):
@@ -568,8 +578,8 @@ def check_command(
         return HOOK_CONFIG
     if sub == "config" and any(_PUSH_CONFIG.search(w.lower()) for w in rest):
         return FORCE_PUSH
-    if sub == "config" and (reason := _renames_a_section(rest)):
-        return reason
+    if sub == "config" and _renames_a_section(rest):
+        return SECTION_RENAMED
     if sub == "commit" and any(_short_cluster_has(sub, f, "n") for f in flags):
         return SKIP_HOOKS
     if sub in _PUSHERS and (
@@ -604,7 +614,7 @@ def _pulls_by_rebasing(globals_: list[str], sub: str, rest: list[str], flags: li
     ``git pull --rebase`` and ``-r`` with any value but a false one; ``pull.rebase``,
     ``branch.<name>.rebase`` and ``branch.autoSetupRebase`` set true, by ``-c`` for any command
     or by ``git config``. Reading or removing such a key, or setting it false, is neither.
-    (A ``GIT_CONFIG*`` variable that names one is refused before: :func:`_sets_rebase_config`.)
+    (A ``GIT_CONFIG*`` variable is refused before, whatever it names: :func:`_names_git_config`.)
     """
     for word in globals_:
         key, eq, value = word.removeprefix("-c").partition("=")
@@ -643,16 +653,14 @@ def _config_only_reads(rest: list[str]) -> bool:
     return False
 
 
-def _renames_a_section(rest: list[str]) -> str | None:
-    """Why a ``git config`` that renames a section is refused, or ``None``.
+def _renames_a_section(rest: list[str]) -> bool:
+    """Whether a ``git config`` renames a section into one whose keys this rule watches.
 
     A key set in a section of any name comes into force once the section is renamed into the one
     git reads it in, and neither command names the key.
     """
     words = [w.lower() for w in rest]
-    if not _is_a_rename(words):
-        return None
-    return _RENAMED_INTO.get(words[-1].split(".", 1)[0])
+    return _is_a_rename(words) and words[-1].split(".", 1)[0] in _RENAMED_INTO
 
 
 def _is_a_rename(words: list[str]) -> bool:
@@ -719,7 +727,9 @@ def _config_changes_exec(rest: list[str]) -> bool:
     return _is_a_rename(words) and any(w.split(".", 1)[0] == "core" for w in words)
 
 
-def _found_in(cmd: SimpleCommand, position: str) -> list[tuple[SimpleCommand, str]]:
+def _found_in(
+    cmd: SimpleCommand, position: str, split: Callable[[str], list[SimpleCommand]] = parse
+) -> list[tuple[SimpleCommand, str]]:
     """Commands ``cmd`` runs that the parser did not hand over, each with how it was found.
 
     The string a shell found among another program's words runs (``timeout 5 sh -c '…'``),
@@ -754,7 +764,7 @@ def _found_in(cmd: SimpleCommand, position: str) -> list[tuple[SimpleCommand, st
                 strings.append(arg.split("=", 1)[1])
                 break
     for text in strings:
-        found += [(c, "command") for c in parse(text)]
+        found += [(c, "command") for c in split(text)]
     inner = "runner" if head in _RUNNERS or position == "runner" else "text"
     for k in range(1, len(argv)):
         word = command_key(argv[k]).removeprefix("=")
