@@ -175,7 +175,16 @@ without calling the Write tool. So the shell is covered twice.
      never taken for the path. One path that cannot be put back
      keeps no other from it, nor does a root whose way down is now a link: the
      rest is put back and logged, and then the call is refused, as is every later
-     one while the path is not back (for the link, to the session's end);
+     one while the path is not back (for the link, to the session's end). A place in
+     a root where writing is allowed is that root's alone: another root that lies in
+     it is watched like any other. A folder above a root that was moved, with a link
+     left in its place, holds the same files, so the link is looked for by itself: one
+     that was not there at the session's first hook, or led elsewhere then, is
+     reported at once, and the session is refused to its end.
+     The record says in one field how it was made. One without the field was made
+     by an older version and is read the old way: every allowed place counts for
+     every root, and no link is looked for. One whose field is unknown or damaged
+     is refused, and nothing is put back;
    - `journal` (the graph store): the journal's existing bytes must be
      unchanged; appends are the orchestrator's, and the store's own staleness
      guard refuses one that was not; node files must hold what the journal

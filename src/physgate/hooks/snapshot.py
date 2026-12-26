@@ -25,7 +25,8 @@ it that this walk does not enter and does not record — the same carve-out
 ``exceptions`` (``knowledge/staging/`` inside the otherwise wholly protected
 ``knowledge/``). An excluded path is skipped whole, directory or file: nothing
 beneath it is walked, signed, recorded, or restored, so a legitimate write
-there is invisible to this module, not merely untouched by it.
+there is invisible to this module, not merely untouched by it. It is the root's
+own: another root that lies there is walked all the same.
 
 **No byte is kept of a file the session may not read.** The kept bytes lie in the
 session's hook state directory, and a copy is one more place to read a file from. So
@@ -44,7 +45,7 @@ import stat
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
     from typing import Any
 
 Signature = tuple[str, int, int, int, int, int, int, int]
@@ -295,18 +296,19 @@ class BlobStore:
 def record(
     roots: list[str],
     blobs: BlobStore,
-    exclude: Sequence[str] = (),
+    exclude: Mapping[str, Sequence[str]],
     sealed: Callable[[str], bool] | None = None,
 ) -> dict[str, Entry]:
-    """Everything under ``roots`` except ``exclude``, every file's bytes kept in one pack.
+    """Everything under ``roots``, every file's bytes kept in one pack.
+
+    ``exclude`` names, for a root, what the walk of that root alone leaves out.
 
     A file ``sealed`` names has its digest taken and no byte kept: it can be told to have
     changed, and never put back from here.
     """
     found: dict[str, tuple[Signature, str | None]] = {}
-    excluded = _exclusions(exclude)
     for root in roots:
-        for path, st in walk(root, excluded):
+        for path, st in walk(root, exclude.get(root, ())):
             sig = signature(st)
             found[path] = (sig, os.readlink(path) if sig[0] == "link" else None)
     files = [p for p, (sig, _) in found.items() if sig[0] == "file"]

@@ -198,17 +198,18 @@ def test_the_same_directory_reached_through_a_linked_parent_is_still_the_worktre
     outside_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The parent renamed away and a link to it left at its path: the worktree's path still leads
-    # to the very directory recorded, so its own files read and write there, and nothing else is
-    # reached that the session could not reach before.
+    # to the very directory recorded, so the check of its identity finds nothing. The call is
+    # refused all the same: the sentinel reports a link left above a protected folder.
     s = installed("role-hooks-only", outside_tmp, monkeypatch)
     worktree = s.worktree
     parent = worktree.parent
     moved = parent.with_name(parent.name + "-moved")
     os.rename(parent, moved)
     os.symlink(moved, parent)
-    code, said, _ = s.hooks.write("Write", str(worktree / "kept.txt"))
-    assert code == 0, said
     assert not runtime.worktree_moved(s.hooks.config)
+    code, said, _ = s.hooks.write("Write", str(worktree / "kept.txt"))
+    assert code != 0 and sentinel.MOVED_BEHIND_A_LINK.format(paths=parent) in said, said
+    assert runtime.WORKTREE_MOVED not in said
 
 
 @pytest.mark.parametrize("kind", ("role-in-the-layer", "role-hooks-only"))

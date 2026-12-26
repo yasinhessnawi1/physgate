@@ -41,6 +41,14 @@ class PlaceApartError(HookError, ValueError):
     """
 
 
+class RecordFormError(HookError, ValueError):
+    """The sentinel's record says it was made in a way this code does not know, or says it badly.
+
+    A record that says nothing of how it was made is an older one, and is read as one. One that
+    says something else is never taken for it: the call is refused, and nothing is put back.
+    """
+
+
 class LabelKeyError(HookError, ValueError):
     """What is at the key's name in the place apart is not a key the sentinel can use.
 
