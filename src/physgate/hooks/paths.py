@@ -92,6 +92,7 @@ from physgate.hooks.reasons import (
     HARNESS_TEMPS_REASON,
     HELD_OUT_REASON,
     HOME_CLAUDE_REASON,
+    HOOK_CODE_REASON,
     HOOK_STATE_REASON,
     OUTSIDE_REVIEW_REASON,
     REVIEW_MATERIAL_REASON,
@@ -565,6 +566,15 @@ def _rules(absolute: str, config: ConfigView, *, writing: bool, shell: bool = Fa
                 )
             ):
                 return root.reason
+        # Nor, last, the package the hooks run from, where it is installed outside the checkout:
+        # it is a whole copy of the harness, and is kept from a session's file tools as the
+        # checkout is, and from its commands where no OS layer runs.
+        if (
+            config.profile in ("role", "baseline")
+            and not (shell and config.os_layer)
+            and _reaches(absolute, config.installation.package_dir, chain)
+        ):
+            return HOOK_CODE_REASON
         return None
     for root in sorted(config.protected_roots, key=_asked_last):
         reached = _reaches(absolute, root.path, chain) or (
@@ -639,9 +649,10 @@ def read_refused(path: str, config: ConfigView) -> bool:
     """
     # The run's session directories are kept from a session for what the other sessions keep
     # there; the session's own files there (its settings, its home's git configuration) are read
-    # by no other session, so their kept bytes need no seal. Nor does the harness checkout's: it
-    # is kept from a session for what its library would teach, not as a secret, and the sentinel
-    # needs its trusted bytes to put a changed file there back. This is the sentinel's question,
+    # by no other session, so their kept bytes need no seal. Nor do the harness checkout's, nor
+    # those of the package the hooks run from, which may lie in the checkout: both are kept from a
+    # session for what their library would teach, not as a secret, and the sentinel needs the
+    # checkout's trusted bytes to put a changed file there back. This is the sentinel's question,
     # not a session's: the session's read is refused all the same. It exempts only a path the
     # checkout alone holds: :func:`_rules` asks the checkout after every other root, so one nested
     # in it answers first with its own reason (and the installer refuses a run's withheld places
@@ -657,7 +668,7 @@ def read_refusal(path: str, config: ConfigView) -> str | None:
     """
     for spelling in dict.fromkeys((path, os.path.realpath(path))):
         reason = _rules(spelling, config, writing=False)
-        if reason not in (None, SESSIONS_REASON, HARNESS_REASON):
+        if reason not in (None, SESSIONS_REASON, HARNESS_REASON, HOOK_CODE_REASON):
             return reason
     return None
 

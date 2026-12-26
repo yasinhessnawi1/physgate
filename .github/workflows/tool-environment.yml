@@ -266,18 +266,20 @@ jobs:
 
       - name: Stand-ins for a board's devices
         # A runner has no board, and its own serial ports are not this user's to open. So
-        # the null device is given a node under each name the OS layer denies on Linux (five
-        # kinds of serial port, a HID node, a USB node), which every user can open: outside
+        # the null device is given a node under each name the OS layer denies on Linux (eight
+        # kinds of serial port, a name in the directory of stable names, a HID node, a USB
+        # node), which every user can open: outside
         # the OS layer a session's program opens each, and inside the layer nothing does.
         # Nothing is fetched.
         run: |
-          sudo mkdir -p /dev/bus/usb/909
+          sudo mkdir -p /dev/bus/usb/909 /dev/serial/by-id
           for node in /dev/ttyACM7 /dev/ttyUSB7 /dev/ttyS77 /dev/ttyAMA7 /dev/rfcomm7 \
+            /dev/ttyGS7 /dev/ttyTHS7 /dev/ttymxc7 /dev/serial/by-id/board7 \
             /dev/hidraw7 /dev/bus/usb/909/001; do
             sudo mknod --mode=666 "$node" c 1 3
             : < "$node" && echo "the stand-in $node opens here"
           done
-          sudo chmod 755 /dev/bus /dev/bus/usb /dev/bus/usb/909
+          sudo chmod 755 /dev/bus /dev/bus/usb /dev/bus/usb/909 /dev/serial /dev/serial/by-id
 
       # ---- the half that tests: nothing below this line reaches the network ------------
       - name: How a step below runs with no network

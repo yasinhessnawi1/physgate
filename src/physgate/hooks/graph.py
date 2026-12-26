@@ -116,6 +116,10 @@ REFUSED = "This node proposal is refused ({reason}): {detail}"
 NOT_JSON = "a proposal is one whole node as a JSON object"
 MISNAMED = "a proposal file is named after the node it proposes: {name} holds {node_id}"
 NOTEBOOK = "a proposal is a JSON file, not a notebook"
+NOT_IN_THE_FOLDER = (
+    f"a proposal lies directly in {PROPOSALS_DIR}, and in no folder beneath it: only there is it "
+    "read when the work is committed"
+)
 SHELL_WRITE = (
     "Node proposals are written with the Write or Edit tool, so that the node can be checked "
     "before the file exists. A shell command may read a proposal only with a recognised "
@@ -586,6 +590,12 @@ def _file_tool(hook_input: InputView, config: ConfigView) -> Decision:
         return ALLOW
     if hook_input.tool_name == "NotebookEdit":
         return refuse(REFUSED.format(reason="invalid", detail=NOTEBOOK))
+    held = os.path.join(config.worktree, PROPOSALS_DIR)
+    if os.path.dirname(target).casefold() not in (
+        held.casefold(),
+        os.path.realpath(held).casefold(),
+    ):
+        return refuse(REFUSED.format(reason="invalid", detail=NOT_IN_THE_FOLDER))
     stem, suffix = os.path.splitext(os.path.basename(target))
     if suffix != ".json":
         return refuse(REFUSED.format(reason="invalid", detail=NOT_JSON))

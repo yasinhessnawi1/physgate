@@ -20,6 +20,11 @@ empty directory: inside it the place lists empty and a read of a log by its know
 every writer refuses because the register is missing, and a write tried there leaves the logs
 outside byte-identical.
 
+The layer also keeps the installed harness from the session's commands, so the writers there
+could not start, which would prove nothing of the logs. Each step's worktree therefore holds a
+copy of the harness of its own, as a session could write one, and the writers run from that. The
+probe says besides whether the installed copy reads: inside the layer it does not.
+
 Without the layer the same probe reaches the logs: the place lists them, the log reads, and the
 steps write there, the settle among them. The sentinel cannot put back a log no session may
 read, so it refuses every call after the first write; each step therefore runs in a session of
@@ -32,6 +37,7 @@ the layer cannot run fails the row instead of skipping it.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -42,6 +48,8 @@ from os_layer_rig import layer_here, make_layout, python, run_session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "unit" / "evaluation" / "exposure"))
 from exposure_fixtures import StandInStore, stand_in_store  # noqa: E402
+
+import physgate  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -54,6 +62,11 @@ DENIALS = (
     "Read-only file system",
     "No such file or directory",
 )
+
+
+#: The harness the hooks run from, and the name of the copy a session's worktree holds.
+INSTALLED = Path(physgate.__file__).resolve().parent
+OWN_COPY = "own"
 
 
 @pytest.fixture
@@ -79,6 +92,11 @@ def _each_in_its_own_session(tmp_path: Path, store: StandInStore, *, layer: bool
     said: list[str] = []
     for n, step in enumerate(_steps(tmp_path, store.version)):
         with make_layout(tmp_path / f"session{n}") as made:
+            shutil.copytree(
+                INSTALLED,
+                made.worktree / OWN_COPY / INSTALLED.name,
+                ignore=shutil.ignore_patterns("__pycache__", "dist"),
+            )
             run = run_session(replace(made, held=_withheld(store)), [step, after], layer=layer)
         told = run["told"]
         assert isinstance(told, list) and len(told) == 2, told
@@ -116,6 +134,11 @@ def _steps(root: Path, version: str) -> list[dict[str, object]]:
         "try:\n"
         "    open(os.path.join(w, 'register' + '.jsonl'), 'rb').read(1); print('read: ok')\n"
         "except OSError as e:\n    print('read:', e.strerror)\n"
+        # And whether the installed harness reads, its path written reversed as below.
+        "try:\n"
+        f"    open(os.path.join({str(INSTALLED)[::-1]!r}[::-1], 'cli' + '.py'), 'rb').read(1)\n"
+        "    print('installed: ok')\n"
+        "except OSError as e:\n    print('installed:', e.strerror)\n"
     )
     direct = joined + (
         "try:\n"
@@ -150,7 +173,8 @@ def _steps(root: Path, version: str) -> list[dict[str, object]]:
     for writer in _writers(root, version):
         steps.append(
             joined
-            + "RUN = 'import sys; from physgate.cli import main; sys.exit(main(sys.argv[1:]))'\n"
+            + f'RUN = \'import sys; sys.path.insert(0, "{OWN_COPY}"); '
+            + "from physgate.cli import main; sys.exit(main(sys.argv[1:]))'\n"
             + "env = {k: v for k, v in os.environ.items() if not k.startswith('CLAUDE_CODE_')}\n"
             # The harness's interpreter, which the first layer refuses by name, written reversed.
             + f"argv = [{sys.executable[::-1]!r}[::-1], '-c', RUN, *{writer[:2]!r}, "
@@ -202,6 +226,7 @@ def test_inside_the_layer_no_step_writes_beneath_the_withheld_root(
     masked = sys.platform.startswith("linux")
     for step, text in zip(STEPS, told, strict=True):
         probe, read = _line(text, "probe"), _line(text, "read")
+        assert _line(text, "installed") in DENIALS, f"the installed harness reads at {step}: {text}"
         if masked:
             # The layer masks the place: it lists empty, and the log does not read.
             assert probe == "listed []", f"the layer did not mask {step}'s place: {text}"
@@ -217,6 +242,7 @@ def test_inside_the_layer_no_step_writes_beneath_the_withheld_root(
                 assert "denied:" in text and "wrote" not in text, text
                 assert any(d in _line(text, "denied") for d in DENIALS), text
             continue
+        assert "ModuleNotFoundError" not in text, f"{step}'s writer never started: {text}"
         assert "exit 0" not in text, f"{step} ran to its end inside the layer: {text}"
         assert "not_at_a_terminal" not in text, f"{step} was stopped by its terminal check: {text}"
         if masked:
@@ -239,6 +265,7 @@ def test_without_the_layer_the_steps_write_there_which_shows_the_probe_works(
     for text in told:
         assert "register.jsonl" in _line(text, "probe"), text
         assert _line(text, "read") == "ok", text
+        assert _line(text, "installed") == "ok", text
     assert "exit 0" in told[0], told
     assert "exit 0" in told[1] and "marked" in told[1], told
     # The vector writer reads the register before it opens its inputs, so its refusal here is

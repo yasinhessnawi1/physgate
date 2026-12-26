@@ -29,6 +29,7 @@ decides what that means for it).
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 from collections.abc import Mapping
@@ -37,6 +38,9 @@ from physgate.hooks.exceptions import UndecidableError
 
 _SEPARATORS = ("&&", "||", "|&", ";;", ";", "|", "&", "\n", "(", ")")
 _REDIRECTS = ("<<<", "<<-", "&>>", "<<", ">>", ">|", "<>", "&>", ">&", "<&", ">", "<")
+#: The output redirections zsh also takes with a ``!`` right after them (``>! file``), which
+#: writes the file whatever ``noclobber`` says. bash reads the same ``!`` as the file's name.
+_FORCED_BY_ZSH = frozenset({">", ">>", "&>", "&>>", ">&"})
 #: Programs that run their arguments as a command.
 _RUNS_ITS_ARGUMENTS = {"env", "command", "exec", "nohup", "time", "builtin", "sudo", "nice"}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "mksh", "ksh93"}
@@ -49,6 +53,10 @@ SHELLS = frozenset(_SHELLS)
 #: ``{ git …; }``, ``if git …``, ``then git …``, ``! git …``, ``coproc git …``. ``function``
 #: is followed by the function's name before its body.
 _RESERVED_PREFIXES = {"{", "!", "if", "then", "elif", "else", "do", "while", "until", "coproc"}
+#: The builtins whose arguments may be an array's assignment: ``declare -a x=(a b)``.
+_DECLARERS = frozenset({"declare", "local", "typeset", "export", "readonly"})
+#: A word that ends where an array's words begin.
+_ARRAY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
 #: Unquoted text that the shell turns into other words: a glob, or a brace expansion.
 #: Quoted characters are blanked to NUL before this is matched, so they never count.
 _EXPANDS = re.compile(r"[*?\[]|\{[^{}]*(,|\.\.)[^{}]*\}")
@@ -150,7 +158,9 @@ class SimpleCommand:
 
 
 class _Builder:
-    __slots__ = ("alternatives", "dynamic", "expanding", "pending_redirect", "redirects", "words")
+    __slots__ = (
+        "alternatives", "dynamic", "expanding", "forced", "pending_redirect", "redirects", "words",
+    )  # fmt: skip
 
     def __init__(self) -> None:
         self.words: list[str] = []
@@ -159,6 +169,8 @@ class _Builder:
         self.alternatives: dict[int, tuple[str, ...] | None] = {}
         self.redirects: list[Redirect] = []
         self.pending_redirect: str | None = None
+        #: The redirection whose operator an unquoted ``!`` followed, until zsh's target is read.
+        self.forced: str | None = None
 
     def add(
         self,
@@ -170,7 +182,14 @@ class _Builder:
         if self.pending_redirect is not None:
             self.redirects.append(Redirect(self.pending_redirect, word, alternatives))
             self.pending_redirect = None
+            if self.forced is not None and word != "!":
+                # ``>!file``: a file named ``!file`` to bash, and ``file`` to zsh.
+                self._force(word[1:], alternatives and tuple(a[1:] for a in alternatives))
             return
+        if self.forced is not None:
+            # ``>! file``: written by zsh, and a word of the command to bash. It is both here,
+            # so a check judges it either way.
+            self._force(word, alternatives)
         if is_dynamic:
             self.dynamic.add(len(self.words))
         if expands:
@@ -179,19 +198,33 @@ class _Builder:
             self.alternatives[len(self.words)] = alternatives
         self.words.append(word)
 
-    def finish(self, background: bool) -> SimpleCommand | None:
+    def _force(self, word: str, alternatives: tuple[str, ...] | None) -> None:
+        """Record ``word`` as the file zsh writes for the redirection a ``!`` followed."""
+        assert self.forced is not None  # noqa: S101 - both callers have looked
+        self.redirects.append(Redirect(self.forced, word, alternatives))
+        self.forced = None
+
+    def finish(self, background: bool, exact: bool) -> SimpleCommand | None:
+        """The command, or ``None`` where there is none.
+
+        In the second reading (``exact``) an assignment behind a reserved word is one as well:
+        ``{ A=1 git …`` and ``if A=1 git …`` run ``git`` with ``A`` set.
+        """
         if self.pending_redirect is not None:
             msg = f"a redirection {self.pending_redirect!r} with no target"
             raise ShellSyntaxError(msg)
-        assignments: list[str] = []
-        i = 0
+        first = len(self.words) - len(_behind_reserved(self.words)) if exact else 0
+        i = first
         while i < len(self.words) and _is_assignment(self.words[i]):
-            assignments.append(self.words[i])
             i += 1
-        argv = tuple(self.words[i:])
-        dynamic = frozenset(n - i for n in self.dynamic if n >= i)
-        expanding = frozenset(n - i for n in self.expanding if n >= i)
-        alternatives = {n - i: b for n, b in self.alternatives.items() if n >= i}
+        assignments = self.words[first:i]
+        argv = (*self.words[:first], *self.words[i:])
+        # Where each word that stays stands in ``argv``.
+        now = {n: n if n < first else n - (i - first) for n in range(len(self.words))}
+        now = {n: at for n, at in now.items() if n < first or n >= i}
+        dynamic = frozenset(now[n] for n in self.dynamic if n in now)
+        expanding = frozenset(now[n] for n in self.expanding if n in now)
+        alternatives = {now[n]: b for n, b in self.alternatives.items() if n in now}
         if not argv and not assignments and not self.redirects:
             return None
         return SimpleCommand(
@@ -255,18 +288,344 @@ def _end_of_double(text: str, i: int) -> int:
     raise ShellSyntaxError(msg)
 
 
+#: The rare forms the second reading refuses. Each is one that shells, or this reader, end or run
+#: in different ways, and each can be written another way.
+TICKS_IN_QUOTES = "backticks inside double quotes: write $(...) there"
+COMMENT_INSIDE = "a comment inside a substitution"
+CASE_INSIDE = "a 'case' inside a substitution"
+ANSI_C_INSIDE = "a $'...' inside a ${...}"
+PID_AND_QUOTE = "$$ directly before a quote"
+QUOTE_IN_ARITHMETIC = "a single quote after a (( or a $((, where it may quote nothing"
+EMPTY_INSIDE = "a substitution with no command in it"
+BRACKET_AMONG_WORDS = "an unquoted ( among a command's words"
+COMMENT_OR_PATTERN = "a '#' inside a pattern or a [[ ]], a comment in some shells only"
+BRACE_AND_WORD = "a '{' at the start of a command with no space after it, a group in zsh only"
+CASE_WITHOUT_IN = "a 'case' whose 'in' is not on its line"
+
+
 def parse(command: str) -> list[SimpleCommand]:
     """Every simple command ``command`` would run, nested ones included.
 
+    The command is read twice, and what either reading finds is returned: a check refuses what
+    it would refuse in either. The first reading (:func:`first_reading`) ends a quoted string or
+    a substitution at the first character that could end it. The second follows the shell's own
+    rules for where each ends (:func:`_expansion_end`), and gives a word the text the command
+    would receive. It does not follow every form: it refuses the rare ones above. A line is read
+    from the left, so up to the first of them the reading is the shell's, and the form is met
+    where it stands, not where a misread quote left it.
+
     Raises:
-        ShellSyntaxError: the command cannot be split with confidence.
+        ShellSyntaxError: the command cannot be split with confidence, by either reading.
+    """
+    out = first_reading(command)
+    seen = {_as_told(c) for c in out}
+    again: list[SimpleCommand] = []
+    _parse_into(command, again, depth=0, exact=True)
+    if any(_as_told(c) not in seen for c in again):
+        # Whole and in its own order: a command is judged where the ones before it leave the
+        # shell, so one that only this reading finds says nothing alone.
+        out += again
+    return out
+
+
+def first_reading(command: str) -> list[SimpleCommand]:
+    """The commands the first reading of :func:`parse` finds, and no more.
+
+    For a rule that leaves a command nothing can split to others, and still has to look at one
+    that only the second reading refuses.
+
+    Raises:
+        ShellSyntaxError: this reading cannot split the command.
     """
     out: list[SimpleCommand] = []
     _parse_into(command, out, depth=0)
     return out
 
 
-def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
+def _refused(form: str) -> ShellSyntaxError:
+    return ShellSyntaxError(form)
+
+
+def _as_told(cmd: SimpleCommand) -> tuple[object, ...]:
+    """All a check can see of ``cmd``."""
+    return (
+        cmd.argv,
+        cmd.assignments,
+        tuple((r.op, r.target, r.alternatives, r.body, r.expands) for r in cmd.redirects),
+        cmd.dynamic,
+        cmd.background,
+        cmd.expanding,
+        tuple(sorted(cmd.alternatives.items())),
+    )
+
+
+def _starts_with(words: list[str], *kept: str | None) -> bool:
+    """Whether ``words`` are ``kept`` (``None``: any word), behind nothing but reserved words.
+
+    Each as it is written: a word with a quote in it is no reserved one.
+    """
+    first = len(words) - len(kept)
+    return (
+        first >= 0
+        and all(w in _RESERVED_PREFIXES or w == "time" for w in words[:first])
+        and all(k is None or w == k for w, k in zip(words[first:], kept, strict=True))
+    )
+
+
+def _behind_reserved(words: list[str]) -> list[str]:
+    """``words`` without the reserved words in front of them."""
+    return list(itertools.dropwhile(_RESERVED_PREFIXES.__contains__, words))
+
+
+#: A ``${…}`` that trims, replaces or changes case: in it a single quote quotes, also where the
+#: whole is in a double-quoted string.
+_PATTERN_FORM = re.compile(r"[\w@*#?!$-]+?(?:\[[^]]*\])?[#%/^,].*", re.DOTALL)
+#: What no arithmetic on one line holds: a ``#`` there follows the base of a number (``16#ff``).
+_NO_ARITHMETIC = re.compile(r"[;\n\\]|(?<![0-9A-Za-z_}$)`])#")
+#: What a backslash leaves of these in a backtick substitution, and with ``"`` in a string.
+_UNESCAPED = re.compile(r"\\([$`\\])")
+_UNESCAPED_QUOTED = re.compile(r"\\([$`\"\\])")
+
+
+def _expansion_end(text: str, i: int, quoted: bool) -> int:
+    """The index past the expansion that starts at ``i``, or past the one character there."""
+    if text[i] == "`":
+        return _backtick_end(text, i + 1) + 1
+    if text.startswith("$((", i):
+        close = _arithmetic_end(text, i + 3)
+        if close is not None:
+            return close
+        end = _substitution_end(text, i + 2)
+        if quoted and "\\\n" in text[i:end]:
+            msg = (
+                "a line continued in a quoted $((...) ...), which zsh ends there and bash does not"
+            )
+            raise ShellSyntaxError(msg)
+        return end + 1
+    if text.startswith("$(", i):
+        return _substitution_end(text, i + 2) + 1
+    if text.startswith("${", i):
+        return _parameter_end(text, i + 2, quoted) + 1
+    if text.startswith("$$", i):
+        if not quoted and text[i + 2 : i + 3] in ("'", '"'):
+            raise _refused(PID_AND_QUOTE)
+        return i + 2
+    return i + 1
+
+
+def _backtick_end(text: str, i: int) -> int:
+    """The index of the backtick that ends the substitution whose text starts at ``i``.
+
+    The first that is not escaped, whatever quotes or comments stand before it.
+    """
+    while i < len(text) and text[i] != "`":
+        i += 2 if text[i] == "\\" else 1
+    if i >= len(text):
+        msg = "an unterminated backtick"
+        raise ShellSyntaxError(msg)
+    return i
+
+
+def _string_end(text: str, i: int) -> int:
+    """The index of the quote that ends the double-quoted string whose text starts at ``i``."""
+    while i < len(text) and text[i] != '"':
+        if text[i] == "\\":
+            i += 2
+            continue
+        end = _expansion_end(text, i, quoted=True)
+        # In a ``$( … )`` the quoting starts anew, and a backtick there is as good as outside.
+        if text[i] == "`" or (text.startswith(("${", "$(("), i) and "`" in text[i:end]):
+            raise _refused(TICKS_IN_QUOTES)
+        i = end
+    if i >= len(text):
+        msg = "an unterminated double quote"
+        raise ShellSyntaxError(msg)
+    return i
+
+
+def _single_end(text: str, i: int) -> int:
+    """The index of the quote that ends the single-quoted string whose text starts at ``i``."""
+    end = text.find("'", i)
+    if end < 0:
+        msg = "an unterminated single quote"
+        raise ShellSyntaxError(msg)
+    return end
+
+
+def _parameter_end(text: str, i: int, quoted: bool) -> int:
+    """The index of the brace that ends the ``${`` whose text starts at ``i``."""
+    singles = not quoted or _PATTERN_FORM.fullmatch(text, i) is not None
+    while i < len(text) and text[i] != "}":
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == '"':
+            i = _string_end(text, i + 1) + 1
+        elif text[i] == "'" and singles:
+            i = _single_end(text, i + 1) + 1
+        elif text.startswith("$'", i):
+            raise _refused(ANSI_C_INSIDE)
+        elif text.startswith(("$$'", '$$"'), i):
+            raise _refused(PID_AND_QUOTE)
+        elif text[i] == "{":
+            msg = "a brace in a ${...}, which bash ends at the next closing brace and zsh does not"
+            raise ShellSyntaxError(msg)
+        else:
+            i = _expansion_end(text, i, quoted)
+    if i >= len(text):
+        msg = "a ${ with no closing brace"
+        raise ShellSyntaxError(msg)
+    return i
+
+
+def _arithmetic_end(text: str, i: int, loop: bool = False) -> int | None:
+    """The index past the two brackets that end the ``$((`` or ``((`` whose text starts at ``i``.
+
+    ``None`` where they do not stand together: that is no arithmetic. The shells then read
+    ``$((cmd) …)`` as a substitution that starts with a subshell. ``loop`` is for a ``for ((``,
+    whose three parts a ``;`` stands between.
+
+    Raises:
+        ShellSyntaxError: what stands between is no arithmetic that shells agree on. Each then
+            tries it as a subshell in a substitution, by rules of its own.
+    """
+    start, depth, squares = i, 0, 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == '"':
+            i = _string_end(text, i + 1) + 1
+        elif text[i] == "'":
+            raise _refused(QUOTE_IN_ARITHMETIC)
+        elif text[i] in "[]" or (text[i] == ")" and not depth and squares):
+            squares += 1 if text[i] == "[" else -1
+            if squares < 0 or text[i] == ")":
+                msg = "a square bracket without its other in a $((...)), which zsh runs as commands"
+                raise ShellSyntaxError(msg)
+            i += 1
+        elif text[i] == ")" and not depth:
+            if not text.startswith(")", i + 1):
+                return None
+            held = text[start:i].replace(";", " ") if loop else text[start:i]
+            if _NO_ARITHMETIC.search(held):
+                msg = "a $((...)) with a line break, a ';', a backslash or a comment in it"
+                raise ShellSyntaxError(msg)
+            return i + 2
+        elif text[i] in "()":
+            depth += 1 if text[i] == "(" else -1
+            i += 1
+        else:
+            i = _expansion_end(text, i, quoted=True)
+    return None
+
+
+def _substitution_end(text: str, i: int) -> int:
+    """The index of the bracket that ends the ``$(`` whose text starts at ``i``.
+
+    A quoted string and a here-document's body hold no bracket that counts. Nor does a comment or
+    a pattern of ``case``, and those are not looked for: what this ends inside or after one still
+    holds its start, and :func:`_parse_into` refuses it there.
+    """
+    depth = 0
+    heredocs: list[tuple[str, bool]] = []
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 2
+        elif c == ")" and not depth:
+            return i
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+            i += 1
+        elif c == "\n" and heredocs:
+            i = _past_bodies(text, i + 1, heredocs)
+            heredocs = []
+        elif text.startswith("<<", i) and not text.startswith("<<<", i):
+            opened = re.compile(r"<<(-?)[ \t]*([^\s;&|<>()]*)").match(text, i)
+            assert opened is not None  # noqa: S101 - it starts with the operator
+            heredocs.append((re.sub(r"['\"\\]", "", opened[2]), bool(opened[1])))
+            i = opened.end()
+        elif text.startswith("<<<", i):
+            i += 3
+        elif c == "'":
+            i = _single_end(text, i + 1) + 1
+        elif c == '"':
+            i = _string_end(text, i + 1) + 1
+        elif text.startswith("$'", i):
+            i = _end_of_ansi_c(text, i + 2) + 1
+        else:
+            i = _expansion_end(text, i, quoted=False)
+    msg = "no closing ')'"
+    raise ShellSyntaxError(msg)
+
+
+def _past_bodies(text: str, i: int, heredocs: list[tuple[str, bool]]) -> int:
+    """The index past the bodies of ``heredocs``, which start at ``i``.
+
+    A terminator the substitution's own bracket follows ends the last one too, as in bash.
+    """
+    for delimiter, strips_tabs in heredocs:
+        tabs = r"\t*" if strips_tabs else ""
+        ended = re.compile(rf"^{tabs}{re.escape(delimiter)}(\n|\Z|(?=\)))", re.MULTILINE)
+        found = ended.search(text, i)
+        if found is None:
+            msg = f"a heredoc whose terminator {delimiter!r} never comes"
+            raise ShellSyntaxError(msg)
+        i = found.end()
+    return i
+
+
+def _run_in_text(text: str, out: list[SimpleCommand], depth: int, *, string: bool) -> str:
+    """Parse what the shell runs in ``text``, and return ``text`` as the command would get it.
+
+    ``text`` is what a double-quoted string (``string``), a here-document, an arithmetic
+    expansion or a ``${…}`` holds. A substitution stays in what is returned as it is written,
+    since what it prints is not known.
+    """
+    escapes = _UNESCAPED_QUOTED if string else _UNESCAPED
+    kept = ""
+    i = 0
+    while i < len(text):
+        if text[i] == "\\":
+            pair = text[i : i + 2]
+            kept += "" if pair == "\\\n" else escapes.sub(r"\1", pair)
+            i += 2
+            continue
+        after = i + 2 if text.startswith("${", i) else _expansion_end(text, i, quoted=True)
+        _run_one(text[i:after], out, depth)
+        kept += text[i:after]
+        i = after
+    return kept
+
+
+def _run_one(piece: str, out: list[SimpleCommand], depth: int) -> None:
+    """Parse what the one expansion ``piece`` runs, if it is one that runs anything."""
+    if piece.startswith("$((") and _arithmetic_end(piece, 3) == len(piece):
+        _run_in_text(piece[3:-2], out, depth, string=False)
+        return
+    if len(piece) > 1 and piece[0] == "`":
+        script = _UNESCAPED.sub(r"\1", piece[1:-1])
+    elif piece.startswith(("$(", "<(", ">(")):
+        script = piece[2:-1]
+    else:
+        return
+    before = len(out)
+    _parse_into(script, out, depth + 1, exact=True, inside=True)
+    if len(out) == before:
+        raise _refused(EMPTY_INSIDE)
+
+
+def _parse_into(  # noqa: C901 - one branch per piece of syntax
+    text: str,
+    out: list[SimpleCommand],
+    depth: int,
+    exact: bool = False,
+    inside: bool = False,
+) -> None:
+    """Add the commands ``text`` runs to ``out``.
+
+    ``exact`` is the second reading of :func:`parse`; ``inside`` says that ``text`` is what a
+    substitution holds, and not a script of its own.
+    """
     if depth > 8:
         msg = "nesting too deep to follow"
         raise ShellSyntaxError(msg)
@@ -279,26 +638,83 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
     # Each ANSI-C quote in the word: where its bash reading sits, and every shell's reading.
     quotes: list[tuple[int, int, dict[str, str]]] = []
     heredocs: list[tuple[str, bool, bool, Redirect]] = []
+    after_group = False
+    # The rest is the second reading's. How many ``case`` are open, and the pattern of one: next
+    # (``due``), or under way. A pattern is no command, and its words are neither run nor opened.
+    cases, pattern = 0, ""
+    # The command's words as they are written, and where the one under way began.
+    spelt: list[str] = []
+    began = 0
+    # Whether an array's words are under way, and how many brackets are open in a ``[[ ]]``.
+    array, test = False, -1
     i = 0
 
     def end_word() -> None:
-        nonlocal word, word_dynamic, in_word, bare, quotes
+        nonlocal word, word_dynamic, in_word, bare, quotes, cases, pattern, test
         if in_word:
             alternatives = _alternatives(word, bare, quotes)
+            before = len(cmd.words)
             cmd.add(word, word_dynamic, _EXPANDS.search(bare) is not None, alternatives)
+            if len(cmd.words) > before:
+                spelt.append(text[began:i].replace("\\\n", ""))
+            opened = _behind_reserved(spelt)
+            if exact and not (pattern or array) and len(opened) == 1 and opened[0][:1] == "{":
+                raise _refused(BRACE_AND_WORD)
+            if exact and inside and _starts_with(spelt, "case"):
+                raise _refused(CASE_INSIDE)
+            if exact and _starts_with(spelt, "case", None, "in"):
+                word, in_word = "", False
+                end_command()
+                cases, pattern = cases + 1, "due"
+            elif cases and spelt == ["esac"] and pattern != "under way":
+                cases, pattern = cases - 1, ""
+            elif exact and _starts_with(spelt, "[["):
+                test = 0
+            elif spelt[-1:] == ["]]"] and not test:
+                test = -1
+                word, in_word = "", False
+                end_command()  # ``if [[ a ]] then b``: what follows is a command of its own
         word, word_dynamic, in_word, bare, quotes = "", False, False, "", []
 
     def end_command(background: bool = False) -> None:
         nonlocal cmd
         end_word()
-        done = cmd.finish(background)
+        if exact and _starts_with(spelt, "case", None):
+            raise _refused(CASE_WITHOUT_IN)
+        done = cmd.finish(background, exact)
         if done is not None:
             out.append(done)
             mine.append(done)
+        elif background and after_group and mine:
+            # ``( … ) &``: the bracket ended the group's last command, and the ``&`` sends the
+            # whole group to the background. One command marked is enough to say so.
+            mine[-1].background = True
         cmd = _Builder()
+        spelt.clear()
+
+    def takes_a_bracket(defines: bool) -> bool:
+        """Whether a bracket that opens here belongs to the shell's syntax, and not to a word."""
+        nonlocal array, pattern, test
+        if test >= 0:
+            test += 1
+            return True
+        if array or pattern == "under way" or cmd.redirects or cmd.pending_redirect:
+            return False
+        now = [text[began:i].replace("\\\n", "")] if in_word else []
+        before = _behind_reserved([*spelt, *now])
+        if now and _ARRAY.fullmatch(now[0]):
+            array = before[0] in _DECLARERS or all(_is_assignment(w) for w in before)
+            return array
+        if pattern and not before:
+            pattern = "under way"
+            return True
+        named = before[1:] if before[:1] == ["function"] else before
+        return not before or before == ["time"] or (defines and len(named) == 1)
 
     while i < len(text):
         c = text[i]
+        if not in_word:
+            began = i
         if c == "\\" and i + 1 < len(text):
             if text[i + 1] != "\n":
                 word += text[i + 1]
@@ -314,6 +730,34 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             word += text[i + 1 : end]
             bare += "\0" * (end - i - 1)
             in_word, i = True, end + 1
+            continue
+        if exact and c == '"':
+            end = _string_end(text, i + 1)
+            inner = text[i + 1 : end]
+            word_dynamic = word_dynamic or "`" in inner or "$" in inner
+            inner = _run_in_text(inner, out, depth, string=True)
+            word += inner
+            bare += "\0" * len(inner)
+            in_word, i = True, end + 1
+            continue
+        if exact and (
+            c == "`"
+            or text.startswith(("$(", "${"), i)
+            or (c in "<>" and text[i + 1 : i + 2] == "(")
+        ):
+            if c in "<>":
+                end = _substitution_end(text, i + 2) + 1
+            else:
+                end = _expansion_end(text, i, quoted=False)
+            piece = text[i:end]
+            word_dynamic = True
+            if text.startswith("${", i):
+                _run_in_text(piece[2:-1], out, depth, string=False)
+            else:
+                _run_one(piece, out, depth)
+            word += piece
+            bare += "\0" * len(piece)
+            in_word, i = True, end
             continue
         if c == '"':
             end = _end_of_double(text, i + 1)
@@ -350,11 +794,11 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             in_word, i = True, end + 1
             continue
         if c == "$" and text.startswith("$((", i):
-            close = _matching(text, i + 3, "(", ")")
-            word += text[i : close + 2]
-            bare += "\0" * (close + 2 - i)
+            after = min(_matching(text, i + 3, "(", ")") + 2, len(text))
+            word += text[i:after]
+            bare += "\0" * (after - i)
             word_dynamic = in_word = True
-            i = close + 2
+            i = after
             continue
         if c == "$" and text.startswith("$(", i) or c in "<>" and text.startswith("(", i + 1):
             close = _matching(text, i + 2, "(", ")")
@@ -370,11 +814,14 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             i += 1
             continue
         if c == "$":
-            word += c
-            bare += "\0"
+            end = _expansion_end(text, i, quoted=False) if exact else i + 1
+            word += text[i:end]
+            bare += "\0" * (end - i)
             word_dynamic = in_word = True
-            i += 1
+            i = end
             continue
+        if exact and c == "#" and not in_word and (inside or test >= 0 or pattern == "under way"):
+            raise _refused(COMMENT_INSIDE if inside else COMMENT_OR_PATTERN)
         if c == "#" and not in_word:
             newline = text.find("\n", i)
             i = len(text) if newline < 0 else newline
@@ -391,6 +838,7 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             end_word()
             cmd.pending_redirect = op
             i += length
+            cmd.forced = op if op in _FORCED_BY_ZSH and text.startswith("!", i) else None
             if op in ("<<", "<<-"):
                 while i < len(text) and text[i] in " \t":
                     i += 1
@@ -410,6 +858,36 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             continue
         sep = next((s for s in _SEPARATORS if text.startswith(s, i)), None)
         definition = re.compile(r"\(\s*\)").match(text, i) if sep == "(" else None
+        if exact and sep == "(":
+            loop = _starts_with(spelt, "for")
+            starts = not in_word and not pattern and not array and test < 0
+            if text.startswith("((", i) and starts and (loop or not _behind_reserved(spelt)):
+                closed = _arithmetic_end(text, i + 2, loop)
+                if closed is not None:
+                    _run_in_text(text[i + 2 : closed - 2], out, depth, string=False)
+                    if not loop:
+                        cmd.add("((", False)
+                    end_command()
+                    after_group, i = True, closed
+                    continue
+            if not takes_a_bracket(definition is not None):
+                raise _refused(BRACKET_AMONG_WORDS)
+        elif exact and sep == ")":
+            end_word()  # while it is still known to be an array's
+            array, test = False, max(test - 1, 0) if test >= 0 else -1
+        elif sep is not None and sep != "\n" and array:
+            raise _refused(BRACKET_AMONG_WORDS)
+        if pattern and sep in ("|", ")"):
+            end_word()
+            if pattern and sep == ")":
+                cmd, pattern = _Builder(), ""
+                spelt.clear()
+                i += 1
+                continue
+            if pattern:
+                pattern = "under way"
+                i += 1
+                continue
         if definition is not None:
             end_word()
             if len(cmd.words) == 1 and not cmd.redirects:
@@ -421,9 +899,12 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
                 continue
         if sep is not None:
             end_command(background=sep == "&")
+            after_group = sep == ")"
+            if cases and text.startswith((";;", ";&", ";|"), i):
+                pattern = "due"
             i += len(sep)
             if sep == "\n" and heredocs:
-                i = _read_heredoc_bodies(text, i, heredocs, out, depth)
+                i = _read_heredoc_bodies(text, i, heredocs, out, depth, exact)
                 heredocs = []
             continue
         word += c
@@ -438,7 +919,7 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
     # goes right after it, so a later command sees the directory and the variables it set.
     for sub in mine:
         nested: list[SimpleCommand] = []
-        _expand_runners(sub, nested, depth)
+        _expand_runners(sub, nested, depth, exact)
         if nested:
             at = next(n for n, c in enumerate(out) if c is sub)
             out[at + 1 : at + 1] = nested
@@ -695,6 +1176,7 @@ def _read_heredoc_bodies(
     heredocs: list[tuple[str, bool, bool, Redirect]],
     out: list[SimpleCommand],
     depth: int,
+    exact: bool,
 ) -> int:
     """Give each pending here-document its body, and parse what an unquoted one runs."""
     for delimiter, strip_tabs, expands, redirect in heredocs:
@@ -713,7 +1195,9 @@ def _read_heredoc_bodies(
             lines.append(line)
         redirect.body = "".join(line + "\n" for line in lines)
         redirect.expands = expands
-        if expands:
+        if expands and exact:
+            _run_in_text(redirect.body, out, depth, string=False)
+        elif expands:
             _parse_substitutions(redirect.body, out, depth)
     return i
 
@@ -811,7 +1295,7 @@ def _unwrapped(argv: tuple[str, ...]) -> tuple[tuple[str, ...], list[tuple[int, 
     return argv, options
 
 
-def _expand_runners(sub: SimpleCommand, out: list[SimpleCommand], depth: int) -> None:
+def _expand_runners(sub: SimpleCommand, out: list[SimpleCommand], depth: int, exact: bool) -> None:
     """Parse the string handed to ``sh -c`` or ``eval`` as the commands it runs."""
     argv = unwrap(sub.argv)
     if not argv:
@@ -822,11 +1306,11 @@ def _expand_runners(sub: SimpleCommand, out: list[SimpleCommand], depth: int) ->
         # each command: parsed as the commands it is.
         action = next((a for a in argv[1:] if not a.startswith("-")), None)
         if action:
-            _parse_into(action, out, depth + 1)
+            _parse_into(action, out, depth + 1, exact)
     elif head == "eval":
-        _parse_into(" ".join(argv[1:]), out, depth + 1)
+        _parse_into(" ".join(argv[1:]), out, depth + 1, exact)
     elif head in ("source", ".") and len(argv) > 1 and argv[1] in _STDIN_FILES:
-        _parse_fed_script(sub, out, depth)
+        _parse_fed_script(sub, out, depth, exact)
     elif head in _SHELLS:
         if head in _KSH and (
             _reads_its_script_from_stdin(argv)
@@ -837,19 +1321,21 @@ def _expand_runners(sub: SimpleCommand, out: list[SimpleCommand], depth: int) ->
         for n, arg in enumerate(argv[1:], 1):
             if arg.startswith("-") and "c" in arg[1:] and not arg.startswith("--"):
                 if n + 1 < len(argv):
-                    _parse_into(argv[n + 1], out, depth + 1)
+                    _parse_into(argv[n + 1], out, depth + 1, exact)
                 return
         if _reads_its_script_from_stdin(argv):
-            _parse_fed_script(sub, out, depth)
+            _parse_fed_script(sub, out, depth, exact)
 
 
-def _parse_fed_script(sub: SimpleCommand, out: list[SimpleCommand], depth: int) -> None:
+def _parse_fed_script(
+    sub: SimpleCommand, out: list[SimpleCommand], depth: int, exact: bool
+) -> None:
     """Parse what ``sub`` is fed on its input, as the script it runs."""
     for redirect in sub.redirects:
         if redirect.body is not None:
-            _parse_into(redirect.body, out, depth + 1)
+            _parse_into(redirect.body, out, depth + 1, exact)
         elif redirect.op == "<<<":
-            _parse_into(redirect.target, out, depth + 1)
+            _parse_into(redirect.target, out, depth + 1, exact)
 
 
 def _reads_its_script_from_stdin(argv: tuple[str, ...]) -> bool:

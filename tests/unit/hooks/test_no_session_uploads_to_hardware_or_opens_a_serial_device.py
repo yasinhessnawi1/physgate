@@ -448,6 +448,13 @@ DEVICES = [
     ("cat /dev/ttyS0", "/dev/ttyS0"),
     ("cat /dev/ttyAMA0", "/dev/ttyAMA0"),
     ("cat /dev/rfcomm0", "/dev/rfcomm0"),
+    ("echo AT > /dev/serial/by-id/usb-Arduino_Uno-if00", "/dev/serial/by-id/usb-Arduino_Uno-if00"),
+    ("cat /dev/serial/by-path/pci-0-usb-0:1", "/dev/serial/by-path/pci-0-usb-0"),
+    ("ls /dev/serial", "/dev/serial"),
+    ("cat /dev/serial0", "/dev/serial0"),
+    ("cat /dev/ttymxc0", "/dev/ttymxc0"),
+    ("cat /dev/ttyTHS1", "/dev/ttyTHS1"),
+    ("cat /dev/ttyGS0", "/dev/ttyGS0"),
     ("stty -F /dev/ttyS1 115200", "/dev/ttyS1"),
     # Case is folded, so a pseudo-terminal of macOS, whose name starts the same way, is
     # refused with the serial ports of Linux: no build names one.
@@ -508,6 +515,8 @@ NOT_DEVICES = [
     "ls dev/",
     "cd ./dev && ls",
     "cat docs/ttyUSB-notes.md",
+    "cat ./dev/serial/notes.md",
+    "cat src/serial/port.py",
     "echo ttyACM0",
     "env -C /tmp cat notes.md",
     "env -C ./build ls",
@@ -595,6 +604,25 @@ SIMULATED_UPLOADS = [
 @pytest.mark.parametrize("command", UPLOADS, ids=UPLOADS)
 def test_a_command_that_uploads_or_flashes_is_refused(tmp_path: Path, command: str) -> None:
     assert _shell(tmp_path, command) == H.UPLOAD
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "{}; echo $(ls # why\n)",
+        "{}; echo ``",
+        'echo "`date`"; {}',
+        "{} (a)",
+        "timeout 5 bash -c '{}; echo $$\"a\"'",
+    ],
+)
+@pytest.mark.parametrize("command", ["avrdude -p m328p", "cat /dev/ttyACM0"])
+def test_a_line_only_the_second_reading_cannot_split_is_still_judged(
+    tmp_path: Path, line: str, command: str
+) -> None:
+    # This rule also runs where the rules that refuse such a line are off.
+    told = H.UPLOAD if command.startswith("avrdude") else H.DEVICE.format(device="/dev/ttyACM0")
+    assert _shell(tmp_path, line.replace("{}", command)) == told
 
 
 @pytest.mark.parametrize("command", LATE_UPLOADS, ids=LATE_UPLOADS)
@@ -987,10 +1015,14 @@ def test_the_rule_runs_with_every_other_hook_and_its_refusal_is_recorded(tmp_pat
                 "/dev/bus/usb",
                 "/dev/hidraw*",
                 "/dev/rfcomm*",
+                "/dev/serial*",
                 "/dev/ttyACM*",
                 "/dev/ttyAMA*",
+                "/dev/ttyGS*",
                 "/dev/ttyS*",
+                "/dev/ttyTHS*",
                 "/dev/ttyUSB*",
+                "/dev/ttymxc*",
             ],
         ),
     ],
@@ -1014,7 +1046,7 @@ def test_the_os_layer_denies_the_platform_s_board_devices_both_ways(
 
 def test_every_device_the_os_layer_denies_is_one_the_hooks_refuse_by_name(tmp_path: Path) -> None:
     patterns = [p for platform in ("darwin", "linux") for p in board_devices(platform)]
-    assert len(patterns) == 9
+    assert len(patterns) == 13
     for pattern in patterns:
         device = pattern.replace("*", "board1")
         assert H.serial_device_in(f"cat {device}") == device

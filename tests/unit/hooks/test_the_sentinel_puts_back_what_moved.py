@@ -7,20 +7,24 @@ checked byte for byte afterwards.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import importlib
 import json
 import os
+import shutil
+import signal
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from hook_helpers import SESSION, bash, make_store, node
 
-from physgate.hooks import sentinel
+from physgate.hooks import sentinel, snapshot
 from physgate.hooks.config import HookInput, ProtectedRoot, SessionConfig
-from physgate.hooks.settings import InstallRequest, build_config
+from physgate.hooks.settings import InstallRequest, build_config, worktree_identity
 from physgate.hooks.settings import current_installation as installation
 from physgate.hooks.state import LOG_NAME
 
@@ -1067,3 +1071,485 @@ def test_a_root_outside_the_worktree_beneath_an_exception_above_its_anchor_is_le
     assert _check(root, config, "PreToolUse") == "allow"
     assert (git_config / "config").read_text() == "[user]\n\tname = the session\n"
     assert _quarantine(root) == []
+
+
+def _decisions(root: Path) -> list[tuple[object, object]]:
+    return [(e["decision"], e["paths"]) for e in _log(root) if e["hook"] == "sentinel"]
+
+
+def test_a_file_that_cannot_be_put_back_keeps_no_other_from_it_and_is_refused(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _started(root)
+    stuck, other = root / GATE / "bounds" / "table.csv", root / GATE / "check.py"
+    result = root / "worktree/experiments/R-OP-01/RESULT.md"
+    for path in (stuck, other, result):
+        path.write_text("changed\n")
+    replace = os.replace
+
+    def refuses(source: str, target: str) -> None:
+        if str(target).endswith("table.csv"):
+            raise PermissionError(1, "Operation not permitted", str(target))
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", refuses)
+    # A hook that raises is a refusal, on this call and on each one until the file is back.
+    for _call in range(2):
+        with pytest.raises(PermissionError, match="Operation not permitted"):
+            _check(root)
+        assert other.read_text() == "CHECK = True\n" and result.read_text() == "result\n"
+        assert stuck.read_text() == "changed\n"
+    # What was put back and what was not is on record, and no copy is left beside the file.
+    assert _decisions(root) == [
+        ("put back", sorted([str(other), str(result)])),
+        ("unrestorable", [str(stuck)]),
+        ("unrestorable", [str(stuck)]),
+    ]
+    assert [p.name for p in stuck.parent.iterdir()] == ["table.csv"]
+    monkeypatch.undo()
+    assert "put back" in _check(root)
+    assert stuck.read_text() == "a,1\n"
+
+
+@pytest.mark.parametrize("stuck", ["gate", "session"])
+def test_a_root_that_cannot_be_put_back_keeps_no_other_root_from_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch, stuck: str
+) -> None:
+    _started(root)
+    gate, planted = root / GATE / "check.py", root / "outside" / "session" / "planted"
+    gate.write_text("CHECK = False\n")
+    planted.parent.mkdir()
+    planted.write_text("x\n")
+    if stuck == "gate":
+        monkeypatch.setattr(sentinel, "_restore_entry", _denied)
+    else:
+        monkeypatch.setattr(sentinel, "quarantine", _denied)
+    with pytest.raises(PermissionError):
+        _check(root)
+    assert (gate.read_text() == "CHECK = True\n") == (stuck == "session")
+    assert planted.exists() == (stuck == "session")
+
+
+def test_a_root_that_cannot_even_be_walked_keeps_no_other_root_from_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _started(root)
+    gate, planted = root / GATE / "check.py", root / "outside" / "session" / "planted"
+    gate.write_text("CHECK = False\n")
+    planted.parent.mkdir()
+    planted.write_text("x\n")
+    signatures = sentinel._Here.signatures
+
+    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], list[str]], object]:
+        def walk(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
+            if any(path.startswith(str(lost)) for path in roots):
+                raise OSError(5, "Input/output error")
+            return signatures(here, roots, exclude)
+
+        return walk
+
+    # Either way round, so that whichever of the two is taken first is the one lost.
+    monkeypatch.setattr(sentinel._Here, "signatures", walked(root / "outside" / "session"))
+    with pytest.raises(OSError, match="Input/output error"):
+        _check(root)
+    assert gate.read_text() == "CHECK = True\n" and planted.exists()
+    monkeypatch.setattr(sentinel._Here, "signatures", walked(root / "worktree"))
+    with pytest.raises(OSError, match="Input/output error"):
+        _check(root)
+    assert not planted.exists()
+
+
+def _denied(*_args: object) -> str:
+    raise PermissionError(1, "Operation not permitted")
+
+
+def test_an_entry_gone_before_it_could_be_moved_is_no_failure(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A call that runs meanwhile takes its own file away again: nothing is left to put back.
+    _started(root)
+    passing = root / GATE / "passing.tmp"
+    passing.write_text("x")
+
+    def gone(path: str, _directory: str) -> str:
+        os.unlink(passing)
+        raise FileNotFoundError(2, "No such file or directory", path)
+
+    monkeypatch.setattr(sentinel, "quarantine", gone)
+    assert _check(root) == "allow"
+
+
+needs_permissions = pytest.mark.skipif(os.geteuid() == 0, reason="root passes every permission")
+
+
+@needs_permissions
+@pytest.mark.parametrize("mode", [0o000, 0o400, 0o500, 0o600])
+@pytest.mark.parametrize("closed", ["bounds", ".", "both"])
+def test_a_folder_closed_after_a_change_in_it_is_opened_and_both_are_put_back(
+    root: Path, mode: int, closed: str
+) -> None:
+    gate = root / GATE
+    folders = {"bounds": [gate / "bounds"], ".": [gate], "both": [gate / "bounds", gate]}[closed]
+    modes = {path: path.stat().st_mode & 0o777 for path in folders}
+    _started(root)
+    (gate / "bounds" / "table.csv").write_text("b,2\n")
+    (gate / "check.py").unlink()
+    (gate / "bounds" / "new.csv").write_text("planted\n")
+    for path in folders:
+        path.chmod(mode)
+    assert "put back" in _check(root)
+    assert {path: path.stat().st_mode & 0o777 for path in folders} == modes
+    assert (gate / "bounds" / "table.csv").read_text() == "a,1\n"
+    assert (gate / "check.py").read_text() == "CHECK = True\n"
+    assert not (gate / "bounds" / "new.csv").exists()
+    assert _check(root) == "allow"
+
+
+@needs_permissions
+def test_a_file_in_a_folder_that_was_read_only_from_the_start_is_put_back(root: Path) -> None:
+    bounds = root / GATE / "bounds"
+    bounds.chmod(0o555)
+    _started(root)
+    bounds.chmod(0o755)
+    (bounds / "table.csv").write_text("b,2\n")
+    bounds.chmod(0o555)
+    assert "put back" in _check(root)
+    assert (bounds / "table.csv").read_text() == "a,1\n"
+    assert bounds.stat().st_mode & 0o777 == 0o555
+    assert _check(root) == "allow"
+    # The whole folder gone is made again, with what it held and its mode.
+    bounds.chmod(0o755)
+    (bounds / "table.csv").unlink()
+    bounds.rmdir()
+    assert "put back" in _check(root)
+    assert (bounds / "table.csv").read_text() == "a,1\n"
+    assert bounds.stat().st_mode & 0o777 == 0o555
+    bounds.chmod(0o755)
+
+
+@needs_permissions
+def test_a_folder_that_could_not_be_listed_at_the_start_is_left_shut(root: Path) -> None:
+    # What it holds was never recorded, so opened it would be taken for planted and moved.
+    bounds = root / GATE / "bounds"
+    bounds.chmod(0o000)
+    _started(root)
+    (root / GATE / "check.py").write_text("CHECK = False\n")
+    assert "put back" in _check(root)
+    assert bounds.stat().st_mode & 0o777 == 0
+    bounds.chmod(0o755)
+    assert (bounds / "table.csv").read_text() == "a,1\n"
+
+
+@needs_permissions
+def test_a_planted_folder_nothing_can_write_to_is_moved_aside(root: Path) -> None:
+    _started(root)
+    planted = root / GATE / "planted"
+    planted.mkdir()
+    (planted / "x.py").write_text("x\n")
+    planted.chmod(0o500)
+    assert "put back" in _check(root)
+    assert not planted.exists() and _quarantine(root) == ["0001"]
+    assert _check(root) == "allow"
+
+
+def test_a_link_above_one_root_keeps_no_other_root_from_being_put_back(root: Path) -> None:
+    above = root / "outside" / "home" / ".config"
+    (above / "git").mkdir(parents=True)
+    (above / "git" / "config").write_text("[user]\n")
+    _started(root)
+    gate, session = root / GATE / "check.py", root / "outside" / "session" / "planted"
+    gate.write_text("CHECK = False\n")
+    session.parent.mkdir()
+    session.write_text("x\n")
+    elsewhere = root / "elsewhere"
+    (elsewhere / "git").mkdir(parents=True)
+    (elsewhere / "git" / "config").write_text("[alias]\n")
+    above.rename(root / "moved")
+    above.symlink_to(elsewhere)
+    shown = str(above / "git")
+    assert _check(root) == sentinel.ANCHOR_NOT_HELD.format(path=shown)
+    assert gate.read_text() == "CHECK = True\n"
+    assert not session.exists()
+    assert (elsewhere / "git" / "config").read_text() == "[alias]\n", "written through the link"
+    assert [d for d, _ in _decisions(root)] == ["put back", "anchor not held"]
+    assert str(gate) in dict(_decisions(root))["put back"]  # type: ignore[operator]
+    assert _check(root) == sentinel.ANCHOR_NOT_HELD.format(path=shown)
+
+
+def _bounds_become_a_link_that_stays(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A recorded folder replaced by a link nothing can move away; the folder it leads to."""
+    _started(root)
+    elsewhere = root / "elsewhere"
+    (elsewhere / "sub").mkdir(parents=True)
+    (elsewhere / "sub").chmod(0o750)
+    (elsewhere / "table.csv").write_text("someone else's\n")
+    bounds = root / GATE / "bounds"
+    bounds.rename(root / "moved")
+    bounds.symlink_to(elsewhere)
+    keep = snapshot.quarantine
+
+    def stays(path: str, directory: str) -> str:
+        if path.endswith("bounds"):
+            raise PermissionError(1, "Operation not permitted", path)
+        return keep(path, directory)
+
+    monkeypatch.setattr(sentinel, "quarantine", stays)
+    return elsewhere
+
+
+def test_nothing_is_put_back_through_a_link_that_could_not_be_moved_away(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sub = root / GATE / "bounds" / "sub"
+    sub.mkdir()
+    (sub / "deep.csv").write_text("d,1\n")
+    elsewhere = _bounds_become_a_link_that_stays(root, monkeypatch)
+    (root / GATE / "check.py").write_text("CHECK = False\n")
+    with pytest.raises(PermissionError):
+        _check(root)
+    assert (elsewhere / "table.csv").read_text() == "someone else's\n"
+    assert sorted(p.name for p in elsewhere.rglob("*")) == ["sub", "table.csv"]
+    assert (elsewhere / "sub").stat().st_mode & 0o777 == 0o750, "a mode was given through the link"
+    # The rest is put back, and what is not back is on record as that and nothing else.
+    assert (root / GATE / "check.py").read_text() == "CHECK = True\n"
+    bounds = root / GATE / "bounds"
+    left = [bounds, bounds / "sub", bounds / "sub" / "deep.csv", bounds / "table.csv"]
+    assert _decisions(root) == [
+        ("put back", [str(root / GATE / "check.py")]),
+        ("unrestorable", [str(p) for p in left]),
+    ]
+    monkeypatch.undo()
+    assert "put back" in _check(root)
+    assert (bounds / "table.csv").read_text() == "a,1\n" and not bounds.is_symlink()
+    assert (sub / "deep.csv").read_text() == "d,1\n"
+
+
+def test_nothing_is_put_back_beneath_a_link_above_a_root_in_the_worktree(root: Path) -> None:
+    # The worktree itself is held, and a folder between it and a protected one is no root: a
+    # link there is never moved away, and nothing is written, moved or closed through it.
+    here = worktree_identity(str(root / "worktree"))
+    config = _config(root).model_copy(update={"worktree_identity": here})
+    assert _check(root, config, name="SessionStart") == "allow"
+    elsewhere = root / "elsewhere"
+    (elsewhere / "gate" / "bounds").mkdir(parents=True)
+    (elsewhere / "gate" / "check.py").write_text("someone else's\n")
+    (elsewhere / "gate" / "other.py").write_text("someone else's\n")
+    above = (root / GATE).parent
+    above.rename(root / "moved")
+    above.symlink_to(elsewhere)
+    with pytest.raises(OSError, match="is a link"):
+        _check(root, config)
+    assert (elsewhere / "gate" / "check.py").read_text() == "someone else's\n"
+    assert (elsewhere / "gate" / "other.py").exists() and _quarantine(root) == []
+    assert not (elsewhere / "gate" / "bounds" / "table.csv").exists()
+
+
+def _held_with_a_link_above_the_gate(root: Path, elsewhere: Path) -> SessionConfig:
+    """A session under way whose gate's parent folder has become a link to ``elsewhere``."""
+    here = worktree_identity(str(root / "worktree"))
+    config = _config(root).model_copy(update={"worktree_identity": here})
+    assert _check(root, config, name="SessionStart") == "allow"
+    above = (root / GATE).parent
+    if elsewhere.exists():
+        above.rename(root / "moved")
+    else:
+        shutil.copytree(above, elsewhere)
+        shutil.rmtree(above)
+    above.symlink_to(elsewhere)
+    return config
+
+
+def test_a_shut_folder_behind_a_link_above_a_root_ends_the_put_back(root: Path) -> None:
+    # It is opened by nothing, so looking again would never end, and a hook that hangs puts
+    # nothing back and logs nothing.
+    elsewhere = root / "elsewhere"
+    (elsewhere / "gate").mkdir(parents=True)
+    config = _held_with_a_link_above_the_gate(root, elsewhere)
+    (elsewhere / "gate").chmod(0)
+
+    def too_long(*_: object) -> None:
+        pytest.fail("the put-back did not end")
+
+    before = signal.signal(signal.SIGALRM, too_long)
+    signal.alarm(20)
+    try:
+        with pytest.raises(OSError, match="is a link"):
+            _check(root, config)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+        shut = (elsewhere / "gate").stat().st_mode & 0o777
+        (elsewhere / "gate").chmod(0o755)
+    assert shut == 0
+
+
+def test_a_folder_that_cannot_be_opened_keeps_no_other_path_from_its_put_back(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _started(root)
+    bounds = root / GATE / "bounds"
+    set_mode = sentinel._set_mode
+
+    def some(path: str, mode: int) -> None:
+        if path.endswith("bounds"):
+            raise PermissionError(1, "Operation not permitted", path)
+        set_mode(path, mode)
+
+    monkeypatch.setattr(sentinel, "_set_mode", some)
+    (root / GATE / "check.py").write_text("CHECK = False\n")
+    bounds.chmod(0)
+    try:
+        with contextlib.suppress(OSError):
+            _check(root)
+    finally:
+        bounds.chmod(0o755)
+    assert (root / GATE / "check.py").read_text() == "CHECK = True\n"
+
+
+def test_the_same_bytes_behind_a_link_above_a_root_are_not_taken_for_the_root(root: Path) -> None:
+    # What the link leads to can be changed later: it never becomes what is compared against.
+    config = _held_with_a_link_above_the_gate(root, root / "elsewhere")
+    for _ in range(2):
+        with pytest.raises(OSError, match="is a link"):
+            _check(root, config)
+    gate = str(root / GATE)
+    whats, paths = zip(*_decisions(root), strict=True)
+    assert whats == ("unrestorable", "unrestorable")
+    assert all(gate in told and f"{gate}/check.py" in told for told in paths)
+
+
+def test_a_path_left_wrong_without_an_error_is_on_record_when_another_raises(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _started(root)
+    stuck, silent = root / GATE / "check.py", root / GATE / "bounds" / "table.csv"
+    back = root / "worktree/experiments/R-OP-01/RESULT.md"
+    for path in (stuck, silent, back):
+        path.write_text("changed\n")
+    restore = sentinel._restore_entry
+
+    def some(path: str, *rest: Any) -> None:  # noqa: ANN401 - the arguments as they come
+        if path.endswith("check.py"):
+            raise PermissionError(1, "Operation not permitted", path)
+        if not path.endswith("table.csv"):
+            restore(path, *rest)
+
+    monkeypatch.setattr(sentinel, "_restore_entry", some)
+    with pytest.raises(PermissionError):
+        _check(root)
+    assert _decisions(root) == [
+        ("put back", [str(back)]),
+        ("unrestorable", sorted([str(stuck), str(silent)])),
+    ]
+
+
+def test_a_mode_is_never_given_through_a_link(tmp_path: Path) -> None:
+    # What stood at the path can be a link by the time its mode is set.
+    target, link = tmp_path / "target", tmp_path / "link"
+    target.mkdir(mode=0o750)
+    link.symlink_to(target)
+    with contextlib.suppress(OSError):
+        sentinel._set_mode(str(link), 0o700)
+    assert target.stat().st_mode & 0o777 == 0o750
+    # A folder shut to this user is given its mode all the same.
+    target.chmod(0o000)
+    sentinel._set_mode(str(target), 0o700)
+    assert target.stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.parametrize("name", [".zshrc", ".gitconfig"])
+def test_the_put_back_writes_through_no_link_left_beside_the_file(root: Path, name: str) -> None:
+    home = root / "outside" / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    before = {p.name for p in home.iterdir()}
+    kept, other = home / name, root / "other"
+    kept.write_text("kept\n")
+    other.write_text("someone else's\n")
+    other.chmod(0o640)
+    _started(root)
+    kept.write_text("changed\n")
+    planted = home / f".{name}.sentinel-restore"
+    planted.symlink_to(other)
+    assert "put back" in _check(root)
+    assert other.read_text() == "someone else's\n" and other.stat().st_mode & 0o777 == 0o640
+    assert kept.read_text() == "kept\n" and not kept.is_symlink()
+    # What someone else left there is not the put-back's to remove.
+    assert planted.is_symlink()
+    assert sorted(p.name for p in home.iterdir()) == sorted({*before, name, planted.name})
+    assert _check(root) == "allow"
+
+
+def test_a_failed_put_back_removes_its_own_copy_and_nothing_else(tmp_path: Path) -> None:
+    store = snapshot.BlobStore(str(tmp_path / "blobs"))
+    kept = tmp_path / "kept"
+    kept.write_text("x\n")
+    digest = store.keep(str(kept))
+    shut = tmp_path / "folder"
+    (shut / "inner").mkdir(parents=True)
+    with pytest.raises(OSError):  # noqa: PT011 - a folder in the file's place, whatever it is called
+        store.restore(str(shut), digest, 0o600)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["blobs", "folder", "kept"]
+
+
+@pytest.mark.parametrize("left", ["a link", "a file"])
+def test_the_put_back_writes_over_nothing_even_at_the_name_it_chose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str
+) -> None:
+    # The name is random, and the file is still made only where nothing is.
+    store = snapshot.BlobStore(str(tmp_path / "blobs"))
+    kept, other = tmp_path / "kept", tmp_path / "other"
+    kept.write_text("x\n")
+    other.write_text("someone else's\n")
+    digest = store.keep(str(kept))
+    monkeypatch.setattr(os, "urandom", lambda n: b"\0" * n)
+    there = tmp_path / f".{'00' * 8}.sentinel-restore"
+    if left == "a link":
+        there.symlink_to(other)
+    else:
+        there.write_text("someone else's\n")
+    with contextlib.suppress(FileExistsError):
+        store.restore(str(kept), digest, 0o600)
+    assert other.read_text() == "someone else's\n"
+    assert there.exists() and there.read_text() == "someone else's\n"
+    assert there.is_symlink() == (left == "a link") and not kept.is_symlink()
+
+
+@pytest.mark.parametrize("change", ["changed", "deleted"])
+def test_a_file_with_as_long_a_name_as_a_system_takes_is_put_back(root: Path, change: str) -> None:
+    kept = root / GATE / ("n" * 255)
+    kept.write_text("kept\n")
+    _started(root)
+    if change == "changed":
+        kept.write_text("changed\n")
+    else:
+        kept.unlink()
+    assert "put back" in _check(root)
+    assert kept.read_text() == "kept\n"
+
+
+@needs_permissions
+def test_a_root_behind_a_link_that_can_be_listed_and_not_entered_keeps_no_other_from_it(
+    root: Path,
+) -> None:
+    elsewhere = root / "elsewhere"
+    (elsewhere / "gate").mkdir(parents=True)
+    (elsewhere / "gate" / "x.py").write_text("someone else's\n")
+    config = _held_with_a_link_above_the_gate(root, elsewhere)
+    result = root / "worktree/experiments/R-OP-01/RESULT.md"
+    kept = result.read_text()
+    result.write_text("forged\n")
+    (elsewhere / "gate").chmod(0o600)
+    try:
+        for _ in range(2):
+            with pytest.raises(PermissionError):
+                _check(root, config)
+        shut = (elsewhere / "gate").stat().st_mode & 0o777
+    finally:
+        (elsewhere / "gate").chmod(0o755)
+    assert result.read_text() == kept and shut == 0o600
+    gate = [str(root / GATE)]
+    assert _decisions(root) == [
+        ("put back", [str(result)]),
+        ("unrestorable", gate),
+        ("unrestorable", gate),
+    ]

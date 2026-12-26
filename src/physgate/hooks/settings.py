@@ -58,6 +58,7 @@ from physgate.hooks.reasons import HARNESS_REASON as HARNESS_REASON
 from physgate.hooks.reasons import HARNESS_TEMPS_REASON as HARNESS_TEMPS_REASON
 from physgate.hooks.reasons import HELD_OUT_REASON as HELD_OUT_REASON
 from physgate.hooks.reasons import HOME_CLAUDE_REASON as HOME_CLAUDE_REASON
+from physgate.hooks.reasons import HOOK_CODE_REASON as HOOK_CODE_REASON
 from physgate.hooks.reasons import HOOK_STATE_REASON as HOOK_STATE_REASON
 from physgate.hooks.reasons import KNOWLEDGE_REASON as KNOWLEDGE_REASON
 from physgate.hooks.reasons import SENTINEL_APART_REASON as SENTINEL_APART_REASON
@@ -695,7 +696,7 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
             raise ValueError(msg)
     worktree = Path(request.worktree)
     home = Path(request.user_home)
-    hook_code = "it is the code the hooks run from"
+    hook_code = HOOK_CODE_REASON
     protected: dict[str, tuple[str, Watch]] = {
         str(worktree / "src" / "physgate" / "gate"): (GATE_REASON, "revert"),
         str(worktree / "src" / "physgate" / "hooks"): (
@@ -775,6 +776,14 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
         request.state_dir: "denied",
         request.claude_config_dir: "shell_denied",
     }
+    if request.profile in ("role", "baseline"):
+        # The package the hooks run from is a whole copy of the harness, and is kept from these
+        # sessions as the checkout is: from the file tools by ``paths``, from every command by the
+        # OS layer. Nothing that runs inside the layer reads it: the reaper and the series writer
+        # are copies in places of the session's own, a hook command runs outside the layer, and an
+        # interpreter or a tool environment that can import the harness is refused. The rest of
+        # the installation stays open: the reaper runs on its base interpreter.
+        reads[installation.package_dir] = "denied"
     if not _is_the_installing_user_s_home(home):
         # A scratch home is the session's own to write, all but the one directory in it the
         # binary treats as a user's own: skills, mods, commands and settings a user keeps are

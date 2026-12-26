@@ -198,6 +198,14 @@ STARTUP_ENV = (
     "This command sets {name}, which names a file a shell runs as it starts; no session "
     "hands a shell a startup file. Run the shell without it."
 )
+TOO_MANY_PATHS = (
+    "This command holds a text with so many paths in it that they cannot all be checked in time, "
+    "so it is refused. Put the text in a file with the Write tool, or split the command."
+)
+PAGER_OPTION = (
+    "This command gives less or more an option that can write a file, so it is refused. Show the "
+    "file with cat, head, tail or sed -n."
+)
 #: The variables that name a file a shell reads as it starts. ``BASH_ENV`` has no other use,
 #: and bash reads it however deep it is started (a recipe, a script's interpreter line), so a
 #: command that sets it by name is refused whatever it runs. ``ENV`` is an everyday name in
@@ -248,7 +256,7 @@ UNPARSEABLE = (
 )
 
 _READERS = {
-    "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "wc", "diff",
+    "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff",
     "cmp", "ls", "stat", "file", "sha256sum", "shasum", "md5", "md5sum", "du", "tree",
     "realpath", "readlink", "basename", "dirname", "test", "[", "true", "pwd", "echo",
 }  # fmt: skip
@@ -263,10 +271,27 @@ _WRITING_FLAGS: dict[str, tuple[str, ...]] = {
     ),
     "git": ("--output", "-O", "--open-files-in-pager"),
     "tree": ("-o",),
-    "less": ("-o", "-O", "--log-file", "--LOG-FILE"),
     "rg": ("--pre",),
-    "file": ("-C",),
+    "file": ("-C", "--compile"),
 }  # fmt: skip
+#: The readers whose one-letter options may be run together (``tree -ao FILE``), each with the
+#: letters that write, or run a program, wherever they stand in the run, and the letters whose
+#: value is the rest of the word, after which no letter is an option. ``git`` is ``git grep``: in
+#: git's other readers an ``O`` names a file that is read.
+_WRITING_LETTERS: dict[str, tuple[str, str]] = {
+    "tree": ("o", ""),
+    "file": ("C", "efFmP"),
+    "git": ("O", "efABCm"),
+}
+#: ``less``, by each name it goes by: ``more`` is the same program on macOS. It writes a log file
+#: and runs commands by options that go on after a number or a ``$`` (``-j5oFILE``), and by the
+#: ``LESS`` variable. So it is no reader whatever its options: ``cat``, ``head``, ``tail`` and
+#: ``sed -n`` show the same, and a session has no terminal to page in.
+_PAGERS = frozenset({"less", "more"})
+#: The variables ``less`` takes options from.
+_PAGER_VARIABLES = frozenset({"LESS", "MORE"})
+#: The readers that take a long option by any beginning of its name.
+_ABBREVIATES = frozenset({"git", "file"})
 _BACKGROUNDERS = {"nohup", "setsid", "disown", "at", "batch", "crontab", "launchctl", "daemonize"}
 _BACKGROUNDERS |= {"systemd-run", "screen", "tmux"}
 _PACKAGE_RUNNERS = {"npx", "bunx", "pnpx"}
@@ -284,6 +309,30 @@ def _carries(word: str, flag: str) -> bool:
     if word == flag or word.startswith(flag + "="):
         return True
     return len(flag) == 2 and not flag.startswith("--") and word.startswith(flag)
+
+
+def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
+    """True if a word of ``words`` is an option that makes the reader ``head`` write or run."""
+    flags = _WRITING_FLAGS.get(head, ())
+    if any(_carries(word, flag) for word in words for flag in flags):
+        return True
+    if head in _ABBREVIATES:
+        for word in words:
+            name = word.partition("=")[0]
+            if len(name) > 2 and any(f.startswith(name) for f in flags if f.startswith("--")):
+                return True
+    writes, takes_value = _WRITING_LETTERS.get(head, ("", ""))
+    if head == "git" and "grep" not in words:
+        return False
+    for word in words:
+        if not word.startswith("-") or word.startswith("--"):
+            continue
+        for letter in word[1:]:
+            if letter in writes:
+                return True
+            if letter in takes_value:
+                break
+    return False
 
 
 def _on_path(name: str) -> str | None:
@@ -312,13 +361,16 @@ def _is_the_named_command(word: str) -> bool:
 
 
 def _only_reads(argv: tuple[str, ...]) -> bool:
+    head = _name(argv[0])
+    return _is_a_reader(argv) and head not in _PAGERS and not _writes_by_option(head, argv[1:])
+
+
+def _is_a_reader(argv: tuple[str, ...]) -> bool:
+    """True if ``argv`` runs a program that reads its files, whatever its options add to that."""
     if not _is_the_named_command(argv[0]):
         return False
     head = _name(argv[0])
-    flags = _WRITING_FLAGS.get(head, ())
-    if any(_carries(word, flag) for word in argv[1:] for flag in flags):
-        return False
-    if head in _READERS or head == "find":
+    if head in _READERS or head in _PAGERS or head == "find":
         return True
     if head == "git":
         subs = [w for w in argv[1:] if not w.startswith("-")]
@@ -362,10 +414,13 @@ def _candidates(word: str, cwd: str) -> Iterator[str]:
     """Every path ``word`` could name, relative to ``cwd``."""
     seen: set[str] = set()
     parts = {word}
-    if re.match(r"^-[A-Za-z].", word):
+    letters = re.match(r'-[A-Za-z#"][A-Za-z0-9#$"]*', word)
+    if letters is not None:
         # A short option with its value attached (`-o<file>`): the value is a
         # path on its own, and as one token with the flag it reaches nothing.
-        parts.add(word[2:])
+        # Other options may be run together before it (`-vf<file>`), and where the
+        # letters end and the value starts only the program knows: each place is tried.
+        parts.update(word[k:] for k in range(2, letters.end() + 1))
     for part in list(parts):
         parts.update(_PATHLIKE.findall(part))
     for part in parts:
@@ -383,6 +438,99 @@ def _candidates(word: str, cwd: str) -> Iterator[str]:
             yield from matches
             continue
         yield part
+
+
+#: Where a path written inside a longer word ends, once a protected root's spelling was found in it.
+_PATH_ENDS = re.compile(r"[\'\"`\n,;()<>|&]")
+#: A character a path may go on with: before a root's spelling, the word is a longer path; right
+#: after it, a sibling's name.
+_NAME_CHARACTER = re.compile(r"[\w.~$/{}*?\[\]-]")
+
+
+class _TooManyPathsError(Exception):
+    """A word with more than :data:`PATHS_IN_A_WORD` places a path could start at."""
+
+
+def _oddly_named_roots(config: ConfigView) -> list[tuple[str, ...]]:
+    """The spellings of each protected root that :data:`_PATHLIKE` would cut, as folded parts.
+
+    A folder above the root may be named with a space, a ``+``, an ``@`` or another character
+    no token goes on past, so a path inside an option's value or a program's text is never one
+    token there. Empty where no such folder is on the way, which is nearly every session.
+
+    Each is also given down to the last folder so named, and no further: the rest of the path
+    can be spelt in many ways (``//``, ``/./``, ``x/../``, a link and then ``..``), and what
+    starts there is judged as the path it is.
+    """
+    roots = [r.path for r in config.protected_roots]
+    roots += [*config.held_out, *config.answer_keys, *config.review_material]
+    roots += [rule.root for rule in config.experiments]
+    spellings = {s.rstrip("/") for root in roots for s in (root, os.path.realpath(root))}
+    odd = {s for s in spellings if s and _PATHLIKE.fullmatch(s) is None}
+    for spelling in tuple(odd):
+        parts = spelling.split("/")
+        last = max(n for n, part in enumerate(parts) if part and not _PATHLIKE.fullmatch(part))
+        odd.add("/".join(parts[: last + 1]))
+    return [tuple(s.casefold().split("/")[1:]) for s in sorted(odd)]
+
+
+#: The most places in one word a path is followed from; a word with more is refused.
+PATHS_IN_A_WORD = 1000
+#: The longest path a system takes; what is longer is cut, and starts no walk of its own.
+_LONGEST_PATH = 4096
+
+
+def _roots_written_in(word: str, roots: list[tuple[str, ...]]) -> Iterator[str]:
+    """Every path inside ``word`` that leads into one of ``roots``, however it is spelt.
+
+    From each ``/`` that no name stands before, the way is walked a part at a time, as the
+    system would: nothing for ``//`` and ``/./``, and a part back for ``..``, once as written
+    and once from where a link before it leads. Where a root is reached, the rest is given with
+    it, to be judged as the path it is. Not from the start of the word: that is a path of its
+    own, and is judged whole.
+    """
+    if not roots:
+        return
+    for text in dict.fromkeys((word, re.sub(r"\\(.)", r"\1", word))):
+        starts = [
+            at
+            for at in range(1, len(text))
+            if text[at] == "/" and not _NAME_CHARACTER.fullmatch(text[at - 1])
+        ]
+        if len(starts) > PATHS_IN_A_WORD:
+            raise _TooManyPathsError
+        for start in starts:
+            line = text[start : start + _LONGEST_PATH].split("\n", 1)[0]
+            for resolving in (False, True):
+                yield from _roots_reached(line, roots, resolving)
+
+
+def _roots_reached(line: str, roots: list[tuple[str, ...]], resolving: bool) -> Iterator[str]:
+    """Each of ``roots`` the path at the start of ``line`` comes to, with what follows it."""
+    way: list[str] = []
+    end = 0
+    for part in line.split("/"):
+        end += len(part) + 1
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if resolving:
+                way = os.path.realpath("/" + "/".join(way)).split("/")[1:]
+            del way[-1:]
+            continue
+        way.append(part)
+        folded = part.casefold()
+        for root in roots:
+            if len(root) != len(way) or not folded.startswith(root[-1]):
+                continue
+            if any(a.casefold() != b for a, b in zip(way[:-1], root, strict=False)):
+                continue
+            reached = "/" + "/".join([*way[:-1], part[: len(root[-1])]])
+            if folded == root[-1]:
+                stop = _PATH_ENDS.search(line, end - 1)
+                yield reached + line[end - 1 : stop.start() if stop else len(line)]
+            elif not _NAME_CHARACTER.fullmatch(part[len(root[-1])]):
+                yield reached
 
 
 def _protected_names(config: ConfigView) -> set[str]:
@@ -446,6 +594,7 @@ def _first_protected(
     """
     names = _protected_names(config)
     cwd_protected = protection(cwd, cwd, config, writing=not reading, shell=True) is not None
+    odd_roots = _oddly_named_roots(config)
     for word, dynamic in words:
         if env is None:
             one = _expand(word, dynamic)
@@ -459,7 +608,10 @@ def _first_protected(
             # rest becomes. For a reader it is only a mention.
             readings.append((word, mention or reading))
         for expansion, only_named in readings:
-            for candidate in _candidates(expansion, cwd):
+            for candidate in (
+                *_candidates(expansion, cwd),
+                *_roots_written_in(expansion, odd_roots),
+            ):
                 if _cannot_reach(candidate, cwd, names, cwd_protected):
                     continue
                 reason = protection(candidate, cwd, config, writing=not reading, shell=True)
@@ -515,6 +667,34 @@ def _command_words(cmd: SimpleCommand) -> Iterator[tuple[str, bool]]:
         yield assignment.partition("=")[2], "$" in assignment
 
 
+def _pager_may_write(cmd: SimpleCommand, argv: tuple[str, ...], cwd: str, env: _Env | None) -> bool:
+    """Whether ``cmd`` gives ``less`` an option that may name a file it writes.
+
+    That is any option with an ``o`` in it, in whatever word the shell makes of the command's, or
+    in a variable it takes its options from. The file's name may stand right after the ``o``, so
+    it is not looked for: the command is refused whatever file it names.
+    """
+    offset = len(cmd.argv) - len(argv)
+    given: list[tuple[str, bool]] = []
+    at = next((n for n, word in enumerate(argv) if _name(word) in _PAGERS), None)
+    if at is not None and (at == 0 or not _only_reads(argv)):
+        for n in range(offset + at + 1, len(cmd.argv)):
+            words = (cmd.argv[n], *(cmd.alternatives.get(n) or ()))
+            given += [(word, n in cmd.dynamic) for word in words]
+    set_here = [*cmd.assignments]
+    if offset or (argv and _name(argv[0]) in _ASSIGNERS):
+        set_here += cmd.argv
+    for word in set_here:
+        name, eq, value = word.partition("=")
+        if eq and name.removesuffix("+") in _PAGER_VARIABLES:
+            given.append((f"-{value}", "$" in value))
+    for word, dynamic in given:
+        texts = [word] if env is None or not dynamic else [word, *env.expand(word, True, [cwd])]
+        if any(text[:1] in ("-", "+") and "o" in text.casefold() for text in texts):
+            return True
+    return False
+
+
 def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = None) -> str | None:
     """Why ``cmd``, run from ``cwd``, is refused, or ``None``.
 
@@ -525,7 +705,7 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
         return BACKGROUND
     argv = unwrap(cmd.argv)
     wrappers = cmd.argv[: len(cmd.argv) - len(argv)]
-    if any(_name(w) in _BACKGROUNDERS for w in wrappers) or (
+    if any(_name(w) in _BACKGROUNDERS or w == "coproc" for w in wrappers) or (
         argv and _name(argv[0]) in _BACKGROUNDERS
     ):
         return BACKGROUND
@@ -534,6 +714,8 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
     startup = _sets_a_startup_file(cmd)
     if startup is not None:
         return STARTUP_ENV.format(name=startup)
+    if _pager_may_write(cmd, argv, cwd, env):
+        return PAGER_OPTION
     ambiguous = _ambiguous_cd(cmd, cwd)
     if ambiguous is not None:
         return AMBIGUOUS_CD.format(path=ambiguous)
@@ -550,8 +732,11 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
         # own words, so a reader's input may still not name the held-out tier.
         fed = redirect.target if redirect.op == "<<<" else redirect.body
         if fed is not None:
+            written = _roots_written_in("\n" + fed, _oddly_named_roots(config))
             found = _first_protected(
-                _fed_words(fed, redirect.expands, env, cwd),
+                itertools.chain(
+                    _fed_words(fed, redirect.expands, env, cwd), ((path, False) for path in written)
+                ),
                 cwd,
                 config,
                 reading=reads_only,
@@ -579,6 +764,10 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
     if unbounded is not None and not reads_only:
         return BRACE_UNBOUNDED.format(word=cmd.argv[unbounded], limit=BRACE_LIMIT)
     found = _first_protected(_command_words(cmd), cwd, config, reading=reads_only, env=env)
+    if found is None and not reads_only and argv and trusted and _is_a_reader(argv):
+        # A reader with an option that writes still reads the files it names, and is held to
+        # what the session may read as well.
+        found = _first_protected(_command_words(cmd), cwd, config, reading=True, env=env)
     if found is not None:
         reason = NAMES_PROTECTED.format(path=found[0], reason=found[1])
         if _commits_with_inline_message(argv):
@@ -1168,6 +1357,8 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
                 return refuse(CD_UNKNOWN.format(what=f"${exc.args[0]}"))
             except _UnboundedError as exc:
                 return refuse(VARIABLE_UNBOUNDED.format(word=exc.args[0], limit=VARIABLE_LIMIT))
+            except _TooManyPathsError:
+                return refuse(TOO_MANY_PATHS)
             except _UnknownTildeError as exc:
                 return refuse(TILDE_UNKNOWN.format(word=exc.args[0]))
             except _UnresolvedParameterError as exc:

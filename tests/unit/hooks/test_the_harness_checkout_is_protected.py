@@ -21,10 +21,11 @@ from typing import Any
 import pytest
 from hook_helpers import event, volume_is_case_insensitive
 
-from physgate.hooks.config import HookInput, ProtectedRoot
+from physgate.hooks.config import HookInput, ProtectedRoot, SessionConfig
 from physgate.hooks.paths import pre_tool_use, protection, read_refused
 from physgate.hooks.reasons import (
     HARNESS_REASON,
+    HOOK_CODE_REASON,
     SENTINEL_APART_REASON,
     WITHHELD_REASON,
     WITHHELD_WHOLE_REASON,
@@ -35,6 +36,8 @@ from physgate.hooks.settings import (
     build_config,
     current_installation,
 )
+from physgate.oslayer.containment import server_read_denied
+from physgate.oslayer.policy import sandbox_policy
 
 
 def _harness(tmp: Path) -> Path:
@@ -365,3 +368,71 @@ def test_the_file_tools_are_refused_the_checkout_with_or_without_the_layer(
     config = _layered(tmp_path, harness, layer=layer)
     target = str(harness / "knowledge/control/skill.md")
     assert protection(target, str(tmp_path / "worktree"), config, writing=False) == HARNESS_REASON
+
+
+def _installed_elsewhere(tmp: Path, **fields: Any) -> tuple[SessionConfig, Path]:  # noqa: ANN401
+    """A session whose hooks run from an installation of their own, and the package in it."""
+    environment = tmp / "install"
+    package = environment / "lib" / "site-packages" / "physgate"
+    (package / "reviewers").mkdir(parents=True)
+    (package / "reviewers" / "claude.py").write_text("x = 1\n")
+    (package.parent / "numpy").mkdir()
+    (package.parent / "numpy" / "core.py").write_text("x = 1\n")
+    installation = current_installation().model_copy(
+        update={"package_dir": str(package), "environment_root": str(environment)}
+    )
+    return build_config(_request(tmp, **fields), installation), package
+
+
+def _reads(config: SessionConfig, path: Path, *, shell: bool) -> str | None:
+    return protection(str(path), config.worktree, config, writing=False, shell=shell)
+
+
+@pytest.mark.parametrize("profile", ["role", "baseline"])
+def test_a_session_reads_no_copy_of_the_harness_in_the_hooks_installation(
+    tmp_path: Path, profile: str
+) -> None:
+    role = "control" if profile == "role" else None
+    config, package = _installed_elsewhere(tmp_path, profile=profile, role=role)
+    source = package / "reviewers" / "claude.py"
+    for path in (source, package, package / "not_there.py"):
+        assert _reads(config, path, shell=False) == HOOK_CODE_REASON
+        assert _reads(config, path, shell=True) == HOOK_CODE_REASON
+    link = Path(config.worktree) / "link.py"
+    link.symlink_to(source)
+    assert _reads(config, link, shell=False) == HOOK_CODE_REASON
+    # The rest of the installation is read as before: libraries, the interpreter.
+    assert _reads(config, package.parent / "numpy" / "core.py", shell=False) is None
+    assert _reads(config, package.parent, shell=True) is None
+    # Nothing is sealed for it: the sentinel's own question is answered as before.
+    assert not read_refused(str(source), config)
+    # Inside the layer a command's word is left to the layer, as the checkout's is, and the layer
+    # denies the read: of the package, and of nothing else the hooks run from.
+    inside = config.model_copy(update={"os_layer": True})
+    assert _reads(inside, source, shell=True) is None
+    assert _reads(inside, source, shell=False) == HOOK_CODE_REASON
+    for platform in ("darwin", "linux"):
+        denied = _denied_reads(inside, platform)
+        assert str(package) in denied
+        installed = config.installation
+        for left_open in (installed.environment_root, installed.base_prefix, installed.interpreter):
+            assert not any(Path(left_open).is_relative_to(path) for path in denied)
+        # Nor does a contained tool server of the session read it.
+        assert str(package) in server_read_denied(inside, platform)
+
+
+def _denied_reads(config: SessionConfig, platform: str) -> list[str]:
+    home = Path(config.worktree).parent / "session-home"
+    policy = sandbox_policy(
+        config, home=str(home), temp_dir=str(home / "tmp"), platform=platform, network="none"
+    )
+    denied: list[str] = policy.settings["sandbox"]["filesystem"]["denyRead"]
+    return denied
+
+
+def test_the_orchestrator_s_own_sessions_read_the_hooks_package_as_before(tmp_path: Path) -> None:
+    config, package = _installed_elsewhere(tmp_path)
+    other = config.model_copy(update={"profile": "orchestrator"})
+    assert _reads(other, package / "reviewers" / "claude.py", shell=False) is None
+    built, package = _installed_elsewhere(tmp_path / "own", profile="orchestrator", role=None)
+    assert str(package) not in _denied_reads(built, "darwin")

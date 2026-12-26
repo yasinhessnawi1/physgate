@@ -221,6 +221,17 @@ def test_an_edit_is_checked_on_the_content_it_would_leave(config: SessionConfig)
     )
 
 
+def test_a_proposal_in_a_folder_beneath_the_proposals_is_refused(config: SessionConfig) -> None:
+    # The commit reads only the files that lie directly in the folder.
+    good = node("electrical.driver")
+    for name in ("sub/electrical.driver.json", "a/b/electrical.driver.json"):
+        assert graph.NOT_IN_THE_FOLDER in _write(config, name, good)
+    assert _write(config, "sub/../electrical.driver.json", good) == "allow"
+    assert _write(config, "./electrical.driver.json", good) == "allow"
+    # A Mac's file system finds the folder in either case, and so does this check.
+    assert _write(config, "../Proposals/electrical.driver.json", good) == "allow"
+
+
 def test_a_notebook_edit_into_the_proposals_is_refused(config: SessionConfig) -> None:
     target = Path(config.worktree) / graph.PROPOSALS_DIR / "x.ipynb"
     hook_input = HookInput.model_validate(
@@ -248,6 +259,10 @@ def test_files_outside_the_proposals_are_not_this_hooks_business(config: Session
         "rm -rf .physgate",
         "cd .physgate/proposals && echo '{}' > x.json",
         "sed -i '' s/2.4/9.9/ .physgate/proposals/electrical.motor.json",
+        # A pager can write by an option, so it is no reader of a proposal either.
+        "less .physgate/proposals/electrical.motor.json",
+        "more .physgate/proposals/electrical.motor.json",
+        "less {-o,.physgate/proposals/electrical.driver.json} README.md",
     ],
 )
 def test_a_proposal_written_through_the_shell_is_refused(

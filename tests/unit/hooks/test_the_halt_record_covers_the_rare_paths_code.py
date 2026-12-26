@@ -3,9 +3,10 @@
 An ordinary hook no longer loads the validation library or the state package, so
 the halt class, which watches the files of loaded code, would see them only when
 a rare path first loaded them, recording whatever they held by then: a change
-made between the session's start and its first proposal would be the record. The
-first hook therefore records their files without importing them. This test runs
-both rare paths as real processes, lists every file they loaded under the hook
+made between the session's start and its first proposal would be the record. So
+too for what the completion declaration and a dispute are read with. The first
+hook therefore records their files without importing them. This test runs each
+rare path as real processes, lists every file they loaded under the hook
 installation, and requires each one to be in the record **as the first hook left
 it**, read before any rare path ran, so an import added upstream fails here
 instead of going unwatched.
@@ -20,6 +21,8 @@ from pathlib import Path
 
 from hook_helpers import SESSION
 from hook_process import InstalledSession, hot_path_calls, proposal
+
+from physgate.hooks.graph import COMPLETION_DIR, DISPUTES_DIR
 
 #: Run in place of ``-m physgate.hooks``: run the module, then write down the file
 #: of every module the process loaded.
@@ -81,10 +84,25 @@ def test_every_file_the_rare_paths_load_is_in_the_first_hooks_record(tmp_path: P
     assert rc == 0
     rc, proposing = _loaded(session, "PreToolUse", proposal(session), tmp_path / "b")
     assert rc == 0
+
+    def written(directory: str, name: str) -> str:
+        path = session.worktree / directory / name
+        return session.event(
+            "PreToolUse", tool_name="Write", tool_input={"file_path": str(path), "content": "{}"}
+        )
+
+    # Refused for what they hold, once the code that judges them is loaded.
+    _, declaring = _loaded(
+        session, "PreToolUse", written(COMPLETION_DIR, "completion.json"), tmp_path / "d"
+    )
+    _, disputing = _loaded(session, "PreToolUse", written(DISPUTES_DIR, "x.json"), tmp_path / "e")
+    assert any(f.endswith("orchestrator/declaration.py") for f in declaring)
+    assert any(f.endswith("orchestrator/dispute.py") for f in disputing)
+    assert any(f.endswith("physgate/roles/__init__.py") for f in declaring)
     session.orchestrator_writes_a_node()
     rc, checking = _loaded(session, "PreToolUse", hot_path_calls(session)[0][2], tmp_path / "c")
     assert rc == 0
-    rare = under_halt(proposing | checking) - under_halt(ordinary)
+    rare = under_halt(proposing | checking | declaring | disputing) - under_halt(ordinary)
     # Not vacuous: the rare paths do load code an ordinary hook does not.
     assert any("/pydantic/" in f for f in rare)
     assert any(f.endswith("physgate/state/schema.py") for f in rare)
