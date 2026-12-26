@@ -62,7 +62,10 @@ Position = tuple[int | None, str | None, int | None, str | None]
 DROPPED_EVERYWHERE: frozenset[str] = frozenset({"ts"})
 DROPPED: dict[str, frozenset[str]] = {
     "worktree_removed": frozenset({"seconds"}),
-    "install_checked": frozenset({"seconds"}),
+    # A run recorded before its installation's packages were has no list, and its rerun has one.
+    # Two installations with other packages still part: at the manifest digest every environment
+    # line carries, which covers each package's own record of its name and version.
+    "install_checked": frozenset({"seconds", "packages"}),
     "tokens_used": frozenset({"message_id"}),
     "proposals_checked": frozenset({"graph_root"}),
     # The flag cache a session's binary held: the provider's side changes it between sessions
