@@ -116,13 +116,14 @@ from physgate.hooks.shell import (
     ShellSyntaxError,
     SimpleCommand,
     command_key,
+    first_reading,
     parse,
     unwrap,
     wrapper_options,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from physgate.hooks.views import ConfigView, InputView
 
@@ -971,21 +972,32 @@ def _check_command(cmd: SimpleCommand, places: Sequence[str]) -> str | None:
     return None if build_only(program, words) else _not_build(program)
 
 
+def _all_run_by(command: str, split: Callable[[str], list[SimpleCommand]]) -> list[SimpleCommand]:
+    """Every command ``command`` runs, by one way to split a command line."""
+    pending: list[tuple[SimpleCommand, str]] = [(c, "command") for c in split(command)]
+    commands: list[SimpleCommand] = []
+    while pending:
+        cmd, position = pending.pop(0)
+        commands.append(cmd)
+        # The git rule's own walk: one reading of what a command runs, for both rules.
+        pending[0:0] = git_ops._found_in(cmd, position, split)
+    return commands
+
+
 def command_refusal(command: str, cwd: str) -> str | None:
     """The reason a shell command run from ``cwd`` is refused, or ``None``.
 
-    A command the parser cannot split is left to the rules that refuse it for that.
+    A command the parser cannot split is left to the rules that refuse it for that. Where only
+    its second reading cannot, what the first finds is judged here all the same: this rule also
+    runs where those are off.
     """
     try:
-        pending: list[tuple[SimpleCommand, str]] = [(c, "command") for c in parse(command)]
-        commands: list[SimpleCommand] = []
-        while pending:
-            cmd, position = pending.pop(0)
-            commands.append(cmd)
-            # The git rule's own walk: one reading of what a command runs, for both rules.
-            pending[0:0] = git_ops._found_in(cmd, position)
+        commands = _all_run_by(command, parse)
     except ShellSyntaxError:
-        return None
+        try:
+            commands = _all_run_by(command, first_reading)
+        except ShellSyntaxError:
+            return None
     places, entering = places_of(commands, cwd)
     if entering:
         return ENTERING

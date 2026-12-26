@@ -57,19 +57,19 @@ def test_substitutions_and_subshells_are_parsed_as_commands() -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        'echo "`rm f`"',
-        'echo "a `rm f` b"',
-        'echo "$(ls) `rm f`"',
-        'echo "`ls` and `rm f`"',
+        'echo "$(rm f)"',
+        'echo "a $(rm f) b"',
+        'echo "$(ls) $(rm f)"',
+        "echo `rm f`",
+        'echo "$(echo `rm f`)"',
         # Quotes and escapes of the substitution's own.
-        'echo "`rm "f"`"',
-        'echo "`echo "x" "y"; rm f`"',
-        'echo "`rm \\"f\\"`"',
+        'echo `rm "f"`',
+        'echo "$(echo "x" "y"; rm "f")"',
+        'echo `echo "x" "y"; rm f`',
         # Inside an arithmetic expansion, quoted, bare and in a here-document.
         "echo $(( $(rm f) + 1 ))",
         "echo $(( `rm f` + 1 ))",
         'echo "$(( $(rm f) + 1 ))"',
-        'echo "$(( `rm f` + 1 ))"',
         "cat <<EOF\n$(( $(rm f) + 1 ))\nEOF",
         # Two brackets that open together and do not close together: a subshell in a substitution.
         "echo $((rm f) )",

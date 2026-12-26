@@ -12,11 +12,13 @@ import os
 import random
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from physgate.hooks.shell import ShellSyntaxError, SimpleCommand, _parse_into, parse
+from physgate.hooks import shell
+from physgate.hooks.shell import ShellSyntaxError, SimpleCommand, _parse_into, parse, unwrap
 
 #: Makes a file named ``M`` in the folder it runs in, and nothing else.
 MAKES = "touch M"
@@ -31,15 +33,53 @@ SHELLS = [
 PIECES = [
     '"', '"', "`", "`", "'", "$(", ")", "(", "#", " ", " #", "\\", "\n", ";", "echo ", "a", "${x:-",
     "${x#", "}", "$((", "))", "$'", '\\"', "\\`", "\\\\", "|", "&&", "case a in a) ", ";; esac",
+    "$$", "x=(", "x(", "((", "[[ a = ", " ]]", "||", "$()", ";& (",
 ]  # fmt: skip
 ROUND = [
     '"`%s`"', '"a`%s`b"', '"$(%s)"', '"`%s"', '"$(echo "`%s`")"', 'x="`%s`"', '"`%s`" "`a`"',
+    "x=(%s)", "$$%s", "[[ x = (%s) ]]",
     "`%s`", "$(%s)", "${x:-%s}", '"${x:-%s}"', '"$((%s))"', "$((1 + %s))", "%s",
 ]  # fmt: skip
 AFTER = [
     f"; {MAKES}", f"\n{MAKES}", f" && {MAKES}", f'; {MAKES} #`"', f"; {MAKES} #'", f"; {MAKES} #)",
     f' "$({MAKES})"', f' "`{MAKES}`"', f"; {MAKES} #}}\"", f"\n{MAKES}\n#\"'`)",
 ]  # fmt: skip
+
+
+#: Whole pieces of syntax, for lines a shell can nearly always read: ``C`` is replaced by a
+#: command, ``W`` by a word and ``T`` by any text.
+COMMANDS = [
+    "echo W", "echo W W", MAKES, MAKES, ": W", "C; C", "C && C", "C\nC", "(C)", "{ C; }",
+    "C # T\n", "x=W C", "x=(W W)", "export x=(W)", "case W in W) C;; esac", "[[ W = W ]] && C",
+    "case W in (W|W) C;; *) C;; esac", "case W in W) C ;& W) C;; esac", "if C; then C; fi",
+    "((W)) || C", "for x in W W; do C; done", "f() { C; }; f",
+    "for ((x = 0; x < 1; x++)); do C; break; done",
+    "cat <<E\nT W\nE\nC", "cat <<'E'\nT W\nE\nC", "cat <<< W", ": > W", "! C", "eval 'C'",
+]  # fmt: skip
+WORDS = [
+    "a", "a", "#", "a#", "''", "$$", "\\#", "$'a'", '"T"', '"W"', "'T'", "$(C)", "$(C)", "`C`",
+    "${x:-W}", "${x#W}", '"${x:-W}"', '"$(C)"', '"`C`"', "$((1 + W))", '"$((W))"', "$((C) )",
+    "a(W|W)", "(W)", "<(C)", "WW", "$x", "case", "in", "esac", "[[", "]]", "\\\n", '\\"', "$W",
+]  # fmt: skip
+TEXTS = ["a", "it's", '"', ")", "(", "`", "#", "$(", "}", "\\", "\\`", "W", "a b", ";", "]"]
+
+
+def _made(rng: random.Random) -> str:
+    """A line put together from whole pieces, now and then with one character lost or doubled."""
+    line = "C"
+    for left in range(rng.randint(4, 24), 0, -1):
+        places = [i for i, c in enumerate(line) if c in "CWT"]
+        if not places:
+            break
+        at = rng.choice(places)
+        among = {"C": COMMANDS, "W": WORDS, "T": TEXTS}[line[at]]
+        piece = rng.choice(among if left > 1 else among[:4])
+        line = line[:at] + piece + line[at + 1 :]
+    line = line.replace("C", MAKES).replace("W", "a").replace("T", "b")
+    if rng.random() < 0.3:
+        at = rng.randrange(len(line))
+        line = line[:at] + line[at] * rng.choice([0, 2]) + line[at + 1 :]
+    return line
 
 
 def _line(rng: random.Random) -> str:
@@ -69,23 +109,25 @@ def _hidden(line: str) -> bool:
     )
 
 
-@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize("program", SHELLS)
 @pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("make", [_line, _made], ids=["pieces", "whole"])
 def test_a_line_whose_command_is_not_found_does_not_run_it(
-    tmp_path: Path, shell: str, seed: int
+    tmp_path: Path, program: str, seed: int, make: Callable[[random.Random], str]
 ) -> None:
     rng = random.Random(seed)  # noqa: S311 - lines for a test
-    lines = dict.fromkeys(_line(rng) for _ in range(6000))
+    lines = dict.fromkeys(make(rng) for _ in range(6000))
     hidden = [line for line in lines if _hidden(line)]
-    assert len(hidden) < len(lines) / 2, "nearly every line is taken for text"
+    # Some are, or nothing is tried; and most are not, or nothing is found.
+    assert 40 < len(hidden) < len(lines) / 2
     ran = []
     for line in hidden[:400]:
         subprocess.run(
-            [shell, "-c", line],
+            [program, "-c", line],
             cwd=tmp_path,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            timeout=30,
+            timeout=60,
             check=False,
             env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "ZDOTDIR": str(tmp_path)},
         )
@@ -98,20 +140,16 @@ def test_a_line_whose_command_is_not_found_does_not_run_it(
 @pytest.mark.parametrize(
     "line",
     [
-        # A comment, or a quote, in a backtick substitution that a double quote stands in.
-        f'echo "`#"(##`"; {MAKES} #`"',
-        f'echo "`a";#"#`"; {MAKES} #`"',
-        # A pattern's bracket ends no substitution.
-        f'echo "$(case a in a) {MAKES};; esac)"',
-        f'echo "$(case a in (b|a) {MAKES};; esac)"',
         # What looks like a comment, in an expansion.
         f"echo ${{x:- #}}; {MAKES}",
-        # A bracket in a comment, and one in a here-document.
-        f'echo "$(: # )\n{MAKES})"',
+        # A bracket in a here-document.
         f'echo "$(cat <<E\n)\nE\n{MAKES})"',
         # A substitution in a substitution, in backticks.
         f"echo `echo \\`{MAKES}\\``",
-        f'bash -c "echo \\"\\`{MAKES}\\`\\""',
+        # What looks like a comment, in arithmetic and in a pattern of ``case``.
+        f"(( 1 # $({MAKES}) ))",
+        f"if (( 1 # $({MAKES}) )); then :; fi",
+        f"case x in y) ;& (b|# $({MAKES})) ) ;; esac",
     ],
 )
 def test_a_command_behind_a_comment_a_pattern_or_an_escape_is_found_or_refused(line: str) -> None:
@@ -120,48 +158,45 @@ def test_a_command_behind_a_comment_a_pattern_or_an_escape_is_found_or_refused(l
 
 @pytest.mark.parametrize(
     ("line", "word"),
-    [
-        ("rm gate``", "gate"),
-        ("rm ga``te", "gate"),
-        ("rm ga$()te", "gate"),
-        ('rm "ga``te"', "gate"),
-        ('rm "gate$( # nothing\n)"', "gate"),
-        ('rm "ga\\\nte"', "gate"),
-        ('bash -c "rm \\"gate\\""', "gate"),
-    ],
+    [('rm "ga\\\nte"', "gate"), ('bash -c "rm \\"gate\\""', "gate")],
 )
 def test_a_word_is_also_read_as_the_command_would_get_it(line: str, word: str) -> None:
     assert ("rm", word) in [command.argv for command in parse(line)]
 
 
-@pytest.mark.parametrize("line", ["``rm gate``", "$()rm gate", "`# x`rm gate"])
-def test_a_command_named_after_an_empty_substitution_is_found_and_still_marked(line: str) -> None:
-    (found,) = [command for command in parse(line) if command.argv == ("rm", "gate")]
-    assert 0 in found.dynamic
+ORDINARY = [
+    "git commit -m \"$(cat <<'EOF'\nfix: its (half) done\n\n# not a comment\nEOF\n)\"",
+    "echo \"$(cat <<'EOF'\ntext\nEOF)\"",
+    'echo `basename "$file"` "a \\`word\\`"',
+    'for f in $(ls *.py); do echo "${f%.py}: $(wc -l < "$f")"; done',
+    "x=$(( (1 + a[2]) * 3 )); echo $((2#101)) ${#x} $#",
+    'echo "$(git log --format="%h #%s" | head -1)" # it\'s a comment',
+    'v="${1:-"$HOME"}"; echo "${v#\'}\'}" "it\'s ${v:-it\'s}"',
+    'case "$1" in a|b) echo a;; *) echo b;; esac # why',
+    "case $x in # why\n (a|b) run a;;\n # why\n *) run b;;\nesac",
+    "for ((i = 0; i < $n; i++)); do run; done # why",
+    "(( x = (a + b) * 2 )) && if (( x > 1 )); then f; fi # why",
+    "(cd $d && ls) # why",
+    "a=($b $c) # why",
+    'x="a b" y+=(c); declare -a z=(); f # why',
+    "if ! (test $a); then f; fi # why",
+    "f() { echo $1; } # why",
+    "function f () { echo $1; }; g(){ :; }",
+    "[[ $a =~ ^(b|c)(d)$ && ( -f x ) ]] && f # why",
+    "time (make $x) # why",
+    "awk '{print $1}' f | sed \"s/a/$(printf '%s' b)/\"",
+    "echo '$$' \"$$\" /tmp/x.$$ \"'$$'\" && kill $$",
+    "diff <(sort a) <(sort b)",
+    "bash -c 'ls # why' && eval \"case a in a) ls;; esac\"",
+    "names=( # why\na b)",
+    "names=({a,b}.txt); { ls {a,b}; }",
+    "declare -a names=( # why\na b)",
+    "find . \\( -name a -o -name b \\) -print",
+    "cat <<EOF\nthe group (a) # and $x's '$$'\nEOF",
+]
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "git commit -m \"$(cat <<'EOF'\nfix: its (half) done\n\n# not a comment\nEOF\n)\"",
-        "echo \"$(cat <<'EOF'\ntext\nEOF)\"",
-        'echo "`basename "$file"`"',
-        'for f in $(ls *.py); do echo "${f%.py}: $(wc -l < "$f")"; done',
-        "x=$(( (1 + 2) * 3 )); echo $((2#101)) ${#x} $#",
-        'echo "$(git log --format="%h #%s" | head -1)" # it\'s a comment',
-        'v="${1:-"$HOME"}"; echo "${v#\'}\'}" "it\'s ${v:-it\'s}"',
-        'echo "$(case "$1" in a|b) echo a;; *) echo b;; esac)"',
-        "for ((i = 0; i < $n; i++)); do run; done # why",
-        "(cd $d && ls) # why",
-        "a=($b $c) # why",
-        "if ! (test $a); then f; fi # why",
-        "f() { echo $1; } # why",
-        "[[ $a =~ ^(b|c)$ ]] && f # why",
-        "awk '{print $1}' f | sed \"s/a/$(printf '%s' b)/\"",
-        "ls (a) ; ( # why\nls)",
-        "declare -a names=( # why\na b)",
-    ],
-)
+@pytest.mark.parametrize("line", ORDINARY)
 def test_an_ordinary_line_is_not_refused(line: str) -> None:
     refused = ""
     try:
@@ -171,50 +206,109 @@ def test_an_ordinary_line_is_not_refused(line: str) -> None:
     assert not refused
 
 
+def _by_the_second(line: str) -> list[tuple[str, ...]]:
+    """What the second reading finds alone: behind a misread quote it is the only one that looks."""
+    found: list[SimpleCommand] = []
+    _parse_into(line, found, depth=0, exact=True)
+    return [unwrap(command.argv) for command in found]
+
+
 @pytest.mark.parametrize(
     "line",
     [
-        # What an empty substitution leaves is a word under way: a ``#`` there is part of it.
-        "``#; rm gate",
-        "echo x $()#a; rm gate",
         # A quoted word is no reserved one, and what follows is no pattern.
         '"case" x in; (rm gate)',
         "\\case x in; (rm gate)",
+        "''case x in; (rm gate)",
         'case x in a) "esac"; (rm gate) ;; esac',
-        # The escaped quote ends no ``$'...'``.
-        "echo ${x:-$'\\''}; rm gate #'}",
-        "echo ${x#$'\\''}; rm gate #'}",
+        "case x in a) ''esac; (rm gate) ;; esac",
+        # A variable set for the command, behind a reserved word.
+        "{ x=a eval 'rm gate'; }",
+        "if x=a rm gate; then :; fi",
+        # What follows a test or an arithmetic command on its line.
+        "if [[ a ]] then rm gate; fi",
+        "if ((1)) then rm gate; fi",
+        "for ((;;)) do rm gate; done",
+        # Two dollars are one expansion, and the quote after a string is a quote of its own.
+        "echo \"$$\"''; rm gate",
     ],
 )
 def test_the_second_reading_sees_by_itself_what_every_shell_runs(line: str) -> None:
-    # Inside a quoted substitution it is the only one that looks.
-    found: list[SimpleCommand] = []
-    _parse_into(line, found, depth=0, exact=True)
-    assert "gate" in [c.argv[-1] for c in found if c.argv[:1] == ("rm",)]
+    assert ("rm", "gate") in _by_the_second(line)
 
 
 def test_what_only_the_second_reading_finds_comes_with_the_commands_before_it() -> None:
     # Where a command runs is decided by the ones before it, so it is never given alone.
-    argvs = [c.argv for c in parse('cd a; cd b; echo "`#"(##`"; rm gate #`"')]
+    argvs = [c.argv for c in parse("cd a; cd b; echo $(( $(rm gate) + 1 ))")]
     last = len(argvs) - 1 - argvs[::-1].index(("rm", "gate"))
     assert argvs[:last].count(("cd", "a")) == 2 and argvs[:last].count(("cd", "b")) == 2
 
 
 def test_a_pattern_of_case_is_no_command() -> None:
-    line = 'echo "$(case "$1" in\n(gate|b) run a;;\n*) case x in y) z;; esac; c;; esac; last)"'
-    argvs = [command.argv for command in parse(line)]
-    for argv in [
-        ("run", "a"),
-        ("z",),
-        ("c",),
-        ("last",),
+    line = 'case "$1" in\n(gate|b) run a;;\n*) case x in y) z;; esac; c;; esac; last'
+    assert _by_the_second(line) == [
         ("case", "$1", "in"),
+        ("run", "a"),
         ("case", "x", "in"),
-    ]:
-        assert argv in argvs
-    # Its words name no file: a ``*`` for every other case is no list of what lies here.
-    argvs = [c.argv for c in parse('echo "$(case "$1" in a) run a;; *) run b;; esac)"')]
-    assert ("run", "b") in argvs and ("*",) not in argvs
+        ("z",),
+        ("esac",),
+        ("c",),
+        ("esac",),
+        ("last",),
+    ]
+
+
+FORMS = [
+    (shell.TICKS_IN_QUOTES, ['echo "`ls`"', 'x="a`ls`"', 'echo "${x:-`ls`}"', 'echo "$((`ls`))"']),
+    (shell.TICKS_IN_QUOTES, ['echo "$(echo "`ls`")"', 'bash -c "echo \\"\\`ls\\`\\""']),
+    (shell.TICKS_IN_QUOTES, ['echo "`#"(##`"; rm gate #`"', 'echo "`a`";#"#`"; rm gate #`"']),
+    (shell.COMMENT_INSIDE, ["echo $(ls # why\n)", "echo `ls # why`", "cat <(ls # )\n)"]),
+    (shell.COMMENT_INSIDE, ['echo "$(: # )\nrm gate)"', "echo $(# why\nls)"]),
+    (shell.CASE_INSIDE, ["echo $(case x in a) ls;; esac)", "echo `case x in a) ls;; esac`"]),
+    (shell.CASE_INSIDE, ["echo $(if case x\nin a) ls;; esac; then :; fi)"]),
+    (shell.CASE_INSIDE, ["echo $(ca\\\nse x in (a) ls)"]),
+    (
+        shell.ANSI_C_INSIDE,
+        ["echo ${x:-$'a'}", "echo \"${x:-$'a'}\"", "echo ${x#$'\\''}; rm gate #'}"],
+    ),
+    (shell.PID_AND_QUOTE, ["echo $$'\\'; rm gate #'", 'echo $$"a"', "echo $(echo $$'a')"]),
+    (shell.PID_AND_QUOTE, ["echo ${x:-$$'a'}"]),
+    (shell.EMPTY_INSIDE, ["rm gate``", "``rm gate", "rm ga$()te", "echo $( )#a", "cat <()"]),
+    (shell.EMPTY_INSIDE, ["$()case x in; (rm gate)", "``\\\n#; rm gate", "echo $(\n)"]),
+    (shell.BRACKET_AMONG_WORDS, ["echo (a)", "ls *(.)", "ls !(a)", "echo x=(# $(rm gate))"]),
+    (shell.BRACKET_AMONG_WORDS, ["echo x(a||# $(rm gate))", "echo x(a\n# $(rm gate))"]),
+    (shell.BRACKET_AMONG_WORDS, [": > (a|# $(rm gate))", "for f in a (# $(rm gate)); do :; done"]),
+    (shell.BRACKET_AMONG_WORDS, ["x=((a||# $(rm gate)))", "x=(a(# $(rm gate)))", "x=a(b)"]),
+    (shell.BRACKET_AMONG_WORDS, ["function f (# $(rm gate)) { :; }", "export a x(b)", '"x"=(b)']),
+    (shell.BRACKET_AMONG_WORDS, ["case x in a|(# $(rm gate)) ) ;; esac", "echo x()", "x=(a||b)"]),
+    (
+        shell.BRACKET_AMONG_WORDS,
+        ["case x in b(a|# $(rm gate)) ) ;; esac", "'for' ((1))", "if a (b)"],
+    ),
+    (
+        shell.COMMENT_OR_PATTERN,
+        ["case x in (a|# $(rm gate)) ) ;; esac", "[[ x = (# $(rm gate)) ]]"],
+    ),
+    (shell.COMMENT_OR_PATTERN, ["[[ x = (a||# $(rm gate)) ]]"]),
+    (shell.BRACKET_AMONG_WORDS, ["case x in a) ;| (b|# $(rm gate)) )"]),
+    (shell.BRACE_AND_WORD, ["{rm gate; }", "f() {rm gate}; f", "if {rm gate}; then :; fi"]),
+    (shell.BRACE_AND_WORD, ["{ {rm gate} }", "{rm,gate}", "a && x=1\n{rm gate\n}"]),
+    (shell.COMMENT_OR_PATTERN, ["case x in (esac|# $(rm gate)) ) ;; esac"]),
+    (shell.PID_AND_QUOTE, ["echo \"${x:-$$'}'\\`'\"$'}\"; rm gate #'"]),
+    (shell.QUOTE_IN_ARITHMETIC, ["echo $(( '`rm gate`' ))", "echo $((rm 'gate') )", "((a 'b'))"]),
+    (shell.CASE_WITHOUT_IN, ["case x\nin a|# b) ls;; esac"]),
+]
+
+
+@pytest.mark.parametrize(
+    ("form", "line"), [(form, line) for form, lines in FORMS for line in lines]
+)
+def test_a_rare_form_is_refused_by_its_name(form: str, line: str) -> None:
+    with pytest.raises(ShellSyntaxError) as refused:
+        _parse_into(line, [], depth=0, exact=True)
+    assert str(refused.value) == form
+    with pytest.raises(ShellSyntaxError):
+        parse(line)
 
 
 @pytest.mark.parametrize(
@@ -222,18 +316,16 @@ def test_a_pattern_of_case_is_no_command() -> None:
     [
         "echo $((1 +\n2))",
         "echo $((1; 2))",
+        "((1; 2))",
+        # zsh takes what holds half a pair for commands, and runs them.
+        "echo $((rm gate ]))",
+        'echo "$((rm gate [))"',
+        "((rm gate ] [))",
         "echo $((1 + \\\\(2))",
-        "echo (# $(b))",
-        "ls *(.) # x",
         'echo "$((1 #2))"',
-        "echo x((# $(b)",
-        "echo x( ( # $(b)",
-        "echo x(a)(# $(b))",
-        "echo x(a|(# $(b)))",
         # zsh ends the command at the line break here, and bash joins the two lines.
         'echo "$((echo a \\\nb) )"',
         "echo ${x:-{a}}",
-        "echo \"${x:-$'a'}\"",
         'echo "${x:-{}}"',
     ],
 )

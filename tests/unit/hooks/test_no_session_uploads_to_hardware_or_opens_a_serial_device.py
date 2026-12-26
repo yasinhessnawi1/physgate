@@ -606,6 +606,25 @@ def test_a_command_that_uploads_or_flashes_is_refused(tmp_path: Path, command: s
     assert _shell(tmp_path, command) == H.UPLOAD
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "{}; echo $(ls # why\n)",
+        "{}; echo ``",
+        'echo "`date`"; {}',
+        "{} (a)",
+        "timeout 5 bash -c '{}; echo $$\"a\"'",
+    ],
+)
+@pytest.mark.parametrize("command", ["avrdude -p m328p", "cat /dev/ttyACM0"])
+def test_a_line_only_the_second_reading_cannot_split_is_still_judged(
+    tmp_path: Path, line: str, command: str
+) -> None:
+    # This rule also runs where the rules that refuse such a line are off.
+    told = H.UPLOAD if command.startswith("avrdude") else H.DEVICE.format(device="/dev/ttyACM0")
+    assert _shell(tmp_path, line.replace("{}", command)) == told
+
+
 @pytest.mark.parametrize("command", LATE_UPLOADS, ids=LATE_UPLOADS)
 def test_a_program_named_at_run_time_is_told_to_be_named_in_the_command_s_words(
     tmp_path: Path, command: str
