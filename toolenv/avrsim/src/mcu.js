@@ -953,7 +953,8 @@ const OVERFLOW_AT_TOP = 1;
  *
  * `steady` says of each unit that the timer has gone through a period in which its output does not
  * change (a compare value of TOP, or in the phase correct modes 0 or TOP: "Phase Correct PWM
- * Mode", its extreme values). The rig reads and clears it.
+ * Mode", its extreme values; and one above TOP, which the count never reaches). The rig reads and
+ * clears it.
  */
 function completeTimer(cpu, timer) {
   const { config } = timer;
@@ -985,7 +986,7 @@ function completeTimer(cpu, timer) {
   const markSteady = (orZero) => {
     const { TOP } = timer;
     for (const { name, value, output } of units) {
-      if (timer[output] > 1 && (timer[value] === TOP || (orZero && timer[value] === 0))) timer.steady[name] = true;
+      if (timer[output] > 1 && (timer[value] >= TOP || (orZero && timer[value] === 0))) timer.steady[name] = true;
     }
   };
 

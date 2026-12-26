@@ -13,12 +13,14 @@
 //   I as well: the datasheet does not say so, the toolchain's own manual does (avr-libc, "Why are
 //   interrupts re-enabled in the middle of writing the stack pointer?"), and every stack frame the
 //   compiler sets up under interrupts rests on it;
-// - the stack's high-water mark is the least stack pointer after any instruction, but for the ones
-//   between the two writes that set it ("Stack Pointer": two 8-bit registers; the compiler writes
-//   SPH, then SPL), when it holds neither the old value nor the new, and its
-//   headroom the distance from it down to the highest the heap reached (avr-libc's __brkval,
-//   taken whenever both its bytes have been written) or, below that, to the end of static data
-//   (__heap_start); a negative headroom is a collision of stack and heap;
+// - the stack's high-water mark is the least stack pointer after any instruction, but for a write
+//   of SPH that SPL follows as the compiler has it, at once or with SREG written between ("Stack
+//   Pointer": two 8-bit registers): until then it holds neither the old value nor the new. An SPH
+//   that SPL does not follow so, or that is used before (a push, a pop, a call, an interrupt), is
+//   the stack pointer as it stands. Its headroom is the distance from it down to the highest the
+//   heap reached (avr-libc's __brkval, taken whenever both its bytes have been written) or, below
+//   that, to the end of static data (__heap_start); a negative headroom is a collision of stack
+//   and heap;
 // - idle sleep (SMCR SM2..0 = 000) halts the CPU while the clocks run, until an interrupt is
 //   taken, which costs five cycles more than from active mode (datasheet "Interrupt Response
 //   Time"; "Power Management and Sleep Modes" says four: the rig takes the longer); any other
@@ -32,7 +34,8 @@
 //   the grid of its period through the earliest phase any of its entries kept (LATENESS);
 // - a PWM output's period and high time are taken between the pin's own edges while a timer's
 //   compare unit drives it; the time an output stands still because it was stopped (its compare
-//   value at 0 or TOP, its unit disconnected, its timer's clock off, a reset) is no period;
+//   value at 0, at TOP or above it, its unit disconnected, its timer's clock off, a reset) is no
+//   period;
 // - the motors are off while both DRV8838 enable inputs (PB5 and PB6) are low, from their pins'
 //   levels (board.js), for at least `motors_off_hold_s` without a break; the compare registers'
 //   zero is kept beside it as `ocr_zero_cycle`, which is not the motors' state;
@@ -66,6 +69,10 @@ import {
   observeWrite,
   vectorName,
 } from './mcu.js';
+
+/** The instructions, from a write of SPH on, whose stack pointer may be half of a new one: the
+ * write itself and the compiler's write of SREG, after which it writes SPL. */
+const HALF_SP_INSTRUCTIONS = 2;
 
 const F_RET = 1;
 const F_RETI = 2;
@@ -412,6 +419,7 @@ export class Rig {
     this.frames = [];
     this.minSp = RAMEND;
     this.halfSp = null; // the stack pointer between the writes of SPH and SPL, else null
+    this.halfFor = 0; // the instructions left in which SPL may still complete it
     this.enabledBySreg = false; // the instruction under way set I by writing SREG
     this.lowestOpen = Infinity; // the least stack pointer an open probe entry was entered at
     this.resets = [];
@@ -539,6 +547,7 @@ export class Rig {
     this.enabledBySreg = false;
     this.lowestOpen = Infinity;
     observeWrite(cpu, REG.SPH, () => {
+      if (this.halfSp === null) this.halfFor = HALF_SP_INSTRUCTIONS;
       this.halfSp = chip.sp;
     });
     observeWrite(cpu, REG.SPL, () => {
@@ -651,9 +660,10 @@ export class Rig {
     const last = this.offTimeline[this.offTimeline.length - 1];
     if (last[0] === cycle) {
       if (last[1] === off) return;
-      if (off && this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1]) {
+      if (off && this.offTimeline.length > 1) {
         // On and off again within one instruction: a pulse too short to time here (fast PWM at a
-        // compare value of 0 gives one every period), and still a break in the motors' being off.
+        // compare value of 0 gives one every period), and still a break in the motors' being off:
+        // the entries alternate, so the one before the pulse was off.
         this.offTimeline.push([cycle, true]);
         return;
       }
@@ -918,8 +928,15 @@ export class Rig {
         avrInstruction(cpu);
       }
       const sp = data[93] | (data[94] << 8);
-      if (sp !== this.halfSp) {
-        this.halfSp = null; // set whole, or moved on by a push, a call or an interrupt
+      const half = this.halfSp;
+      if (half !== null && half === sp && this.halfFor > 0) {
+        this.halfFor -= 1; // SPL may follow
+      } else {
+        if (half !== null) {
+          // SPL did not follow: the half was the stack pointer, and what moved it since used it.
+          this.halfSp = null;
+          if (half < minSp) minSp = half;
+        }
         if (sp < minSp) minSp = sp;
         // An interrupt whose return address is no longer on the stack has been left without RETI.
         while (this.frames.length && sp > this.frames[this.frames.length - 1].sp) this.unwind();

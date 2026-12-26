@@ -255,6 +255,29 @@ def test_a_fast_pwm_output_at_top_is_constant_and_one_at_zero_is_never_off(tmp_p
         assert since is not None and abs(since - written(events, "TCCR1A")[-1]) <= 800
 
 
+def test_motors_that_change_over_in_one_instruction_are_never_both_off(tmp_path: Path) -> None:
+    # OC1A clears and OC1B, inverting, sets on the same match: one enable falls as the other rises.
+    main = [*store(0x24, 0x60), *wide(0x86, 799), *wide(0x88, 400), *wide(0x8A, 400),
+            *store(0x80, 0xB2), *store(0x81, 0x19)]  # fmt: skip
+    marks = [{"name": "running", "t_s": START / 16e6 + 0.001}]
+    summary, _ = run(tmp_path, main, markers=marks, motors_off_hold_s=0.0001)
+    assert abs(summary["pwm"]["PB5"]["frequency_hz"] - 20_000) < 1
+    assert abs(summary["pwm"]["PB6"]["frequency_hz"] - 20_000) < 1
+    assert summary["events"][0]["motors_off_cycle"] is None
+
+
+def test_a_written_count_overrides_the_clocks_of_its_own_instruction(tmp_path: Path) -> None:
+    # "Fast PWM", "CTC" and normal mode alike, "Output Compare Unit": a write of TCNTn has priority
+    # over the count and blocks the match of the next clock. After TCCR1B is written the count is
+    # the number of NOPs; the write of TCNT1L then takes two clocks more, and none of them counts.
+    found = {}
+    for count in (47, 48, 49, 50):
+        main = [*wide(0x8A, 50), *store(0x85, 0x40), *store(0x81, 0x01), *([0] * count),
+                *sts(0x84, 16), *tell(TIFR1)]  # fmt: skip
+        found[count] = told(run(tmp_path, main)[0])[0] & 0x04
+    assert found == {47: 0, 48: 0, 49: 0, 50: 4}
+
+
 def test_the_c_unit_and_timer0_drive_pb7_in_fast_pwm_as_the_others_do(tmp_path: Path) -> None:
     c = [*store(0x24, 0x80), *wide(0x86, 799), *wide(0x8C, 40), *store(0x80, 0x0A),
          *store(0x81, 0x1A)]  # fmt: skip
@@ -288,25 +311,32 @@ BALBOA = [*store(0x24, 0x60), *wide(0x86, 400), *store(0x80, 0xA0), *store(0x81,
     [
         (wide(0x8A, 0), wide(0x8A, 200)),
         (wide(0x8A, 400), wide(0x8A, 200)),
+        (wide(0x8A, 401), wide(0x8A, 200)),
+        (wide(0x8A, 500), wide(0x8A, 200)),
         (store(0x80, 0x80), store(0x80, 0xA0)),
         (store(0x81, 0x10), store(0x81, 0x11)),
     ],
-    ids=["at zero", "at top", "disconnected", "no clock"],
+    ids=["at zero", "at top", "just above top", "far above top", "disconnected", "no clock"],
 )
 def test_the_time_a_pwm_output_is_stopped_is_no_period(
     stop: list[int], start: list[int], tmp_path: Path
 ) -> None:
-    # "Phase and Frequency Correct PWM Mode": at BOTTOM and at TOP the output is constant.
+    # "Phase and Frequency Correct PWM Mode": at BOTTOM and at TOP the output is constant. Above
+    # TOP it is as well: the counter never gets there to match.
     main = [*BALBOA, *wide(0x8A, 200), *pause(), *stop, *pause(), *start, *pause()]
     pin = run(tmp_path, main, seconds=0.04)[0]["pwm"]["PB6"]
     assert abs(pin["frequency_hz"] - 20_000) < 2 and pin["period_cycles"]["max"] <= 804, pin
     assert pin["period_cycles"]["count"] > 450  # both runs of it are measured
 
 
-def test_the_time_a_fast_pwm_output_is_at_top_is_no_period(tmp_path: Path) -> None:
+@pytest.mark.parametrize("compare", [799, 800, 1000], ids=["at top", "just above", "far above"])
+def test_the_time_a_fast_pwm_output_never_matches_is_no_period(
+    compare: int, tmp_path: Path
+) -> None:
+    # "Fast PWM Mode": constant at TOP; above it "a compare match will never occur".
     fast = [*store(0x24, 0x40), *wide(0x86, 799), *wide(0x8A, 400), *store(0x80, 0x22),
             *store(0x81, 0x1A), *pause()]  # fmt: skip
-    main = [*fast, *wide(0x8A, 799), *pause(), *wide(0x8A, 400), *pause()]
+    main = [*fast, *wide(0x8A, compare), *pause(), *wide(0x8A, 400), *pause()]
     pin = run(tmp_path, main, seconds=0.04)[0]["pwm"]["PB6"]
     assert pin["period_cycles"]["max"] <= 6404 and pin["period_cycles"]["count"] > 50, pin
 
@@ -320,10 +350,7 @@ def test_the_time_a_watchdog_reset_takes_is_no_pwm_period(tmp_path: Path) -> Non
 
 
 def test_a_pwm_period_that_is_long_without_a_stop_is_still_counted(tmp_path: Path) -> None:
-    # A compare value above TOP is no stop: the pulses it loses are the firmware's own fault, and
-    # so is a slower period.
-    lost = [*BALBOA, *wide(0x8A, 200), *pause(), *wide(0x8A, 500), *pause(), *wide(0x8A, 200)]
-    assert run(tmp_path, lost, seconds=0.03)[0]["pwm"]["PB6"]["period_cycles"]["max"] > 100_000
+    # Another TOP is another period, and no stop.
     slow = [*BALBOA, *wide(0x8A, 200), *pause(), *wide(0x86, 4000)]
     found = run(tmp_path, slow, seconds=0.03)[0]["pwm"]["PB6"]["period_cycles"]
     assert 7996 <= found["max"] <= 8004
@@ -343,6 +370,26 @@ def test_the_stack_pointer_is_read_only_when_both_its_bytes_are_written(tmp_path
     # A push onto a half-written stack pointer is where the part would write too.
     summary, _ = run(tmp_path, [*stack(0x0A10), *ldi(24, 9), *out(SPH, 24), 0x938F])
     assert summary["stack"]["min_sp"] == 0x090F
+
+
+def test_a_stack_pointer_set_in_another_order_or_by_one_byte_is_still_measured(
+    tmp_path: Path,
+) -> None:
+    # "Stack Pointer": two registers, and no order or pair of writes is asked for. A program that
+    # writes SPL first, or SPH alone, has set its stack as much as the compiler's code has.
+    high, low = [*ldi(24, 0x09), *out(SPH, 24)], [*ldi(25, 0xE0), *out(SPL, 25)]
+    cases = {
+        "SPL first": [*low, *high],
+        "SPH alone": high,
+        "SPH alone, then a pop": [*high, 0x900F],
+        "SPL long after": [*high, *([0] * 8), *low],
+    }
+    found = {
+        name: run(tmp_path, [*stack(0x0A10), *main])[0]["stack"]["min_sp"]
+        for name, main in cases.items()
+    }
+    assert found == {"SPL first": 0x09E0, "SPH alone": 0x0910,
+                     "SPH alone, then a pop": 0x0910, "SPL long after": 0x0910}  # fmt: skip
 
 
 def test_an_interrupt_whose_frame_crosses_a_page_still_returns_by_its_reti(tmp_path: Path) -> None:
@@ -419,6 +466,16 @@ def test_an_entry_that_never_returns_hides_no_later_one_and_recursion_counts(
     probe = summary["probes"]["leave"]
     assert (probe["entries"], probe["duration_cycles"]["count"]) == (3, 1)
     assert probe["duration_cycles"]["max"] == 7  # dec, breq taken, ret
+    # The same, after a call of its own has returned (to the ret at at + 9): the entry that is
+    # left is still known to be open.
+    call = at + 10
+    after = [0x940E, at + 9, 0x950A, 0xF021, 0x900F, 0x900F, *jmp(call + 1), *RET, *RET]
+    summary, _ = run(
+        tmp_path, main, {40: after}, functions={"after": at},
+        probes=[{"symbol": "after"}],
+    )  # fmt: skip
+    probe = summary["probes"]["after"]
+    assert (probe["entries"], probe["duration_cycles"]["count"]) == (3, 1)
     # deep: dec r16; breq +2 (ret); call deep; ret: each call is an entry of its own.
     deep = [0x950A, 0xF011, 0x940E, at, *RET]
     summary, _ = run(
