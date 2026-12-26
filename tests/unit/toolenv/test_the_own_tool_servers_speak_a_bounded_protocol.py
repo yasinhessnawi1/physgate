@@ -14,6 +14,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -340,3 +341,15 @@ def test_an_include_is_refused_as_an_element_whatever_it_names(mujoco: Server) -
     # file in the one attribute the attribute rule looks at.
     text = _refused(mujoco.call("load_model", {"xml": "<mujoco><include/></mujoco>"}))
     assert "may not use <include>" in text
+
+
+def test_what_the_library_warned_of_is_passed_on_once_printable_and_bounded() -> None:
+    spec = importlib.util.spec_from_file_location("control_server", SERVERS / "control_server.py")
+    assert spec is not None and spec.loader is not None
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    with warnings.catch_warnings(record=True) as warned:
+        warnings.simplefilter("always")
+        for text in ("inaccurate", "inaccurate", "x" * 400 + "\n", "two\nlines"):
+            warnings.warn(text, stacklevel=1)
+    assert server._texts(warned) == ["inaccurate", "x" * 300, "two lines"]

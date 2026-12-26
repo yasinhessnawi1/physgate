@@ -118,6 +118,182 @@ def test_margins_are_the_pinned_library_s_with_their_units(control: Client) -> N
     assert answer["stability_margin"]["value"] == pytest.approx(0.43799, abs=1e-4)
 
 
+def _tf(numerator: list[float], denominator: list[float], sample: float = 0) -> dict[str, Any]:
+    system: dict[str, Any] = {
+        "transfer_function": {"numerator": numerator, "denominator": denominator}
+    }
+    return system | ({"sample_time": {"value": sample, "unit": "s"}} if sample else {})
+
+
+@needs_env
+def test_a_sampled_integrator_s_margins_are_those_of_its_closed_form(control: Client) -> None:
+    # L = 0.1 / (z - 1) at 10 ms. At the Nyquist frequency L = -1/20: the gain margin is 20.
+    # |z - 1| = 2 sin(a / 2) = 0.1 at the crossover, and the phase there is -90 deg - a / 2.
+    answer = control.call("margins", system=_tf([0.1], [1, -1], 0.01))
+    half = math.asin(0.05)
+    assert answer["gain_margin"]["value"] == pytest.approx(20, rel=1e-9)
+    assert answer["phase_crossover_frequency"]["value"] == pytest.approx(math.pi / 0.01, rel=1e-9)
+    assert answer["phase_margin"]["value"] == pytest.approx(90 - math.degrees(half), abs=1e-6)
+    assert answer["gain_crossover_frequency"]["value"] == pytest.approx(200 * half, rel=1e-9)
+    assert answer["closed_loop"].startswith("stable")
+    assert answer["not_read_between"] == [] and answer["library_warnings"] == []
+    # Nothing it answers is infinite past the gain margin either, and it says what that means.
+    past = control.call("margins", system=_tf([2.02], [1, -1], 0.01))
+    assert past["gain_margin"]["value"] == pytest.approx(1 / 1.01, rel=1e-9)
+    assert past["closed_loop"].startswith("unstable")
+
+
+@needs_env
+def test_an_unstable_sampled_speed_loop_is_not_given_infinite_margins(control: Client) -> None:
+    # A PI speed loop at 2 ms whose closed-loop poles are -2.91 and 0.963.
+    loop = _tf([3.7704, -3.6254], [1, -1.8187, 0.8187], 0.002)
+    answer = control.call("margins", system=loop)
+    assert answer["gain_margin"]["value"] == pytest.approx(3.6374 / 7.3958, rel=1e-6)
+    assert answer["closed_loop"].startswith("unstable")
+    assert answer["stability_margin"]["value"] is not None
+
+
+@needs_env
+def test_a_slow_crossover_of_a_fast_sampled_loop_is_found(control: Client) -> None:
+    loop = _tf([0.000467, 0.000438], [1, -1.818731, 0.818731], 0.01)
+    answer = control.call("margins", system=loop)
+    at = answer["gain_crossover_frequency"]["value"]
+    assert at == pytest.approx(0.5, abs=0.02)
+    there = control.call("frequency_response", system=loop, omega={"value": [at], "unit": "rad/s"})
+    assert there["magnitude"]["value"][0] == pytest.approx(1, rel=1e-6)
+    phase = math.degrees(there["phase"]["value"][0])
+    assert answer["phase_margin"]["value"] == pytest.approx(180 + phase, abs=1e-6)
+    assert 87 < answer["phase_margin"]["value"] < 89
+
+
+@needs_env
+def test_a_jump_across_the_axis_is_no_margin_and_a_narrow_peak_s_crossings_are_found(
+    control: Client,
+) -> None:
+    # A pole on the unit circle at 1 rad a sample: the phase jumps there, with no crossing.
+    ringing = control.call("margins", system=_tf([0.01, 0], [1, -2 * math.cos(1), 1], 1.0))
+    assert all(
+        abs(found["frequency"]["value"] - 1) > 0.05 for found in ringing["every_gain_margin"]
+    ), ringing
+    # Nearly on it, a peak a millionth of a radian wide that alone rises above one.
+    radius = 1 - 1e-6
+    narrow = control.call(
+        "margins", system=_tf([1e-5, 0], [1, -2 * radius * math.cos(1), radius**2], 1.0)
+    )
+    assert narrow["gain_crossover_frequency"]["value"] == pytest.approx(1, abs=1e-4)
+
+
+@needs_env
+def test_what_rounding_hides_of_a_sampled_loop_is_named(control: Client) -> None:
+    # Four poles a ten-thousandth from z = 1: their product is lost in the coefficients.
+    pole, clustered = 1 - 1e-4, [1.0]
+    for _ in range(4):
+        clustered = [
+            a - pole * b for a, b in zip([*clustered, 0.0], [0.0, *clustered], strict=True)
+        ]
+    answer = control.call("margins", system=_tf([1e-12], clustered, 0.01))
+    assert answer["not_read_between"], answer
+    low, high = answer["not_read_between"][0]["value"]
+    assert low < high and answer["not_read_between"][0]["unit"] == "rad/s"
+
+
+@needs_env
+@pytest.mark.parametrize(("gain", "said"), [(7.9, "stable"), (8.1, "unstable")])
+def test_a_continuous_loop_s_margins_come_with_whether_it_is_stable_when_closed(
+    control: Client, gain: float, said: str
+) -> None:
+    # K / (s + 1)^3 closes stably up to K = 8.
+    answer = control.call("margins", system=_tf([gain], [1, 3, 3, 1]))
+    assert answer["gain_margin"]["value"] == pytest.approx(8 / gain, rel=1e-6)
+    assert answer["closed_loop"] == f"{said}, closed by unity negative feedback"
+
+
+FIGURES = ("rise_time", "settling_time", "overshoot", "peak", "peak_time", "steady_state_value")
+
+
+@needs_env
+@pytest.mark.parametrize(
+    ("system", "said"),
+    [
+        (_tf([4], [1, -0.2, 4]), "unstable"),
+        (_tf([1], [1, -0.001]), "unstable"),
+        (_tf([1], [1, 0]), "on the boundary of stability"),
+        (_tf([4], [1, 0, 4]), "on the boundary of stability"),
+        (_tf([1], [1, -1.001], 0.1), "unstable"),
+        (_tf([1], [1, 1], 0.1), "on the boundary of stability"),
+    ],
+)
+def test_a_system_that_is_not_stable_is_given_its_samples_and_no_step_figure(
+    control: Client, system: dict[str, Any], said: str
+) -> None:
+    times = [round(0.1 * i, 6) for i in range(101)]
+    step = control.call("step_response", system=system, times={"value": times, "unit": "s"})
+    assert len(step["output"]["value"]) == 101
+    assert {name: step[name]["value"] for name in FIGURES} == dict.fromkeys(FIGURES)
+    assert f"is {said}:" in step["figures_note"]
+
+
+@needs_env
+@pytest.mark.parametrize(
+    ("system", "steady"),
+    [(_tf([1], [1, 0.5]), 2), (_tf([0.1], [1, -0.9], 0.1), 1)],
+)
+def test_a_stable_system_is_given_its_step_figures(
+    control: Client, system: dict[str, Any], steady: float
+) -> None:
+    times = [round(0.1 * i, 6) for i in range(201)]
+    step = control.call("step_response", system=system, times={"value": times, "unit": "s"})
+    assert step["steady_state_value"]["value"] == pytest.approx(steady)
+    assert all(step[name]["value"] is not None for name in FIGURES), step
+    assert step["figures_note"] == ""
+
+
+@needs_env
+def test_a_response_cut_short_keeps_its_samples_and_says_what_the_times_do_not_hold(
+    control: Client,
+) -> None:
+    lag = _tf([1], [1, 1])
+    short = control.call("step_response", system=lag, times={"value": [0, 1, 2], "unit": "s"})
+    assert short["output"]["value"] == pytest.approx([0, 1 - math.exp(-1), 1 - math.exp(-2)])
+    assert short["rise_time"]["value"] is None and short["overshoot"]["value"] is None
+    assert short["steady_state_value"]["value"] == pytest.approx(1)
+    assert "90 percent" in short["figures_note"]
+    longer = control.call("step_response", system=lag, times={"value": [0, 1.5, 3], "unit": "s"})
+    assert longer["rise_time"]["value"] == pytest.approx(math.log(9), abs=0.01)
+    assert longer["settling_time"]["value"] is None
+    assert "does not settle" in longer["figures_note"]
+
+
+@needs_env
+def test_step_figures_do_not_depend_on_how_far_apart_the_times_are(control: Client) -> None:
+    ringing, lag = _tf([100], [1, 2, 100]), _tf([1], [1, 1])
+    for spacing in (0.63, 0.063):
+        times = [round(i * spacing, 6) for i in range(round(6.93 / spacing) + 1)]
+        step = control.call("step_response", system=ringing, times={"value": times, "unit": "s"})
+        assert step["time"]["value"] == pytest.approx(times)
+        # exp(-pi z / sqrt(1 - z^2)) at a damping ratio of 0.1, at pi / (10 sqrt(1 - z^2)).
+        assert step["overshoot"]["value"] == pytest.approx(72.92, abs=0.05)
+        assert step["peak_time"]["value"] == pytest.approx(0.3157, abs=0.005)
+        assert step["figures_time_step"]["value"] < 0.005
+    coarse = control.call("step_response", system=lag, times={"value": [0, 5, 10, 15], "unit": "s"})
+    assert coarse["rise_time"]["value"] == pytest.approx(math.log(9), abs=0.02)
+    # A sampled system's own samples, also those the caller passed over.
+    sampled = control.call(
+        "step_response", system=_tf([0.1], [1, -0.9], 0.1),
+        times={"value": [0, 5, 10, 15], "unit": "s"},
+    )  # fmt: skip
+    assert sampled["rise_time"]["value"] == pytest.approx(2.1, abs=0.11)
+    assert sampled["figures_time_step"]["value"] == pytest.approx(0.1)
+
+
+@needs_env
+def test_a_pole_too_quick_for_the_figures_grid_is_said(control: Client) -> None:
+    stiff = _tf([1e6], [1, 1e6 + 1, 1e6])
+    step = control.call("step_response", system=stiff, times={"value": [0, 5, 10], "unit": "s"})
+    assert step["rise_time"]["value"] == pytest.approx(math.log(9), abs=0.02)
+    assert "quicker than" in step["figures_note"]
+
+
 @needs_env
 def test_the_frequency_response_is_the_loop_s_on_the_grid_given(control: Client) -> None:
     answer = control.call(
