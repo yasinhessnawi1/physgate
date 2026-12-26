@@ -36,6 +36,7 @@ never put back from here.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -271,10 +272,16 @@ class BlobStore:
         os.makedirs(parent, exist_ok=True)
         tmp = os.path.join(parent, f".{os.path.basename(path)}.sentinel-restore")
         data = self.read(digest)
-        with open(tmp, "wb") as handle:
-            handle.write(data)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        try:
+            with open(tmp, "wb") as handle:
+                handle.write(data)
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except OSError:
+            # Left there, the next check would take it for something the session planted.
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
 
 
 def record(
