@@ -597,8 +597,8 @@
  {
   "name": "an_account_no_line_settles_is_a_person_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        except RunStateError:\n            return False\n    sub =",
-  "new": "        except RunStateError:\n            return True\n    sub =",
+  "old": "        except RunStateError:\n            return False\n    # The replay's own",
+  "new": "        except RunStateError:\n            return True\n    # The replay's own",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
@@ -711,8 +711,8 @@
  {
   "name": "any_change_of_the_managed_settings_is_a_person_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        and incident.detail\n        == policy_limits_change(state.policy_baseline, ended.policy_limits_sha256)\n",
-  "new": "",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return incident.cause == \"managed_settings_changed\" or state.start_unrecorded() is not None\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
@@ -749,8 +749,46 @@
  {
   "name": "other_policy_limits_are_nobody_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        incident.cause == \"managed_settings_changed\"\n",
-  "new": "        incident.cause == \"never\"\n",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return state.start_unrecorded() is not None\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/policy_limits/run7_after.json",
+   "tests/unit/orchestrator/policy_limits/run7_before.json",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/unreconciled_rig.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_stop_before_the_first_hook_is_nobody_s",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return state.limits_seen() is not None\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
