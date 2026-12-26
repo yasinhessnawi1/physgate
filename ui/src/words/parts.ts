@@ -76,9 +76,10 @@ export const PARTS_COPY = {
     "The queue is read again: if the part changed or was decided meanwhile, the page now shows " +
     "it as it is.",
   unchecked:
-    "The physics gate's catalogue does not list this exact name. The gate still checks its unit, " +
-    "and sometimes its range, where the name's ending says what kind of quantity it is; " +
-    "otherwise the value is recorded as unchecked.",
+    "The physics gate's catalogue does not list this exact name. Where the name's ending says what " +
+    "kind of quantity it is, a unit of another kind is refused when you record it, and the gate " +
+    "sometimes checks the range. For any other name a unit that does not fit stops nothing: the " +
+    "value is recorded as unchecked.",
   next:
     "Every part is decided. The run takes up your decisions when it goes on, or when it is " +
     "resumed if it is not going now: it writes what you stated into the design, and the " +

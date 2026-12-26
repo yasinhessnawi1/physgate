@@ -315,4 +315,10 @@ describe("a part of the plan", () => {
     }
     expect(PARTS_COPY.unchecked).not.toContain("no unit or range");
   });
+
+  it("is told where a unit that does not fit stops a value, and where it stops nothing", () => {
+    expect(PARTS_COPY.unchecked).toContain("a unit of another kind is refused when you record it");
+    expect(PARTS_COPY.unchecked).toContain("For any other name a unit that does not fit stops");
+    expect(PARTS_COPY.unchecked).not.toContain("still checks its unit");
+  });
 });
