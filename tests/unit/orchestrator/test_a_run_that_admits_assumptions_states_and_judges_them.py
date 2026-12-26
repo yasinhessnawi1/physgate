@@ -685,7 +685,7 @@ def test_a_follow_up_order_marks_an_assumed_value_and_leaves_a_given_one_as_it_w
         line = JournalLine(rev=1, op="create", node_id="cross.budget", version=1, payload=source)
         sets = (ChangeSet(subtask_id="closing", attempt=1, revisions=(1,)),)
         edge = OwedEdge(source="cross.budget", target=NODE)
-        return follow_up_order([line], sets, "closing", [edge], 1).instruction
+        return follow_up_order([line], sets, {"closing"}, [edge], 1).instruction
 
     given = _payload()
     given["quantities"][NAME] = {

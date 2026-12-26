@@ -81,6 +81,21 @@ def taken(state: RunState, subtask_id: str) -> int:
     return len(chain(state, subtask_id)) - 1
 
 
+def order_at(state: RunState, seq: int) -> list[str]:
+    """The run's subtasks in plan order as they stood at line ``seq``.
+
+    A restart puts each new subtask in its predecessor's place in the order, so what was built
+    from the order at an earlier line is built again only from the subtasks that stood there then.
+    """
+    found: list[str] = []
+    for subtask_id in state.order:
+        sub = state.subtasks[subtask_id]
+        while sub.predecessor is not None and sub.issued_by is not None and sub.issued_by.seq > seq:
+            sub = state.subtasks[sub.predecessor]
+        found.append(sub.plan.subtask_id)
+    return found
+
+
 def rejected_assumptions(
     state: RunState, subtask_id: str, *, but_the_last: bool
 ) -> list[StatedAssumption]:

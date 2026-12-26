@@ -164,6 +164,31 @@ def test_at_level4_the_driver_only_waits_out_the_limit() -> None:
     assert code == 3
 
 
+def test_a_failed_resume_stops_the_driver_before_any_rule_or_restart() -> None:
+    # Two is how a resume says it was refused (another review root, account or binary, a missing
+    # credential) or was stopped by an error on its way: neither is decided or restarted after,
+    # and the word given is true of both.
+    said: list[tuple[str, int]] = []
+    ends = iter([Driven(1), Driven(2), Driven(0)])
+    decided: list[str] = []
+
+    def decide() -> list[str]:
+        decided.append("asked")
+        return ["one rule"] if len(decided) == 1 else []
+
+    code = drive(
+        run_once=lambda: next(ends),
+        level5=True,
+        decide=decide,  # type: ignore[arg-type]
+        restart=lambda: [],
+        now=lambda: datetime(2026, 1, 1, tzinfo=UTC),
+        stopped=lambda reason, drives: said.append((reason, drives)),
+    )
+    assert decided == ["asked"]
+    assert code == 2
+    assert said == [("resume_failed", 2)]
+
+
 def test_the_command_drives_resume_with_the_run_s_own_arguments(tmp_path: Path) -> None:
     import argparse
 

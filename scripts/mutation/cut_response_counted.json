@@ -152,11 +152,22 @@
  {
   "name": "lower_bound_ignores_a_counted_cut_response",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "    lower_bound = bool(cut or counted_cut) or (\n",
-  "new": "    lower_bound = bool(cut) or (\n",
+  "old": "    lower_bound = bool(cut or counted_cut or unnamed) or (\n",
+  "new": "    lower_bound = bool(cut or unnamed) or (\n",
   "tests": [
    "tests/unit/evaluation/test_a_cut_response_is_counted_by_every_reader_as_the_binary_s_totals_count_it.py",
    "tests/unit/evaluation/test_a_cut_response_is_recorded_apart_and_the_cost_is_a_lower_bound.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/instrument_corpus.py",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl"
   ]
  },
  {

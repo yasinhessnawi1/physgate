@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from physgate.orchestrator.exceptions import RunStateError
-from physgate.reviewers.places import review_root_path
+from physgate.orchestrator.managed import CONFIG_DIR, POLICY_LIMITS, limits_with, read_limits
+from physgate.reviewers.places import SESSION_DIRNAME, review_root_path
 
 #: Where the run's review root is recorded, in its run directory.
 RECORD_NAME = "review_root.json"
@@ -53,6 +55,37 @@ def recorded_review_root(run_dir: Path) -> Path | None:
         )
         raise RunStateError(msg, run_dir=str(run_dir), record=str(path), why=repr(exc)) from exc
     return Path(root)
+
+
+def review_limits(run_dir: Path, session_id: str, sha256: str) -> dict[str, object] | None:
+    """The policy limits the run's review ``session_id`` received, held to ``sha256``.
+
+    Read beneath the review root the run recorded; ``None`` where it recorded none, or the file
+    is not exactly that.
+
+    Raises:
+        RunStateError: the record of the review root cannot be read.
+    """
+    root = recorded_review_root(run_dir)
+    if root is None:
+        return None
+    return read_limits(root / session_id / SESSION_DIRNAME / CONFIG_DIR / POLICY_LIMITS, sha256)
+
+
+def run_limits(run_dir: Path, sha256: str, reviews: Mapping[str, str]) -> dict[str, object] | None:
+    """The policy limits of digest ``sha256`` some invocation of the run received, or ``None``.
+
+    The decomposition's and the role sessions' first (:func:`limits_with`); then those of the
+    review that ``reviews``, the reviews the record names by the digest they received, gives for
+    it, whose files lie outside the run directory.
+
+    Raises:
+        RunStateError: as :func:`review_limits`.
+    """
+    found = limits_with(run_dir, sha256)
+    if found is None and sha256 in reviews:
+        found = review_limits(run_dir, reviews[sha256], sha256)
+    return found
 
 
 def require_recorded_review_root(run_dir: Path, named: Path) -> Path:

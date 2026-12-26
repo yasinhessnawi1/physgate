@@ -418,7 +418,7 @@ export class Rig {
     this.evidenceEnd = null;
     this.startUpCycles = startUpCycles(scenario.watchdog_oscillator_hz);
     this.twi = { addresses: 0, nacks: 0, arbitration_lost: 0, bytes: 0 };
-    this.board = new Balboa32U4(scenario, {
+    this.board = this.createBoard({
       onImuWrite: (register, value) => {
         const name = lsm6Name(register);
         this.imuWrites[name] = value;
@@ -437,6 +437,24 @@ export class Rig {
       },
     });
     this.chip = null;
+    this.stalls = scenario.stalls.map((stall) => ({
+      start: Math.round(stall.start_s * FREQUENCY_HZ),
+      end: Math.round(stall.end_s * FREQUENCY_HZ),
+      interrupts: stall.interrupts,
+    }));
+    this.stallIndex = 0;
+    this.stalledByReset = -1;
+    this.stallShown = -1;
+  }
+
+  /** The board this rig runs the chip on: attached to the chip at every reset. */
+  createBoard(observers) {
+    return new Balboa32U4(this.scenario, observers);
+  }
+
+  /** What the board asks of its chip beyond the scenario (mcu.js ATmega32U4's options). */
+  chipOptions() {
+    return {};
   }
 
   noteUnmodelled(what) {
@@ -461,6 +479,7 @@ export class Rig {
   build(mcusr, carried, cause) {
     const chip = new ATmega32U4(this.program, {
       ...carried,
+      ...this.chipOptions(),
       mcusr,
       eeprom: this.eeprom,
       sof: this.scenario.usb_sof,
@@ -563,7 +582,7 @@ export class Rig {
       this.twi.bytes += 1;
     }
     this.trace.event(cycle, { type: 'twi', ...transfer });
-    const ready = this.board.lsm6.lastGyroReady;
+    const ready = this.board.lastGyroReady;
     if (transfer.kind === 'read' && ready !== null && ready !== this.lastGyroSeen) {
       this.lastGyroSeen = ready;
       this.trace.event(cycle, { type: 'imu_sample', sensor: 'gyro', ready_cycle: Math.round(ready * FREQUENCY_HZ) });
@@ -658,28 +677,33 @@ export class Rig {
 
   /** Run the scenario to its end; the summary's measurements. */
   run() {
-    this.build(MCUSR_PORF, { cycles: 0, sram: powerOnSram(this.scenario.sram_seed) }, 'power_on');
     const end = Math.round(this.scenario.duration_s * FREQUENCY_HZ);
-    const stalls = this.scenario.stalls.map((stall) => ({
-      start: Math.round(stall.start_s * FREQUENCY_HZ),
-      end: Math.round(stall.end_s * FREQUENCY_HZ),
-      interrupts: stall.interrupts,
-    }));
-    let stallIndex = 0;
-    let stall = null;
-    let stalledByReset = -1;
-    let stallShown = -1;
+    this.powerOn();
+    this.runTo(end);
+    this.trace.flush();
+    return this.summary(end);
+  }
+
+  /** The chip at power-on, held in reset. */
+  powerOn() {
+    this.build(MCUSR_PORF, { cycles: 0, sram: powerOnSram(this.scenario.sram_seed) }, 'power_on');
+  }
+
+  /** Run on until `end`, in cycles, or the evidence's end. */
+  runTo(end) {
+    const { stalls } = this;
     while (this.chip.cpu.cycles < end && !this.evidenceEnd) {
       const { cpu } = this.chip;
       const now = cpu.cycles;
-      while (stallIndex < stalls.length && stalls[stallIndex].end <= now) stallIndex += 1;
+      while (this.stallIndex < stalls.length && stalls[this.stallIndex].end <= now) this.stallIndex += 1;
+      const { stallIndex } = this;
       const upcoming = stalls[stallIndex];
-      stall = upcoming && upcoming.start <= now && stallIndex !== stalledByReset ? upcoming : null;
+      const stall = upcoming && upcoming.start <= now && stallIndex !== this.stalledByReset ? upcoming : null;
       let limit = Math.min(end, this.board.nextChange(now));
       if (stall) limit = Math.min(limit, stall.end);
       else if (upcoming && upcoming.start > now) limit = Math.min(limit, upcoming.start);
-      if (stall && stallShown !== stallIndex) {
-        stallShown = stallIndex;
+      if (stall && this.stallShown !== stallIndex) {
+        this.stallShown = stallIndex;
         this.trace.event(now, { type: 'stall', interrupts: stall.interrupts, until: stall.end });
       }
       if (now < this.releaseAt) {
@@ -696,12 +720,10 @@ export class Rig {
         const mcusr = (cause === 'watchdog' ? MCUSR_WDRF : MCUSR_PORF) | this.chip.cpu.data[REG.MCUSR];
         this.build(mcusr, this.chip.carried(), cause);
         if (cause === 'watchdog') this.resets[this.resets.length - 1].watchdog_period_cycles = period;
-        if (stall) stalledByReset = stallIndex;
+        if (stall) this.stalledByReset = stallIndex;
       }
       this.board.advance();
     }
-    this.trace.flush();
-    return this.summary(end);
   }
 
   /** The end of the start-up time: the board's reset path, then the sketch from its vector. */

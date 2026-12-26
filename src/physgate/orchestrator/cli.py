@@ -75,6 +75,8 @@ from physgate.orchestrator.events import (
     OsLayerChecked,
     Resumed,
     RunStarted,
+    SubtaskPlanned,
+    SubtaskRestarted,
     planned_subtasks,
     read_events,
 )
@@ -103,7 +105,7 @@ from physgate.orchestrator.invocation import (
     session_search_path,
 )
 from physgate.orchestrator.loop import Loop, escalation_for, refuse_unregistered, require_gate
-from physgate.orchestrator.merge import GitMerger, RunGit
+from physgate.orchestrator.merge import GitMerger, RunGit, require_nothing_ignored
 from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.protocols import Gate, PlanReviewer, Reviewer
 from physgate.orchestrator.queue import (
@@ -176,6 +178,7 @@ from physgate.reviewers.claude import ReviewerSetup, claude_reviewers, design_re
 from physgate.reviewers.exceptions import ReviewError
 from physgate.reviewers.places import require_review_root, review_root_path
 from physgate.roles import require_registered
+from physgate.series.collect import series_library
 from physgate.state.exceptions import DesignStateError, RecordMovedError
 
 #: Example parameters files, one per auth mode.
@@ -410,22 +413,25 @@ def add_parsers(
     settle = incident_actions.add_parser(
         "resolve",
         help=(
-            "resolve a managed-settings or unreconciled-account incident at a terminal, so the "
-            "run can resume"
+            "resolve a managed-settings, unreconciled-account or lost-start incident at a "
+            "terminal, so the run can resume"
         ),
         description=(
-            "Resolve the halt of a run whose session received other policy limits than the "
-            "run's. Shows the change by key and value, asks you to type yes, and records who "
-            "resolved it, why, and both digests; the run's resume then accepts it, and every "
-            "later session is held to the new limits. Resolves too the halt of a run on one "
+            "Resolve the halt of a run whose session, review or left-over session received other "
+            "policy limits than the run's, where nothing else differs. Shows the change by key "
+            "and value, asks you to type yes, and records who resolved it, why, and both digests; "
+            "the run's resume then accepts it, and every later session is held to the new limits. "
+            "A review that ran under them runs again. Resolves too the halt of a run on one "
             "session's account that its binary's totals did not bear out: shows the figures, "
             "asks you to type yes, and records the difference as its own token line and who "
-            "resolved it and why. Refused unless run at a terminal."
+            "resolved it and why. Releases too a run stopped before a session's first hook, only "
+            "where that session ran under the sandbox and left nothing: its attempt starts again. "
+            "Refused unless run at a terminal."
         ),
     )
     settle.add_argument("--run-dir", required=True, type=Path)
     settle.add_argument("--by", required=True, help="who resolves it")
-    settle.add_argument("--reason", required=True, help="why the new limits are accepted")
+    settle.add_argument("--reason", required=True, help="why the run may go on")
     settle.set_defaults(func=_incident_resolve)
     _add_restart_role(subparsers)
     _add_autopilot(subparsers, registrations)
@@ -473,12 +479,24 @@ def add_parsers(
 
 
 def module_dirs_of(events: Sequence[Event]) -> dict[str, str]:
-    """Each subtask's module directory, as the change checker reads it: a restart's successors too.
+    """Each live subtask's module directory, in the order the record holds them.
 
-    From :func:`planned_subtasks`, the one list of every subtask a log plans; a successor a
-    person's restart planned is in its predecessor's directory.
+    From :func:`planned_subtasks`, the one list of every subtask a log plans. A successor a
+    restart planned is in its predecessor's directory and takes its place in the order, and the
+    predecessor is left out: the first subtask of a directory names its module, to the change
+    check as on the record (``RunState.modules``), so a completion declaration both accept names
+    a restarted module by its successor.
     """
-    return {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+    directories = {e.subtask_id: e.module_dir for e in planned_subtasks(events)}
+    order: list[str] = []
+    for event in events:
+        if isinstance(event, SubtaskPlanned):
+            order.append(event.subtask_id)
+        elif isinstance(event, SubtaskRestarted):
+            replaced = {event.subtask_id: event.successor}
+            replaced |= {one.subtask_id: one.successor for one in event.superseded}
+            order = [replaced.get(subtask_id, subtask_id) for subtask_id in order]
+    return {subtask_id: directories[subtask_id] for subtask_id in order}
 
 
 def _add_restart_role(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -1225,6 +1243,10 @@ def _decompose_run(
         if config.skills == "off":
             # A target the arm could not keep its skill files out of, refused before the call too.
             require_no_skill_file(args.target.resolve(), config.target_head, skill_files(curated))
+        # And a target whose ignore rules would keep the harness's own files out of its commits.
+        left_out = skill_files(curated) if config.skills == "off" else {}
+        library = (curated.keys() | series_library().keys()) - left_out.keys()
+        require_nothing_ignored(args.target.resolve(), config.target_head, library)
     except (LibraryError, OrchestratorError) as exc:
         return _fail(str(exc), **exc.context)
     try:
@@ -1461,12 +1483,14 @@ def _drive_run(
             require_same_account(config, credential)
             msg = "the run was never started; decompose it first"
             raise RunStateError(msg, run_dir=str(run_dir))
+        run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
+        # Before anything reads or moves a branch: another repository may hold one of this name.
+        run.require_own_target()
         replaced = _credential_replaced(run_dir, config, credential, word=replaced_word)
         if replaced is None:
             in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
             require_same_account(config, credential, in_effect=in_effect)
         install_bin, action, checked_in = _install_bin(install, run_dir)
-        run = RunGit(repo=args.target.resolve(), run_dir=run_dir, run_id=config.run_id)
         finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
         keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")

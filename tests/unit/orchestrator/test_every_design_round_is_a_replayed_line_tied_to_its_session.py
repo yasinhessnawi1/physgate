@@ -349,12 +349,14 @@ def test_the_held_round_s_stream_is_served_held_to_its_round_s_seal(tmp_path: Pa
     assert isinstance(outcome_of(lambda: served(context, {**params, "round": "3"})), Exception)
 
 
-#: The only modules that may name the rounds' records: their writer, their lines and their replay.
+#: The only modules that may name the rounds' records: their writer, their lines, their replay, and
+#: the one that says from the log's lines where the rounds' calls wrote.
 ALLOWED = {
     "orchestrator/events.py",
     "orchestrator/record.py",
     "orchestrator/replay.py",
     "orchestrator/design_rounds.py",
+    "orchestrator/round_streams.py",
 }
 ROUND_NAMES = {"PlanProposed", "RoundEnded", "RoundsEnded", "read_journal"}
 
@@ -381,3 +383,5 @@ def test_no_product_code_but_the_writer_and_replay_reads_the_rounds() -> None:
     assert named, "nothing names the rounds' records"
     assert "PlanProposed" in named.get("orchestrator/events.py", set())
     assert set(named) <= ALLOWED, {k: v for k, v in named.items() if k not in ALLOWED}
+    # It reads the log's line of a round and never the journal the rounds are resumed from.
+    assert named["orchestrator/round_streams.py"] == {"PlanProposed"}

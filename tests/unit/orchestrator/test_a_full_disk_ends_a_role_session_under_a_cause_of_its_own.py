@@ -305,9 +305,12 @@ def test_a_full_disk_halts_the_run_under_its_own_name_and_is_never_retried(
     assert not [e for e in events if isinstance(e, Incident)]
     (halt,) = [e for e in events if isinstance(e, Halted)]
     assert halt.reason == "disk_full" and "s1" in halt.detail
+    # No command lifts it, and its words say so.
+    assert "This halt is final: the run is not resumed" in halt.detail
+    assert "start a new run" in halt.detail and "before the run goes on" not in halt.detail
 
 
-def test_a_run_halted_for_a_full_disk_is_resumed_by_no_one_until_a_person_has_looked(
+def test_a_run_halted_for_a_full_disk_is_never_resumed_and_the_refusal_says_so(
     tmp_path: Path,
 ) -> None:
     assert "disk_full" not in RESUMABLE_HALTS
@@ -317,7 +320,9 @@ def test_a_run_halted_for_a_full_disk_is_resumed_by_no_one_until_a_person_has_lo
     loop.run()
     loop.close()
     again = rig.open()
-    with pytest.raises(RunStateError, match="disk_full"):
+    with pytest.raises(RunStateError, match="disk_full") as refused:
         again.resume()
+    assert "final" in str(refused.value) and "start a new run" in str(refused.value)
+    assert "a person resolves that" not in str(refused.value)
     again.close()
     assert len(rig.dispatcher.requests) == 1

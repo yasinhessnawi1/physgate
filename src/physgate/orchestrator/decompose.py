@@ -1251,7 +1251,7 @@ class ReplanFindings:
     lacks_input: bool
 
 
-def replan_findings(result: ReviewResult) -> ReplanFindings:
+def replan_findings(result: ReviewResult, *, of: str = "brief") -> ReplanFindings:
     """The review's findings a re-plan carries: written by code from the verdict, never phrased.
 
     The review's finding; each rubric item it failed, with its evidence; each acceptance criterion
@@ -1259,6 +1259,9 @@ def replan_findings(result: ReviewResult) -> ReplanFindings:
     the brief lacks. Nothing else of the review: not its model, its session, an item it passed or
     a defect that does not block, so no other session's words reach the designer but the
     reviewer's findings to it (ARCH-030).
+
+    ``of`` names what the review judged the work against, whose criteria it cites: the brief for
+    a plan's review, the module specification for a module's.
 
     Raises:
         RunStateError: the review passed the plan, which is never re-planned.
@@ -1273,7 +1276,7 @@ def replan_findings(result: ReviewResult) -> ReplanFindings:
     for criterion in result.criteria:
         if criterion.result == "unmet":
             lines.append(
-                f"The brief's criterion {criterion.criterion} is unmet: {criterion.evidence}"
+                f"The {of}'s criterion {criterion.criterion} is unmet: {criterion.evidence}"
             )
     lacking = [
         (defect.item, defect.finding) for defect in result.spec_defects if defect.blocking
@@ -1284,7 +1287,7 @@ def replan_findings(result: ReviewResult) -> ReplanFindings:
     ]
     for where, finding in lacking:
         named = f" ({where})" if where else ""
-        lines.append(f"The brief lacks what a check needs{named}: {finding}")
+        lines.append(f"The {of} lacks what a check needs{named}: {finding}")
     return ReplanFindings(text="\n".join(lines), lacks_input=bool(lacking))
 
 

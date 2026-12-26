@@ -12,8 +12,10 @@ firmware, and ends ``done`` with the integration call run.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -36,15 +38,25 @@ from wait_cycle_rig import (
 )
 
 from physgate import roles
-from physgate.orchestrator.declaration import Declaration
+from physgate.orchestrator.cli import module_dirs_of
+from physgate.orchestrator.declaration import Declaration, DeclarationError, parse
 from physgate.orchestrator.decompose import _Issued, _line_of
-from physgate.orchestrator.events import IntegrationGateRan, read_events
+from physgate.orchestrator.events import (
+    Event,
+    IntegrationGateRan,
+    SubtaskPlanned,
+    SubtaskRestarted,
+    read_events,
+)
 from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.record import PlanEntry
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.restart import restart_role
 from physgate.orchestrator.restart_rules import refusal
 from physgate.orchestrator.waiting import printed_step
+
+#: The logs of runs older versions recorded, each to be read as it always was.
+RECORDED = Path(__file__).resolve().parent
 
 pytestmark = pytest.mark.usefixtures("before_the_budget_was_recorded")
 
@@ -180,6 +192,79 @@ def test_a_restarted_designer_supersedes_the_passes_and_its_builder_runs(
     assert isinstance(state.integration, IntegrationGateRan)
     assert end == "done"
     assert printed_step(end, state) == ({"step": "done"}, 0)
+
+
+def test_the_change_check_and_the_record_take_the_same_name_for_a_restarted_module(
+    tmp_path: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The map ``run`` and ``resume`` give the change check, over a real restart's log: the module
+    # is named by its successor in both readers, and its old id is a module in neither.
+    rig, _, _ = held_for_good_run(tmp_path, monkeypatch)
+    before = read_events(rig.run_dir / "events.jsonl")
+    state = replay(before)
+    assert list(module_dirs_of(before)) == state.order  # with no restart, the plan's own order
+    store = Store(state, state.run_head or "")
+    proposal = _restart(rig, store).proposal
+    line = _restart(rig, store, dry_run=False, sha256=proposal.sha256).line
+    assert line is not None
+    log = read_events(rig.run_dir / "events.jsonl")
+    state = replay(log)
+    planned = module_dirs_of(log)
+    assert list(planned) == state.order
+    assert planned == {s: state.subtasks[s].plan.module_dir for s in state.order}
+
+    integration = state.completion_subtask
+    assert integration is not None
+    # In any order in the file, read in the record's order: the successor in its module's place.
+    data = json.dumps({"complete": sorted(state.modules(), reverse=True)}).encode()
+    assert parse(data, planned, integration).modules == tuple(state.modules())
+    assert line.successor in state.modules()
+    # The record refuses the old id, so the change check does, before a line is written.
+    assert CONTROL not in state.modules()
+    with pytest.raises(DeclarationError, match=f"names {CONTROL}, which is no subtask"):
+        parse(json.dumps({"complete": [CONTROL]}).encode(), planned, integration)
+    # The closing pass's successor is still a later pass over sizing's module.
+    closing = state.closing_pass()
+    assert closing is not None
+    with pytest.raises(DeclarationError, match=f"name that module by {SIZING}"):
+        parse(json.dumps({"complete": [closing]}).encode(), planned, integration)
+
+
+@pytest.mark.parametrize("log", sorted(RECORDED.rglob("events.jsonl")), ids=lambda p: p.parent.name)
+def test_a_recorded_log_without_a_restart_gives_the_map_it_always_gave(log: Path) -> None:
+    events = read_events(log)
+    planned = [(e.subtask_id, e.module_dir) for e in events if isinstance(e, SubtaskPlanned)]
+    assert planned
+    assert list(module_dirs_of(events).items()) == planned
+    assert [subtask_id for subtask_id, _ in planned] == replay(events).order
+
+
+def test_a_module_restarted_twice_is_named_by_its_last_successor(
+    tmp_path: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rig, _, _ = held_for_good_run(tmp_path, monkeypatch)
+    state = replay(read_events(rig.run_dir / "events.jsonl"))
+    store = Store(state, state.run_head or "")
+    proposal = _restart(rig, store).proposal
+    line = _restart(rig, store, dry_run=False, sha256=proposal.sha256).line
+    assert line is not None
+    log: list[Event] = list(read_events(rig.run_dir / "events.jsonl"))
+    once = list(module_dirs_of(log))
+    # A second restart of the same module, its line made from the first's.
+    again = SubtaskRestarted.model_construct(
+        **{
+            **dict(line),
+            "subtask_id": line.successor,
+            "successor": "control-again",
+            "number": 2,
+            "superseded": (),
+        }
+    )
+    twice = module_dirs_of([*log, again])
+    assert list(twice) == ["control-again" if s == line.successor else s for s in once]
+    assert twice["control-again"] == state.subtasks[CONTROL].plan.module_dir
 
 
 def _resumed(rig: Rig, integration: str, declared: tuple[str, ...]) -> str:

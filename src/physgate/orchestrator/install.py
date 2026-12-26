@@ -10,6 +10,8 @@ here is the fallback:
 - a dedicated installation, **copied** rather than linked (the installer's cache
   links were measured to give most installed files a second name outside every
   protected root);
+- its packages the ones the lock file names, held to the lock's hashes, never what is newest
+  on the day (the project's build backend alone is pinned in the project file, not locked);
 - made read-only after it is built;
 - and the facts recorded per run: whether its owner is the session's user (then
   the same user can make it writable again), how many files still have a second
@@ -21,19 +23,24 @@ The run says what it could not provide, rather than implying it did.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.exceptions import GitError, InvocationError
+from physgate.orchestrator.git import git
 from physgate.orchestrator.invocation import traffic_settings
 from physgate.orchestrator.managed import SystemManagedFile, TrafficSettings, system_managed_facts
+from physgate.oslayer.harness_temp import harness_temp_dir
 
 #: Every file the build put in the installation, by path and sha256: the
 #: interpreter's links, the ``bin`` scripts every hook runs through, ``pyvenv.cfg``,
@@ -86,6 +93,10 @@ class InstallFacts(BaseModel):
 def prepare_install(dest: Path, project_root: Path) -> Path:
     """Build a copied installation of the project at ``dest`` and make it read-only.
 
+    Its packages are the ones the project's lock file names, held to the lock's hashes; the
+    project itself is built from its source and brings none. A build that fails or is stopped
+    leaves nothing at ``dest``: what it made is removed, so the next command builds again.
+
     Returns the installation's ``physgate`` command.
 
     Raises:
@@ -94,31 +105,71 @@ def prepare_install(dest: Path, project_root: Path) -> Path:
     if dest.exists():
         msg = "an installation already exists there; a new one goes in a new directory"
         raise InvocationError(msg, path=str(dest))
+    try:
+        _build(dest, project_root)
+    except BaseException:
+        _remove_failed_build(dest)
+        raise
+    return dest / "bin" / "physgate"
+
+
+def _remove_failed_build(dest: Path) -> None:
+    """Remove what a build that did not finish made, read-only parts and its record included.
+
+    Raises nothing: what stopped the build is what the person is told.
+    """
+    with contextlib.suppress(OSError):
+        for directory, _dirs, _files in os.walk(dest):
+            os.chmod(directory, stat.S_IRWXU)
+    shutil.rmtree(dest, ignore_errors=True)
+    with contextlib.suppress(OSError):
+        build_record_path(dest).unlink(missing_ok=True)
+
+
+def _build(dest: Path, project_root: Path) -> None:
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/")}
-    steps = [
-        ["uv", "venv", "--quiet", "--python", sys.executable, str(dest)],
-        [
-            "uv",
-            "pip",
-            "install",
-            "--quiet",
-            "--python",
-            str(dest / "bin" / "python"),
-            "--link-mode",
-            "copy",
-            # Built fresh from the source every time. uv keys its cache of a local
-            # project on its project file, not its source, so a cached build can be
-            # an earlier version of the hook layer (found when a new installer option
-            # was missing from the installation).
-            "--no-cache",
-            str(project_root),
-        ],
+    # The steps run in a directory of their own, so every path is given whole.
+    made, root = os.path.abspath(dest), os.path.abspath(project_root)
+    install = [
+        "uv",
+        "pip",
+        "install",
+        "--quiet",
+        "--python",
+        os.path.join(made, "bin", "python"),
+        "--link-mode",
+        "copy",
+        # Built fresh from the source every time. uv keys its cache of a local
+        # project on its project file, not its source, so a cached build can be
+        # an earlier version of the hook layer (found when a new installer option
+        # was missing from the installation).
+        "--no-cache",
     ]
-    for argv in steps:
-        done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
-        if done.returncode != 0:
-            msg = "building the hook installation failed"
-            raise InvocationError(msg, command=" ".join(argv[:3]), stderr=done.stderr[-600:])
+    with tempfile.TemporaryDirectory(prefix="physgate-lock-", dir=harness_temp_dir()) as held:
+        locked = str(Path(held) / "requirements.txt")
+        steps = [
+            # The lock file as it stands, without the developer's tools. A lock that does not hold
+            # what the project file asks for is refused: the project is added below without its
+            # packages, so one the lock lacks would be missed only when a hook imports it.
+            # The interpreter is named here too: the installer would look for one of its own.
+            [
+                *("uv", "export", "--quiet", "--locked", "--no-dev", "--no-emit-project"),
+                *("--python", sys.executable, "--project", root, "--output-file", locked),
+            ],
+            ["uv", "venv", "--quiet", "--python", sys.executable, made],
+            [*install, "--require-hashes", "-r", locked],
+            [*install, "--no-deps", root],
+        ]
+        for argv in steps:
+            # Never in the directory the command was given in: the installer reads the settings
+            # of a project it finds there, and the bounds this one's hold are refused beside the
+            # lock's hashes (measured on uv 0.6.9).
+            done = subprocess.run(
+                argv, cwd=held, env=env, capture_output=True, text=True, check=False
+            )
+            if done.returncode != 0:
+                msg = "building the hook installation failed"
+                raise InvocationError(msg, command=" ".join(argv[:3]), stderr=done.stderr[-600:])
     _require_package_is_source(dest, project_root)
     manifest = install_manifest(dest)
     (dest / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1, sort_keys=True))
@@ -130,7 +181,6 @@ def prepare_install(dest: Path, project_root: Path) -> Path:
                 mode = os.lstat(path).st_mode
                 os.chmod(path, mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
     os.chmod(dest, os.lstat(dest).st_mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
-    return dest / "bin" / "physgate"
 
 
 def install_manifest(dest: Path) -> dict[str, str]:
@@ -200,7 +250,7 @@ def _require_manifest_is_the_built_one(dest: Path) -> None:
     try:
         built = json.loads(record.read_text())["manifest_sha256"]
     except (FileNotFoundError, json.JSONDecodeError, KeyError, TypeError):
-        msg = "the installation has no record of its build beside it; build a new one"
+        msg = "the installation has no record of its build beside it" + _CUT_OFF
         raise InvocationError(msg, path=str(dest), record=str(record)) from None
     now = hashlib.sha256((Path(dest) / MANIFEST_NAME).read_bytes()).hexdigest()
     if now != built:
@@ -211,17 +261,45 @@ def _require_manifest_is_the_built_one(dest: Path) -> None:
         raise InvocationError(msg, path=str(dest), recorded=built, found=now)
 
 
-def _require_package_is_source(dest: Path, project_root: Path) -> None:
+#: What a refusal adds where the directory may be a build that was cut off by a kill: a command
+#: takes a directory that is there for an installation, and never builds in it.
+_CUT_OFF = (
+    "; if a build was cut off there, remove the directory and give the command again, or build "
+    "in a new one"
+)
+
+
+def _ignored(project_root: Path, paths: list[str]) -> set[str]:
+    """Those of ``paths`` (beneath the package's source) git ignores, so that no build takes them.
+
+    None where git cannot say: a source that is no checkout is refused as changed instead.
+    """
+    if not paths:
+        return set()
+    prefix = "src/physgate/"
+    asked = "".join(f"{prefix}{path}\0" for path in paths)
+    try:
+        said = git(Path(project_root), "check-ignore", "--stdin", "-z", check=False, stdin=asked)
+    except (GitError, OSError):
+        return set()
+    return {path.removeprefix(prefix) for path in said.split("\0") if path}
+
+
+def _require_package_is_source(dest: Path, project_root: Path, *, cut_off: bool = False) -> None:
+    """Refuse a package that is not the source; ``cut_off`` where its build may not have ended."""
     source = Path(project_root) / "src" / "physgate"
     found = sorted(Path(dest).glob("lib/python*/site-packages/physgate"))
     if len(found) != 1:
-        msg = "the installation holds no single copy of the package"
+        msg = "the installation holds no single copy of the package" + _CUT_OFF
         raise InvocationError(msg, path=str(dest))
     stale = []
+    lacking = []
     for path in sorted(source.rglob("*")):
         if not path.is_file() or "__pycache__" in path.parts:
             continue
         copy = found[0] / path.relative_to(source)
+        if not copy.is_file():
+            lacking.append(str(path.relative_to(source)))
         if not copy.is_file() or copy.read_bytes() != path.read_bytes():
             stale.append(str(path.relative_to(source)))
     # A file the source does not have is drift too: a module planted in the
@@ -230,8 +308,21 @@ def _require_package_is_source(dest: Path, project_root: Path) -> None:
         rel = path.relative_to(found[0])
         if path.is_file() and "__pycache__" not in rel.parts and not (source / rel).is_file():
             stale.append(f"{rel.as_posix()} (not in the source)")
+    # A file git ignores is left out of every build, so building again changes nothing.
+    ignored = _ignored(project_root, lacking)
+    if ignored:
+        msg = (
+            "the source holds files git ignores, which no build puts in an installation; "
+            "remove them from the source"
+        )
+        rest = [path for path in stale if path not in ignored]
+        context = {"differs": ", ".join(rest[:5])} if rest else {}
+        named = ", ".join(sorted(ignored)[:5])
+        raise InvocationError(msg, path=str(source), stray=named, **context)
     if stale:
         msg = "the installation is not the source as it is now; build a new one"
+        if cut_off:
+            msg = "the installation is not the source as it is now" + _CUT_OFF
         raise InvocationError(msg, path=str(dest), differs=", ".join(stale[:5]))
 
 
@@ -258,12 +349,13 @@ def require_current(dest: Path, project_root: Path) -> None:
             record is missing, the manifest is not the one the build recorded, or
             a file was added, removed or changed since the build.
     """
-    _require_package_is_source(dest, project_root)
     manifest_path = Path(dest) / MANIFEST_NAME
+    # A build writes its manifest once the package is whole.
+    _require_package_is_source(dest, project_root, cut_off=not manifest_path.exists())
     try:
         built: dict[str, str] = json.loads(manifest_path.read_text())
     except (FileNotFoundError, json.JSONDecodeError):
-        msg = "the installation has no manifest of what its build produced; build a new one"
+        msg = "the installation has no manifest of what its build produced" + _CUT_OFF
         raise InvocationError(msg, path=str(dest)) from None
     _require_manifest_is_the_built_one(dest)
     now = install_manifest(dest)

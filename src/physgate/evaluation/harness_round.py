@@ -23,14 +23,17 @@ not have, that the register marks exposed, or that has no record of its blind ch
 that is not its real path spelt as the disk spells it, that is not one of the role's registered
 run roots, or beneath which the core would refuse a trial's review root (a word in its path that
 tells a reviewer what it reads, or a git checkout around it); parameters that are not
-reportable, that pin a model to any role but the round's one or ask which parts a person has
+reportable, whose gate does not block (every trial is recorded as the harness's, which is with
+the gate on), that pin a model to any role but the round's one or ask which parts a person has
 (a round's task is one role's, never a system to be built), that do not withhold every
 protected place of the store or do not look for every
 canary of the version and the store; parameters of any tier whose trials are not withheld from
 one another (``withheld_whole`` naming every registered run root of the store and nothing else,
 the run roots spelt as on disk, by the core's own rule, checked and never written); a target
 that is not a clean repository, or whose top holds a run's configuration; a
-harness checkout that is not a clean commit; an output directory inside the run root, the target
+harness checkout that is not a clean commit; a model whose trials could never be priced, being
+on no line of the price sheet or never measured with the client (:func:`_require_priceable`,
+asked as the round begins); an output directory inside the run root, the target
 or the store; a person's word (``set_aside``, ``limit_reset``) for a wait the round does not stand
 at. The core refuses what it refuses besides, at each decomposition, before its call.
 
@@ -173,7 +176,12 @@ from physgate.evaluation.harness_round_reruns import reason_field, rerun_cause
 from physgate.evaluation.launch_check import CHANGED, NOT_HELD, SUBMODULES, Finding
 from physgate.evaluation.observe.compare import DRIFT
 from physgate.evaluation.observe.cost import DatedSheet, price_run
-from physgate.evaluation.observe.manifest import manifest_id_of, read_run_events
+from physgate.evaluation.observe.exceptions import ManifestError
+from physgate.evaluation.observe.manifest import (
+    manifest_id_of,
+    read_run_events,
+    require_binary_defaults,
+)
 from physgate.evaluation.per_role.arms.compare import (
     ENDED_STEPS,
     ComparisonError,
@@ -1014,9 +1022,9 @@ def _require_params(inputs: Inputs, canaries: frozenset[str]) -> None:
     and is refused by this rule until one is written for it.
 
     Raises:
-        RoundError: not reportable, roles other than the round's one (named), parts asked
-            about, a protected place of the store not withheld, or a canary not looked for;
-            places by the store's own words, canaries by count.
+        RoundError: not reportable, a gate that does not block, roles other than the round's one
+            (named), parts asked about, a protected place of the store not withheld, or a canary
+            not looked for; places by the store's own words, canaries by count.
     """
     try:
         params = json.loads(inputs.params.read_bytes())
@@ -1025,6 +1033,12 @@ def _require_params(inputs: Inputs, canaries: frozenset[str]) -> None:
     if not isinstance(params, dict) or params.get("reportable") is not True:
         msg = "the run parameters are not reportable; a round's runs are measured runs"
         raise _refuse("params_not_reportable", msg)
+    if params.get("gate_mode") != "on":
+        msg = (
+            "a round records its trials as the harness's, with a gate that blocks: "
+            f"gate_mode: on, here {params.get('gate_mode')}"
+        )
+        raise _refuse("params_gate_not_on", msg)
     models = params.get("models")
     roles = models.get("roles") if isinstance(models, dict) else None
     if not (isinstance(roles, dict) and all(isinstance(r, str) for r in roles)):
@@ -1073,6 +1087,40 @@ def _require_params(inputs: Inputs, canaries: frozenset[str]) -> None:
     refusal = _whole_root_refusal(params)
     if refusal is not None:
         raise _refuse(refusal[0], refusal[1])
+
+
+def _require_priceable(inputs: Inputs, pins: Mapping[str, Any]) -> None:
+    """Refuse a round whose trials could be run and never priced, and so never recorded.
+
+    A trial is priced once its run has ended: every model that spent needs a price on the round's
+    sheet, and the plan's and the roles' models need their request defaults measured for the
+    client. The checkout, the parameters and the sheet are held for the round's life, so what is
+    missing then stays missing. The client and its tool search are those measured now
+    (``pins``), as each run would record them. A reviewer pinned for no review of the round's
+    spends nothing and is asked for no price. An ablation arm's models are the round's own.
+
+    Raises:
+        RoundError: a model with no price, or with no measured defaults, named.
+    """
+    params = json.loads(inputs.params.read_bytes())
+    models = params["models"]
+    makes = [models.get("decomposition"), *models["roles"].values()]
+    if not all(isinstance(model, str) for model in makes):
+        msg = "the run parameters pin the decomposition's model as a string, models.decomposition"
+        raise _refuse("params_unreadable", msg)
+    pinned = models.get("reviewers")
+    reviewers = pinned if isinstance(pinned, dict) else {}
+    reviewing = [inputs.role, *(["design"] if params.get("design_review", "off") != "off" else [])]
+    reviews = [reviewers[role] for role in reviewing if isinstance(reviewers.get(role), str)]
+    for model in sorted({*makes, *reviews}):
+        if model not in inputs.prices.sheet.usd_per_mtok:
+            msg = f"the price sheet has no price for {model}, so no trial on it could be recorded"
+            raise _refuse("model_not_priced", msg, model=model, date=inputs.prices.sheet.date)
+    try:
+        require_binary_defaults(pins["claude_version"], makes, pins["tool_search"])
+    except ManifestError as exc:
+        msg = f"{exc}, so no trial on it could be recorded"
+        raise _refuse("model_defaults_not_measured", msg, **exc.context) from None
 
 
 def _whole_root_refusal(params: Mapping[str, Any]) -> tuple[str, str] | None:
@@ -1495,6 +1543,7 @@ def run_round(
     else:
         found, flagged, check_sha256, given, order, pins = _checked(inputs, driver)
         _require_clean(pins)
+        _require_priceable(inputs, pins)
         # Made before anything else, and only if it is not there: two rounds started into one
         # output directory at once are one round and a refusal, and the refused one made nothing.
         out.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1516,6 +1565,7 @@ def run_round(
         lines = _held_to(place, round_id, given, order, pins) if resume else []
         if not lines:
             _require_clean(pins)
+            _require_priceable(inputs, pins)
         ctx = _Round(
             inputs=inputs,
             driver=driver,

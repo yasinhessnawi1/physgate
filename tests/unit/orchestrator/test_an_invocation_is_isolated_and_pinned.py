@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import inspect
+import os
+import shutil
 from pathlib import Path
 
 import pytest
 
 from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.exceptions import InvocationError
-from physgate.orchestrator.invocation import decomposition_argv, isolated_env, require_pinned
+from physgate.orchestrator.invocation import (
+    claude_binary,
+    decomposition_argv,
+    isolated_env,
+    require_pinned,
+    session_search_path,
+)
 
 
 def test_only_the_pinned_versions_are_accepted() -> None:
@@ -145,3 +153,48 @@ def test_a_binary_that_changed_since_the_run_recorded_it_is_refused_before_the_c
             credential=Credential("api_key", "k"),
         )
     assert not (tmp_path / "w").exists()
+
+
+@pytest.mark.parametrize("by", ["the variable", "the search path"])
+def test_a_binary_named_by_a_relative_path_is_the_one_seen_from_where_the_command_was_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by: str
+) -> None:
+    # Its version and digest are read from the operator's directory, and a session starts in its
+    # worktree, where the same words name another file.
+    operators, worktree = tmp_path / "operator", tmp_path / "worktree"
+    for place in (operators, worktree):
+        (place / "bin").mkdir(parents=True)
+    _binary(operators / "bin", "2.1.301")
+    shutil.copy(operators / "bin" / "claude", worktree / "bin" / "claude")
+    monkeypatch.chdir(operators)
+    if by == "the variable":
+        monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", "bin/claude")
+    else:
+        monkeypatch.delenv("PHYSGATE_CLAUDE_BIN", raising=False)
+        monkeypatch.setenv("PATH", "bin:/usr/bin:/bin")
+    found = claude_binary()
+    first = session_search_path(found).split(":")[0]
+    monkeypatch.chdir(worktree)
+    assert os.path.isabs(found) and os.path.isabs(first)
+    assert os.path.samefile(found, operators / "bin" / "claude")
+
+
+def test_a_binary_named_by_its_name_alone_is_looked_for_on_the_search_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = _binary(tmp_path, "2.1.301")
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", made.name)
+    assert claude_binary() == str(made)
+    monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", "no-such-claude")
+    with pytest.raises(InvocationError, match="no Claude Code binary found"):
+        claude_binary()
+
+
+def test_a_binary_named_by_its_whole_path_is_used_as_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = tmp_path / "claude-link"
+    link.symlink_to(_binary(tmp_path, "2.1.301"))
+    monkeypatch.setenv("PHYSGATE_CLAUDE_BIN", str(link))
+    assert claude_binary() == str(link)

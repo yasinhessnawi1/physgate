@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import stat
 from dataclasses import dataclass, field
+from typing import Any
 
 #: Where the sandbox holds Claude Code's own protected names in a working directory:
 #: ``(directory, name)``, the directory relative to the worktree ("" for its top).
@@ -54,6 +55,39 @@ class Snapshot:
     absent: tuple[str, ...] = ()
     #: The worktree itself, as it was.
     worktree: Identity | None = None
+
+
+def to_record(before: Snapshot) -> dict[str, Any]:
+    """``before`` as a process that takes the session over reads it (:func:`from_record`)."""
+    return {
+        "directories": {name: list(found) for name, found in before.directories.items()},
+        "present": sorted(before.present),
+        "absent": list(before.absent),
+        "worktree": list(before.worktree) if before.worktree is not None else None,
+    }
+
+
+def from_record(record: Any) -> Snapshot:  # noqa: ANN401 - read from a file, held to its form here
+    """The snapshot :func:`to_record` wrote.
+
+    A record can name nothing a sweep would not hold to its own rules: only a provable placeholder
+    is ever removed, at a path under the worktree reached without following a link.
+
+    Raises:
+        KeyError, TypeError, ValueError: it is not of that form.
+    """
+
+    def identity(found: Any) -> Identity:  # noqa: ANN401
+        device, inode = found
+        return int(device), int(inode)
+
+    worktree = record["worktree"]
+    return Snapshot(
+        directories={str(name): identity(one) for name, one in record["directories"].items()},
+        present=frozenset(map(str, record["present"])),
+        absent=tuple(map(str, record["absent"])),
+        worktree=identity(worktree) if worktree is not None else None,
+    )
 
 
 @dataclass

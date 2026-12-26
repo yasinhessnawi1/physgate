@@ -1168,7 +1168,7 @@ def _shadows(flat: str, quantity: str) -> int | None:
 def shadowing_names(names: Iterable[str]) -> tuple[tuple[str, str], ...]:
     """The uncatalogued names among ``names`` that shadow a relation's quantity, each once.
 
-    A name shadows a quantity a relation reads when its spelling, underscores aside, is
+    A name shadows a quantity a relation reads when its spelling, underscores and case aside, is
     a misspelling of the quantity's by ``_shadows`` (``stall_currnt``, ``currentlimit``,
     ``supported_mas``; ``mas``, ``mess``, ``moss``, ``mask``): one that steps out of the
     headroom relation, or the mass sum, without saying so. A different name
@@ -1181,10 +1181,13 @@ def shadowing_names(names: Iterable[str]) -> tuple[tuple[str, str], ...]:
         if name in QUANTITIES:
             continue
         flat = name.replace("_", "")
+        # In the case as written, and with the case folded: no catalogued name is told from
+        # another by its case, so ``Stall_Current`` is ``stall_current`` misspelt.
         near = [
             (distance, len(r), r)
             for r in RELATION_NAMES
-            if (distance := _shadows(flat, r.replace("_", ""))) is not None
+            for spelt in dict.fromkeys((flat, flat.casefold()))
+            if (distance := _shadows(spelt, r.replace("_", ""))) is not None
         ]
         if near:
             found[name] = min(near)[2]

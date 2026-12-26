@@ -429,9 +429,13 @@ function reasonWords(c: Consequence): string {
     : WHY_RECORD_ONLY_WORDS[c.whyRecordOnly ?? "source"];
 }
 
-/** What an order that is too long to review does to an order a person's note goes into. */
+/**
+ * What an order that is too long to review does. It quotes the note and what was found, whole, so
+ * a long finding alone makes it too long and no shorter note avoids that: neither is blamed.
+ */
 const TOO_LONG =
-  "unless your note makes the order too long to review, when the subtask ends rejected instead";
+  "unless the order, which quotes your note and any finding, is too long to review, when the " +
+  "subtask ends rejected instead";
 
 const REJECT_BESIDE: Readonly<Record<Exclude<Consequence["onReject"], "record_only">, string>> = {
   retry: `Rejecting spends this attempt, and the next attempt starts from your note, ${TOO_LONG}.`,
@@ -444,9 +448,23 @@ const REJECT_BESIDE: Readonly<Record<Exclude<Consequence["onReject"], "record_on
     "Rejecting orders the module's one fix after a rejected sign-off by a fresh session of its " +
     "role, told your note and the values shown, and gated and reviewed as any attempt. If it " +
     "merges, you are asked to sign its values again; if not, the module stays not complete. If " +
-    "your note makes the order too long to review, nothing is reopened and the decision is only " +
-    "recorded.",
+    "the order, which quotes your note and those values, is too long to review, nothing is " +
+    "reopened and the decision is only recorded.",
 };
+
+/**
+ * A sign-off's reject that orders no fix, beside its button and in the dialog. It is no reject
+ * that changes nothing: it withdraws an earlier signature of the same values.
+ */
+const SIGN_OFF_REJECT_NO_FIX = {
+  beside:
+    "Rejecting orders no fix and closes this item for good. No earlier signature of the values " +
+    "it shows counts from then on, and the module stays not complete. Where the module was " +
+    "already recorded complete, nothing changes.",
+  dialog:
+    "Reject: no fix is ordered, no earlier signature of the values shown counts from then on, " +
+    "and the module stays not complete, unless it was already recorded complete.",
+} as const;
 
 /** Said once under the sentences: what no decision can be, and what the run may do with it. */
 export const DECISION_FINAL =
@@ -504,11 +522,13 @@ export function effectWords(c: Consequence): readonly Effect[] {
       `It will not ${what}, because ${reasonWords(c)}.`;
   }
   const reject =
-    c.onReject === "record_only"
-      ? "Rejecting records your decision and closes this item for good. " +
-        "It will not change anything in the run" +
-        (c.whyRecordOnly === null ? "." : `, because ${reasonWords(c)}.`)
-      : REJECT_BESIDE[c.onReject];
+    c.onApprove === "sign" && c.onReject === "record_only"
+      ? SIGN_OFF_REJECT_NO_FIX.beside
+      : c.onReject === "record_only"
+        ? "Rejecting records your decision and closes this item for good. " +
+          "It will not change anything in the run" +
+          (c.whyRecordOnly === null ? "." : `, because ${reasonWords(c)}.`)
+        : REJECT_BESIDE[c.onReject];
   const chosen = Object.entries(c.onChoose ?? {}).map(([position, effect]) => {
     // A part's choice is named by its position, as the command line names it; its radio button
     // says it in full beside the sentence.
@@ -517,7 +537,9 @@ export function effectWords(c: Consequence): readonly Effect[] {
       PART_CHOICE[position] ??
       chooseWords(c, effect).replace(/^Choose: /, "") +
         (effect === "retry" || effect === "fix" || effect === "resize"
-          ? " If your note makes the order too long to review, the subtask ends rejected instead."
+          ? // A resize's order carries values alone, never the note.
+            ` If the order, which quotes ${effect === "resize" ? "the values it carries" : "the values and any note"}, ` +
+            "is too long to review, the subtask ends rejected instead."
           : effect === "reopen"
             ? " If the order to reopen it is too long to review, nothing is reopened and the " +
               "decision is only recorded."
@@ -534,7 +556,10 @@ export function effectWords(c: Consequence): readonly Effect[] {
 
 /** What approve and reject will do to an item, made from the consequence the run listed. */
 export function consequenceWords(c: Consequence): ChoiceWords {
-  const reject = REJECT_WORDS[c.onReject];
+  const reject =
+    c.onApprove === "sign" && c.onReject === "record_only"
+      ? SIGN_OFF_REJECT_NO_FIX.dialog
+      : REJECT_WORDS[c.onReject];
   if (c.onApprove === "release")
     return {
       approveLabel: "Approve…",

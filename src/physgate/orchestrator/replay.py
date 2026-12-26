@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, NoReturn
@@ -29,13 +29,16 @@ from physgate.flags import Assumptions, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait, restart_rules
 from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.arbitration import (
+    NOT_COUNTED,
     ClauseConflict,
     Held,
     Standing,
+    Withdrawn,
     arbitrate,
     clause_conflicts,
     contract_standing,
     dispute_standing,
+    same_value,
 )
 from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, after_rejection, attempt_limit
 from physgate.orchestrator.common import (
@@ -152,6 +155,7 @@ from physgate.orchestrator.events import (
     WriteDone,
     WriteIntended,
     read_events,
+    start_unrecorded_words,
 )
 from physgate.orchestrator.exceptions import (
     CorruptEventLogError,
@@ -184,7 +188,7 @@ from physgate.orchestrator.producer_wait import (
     held_dispatch,
     take,
 )
-from physgate.orchestrator.protocols import ChosenValue, QuantityRef
+from physgate.orchestrator.protocols import ChosenValue, DisputeWithdrawn, QuantityRef
 from physgate.orchestrator.queue import (
     DECOMPOSITION_NAME,
     PLAN,
@@ -200,6 +204,7 @@ from physgate.orchestrator.repair import FindingSource
 from physgate.orchestrator.run_config import load_run_config
 from physgate.orchestrator.sign_off import RaisedSignOff, SignOffRules, known_rules
 from physgate.orchestrator.wait_cycle import never_ran
+from physgate.oslayer.probe import Present
 from physgate.reviewers.scan import judged_attempts
 from physgate.roles import owners_of as _cross_owners
 from physgate.state.store import payload_digest
@@ -455,16 +460,6 @@ def _refuse(message: str) -> NoReturn:
     raise ValueError(message)
 
 
-def _same(a: QuantityRef, b: QuantityRef) -> bool:
-    """The same value exactly, in a unit the gate's parser reads as the same items."""
-    from physgate.gate.units import UnitRefusedError, parse
-
-    try:
-        return a.value == b.value and parse(1, a.unit).unit_items() == parse(1, b.unit).unit_items()
-    except UnitRefusedError:
-        return False
-
-
 def _item_id(run_id: str, subtask_id: str, round_: int) -> str:
     try:
         return item_id_for(run_id, subtask_id, round_)
@@ -636,6 +631,13 @@ class RunState:
         self.open_incidents: list[Incident] = []
         #: A person's resolution of the halt that stands, if one is recorded since it.
         self.resolved: IncidentResolved | None = None
+        #: The reviews an incident names for a change of policy limits, by the digest received: a
+        #: review's files lie outside the run directory, so a later change is compared by these.
+        self.reviews_limits: dict[str, str] = {}
+        #: Whether the last layer line says the OS layer is present, and the sessions spawned
+        #: while it did: only one of those is released where its start was not recorded.
+        self.layered = False
+        self.spawned_layered: set[str] = set()
         #: The rule's resolution of a session's change, before the session's end line.
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
@@ -680,6 +682,12 @@ class RunState:
         #: decomposition session has, so a re-plan's session is one that spent just before it.
         self.restart_replans: dict[int, RestartReplanned] = {}
         self.tokens_before: list[str] = []
+        #: The run's plan sizes as a multiple of the code's, as its first line names it: one where
+        #: it names none. A reader holds the plan to it, never to its own process's setting.
+        self.plan_scale = 1
+        #: The session ends, by line, that a recorded log explains straight after them
+        #: (:func:`_explained_ends`). A writer names none, so it writes no such end.
+        self.ends_explained: frozenset[int] = frozenset()
         self.call_lines: dict[str, int] = {}
 
     # -- following the log -------------------------------------------------------
@@ -740,12 +748,17 @@ class RunState:
             self.windows.append(event)
 
     def _record(self, event: Event) -> None:
+        if isinstance(event, OsLayerChecked):
+            self.layered = isinstance(event.state, Present)
+        elif isinstance(event, SessionSpawned) and self.layered:
+            self.spawned_layered.add(event.session_id)
         if isinstance(event, RunStarted):
             self.gate_mode = event.gate_mode
             self.reviewers = event.reviewers or "paired"
             self.assumptions = event.assumptions or "off"
             self.escalation_backend = event.escalation_backend
             self.repair_budget = event.budget
+            self.plan_scale = event.plan_scale or 1
             self.restarts = event.restarts or 0
             self.sizing_hold = event.sizing_restart == "hold"
             self.autonomy = "level5" if event.autonomy == "level5" else "level4"
@@ -871,6 +884,9 @@ class RunState:
                     "a wait with nothing to decide is an incident of a run under release_2 only"
                 )
             self.open_incidents.append(event)
+            seen = event.limits
+            if seen is not None and seen.kind == "review" and seen.new_sha256 is not None:
+                self.reviews_limits[seen.new_sha256] = seen.session_id
         if isinstance(event, Incident) and event.subtask_id is None:
             opening = self.reviews_plan and self.design_review is None
             if opening and event.cause == "held_out_read" and len(self.review_tokens) != 1:
@@ -1085,6 +1101,8 @@ class RunState:
                 _refuse("an assumption check's refusal in a run that admits no assumption")
             if event.followed:
                 self._followed(sub, event)
+            if event.withdrawn:
+                self._withdrew(sub, event)
             now.changes = event
         elif isinstance(event, CompletionDeclared):
             self._declared(sub, now, event)
@@ -1912,6 +1930,28 @@ class RunState:
                 )
         now.declaration = event
 
+    def _withdrew(self, sub: SubtaskState, event: ProposalsChecked) -> None:
+        """Hold a change check's withdrawn disputes to the lines before it.
+
+        Each quantity once, in order, its held value one the log gives, and the withdrawal one
+        :meth:`withdraws` takes: so no line drops a dispute that was never ruled.
+        """
+        if sub.plan.subtask_id == self.completion_subtask:
+            _refuse("a withdrawal never comes from the subtask marked as the completion owner's")
+        names = [(w.position.node_id, w.position.name) for w in event.withdrawn]
+        if names != sorted(set(names)):
+            _refuse("an attempt withdraws each dispute once, in order")
+        for one in event.withdrawn:
+            held = one.held.position
+            if (held.node_id, held.name) != (one.position.node_id, one.position.name):
+                _refuse("a withdrawal's held value is of the quantity it was disputed on")
+            self._held_by_the_log(one.held, one.position.unit, of="a withdrawal")
+            if not self.withdraws(sub.plan.subtask_id, one.position, one.reason, one.held):
+                _refuse(
+                    "a change check withdraws a dispute the lines before it do not: only after a "
+                    "ruling, by stating the value the graph holds or by a withdrawal left as it was"
+                )
+
     def _disputed(self, sub: SubtaskState, now: AttemptState, event: DisputeRecorded) -> None:
         """Take a dispute: after the attempt's accepted change check, each quantity once, sorted."""
         if sub.plan.subtask_id == self.completion_subtask:
@@ -1922,6 +1962,9 @@ class RunState:
         here = event.position
         if last is not None and (here.node_id, here.name) <= (last.node_id, last.name):
             _refuse("an attempt disputes each quantity once, in order")
+        back = now.changes.withdrawn if now.changes is not None else ()
+        if any((w.position.node_id, w.position.name) == (here.node_id, here.name) for w in back):
+            _refuse("a dispute of a quantity whose dispute the same attempt withdrew")
         now.disputes.append(event)
 
     def _assumed(self, now: AttemptState, event: AssumptionStated) -> None:
@@ -1994,12 +2037,14 @@ class RunState:
         if now.queued:
             self._ended(sub, now)
 
-    def _held_by_the_log(self, held: Held, disputed_unit: str) -> None:
+    def _held_by_the_log(
+        self, held: Held, disputed_unit: str, *, of: str = "an arbitration"
+    ) -> None:
         """Refuse a held value the log does not give: its revision, or its unit's kind.
 
         The revision is the node's latest recorded write, or for a node no line wrote, at most the
         decomposition's head; the unit is of the disputed quantity's kind. The registry is loaded
-        here, where a ruling is replayed, and never by the hook.
+        here, where a ruling is replayed, and never by the hook. ``of`` names the line's part.
         """
         from physgate.series.consistency import unit_kind_problem
 
@@ -2010,9 +2055,9 @@ class RunState:
             else held.revision <= self.base_revision
         )
         if not revision_held:
-            _refuse("an arbitration's held value at a revision no write of its node puts there")
+            _refuse(f"{of}'s held value at a revision no write of its node puts there")
         if unit_kind_problem(held.position.unit, disputed_unit) is not None:
-            _refuse("an arbitration's held value in a unit of another kind than the dispute's")
+            _refuse(f"{of}'s held value in a unit of another kind than the dispute's")
 
     def write_of(self, held: Held) -> WriteDone | None:
         """The recorded write that put ``held``'s revision; ``None`` for one before the run.
@@ -2234,11 +2279,11 @@ class RunState:
         self.contract_rulings.setdefault(tested.seq, []).append(event)
 
     def _revision_of(self, value: ContractValue) -> bool:
-        """The node's line at the result is the log's: its last recorded write, or the opening's."""
-        written = self.written.get(value.position.node_id)
-        if written is not None:
-            return value.revision == written.revision
-        return 1 <= value.revision <= self.base_revision
+        """The node's line at the result is the log's: its last recorded write, or the opening's.
+
+        A person's declared part is written before any role runs, so it is one of those writes.
+        """
+        return self._bound_revision(value.position.node_id, value.revision)
 
     def owing_sign_off(self) -> list[str]:
         """The modules, in plan order, whose role owes a sign-off and that merged anything."""
@@ -2601,6 +2646,11 @@ class RunState:
         if self._design_incomplete():
             # The design changes again: integration is judged once more when it is complete.
             self.integration = None
+        if event.effect != "end_subtask" and event.subtask_id in self.integrated():
+            # The subtask goes back to work and may merge now, sizing's closing pass among them:
+            # a line that no follow-up is owed was read without that merge and says nothing of it,
+            # so the integration step decides the follow-ups again.
+            self.no_follow_up = None
         sub.status = "active"
         self._ledger(sub.plan.subtask_id, person_decision=event.verb, queue_item=event.item_id)
         if event.effect == "merge":
@@ -2944,10 +2994,76 @@ class RunState:
         """
         return any(
             (value.position.node_id, value.position.name) == (disputed.node_id, disputed.name)
-            and _same(value.position, disputed)
-            and _same(value.position, held.position)
+            and same_value(value.position, disputed)
+            and same_value(value.position, held.position)
             for value in self.subtasks[subtask_id].chosen
         )
+
+    def ruled_before(self, subtask_id: str, position: QuantityRef) -> bool:
+        """Whether an earlier attempt's dispute of the quantity was ruled, by more than the gate."""
+        here = (position.node_id, position.name)
+        return any(
+            (line.conflict.node_id, line.conflict.quantity) == here and line.level != NOT_COUNTED
+            for attempt in self.subtasks[subtask_id].attempts[:-1]
+            for line in attempt.arbitrations
+        )
+
+    def withdraws(self, subtask_id: str, position: QuantityRef, reason: str, held: Held) -> bool:
+        """Whether the dispute the attempt in progress holds is one its role took back.
+
+        No tool of a session deletes a dispute's file, so it is taken back by writing it again
+        with the value the graph holds. In order:
+
+        1. A person's choice of the value stands and is ruled as one: no withdrawal.
+        2. No earlier attempt's dispute of the quantity was ruled: no withdrawal, so a first
+           worry about the graph's own value is never lost. A dispute the gate decided was never
+           weighed, and does not count.
+        3. The dispute states the value the graph holds: withdrawn.
+        4. The file is as the last word on the quantity left it, a withdrawal: withdrawn still,
+           though sizing has written another value since.
+        """
+        if self.chosen_holds(subtask_id, position, held):
+            return False
+        if not self.ruled_before(subtask_id, position):
+            return False
+        here = (position.node_id, position.name)
+        earlier = self.subtasks[subtask_id].attempts[:-1]
+        if same_value(position, held.position):
+            return True
+        last: DisputeRecorded | Withdrawn | None = None
+        for attempt in earlier:
+            said: list[DisputeRecorded | Withdrawn] = [*attempt.disputes]
+            said += attempt.changes.withdrawn if attempt.changes is not None else ()
+            for one in said:
+                if (one.position.node_id, one.position.name) == here:
+                    last = one
+        return isinstance(last, Withdrawn) and (last.position, last.reason) == (position, reason)
+
+    def withdrawn(self, subtask_id: str) -> tuple[DisputeWithdrawn, ...]:
+        """Each quantity the subtask's last word on is a withdrawal, sorted, for its reviewer.
+
+        The dispute shown is the latest ruled one that held another value than the graph did
+        then, so the reviewer sees what was wanted; where none did, the latest ruled one.
+        ``held`` is the graph's value as the last withdrawal read it.
+        """
+        back: dict[tuple[str, str], Held] = {}
+        ruled: dict[tuple[str, str], list[tuple[bool, int, QuantityRef]]] = {}
+        for attempt in self.subtasks[subtask_id].attempts:
+            for one in attempt.changes.withdrawn if attempt.changes is not None else ():
+                back[(one.position.node_id, one.position.name)] = one.held
+            for dispute in attempt.disputes:
+                back.pop((dispute.position.node_id, dispute.position.name), None)
+            for dispute, ruling in zip(attempt.disputes, attempt.arbitrations, strict=False):
+                position = dispute.position
+                other = not same_value(position, ruling.held.position)
+                ruled.setdefault((position.node_id, position.name), []).append(
+                    (other, attempt.number, position)
+                )
+        found = []
+        for key, held in sorted(back.items(), key=lambda item: item[0]):
+            _, number, disputed = max(ruled[key], key=lambda entry: entry[:2])
+            found.append(DisputeWithdrawn(attempt=number, disputed=disputed, held=held.position))
+        return tuple(found)
 
     def _integrate(
         self, event: IntegrationGateRan | IntegrationGateSkipped | IntegrationEscalated
@@ -3266,13 +3382,20 @@ class RunState:
         if not settled:
             _refuse("a resolution of an account follows the line that settles its difference")
         self.account_resolved = event
+        if self.design_review is not None and not any(s.attempts for s in self.subtasks.values()):
+            # The plan's review's account, before anything was dispatched: a resume names an
+            # attempt it takes over, and there is none, so the resolution itself ends the halt.
+            self.halted = None
+            self.open_incidents, self.ruled = [], None
 
     def _incident_resolved(self, event: IncidentResolved) -> None:
         """Take a resolution: from the baseline as it stands, of the one change it names.
 
         The rule's, while the run goes on and the session it judged has not yet ended; a
         person's, after the halt of a lone ``managed_settings_changed`` incident, naming the
-        session whose end showed it and that end's limits. Either moves the baseline.
+        session that saw it and the limits it received (:meth:`limits_seen`). Either moves the
+        baseline. Or a person's, after the halt of a lone ``start_unrecorded`` incident, naming
+        its session (:meth:`start_unrecorded`), which moves nothing.
         """
         if event.old_sha256 != self.policy_baseline:
             _refuse("a resolution starts from the run's policy limits as they stand")
@@ -3291,31 +3414,65 @@ class RunState:
                 and halted.reason == "incident"
                 and incident is not None
                 and self.open_incidents == [incident]
-                and incident.cause == "managed_settings_changed"
+                and incident.cause == event.cause
                 and incident.subtask_id == event.subtask_id
-                # The policy-limits check's own words for these two digests: no other drift.
-                and incident.detail == policy_limits_change(self.policy_baseline, event.new_sha256)
                 and (self.resolved is None or self.resolved.seq < halted.seq)
             )
             if not lone:
-                _refuse("a person resolves the halt of one managed-settings incident, once")
-            ended = now.session if now is not None else None
-            if (
-                ended is None
-                or ended.session_id != event.session_id
-                or ended.policy_limits_sha256 != event.new_sha256
-            ):
-                _refuse(
-                    "a resolution names the session whose end showed the change, and its limits"
-                )
+                _refuse("a person resolves the halt of one incident the command takes, once")
+            if event.cause == "start_unrecorded":
+                if self.start_unrecorded() != event.session_id:
+                    _refuse("a release names the session whose start was not recorded")
+            elif self.limits_seen() != (event.session_id, event.new_sha256):
+                _refuse("a resolution names the session that saw the change, and its limits")
             self.resolved = event
         self.policy_baseline = event.new_sha256
+
+    def limits_seen(self) -> tuple[str, str | None] | None:
+        """The session and the limits the run's last incident is about, or ``None``.
+
+        ``None`` unless the incident says exactly the change to those limits, so other managed
+        settings, another catalog or other flags beside it are never taken for it. Where its line
+        names who saw the change (``limits``), that is the session; a role session's end line,
+        where one came, must show the same limits, and a process that stopped before that line
+        leaves none. A line from before the field is held to the session's end line alone, so a
+        review's or a left-over session's change on such a line is none.
+        """
+        incident = self.incident
+        if incident is None or incident.cause != "managed_settings_changed":
+            return None
+        sub = self.subtasks.get(incident.subtask_id or "")
+        ended = sub.attempts[-1].session if sub is not None and sub.attempts else None
+        shown = None if ended is None else (ended.session_id, ended.policy_limits_sha256)
+        seen = incident.limits
+        if seen is None:
+            words = None if shown is None else policy_limits_change(self.policy_baseline, shown[1])
+            return shown if words is not None and incident.detail == words else None
+        named = (seen.session_id, seen.new_sha256)
+        if seen.kind == "session" and shown is not None and shown != named:
+            return None
+        return named if incident.detail == seen.words(self.policy_baseline) else None
+
+    def start_unrecorded(self) -> str | None:
+        """The session the run's last incident says was stopped before its first hook, or ``None``.
+
+        Only one the record shows spawned while the OS layer was present, and only where the
+        incident says exactly that (:func:`start_unrecorded_words`).
+        """
+        incident = self.incident
+        if incident is None or incident.cause != "start_unrecorded":
+            return None
+        return next(
+            (s for s in self.spawned_layered if incident.detail == start_unrecorded_words(s)), None
+        )
 
     def _limits_held(self, event: SessionEnded) -> None:
         """Refuse a session end under other limits than the baseline, with nothing recorded for it.
 
         Its change is the rule's resolution just before it, or the incident the loop records
         first and halts on. A session no model answered before it ended left limits unjudged.
+        Runs recorded before 12.11.2026 hold the end first and its incident straight after it;
+        :func:`replay`, which has the whole log, names those ends.
         """
         ruled, self.ruled = self.ruled, None
         if ruled is not None and (
@@ -3325,6 +3482,7 @@ class RunState:
         if (
             event.policy_limits_unjudged is None
             and event.policy_limits_sha256 != self.policy_baseline
+            and event.seq not in self.ends_explained
             and self.findings is None
             and self.owed_halt() is None
         ):
@@ -3514,19 +3672,41 @@ class RunState:
             return Step("infra_failed", subtask_id, now.number)
         return Step("attempt", subtask_id, now.number, self.resume_point(now))
 
+    def working(self) -> SubtaskState | None:
+        """The active subtask whose latest attempt a process was in, if any.
+
+        Several subtasks may be active: one whose next attempt is ordered and held on another
+        module's item stays active while the run goes on with the rest. Its latest attempt is
+        over, so it is passed over: one that ended without a merge is decided, never resumed, and
+        one reopened after its merge has not begun its next. A reopened one is given only where
+        no attempt is in progress at all, since a resume may name its merge.
+        """
+        begun = [
+            sub
+            for sub in (self.subtasks[s] for s in self.order)
+            if sub.status == "active"
+            and sub.attempts
+            and not self._ended_without_merge(sub.attempts[-1])
+        ]
+        return next(
+            (s for s in begun if s.attempts[-1].merged is None or s.next_resolve is None),
+            begun[0] if begun else None,
+        )
+
     def interrupted(self) -> SubtaskState | None:
         """The subtask a previous process left mid-attempt, if any.
 
         Also the subtask whose infrastructure schedule ran out, since a resume
-        continues that attempt with a fresh schedule.
+        continues that attempt with a fresh schedule. In a halted run it is the subtask at work
+        when the run halted (:meth:`working`), never an earlier one whose next attempt is held.
         """
+        if self.halted is not None:
+            return self.working() if self.halt_resumable() else None
         for subtask_id in self.order:
             sub = self.subtasks[subtask_id]
             if sub.status != "active" or not sub.attempts:
                 continue
             now = sub.attempts[-1]
-            if self.halted is not None:
-                return sub if self.halt_resumable() else None
             clean = now.cursor is None or sub.next_resolve is not None
             failed = now.session is not None and now.session.outcome == "infrastructure"
             # An infrastructure failure not yet answered is answered by the retry
@@ -3577,6 +3757,31 @@ def require_projection(held: list[TaskLine], state: RunState, ledger: Path) -> N
         raise MergePreconditionError(msg, ledger=str(ledger))
 
 
+def _explained_ends(events: Sequence[Event]) -> frozenset[int]:
+    """The session ends whose own incident and the run's halt on it come straight after them.
+
+    The loop before 12.11.2026 wrote a session's end, then what the end showed, then the halt.
+    An end counts only where one or more incidents of its own subtask follow it at once, and then
+    the halt for an incident, or nothing where the process died before it.
+    """
+    found: set[int] = set()
+    for at, event in enumerate(events):
+        if not isinstance(event, SessionEnded):
+            continue
+        after = at + 1
+        while after < len(events):
+            line = events[after]
+            if not isinstance(line, Incident) or line.subtask_id != event.subtask_id:
+                break
+            after += 1
+        halts = after == len(events) or (
+            isinstance(line := events[after], Halted) and line.reason == "incident"
+        )
+        if after > at + 1 and halts:
+            found.add(event.seq)
+    return frozenset(found)
+
+
 def replay(events: Iterable[Event]) -> RunState:
     """The run's state, followed line by line from its events, with nothing written.
 
@@ -3584,8 +3789,10 @@ def replay(events: Iterable[Event]) -> RunState:
         CorruptEventLogError: a line cannot come next in the run, so the log could
             not have been written by this loop.
     """
+    lines = list(events)
     state = RunState()
-    for event in events:
+    state.ends_explained = _explained_ends(lines)
+    for event in lines:
         try:
             state.record(event)
         except ValueError as exc:

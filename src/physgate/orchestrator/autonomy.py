@@ -417,6 +417,11 @@ class Driven:
 #: driver stops rather than loop for good, and says so.
 EXIT_DRIVES_SPENT = 70
 
+#: The exit code of a ``resume`` that failed: refused, as the run may not go on as things stand
+#: (another review root, harness, binary or account, a missing credential), or stopped by an error
+#: after it had begun. The code does not tell the two apart.
+EXIT_RESUME_FAILED = 2
+
 
 def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
     *,
@@ -435,9 +440,11 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
     After each drive: where it waits for the account's usage limit, sleep to the reset and drive
     again (at either level: the kit's wait, built in); at level 5, decide every open item by its
     rule and restart every module a rule ended to restart, and drive again if anything was done.
+    A resume that failed (:data:`EXIT_RESUME_FAILED`) ends it there: nothing is decided,
+    re-planned or restarted after it, since each writes to the run or pays for a call.
     ``rounds`` bounds the drives, a guard against a loop no rule ends: once spent with something
     still to do, the driver stops with :data:`EXIT_DRIVES_SPENT`. ``stopped`` is told why it
-    stopped (``ended``, or ``drives_spent``) and after how many drives.
+    stopped (``ended``, ``resume_failed`` or ``drives_spent``) and after how many drives.
     """
     code = 0
     for done in range(1, rounds + 1):
@@ -452,6 +459,9 @@ def drive(  # noqa: PLR0913 - the driver's ports, each a test's to replace
             continue
         if not level5:
             stopped("ended", done)
+            return code
+        if code == EXIT_RESUME_FAILED:
+            stopped("resume_failed", done)
             return code
         if decide() or restart():
             continue

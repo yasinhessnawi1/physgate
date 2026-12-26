@@ -17,13 +17,14 @@ from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from physgate.orchestrator.arbitration import Withdrawn
 from physgate.orchestrator.budget import ATTEMPT_LIMIT, SessionEnd
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.declaration import Declaration
 from physgate.orchestrator.dispute import Dispute
 from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
-from physgate.orchestrator.managed import FlagCache, ObservedTraffic
+from physgate.orchestrator.managed import FlagCache, ObservedTraffic, SessionManaged
 from physgate.orchestrator.protocols import (
     AdmittedExport,
     IssuedState,
@@ -231,24 +232,43 @@ class Leftover(_Frozen):
     #: beside the stream is read again from the session's directory (the four below). A session
     #: left running, which its run never ended, has them at their defaults.
     taken_up: bool = False
+    #: Whether the record already holds what its end showed, and its orchestrator died before all
+    #: it spent was written: only its spend is taken, and nothing of it is a finding again.
+    recorded: bool = False
     #: As at a session end: the tool calls whose result carries bubblewrap's own line, read only
     #: where the record shows the session spawned under the OS layer.
     os_layer_aborted: tuple[NonEmptyStr, ...] = ()
     #: As at a session end: the shell commands whose survivor reaper was not heard from.
     reaper_unverified: tuple[NonEmptyStr, ...] = ()
     #: As at a session end: what the placeholder sweep recorded it refused, under the OS layer.
+    #: For a session its run never ended, what the resume's own sweep refused.
     placeholders_refused: NonEmptyStr | None = None
+    #: A role session's: what its run found changed among the paths the session may not write, and
+    #: refused the attempt for. The run died of it, or was ended, before the record said so.
+    protected_changed: NonEmptyStr | None = None
     #: As at a session end: the digest of the policy limits its invocation left, if any. Compared
     #: with the run's first only for a session taken up: for one that is not, nothing was read.
     policy_limits_sha256: NonEmptyStr | None = None
     #: For a session taken up whose end record names other policy limits than its configuration
     #: directory holds: what disagrees, which is a finding of its own.
     policy_limits_unsure: NonEmptyStr | None = None
+    #: For a session taken up: the remote managed settings its configuration directory shows were
+    #: delivered into it, and what its own end saw changed in the managed tier.
+    managed_drift: NonEmptyStr | None = None
+    #: For a session taken up: the conditions its own end saw it run under, as that end kept them
+    #: apart from the session. ``None`` where nothing says it: then no change of its policy limits
+    #: is known to be one of the limits alone, and no person may accept it.
+    conditions: SessionManaged | None = None
     #: A role session's: the run's held records as its sentinel found them when it started, which
     #: the resume holds the records to, with its own writers, before it acts on them; ``None``
     #: where its sentinel's record names none, which the resume takes as a change. Empty where
-    #: no start was read at all: a dispatcher that installs no sentinel.
+    #: no start was read at all: a dispatcher that installs no sentinel, or a session whose start
+    #: was not recorded.
     records_at_start: tuple[RecordAtStart, ...] | None = ()
+    #: Whether a role session was stopped before its first hook wrote its record: under the OS
+    #: layer, its stop confirmed, its stream empty and its hook log holding nothing. A finding of
+    #: its own, which a person may release; in any other case the resume is refused.
+    start_unrecorded: bool = False
 
 
 class ChangeCheck(_Frozen):
@@ -285,6 +305,9 @@ class ChangeCheck(_Frozen):
     #: Every dispute the attempt holds, read from the commit checked, sorted by node and quantity.
     #: Never on the change check's own line: the loop records each on a line of its own.
     disputes: tuple[Dispute, ...] = ()
+    #: Each dispute the loop found taken back after a ruling (``RunState.withdraws``), moved here
+    #: from :attr:`disputes`. The checker leaves it empty: it reads a commit, never the rulings.
+    withdrawn: tuple[Withdrawn, ...] = ()
     #: Each interface the attempt's nodes revise, derived at this check, in id order;
     #: empty unless the check was asked to follow and something differed.
     followed: tuple[FollowedInterface, ...] = ()
@@ -329,6 +352,15 @@ class TellsPromptsSent(Protocol):
 
         Known from before the session's spawn is told, so the spawn's line can hold it.
         """
+        ...
+
+
+@runtime_checkable
+class RemovesLeftCredentials(Protocol):
+    """A dispatcher that removes the credential files a killed orchestrator's sessions left."""
+
+    def remove_left_credentials(self) -> list[str]:
+        """Remove those of every session nothing runs as; the sessions whose files are left."""
         ...
 
 

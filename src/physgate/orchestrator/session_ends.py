@@ -5,7 +5,7 @@ before it runs anything:
 
 - **A role session**, on the run's event log (``session_spawned``). Its end is its own line,
   ``session_ended``, written after its tokens; or, where its orchestrator was killed first, the
-  ``leftover_read`` a resume writes once it has read the session's stream.
+  ``leftover_read`` a resume writes once it has read the session's stream and written its tokens.
 - **A module review's session**, on the same log and with the same line: the loop records a
   review's spawn as it records a role session's, so a resume holds the review's process record to
   it too. A review has no end line of its own. What the loop writes once the review is back names

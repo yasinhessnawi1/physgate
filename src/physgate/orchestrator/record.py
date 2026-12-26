@@ -232,6 +232,11 @@ class PlanReviewed(RoundReview):
     install: ReviewInstall
 
 
+def _account_of(review: RoundReview) -> UnreconciledAccount | None:
+    """The review session's account its totals do not bear out: its verdict's, or its own."""
+    return review.result.unreconciled if review.result is not None else review.unreconciled
+
+
 class SentToThePlanner(BaseModel):
     """What a call was sent: the library files it read and its prompt's digest and length."""
 
@@ -498,7 +503,8 @@ class RunRecord:
 
         The arm; each round's call (its session, digest or cause, model, turns and times); each
         review that wrote a line (its ending, seal and times); and every token the opening spent,
-        in turn, against each round's call usage and review usage.
+        in turn, against each round's call usage and review usage, the line that settles a recorded
+        account included.
         """
         from physgate.orchestrator.design_rounds import CallRefused, RoundEnded
 
@@ -536,6 +542,13 @@ class RunRecord:
             if e.review is not None:
                 who = f"reviewer:{e.review.session_id or 'none'}"
                 spent += [(who, m.message_id, m.usage) for m in e.review.usage]
+                account = _account_of(e.review)
+                recorded = account is not None and config.accounting_mismatch == "record"
+                settling = account.settling() if account is not None and recorded else None
+                if account is not None and settling is not None and account.attribution is not None:
+                    # The line :meth:`_reviewing` settles the recorded account with: the journal
+                    # holds its figures, so the line is derived from them, not passed over.
+                    spent.append((account.attribution, UNRECONCILED_LINE, settling))
         # The opening ends at the last round's review line, or at the halt that ends the run.
         events, last = self.log.events, len(state.proposals)
         ends = (
@@ -780,6 +793,9 @@ class RunRecord:
     ) -> Iterator[Event]:
         """What a round's review spent, then its line, or the exposure its stream showed.
 
+        In a run that halts on an account its totals do not bear out, the incident and the halt
+        come after the review's line.
+
         Only the last round's line may hold the run: an earlier one was re-planned.
         """
         for message in reviewed.usage:
@@ -793,22 +809,9 @@ class RunRecord:
                 in_binary_totals=message.in_binary_totals,
                 window_bound=message.window_bound,
             )
-        account = (
-            reviewed.result.unreconciled if reviewed.result is not None else reviewed.unreconciled
-        )
-        if account is not None and self.config.accounting_mismatch == "halt":
-            # A run that halts on an account its totals do not bear out: what it spent above, then
-            # the incident with the figures a person's resolution is bound to, and one halt.
-            yield Incident(
-                **envelope(),
-                subtask_id=None,
-                cause="account_unreconciled",
-                detail=unreconciled_words(account),
-                account=account,
-            )
-            yield Halted(**envelope(), reason="incident", detail="account_unreconciled")
-            return
-        if account is not None:
+        account = _account_of(reviewed)
+        halts = account is not None and self.config.accounting_mismatch == "halt"
+        if account is not None and not halts:
             # A run that records an account its totals do not bear out: the difference as its
             # own line, then the figures, and the verdict stands.
             settling = account.settling()
@@ -853,6 +856,18 @@ class RunRecord:
                 rule="blocked_refused",
                 detail=blocked_refused_words(refused, "the plan"),
             )
+        if account is not None and halts:
+            # A run that halts on an account its totals do not bear out: what it spent and the
+            # review's line above, as the rounds' journal has them and a run is opened by, then
+            # the incident with the figures a person's resolution is bound to, and one halt.
+            yield Incident(
+                **envelope(),
+                subtask_id=None,
+                cause="account_unreconciled",
+                detail=unreconciled_words(account),
+                account=account,
+            )
+            yield Halted(**envelope(), reason="incident", detail="account_unreconciled")
 
     def plan_item(self) -> QueueItem | None:
         """The item the plan's review holds the run on, built from the log; ``None`` if none."""

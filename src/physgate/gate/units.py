@@ -76,6 +76,11 @@ MAX_UNIT_LENGTH = 64
 
 #: pint's refusals, which are the tool's own output wherever they fire.
 PINT_ERRORS = (pint.DimensionalityError, pint.OffsetUnitCalculusError)
+#: The largest size of a value the checks compute with, in its kind's canonical unit, and one
+#: over it the smallest size of one that is not zero. No part of a design is near either (the
+#: observable universe holds about 1e53 kg). Without a bound a session's ``1e400`` or a prefix
+#: raised to a high power gives a result no record can hold as a number.
+LARGEST = Fraction(10) ** 60
 OWN_RULE = "a rule of this gate, because unit arithmetic alone cannot see it"
 
 
@@ -137,13 +142,19 @@ def pint_message(exc: Exception) -> str:
     format they do not support (measured), on the dimensions and on any unit with a
     power other than one. The refusal is still pint's; only the text is put together
     here, from the fields pint gives: the units by :func:`unit_text`, the dimensions
-    by their factors.
+    by their factors. The refusal of an offset unit fails the same way beside a unit with
+    a power (``degC*m**2``), so its text is put together here too.
     """
     if isinstance(exc, pint.DimensionalityError):
         return (
             f"pint cannot convert '{unit_text(exc.units1)}' ({_dimensions(exc.dim1)}) to "
             f"'{unit_text(exc.units2)}' ({_dimensions(exc.dim2)})"
         )
+    if isinstance(exc, pint.OffsetUnitCalculusError):
+        units = [exc.units1, *([exc.units2] if exc.units2 else [])]
+        said = ", ".join(unit_text(u) for u in units)
+        guide = pint.errors.OFFSET_ERROR_DOCS_HTML
+        return f"pint: Ambiguous operation with offset unit ({said}). See {guide} for guidance."
     return f"pint: {exc}"
 
 
@@ -343,6 +354,23 @@ def measure(
             msg, wanted=f"of {bound} {kind.canonical}", unit=unit, kind=kind.name
         )
     return Measured(kind=kind, quantity=converted)
+
+
+def bounded(measured: Measured) -> Measured:
+    """``measured``, if the checks can compute with a value of its size.
+
+    Raises:
+        UnitRefusedError: its size is above :data:`LARGEST`, or not zero and below one over it.
+    """
+    size = abs(measured.magnitude)
+    if size > LARGEST or 0 < size < 1 / LARGEST:
+        how = "large" if size > LARGEST else "small"
+        msg = (
+            f"the value is too {how} to compute with: its size in {measured.kind.canonical} is "
+            f"not between 1e-60 and 1e60 ({OWN_RULE})"
+        )
+        raise UnitRefusedError(msg, kind=measured.kind.name)
+    return measured
 
 
 def add(left: Measured, right: Measured) -> Measured:

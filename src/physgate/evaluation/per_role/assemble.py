@@ -83,7 +83,6 @@ from physgate.evaluation.tiers.issued import given_the_brief_alone, issued_sha25
 from physgate.evaluation.tiers.task import Task
 from physgate.orchestrator.budget import classify_session_end
 from physgate.orchestrator.catches import parse_time
-from physgate.orchestrator.design_rounds import decomposition_streams
 from physgate.orchestrator.dispatch import read_captured, review_material_seen, review_streams
 from physgate.orchestrator.events import (
     Event,
@@ -97,6 +96,7 @@ from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.gate_events import gate_events
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.review_root_record import recorded_review_root
+from physgate.orchestrator.round_streams import decomposition_streams
 from physgate.orchestrator.run_config import ABLATION_ONLY, RunConfig, load_run_config
 from physgate.orchestrator.session_ends import open_sessions, spawn_kind
 from physgate.reviewers.places import SESSION_DIRNAME

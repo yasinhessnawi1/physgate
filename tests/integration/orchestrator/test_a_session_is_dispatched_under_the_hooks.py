@@ -679,7 +679,8 @@ def test_an_installation_that_is_not_the_source_is_refused_whatever_the_cache(
 
     def build_then_plant(argv: list[str], **kwargs: Any) -> Any:  # noqa: ANN401
         done = real_run(argv, **kwargs)
-        if argv[:3] == ["uv", "pip", "install"]:
+        # The last step puts the project's own package in; the one before it, its dependencies.
+        if argv[:3] == ["uv", "pip", "install"] and "--no-deps" in argv:
             dest = Path(argv[argv.index("--python") + 1]).parent.parent
             (copy,) = dest.glob("lib/python*/site-packages/physgate/hooks/cli.py")
             copy.write_text(copy.read_text() + "\n# an earlier build\n")
