@@ -276,7 +276,8 @@ class BlobStore:
         parent = os.path.dirname(path)
         os.makedirs(parent, exist_ok=True)
         data = self.read(digest)
-        name = f".{os.path.basename(path)}.{os.urandom(8).hex()}.sentinel-restore"
+        # Not named after the file, whose own name may be as long as a name can be.
+        name = f".{os.urandom(8).hex()}.sentinel-restore"
         tmp = os.path.join(parent, name)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:

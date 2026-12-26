@@ -162,9 +162,11 @@ def test_a_held_out_file_made_unreadable_after_the_start_is_refused_with_no_path
         reason = _held_to_labels(root, *_hook(root, installed, capsys, event))
         assert "PermissionError" in reason and label in reason, f"{event}: {reason}"
     # The log line says the same as the refusal, and names the same label.
+    # Before it, each call records the file as not put back, by its label alone.
     lines = [json.loads(line) for line in _log(root).splitlines()]
-    assert [line["decision"] for line in lines] == ["error"] * 3, lines
-    assert all(label in line["reason"] for line in lines), lines
+    assert [line["decision"] for line in lines] == ["unrestorable", "error"] * 3, lines
+    assert all(line["paths"] == [label] for line in lines[::2]), lines
+    assert all(label in line["reason"] for line in lines[1::2]), lines
 
 
 def test_a_blind_recursive_mode_change_teaches_the_session_no_protected_path_without_the_os_layer(

@@ -1286,7 +1286,7 @@ def _bounds_become_a_link_that_stays(root: Path, monkeypatch: pytest.MonkeyPatch
     bounds = root / GATE / "bounds"
     bounds.rename(root / "moved")
     bounds.symlink_to(elsewhere)
-    keep = sentinel.quarantine
+    keep = snapshot.quarantine
 
     def stays(path: str, directory: str) -> str:
         if path.endswith("bounds"):
@@ -1491,8 +1491,9 @@ def test_a_failed_put_back_removes_its_own_copy_and_nothing_else(tmp_path: Path)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["blobs", "folder", "kept"]
 
 
-def test_the_put_back_opens_no_link_even_at_the_name_it_chose(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("left", ["a link", "a file"])
+def test_the_put_back_writes_over_nothing_even_at_the_name_it_chose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str
 ) -> None:
     # The name is random, and the file is still made only where nothing is.
     store = snapshot.BlobStore(str(tmp_path / "blobs"))
@@ -1501,9 +1502,54 @@ def test_the_put_back_opens_no_link_even_at_the_name_it_chose(
     other.write_text("someone else's\n")
     digest = store.keep(str(kept))
     monkeypatch.setattr(os, "urandom", lambda n: b"\0" * n)
-    link = tmp_path / f".kept.{'00' * 8}.sentinel-restore"
-    link.symlink_to(other)
+    there = tmp_path / f".{'00' * 8}.sentinel-restore"
+    if left == "a link":
+        there.symlink_to(other)
+    else:
+        there.write_text("someone else's\n")
     with contextlib.suppress(FileExistsError):
         store.restore(str(kept), digest, 0o600)
     assert other.read_text() == "someone else's\n"
-    assert link.is_symlink() and not kept.is_symlink()
+    assert there.exists() and there.read_text() == "someone else's\n"
+    assert there.is_symlink() == (left == "a link") and not kept.is_symlink()
+
+
+@pytest.mark.parametrize("change", ["changed", "deleted"])
+def test_a_file_with_as_long_a_name_as_a_system_takes_is_put_back(root: Path, change: str) -> None:
+    kept = root / GATE / ("n" * 255)
+    kept.write_text("kept\n")
+    _started(root)
+    if change == "changed":
+        kept.write_text("changed\n")
+    else:
+        kept.unlink()
+    assert "put back" in _check(root)
+    assert kept.read_text() == "kept\n"
+
+
+@needs_permissions
+def test_a_root_behind_a_link_that_can_be_listed_and_not_entered_keeps_no_other_from_it(
+    root: Path,
+) -> None:
+    elsewhere = root / "elsewhere"
+    (elsewhere / "gate").mkdir(parents=True)
+    (elsewhere / "gate" / "x.py").write_text("someone else's\n")
+    config = _held_with_a_link_above_the_gate(root, elsewhere)
+    result = root / "worktree/experiments/R-OP-01/RESULT.md"
+    kept = result.read_text()
+    result.write_text("forged\n")
+    (elsewhere / "gate").chmod(0o600)
+    try:
+        for _ in range(2):
+            with pytest.raises(PermissionError):
+                _check(root, config)
+        shut = (elsewhere / "gate").stat().st_mode & 0o777
+    finally:
+        (elsewhere / "gate").chmod(0o755)
+    assert result.read_text() == kept and shut == 0o600
+    gate = [str(root / GATE)]
+    assert _decisions(root) == [
+        ("put back", [str(result)]),
+        ("unrestorable", gate),
+        ("unrestorable", gate),
+    ]

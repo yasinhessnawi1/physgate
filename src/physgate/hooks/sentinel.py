@@ -1405,7 +1405,20 @@ def _revert(
     recorded = {p: _entry(raw) for p, raw in mine.items()}
     sealed = frozenset(base.get("sealed", ()))
     directories = _Directories(here, recorded, roots)
-    current = directories.walk_all(roots, exclude)
+    try:
+        current = directories.walk_all(roots, exclude)
+    except OSError as exc:
+        # Nothing was changed yet. One root that cannot be walked keeps no other from its
+        # put-back: each is taken alone, and the one is told as not put back.
+        if len(roots) == 1:
+            if errors is not None:
+                errors.append(exc)
+            return [], list(roots)
+        alone = [_revert(base, state, here, [r], spare, left, errors) for r in roots]
+        return (
+            sorted({path for done, _ in alone for path in done}),
+            sorted({path for _, missed in alone for path in missed}),
+        )
     spared = _left_to_the_sandbox(current, mine, spare)
     for path in spared:
         del current[path]
