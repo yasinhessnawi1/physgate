@@ -8,6 +8,7 @@ from pathlib import Path
 
 from physgate.build.bom import cli as bom_cli
 from physgate.build.drawings import cli as drawing_cli
+from physgate.build.guide.writer import after_run
 from physgate.build.guide.writer import cli as guide_cli
 from physgate.collaborator import cli as collaborator_cli
 from physgate.evaluation import evidence, gaps_cli, harness_round_cli, tierset_cli
@@ -79,6 +80,10 @@ def main(
 
     ``registrations`` is for tests; the command itself runs with the orchestrator's
     default registrations.
+
+    ``argv`` is ``None`` only for the installed ``physgate`` command, which a person starts. Every
+    program that drives a run itself (a round, a repeated run, an experiment's runner, a test)
+    names its arguments, and no build guide is made after such a run.
     """
     compose()
     parser = argparse.ArgumentParser(prog="physgate")
@@ -99,5 +104,16 @@ def main(
     guide_cli.add_parser(subparsers)
     collaborator_cli.add_parser(subparsers)
     args = parser.parse_args(argv)
+    ends_a_run = args.command in after_run.COMMANDS
+    if ends_a_run:
+        after_run.choose(args.run_dir, args.build_guide)
     result: int = args.func(args)
+    if ends_a_run and argv is None:
+        after_run.after(
+            args.run_dir,
+            args.command,
+            result,
+            wanted=args.build_guide,
+            tokens=args.build_guide_tokens,
+        )
     return result

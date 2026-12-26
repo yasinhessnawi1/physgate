@@ -247,6 +247,39 @@ def default_registrations() -> Registrations:
     )
 
 
+def _add_build_guide(command: argparse.ArgumentParser, usual: str) -> None:
+    """The options on the build guide that is made once a run has ended complete.
+
+    Only parsed here: the top-level command acts on them, after this command is done.
+    """
+    command.add_argument(
+        "--build-guide",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "when the run has ended complete, write its build guide with a process of its own, "
+            "which changes nothing of the run. It uses the run's AI account: one real guide took "
+            "4 calls and 2.98 USD. Made once for a run, never for one that is measured, and kept "
+            f"as the run's choice for later commands. {usual}"
+        ),
+    )
+    command.add_argument(
+        "--build-guide-tokens",
+        type=_more_than_none,
+        metavar="N",
+        help="no further call is made for that guide once its calls have used N tokens "
+        "(default: 1000000)",
+    )
+
+
+def _more_than_none(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        msg = "it is more than none"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def add_parsers(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     registrations: Registrations | None = None,
@@ -274,6 +307,7 @@ def add_parsers(
                 "checkout, and named so that no path in it says what is measured"
             ),
         )
+        _add_build_guide(command, "On, unless --no-build-guide is given.")
         if resume:
             command.add_argument(
                 "--quarantine",
@@ -654,6 +688,7 @@ def _add_autopilot(
             "values the entry states; every other part is made and found"
         ),
     )
+    _add_build_guide(a, "Off here, unless --build-guide is given.")
     a.add_argument("rest", nargs=argparse.REMAINDER, help="-- then resume's own arguments")
     a.set_defaults(func=functools.partial(_autopilot, registrations=registrations))
 

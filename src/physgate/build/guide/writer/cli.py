@@ -58,6 +58,7 @@ from physgate.build.guide.writer.folder_in import (
     built,
     now_utc,
     place,
+    progress_of,
     same_disk,
     standing,
     tell,
@@ -104,6 +105,10 @@ KEPT = "The new guide lacks something the one from before has, so the one from b
 
 class _RefusedError(Exception):
     """The command is refused before any call: why, in words."""
+
+
+class DrivenError(_RefusedError):
+    """A command drives the run now."""
 
 
 def _fail(message: str) -> int:
@@ -161,7 +166,7 @@ def _nobody_drives(run_dir: Path) -> Iterator[None]:
     """Inside, no command drives the run: a run that goes on has no guide to write yet.
 
     Raises:
-        _RefusedError: a command drives it now.
+        DrivenError: a command drives it now.
     """
     fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -169,7 +174,7 @@ def _nobody_drives(run_dir: Path) -> Iterator[None]:
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             msg = "a command is driving the run now: its guide is written when it has ended"
-            raise _RefusedError(msg) from None
+            raise DrivenError(msg) from None
         yield
     finally:
         os.close(fd)
@@ -234,8 +239,12 @@ def _call_of(
     return bound(credential, environ.get(BASE_URL_VARIABLE)), settings
 
 
-def _ready_to_write(args: argparse.Namespace, run_dir: Path, folder: Path) -> None:
+def _ready_to_write(
+    args: argparse.Namespace, run_dir: Path, folder: Path, claimed: Progress | None
+) -> None:
     """What must hold before anything is spent, asked with the writer's lock held.
+
+    ``claimed`` is this writer's own word that it is at work, given before it was started.
 
     Raises:
         _RefusedError: the run's folder or the work folder will not do.
@@ -252,7 +261,7 @@ def _ready_to_write(args: argparse.Namespace, run_dir: Path, folder: Path) -> No
             f"could not all be removed: a person looks at those folders ({left} calls)"
         )
         raise _RefusedError(msg)
-    if being_written(run_dir, now_utc()):
+    if being_written(run_dir, now_utc()) and progress_of(run_dir) != claimed:
         msg = (
             "another writer is at work on this run's guide, by its status file; one that was "
             "killed is believed until its time is up"
@@ -270,8 +279,15 @@ def write(
     environ: Mapping[str, str],
     call: tuple[MakeCall, CallSettings] | None = None,
     clock: Callable[[], float] = time.monotonic,
+    *,
+    claimed: Progress | None = None,
+    refused: Callable[[Exception], None] | None = None,
 ) -> int:
-    """Write the guide. ``call`` is a test's in place of the real one, which costs."""
+    """Write the guide. ``call`` is a test's in place of the real one, which costs.
+
+    ``claimed`` is what the run's guide folder was told before this writer was started, by whoever
+    started it; ``refused`` is told of the error that ends the command before or in its work.
+    """
     run_dir = Path(os.path.realpath(args.run_dir))
     folder = Path(os.path.abspath(args.work_dir))
     try:
@@ -282,7 +298,7 @@ def write(
             None if args.simulation_report is None else read_simulation(args.simulation_report)
         )
         with _nobody_drives(run_dir), _alone(run_dir):
-            _ready_to_write(args, run_dir, folder)
+            _ready_to_write(args, run_dir, folder, claimed)
             work, log, config = _run_of(run_dir)
             unfinished = ended(log, work.commit).status.state == "unfinished"
             try:
@@ -313,6 +329,8 @@ def write(
     except (
         _RefusedError, ReportError, SimulationError, PlacingError, OrchestratorError, OSError,
     ) as exc:  # fmt: skip
+        if refused is not None:
+            refused(exc)
         return _fail(str(exc))
 
 
