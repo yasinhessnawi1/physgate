@@ -22,9 +22,6 @@ from typing import Any
 import pytest
 from loop_fakes import FakeDispatcher, KilledError, Rig, plan
 from test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest import (  # noqa: E501
-    dies_at,
-    kinds,
-    lines,
     outcome,
 )
 from test_a_session_s_findings_are_on_the_record_before_it_is_ended import STARTED, _real

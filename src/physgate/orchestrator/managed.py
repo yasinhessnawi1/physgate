@@ -279,6 +279,20 @@ class SessionManaged(BaseModel):
     #: The flag cache the invocation left: recorded, and never a reason to hold a review.
     #: Not written where there is none.
     flag_cache: FlagCache | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Why the invocation's missing policy limits are not held to the run's
+    #: (:func:`policy_limits_unjudged`): it ended for the machine, no model answered it and it
+    #: left none. The reviewer's word, and only for the last invocation of a review it ended.
+    #: Not written otherwise; a version from before the field cannot read a line that holds it.
+    limits_unjudged: Annotated[str, StringConstraints(min_length=1, max_length=400)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _unjudged_only_without_limits(self) -> SessionManaged:
+        if self.limits_unjudged is not None and self.policy_limits_sha256 is not None:
+            msg = "only an invocation that left no policy limits has them unjudged"
+            raise ValueError(msg)
+        return self
 
 
 _SERVED = re.compile(r"\[servedCatalog\] (\S+)(?: \(([a-z_]{1,40})\))?")

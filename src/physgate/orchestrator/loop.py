@@ -3681,7 +3681,11 @@ class Loop:
                 if exc.unreconciled is not None:
                     self._record_account(subtask_id, exc.unreconciled)
                 if self._review_held(
-                    subtask_id, exc.session_id, exc.managed, reviewer_model=exc.reviewer_model
+                    subtask_id,
+                    exc.session_id,
+                    exc.managed,
+                    reviewer_model=exc.reviewer_model,
+                    dropped=exc.cause == "infrastructure" and exc.session_cause is not None,
                 ):
                     return None  # it ran under other conditions: neither recorded nor retried
                 if exc.usage_limit is not None:
@@ -3955,6 +3959,7 @@ class Loop:
         review: ReviewResult | None = None,
         *,
         reviewer_model: str | None,
+        dropped: bool = False,
     ) -> bool:
         """Whether a review ran under other conditions than its run began with; then it halts.
 
@@ -3967,8 +3972,13 @@ class Loop:
         Where other policy limits are all that differed, a person may accept them, so the review
         is owed again: its try ends on a line that names it and holds no verdict, as every try a
         review is run again after, and the incident names who saw the limits.
+
+        ``dropped`` is a review the machine ended: the missing limits of its last invocation are
+        not judged where the reviewer marked them so (``limits_unjudged``), as a role session's
+        are not, and the review is tried again. Everything else of that invocation is judged.
         """
-        changed = self._review_change(managed)
+        judged = self._limits_judged(managed, dropped=dropped)
+        changed = self._review_change(managed, judged)
         if changed is None:
             return False
         if review is not None:
@@ -3988,7 +3998,7 @@ class Loop:
             if review.unreconciled is not None:
                 self._record_account(subtask_id, review.unreconciled)
         detail = f"review session {session_id or 'none'} {changed}"
-        limits = self._review_limits(session_id, managed)
+        limits = self._review_limits(session_id, managed, judged)
         if limits is not None:
             detail = self._limits_changed(limits) or detail
             self._emit(
@@ -4019,13 +4029,29 @@ class Loop:
         self._halt_for(subtask_id, "managed_settings_changed")
         return True
 
-    def _review_change(self, managed: tuple[SessionManaged, ...]) -> str | None:
+    @staticmethod
+    def _limits_judged(managed: tuple[SessionManaged, ...], *, dropped: bool) -> int:
+        """How many of a review's invocations, from the first, have their policy limits judged.
+
+        All of them, but for the last of a review the machine ended, where the reviewer marked its
+        missing limits as unjudged. A mark anywhere else is none.
+        """
+        last = managed[-1] if managed else None
+        unjudged = dropped and last is not None and last.limits_unjudged is not None
+        return len(managed) - 1 if unjudged else len(managed)
+
+    def _review_change(self, managed: tuple[SessionManaged, ...], judged: int) -> str | None:
         """How a review's first invocation that differs does, from what its run began with.
 
-        Everything that differs in it is said; ``None`` where no invocation differs.
+        Everything that differs in it is said; ``None`` where no invocation differs. The policy
+        limits are read of the first ``judged`` invocations.
         """
         for n, seen in enumerate(managed, start=1):
-            limits = policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
+            limits = (
+                policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
+                if n <= judged
+                else None
+            )
             differs = [why for why in (limits, self._review_conditions(seen)) if why is not None]
             if differs:
                 return f"(invocation {n}): {'; '.join(differs)}"
@@ -4040,21 +4066,23 @@ class Loop:
         return traffic_change(self._traffic_baseline(), seen.observed_traffic)
 
     def _review_limits(
-        self, session_id: str | None, managed: tuple[SessionManaged, ...]
+        self, session_id: str | None, managed: tuple[SessionManaged, ...], judged: int
     ) -> LimitsSeen | None:
         """The one change of policy limits a review saw, where nothing else differed; or ``None``.
 
         ``None`` where any invocation's managed settings, catalog or flags differ, where the
-        invocations after the first that differs did not all receive the same limits, and where
-        the review names no session.
+        invocations after the first that differs did not all receive the same limits, where one
+        of the first ``judged`` is marked as unjudged all the same, and where the review names no
+        session.
         """
-        received = [seen.policy_limits_sha256 for seen in managed]
+        received = [seen.policy_limits_sha256 for seen in managed[:judged]]
         baseline = self._policy_baseline()
         first = next((n for n, now in enumerate(received) if now != baseline), None)
         if (
             session_id is None
             or first is None
             or len(set(received[first:])) != 1
+            or any(seen.limits_unjudged is not None for seen in managed[:judged])
             or any(self._review_conditions(seen) is not None for seen in managed)
         ):
             return None

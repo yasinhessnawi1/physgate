@@ -699,6 +699,13 @@ class ReviewUnavailable(_Event):
         if self.retry and self.cause != "infrastructure":
             msg = "only an infrastructure failure of a review is retried"
             raise ValueError(msg)
+        unjudged = [n for n, seen in enumerate(self.managed, 1) if seen.limits_unjudged is not None]
+        if unjudged and (self.cause != "infrastructure" or unjudged != [len(self.managed)]):
+            msg = (
+                "only the last invocation of a review the machine ended has its missing policy "
+                "limits unjudged"
+            )
+            raise ValueError(msg)
         if self.fresh and (self.retry or self.cause == "infrastructure"):
             msg = "a fresh review follows a review with no verdict for the reviewer's own reasons"
             raise ValueError(msg)
