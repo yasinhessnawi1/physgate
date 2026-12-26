@@ -7,6 +7,7 @@ show that, so the step says it, or asks where they do not. All shapes here are m
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -20,6 +21,7 @@ from physgate.build.guide.check import _on_shafts
 from physgate.build.guide.schema import AssemblyStep, Box, Cylinder, Move
 from physgate.build.guide.solids import Placed, Shapes, rotation
 from physgate.build.guide.writer.finish import with_views
+from physgate.build.guide.writer.rings import agreed
 from physgate.build.guide.writer.spaces import bar, box, position
 
 do, step = whole.action, whole.step
@@ -132,6 +134,19 @@ def test_where_the_shapes_do_not_show_the_side_the_step_asks(actions: list[dict[
     assert ASKS in on.text
     assert on.stops
     assert not any("side of the wheel, " in one for one in on.text if one != ASKS)
+
+
+@pytest.mark.parametrize("way", [1, -1])
+@pytest.mark.parametrize(("where", "other"), [("outer", "inner"), ("inner", "outer")])
+def test_a_side_that_sliding_the_solids_does_not_show_is_asked_about(
+    where: str, other: Any, way: int
+) -> None:
+    solids = _build(where, way)
+    kinds = {one: _part(one) for one in solids}
+    (ring,) = shafts.rings(("wheel", "collar"), ("motor",), solids, kinds)
+    assert ring.side == where
+    assert agreed(ring, solids) == ring
+    assert agreed(replace(ring, side=other), solids).side is None
 
 
 def test_a_shaft_with_two_free_ends_has_no_outer_side() -> None:
