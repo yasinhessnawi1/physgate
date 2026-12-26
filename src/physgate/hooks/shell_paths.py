@@ -348,11 +348,14 @@ def _is_the_named_command(word: str) -> bool:
 
 
 def _only_reads(argv: tuple[str, ...]) -> bool:
+    return _is_a_reader(argv) and not _writes_by_option(_name(argv[0]), argv[1:])
+
+
+def _is_a_reader(argv: tuple[str, ...]) -> bool:
+    """True if ``argv`` runs a program that reads its files, whatever its options add to that."""
     if not _is_the_named_command(argv[0]):
         return False
     head = _name(argv[0])
-    if _writes_by_option(head, argv[1:]):
-        return False
     if head in _READERS or head == "find":
         return True
     if head == "git":
@@ -667,6 +670,10 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
     if unbounded is not None and not reads_only:
         return BRACE_UNBOUNDED.format(word=cmd.argv[unbounded], limit=BRACE_LIMIT)
     found = _first_protected(_command_words(cmd), cwd, config, reading=reads_only, env=env)
+    if found is None and not reads_only and argv and trusted and _is_a_reader(argv):
+        # A reader with an option that writes still reads the files it names, and is held to
+        # what the session may read as well.
+        found = _first_protected(_command_words(cmd), cwd, config, reading=True, env=env)
     if found is not None:
         reason = NAMES_PROTECTED.format(path=found[0], reason=found[1])
         if _commits_with_inline_message(argv):

@@ -122,6 +122,27 @@ def test_everything_else_is_refused_to_a_reviewer(root: Path, target: str) -> No
     assert (HARNESS_REASON if in_harness else OUTSIDE_REVIEW_REASON) in told
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat {}",
+        "tree -o t.txt {}",
+        "tree -ao t.txt {}",
+        "less -Ko t.txt {}",
+        "less --log-f=t.txt {}",
+        "file -bC -m {}",
+        "git grep -nOvim x -- {}",
+        "git diff --outp=t.txt {}",
+    ],
+)
+def test_a_reader_that_also_writes_is_held_to_the_allowance_like_any_other(
+    root: Path, command: str
+) -> None:
+    config, cwd = _reviewer(root), root / "review" / "read" / "worktree"
+    assert OUTSIDE_REVIEW_REASON in _shell(config, command.format("/etc/hosts"), cwd)
+    assert _shell(config, command.format("design/node.json"), cwd) == "allow"
+
+
 def test_a_symlink_in_the_allowance_that_points_out_is_outside(root: Path) -> None:
     elsewhere = root / "elsewhere" / "set"
     elsewhere.mkdir(parents=True)
