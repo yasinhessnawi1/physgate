@@ -483,7 +483,7 @@ def default_ports(target: Path, run_dir: Path, environ: Mapping[str, str] | None
 
     return Ports(
         store_for=store_for,
-        caller=_replan_caller(os.environ if environ is None else environ),
+        caller=_replan_caller(os.environ if environ is None else environ, run_dir),
         material=material_check,
     )
 

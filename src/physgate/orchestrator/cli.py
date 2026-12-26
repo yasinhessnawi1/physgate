@@ -575,14 +575,25 @@ def _restart_role(args: argparse.Namespace) -> int:
 
 
 def _replan_caller(
-    environ: Mapping[str, str],
+    environ: Mapping[str, str], run_dir: Path
 ) -> Callable[[RunConfig], Callable[[str, Path, str], Called]]:
-    """What makes a re-plan's one call, its credential read only once every check passed."""
+    """What makes a re-plan's one call, its credential read only once every check passed.
+
+    The call is part of the run in ``run_dir``, so it is held to what a resume is held to: the
+    endpoint, the harness checkout, the binary's bytes and the account the run recorded. Refused
+    before the call's directory is made, so a refusal does not spend the re-plan.
+    """
 
     def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
         # Read only here, once every check before the call passed: a dry run reads none.
         credential = credential_for(config.auth, environ)
         base_url = environ.get("ANTHROPIC_BASE_URL")
+        require_endpoint(config, base_url)
+        require_harness(config, harness_state(_harness_root()))
+        if config.binary is not None:
+            binaries.require_same(config.binary, binaries.measure(claude_binary()))
+        in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
+        require_same_account(config, credential, in_effect=in_effect)
         return lambda prompt, workdir, session_id: invoke(
             prompt,
             config=config,
@@ -671,7 +682,7 @@ def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
     except OSError as exc:
         return _fail("the brief cannot be read", error=str(exc))
 
-    caller = _replan_caller(os.environ)
+    caller = _replan_caller(os.environ, run_dir)
 
     try:
         if not args.dry_run:

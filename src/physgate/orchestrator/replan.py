@@ -18,9 +18,9 @@ recorded: that it is not blank, its length with the person's change below it, th
 write the heading the person's change is added under, that every criterion number the system's
 requirements cite of the module is still issued, that every interface node the old
 specification names is still named, as is every design node it names that this module and
-another build between them (the run's recorded design pairs: the other module's specification is
-not issued again and names the node still), and that it shows no material a session may not read; the
-prompt is held to the same canaries before it is sent.
+another build between them (the run's recorded design pairs: the other module's specification
+is not written again and still names the node), and that it shows no material a session may not
+read; the prompt is held to the same canaries before it is sent.
 
 Three steps, each bound to the one before by a digest it printed:
 
