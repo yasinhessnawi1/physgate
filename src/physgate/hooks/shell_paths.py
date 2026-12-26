@@ -265,8 +265,20 @@ _WRITING_FLAGS: dict[str, tuple[str, ...]] = {
     "tree": ("-o",),
     "less": ("-o", "-O", "--log-file", "--LOG-FILE"),
     "rg": ("--pre",),
-    "file": ("-C",),
+    "file": ("-C", "--compile"),
 }  # fmt: skip
+#: The readers whose one-letter options may be run together (``tree -ao FILE``), each with the
+#: letters that write, or run a program, wherever they stand in the run, and the letters whose
+#: value is the rest of the word, after which no letter is an option. ``git`` is ``git grep``:
+#: in git's other readers an ``O`` names a file that is read.
+_WRITING_LETTERS: dict[str, tuple[str, str]] = {
+    "tree": ("o", ""),
+    "less": ("oO", 'bhjkpPtTxyzD#"'),
+    "file": ("C", "efFmP"),
+    "git": ("O", "efABCm"),
+}
+#: The readers that take a long option by any beginning of its name.
+_ABBREVIATES = frozenset({"git", "less", "file"})
 _BACKGROUNDERS = {"nohup", "setsid", "disown", "at", "batch", "crontab", "launchctl", "daemonize"}
 _BACKGROUNDERS |= {"systemd-run", "screen", "tmux"}
 _PACKAGE_RUNNERS = {"npx", "bunx", "pnpx"}
@@ -284,6 +296,30 @@ def _carries(word: str, flag: str) -> bool:
     if word == flag or word.startswith(flag + "="):
         return True
     return len(flag) == 2 and not flag.startswith("--") and word.startswith(flag)
+
+
+def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
+    """True if a word of ``words`` is an option that makes the reader ``head`` write or run."""
+    flags = _WRITING_FLAGS.get(head, ())
+    if any(_carries(word, flag) for word in words for flag in flags):
+        return True
+    if head in _ABBREVIATES:
+        for word in words:
+            name = word.partition("=")[0]
+            if len(name) > 2 and any(f.startswith(name) for f in flags if f.startswith("--")):
+                return True
+    writes, takes_value = _WRITING_LETTERS.get(head, ("", ""))
+    if head == "git" and "grep" not in words:
+        return False
+    for word in words:
+        if not word.startswith("-") or word.startswith("--"):
+            continue
+        for letter in word[1:]:
+            if letter in writes:
+                return True
+            if letter in takes_value:
+                break
+    return False
 
 
 def _on_path(name: str) -> str | None:
@@ -315,8 +351,7 @@ def _only_reads(argv: tuple[str, ...]) -> bool:
     if not _is_the_named_command(argv[0]):
         return False
     head = _name(argv[0])
-    flags = _WRITING_FLAGS.get(head, ())
-    if any(_carries(word, flag) for word in argv[1:] for flag in flags):
+    if _writes_by_option(head, argv[1:]):
         return False
     if head in _READERS or head == "find":
         return True
@@ -362,10 +397,13 @@ def _candidates(word: str, cwd: str) -> Iterator[str]:
     """Every path ``word`` could name, relative to ``cwd``."""
     seen: set[str] = set()
     parts = {word}
-    if re.match(r"^-[A-Za-z].", word):
+    letters = re.match(r"-[A-Za-z][A-Za-z0-9]*", word)
+    if letters is not None:
         # A short option with its value attached (`-o<file>`): the value is a
         # path on its own, and as one token with the flag it reaches nothing.
-        parts.add(word[2:])
+        # Other options may be run together before it (`-vf<file>`), and where the
+        # letters end and the value starts only the program knows: each place is tried.
+        parts.update(word[k:] for k in range(2, letters.end() + 1))
     for part in list(parts):
         parts.update(_PATHLIKE.findall(part))
     for part in parts:
@@ -383,6 +421,49 @@ def _candidates(word: str, cwd: str) -> Iterator[str]:
             yield from matches
             continue
         yield part
+
+
+#: Where a path written inside a longer word ends, once a protected root's spelling was found in it.
+_PATH_ENDS = re.compile(r"[\'\"`\n,;()<>|&]")
+#: A character a path may go on with: before a root's spelling, the word is a longer path; right
+#: after it, a sibling's name.
+_NAME_CHARACTER = re.compile(r"[\w.~$/{}*?\[\]-]")
+
+
+def _oddly_named_roots(config: ConfigView) -> list[re.Pattern[str]]:
+    """The spellings of each protected root that :data:`_PATHLIKE` would cut, as patterns.
+
+    A folder above the root may be named with a space, a ``+``, an ``@`` or another character
+    no token goes on past, so a path inside an option's value or a program's text is never one
+    token there. Empty where no such folder is on the way, which is nearly every session.
+    """
+    roots = [r.path for r in config.protected_roots]
+    roots += [*config.held_out, *config.answer_keys, *config.review_material]
+    roots += [rule.root for rule in config.experiments]
+    spellings = {s.rstrip("/") for root in roots for s in (root, os.path.realpath(root))}
+    return [
+        re.compile(re.escape(s), re.IGNORECASE)
+        for s in sorted(spellings)
+        if s and _PATHLIKE.fullmatch(s) is None
+    ]
+
+
+def _roots_written_in(word: str, roots: list[re.Pattern[str]]) -> Iterator[str]:
+    """Every path inside ``word`` that starts with the spelling of one of ``roots``.
+
+    Not one the word itself starts with: that word is a path of its own, and is judged whole.
+    """
+    for root in roots:
+        for found in root.finditer(word):
+            start, end = found.span()
+            if not start or _NAME_CHARACTER.match(word[start - 1]):
+                continue
+            after = word[end : end + 1]
+            if after == "/":
+                stop = _PATH_ENDS.search(word, end)
+                yield word[start : stop.start() if stop else len(word)]
+            elif not after or not _NAME_CHARACTER.match(after):
+                yield word[start:end]
 
 
 def _protected_names(config: ConfigView) -> set[str]:
@@ -446,6 +527,7 @@ def _first_protected(
     """
     names = _protected_names(config)
     cwd_protected = protection(cwd, cwd, config, writing=not reading, shell=True) is not None
+    odd_roots = _oddly_named_roots(config)
     for word, dynamic in words:
         if env is None:
             one = _expand(word, dynamic)
@@ -459,7 +541,10 @@ def _first_protected(
             # rest becomes. For a reader it is only a mention.
             readings.append((word, mention or reading))
         for expansion, only_named in readings:
-            for candidate in _candidates(expansion, cwd):
+            for candidate in (
+                *_candidates(expansion, cwd),
+                *_roots_written_in(expansion, odd_roots),
+            ):
                 if _cannot_reach(candidate, cwd, names, cwd_protected):
                     continue
                 reason = protection(candidate, cwd, config, writing=not reading, shell=True)
@@ -525,7 +610,7 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
         return BACKGROUND
     argv = unwrap(cmd.argv)
     wrappers = cmd.argv[: len(cmd.argv) - len(argv)]
-    if any(_name(w) in _BACKGROUNDERS for w in wrappers) or (
+    if any(_name(w) in _BACKGROUNDERS or w == "coproc" for w in wrappers) or (
         argv and _name(argv[0]) in _BACKGROUNDERS
     ):
         return BACKGROUND
@@ -550,8 +635,11 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
         # own words, so a reader's input may still not name the held-out tier.
         fed = redirect.target if redirect.op == "<<<" else redirect.body
         if fed is not None:
+            written = _roots_written_in("\n" + fed, _oddly_named_roots(config))
             found = _first_protected(
-                _fed_words(fed, redirect.expands, env, cwd),
+                itertools.chain(
+                    _fed_words(fed, redirect.expands, env, cwd), ((path, False) for path in written)
+                ),
                 cwd,
                 config,
                 reading=reads_only,

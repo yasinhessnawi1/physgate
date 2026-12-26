@@ -54,6 +54,56 @@ def test_substitutions_and_subshells_are_parsed_as_commands() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        'echo "`rm f`"',
+        'echo "a `rm f` b"',
+        'echo "$(ls) `rm f`"',
+        'echo "`ls` and `rm f`"',
+        # Quotes and escapes of the substitution's own.
+        'echo "`rm "f"`"',
+        'echo "`echo "x" "y"; rm f`"',
+        'echo "`rm \\"f\\"`"',
+        # Inside an arithmetic expansion, quoted, bare and in a here-document.
+        "echo $(( $(rm f) + 1 ))",
+        "echo $(( `rm f` + 1 ))",
+        'echo "$(( $(rm f) + 1 ))"',
+        'echo "$(( `rm f` + 1 ))"',
+        "cat <<EOF\n$(( $(rm f) + 1 ))\nEOF",
+        # Two brackets that open together and do not close together: a subshell in a substitution.
+        "echo $((rm f) )",
+        "echo $((ls); rm f)",
+        'echo "$((rm f) )"',
+        "cat <<EOF\n$((rm f) )\nEOF",
+    ],
+)
+def test_a_command_run_from_inside_a_quoted_string_or_arithmetic_is_a_command(
+    command: str,
+) -> None:
+    assert ("rm", "f") in _argvs(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'echo "\\`rm f\\`"',
+        "echo '`rm f`'",
+        "echo \"$(echo '`rm f`')\"",
+        "echo $((1 + 2)) $(( (1 + 2) * 3 ))",
+        'echo "$((1 + 2))"',
+        'echo "${name} costs $5"',
+    ],
+)
+def test_text_and_plain_arithmetic_run_nothing(command: str) -> None:
+    assert {argv[0] for argv in _argvs(command)} == {"echo"}
+
+
+def test_a_dollar_bracket_escaped_in_quotes_is_still_read_as_a_command() -> None:
+    # The shell runs nothing here. It has always been read as a command, and is still.
+    assert ("rm", "f") in _argvs('echo "\\$(rm f)"')
+
+
 def test_the_string_given_to_a_shell_or_eval_is_parsed() -> None:
     assert ("inner", "x") in _argvs("bash -c 'inner x'")
     assert ("inner", "y") in _argvs('sh -ec "inner y"')
@@ -79,6 +129,49 @@ def test_a_trailing_ampersand_marks_the_command_as_backgrounded() -> None:
     assert [(c.argv, c.background) for c in commands] == [(("slow",), True), (("fast",), False)]
 
 
+@pytest.mark.parametrize(
+    "command", ["(slow) &", "(a; slow) &", "(slow > f) &", "((a); slow) &", "ls; (slow)& fast"]
+)
+def test_an_ampersand_after_a_group_marks_the_group_as_backgrounded(command: str) -> None:
+    commands = parse(command)
+    assert [c.argv for c in commands if c.background] == [("slow",)]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(a) && b",
+        "(a)\nb",
+        "(a) | b",
+        "(a) > f 2>&1",
+        "case x in a) b ;& c) d ;; esac",
+        "case x in a) b ;;& c) d ;; esac",
+    ],
+)
+def test_a_group_nothing_sends_to_the_background_is_not_marked(command: str) -> None:
+    assert not any(c.background for c in parse(command))
+
+
+def test_a_redirection_forced_the_way_zsh_writes_it_names_the_file_in_both_readings() -> None:
+    (cmd,) = parse("echo x >! out a")
+    assert cmd.redirects == (Redirect(">", "!"), Redirect(">", "out"))
+    # bash writes a file named ``!`` and hands the command the next word.
+    assert cmd.argv == ("echo", "x", "out", "a")
+    for op in (">", ">>", "&>", "&>>", ">&"):
+        (spaced,) = parse(f"echo x {op}! out")
+        (glued,) = parse(f"echo x {op}!out")
+        assert spaced.redirects == (Redirect(op, "!"), Redirect(op, "out"))
+        assert glued.redirects == (Redirect(op, "!out"), Redirect(op, "out"))
+    (cmd,) = parse("echo x >!{a,b}")
+    assert cmd.redirects[1].alternatives == ("a", "b")
+
+
+def test_only_a_bare_mark_right_after_an_output_redirection_forces_it() -> None:
+    for command in ("cat <! out", "echo x > '!' out", "echo x > ! out", "echo x >\\! out"):
+        (cmd,) = parse(command)
+        assert [r.target for r in cmd.redirects] == ["!"], command
+
+
 def test_wrappers_are_unwrapped_to_the_command_they_run() -> None:
     assert unwrap(("env", "-u", "X", "A=1", "nice", "-n", "5", "git", "log")) == ("git", "log")
     assert unwrap(("/usr/bin/env", "command", "exec", "git")) == ("git",)
@@ -86,7 +179,8 @@ def test_wrappers_are_unwrapped_to_the_command_they_run() -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ['echo "open', "echo 'open", "echo $(open", "echo `open", "cat <<EOF\nbody", "cat <<", "run >"],
+    ['echo "open', "echo 'open", "echo $(open", "echo `open", "cat <<EOF\nbody", "cat <<", "run >"]
+    + ['echo "a ` b"', "echo $((1 + 2)", 'echo "$((a) "'],
 )
 def test_what_cannot_be_split_with_confidence_raises(command: str) -> None:
     with pytest.raises(ShellSyntaxError):

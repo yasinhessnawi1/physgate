@@ -37,6 +37,9 @@ from physgate.hooks.exceptions import UndecidableError
 
 _SEPARATORS = ("&&", "||", "|&", ";;", ";", "|", "&", "\n", "(", ")")
 _REDIRECTS = ("<<<", "<<-", "&>>", "<<", ">>", ">|", "<>", "&>", ">&", "<&", ">", "<")
+#: The output redirections zsh also takes with a ``!`` right after them (``>! file``), which
+#: writes the file whatever ``noclobber`` says. bash reads the same ``!`` as the file's name.
+_FORCED_BY_ZSH = frozenset({">", ">>", "&>", "&>>", ">&"})
 #: Programs that run their arguments as a command.
 _RUNS_ITS_ARGUMENTS = {"env", "command", "exec", "nohup", "time", "builtin", "sudo", "nice"}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "mksh", "ksh93"}
@@ -150,7 +153,9 @@ class SimpleCommand:
 
 
 class _Builder:
-    __slots__ = ("alternatives", "dynamic", "expanding", "pending_redirect", "redirects", "words")
+    __slots__ = (
+        "alternatives", "dynamic", "expanding", "forced", "pending_redirect", "redirects", "words",
+    )  # fmt: skip
 
     def __init__(self) -> None:
         self.words: list[str] = []
@@ -159,6 +164,8 @@ class _Builder:
         self.alternatives: dict[int, tuple[str, ...] | None] = {}
         self.redirects: list[Redirect] = []
         self.pending_redirect: str | None = None
+        #: The redirection whose operator an unquoted ``!`` followed, until zsh's target is read.
+        self.forced: str | None = None
 
     def add(
         self,
@@ -170,7 +177,14 @@ class _Builder:
         if self.pending_redirect is not None:
             self.redirects.append(Redirect(self.pending_redirect, word, alternatives))
             self.pending_redirect = None
+            if self.forced is not None and word != "!":
+                # ``>!file``: a file named ``!file`` to bash, and ``file`` to zsh.
+                self._force(word[1:], alternatives and tuple(a[1:] for a in alternatives))
             return
+        if self.forced is not None:
+            # ``>! file``: written by zsh, and a word of the command to bash. It is both here,
+            # so a check judges it either way.
+            self._force(word, alternatives)
         if is_dynamic:
             self.dynamic.add(len(self.words))
         if expands:
@@ -178,6 +192,12 @@ class _Builder:
         if alternatives != ():
             self.alternatives[len(self.words)] = alternatives
         self.words.append(word)
+
+    def _force(self, word: str, alternatives: tuple[str, ...] | None) -> None:
+        """Record ``word`` as the file zsh writes for the redirection a ``!`` followed."""
+        assert self.forced is not None  # noqa: S101 - both callers have looked
+        self.redirects.append(Redirect(self.forced, word, alternatives))
+        self.forced = None
 
     def finish(self, background: bool) -> SimpleCommand | None:
         if self.pending_redirect is not None:
@@ -279,6 +299,10 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
     # Each ANSI-C quote in the word: where its bash reading sits, and every shell's reading.
     quotes: list[tuple[int, int, dict[str, str]]] = []
     heredocs: list[tuple[str, bool, bool, Redirect]] = []
+    # The index past the last backtick substitution read inside double quotes: one that holds
+    # quotes of its own runs on past the quoted string it starts in.
+    ticks_read = 0
+    after_group = False
     i = 0
 
     def end_word() -> None:
@@ -295,6 +319,10 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
         if done is not None:
             out.append(done)
             mine.append(done)
+        elif background and after_group and mine:
+            # ``( … ) &``: the bracket ended the group's last command, and the ``&`` sends the
+            # whole group to the background. One command marked is enough to say so.
+            mine[-1].background = True
         cmd = _Builder()
 
     while i < len(text):
@@ -322,6 +350,7 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
                 close = _matching(inner, start + 2, "(", ")")
                 _parse_into(inner[start + 2 : close], out, depth + 1)
                 word_dynamic = True
+            ticks_read = _parse_quoted(text, i + 1, end, ticks_read, out, depth)
             if "`" in inner or "$" in inner:
                 word_dynamic = True
             word += inner
@@ -350,11 +379,11 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             in_word, i = True, end + 1
             continue
         if c == "$" and text.startswith("$((", i):
-            close = _matching(text, i + 3, "(", ")")
-            word += text[i : close + 2]
-            bare += "\0" * (close + 2 - i)
+            after = _parse_arithmetic(text, i, out, depth)
+            word += text[i:after]
+            bare += "\0" * (after - i)
             word_dynamic = in_word = True
-            i = close + 2
+            i = after
             continue
         if c == "$" and text.startswith("$(", i) or c in "<>" and text.startswith("(", i + 1):
             close = _matching(text, i + 2, "(", ")")
@@ -391,6 +420,7 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
             end_word()
             cmd.pending_redirect = op
             i += length
+            cmd.forced = op if op in _FORCED_BY_ZSH and text.startswith("!", i) else None
             if op in ("<<", "<<-"):
                 while i < len(text) and text[i] in " \t":
                     i += 1
@@ -421,6 +451,7 @@ def _parse_into(text: str, out: list[SimpleCommand], depth: int) -> None:
                 continue
         if sep is not None:
             end_command(background=sep == "&")
+            after_group = sep == ")"
             i += len(sep)
             if sep == "\n" and heredocs:
                 i = _read_heredoc_bodies(text, i, heredocs, out, depth)
@@ -681,6 +712,56 @@ def _substitution_starts(text: str) -> list[int]:
     return starts
 
 
+def _parse_arithmetic(text: str, i: int, out: list[SimpleCommand], depth: int) -> int:
+    """Parse what the shell runs in the ``$((`` at ``i``; return the index past the whole.
+
+    An arithmetic expansion runs the substitutions written in it. Where the two closing
+    brackets do not stand together it is no arithmetic: the shells read ``$((cmd) …)`` as a
+    substitution that starts with a subshell, and so it is parsed as one.
+    """
+    close = _matching(text, i + 3, "(", ")")
+    if text.startswith(")", close + 1):
+        _parse_substitutions(text[i + 3 : close], out, depth)
+        return close + 2
+    close = _matching(text, i + 2, "(", ")")
+    _parse_into(text[i + 2 : close], out, depth + 1)
+    return close + 1
+
+
+def _parse_quoted(
+    text: str, i: int, end: int, ticks_read: int, out: list[SimpleCommand], depth: int
+) -> int:
+    """Parse what the double-quoted ``text[i:end]`` runs beside its ``$( … )``.
+
+    That is each backtick substitution, and each ``$((`` that is a subshell in a substitution.
+    A backtick before ``ticks_read`` belongs to one already read. A substitution may hold quotes
+    of its own, and then ends past ``end``. Returns the new ``ticks_read``.
+    """
+    while i < end:
+        if text[i] == "\\":
+            i += 2
+        elif text.startswith("$((", i):
+            close = _matching(text, i + 3, "(", ")")
+            # The arithmetic is walked for its backticks like the rest of the string.
+            i = i + 3 if text.startswith(")", close + 1) else _parse_arithmetic(text, i, out, depth)
+        elif text.startswith("$(", i):
+            i = _matching(text, i + 2, "(", ")") + 1
+        elif text[i] == "`" and i >= ticks_read:
+            close = i + 1
+            while close < len(text) and text[close] != "`":
+                close += 2 if text[close] == "\\" else 1
+            if close >= len(text):
+                msg = "an unterminated backtick in a double quote"
+                raise ShellSyntaxError(msg)
+            # Inside double quotes the shell drops the backslash before each of these.
+            script = re.sub(r'\\([$`"\\])', r"\1", text[i + 1 : close])
+            _parse_into(script, out, depth + 1)
+            i = ticks_read = close + 1
+        else:
+            i += 1
+    return ticks_read
+
+
 def _redirect_at(text: str, i: int, word: str) -> tuple[str, int, bool] | None:
     for op in _REDIRECTS:
         if text.startswith(op, i):
@@ -727,7 +808,7 @@ def _parse_substitutions(body: str, out: list[SimpleCommand], depth: int) -> Non
             i += 2
             continue
         if body.startswith("$((", i):
-            i = _matching(body, i + 3, "(", ")") + 2
+            i = _parse_arithmetic(body, i, out, depth)
             continue
         if body.startswith("$(", i):
             close = _matching(body, i + 2, "(", ")")

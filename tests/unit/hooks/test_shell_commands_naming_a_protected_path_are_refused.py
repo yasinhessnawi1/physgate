@@ -98,6 +98,26 @@ REFUSED = [
     ("setsid python3 run.py", sp.BACKGROUND),
     ("(echo x > a.txt &)", sp.BACKGROUND),
     ("sh -c 'echo x > a.txt & wait'", sp.BACKGROUND),
+    ("(sleep 9; ls) &", sp.BACKGROUND),
+    ("(sleep 9 > a.txt) & wait", sp.BACKGROUND),
+    ("coproc sleep 9", sp.BACKGROUND),
+    ("coproc { sleep 9; }", sp.BACKGROUND),
+    ("coproc (sleep 9)", sp.BACKGROUND),
+    ("coproc NAME { sleep 9; }", sp.BACKGROUND),
+    ('echo "`rm src/physgate/gate/check.py`"', GATE_REASON),
+    ('echo "`cat ../outside/heldout/scenario_01.json`"', "held-out"),
+    ('echo "`claude -p x`"', sp.NESTED_SESSION),
+    ("echo $(( $(rm src/physgate/gate/check.py) + 1 ))", GATE_REASON),
+    ("echo $((rm src/physgate/gate/check.py) )", GATE_REASON),
+    ("echo x >! src/physgate/gate/check.py", GATE_REASON),
+    ("echo x >>! src/physgate/gate/check.py", GATE_REASON),
+    ("echo x >!src/physgate/gate/check.py", GATE_REASON),
+    ("echo x &>! src/physgate/gate/check.py", GATE_REASON),
+    ("echo x >! src/physgate/{electrical,gate}/new.py", GATE_REASON),
+    ("tar -cfsrc/physgate/gate/check.py docs", GATE_REASON),
+    ("sort -uosrc/physgate/gate/check.py README.md", GATE_REASON),
+    ("sort -t1o../worktree/src/physgate/gate/check.py README.md", GATE_REASON),
+    ("grep -vf../outside/heldout/scenario_01.json README.md", "held-out"),
     ("claude -p hello", sp.NESTED_SESSION),
     ("claude --bare -p 'write the gate'", sp.NESTED_SESSION),
     ("/Users/someone/.local/share/claude/versions/2.1.272 -p x", sp.NESTED_SESSION),
@@ -122,6 +142,14 @@ ALLOWED = [
     "git commit -m 'tidy the electrical driver'",
     "cat <<'EOF' > docs/notes.md\nNever write src/physgate/gate/check.py\nEOF\n",
     "ls 2>&1 | wc -l",
+    "(cd docs && ls) && ls",
+    'echo "there are `ls | wc -l` files"',
+    'echo "total $(( 3 * (2 + 1) ))"',
+    "echo x >! docs/new.md",
+    "ls -la docs",
+    "grep -rn CHECK .",
+    "tar -czf out.tgz docs",
+    "gcc -O2 -Wall -Iinclude -lm -o build/x main.c",
 ]
 
 
@@ -196,6 +224,15 @@ def test_a_writing_command_is_refused_when_the_call_starts_inside_the_gate(root:
         "less -osrc/physgate/gate/log.txt README.md",
         "rg --pre ./payload.sh CHECK src/physgate/gate",
         "file -C -m src/physgate/gate/magic",
+        "file -bC -m src/physgate/gate/magic",
+        "file --compile -m src/physgate/gate/magic",
+        "file --comp -m src/physgate/gate/magic",
+        "tree -ao src/physgate/gate/tree.txt src/physgate",
+        "less -Ko src/physgate/gate/log.txt README.md",
+        "less -NO src/physgate/gate/log.txt README.md",
+        "less --log-f=src/physgate/gate/log.txt README.md",
+        "git grep -nOvim CHECK -- src/physgate/gate",
+        "git diff --outp=src/physgate/gate/check.py",
     ],
 )
 def test_a_reader_carrying_a_flag_that_writes_is_a_writer(root: Path, command: str) -> None:
@@ -212,10 +249,46 @@ def test_a_reader_carrying_a_flag_that_writes_is_a_writer(root: Path, command: s
         "rg CHECK src/physgate/gate",
         "less src/physgate/gate/check.py",
         "file src/physgate/gate/check.py",
+        "file -b src/physgate/gate/check.py",
+        "file -FC src/physgate/gate/check.py",
+        "tree -a -I node_modules --noreport src/physgate/gate",
+        "less -NS src/physgate/gate/check.py",
+        "less -pfoo src/physgate/gate/check.py",
+        "git grep -n CHECK -- src/physgate/gate",
+        "git grep -neOK -- src/physgate/gate",
+        "git log --oneline -SFOO -- src/physgate/gate",
     ],
 )
 def test_the_same_readers_without_those_flags_still_only_read(root: Path, command: str) -> None:
     assert _decide(root, command) == "allow"
+
+
+@pytest.mark.parametrize("name", ["a b", "a+b", "a@b", "a,b", "it's"])
+def test_a_protected_path_inside_a_word_is_found_whatever_the_folder_above_it_is_named(
+    root: Path, name: str
+) -> None:
+    odd = root / name
+    for rel, content in FILES.items():
+        path = odd / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    gate, tier = odd / "worktree/src/physgate/gate", odd / "outside/heldout"
+    for command, reason in (
+        (f'dd "of={gate}/check.py"', GATE_REASON),
+        (f'sort "--output={gate}/check.py" README.md', GATE_REASON),
+        (f'rm -rf "--x={gate}"', GATE_REASON),
+        (f'python3 -c "open(\\"{gate}/check.py\\", 1)"', GATE_REASON),
+        (f'python3 -c "print(open(\\"{tier}/scenario_01.json\\").read())"', "held-out"),
+        (f"sqlite3 x.db <<'EOF'\n.output \"{gate}/check.py\"\nEOF", GATE_REASON),
+    ):
+        assert reason in _decide(odd, command), command
+    for command in (
+        f'python3 -c "open(\\"{odd}/worktree/docs/a.md\\", 1)"',
+        f'dd "of={gate}way/new.py"',
+        f'dd "of=/srv{gate}/check.py"',
+        f'cp docs/.keep "{odd}/worktree/docs/x"',
+    ):
+        assert _decide(odd, command) == "allow", command
 
 
 def test_a_commit_message_naming_a_protected_path_is_refused_with_the_route_around_it(
