@@ -12,6 +12,7 @@ import importlib
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -1125,19 +1126,27 @@ def test_a_root_that_cannot_be_put_back_keeps_no_other_root_from_it(
 def test_a_root_that_cannot_even_be_walked_keeps_no_other_root_from_it(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The worktree's roots are taken first; the one outside it is put back all the same.
     _started(root)
-    planted = root / "outside" / "session" / "planted"
+    gate, planted = root / GATE / "check.py", root / "outside" / "session" / "planted"
+    gate.write_text("CHECK = False\n")
     planted.parent.mkdir()
     planted.write_text("x\n")
     signatures = sentinel._Here.signatures
 
-    def walked(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
-        if any(path.startswith(str(root / "worktree")) for path in roots):
-            raise OSError(5, "Input/output error")
-        return signatures(here, roots, exclude)
+    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], list[str]], object]:
+        def walk(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
+            if any(path.startswith(str(lost)) for path in roots):
+                raise OSError(5, "Input/output error")
+            return signatures(here, roots, exclude)
 
-    monkeypatch.setattr(sentinel._Here, "signatures", walked)
+        return walk
+
+    # Either way round, so that whichever of the two is taken first is the one lost.
+    monkeypatch.setattr(sentinel._Here, "signatures", walked(root / "outside" / "session"))
+    with pytest.raises(OSError, match="Input/output error"):
+        _check(root)
+    assert gate.read_text() == "CHECK = True\n" and planted.exists()
+    monkeypatch.setattr(sentinel._Here, "signatures", walked(root / "worktree"))
     with pytest.raises(OSError, match="Input/output error"):
         _check(root)
     assert not planted.exists()
