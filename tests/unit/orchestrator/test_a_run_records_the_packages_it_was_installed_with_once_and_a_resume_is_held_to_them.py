@@ -63,17 +63,20 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return rig.run_dir
 
 
-def _give(tmp_path: Path, command: str, install: Path | None = None) -> int:
+def _give(tmp_path: Path, command: str, install: Path | None = None) -> int | str:
+    """The command's exit status, or ``went on`` where it came to drive the run."""
     args = [command, *_run_args(tmp_path)[1:]]
     if install is not None:
         args[args.index("--install") + 1] = str(install)
     registrations = Registrations(gate=FakeGate(), reviewers={"electrical": FakeReviewer()})
-    return main(args, registrations)
+    try:
+        return main(args, registrations)
+    except WentOnError:
+        return "went on"
 
 
 def _goes_on(tmp_path: Path, command: str, install: Path | None = None) -> None:
-    with pytest.raises(WentOnError):
-        _give(tmp_path, command, install)
+    assert _give(tmp_path, command, install) == "went on"
 
 
 def _lines(run_dir: Path) -> list[dict[str, Any]]:
@@ -99,7 +102,7 @@ def test_the_first_command_records_the_list_and_a_later_one_adds_none(
     _goes_on(tmp_path, "run")
     _goes_on(tmp_path, "resume")
     first, second = _lines(run_dir)
-    assert first["packages"] == LISTED
+    assert first.get("packages") == LISTED
     assert "packages" not in second
 
 

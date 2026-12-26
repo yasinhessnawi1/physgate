@@ -225,7 +225,7 @@ def test_decompose_reviews_the_plan_and_records_it_in_the_opening(
     [installed] = [one for one in log if one["kind"] == "install_checked"]
     assert installed["path"] == str((tmp_path / "install").resolve())
     # The review's session is the first to run on the installation: what stood in it is said here.
-    assert installed["packages"] == [
+    assert installed.get("packages") == [
         {"name": "physgate", "version": "0.0.0"},
         {"name": "pint", "version": "0.26.1"},
     ]
