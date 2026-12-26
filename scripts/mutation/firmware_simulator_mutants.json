@@ -694,8 +694,8 @@
   {
     "name": "twi_start_two_bits",
     "file": "toolenv/avrsim/src/mcu.js",
-    "old": "twi.later(1, () => (twi.bus.start(repeated)",
-    "new": "twi.later(2, () => (twi.bus.start(repeated)",
+    "old": "          twi.completeStart();\n        };\n        twi.later(1, attempt);\n      },",
+    "new": "          twi.completeStart();\n        };\n        twi.later(2, attempt);\n      },",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -832,8 +832,8 @@
   {
     "name": "twi_abort_keeps_status",
     "file": "toolenv/avrsim/src/mcu.js",
-    "old": "    this.busy = false;\n    this.cpu.data[REG.TWSR] = (this.cpu.data[REG.TWSR] & 0x07) | 0xf8;\n  }\n\n  completeStop() {",
-    "new": "    this.busy = false;\n  }\n\n  completeStop() {",
+    "old": "    this.startNext = false;\n    this.cpu.data[REG.TWSR] = (this.cpu.data[REG.TWSR] & 0x07) | 0xf8;\n  }\n\n  completeStop() {",
+    "new": "    this.startNext = false;\n  }\n\n  completeStop() {",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -947,8 +947,8 @@
   {
     "name": "twi_stop_sets_twint",
     "file": "toolenv/avrsim/src/mcu.js",
-    "old": "    this.busy = false;\n    this.cpu.data[REG.TWCR] &= ~0x10;",
-    "new": "    this.busy = false;\n    this.cpu.data[REG.TWCR] |= 0x80;\n    this.cpu.data[REG.TWCR] &= ~0x10;",
+    "old": "    this.stopping = false;\n    this.cpu.data[REG.TWCR] &= ~0x10;",
+    "new": "    this.stopping = false;\n    this.cpu.data[REG.TWCR] |= 0x80;\n    this.cpu.data[REG.TWCR] &= ~0x10;",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -1292,8 +1292,8 @@
   {
     "name": "timer_tifr_any_write_clears",
     "file": "toolenv/avrsim/src/mcu.js",
-    "old": "for (const interrupt of interrupts) cpu.clearInterruptByFlag(interrupt, value);",
-    "new": "for (const interrupt of interrupts) cpu.clearInterruptByFlag(interrupt, 0xff);",
+    "old": "clearInterruptByFlag(interrupt, namedBits(value, mask));",
+    "new": "clearInterruptByFlag(interrupt, 0xff);",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -4006,8 +4006,8 @@
   {
     "name": "rig_sei_not_held",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (flag & (F_SEI | F_RETI)) {",
-    "new": "if (flag & F_RETI) {",
+    "old": "if (flag & (F_SEI | F_RETI) || this.enabledBySreg) {",
+    "new": "if (flag & F_RETI || this.enabledBySreg) {",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -4029,8 +4029,8 @@
   {
     "name": "rig_reti_not_held",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (flag & (F_SEI | F_RETI)) {",
-    "new": "if (flag & F_SEI) {",
+    "old": "if (flag & (F_SEI | F_RETI) || this.enabledBySreg) {",
+    "new": "if (flag & F_SEI || this.enabledBySreg) {",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -4673,8 +4673,8 @@
   {
     "name": "rig_sleep_no_adc_start",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "    if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) cpu.writeData",
-    "new": "    if (false) cpu.writeData",
+    "old": "if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) {",
+    "new": "if (false) {",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -6281,8 +6281,8 @@
   {
     "name": "rig_sleep_adc_start_without_aden",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) cpu.writeData(",
-    "new": "if (!(data[REG.ADCSRA] & 0x40)) cpu.writeData(",
+    "old": "if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) {",
+    "new": "if (!(data[REG.ADCSRA] & 0x40)) {",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -8056,8 +8056,8 @@
   {
     "name": "text_masked_edges_dropped",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "the datasheet does not settle whether the part sets it",
-    "new": "the datasheet settles that the part sets it",
+    "old": "'here, as in avr8js; the datasheet does not settle whether the part sets it",
+    "new": "'here, as in avr8js; the datasheet settles that the part sets it",
     "tests": [
       "tests/unit/toolenv/test_the_balboa_s_inertial_sensor_answers_as_its_datasheet_says.py",
       "tests/unit/toolenv/test_a_simulator_scenario_is_read_bounded_and_refused_whole_when_wrong.py",
@@ -10316,6 +10316,975 @@
       "tests/integration/toolenv/test_the_simulated_balboa_board_injects_each_fault_on_its_device_and_in_its_window.py",
       "tests/unit/toolenv/test_the_balboa_s_sensors_model_report_or_end_the_evidence_at_every_register_of_their_maps.py",
       "tests/integration/toolenv/test_the_simulated_atmega32u4_models_reports_or_ends_the_evidence_at_every_register.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "flags_mask_ignored",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "const namedBits = (value, mask) => value & (mask ?? 0xff);",
+    "new": "const namedBits = (value) => value;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "flags_eifr_not_held",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "of [REG.EIFR, REG.PCIFR]",
+    "new": "of [REG.PCIFR]",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "flags_pcifr_not_held",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "of [REG.EIFR, REG.PCIFR]",
+    "new": "of [REG.EIFR]",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "flags_tifr_mask_ignored",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "namedBits(value, mask));\n    return true;",
+    "new": "value);\n    return true;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pcint_enable_ignored",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    cpu.updateInterruptEnable(pinChange, value);\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pcint_mask_is_an_enable",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    cpu.data[REG.PCMSK0] = value;\n",
+    "new": "    cpu.data[REG.PCMSK0] = value;\n    cpu.updateInterruptEnable(pinChange, value);\n",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_udre_once",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "usart.UDRE.constant = true;",
+    "new": "usart.UDRE.constant = false;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_ucsra_stores_all",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(value & 0x03) | (old & (value & 0x40 ? 0xbc : 0xfc))",
+    "new": "value",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_txc_never_cleared",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "value & 0x40 ? 0xbc : 0xfc",
+    "new": "0xfc",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_txc_always_cleared",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "value & 0x40 ? 0xbc : 0xfc",
+    "new": "0xbc",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_sends_with_transmitter_off",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "      if (!chip.usart1.txEnable) return;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "usart_never_sends",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (!chip.usart1.txEnable) return;",
+    "new": "if (chip.usart1.txEnable) return;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "adc_adif_interrupt_kept",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "      if (written & 0x10) cpu.clearInterrupt(this.adc.ADC);\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "adc_adif_zero_clears",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(written & 0x10 ? 0 : old & 0x10)",
+    "new": "0",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "adc_adif_one_keeps",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(written & 0x10 ? 0 : old & 0x10)",
+    "new": "(old & 0x10)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "adc_sleep_clears_adif",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "(data[REG.ADCSRA] & ~0x10) | 0x40",
+    "new": "data[REG.ADCSRA] | 0x10 | 0x40",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_wraps_above_top",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "from === timer.TOP || from === timer.MAX;",
+    "new": "from >= timer.TOP;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_never_wraps_at_top",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "from === timer.TOP || from === timer.MAX;",
+    "new": "from === timer.MAX;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_ctc_overflow_at_top",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "timer.tovUpdateMode === OVERFLOW_AT_TOP || from === timer.MAX",
+    "new": "true",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "timer_no_overflow_at_max",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "timer.tovUpdateMode === OVERFLOW_AT_TOP || from === timer.MAX",
+    "new": "timer.tovUpdateMode === OVERFLOW_AT_TOP",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "fast_pwm_change_at_match",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (fast) unit.matched = true;\n      else if (output)",
+    "new": "if (output)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "fast_pwm_match_over_bottom",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (wraps && output !== 1) timer.updateCompPin(output, unit.name, true);\n        else if (unit.matched) timer.updateCompPin(output, unit.name);",
+    "new": "if (unit.matched) timer.updateCompPin(output, unit.name);\n        else if (wraps && output !== 1) timer.updateCompPin(output, unit.name, true);",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "fast_pwm_toggle_lost_at_wrap",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (wraps && output !== 1)",
+    "new": "if (wraps)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "fast_pwm_zero_is_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (fast) markSteady(false);",
+    "new": "if (fast) markSteady(true);",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "fast_pwm_top_not_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    if (fast) markSteady(false);\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_zero_not_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "if (timer.countingUp && !wasUp) markSteady(true);",
+    "new": "if (timer.countingUp && !wasUp) markSteady(false);",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_top_not_steady",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(timer[value] === TOP || (orZero && timer[value] === 0))",
+    "new": "(orZero && timer[value] === 0)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_stop_is_a_period",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "      if (this.stoodStill(name)) pin.rise = null;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_any_long_period_dropped",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (this.stoodStill(name)) pin.rise = null;",
+    "new": "if (this.stoodStill(name) || cycle - pin.rise > 1600) pin.rise = null;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_stopped_clock_is_a_period",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": ".some(([timer]) => timer.CS)",
+    "new": ".length",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "pwm_disconnected_is_a_period",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": ".filter(([timer, unit]) => timer[`comp${unit}`])",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "motors_short_pulse_unseen",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "        this.offTimeline.push([cycle, true]);\n        return;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "motors_short_pulse_only_after_on",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (off && this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1]) {",
+    "new": "if (off && this.offTimeline.length > 1 && !this.offTimeline[this.offTimeline.length - 2][1]) {",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_half_written_read",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (sp !== this.halfSp) {",
+    "new": "if (true) {",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "stack_push_on_half_unseen",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (sp !== this.halfSp) {",
+    "new": "if (this.halfSp === null) {",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "sreg_write_not_held",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (value & ~old & 0x80) this.enabledBySreg = true;",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "sreg_any_write_held",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "if (value & ~old & 0x80)",
+    "new": "if (value & 0x80)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_loop_turn_is_an_entry",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "    if (probe.open.length && probe.open[probe.open.length - 1].sp === sp) return;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_recursion_is_a_turn",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "probe.open[probe.open.length - 1].sp === sp) return;",
+    "new": "probe.open[probe.open.length - 1].sp >= sp) return;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "probe_left_entries_kept",
+    "file": "toolenv/avrsim/src/rig.js",
+    "old": "        if (sp > this.lowestOpen) this.abandonEntries(sp);\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_start_lost_when_sda_held",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "            twi.later(1, attempt); // SDA held: the START waits, TWSTA set\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_start_lost_behind_a_stop",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "        else if (begins) this.startNext = true;\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_start_with_stop_lost",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "this.startNext = this.stopping && !!(value & 0x20);",
+    "new": "this.startNext = false;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_start_not_withdrawn",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "        if (!(value & 0x20)) this.startNext = false;\n        else if (begins)",
+    "new": "        if (begins && value & 0x20)",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_abort_keeps_the_start",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    this.stopping = false;\n    this.startNext = false;\n    this.cpu.data",
+    "new": "    this.cpu.data",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_start_over_the_stop",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    this.stepFrom = this.cpu.cycles;\n    this.eventHandler.start(false);",
+    "new": "    this.eventHandler.start(false);",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_no_byte_after_address_nack",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(status === 0x20 || status === 0x30)",
+    "new": "status === 0x30",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_no_byte_after_data_nack",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "(status === 0x20 || status === 0x30)",
+    "new": "status === 0x20",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_clock_never_reported",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "    if (FREQUENCY_HZ / this.cyclesPerBit > TWI_MAX_HZ) this.report('i2c_clock');\n",
+    "new": "",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_clock_at_400_khz_reported",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "this.cyclesPerBit > TWI_MAX_HZ",
+    "new": "this.cyclesPerBit >= TWI_MAX_HZ",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
+    ],
+    "paths": [
+      "toolenv/avrsim",
+      "tests/unit/toolenv/avrsim_node.py",
+      "tests/integration/toolenv/avrsim_rig.py"
+    ],
+    "args": [
+      "-m",
+      "integration or not integration"
+    ],
+    "tool_environment": true
+  },
+  {
+    "name": "twi_clock_limit_loose",
+    "file": "toolenv/avrsim/src/mcu.js",
+    "old": "const TWI_MAX_HZ = 400_000;",
+    "new": "const TWI_MAX_HZ = 500_000;",
+    "tests": [
+      "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
     ],
     "paths": [
       "toolenv/avrsim",
