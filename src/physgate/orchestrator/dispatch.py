@@ -3478,8 +3478,10 @@ class ClaudeDispatcher:
         layer's log; the policy limits' digest from the configuration directory. Each fails closed
         where its input is missing or cannot be read. The end record the dispatcher wrote sits in
         the session's directory too, so it only ever adds: what it names beside the derivations is
-        a finding, and nothing it leaves out takes one away. The withheld files' check and the
-        managed tier's are taken live at the end, against what only that process held.
+        a finding, and nothing it leaves out takes one away. Remote managed settings delivered
+        into the session are read from its configuration directory again; the withheld files' check
+        and that of the system's own managed files are taken live at the end, against what only
+        that process held.
         """
         recorded = _recorded_findings(sdir)
         aborted = aborted_tool_uses(data.decode(errors="replace")) if layered else ()
@@ -3505,6 +3507,7 @@ class ClaudeDispatcher:
             "placeholders_refused": refused,
             "policy_limits_sha256": digest,
             "policy_limits_unsure": unsure,
+            "managed_drift": drift(sdir / "config", ()),
         }
 
     def _quarantine_of(self, session_id: str) -> str | None:

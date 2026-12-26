@@ -8,15 +8,18 @@ is lost. So a person resolves it, by ``physgate incident resolve``:
 
 - it is refused unless a person is at a terminal (:func:`require_interactive`, the promotion
   command's own check), and nothing here offers a way around it;
-- it is taken only on the halt of one ``managed_settings_changed`` incident whose session's end
-  shows other policy limits than the baseline: other managed settings, or an incident beside
-  it, are not resolved here;
+- it is taken only on the halt of one ``managed_settings_changed`` incident that is a change of
+  the policy limits and nothing else, whichever session saw it first: a role session, a review,
+  or a session a resume took up. The incident's line names that session and the limits it
+  received; a line from before it did is held to its session's end line. Other managed settings,
+  another catalog, other flags, or an incident beside it, are not resolved here;
 - it shows the change by key and value, read from the two files the record names, each held to
   its digest; a value that is not a flag, a number or null is shown by its kind and size only;
 - it records who resolved it, why, both digests and the change, once the person types ``yes``.
 
-The resume then accepts the run, and every later session is held to the new limits. The
-baseline moves by that line alone; the replay refuses a resolution the record does not support.
+The resume then accepts the run, and every later session is held to the new limits. A review that
+ran under them before they were accepted gave no verdict, and runs again. The baseline moves by
+that line alone; the replay refuses a resolution the record does not support.
 A change that only adds restrictions set to ``allowed: false`` is resolved by the owner's rule
 as the session ends, recorded the same way with ``by: "rule"``, and never halts the run.
 
@@ -35,7 +38,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from physgate.knowledge.promote import PromotionError, require_interactive
 from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
@@ -45,16 +48,18 @@ from physgate.orchestrator.managed import (
     PolicyEntry,
     UnshowableKeyError,
     diff_lines,
-    limits_with,
     policy_diff,
-    policy_limits_change,
     read_limits,
     session_limits,
 )
 from physgate.orchestrator.protocols import UnreconciledAccount, Usage
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replay import RunState
-from physgate.orchestrator.review_root_record import recorded_review_root
+from physgate.orchestrator.review_root_record import (
+    recorded_review_root,
+    review_limits,
+    run_limits,
+)
 from physgate.orchestrator.run_config import load_run_config
 
 #: What a person types to record the resolution once the change is shown.
@@ -64,7 +69,7 @@ YES = "yes"
 class Proposed(NamedTuple):
     """The resolution a halted run's record supports, before anyone confirms it."""
 
-    subtask_id: str
+    subtask_id: str | None
     session_id: str
     old_sha256: str | None
     new_sha256: str | None
@@ -72,15 +77,19 @@ class Proposed(NamedTuple):
     omitted: int
     #: The incident's own words, which are the policy-limits check's for these two digests.
     detail: str
+    #: What kind of session saw the change.
+    kind: Literal["session", "review", "leftover"]
+    #: For a role session: whether its end line is on the record, so its work is judged.
+    ended: bool
 
 
 def proposed(state: RunState, run_dir: Path) -> Proposed:
     """The change a person would resolve on the run ``state`` replays, read from its files.
 
     Raises:
-        RunStateError: the run is not halted on one ``managed_settings_changed`` incident that a
-            session's end shows as other policy limits, it is resolved already, or either set of
-            limits is not on disk as the record names it.
+        RunStateError: the run is not halted on one ``managed_settings_changed`` incident that is
+            a change of the policy limits alone (:meth:`RunState.limits_seen`), it is resolved
+            already, or either set of limits is not on disk as the record names it.
     """
     halted, incident = state.halted, state.incident
     if (
@@ -98,35 +107,72 @@ def proposed(state: RunState, run_dir: Path) -> Proposed:
     if state.halt_resumable():
         msg = "the incident is resolved already; resume the run"
         raise RunStateError(msg, detail=halted.detail)
-    sub = state.subtasks.get(incident.subtask_id or "")
-    ended = sub.attempts[-1].session if sub is not None and sub.attempts else None
-    old, new = state.policy_baseline, ended.policy_limits_sha256 if ended else None
-    if sub is None or ended is None or incident.detail != policy_limits_change(old, new):
+    seen, old = state.limits_seen(), state.policy_baseline
+    if seen is None:
         msg = (
-            "the incident is not a change of the policy limits a session's end shows: other "
-            "managed settings changed, and a person looks at those without this command"
+            "the incident names no session that saw other limits and nothing else: either other "
+            "managed settings changed, or what the session received is not certain, or an "
+            "earlier version wrote the line without the session. This command does not resolve "
+            "it, and the run cannot be resumed"
         )
         raise RunStateError(msg, detail=incident.detail)
-    before = None if old is None else limits_with(run_dir, old)
-    after = None if new is None else read_limits(session_limits(run_dir, ended.session_id), new)
+    session_id, new = seen
+    kind = incident.limits.kind if incident.limits is not None else "session"
+    before = None if old is None else run_limits(run_dir, old, state.reviews_limits)
+    if new is None:
+        after = None
+    elif kind == "review":
+        after = review_limits(run_dir, session_id, new)
+    else:
+        after = read_limits(session_limits(run_dir, session_id), new)
     if (old is not None and before is None) or (new is not None and after is None):
         msg = "the policy limits the record names are not on disk as it names them"
-        raise RunStateError(msg, baseline=str(old), session=ended.session_id, found=str(new))
+        raise RunStateError(msg, baseline=str(old), session=session_id, found=str(new))
     try:
         changes, omitted = policy_diff(before, after)
     except UnshowableKeyError as exc:
         msg = "the policy limits hold a key that cannot be shown as written: not resolved here"
         raise RunStateError(msg, reason=str(exc)) from None
+    sub = state.subtasks.get(incident.subtask_id or "")
     return Proposed(
-        sub.plan.subtask_id, ended.session_id, old, new, changes, omitted, incident.detail
+        incident.subtask_id,
+        session_id,
+        old,
+        new,
+        changes,
+        omitted,
+        incident.detail,
+        kind,
+        ended=sub is not None and bool(sub.attempts) and sub.attempts[-1].session is not None,
     )
 
 
 def shown(change: Proposed) -> list[str]:
-    """What the person is shown before confirming: the digests, then the change by key."""
+    """What the person is shown before confirming: who, the digests, then the change by key."""
+    if change.kind == "review":
+        who = [
+            f"review session {change.session_id} of subtask {change.subtask_id} received other "
+            "policy limits than the run's: it gave no verdict, and the review runs again",
+        ]
+    elif change.kind == "leftover":
+        who = [
+            f"left-over session {change.session_id} received other policy limits than the run's: "
+            "its work is not taken, and its attempt starts again",
+            "the catalog and flags it saw, and the system's own managed files, were not read "
+            "again at the resume: nothing here says they were the run's",
+        ]
+    else:
+        who = [
+            f"session {change.session_id} of subtask {change.subtask_id} received other policy "
+            "limits than the run's",
+        ]
+        if not change.ended:
+            who.append(
+                "it has no end line on the record: its work is not taken, and its attempt "
+                "starts again"
+            )
     lines = [
-        f"session {change.session_id} of subtask {change.subtask_id} received other policy "
-        "limits than the run's",
+        *who,
         f"incident: {change.detail}",
         f"before: {change.old_sha256 or 'no policy limits'}",
         f"after:  {change.new_sha256 or 'no policy limits'}",

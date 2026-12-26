@@ -252,6 +252,10 @@ class Leftover(_Frozen):
     #: For a session taken up whose end record names other policy limits than its configuration
     #: directory holds: what disagrees, which is a finding of its own.
     policy_limits_unsure: NonEmptyStr | None = None
+    #: For a session taken up: the remote managed settings its configuration directory shows were
+    #: delivered into it. What changed among the system's own managed files, and the catalog and
+    #: flags it saw, are not read again: only the process that ran it held what to compare with.
+    managed_drift: NonEmptyStr | None = None
     #: A role session's: the run's held records as its sentinel found them when it started, which
     #: the resume holds the records to, with its own writers, before it acts on them; ``None``
     #: where its sentinel's record names none, which the resume takes as a change. Empty where

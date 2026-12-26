@@ -629,6 +629,9 @@ class RunState:
         self.open_incidents: list[Incident] = []
         #: A person's resolution of the halt that stands, if one is recorded since it.
         self.resolved: IncidentResolved | None = None
+        #: The reviews an incident names for a change of policy limits, by the digest received: a
+        #: review's files lie outside the run directory, so a later change is compared by these.
+        self.reviews_limits: dict[str, str] = {}
         #: The rule's resolution of a session's change, before the session's end line.
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
@@ -871,6 +874,9 @@ class RunState:
                     "a wait with nothing to decide is an incident of a run under release_2 only"
                 )
             self.open_incidents.append(event)
+            seen = event.limits
+            if seen is not None and seen.kind == "review" and seen.new_sha256 is not None:
+                self.reviews_limits[seen.new_sha256] = seen.session_id
         if isinstance(event, Incident) and event.subtask_id is None:
             opening = self.reviews_plan and self.design_review is None
             if opening and event.cause == "held_out_read" and len(self.review_tokens) != 1:
@@ -3377,7 +3383,8 @@ class RunState:
 
         The rule's, while the run goes on and the session it judged has not yet ended; a
         person's, after the halt of a lone ``managed_settings_changed`` incident, naming the
-        session whose end showed it and that end's limits. Either moves the baseline.
+        session that saw it and the limits it received (:meth:`limits_seen`). Either moves the
+        baseline.
         """
         if event.old_sha256 != self.policy_baseline:
             _refuse("a resolution starts from the run's policy limits as they stand")
@@ -3398,23 +3405,39 @@ class RunState:
                 and self.open_incidents == [incident]
                 and incident.cause == "managed_settings_changed"
                 and incident.subtask_id == event.subtask_id
-                # The policy-limits check's own words for these two digests: no other drift.
-                and incident.detail == policy_limits_change(self.policy_baseline, event.new_sha256)
                 and (self.resolved is None or self.resolved.seq < halted.seq)
             )
             if not lone:
                 _refuse("a person resolves the halt of one managed-settings incident, once")
-            ended = now.session if now is not None else None
-            if (
-                ended is None
-                or ended.session_id != event.session_id
-                or ended.policy_limits_sha256 != event.new_sha256
-            ):
-                _refuse(
-                    "a resolution names the session whose end showed the change, and its limits"
-                )
+            if self.limits_seen() != (event.session_id, event.new_sha256):
+                _refuse("a resolution names the session that saw the change, and its limits")
             self.resolved = event
         self.policy_baseline = event.new_sha256
+
+    def limits_seen(self) -> tuple[str, str | None] | None:
+        """The session and the limits the run's last incident is about, or ``None``.
+
+        ``None`` unless the incident says exactly the change to those limits, so other managed
+        settings, another catalog or other flags beside it are never taken for it. Where its line
+        names who saw the change (``limits``), that is the session; a role session's end line,
+        where one came, must show the same limits, and a process that stopped before that line
+        leaves none. A line from before the field is held to the session's end line alone, so a
+        review's or a left-over session's change on such a line is none.
+        """
+        incident = self.incident
+        if incident is None or incident.cause != "managed_settings_changed":
+            return None
+        sub = self.subtasks.get(incident.subtask_id or "")
+        ended = sub.attempts[-1].session if sub is not None and sub.attempts else None
+        shown = None if ended is None else (ended.session_id, ended.policy_limits_sha256)
+        seen = incident.limits
+        if seen is None:
+            words = None if shown is None else policy_limits_change(self.policy_baseline, shown[1])
+            return shown if words is not None and incident.detail == words else None
+        named = (seen.session_id, seen.new_sha256)
+        if seen.kind == "session" and shown is not None and shown != named:
+            return None
+        return named if incident.detail == seen.words(self.policy_baseline) else None
 
     def _limits_held(self, event: SessionEnded) -> None:
         """Refuse a session end under other limits than the baseline, with nothing recorded for it.

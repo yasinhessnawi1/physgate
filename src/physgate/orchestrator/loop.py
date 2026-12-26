@@ -186,10 +186,10 @@ from physgate.orchestrator.held_records import record_change, second_names, unac
 from physgate.orchestrator.integration_state import issued_state
 from physgate.orchestrator.invocation import TRAFFIC_ALLOWED_VERSIONS
 from physgate.orchestrator.managed import (
+    LimitsSeen,
     ObservedTraffic,
     SessionManaged,
     UnshowableKeyError,
-    limits_with,
     policy_diff,
     policy_limits_change,
     policy_limits_unjudged,
@@ -297,6 +297,7 @@ from physgate.orchestrator.replay import (
 from physgate.orchestrator.restart_rules import chain, order_at, rejected_assumptions
 from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.restart_rules import shown_name as shown_person
+from physgate.orchestrator.review_root_record import run_limits
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
 from physgate.orchestrator.sign_off import (
     Bound,
@@ -644,6 +645,8 @@ class Loop:
         #: The figures of each unreconciled account found, by the incident's words for it: the
         #: lone incident carries them, for a person's resolution to be bound to.
         self._figures: dict[str, UnreconciledAccount] = {}
+        #: Who saw each lone change of policy limits found, by the incident's words for it.
+        self._limits: dict[str, LimitsSeen] = {}
         self._clock = clock
         self._appends: tuple[str, ...] = ()
         #: The items the operator confirms on this resume, and who; none on a plain run.
@@ -1055,6 +1058,7 @@ class Loop:
                     cause=cause,
                     detail=detail,
                     account=self._figures_of(cause, detail),
+                    limits=self._limits_of(cause, detail),
                 )
             )
         # Only now, with what they showed on the record, are they ended: a process killed before
@@ -1199,13 +1203,19 @@ class Loop:
         if left.placeholders_refused is not None:
             found.append(("placeholder_refused", f"leftover session {sid}: "
                           f"{left.placeholders_refused}"))  # fmt: skip
-        changed = left.policy_limits_unsure or (
-            policy_limits_change(self._policy_baseline(), left.policy_limits_sha256)
-            if left.taken_up
-            else None
-        )
-        if changed is not None:
-            found.append(("managed_settings_changed", f"leftover session {sid}: {changed}"))
+        if left.managed_drift is not None:
+            found.append(("managed_settings_changed", f"leftover session {sid}: "
+                          f"{left.managed_drift}"))  # fmt: skip
+        if left.policy_limits_unsure is not None:
+            # Two records of one session disagree on what it received: no change to show anyone.
+            found.append(("managed_settings_changed", f"leftover session {sid}: "
+                          f"{left.policy_limits_unsure}"))  # fmt: skip
+        elif left.taken_up:
+            changed = self._limits_changed(
+                LimitsSeen(session_id=sid, kind="leftover", new_sha256=left.policy_limits_sha256)
+            )
+            if changed is not None:
+                found.append(("managed_settings_changed", changed))
         if left.os_layer_aborted:
             found.append(("os_layer_aborted", _possible_abort(sid, left.os_layer_aborted)))
         if left.reaper_unverified:
@@ -2301,21 +2311,25 @@ class Loop:
             # Settings above every source the hooks were installed in changed under the
             # session: nothing it did is taken, and a person looks first.
             return "managed_settings_changed", report.managed_drift
-        changed = (
-            policy_limits_change(self._policy_baseline(), report.policy_limits_sha256)
+        # The account's policy limits are applied without a trace the hooks see: the session ran
+        # under other limits than the run began with.
+        limits = (
+            self._limits_changed(
+                LimitsSeen(
+                    session_id=report.session_id,
+                    kind="session",
+                    new_sha256=report.policy_limits_sha256,
+                )
+            )
             if _unjudged(report) is None
             else None
         )
-        if changed is not None:
-            # The account's policy limits are applied without a trace the hooks see: the
-            # session ran under other limits than the run began with.
-            return "managed_settings_changed", changed
-        changed = traffic_change(self._traffic_baseline(), report.observed_traffic)
-        if changed is not None:
-            # On a pin whose sessions fetch the flags and may be served a catalog, the run is
-            # held to what it first saw: this session ran under other conditions.
-            return "managed_settings_changed", changed
-        return None
+        # On a pin whose sessions fetch the flags and may be served a catalog, the run is held to
+        # what it first saw: this session ran under other conditions. Beside other limits it is
+        # said in the same words, which are then no change of the limits alone.
+        traffic = traffic_change(self._traffic_baseline(), report.observed_traffic)
+        changed = "; ".join(why for why in (limits, traffic) if why is not None)
+        return ("managed_settings_changed", changed) if changed else None
 
     def _session_findings(
         self, report: SessionReport
@@ -2394,6 +2408,7 @@ class Loop:
                     cause=found[0][0],
                     detail=found[0][1],
                     account=self._figures_of(*found[0]),
+                    limits=self._limits_of(*found[0]),
                 )
             )
             return
@@ -2558,13 +2573,13 @@ class Loop:
         lone = ([("managed_settings_changed", changed)], "managed_settings_changed")
         if changed is None or baseline is None or now is None or found != lone:
             return None
-        before = limits_with(self.run_dir, baseline)
-        after = read_limits(session_limits(self.run_dir, report.session_id), now)
-        if before is None or after is None:
-            return None
         try:
+            before = run_limits(self.run_dir, baseline, self.state.reviews_limits)
+            after = read_limits(session_limits(self.run_dir, report.session_id), now)
+            if before is None or after is None:
+                return None
             changes, omitted = policy_diff(before, after)
-        except UnshowableKeyError:
+        except (UnshowableKeyError, RunStateError):
             return None
         if not stricter_only(changes, omitted):
             return None
@@ -3665,7 +3680,9 @@ class Loop:
                     )
                 if exc.unreconciled is not None:
                     self._record_account(subtask_id, exc.unreconciled)
-                if self._review_held(subtask_id, exc.session_id, exc.managed):
+                if self._review_held(
+                    subtask_id, exc.session_id, exc.managed, reviewer_model=exc.reviewer_model
+                ):
                     return None  # it ran under other conditions: neither recorded nor retried
                 if exc.usage_limit is not None:
                     who = f"review session {exc.session_id or 'none'}"
@@ -3711,7 +3728,13 @@ class Loop:
                         self._sleep(delay)
                 retried = True
                 continue
-            if self._review_held(subtask_id, review.session_id, review.managed, review):
+            if self._review_held(
+                subtask_id,
+                review.session_id,
+                review.managed,
+                review,
+                reviewer_model=review.reviewer_model,
+            ):
                 return None
             return review
 
@@ -3878,6 +3901,20 @@ class Loop:
         """The figures an ``account_unreconciled`` incident in ``detail``'s words carries."""
         return self._figures.get(detail) if cause == "account_unreconciled" else None
 
+    def _limits_of(self, cause: IncidentCause, detail: str) -> LimitsSeen | None:
+        """Who saw the change of policy limits a lone incident in ``detail``'s words says, if any.
+
+        Asked only for the one finding of its site: beside another, no incident names it.
+        """
+        return self._limits.get(detail) if cause == "managed_settings_changed" else None
+
+    def _limits_changed(self, seen: LimitsSeen) -> str | None:
+        """The words of ``seen``'s change from the run's limits, kept for its incident, if any."""
+        words = seen.words(self._policy_baseline())
+        if words is not None:
+            self._limits[words] = seen
+        return words
+
     def _owed_again(
         self, subtask_id: str, attempt: int, exc: ReviewUnavailableError, halt: str
     ) -> None:
@@ -3916,6 +3953,8 @@ class Loop:
         session_id: str | None,
         managed: tuple[SessionManaged, ...],
         review: ReviewResult | None = None,
+        *,
+        reviewer_model: str | None,
     ) -> bool:
         """Whether a review ran under other conditions than its run began with; then it halts.
 
@@ -3924,6 +3963,10 @@ class Loop:
         first catalog and flags. On a pin whose sessions carry that traffic, an invocation
         whose catalog and flags went unread (its stop was not confirmed) is held too. What a
         held review with a verdict spent is recorded here, as its verdict is not taken.
+
+        Where other policy limits are all that differed, a person may accept them, so the review
+        is owed again: its try ends on a line that names it and holds no verdict, as every try a
+        review is run again after, and the incident names who saw the limits.
         """
         changed = self._review_change(managed)
         if changed is None:
@@ -3945,33 +3988,79 @@ class Loop:
             if review.unreconciled is not None:
                 self._record_account(subtask_id, review.unreconciled)
         detail = f"review session {session_id or 'none'} {changed}"
+        limits = self._review_limits(session_id, managed)
+        if limits is not None:
+            detail = self._limits_changed(limits) or detail
+            self._emit(
+                ReviewUnavailable(
+                    **self._env(),
+                    subtask_id=subtask_id,
+                    attempt=self.state.subtasks[subtask_id].attempts[-1].number,
+                    cause="infrastructure",
+                    detail=(
+                        f"{detail}; the run halts managed_settings_changed and no verdict is "
+                        "taken, the review owed again once a person accepts the limits"
+                    ),
+                    retry=True,
+                    session_id=session_id,
+                    reviewer_model=reviewer_model,
+                    managed=managed,
+                )
+            )
         self._emit(
             Incident(
                 **self._env(),
                 subtask_id=subtask_id,
                 cause="managed_settings_changed",
                 detail=detail,
+                limits=limits,
             )
         )
         self._halt_for(subtask_id, "managed_settings_changed")
         return True
 
     def _review_change(self, managed: tuple[SessionManaged, ...]) -> str | None:
-        """How a review's invocations differ from what its run began with, or ``None``."""
-        held = self.config.claude_version in TRAFFIC_ALLOWED_VERSIONS
+        """How a review's first invocation that differs does, from what its run began with.
+
+        Everything that differs in it is said; ``None`` where no invocation differs.
+        """
         for n, seen in enumerate(managed, start=1):
-            changed = (
-                seen.managed_drift
-                or policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
-                or (
-                    "had its catalog and flags not read: its stop was not confirmed"
-                    if held and seen.observed_traffic is None
-                    else traffic_change(self._traffic_baseline(), seen.observed_traffic)
-                )
-            )
-            if changed is not None:
-                return f"(invocation {n}): {changed}"
+            limits = policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
+            differs = [why for why in (limits, self._review_conditions(seen)) if why is not None]
+            if differs:
+                return f"(invocation {n}): {'; '.join(differs)}"
         return None
+
+    def _review_conditions(self, seen: SessionManaged) -> str | None:
+        """How one invocation's managed settings, catalog or flags differ from the run's first."""
+        if seen.managed_drift is not None:
+            return seen.managed_drift
+        if seen.observed_traffic is None and self.config.claude_version in TRAFFIC_ALLOWED_VERSIONS:
+            return "had its catalog and flags not read: its stop was not confirmed"
+        return traffic_change(self._traffic_baseline(), seen.observed_traffic)
+
+    def _review_limits(
+        self, session_id: str | None, managed: tuple[SessionManaged, ...]
+    ) -> LimitsSeen | None:
+        """The one change of policy limits a review saw, where nothing else differed; or ``None``.
+
+        ``None`` where any invocation's managed settings, catalog or flags differ, where the
+        invocations after the first that differs did not all receive the same limits, and where
+        the review names no session.
+        """
+        received = [seen.policy_limits_sha256 for seen in managed]
+        baseline = self._policy_baseline()
+        first = next((n for n, now in enumerate(received) if now != baseline), None)
+        if (
+            session_id is None
+            or first is None
+            or len(set(received[first:])) != 1
+            or any(self._review_conditions(seen) is not None for seen in managed)
+        ):
+            return None
+        return LimitsSeen(
+            session_id=session_id, kind="review", new_sha256=received[first], invocation=first + 1
+        )
 
     def _scopes(self, subtask_id: str) -> tuple[AttemptScope, ...]:
         """Subtask scope always; module scope when this completes its module, or is sizing's.

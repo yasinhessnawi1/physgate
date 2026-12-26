@@ -76,6 +76,7 @@ from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
 from physgate.orchestrator.managed import (
     FlagCache,
+    LimitsSeen,
     ObservedTraffic,
     PolicyEntry,
     SessionManaged,
@@ -1551,11 +1552,27 @@ class Incident(_Event):
     #: For a lone ``account_unreconciled`` incident: the figures the check read, which a
     #: person's resolution is bound to. Left out of every other line, so each keeps its bytes.
     account: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: For a lone change of the account's policy limits: the session that saw it first and the
+    #: limits it received, which a person's resolution is bound to. Left out of every other line,
+    #: so each keeps its bytes. A version from before the field cannot read a log that holds it.
+    limits: LimitsSeen | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _figures_of_an_account(self) -> Incident:
         if self.account is not None and self.cause != "account_unreconciled":
             msg = "only an unreconciled account's incident carries its figures"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _who_saw_the_limits(self) -> Incident:
+        if self.limits is None:
+            return self
+        if self.cause != "managed_settings_changed":
+            msg = "only a change of managed settings names the session that saw other limits"
+            raise ValueError(msg)
+        if (self.limits.kind == "leftover") != (self.subtask_id is None):
+            msg = "a left-over session's incident is no subtask's, and every other session's is"
             raise ValueError(msg)
         return self
 
@@ -1758,7 +1775,7 @@ class IncidentResolved(_Event):
 
     kind: Literal["incident_resolved"] = "incident_resolved"
     subtask_id: NonEmptyStr | None
-    #: The session whose end showed the change.
+    #: The session that saw the change: a role session, a review or a left-over session.
     session_id: NonEmptyStr
     cause: Literal["managed_settings_changed"] = "managed_settings_changed"
     by: NonEmptyStr
