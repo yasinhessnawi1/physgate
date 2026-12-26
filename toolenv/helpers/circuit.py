@@ -11,6 +11,9 @@ A module's script names its schematic (``.kicad_sch``, written by hand or genera
   schematic for the session's own reading, written into the session's temporary directory and
   never into the module: a reviewer is not shown a PDF's text, so a role commits none.
 
+A file of an earlier call is taken away before the program runs, so what an answer names was
+written by this call; where the program wrote nothing the helper refuses.
+
 The program is given a copy of the schematic alone, in a folder made new for the call and
 removed after it: a project file beside the schematic, which would set the rules' severities,
 is never read, so every report is made with the release's own rules, and the commit check that
@@ -66,6 +69,8 @@ MAX_FINDINGS = 1000
 #: The parts list's fields, as KiCad names them, and the header each is given.
 PARTS_FIELDS = ("Reference", "Value", "Footprint", "${QUANTITY}", "${DNP}")
 PARTS_LABELS = ("Reference", "Value", "Footprint", "Quantity", "DNP")
+#: What the parts of one line share: a part that is not fitted has a line apart from fitted ones.
+PARTS_GROUPED_BY = ("Value", "Footprint", "${DNP}")
 
 #: The one date of a report, and the netlist's date and source, each as the group replaced.
 _DATE_JSON = re.compile(rb'^\s*"date"\s*:\s*("[^"\n]*")', re.MULTILINE)
@@ -139,7 +144,8 @@ def _name(name: str) -> str:
 
 
 def _places(schematic: str | os.PathLike[str], module: str | os.PathLike[str]) -> tuple[str, str]:
-    path, folder = os.fspath(schematic), os.fspath(module)
+    # Absolute: the program runs in the copy's folder, where a relative path leads elsewhere.
+    path, folder = os.path.abspath(schematic), os.path.abspath(module)
     if not path.endswith(".kicad_sch") or not os.path.isfile(path):
         raise HelperRefusedError("a schematic is an existing file named <something>.kicad_sch")
     if not os.path.isdir(folder):
@@ -160,6 +166,24 @@ def _alone(path: str) -> str:
     copy = os.path.join(folder, os.path.basename(path))
     shutil.copyfile(path, copy)
     return copy
+
+
+def _cleared(*files: str) -> None:
+    """Take away what an earlier call left where this one writes; a link goes, not its target.
+
+    The program writes nothing for a schematic it cannot load, and an earlier call's file would
+    then be read as this one's.
+    """
+    for file in files:
+        try:
+            os.unlink(file)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise HelperRefusedError(
+                f"{os.path.basename(file)} in the way of a new export cannot be removed: "
+                f"{exc.strerror}"
+            ) from None
 
 
 def _program() -> str:
@@ -278,13 +302,16 @@ def rules_check(
     path, folder = _places(schematic, module)
     report = os.path.join(folder, EXPORTS, f"{_name(name)}.erc.json")
     argv = [_program(), "sch", "erc", "--format", "json", "--severity-all"]
+    _cleared(report)
     copy = _alone(path)
     try:
         code = _run([*argv, "--exit-code-violations", "-o", report, copy], os.path.dirname(copy))
     finally:
         shutil.rmtree(os.path.dirname(copy), ignore_errors=True)
     if not os.path.isfile(report) or os.path.getsize(report) > MAX_REPORT_BYTES:
-        raise HelperRefusedError("the rules check wrote no report, or one past the bound")
+        raise HelperRefusedError(
+            f"the rules check wrote no report, or one past the bound; its exit code was {code}"
+        )
     _fixed(report, _DATE_JSON, json.dumps(FIXED_DATE).encode())
     try:
         with open(report, encoding="utf-8") as handle:
@@ -346,12 +373,13 @@ def _written(
     """
     stem = os.path.join(folder, EXPORTS, _name(name))
     cli = _program()
+    written = [f"{stem}.net", f"{stem}.csv"]
+    _cleared(*written)
     copy = _alone(path)
     try:
         codes, pdf = _exported(cli, copy, stem, name, pdf_prefix)
     finally:
         shutil.rmtree(os.path.dirname(copy), ignore_errors=True)
-    written = [f"{stem}.net", f"{stem}.csv"]
     if not all(os.path.isfile(file) for file in [*written, *([pdf] if pdf else [])]):
         raise HelperRefusedError(f"an export was not written; the program's exit codes: {codes}")
     _fixed(f"{stem}.net", _DATE_NET, json.dumps(FIXED_DATE).encode())
@@ -385,7 +413,7 @@ def _exported(
                 "--labels",
                 ",".join(PARTS_LABELS),
                 "--group-by",
-                "Value,Footprint",
+                ",".join(PARTS_GROUPED_BY),
                 "--sort-field",
                 "Reference",
                 "-o",

@@ -671,6 +671,56 @@ def test_a_hold_that_joins_a_group_is_not_called_unneeded(
     assert [one.text for one in check.findings] == []
 
 
+@pytest.mark.parametrize(
+    ("lost", "unneeded"),
+    [
+        (None, [("cap", "far"), ("s", "far")]),
+        ("cap", [("s", "far")]),
+        ("s head", [("cap", "far")]),
+    ],
+)
+def test_a_relation_of_a_body_that_could_not_be_placed_is_not_called_unneeded(
+    fit: ModuleType,
+    built: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    lost: str | None,
+    unneeded: list[tuple[str, str]],
+) -> None:
+    solids = fit.solids
+    # A screw has two bodies: where one of them is lost, it was not measured whole.
+    monkeypatch.setattr(
+        solids,
+        "fastener_bodies",
+        lambda one: [
+            solids.Body(f"{one.id} {part}", one.id, part, object(), None, one.moves_with)
+            for part in (solids.SHANK, solids.HEAD)
+        ],
+    )
+    holds = [
+        {"kind": "held", "a": a, "b": "far", "gap": mm(1.5), "reason": "tape"} for a in ("cap", "s")
+    ]
+    check = built(
+        pieces=[piece(name, box(9, 9, 9)) for name in ("cap", "far")],
+        fasteners=[screw("s", "M3", 8, "cap")],
+        relations=holds,
+    )
+    place = fit.Fit.bounds
+
+    def bounds(self: Any, body: Any, pose: Any) -> Any:
+        if body.id == lost:
+            raise fit.KernelRefusedError("the kernel failed")
+        return place(self, body, pose)
+
+    monkeypatch.setattr(fit.Fit, "bounds", bounds)
+    check.place_all()
+    check.unneeded()
+    said = [one.about for one in check.relations.findings if "not needed" in one.text]
+    assert said == unneeded
+    assert [one.about for one in check.findings if "be placed" in one.text] == (
+        [(lost,)] if lost else []
+    )
+
+
 @pytest.mark.parametrize("taken", [0.05, -0.5])
 def test_two_ways_that_disagree_are_refused_however_large_the_parts(
     fit: ModuleType, monkeypatch: pytest.MonkeyPatch, taken: float

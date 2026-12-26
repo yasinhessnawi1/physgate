@@ -9,6 +9,9 @@ taken away. Read here, on the pinned release:
   exit code and counts; the same with two pins left open: the open pins counted by type;
 - the netlist holds the nets and parts, the parts list one row per part; the PDF, one page,
   is in the session's temporary directory and not in the module;
+- a schematic KiCad cannot load is refused after a sound one, never answered with the sound
+  one's report; a module named ``.`` is checked and exported as it stands; a part that is not
+  fitted has a line of its own in the parts list, beside a fitted one of its value;
 - a second run gives the same bytes for the three text exports, and so does a session wired
   anew with its module at another path (each set's time printed: a measurement);
 - a SKiDL script generates a schematic from the pinned libraries with tags set, and the rules
@@ -44,7 +47,7 @@ from pathlib import Path
 
 import pytest
 from design_fixtures import offline_prefix
-from kicad_schematic import hand_written
+from kicad_schematic import hand_written, with_a_part_not_fitted
 
 from physgate.orchestrator import exports
 from physgate.orchestrator.invocation import SESSION_PYTHON
@@ -132,8 +135,10 @@ print(json.dumps(getattr(circuit, what)(schematic, module, name), sort_keys=True
 """
 
 
-def _helper(session: Session, what: str, schematic: Path, name: str) -> dict[str, object]:
-    done = subprocess.run(
+def _called(
+    session: Session, what: str, schematic: Path, name: str, module: str = ""
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         [
             *session.prefix,
             "python3",
@@ -144,7 +149,7 @@ def _helper(session: Session, what: str, schematic: Path, name: str) -> dict[str
             str(HELPERS),
             what,
             str(schematic),
-            str(session.module),
+            module or str(session.module),
             name,
         ],  # fmt: skip
         cwd=session.module,
@@ -154,6 +159,12 @@ def _helper(session: Session, what: str, schematic: Path, name: str) -> dict[str
         timeout=900,
         check=False,
     )
+
+
+def _helper(
+    session: Session, what: str, schematic: Path, name: str, module: str = ""
+) -> dict[str, object]:
+    done = _called(session, what, schematic, name, module)
     assert done.returncode == 0, (what, done.stderr[-3000:])
     found = json.loads(done.stdout.strip().splitlines()[-1])
     assert isinstance(found, dict)
@@ -221,6 +232,46 @@ def test_the_netlist_parts_list_and_pdf_hold_the_circuit(session: Session) -> No
     pdf = Path(told["file"]).read_bytes()
     assert pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF")
     assert len(re.findall(rb"/Type\s*/Page(?![s\w])", pdf)) == 1
+
+
+def test_a_schematic_kicad_cannot_load_is_refused_and_not_answered_with_the_last_one_s_report(
+    session: Session,
+) -> None:
+    schematic = _schematic(session, open_pins=False)
+    assert _helper(session, "rules_check", schematic, "board")["exit_code"] == 0
+    broken = schematic.read_text(encoding="utf-8").replace("(dnp no)", "(dnp maybe)", 1)
+    schematic.write_text(broken, encoding="utf-8")
+    done = _called(session, "rules_check", schematic, "board")
+    assert done.returncode != 0, done.stdout
+    assert "wrote no report" in done.stderr.splitlines()[-1], done.stderr
+    assert not (session.module / "exports" / "board.erc.json").exists()
+
+
+def test_a_module_named_by_a_dot_is_checked_and_exported_as_it_stands(session: Session) -> None:
+    whole = _schematic(session, open_pins=False)
+    _helper(session, "rules_check", whole, "board")
+    _helper(session, "exports", whole, "board")
+    text = hand_written(session.roots[1], open_pins=True).replace('"10k"', '"47k"')
+    (session.module / "board.kicad_sch").write_text(text, encoding="utf-8")
+    here = Path("board.kicad_sch")
+    counts = _helper(session, "rules_check", here, "board", ".")["counts"]
+    assert isinstance(counts, dict) and _value(counts["by_type"]["pin_not_connected"]) == 2
+    _helper(session, "exports", here, "board", ".")
+    for suffix in (".net", ".csv"):
+        body = (session.module / "exports" / f"board{suffix}").read_text(encoding="utf-8")
+        assert "47k" in body and "10k" not in body, suffix
+
+
+def test_a_part_that_is_not_fitted_has_a_line_of_its_own(session: Session) -> None:
+    schematic = session.module / "board.kicad_sch"
+    schematic.write_text(with_a_part_not_fitted(session.roots[1]), encoding="utf-8")
+    _helper(session, "exports", schematic, "board")
+    rows = (session.module / "exports" / "board.csv").read_text(encoding="utf-8").splitlines()
+    resistor = '"10k","Resistor_SMD:R_0603_1608Metric","1"'
+    assert [row for row in rows if "10k" in row] == [
+        f'"R1",{resistor},""',
+        f'"R2",{resistor},"DNP"',
+    ]
 
 
 @pytest.mark.parametrize("open_pins", [False, True])

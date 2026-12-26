@@ -133,3 +133,14 @@ def hand_written(kicad: Path, *, open_pins: bool) -> str:
         )
         + '  (sheet_instances (path "/" (page "1")))\n)\n'
     )
+
+
+def with_a_part_not_fitted(kicad: Path) -> str:
+    """The sound circuit, and a second resistor of R1's value and footprint marked not fitted."""
+    _, pins = _symbol(kicad, "Device", "R")
+    footprint = "Resistor_SMD:R_0603_1608Metric"
+    spare = _placed("Device:R", "R2", "10k", footprint, (101.6, 127.0), 30, pins)
+    ends = "  (sheet_instances"
+    return hand_written(kicad, open_pins=False).replace(
+        ends, spare.replace("(dnp no)", "(dnp yes)") + ends
+    )
