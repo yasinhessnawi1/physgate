@@ -89,7 +89,6 @@ from physgate.orchestrator.events import (
     planned_subtasks,
 )
 from physgate.orchestrator.exceptions import RunStateError
-from physgate.orchestrator.managed import policy_limits_change
 from physgate.orchestrator.protocols import Usage
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig
@@ -881,8 +880,9 @@ def _a_person_may_resolve(state: RunState) -> bool:
     """Whether the record supports a person's resolution of the incident the run halted on.
 
     As ``physgate incident resolve`` and the replay hold it: one incident alone, of an account
-    whose figures one line settles, or of a session's end under other policy limits. Asked of
-    the record and not of the files the command shows a person, which may be put back.
+    whose figures one line settles, of a session that saw other policy limits and nothing else,
+    or of one stopped before its first hook. Asked of the record and not of the files the command
+    shows a person, which may be put back.
     """
     # Imported here: the command's module opens a run's record, which no reader of a cost does.
     from physgate.orchestrator.incident import unreconciled_shown
@@ -895,14 +895,8 @@ def _a_person_may_resolve(state: RunState) -> bool:
             return unreconciled_shown(state) is not None
         except RunStateError:
             return False
-    sub = state.subtasks.get(incident.subtask_id or "")
-    ended = sub.attempts[-1].session if sub is not None and sub.attempts else None
-    return (
-        incident.cause == "managed_settings_changed"
-        and ended is not None
-        and incident.detail
-        == policy_limits_change(state.policy_baseline, ended.policy_limits_sha256)
-    )
+    # The replay's own questions, which hold the person's line on the log as well.
+    return state.limits_seen() is not None or state.start_unrecorded() is not None
 
 
 def _ended_for_good(state: RunState) -> bool:

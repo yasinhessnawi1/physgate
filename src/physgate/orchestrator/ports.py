@@ -24,7 +24,7 @@ from physgate.orchestrator.declaration import Declaration
 from physgate.orchestrator.dispute import Dispute
 from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
-from physgate.orchestrator.managed import FlagCache, ObservedTraffic
+from physgate.orchestrator.managed import FlagCache, ObservedTraffic, SessionManaged
 from physgate.orchestrator.protocols import (
     AdmittedExport,
     IssuedState,
@@ -252,11 +252,23 @@ class Leftover(_Frozen):
     #: For a session taken up whose end record names other policy limits than its configuration
     #: directory holds: what disagrees, which is a finding of its own.
     policy_limits_unsure: NonEmptyStr | None = None
+    #: For a session taken up: the remote managed settings its configuration directory shows were
+    #: delivered into it, and what its own end saw changed in the managed tier.
+    managed_drift: NonEmptyStr | None = None
+    #: For a session taken up: the conditions its own end saw it run under, as that end kept them
+    #: apart from the session. ``None`` where nothing says it: then no change of its policy limits
+    #: is known to be one of the limits alone, and no person may accept it.
+    conditions: SessionManaged | None = None
     #: A role session's: the run's held records as its sentinel found them when it started, which
     #: the resume holds the records to, with its own writers, before it acts on them; ``None``
     #: where its sentinel's record names none, which the resume takes as a change. Empty where
-    #: no start was read at all: a dispatcher that installs no sentinel.
+    #: no start was read at all: a dispatcher that installs no sentinel, or a session whose start
+    #: was not recorded.
     records_at_start: tuple[RecordAtStart, ...] | None = ()
+    #: Whether a role session was stopped before its first hook wrote its record: under the OS
+    #: layer, its stop confirmed, its stream empty and its hook log holding nothing. A finding of
+    #: its own, which a person may release; in any other case the resume is refused.
+    start_unrecorded: bool = False
 
 
 class ChangeCheck(_Frozen):
@@ -340,6 +352,15 @@ class TellsPromptsSent(Protocol):
 
         Known from before the session's spawn is told, so the spawn's line can hold it.
         """
+        ...
+
+
+@runtime_checkable
+class RemovesLeftCredentials(Protocol):
+    """A dispatcher that removes the credential files a killed orchestrator's sessions left."""
+
+    def remove_left_credentials(self) -> list[str]:
+        """Remove those of every session nothing runs as; the sessions whose files are left."""
         ...
 
 

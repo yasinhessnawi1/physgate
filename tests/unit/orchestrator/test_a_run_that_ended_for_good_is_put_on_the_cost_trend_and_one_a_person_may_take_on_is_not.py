@@ -18,6 +18,17 @@ from design_review_rig import outcome_of
 from loop_fakes import FakeDispatcher, Rig
 from test_a_change_of_policy_limits_is_resolved_on_the_record import BEFORE
 from test_a_change_of_policy_limits_is_resolved_on_the_record import _rig as limits_rig
+from test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first import (
+    AFTER,
+    SERVED,
+    _left,
+    _review_saw,
+    _saw,
+    _taken_up,
+)
+from test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox import (  # noqa: E501
+    _halted as _stopped_before_its_first_hook,
+)
 from unreconciled_rig import STREAM_BYTES, UnreconciledDispatcher, drive, rig
 
 from physgate.evaluation.observe.cost import require_over
@@ -100,6 +111,42 @@ def test_a_run_halted_on_an_incident_a_person_may_resolve_is_not_over(
     assert outcome_of(lambda: drive(made, resume=True)) in ("done", "halted")
 
 
+def _review_that_saw_other_limits(root: Path) -> Rig:
+    made = _review_saw(root, _saw(AFTER))
+    assert drive(made) == "halted"
+    return made
+
+
+#: Runs that stand halted on what no role session's end line shows, and that a person may release.
+SEEN_ELSEWHERE: dict[str, Callable[[Path], Rig]] = {
+    "other limits a review saw": _review_that_saw_other_limits,
+    "other limits a left-over session saw": lambda root: _taken_up(root, _left()),
+    "a session stopped before its first hook": _stopped_before_its_first_hook,
+}
+
+
+@pytest.mark.parametrize("case", SEEN_ELSEWHERE)
+def test_a_run_a_person_may_release_is_not_over_whichever_session_the_halt_is_about(
+    tmp_path: Path, case: str
+) -> None:
+    run_dir = SEEN_ELSEWHERE[case](tmp_path).run_dir
+    refused = _refused(run_dir)
+    assert refused is not None and "is not over" in str(refused), refused
+    _resolve(run_dir)
+    refused = _refused(run_dir)
+    assert refused is not None and "is not over" in str(refused), refused
+
+
+def test_a_left_over_session_s_other_limits_beside_another_catalog_end_the_run(
+    tmp_path: Path,
+) -> None:
+    seen = _left(conditions=_saw(AFTER, observed_traffic=SERVED))
+    run_dir = _taken_up(tmp_path, seen).run_dir
+    refused = _refused(run_dir)
+    assert refused is None or "ended for good" in str(refused), refused
+    assert isinstance(outcome_of(lambda: _resolve(run_dir)), RunStateError)
+
+
 def test_limits_gone_from_the_disk_leave_the_run_a_person_s(tmp_path: Path) -> None:
     """The record still supports the resolution, and the file may be put back."""
     limits = tmp_path / "decomposition" / "config" / "policy-limits.json"
@@ -119,7 +166,9 @@ def test_an_incident_a_person_may_resolve_beside_another_is_nobody_s(tmp_path: P
     log = tmp_path / "events.jsonl"
     lines = [json.loads(raw) for raw in log.read_bytes().splitlines()]
     at = next(i for i, line in enumerate(lines) if line["kind"] == "incident")
-    other = lines[at] | {"cause": "trajectory_tampered", "detail": "a forged tail"}
+    # Only a change of managed settings names who saw other limits.
+    first = {name: value for name, value in lines[at].items() if name != "limits"}
+    other = first | {"cause": "trajectory_tampered", "detail": "a forged tail"}
     lines.insert(at, other)
     log.write_text("".join(json.dumps(line | {"seq": n}) + "\n" for n, line in enumerate(lines)))
     assert _refused(tmp_path) is None

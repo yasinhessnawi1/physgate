@@ -39,6 +39,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/run.json",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -51,10 +52,14 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
    "tests/unit/orchestrator/test_a_person_restarts_a_module_that_ended_without_a_merge.py",
    "tests/unit/orchestrator/test_a_person_s_restart_may_re_plan_its_module_once.py",
    "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
    "tests/unit/orchestrator/test_a_run_that_admits_assumptions_states_and_judges_them.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/test_every_pair_sharing_an_interface_is_enumerated_from_the_recorded_plan.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py",
    "tests/unit/orchestrator/unreconciled_rig.py",
@@ -490,6 +495,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -503,6 +509,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -512,6 +519,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -528,6 +539,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -541,6 +553,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -550,6 +563,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -566,6 +583,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -579,6 +597,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -588,6 +607,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -597,13 +620,14 @@
  {
   "name": "an_account_no_line_settles_is_a_person_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        except RunStateError:\n            return False\n    sub =",
-  "new": "        except RunStateError:\n            return True\n    sub =",
+  "old": "        except RunStateError:\n            return False\n    # The replay's own",
+  "new": "        except RunStateError:\n            return True\n    # The replay's own",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -617,6 +641,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -626,6 +651,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -642,6 +671,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -655,6 +685,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -664,6 +695,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -680,6 +715,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -693,6 +729,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -702,6 +739,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -711,13 +752,14 @@
  {
   "name": "any_change_of_the_managed_settings_is_a_person_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        and incident.detail\n        == policy_limits_change(state.policy_baseline, ended.policy_limits_sha256)\n",
-  "new": "",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return incident.cause == \"managed_settings_changed\" or state.start_unrecorded() is not None\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -731,6 +773,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -740,6 +783,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -749,13 +796,14 @@
  {
   "name": "other_policy_limits_are_nobody_s",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "        incident.cause == \"managed_settings_changed\"\n",
-  "new": "        incident.cause == \"never\"\n",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return state.start_unrecorded() is not None\n",
   "tests": [
    "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -769,6 +817,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -778,6 +827,54 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
+   "tests/unit/orchestrator/unreconciled_rig.py"
+  ],
+  "paths": [
+   "knowledge"
+  ]
+ },
+ {
+  "name": "a_stop_before_the_first_hook_is_nobody_s",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    return state.limits_seen() is not None or state.start_unrecorded() is not None\n",
+  "new": "    return state.limits_seen() is not None\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "data": [
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/design_review_rig.py",
+   "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/policy_limits/run7_after.json",
+   "tests/unit/orchestrator/policy_limits/run7_before.json",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -794,6 +891,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -807,6 +905,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -816,6 +915,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -832,6 +935,7 @@
   ],
   "data": [
    "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/accounted.py",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
    "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
@@ -845,6 +949,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -854,6 +959,10 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/unreconciled_rig.py"
   ],
   "paths": [
@@ -1460,6 +1569,7 @@
    "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/run.json",
    "tests/unit/orchestrator/design_review_rig.py",
    "tests/unit/orchestrator/journal_helper.py",
+   "tests/unit/orchestrator/left_session.py",
    "tests/unit/orchestrator/loop_fakes.py",
    "tests/unit/orchestrator/orch_helpers.py",
    "tests/unit/orchestrator/policy_limits/run7_after.json",
@@ -1472,10 +1582,14 @@
    "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
    "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
    "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_on_the_record.py",
+   "tests/unit/orchestrator/test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first.py",
    "tests/unit/orchestrator/test_a_person_restarts_a_module_that_ended_without_a_merge.py",
    "tests/unit/orchestrator/test_a_person_s_restart_may_re_plan_its_module_once.py",
    "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+   "tests/unit/orchestrator/test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_only_under_the_sandbox.py",
    "tests/unit/orchestrator/test_a_run_that_admits_assumptions_states_and_judges_them.py",
+   "tests/unit/orchestrator/test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest.py",
+   "tests/unit/orchestrator/test_a_session_s_findings_are_on_the_record_before_it_is_ended.py",
    "tests/unit/orchestrator/test_every_pair_sharing_an_interface_is_enumerated_from_the_recorded_plan.py",
    "tests/unit/orchestrator/test_the_physgate_command_starts_and_decides.py",
    "tests/unit/orchestrator/unreconciled_rig.py",
