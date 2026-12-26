@@ -30,6 +30,7 @@ from physgate import cli as command
 from physgate.build.guide.folder import GUIDE_FILE, guide_of
 from physgate.build.guide.progress import GONE, STATUS_FILE, Progress, as_seen, read_progress
 from physgate.build.guide.writer import after_run, cli
+from physgate.build.guide.writer import status as status_module
 from physgate.build.guide.writer.call import CALLS_DIR, TIME_S
 from physgate.build.guide.writer.folder_in import now_utc, tell
 from physgate.build.guide.writer.status import Ended
@@ -153,7 +154,7 @@ def test_a_design_that_is_whole_gets_its_guide_also_with_open_points(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str, wanted: int
 ) -> None:
     run_dir = _run(tmp_path)
-    real = after_run.ended
+    real = status_module.ended
 
     def ended(log: bytes, commit: str) -> Ended:
         found = real(log, commit)
