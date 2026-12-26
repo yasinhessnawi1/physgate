@@ -133,6 +133,16 @@ describe("a run that ended for sizing's first pass to be started again", () => {
 });
 
 describe("the modules left out of an ended run's design", () => {
+  it("are a sentence of their own after how the run ended", () => {
+    const left = status({
+      kind: "done",
+      completeExcept: [{ subtask: "control-bbbbbb", restartable: false }],
+    });
+    expect(standingOf(left, runEnd([], 1, left.completion)).detail).toBe(
+      "Ended · 1 waiting for you. Not in the design: the control module, which cannot be started again.",
+    );
+  });
+
   it("are read from the status, each with whether it may be started again", () => {
     const read = runStatus({
       ...served,

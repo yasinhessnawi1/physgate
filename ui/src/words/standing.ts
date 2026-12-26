@@ -305,10 +305,11 @@ function leftOutWords(status: RunStatus, end: RunEnd | null): string | null {
     .join("; ")}.`;
 }
 
-/** The parts of a detail that are there, one after the other, or ``null``. */
+/** The parts of a detail that are there, each a sentence of its own, or ``null``. */
 function detailOf(...parts: readonly (string | null)[]): string | null {
   const said = parts.filter((p) => p !== null);
-  return said.length === 0 ? null : said.join(" ");
+  if (said.length === 0) return null;
+  return said.map((p, i) => (i === said.length - 1 || p.endsWith(".") ? p : `${p}.`)).join(" ");
 }
 
 /**
