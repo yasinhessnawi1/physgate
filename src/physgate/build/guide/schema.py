@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -48,6 +48,9 @@ KIND = "build_guide"
 #: The version a guide is written in now, and the first one, which is still read.
 SCHEMA = 2
 FIRST_SCHEMA = 1
+#: The fixed sentences of a guide: those of the first guides an AI wrote, and those of now.
+OLD_WORDING: Final = "older"
+NEW_WORDING: Final = "newer"
 #: The most bytes a guide may have.
 MAX_GUIDE_BYTES = 4 * 1024 * 1024
 
@@ -920,6 +923,8 @@ class DoStep(_Sourced):
     id: Id
     title: Line
     text: Text
+    #: What the text ends in, one on each line: the parts to lay out before the first joint.
+    items: Annotated[tuple[Text, ...], Field(max_length=700)] = ()
     right_when: Text | None = None
     warning: Text | None = None
     #: What is typed for it, on the robot's own serial line.
@@ -1165,6 +1170,9 @@ class Guide(_Held):
 
     kind: Literal["build_guide"]
     schema_: Literal[1, 2] = Field(alias="schema")
+    #: Which of the fixed sentences it has. A guide is held whole to those it was written with, so
+    #: one of the older wording still opens; what is written now has the newer one.
+    wording: Literal["older", "newer"] = OLD_WORDING
     title: Line
     summary: Text
     #: How the run ended; a guide of the first version does not say.
@@ -1270,6 +1278,7 @@ _ADDED = frozenset(
         "called",
         "can_give",
         "found_after",
+        "items",
         "joints",
         "making",
         "making_note",
@@ -1290,6 +1299,7 @@ _ADDED = frozenset(
         "unwired",
         "wiring_first",
         "wiring_rule_warnings",
+        "wording",
     }
 )
 

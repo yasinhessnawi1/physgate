@@ -335,6 +335,8 @@ export interface DoStep extends Sourced {
   readonly id: string;
   readonly title: string;
   readonly text: string;
+  /** What the text ends in, one on each line; a guide of the older wording has none. */
+  readonly items: readonly string[];
   readonly rightWhen: string | null;
   readonly warning: string | null;
   readonly key: string | null;
@@ -835,6 +837,12 @@ function guideOf(answer: Json): Guide {
           id: text(step.id, "a step's id"),
           title: text(step.title, "a step's title"),
           text: text(step.text, "a step's text"),
+          items:
+            step.items === undefined
+              ? []
+              : list(step.items, "a step's list").map((one) =>
+                  text(one, "a line of a step's list"),
+                ),
           rightWhen: maybe(step.right_when, "when a step is right"),
           warning: maybe(step.warning, "a step's warning"),
           key: maybe(step.key, "what is typed"),

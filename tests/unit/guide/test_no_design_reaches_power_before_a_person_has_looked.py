@@ -137,7 +137,7 @@ def _unseen(guide: Guide) -> list[str]:
     ):
         return ["nobody looks at the parts before the first joint"]
     found = [f"{one.title} is a thing to do that goes on" for one in first.steps if one.shows]
-    listed = " ".join(one.text for one in first.steps)
+    listed = " ".join(line for one in first.steps for line in (one.text, *one.items))
     takes = {one.id for one in guide.parts if one.safety and one.safety.category in TAKES}
     maybe: set[str] = set()
     for step in guide.wiring:

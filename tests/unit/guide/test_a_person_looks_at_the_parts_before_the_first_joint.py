@@ -8,7 +8,6 @@ the stop at the joint of whatever is not shown to give no power, and no tip of t
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import guide_writer_rig as rig
@@ -57,7 +56,7 @@ def _second(name: str, poles: tuple[str, str] = ("1", "2"), line: str = "+5V") -
 
 def _said(held: DoList | None) -> str:
     steps: tuple[DoStep, ...] = () if held is None else held.steps
-    return "\n".join(f"{one.title}\n{one.text}" for one in steps)
+    return "\n".join("\n".join((one.title, one.text, *one.items)) for one in steps)
 
 
 # -- at its own joint ----------------------------------------------------------------------------
@@ -185,14 +184,12 @@ def test_the_wiring_begins_with_the_look_at_all_its_parts() -> None:
     first = getattr(guide, "wiring_first", None)
     assert first is not None, "nobody looks at the parts before the first joint"
     assert first.steps[-1].stops
-    said = _said(first)
+    listed = {one.casefold() for one in first.steps[0].items}
     sides = {side for one in guide.wiring for side in (one.left, one.right)}
     names = sides - {"The shared joints"}
     assert any("J9" in one for one in names)
     for name in names:
-        assert re.search(rf"[:;] {re.escape(name[:1])}?{re.escape(name[1:])}[;.,]", said, re.I), (
-            name
-        )
+        assert any(one.partition(", in the design")[0] == name.casefold() for one in listed), name
 
 
 def _first(guide: Guide) -> DoList:
@@ -220,6 +217,7 @@ def test_the_checker_misses_each_part_of_that_look(tmp_path: Path) -> None:
         edits: list[dict[str, object]] = [
             {"text": f"{step.text} This has been done."}, {"title": "Next"},
             {"stops": not step.stops}, {"warning": "No need."}, {"right_when": "Skip it."},
+            {"items": ("Skip it.",)},
         ]  # fmt: skip
         for more in edits:
             steps = (*held.steps[:at], step.model_copy(update=more), *held.steps[at + 1 :])

@@ -568,6 +568,13 @@ function DoLine({ step }: { readonly step: DoStep }) {
           {step.title}
         </h4>
         <p>{step.text}</p>
+        {step.items.length > 0 && (
+          <ul className="pg-guide-lines">
+            {step.items.map((one) => (
+              <li key={one}>{one}</li>
+            ))}
+          </ul>
+        )}
         {step.warning !== null && <Warning>{step.warning}</Warning>}
         {step.file !== null && (
           <FileLinks file={step.file} copy={!step.file.file.endsWith(".zip")} />

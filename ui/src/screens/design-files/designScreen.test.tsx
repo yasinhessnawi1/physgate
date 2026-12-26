@@ -562,6 +562,32 @@ describe("the ticks", () => {
   });
 });
 
+describe("the parts to lay out before the first joint", () => {
+  const laid = (step: number) =>
+    box.querySelectorAll(`.pg-guide-dos > li:nth-child(${String(step)}) .pg-guide-lines > li`);
+
+  it("stand in a list, each on a line of its own", async () => {
+    const [first] = served2.guide.wiring_first.steps;
+    expect(first?.items.length).toBeGreaterThan(1);
+    answers[`${BASE}/build-guide`] = [200, served2];
+    await open("&section=wire");
+    expect([...laid(1)].map((one) => one.textContent)).toEqual(first?.items);
+    expect(laid(2)).toHaveLength(0);
+  });
+
+  it("are none in a guide of the older wording, which still opens", () => {
+    const older = structuredClone(served2) as unknown as {
+      guide: { wiring_first: { steps: { items?: unknown }[] } };
+    };
+    for (const step of older.guide.wiring_first.steps) delete step.items;
+    const read = guideAnswer(older);
+    if (read.state !== "shown") throw new Error("the guide is not shown");
+    expect(read.guide.wiringFirst?.steps.map((one) => one.items.length)).toEqual(
+      served2.guide.wiring_first.steps.map(() => 0),
+    );
+  });
+});
+
 describe("the other sections", () => {
   it.each([
     ["print", "Lies flat."],

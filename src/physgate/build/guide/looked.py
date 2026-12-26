@@ -306,10 +306,10 @@ def _begins_with_look(guide: Guide) -> bool:
     held = guide.wiring_first
     if held is None or (held.title, held.intro, held.warning) != (EARLY_HEAD, None, None):
         return False
-    there = tuple((one.title, one.text, one.right_when, one.stops) for one in held.steps)
+    there = tuple((one.title, one.text, one.items, one.right_when, one.stops) for one in held.steps)
     more = any(one.warning or one.shows or one.file or one.key for one in held.steps)
     names = [told_as(one, called.get(one)) for one in all_]
-    return not more and there == early_steps(names, _not_chosen(guide, all_))
+    return not more and there == early_steps(names, _not_chosen(guide, all_), guide.wording)
 
 
 def _joins_early(guide: Guide) -> list[str]:

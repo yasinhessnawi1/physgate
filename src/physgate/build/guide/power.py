@@ -47,6 +47,7 @@ from physgate.build.guide.said import (
     the,
 )
 from physgate.build.guide.schema import (
+    OLD_WORDING,
     RATED,
     DoList,
     DoStep,
@@ -197,13 +198,14 @@ class Steps:
     def add(
         self, title: str, text: str, *, right: str | None = None, warning: str | None = None,
         shows: tuple[Shown, ...] = (), file: str | None = None, stops: bool = False,
+        items: tuple[str, ...] = (),
     ) -> None:  # fmt: skip
         """One more thing to do."""
         name = f"{self.prefix}_step_{len(self.held) + 1}"
         self.held.append(
             DoStep(
-                source=BY_CODE, id=name, title=title[:200], text=text[:1200], right_when=right,
-                warning=warning, shows=shows, file=file, stops=stops,
+                source=BY_CODE, id=name, title=title[:200], text=text[:1200], items=items,
+                right_when=right, warning=warning, shows=shows, file=file, stops=stops,
             )
         )  # fmt: skip
 
@@ -259,8 +261,10 @@ def _end(step: WiringStep, name: str) -> str:
 PERSON_SAYS_WHERE = "the place that the person who knows electronics shows you"
 
 
-def _net_at(name: str, at: str | None) -> str:
-    """A net where a tip of the meter finds it."""
+def _net_at(name: str, at: str | None, *, short: bool = False) -> str:
+    """A net where a tip of the meter finds it; ``short`` where the heading names the line."""
+    if short and at is not None:
+        return at
     where = PERSON_SAYS_WHERE if at is None else at
     return f"{where}, on the line {quoted(name)}"
 
@@ -357,33 +361,34 @@ def wiring_words(guide: Guide, step: WiringStep) -> str:
     fuse = ""
     if "cartridge_fuse" in ends:
         fuse = f" {TO_ITS_HOLDER}"
-    said = (
-        f"{_twice(guide, step)}On the left is {side(step.left)}, on the right {side(step.right)}."
-    )
+    said = _twice(guide, step)
+    if guide.wording == OLD_WORDING:
+        # The heading of the card and the two ends of its picture name both of them already.
+        said += f"On the left is {side(step.left)}, on the right {side(step.right)}. "
     if live and not told:
-        return f"{never_yet} {said}"[:1200]
+        return f"{never_yet} {said}"[:1200].rstrip()
     if _wrong_plug(guide, step) and not live:
         also = f" {_after(NO_HOLDER_YET)}" if _holds_nothing(guide, step) else ""
         also += first if _may_give(guide, step) else ""
-        return (f"{PLUG_YET}{also} {said} Once that is settled, join {_wires(step)}.{fuse}")[:1200]
+        return (f"{PLUG_YET}{also} {said}Once that is settled, join {_wires(step)}.{fuse}")[:1200]
     if _may_give(guide, step) and not live:
         also = f" {_after(NO_HOLDER_YET)}" if _holds_nothing(guide, step) else ""
         also += f" {_after(FUSE_YET)}" if _fuse_waits(guide, step) else ""
-        return (f"{MAY_GIVE}{first}{also} {said} What goes together then: {_wires(step)}.{fuse}")[
+        return (f"{MAY_GIVE}{first}{also} {said}What goes together then: {_wires(step)}.{fuse}")[
             :1200
         ]
     if _holds_nothing(guide, step) and not live:
-        return f"{NO_HOLDER_YET} {said} Once you have a holder, join {_wires(step)}.{fuse}"[:1200]
+        return f"{NO_HOLDER_YET} {said}Once you have a holder, join {_wires(step)}.{fuse}"[:1200]
     if _fuse_waits(guide, step) and not live:
-        return f"{FUSE_YET} {said} Once that is settled, join {_wires(step)}.{fuse}"[:1200]
+        return f"{FUSE_YET} {said}Once that is settled, join {_wires(step)}.{fuse}"[:1200]
     if live:
-        return f"{not_yet} {said} What goes together then: {_wires(step)}.{fuse}"[:1200]
+        return f"{not_yet} {said}What goes together then: {_wires(step)}.{fuse}"[:1200]
     if len(step.wires) > MOST_WIRES:
         return (
-            f"{said} Join each pin on the left to the one beside it on the right, with a wire in "
+            f"{said}Join each pin on the left to the one beside it on the right, with a wire in "
             "the colour between them, one at a time."
         )[:1200]
-    return f"{said} Join {_wires(step)}.{fuse}"[:1200]
+    return f"{said}Join {_wires(step)}.{fuse}"[:1200]
 
 
 def _plug_minus(guide: Guide, returns: str) -> tuple[str, str | None] | None:
@@ -402,6 +407,14 @@ def _at_the_plug(guide: Guide, at: str | None) -> bool:
     return plug is not None and plug.name is not None and side(plug.name) in (at or "")
 
 
+#: What is right at a check for a short, and what is not: in full, and after that in short.
+SILENT = (
+    "The multimeter is silent. A short sound that stops by itself is a capacitor filling up, and "
+    "is right too."
+)
+SILENT_AGAIN = "The multimeter is silent, or makes one short sound that stops by itself."
+SOUNDS = "If it goes on sounding, stop. Something is joined that must not be: find it first."
+SOUNDS_AGAIN = "If it goes on sounding, stop, and find the fault first."
 #: Said at a check that needs a place which has to be covered afterwards.
 LEAVE_BARE = " Leave this place bare until this check is done."
 
@@ -567,19 +580,19 @@ def checks(guide: Guide) -> DoList | None:
             right="Nothing that gives power is joined to the robot.",
         )
     uncovered = _bare_places(guide)
-    for net in guide.power_nets:
+    for n, net in enumerate(guide.power_nets):
+        # Said in full at the first of them, and at each other all that it asks of the reader.
+        short = n > 0 and guide.wording != OLD_WORDING
         # What lies at a plug that nobody has settled is measured once somebody has.
         steps.add(
             f"Listen for a short between {quoted(net.name)} and {quoted(net.returns)}",
             (ONCE_SETTLED if waits and _at_the_plug(guide, net.at) else _until_joined(guide, net))
             + "Hold one tip on "
-            f"{_net_at(net.name, net.at)}, and the other on "
-            f"{_net_at(net.returns, net.returns_at)}."
+            f"{_net_at(net.name, net.at, short=short)}, and the other on "
+            f"{_net_at(net.returns, net.returns_at, short=short)}."
             + (LEAVE_BARE if {net.at, net.returns_at} & set(uncovered) else ""),
-            right="The multimeter is silent. A short sound that stops by itself is a capacitor "
-            "filling up, and is right too.",
-            warning="If it goes on sounding, stop. Something is joined that must not be: find it "
-            "first.",
+            right=SILENT_AGAIN if short else SILENT,
+            warning=SOUNDS_AGAIN if short else SOUNDS,
             shows=shows([], "multimeter_beep"),
         )
     for net in sorted(guide.power_nets, key=lambda one: _at_the_plug(guide, one.returns_at)):
@@ -732,8 +745,8 @@ def look_at_parts(guide: Guide) -> DoList | None:
     called = {one.name: one for one in guide.called}
     names = [told_as(one, called.get(one)) for one in to_look_at(guide)]
     steps = Steps(EARLY_LIST)
-    for title, text, right, stops in early_steps(names, still_open(guide)):
-        steps.add(title, text, right=right, stops=stops)
+    for title, text, items, right, stops in early_steps(names, still_open(guide), guide.wording):
+        steps.add(title, text, items=items, right=right, stops=stops)
     return DoList(id=EARLY_LIST, title=EARLY_HEAD, steps=tuple(steps.held))
 
 

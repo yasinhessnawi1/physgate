@@ -49,6 +49,7 @@ from physgate.build.guide.said import (
     where_said,
 )
 from physgate.build.guide.schema import (
+    NEW_WORDING,
     BatteryPlug,
     Bytes,
     Called,
@@ -1214,6 +1215,7 @@ class _Drafter:
         guide = Guide(
             kind="build_guide",
             schema=2,
+            wording=NEW_WORDING,
             title="Build guide",
             summary="What the run designed: its parts, what to get, and how it is wired.",
             run=run,

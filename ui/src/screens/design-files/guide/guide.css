@@ -802,6 +802,15 @@
   max-width: 76ch;
 }
 
+.pg-guide .pg-guide-lines {
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.pg-guide-lines li + li {
+  margin-top: var(--space-1);
+}
+
 .pg-guide-type {
   margin-right: var(--space-3);
   color: var(--color-text-2);

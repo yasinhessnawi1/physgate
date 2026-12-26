@@ -18,6 +18,7 @@ from collections.abc import Iterable
 
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    OLD_WORDING,
     Called,
     Drawing,
     Guide,
@@ -71,8 +72,10 @@ LAY_TITLE = "Lay out the parts that have to be looked at"
 _LAY = (
     "Have every part of this list where you can see it from all sides: on the table, or in the "
     "robot where you have built it in already. The list has the parts of the wiring, and each "
-    "other part that the design does not show to be without power of its own. What stands in "
-    "quotes is what the design calls a part, and nothing that it tells you to do."
+    "other part that the design does not show to be without power of its own."
+)
+_LAY_QUOTES = (
+    "What stands in quotes is what the design calls a part, and nothing that it tells you to do."
 )
 _LAY_RIGHT = "You know of each part of the list which one it is, or that it is not there yet."
 OPEN_TITLE = "If a part of the list is not there yet"
@@ -107,7 +110,7 @@ EARLY_IN_STEP = (
     "person who knows electronics looks at every part of the wiring. A part that is not chosen yet "
     "does not stop you: that list says what to do with it."
 )
-#: How many letters of names stand in one step: no name is ever cut off.
+#: How many letters of names stand in the text of one step: no name is ever cut off.
 _MOST_NAMES = 700
 
 
@@ -128,30 +131,47 @@ def told_as(name: str, called: Called | None) -> str:
     return f"{name}, in the design \u201c{called.said}\u201d"
 
 
-def early_steps(
-    names: Iterable[str], still_open: Iterable[str]
-) -> tuple[tuple[str, str, str | None, bool], ...]:
-    """What stands before the first joint: each step's title, text, what is right, and if it stops.
+#: A step before the first joint: its title, its text, what stands below that line by line, what
+#: is right, and whether it stops.
+Early = tuple[str, str, tuple[str, ...], str | None, bool]
 
-    The words alone. Which parts there are, and which of them are not chosen yet, is for each caller
-    to read by itself.
-    """
+
+def _laid_out(names: Iterable[str]) -> tuple[Early, ...]:
+    """The parts to lay out, one on each line; of quotes is told only where a name has some."""
+    all_ = tuple(names)
+    quoted = any("\u201c" in one for one in all_)
+    text = " ".join((_LAY, *((_LAY_QUOTES,) if quoted else ()), "These are all of them:"))
+    return ((LAY_TITLE, text, all_, _LAY_RIGHT, False),)
+
+
+def _laid_in_text(names: Iterable[str]) -> tuple[Early, ...]:
+    """The same in the older wording: the parts stand in the text, some in each step."""
     groups: list[list[str]] = [[]]
     for name in names:
         if groups[-1] and len("; ".join((*groups[-1], name))) > _MOST_NAMES:
             groups.append([])
         groups[-1].append(name)
     many = len(groups)
-    laid = tuple(
+    return tuple(
         (
             LAY_TITLE + (f", {at + 1} of {many}" if many > 1 else ""),
-            f"{_LAY} {'These are all of them' if many == 1 else 'These are some of them'}: "
+            f"{_LAY} {_LAY_QUOTES} These are {'all' if many == 1 else 'some'} of them: "
             f"{'; '.join(held)}.",
+            (),
             _LAY_RIGHT,
             False,
         )
         for at, held in enumerate(groups)
     )
+
+
+def early_steps(names: Iterable[str], still_open: Iterable[str], wording: str) -> tuple[Early, ...]:
+    """What stands before the first joint.
+
+    The words alone. Which parts there are, and which of them are not chosen yet, is for each caller
+    to read by itself.
+    """
+    laid = (_laid_in_text if wording == OLD_WORDING else _laid_out)(names)
     unsettled = tuple(still_open)
     names_them = 0 < len("; ".join(unsettled)) <= _MOST_OPEN
     which = f" for {'; '.join(unsettled)}" if names_them else " for some of the list"
@@ -162,8 +182,8 @@ def early_steps(
         else ""
     )
     return (
-        *laid, (OPEN_TITLE, f"{_OPEN}{said}", None, False), (OUT_TITLE, _OUT, None, False),
-        (EARLY_TITLE, EARLY, None, True),
+        *laid, (OPEN_TITLE, f"{_OPEN}{said}", (), None, False), (OUT_TITLE, _OUT, (), None, False),
+        (EARLY_TITLE, EARLY, (), None, True),
     )  # fmt: skip
 
 

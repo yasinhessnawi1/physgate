@@ -718,6 +718,7 @@ def new_guide_data() -> dict[str, Any]:
         }
     ]
     held["joints"] = "soldered"
+    held["wording"] = "newer"
     return held
 
 

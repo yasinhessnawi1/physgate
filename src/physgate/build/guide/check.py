@@ -50,6 +50,9 @@ In order, and each a sentence when it fails:
 13. **Whose words.** No field of a guide holds a sentence of the design or of a shop: what is in
    quotes is a name, and a line of the shopping list or of what to make says where its record is.
 
+A guide says by which wording it was written, and is held whole to the sentences of that one, so an
+older guide still opens.
+
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
 
@@ -583,6 +586,18 @@ def _steps(guide: Guide) -> list[str]:
     return found
 
 
+def _items(guide: Guide) -> list[str]:
+    """That only the list before the first joint has lines of its own: no other rule reads them."""
+    lists = [*guide.program, *guide.tests]
+    lists += [] if guide.wiring_checks is None else [guide.wiring_checks]
+    return [
+        f"the step {step.id} has a list of its own, and only the first list of the wiring may"
+        for one in lists
+        for step in one.steps
+        if step.items
+    ]
+
+
 def _comes_later(guide: Guide) -> frozenset[str]:
     """What arrives in no step because it goes in with the battery: it, its strap, its screws.
 
@@ -729,7 +744,7 @@ def _lacking(
     """
 
     def said(one: DoStep) -> tuple[object, ...]:
-        return one.title, one.text, one.right_when, one.warning, one.stops
+        return one.title, one.text, one.items, one.right_when, one.warning, one.stops
 
     # What comes after a step that stops is read by nobody, but for the stops right behind it.
     read = [said(one) for one in there]
@@ -1441,7 +1456,7 @@ def check(
     else:
         reasons += faults(guide)
         ran.append("safety: every warning that follows from the parts, word for word")
-    reasons += _files(guide, files) + _steps(guide) + _stops(guide) + _counts(guide)
+    reasons += _files(guide, files) + _steps(guide) + _items(guide) + _stops(guide) + _counts(guide)
     reasons += _cells_out(guide) + _quotes(guide)
     reasons += _first_power(guide) + _beside(guide) if finished else []
     ran += [

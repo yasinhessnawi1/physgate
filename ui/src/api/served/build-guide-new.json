@@ -5,6 +5,7 @@
     "files: 5 held to their sha256",
     "steps: 10 placed parts, each arriving once",
     "counts: parts list, print list and shopping list agree",
+    "shafts: 0 small parts told of and shown on their side of a larger one",
     "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
     "nothing floats: every part is within 0.6 mm of another",
     "seen: every kind of part is in its step's picture",
@@ -1209,6 +1210,7 @@
           {
             "file": null,
             "id": "upload",
+            "items": [],
             "key": null,
             "right_when": "It says done.",
             "shows": [],
@@ -1223,6 +1225,7 @@
           {
             "file": "programs/check.ino",
             "id": "program_1_step_1",
+            "items": [],
             "key": null,
             "right_when": null,
             "shows": [
@@ -1242,6 +1245,7 @@
           {
             "file": null,
             "id": "program_1_step_2",
+            "items": [],
             "key": null,
             "right_when": "The editor shows a small row of PlatformIO buttons at the bottom.",
             "shows": [],
@@ -1256,6 +1260,7 @@
           {
             "file": null,
             "id": "program_1_step_3",
+            "items": [],
             "key": null,
             "right_when": null,
             "shows": [],
@@ -1270,6 +1275,7 @@
           {
             "file": null,
             "id": "program_1_step_4",
+            "items": [],
             "key": null,
             "right_when": null,
             "shows": [],
@@ -1652,6 +1658,7 @@
           {
             "file": null,
             "id": "wave",
+            "items": [],
             "key": "1",
             "right_when": "It answers.",
             "shows": [
@@ -1691,6 +1698,7 @@
           {
             "file": null,
             "id": "test_1_step_1",
+            "items": [],
             "key": null,
             "right_when": "Nothing stands in its way: no wire, no screw and no other part.",
             "shows": [],
@@ -1705,6 +1713,7 @@
           {
             "file": null,
             "id": "test_1_step_2",
+            "items": [],
             "key": null,
             "right_when": null,
             "shows": [
@@ -1724,6 +1733,7 @@
           {
             "file": null,
             "id": "test_1_step_3",
+            "items": [],
             "key": null,
             "right_when": null,
             "shows": [],
@@ -1930,7 +1940,7 @@
           "kind": "run"
         },
         "stops": true,
-        "text": "Do not make this joint yet. The design does not show whether something here gives the robot its power. Before anyone makes it, a person who knows electronics has to look at the source, its plug, plus and minus, the fuse and the check for shorts, and has to say yes. On the left is the fuse, on the right the shared joints. What goes together then: end 1 to the shared joint “/PACK” with a red wire; end 2 to the shared joint “+5V” with an orange wire.",
+        "text": "Do not make this joint yet. The design does not show whether something here gives the robot its power. Before anyone makes it, a person who knows electronics has to look at the source, its plug, plus and minus, the fuse and the check for shorts, and has to say yes. What goes together then: end 1 to the shared joint “/PACK” with a red wire; end 2 to the shared joint “+5V” with an orange wire.",
         "title": "The fuse",
         "warning": null,
         "wires": [
@@ -1960,6 +1970,7 @@
         {
           "file": null,
           "id": "beep",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [
@@ -1979,6 +1990,7 @@
         {
           "file": null,
           "id": "wiring_check_step_1",
+          "items": [],
           "key": null,
           "right_when": "Each wire that you have joined goes where its picture has it, and no bare metal touches another wire.",
           "shows": [],
@@ -1993,6 +2005,7 @@
         {
           "file": null,
           "id": "wiring_check_step_2",
+          "items": [],
           "key": null,
           "right_when": "The solder has flowed round the wire and onto what it is joined to, it reaches no neighbour, and the wire does not move.",
           "shows": [],
@@ -2007,6 +2020,7 @@
         {
           "file": null,
           "id": "wiring_check_step_3",
+          "items": [],
           "key": null,
           "right_when": "The fuse is in, and says 2 A.",
           "shows": [
@@ -2026,6 +2040,7 @@
         {
           "file": null,
           "id": "wiring_check_step_4",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [
@@ -2045,6 +2060,7 @@
         {
           "file": null,
           "id": "wiring_check_step_5",
+          "items": [],
           "key": null,
           "right_when": "No bare metal shows but the pins and the contacts that the checks below need.",
           "shows": [],
@@ -2059,6 +2075,7 @@
         {
           "file": null,
           "id": "wiring_check_step_6",
+          "items": [],
           "key": null,
           "right_when": "It sounds when you touch the two tips together, and is silent when you take them apart.",
           "shows": [
@@ -2078,6 +2095,7 @@
         {
           "file": null,
           "id": "wiring_check_step_7",
+          "items": [],
           "key": null,
           "right_when": "Nothing that gives power is joined to the robot.",
           "shows": [],
@@ -2092,6 +2110,7 @@
         {
           "file": null,
           "id": "wiring_check_step_8",
+          "items": [],
           "key": null,
           "right_when": "The multimeter is silent. A short sound that stops by itself is a capacitor filling up, and is right too.",
           "shows": [
@@ -2111,6 +2130,7 @@
         {
           "file": null,
           "id": "wiring_check_step_9",
+          "items": [],
           "key": null,
           "right_when": "The multimeter sounds, and goes on sounding.",
           "shows": [
@@ -2134,6 +2154,7 @@
         {
           "file": null,
           "id": "wiring_check_step_10",
+          "items": [],
           "key": null,
           "right_when": "The multimeter is silent. A short sound that stops by itself is a capacitor filling up, and is right too.",
           "shows": [
@@ -2157,6 +2178,7 @@
         {
           "file": null,
           "id": "wiring_check_step_11",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [],
@@ -2171,6 +2193,7 @@
         {
           "file": null,
           "id": "wiring_check_step_12",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [],
@@ -2194,6 +2217,15 @@
         {
           "file": null,
           "id": "wiring_first_step_1",
+          "items": [
+            "Plug",
+            "Sensor",
+            "LiPo battery",
+            "Fuse, which has no name in the design",
+            "Capacitor 100 uF",
+            "Motor, which has no name in the design",
+            "Strange tape"
+          ],
           "key": null,
           "right_when": "You know of each part of the list which one it is, or that it is not there yet.",
           "shows": [],
@@ -2201,13 +2233,14 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Have every part of this list where you can see it from all sides: on the table, or in the robot where you have built it in already. The list has the parts of the wiring, and each other part that the design does not show to be without power of its own. What stands in quotes is what the design calls a part, and nothing that it tells you to do. These are all of them: Plug; Sensor; LiPo battery; Fuse, which has no name in the design; Capacitor 100 uF; Motor, which has no name in the design; Strange tape.",
+          "text": "Have every part of this list where you can see it from all sides: on the table, or in the robot where you have built it in already. The list has the parts of the wiring, and each other part that the design does not show to be without power of its own. These are all of them:",
           "title": "Lay out the parts that have to be looked at",
           "warning": null
         },
         {
           "file": null,
           "id": "wiring_first_step_2",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [],
@@ -2222,6 +2255,7 @@
         {
           "file": null,
           "id": "wiring_first_step_3",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [],
@@ -2236,6 +2270,7 @@
         {
           "file": null,
           "id": "wiring_first_step_4",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [],
@@ -2270,7 +2305,8 @@
         "text": "A soldering iron is hot enough to burn skin and start a fire. Keep it in its stand, solder with fresh air or a fume extractor, wear eye protection, and wash your hands afterwards."
       }
     ],
-    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch."
+    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch.",
+    "wording": "newer"
   },
   "models": {
     "bracket": {
@@ -2281,6 +2317,6 @@
     }
   },
   "progress": null,
-  "sha256": "6d822938f492515321ba84ff177668d762acb7b63dadbebda5fe3460a4dac400",
+  "sha256": "3f172685d9ae980443c249372f4cdb5ab0c218d5abc67ea4d31950af0c37b2d7",
   "state": "shown"
 }

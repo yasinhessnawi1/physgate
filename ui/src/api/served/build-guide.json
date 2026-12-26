@@ -5,6 +5,7 @@
     "files: 3 held to their sha256",
     "steps: 9 placed parts, each arriving once",
     "counts: parts list, print list and shopping list agree",
+    "older wording: held to its own fixed sentences, and not to the shafts",
     "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
     "nothing floats: every part is within 0.6 mm of another",
     "seen: every kind of part is in its step's picture",
@@ -784,6 +785,7 @@
           {
             "file": "programs/check.ino",
             "id": "upload",
+            "items": [],
             "key": null,
             "right_when": "It says done.",
             "shows": [],
@@ -923,6 +925,7 @@
           {
             "file": null,
             "id": "wave",
+            "items": [],
             "key": "1",
             "right_when": "It answers.",
             "shows": [
@@ -1016,6 +1019,7 @@
         {
           "file": null,
           "id": "beep",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [
@@ -1039,7 +1043,8 @@
     "wiring_first": null,
     "wiring_note": null,
     "wiring_rule_warnings": [],
-    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch."
+    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch.",
+    "wording": "older"
   },
   "models": {
     "plate": {
