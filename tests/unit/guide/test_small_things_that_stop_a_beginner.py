@@ -85,6 +85,8 @@ def test_a_title_that_is_an_order_is_refused(title: str) -> None:
         "Arm that turns to the left",
         "Robot that balances on its two wheels",
         "Camera that turns and tilts",
+        "With a camera on top",
+        "On its two wheels",
         "Lamp with an arm",
         "Gripper arm on a stand",
         "Table lamp",

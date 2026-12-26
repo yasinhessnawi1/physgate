@@ -355,9 +355,7 @@ def unknown_sources(guide: Guide) -> tuple[str, ...]:
     for one in guide.wiring:
         for name, part_id in ((one.left, one.left_part), (one.right, one.right_part)):
             part = parts.get(part_id or "")
-            if name.casefold() == _SHARED or (
-                gives_none(part) and name not in guide.matched_by_words
-            ):
+            if name.casefold() == _SHARED or (gives_none(part) and name in guide.tied_by_number):
                 continue
             if part is None or not _is_source(part):
                 unknown[name] = None

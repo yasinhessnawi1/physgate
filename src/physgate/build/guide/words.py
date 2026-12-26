@@ -105,7 +105,7 @@ def unlisted(text: str, *, sentences: bool) -> tuple[str, ...]:
     # So is an arm, and "arm the motors" is an order. Any thing at all with "the" or "it" right
     # behind it is done to something: "back the robot", "frame it".
     first, after = (*words[:2], "", "")[:2]
-    if first not in _POINTS and after in _POINTS:
+    if first not in _POINTS | set(_BETWEEN.split()) and after in _POINTS:
         found.append(f"{after}, right after the first word")
     if first == "arm" and after and after not in _MAY_FOLLOW:
         found.append("arm, as the first word before a thing")

@@ -240,7 +240,7 @@ class _Drafter:
         self.joined: set[str] = set()
         self.entries: dict[str, Entry | None] = {}
         #: The components that only their words tie to a part, and no number.
-        self.by_words: set[str] = set()
+        self.by_number: set[tuple[str, str]] = set()
         self.points: list[OpenPoint] = []
         self.files: dict[str, tuple[bytes, str]] = {
             name: (data, "The part's shape, for the picture")
@@ -343,8 +343,8 @@ class _Drafter:
             if fact is None:
                 same = [f for f in self.facts.values() if _same(one, f)]
                 fact = same[0] if len(same) == 1 else None
-                if fact is not None:
-                    self.by_words.add(one.ref)
+            else:
+                self.by_number.add((one.place.file, one.ref))
             if fact is not None:
                 makers = [entry_of(by, fact.part_number) for by in fact.makers]
                 self.entries[one.ref] = next((e for e in makers if e is not None), None)
@@ -920,11 +920,13 @@ class _Drafter:
         noun = "Plug" if re.match(r"[JP]\d", one.ref) else "Part"
         return f"{noun} for the {name[:1].lower()}{name[1:140]}"
 
-    def matched(self, wiring: Sequence[WiringStep]) -> tuple[str, ...]:
-        """The sides of the wiring that are tied to a part by their words alone."""
+    def tied(self, wiring: Sequence[WiringStep]) -> tuple[str, ...]:
+        """The sides of the wiring that are tied to a part by the number that the wiring has."""
         sides = {side for step in wiring for side in (step.left, step.right)}
-        names = (self.component(one) for one in self.wired if one.ref in self.by_words)
-        return tuple(name for name in dict.fromkeys(names) if name in sides)
+        names = {True: dict[str, None](), False: dict[str, None]()}
+        for one in self.wired:
+            names[(one.place.file, one.ref) in self.by_number][self.component(one)] = None
+        return tuple(one for one in names[True] if one in sides and one not in names[False])
 
     def power_nets(self) -> tuple[PowerNet, ...]:
         """The nets that feed something, a battery's own among them, each with its return."""
@@ -1136,7 +1138,7 @@ class _Drafter:
             part = next((p for p in self.parts if p.id == self.part_of.get(pin.ref)), None)
             judged = self.judged[pin.place.file, pin.ref].safety.category
             live = judged is None or judged in _POWER_GROUP - {"fuse"}
-            return not live and pin.ref not in self.by_words and gives_none(part)
+            return not live and (pin.place.file, pin.ref) in self.by_number and gives_none(part)
 
         for pin in sorted(filter(shown_none, net.pins), key=rank):
             one = parts[pin.place.file, pin.ref]
@@ -1235,7 +1237,7 @@ class _Drafter:
             battery_plug=self.battery_plug(wiring),
             unmeasured=self.unmeasured(nets),
             unwired=unwired,
-            matched_by_words=self.matched(wiring),
+            tied_by_number=self.tied(wiring),
             rails=rails,
             wiring=wiring,
             program=(),
@@ -1269,7 +1271,7 @@ def without_wiring(guide: Guide) -> Guide:
             "rails": (), "wiring": (), "wiring_first": None, "wiring_checks": None,
             "wiring_note": None, "wiring_warning": None, "program": (), "tests": (),
             "battery_plug": None,
-            "unmeasured": (), "matched_by_words": (), "called": (),
+            "unmeasured": (), "tied_by_number": (), "called": (),
         }
     )  # fmt: skip
 

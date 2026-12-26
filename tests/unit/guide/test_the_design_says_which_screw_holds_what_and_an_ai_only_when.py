@@ -466,7 +466,9 @@ def _wired_guide(*pairs: tuple[str, str], stops: bool = False) -> Any:  # noqa: 
     wiring = [
         SimpleNamespace(left=a, right=b, left_part=a, right_part=b, stops=stops) for a, b in pairs
     ]
-    return SimpleNamespace(parts=parts, wiring=wiring, joints=None, matched_by_words=())
+    return SimpleNamespace(
+        parts=parts, wiring=wiring, joints=None, tied_by_number=tuple(sum(pairs, ()))
+    )
 
 
 ALL_HERE = {f"{one}_1": one for one in ("board", "sensor", "eye", "motor", "pack", "thing")}

@@ -82,9 +82,9 @@ def _is_none(part: Part | None) -> bool:
 
 def _unseen(guide: Guide) -> frozenset[str]:
     """The sides of the wiring that a person has to look at before anything is joined to them."""
-    words = frozenset(guide.matched_by_words)
+    tied = frozenset(guide.tied_by_number)
     return frozenset(
-        name for name, part, _, _ in _things(guide) if name in words or not _is_none(part)
+        name for name, part, _, _ in _things(guide) if name not in tied or not _is_none(part)
     )
 
 

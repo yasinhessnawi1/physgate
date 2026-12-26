@@ -267,7 +267,10 @@ def test_a_picture_that_may_be_anything_shows_nothing(drawn: str) -> None:
         part = _part("j9", "bought", picture)
         joint = mine.model_copy(update={"left_part": "j9", "text": "Join them.", "stops": False})
         wiring = tuple(joint if one == mine else one for one in guide.wiring)
-        return guide.model_copy(update={"parts": (*guide.parts, part), "wiring": wiring})
+        tied = (*guide.tied_by_number, mine.left)
+        return guide.model_copy(
+            update={"parts": (*guide.parts, part), "wiring": wiring, "tied_by_number": tied}
+        )
 
     says = f"the wiring step {mine.id} joins a source, and does not wait for that person"
     assert says in looked.lacks_look(held(drawn))

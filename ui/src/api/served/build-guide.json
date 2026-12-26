@@ -447,7 +447,6 @@
     "kind": "build_guide",
     "making": [],
     "making_note": null,
-    "matched_by_words": [],
     "missing": [],
     "notes": [
       {
@@ -965,6 +964,7 @@
         "warning": null
       }
     ],
+    "tied_by_number": [],
     "title": "Build a small stand",
     "troubles": [
       {

@@ -122,7 +122,6 @@
       }
     ],
     "making_note": null,
-    "matched_by_words": [],
     "missing": [],
     "notes": [
       {
@@ -1185,6 +1184,7 @@
         "warning": null
       }
     ],
+    "tied_by_number": ["Plug", "Sensor", "LiPo battery", "Fuse"],
     "title": "Build a small stand",
     "troubles": [
       {
@@ -1643,6 +1643,6 @@
     }
   },
   "progress": null,
-  "sha256": "62381088cda22ec9412a1d49dad77d8e226caf7ce81740056f75ab312e0c4da7",
+  "sha256": "0ebe1acc4a6da0ccca5f2a32e4be83f6bf11065ece3c0c7b29a505fc90f285cc",
   "state": "shown"
 }

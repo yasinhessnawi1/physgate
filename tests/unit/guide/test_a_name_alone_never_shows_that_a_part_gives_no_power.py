@@ -144,6 +144,24 @@ def test_the_words_of_a_known_part_without_its_number_show_nothing(
     )
 
 
+@pytest.mark.parametrize(("ref", "number", "maker", "part", "_mass"), KNOWN)
+def test_a_guide_that_does_not_say_what_tied_a_part_is_refused(
+    ref: str, number: str, maker: str, part: str, _mass: object
+) -> None:
+    """The checker asks for the number that ties a side to its part. Left out, it is no pass."""
+    guide = _known(ref, number, maker, part, "thing")
+    (mine,) = _of(guide, ref)
+    assert AT_JOINT not in (mine.text or "")
+    rest = tuple(one for one in guide.tied_by_number if f"({ref})" not in one)
+    assert len(rest) == len(guide.tied_by_number) - 1
+    for tied in (rest, ()):
+        # A known fuse has no holder here, and waits for that; the person is not named at it.
+        assert (
+            f"the wiring step {mine.id} joins a source, and does not wait for that person"
+            in looked.lacks_look(guide.model_copy(update={"tied_by_number": tied}))
+        )
+
+
 @pytest.mark.parametrize("category", get_args(SafetyCategory))
 def test_the_writer_and_the_checker_agree_on_each_picture_of_each_kind(
     category: SafetyCategory,

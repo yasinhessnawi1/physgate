@@ -582,6 +582,7 @@ def _by_usb(name: str, volts: float = 5.0) -> Guide:
     ]
     return guide.model_copy(
         update={
+            "tied_by_number": tuple(one.left for one in wiring),
             "open_points": (), "unplaced": (), "unwired": (), "unmeasured": (),
             "wiring_note": None, "battery_plug": None, "power_nets": nets,
             "parts": (*parts, board), "wiring": tuple(wiring),

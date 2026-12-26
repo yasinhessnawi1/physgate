@@ -764,6 +764,10 @@ def with_its_power(guide: Guide) -> Guide:
     guide = _asked_first(guide)
     if dangerous(guide):
         return guide
+    sides = [(s, p) for one in guide.wiring
+             for s, p in ((one.left, one.left_part), (one.right, one.right_part))]  # fmt: skip
+    tied = tuple(dict.fromkeys(name for name, part in sides if part is not None))
+    guide = guide.model_copy(update={"tied_by_number": tied})
     whole = guide.model_copy(
         update={
             "wiring": tuple(

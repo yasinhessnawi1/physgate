@@ -895,7 +895,7 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
         if step.left_part in parts
         and step.right_part in parts
         and not step.stops
-        and not {step.left, step.right} & set(guide.matched_by_words)
+        and {step.left, step.right} <= set(guide.tied_by_number)
     ]
     if not pictures:
         return ()

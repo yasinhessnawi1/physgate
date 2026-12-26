@@ -1215,9 +1215,9 @@ class Guide(_Held):
     unmeasured: Annotated[tuple[Line, ...], Field(max_length=50)] = ()
     #: The parts with a danger in how they are powered that the design's wiring list leaves out.
     unwired: Annotated[tuple[Id, ...], Field(max_length=50)] = ()
-    #: The sides of the wiring that only their words tie to a part of the guide. The wiring gives
-    #: them no part number, so nothing shows that they are that part.
-    matched_by_words: Annotated[tuple[Line, ...], Field(max_length=200)] = ()
+    #: The sides of the wiring that a part number of the wiring itself ties to their part. For any
+    #: other side nothing shows that it is that part, so it waits: to be left out here is to wait.
+    tied_by_number: Annotated[tuple[Line, ...], Field(max_length=400)] = ()
     #: What the design calls the parts of the list before the first joint, where the guide's own
     #: name for one does not say which it is.
     called: Annotated[tuple[Called, ...], Field(max_length=300)] = ()
@@ -1273,7 +1273,6 @@ _ADDED = frozenset(
         "joints",
         "making",
         "making_note",
-        "matched_by_words",
         "missing",
         "open_points",
         "power",
