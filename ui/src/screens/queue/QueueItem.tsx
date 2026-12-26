@@ -17,6 +17,7 @@ import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
 import { StatusTag } from "../../design/components/status/StatusTag";
+import { deciderActor } from "../../words/actors";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import {
   chooseWords,
@@ -153,7 +154,7 @@ export function QueueItem({
             <dd className="pg-queue-decision-said">{decidedWords(decided)}</dd>
             <dt>Decided by</dt>
             <dd>
-              <ActorTag actor={{ kind: "human", name: decided.resolvedBy }} size="sm" />
+              <ActorTag actor={deciderActor(decided.resolvedBy)} size="sm" />
             </dd>
             <dt>When</dt>
             <dd className="pg-queue-decided-at" title={utc(decided.ts)}>
