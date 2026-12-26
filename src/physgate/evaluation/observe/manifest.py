@@ -20,6 +20,7 @@ binary's version, measured, and recorded here beside the version they belong to.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -474,21 +475,35 @@ def binary_defaults(
     return denied or BINARY_DEFAULTS.get((version, model))
 
 
+def require_binary_defaults(
+    version: str, models: Iterable[str], tool_search: Literal["offered", "denied"]
+) -> tuple[BinaryDefaults, ...]:
+    """The defaults measured for ``version`` on each of ``models``, in the models' order.
+
+    What a manifest, and so a cost, is refused without: asked by whoever would pay for a run
+    before it is made, and of the run's own record after.
+
+    Raises:
+        ManifestError: no defaults were measured for the version on one of the models.
+    """
+    found = []
+    for model in sorted(set(models)):
+        defaults = binary_defaults(version, model, tool_search)
+        if defaults is None:
+            msg = "no measured defaults are recorded for this binary version on this model"
+            raise ManifestError(msg, claude_version=version, model=model)
+        found.append(defaults)
+    return tuple(found)
+
+
 def run_binary_defaults(config: RunConfig) -> tuple[BinaryDefaults, ...]:
     """The measured defaults for every model the run's decomposition and role sessions ran on.
 
     Raises:
         ManifestError: no defaults were measured for the run's version on one of those models.
     """
-    models = sorted({config.models.decomposition, *config.models.roles.values()})
-    found = []
-    for model in models:
-        defaults = binary_defaults(config.claude_version, model, config.tool_search)
-        if defaults is None:
-            msg = "no measured defaults are recorded for this binary version on this model"
-            raise ManifestError(msg, claude_version=config.claude_version, model=model)
-        found.append(defaults)
-    return tuple(found)
+    models = (config.models.decomposition, *config.models.roles.values())
+    return require_binary_defaults(config.claude_version, models, config.tool_search)
 
 
 def read_manifest(run_dir: Path) -> RunManifest:

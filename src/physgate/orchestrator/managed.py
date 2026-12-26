@@ -279,6 +279,20 @@ class SessionManaged(BaseModel):
     #: The flag cache the invocation left: recorded, and never a reason to hold a review.
     #: Not written where there is none.
     flag_cache: FlagCache | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Why the invocation's missing policy limits are not held to the run's
+    #: (:func:`policy_limits_unjudged`): it ended for the machine, no model answered it and it
+    #: left none. The reviewer's word, and only for the last invocation of a review it ended.
+    #: Not written otherwise; a version from before the field cannot read a line that holds it.
+    limits_unjudged: Annotated[str, StringConstraints(min_length=1, max_length=400)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _unjudged_only_without_limits(self) -> SessionManaged:
+        if self.limits_unjudged is not None and self.policy_limits_sha256 is not None:
+            msg = "only an invocation that left no policy limits has them unjudged"
+            raise ValueError(msg)
+        return self
 
 
 _SERVED = re.compile(r"\[servedCatalog\] (\S+)(?: \(([a-z_]{1,40})\))?")
@@ -372,6 +386,49 @@ def policy_limits_change(baseline: str | None, now: str | None) -> str | None:
     if now is None:
         return f"no policy limits arrived where the decomposition call received {baseline}"
     return f"the policy limits changed from {baseline} to {now}"
+
+
+class LimitsSeen(BaseModel):
+    """The one session that first ran under other policy limits, and the limits it received.
+
+    On the line of an incident that is a change of the account's policy limits and nothing else,
+    so a person's resolution is held to a session and a digest whichever kind of session saw it:
+    a role session at its end, one invocation of a review, or a left-over session a resume took
+    up. An incident beside another change of what is managed above the session carries none.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
+    kind: Literal["session", "review", "leftover"]
+    #: ``None`` where the session received no limits and the run's first did.
+    new_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None
+    #: The review's invocation that first received them, counted from 1; for a review alone.
+    invocation: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _invocation_of_a_review(self) -> LimitsSeen:
+        if (self.kind == "review") != (self.invocation is not None):
+            msg = "a review's change names its invocation, and no other session's does"
+            raise ValueError(msg)
+        return self
+
+    def words(self, baseline: str | None) -> str | None:
+        """The incident's own words for this change from ``baseline``; ``None`` if it is none.
+
+        The loop writes them, and the command and the replay hold the incident to exactly them,
+        so an incident that says anything more is not this change alone.
+        """
+        change = policy_limits_change(baseline, self.new_sha256)
+        if change is None:
+            return None
+        if self.kind == "review":
+            return f"review session {self.session_id} (invocation {self.invocation}): {change}"
+        if self.kind == "leftover":
+            return f"leftover session {self.session_id}: {change}"
+        return change
 
 
 def traffic_change(baseline: ObservedTraffic | None, now: ObservedTraffic | None) -> str | None:

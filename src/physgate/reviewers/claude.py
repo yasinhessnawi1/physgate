@@ -54,10 +54,10 @@ import shutil
 import subprocess
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast, get_args
 
 from physgate.flags import Assumptions, ReviewCompaction, Reviewers
 from physgate.knowledge.promote import KNOWLEDGE_ROOT
@@ -66,9 +66,11 @@ from physgate.orchestrator.accounting import reconcile
 from physgate.orchestrator.budget import (
     PROMPT_TOO_LONG,
     STRUCTURED_OUTPUT_EXHAUSTED,
+    InfraCause,
     classify_session_end,
     writes_lost,
 )
+from physgate.orchestrator.budget import SessionEnd as InfraEnd
 from physgate.orchestrator.canaries import canary_seen
 from physgate.orchestrator.credentials import (
     Credential,
@@ -115,7 +117,9 @@ from physgate.orchestrator.managed import (
     SystemManagedFile,
     drift,
     flag_cache,
+    model_answered,
     policy_limits_digest,
+    policy_limits_unjudged,
     system_managed_facts,
 )
 from physgate.orchestrator.ports import ShownHook, SpawnHook
@@ -1158,6 +1162,8 @@ class ClaudeReviewer:
                 # an OS layer that would not start halts the run for its own cause.
                 stop.usage_limit = usage_limit_of(text, result)
                 stop.session_cause = _session_cause(text, result, exit_code, timed_out)
+                if captured.tampered is None:
+                    self._unjudge_limits(stop.session_cause, captured.answered)
             return stop
         if captured.tampered is not None:
             return ended(
@@ -1456,6 +1462,26 @@ class ClaudeReviewer:
             "ended.json",
         )
         return stdout, ended.exit_code, ended.timed_out
+
+    def _unjudge_limits(self, cause: str, answered: Collection[str]) -> None:
+        """Mark the invocation the machine just ended, where its missing limits say nothing.
+
+        By the rule a role session's end is read by (:func:`policy_limits_unjudged`): no model
+        answered it and it left no limits, as a connection that drops before the binary fetched
+        them leaves it. Not where its stop was not confirmed, so its log went unread: that is held
+        against it. Nothing is seen on a pin whose reviews report no limits.
+        """
+        if not self._seen or self._seen[-1].observed_traffic is None:
+            return
+        if cause not in get_args(InfraCause):
+            return  # no end a role session's is classified as
+        why = policy_limits_unjudged(
+            InfraEnd(outcome="infrastructure", cause=cast(InfraCause, cause)),
+            answered=model_answered(answered),
+            now=self._seen[-1].policy_limits_sha256,
+        )
+        if why is not None:
+            self._seen[-1] = self._seen[-1].model_copy(update={"limits_unjudged": why})
 
     def _settle(
         self,
