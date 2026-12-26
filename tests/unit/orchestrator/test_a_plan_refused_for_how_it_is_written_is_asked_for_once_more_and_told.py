@@ -61,12 +61,12 @@ def _judged(answer: dict[str, Any]) -> tuple[str | None, str, Plan | None]:
     return cause, detail, plan
 
 
-def _asked_again(cause: str | None, detail: str) -> str | None:
+def _asked_again(cause: Any, detail: str) -> str | None:  # noqa: ANN401 - a cause of judge's
     """What the one more call is sent, where the first was sent ``the first prompt``."""
     refused = Outcome(
         session_id="s", ok=False, cause=cause, detail=detail, plan=None, usage=(), model=MODEL,
         num_turns=1,
-    )  # type: ignore[arg-type]  # fmt: skip
+    )  # fmt: skip
     return retry_prompt(BRIEF, ROLES, "the first prompt", refused)
 
 

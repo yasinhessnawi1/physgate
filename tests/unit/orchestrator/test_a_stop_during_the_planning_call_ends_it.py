@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -124,11 +125,11 @@ def test_a_call_that_is_not_waited_for_leaves_nothing_running(
 ) -> None:
     script, pids_file = _binary(tmp_path)
     if ended_by == "an interrupt":
-        real = subprocess.Popen.communicate
+        real: Any = subprocess.Popen.communicate
 
         def interrupted(self: subprocess.Popen[str], *args: object, **_kw: object) -> object:
             with pytest.raises(subprocess.TimeoutExpired):
-                real(self, args[0], timeout=3.0)  # type: ignore[arg-type]
+                real(self, args[0], timeout=3.0)
             raise KeyboardInterrupt
 
         monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)

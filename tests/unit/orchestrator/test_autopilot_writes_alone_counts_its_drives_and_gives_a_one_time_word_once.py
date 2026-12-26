@@ -16,7 +16,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -73,7 +73,7 @@ def test_every_line_the_command_writes_itself_is_refused_while_another_drives(
     rig = _level5(tmp_path / "run")
     log = rig.run_dir / "events.jsonl"
     before = log.read_bytes()
-    writers = {
+    writers: dict[str, Callable[[], object]] = {
         "a decision by rule": autopilot_module._decide(rig.run_dir),
         "the limit's reset": lambda: autopilot_module._resumed(rig.run_dir),
         "a restart's line": lambda: autopilot_module._write(
@@ -109,7 +109,7 @@ def test_a_decision_and_its_line_are_written_under_one_hold(
             free.append(False)
         return []
 
-    monkeypatch.setattr(autopilot_module.autonomy, "decide_open_items", decided)
+    monkeypatch.setattr("physgate.orchestrator.autonomy.decide_open_items", decided)
     autopilot_module._decide(rig.run_dir)()
     assert free == [False]
     # And given back after.
@@ -125,7 +125,7 @@ def test_a_restart_s_own_line_is_not_written_beside_another_driver(
     rig = _level5(tmp_path / "run")
     log = rig.run_dir / "events.jsonl"
     before = log.read_bytes()
-    monkeypatch.setattr(autopilot_module.autonomy, "owed_restarts", lambda *_a: ["s2"])
+    monkeypatch.setattr("physgate.orchestrator.autonomy.owed_restarts", lambda *_a: ["s2"])
 
     def restart_role(*_args: object, **_given: object) -> object:
         if ended == "refused":
@@ -230,13 +230,12 @@ def test_the_word_of_a_replaced_credential_is_given_until_a_drive_resumed_the_ru
     rig = _level5(tmp_path / "run")
     monkeypatch.setattr(autopilot_module, "limit_wait", lambda *a, **k: None)
     given: list[list[str]] = []
-    real = autopilot_module.read_events
     line = Resumed.model_construct()  # type: ignore[call-arg]
     monkeypatch.setattr(
         autopilot_module,
         "read_events",
         # An earlier resume stands in the log from the start: it took no word of this command's.
-        lambda path: [*real(path), line, *([line] if resumed and given else [])],
+        lambda path: [*read_events(path), line, *([line] if resumed and given else [])],
     )
 
     def main(argv: Sequence[str]) -> int:
