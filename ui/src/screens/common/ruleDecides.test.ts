@@ -7,7 +7,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { type RunEvent, runEvent, RULES_SIGN_AS, unapprovedModules } from "../../api/events";
+import {
+  type RunEvent,
+  runEvent,
+  ruleTookEffect,
+  RULES_SIGN_AS,
+  unapprovedModules,
+} from "../../api/events";
 import type { ModuleCompletion, RunStatus } from "../../api/run";
 import served from "../../api/served/events-level5.json";
 import { endSentence, standingOf } from "../../words/standing";
@@ -59,6 +65,25 @@ describe("the modules a rule accepted with no review that passed", () => {
     expect(unapprovedModules(other)).toEqual([]);
     const none = changed((e) => (e.kind === "decision_taken" ? null : e));
     expect(unapprovedModules(none)).toEqual([]);
+  });
+});
+
+describe("whether a rule's line took effect", () => {
+  it("is held to the decision's own verb, not to who signed it alone", () => {
+    const chose = changed((e) => (e.kind === "decision_taken" ? { ...e, verb: "choose" } : e));
+    expect(unapprovedModules(chose)).toEqual([]);
+  });
+
+  it("a rejection must name the rule: one that names another rule was not this one's", () => {
+    const first = LOG.find((e) => e.kind === "rule_applied" && e.rule === "ended_to_restart");
+    if (first?.kind !== "rule_applied") throw new Error("the log holds a rule's rejection");
+    expect(ruleTookEffect(LOG, first)).toBe(true);
+    const other = changed((e) =>
+      e.kind === "decision_taken" && e.itemId === first.itemId
+        ? { ...e, note: "level 5 rule: ended_unmerged" }
+        : e,
+    );
+    expect(ruleTookEffect(other, first)).toBe(false);
   });
 });
 
@@ -123,6 +148,17 @@ describe("the timeline of a run in which rules decide", () => {
       sentences(log).filter((s) => s.includes("fixed rule of the run's decision")),
     ).toHaveLength(2);
     expect(sentences(log).join("\n")).toContain("by a fixed rule of the run: restart 1");
+  });
+
+  it("a rule's decision has one row, the rule's own", () => {
+    expect(sentences(LOG).filter((s) => s.startsWith("The run took"))).toEqual([]);
+  });
+
+  it("an item no one has decided yet is not said to be a person's to decide", () => {
+    const first = LOG.findIndex((e) => e.kind === "escalated");
+    const said = sentences(LOG.slice(0, first + 1)).at(-1);
+    expect(said).toContain("Set aside for a decision.");
+    expect(said).not.toContain("person");
   });
 
   it("before the decision is taken, a rule's line does not say that it acted", () => {
