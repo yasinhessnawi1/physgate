@@ -331,7 +331,7 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
             float(brentq(lambda x: float(of(loop(x)[0])), angles[a], angles[b], xtol=1e-15))
             for a, b in zip(turns, ends, strict=True)
         ]
-        return [at for at in found if abs(float(of(loop(at)[0]))) < JUMP and loop(at)[1] < TRUSTED]
+        return [at for at in found if abs(float(of(loop(at)[0]))) < JUMP]
 
     # Where the loop is real and negative: crossing the axis on the way, or at either end, where
     # it is always real.

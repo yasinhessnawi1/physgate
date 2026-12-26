@@ -355,6 +355,26 @@ def test_the_least_margin_of_a_loop_read_in_part_is_called_the_least_of_those_fo
 
 
 @needs_env
+def test_a_crossing_seen_from_both_sides_of_what_was_not_read_is_still_a_margin(
+    control: Client,
+) -> None:
+    # A resonance met three times, near 2 rad a sample. In 60 digits the least gain margin is
+    # 7.99965. The loop turns through the axis within the range that rounding hides.
+    radius, resonance = 0.9999, [1.0]
+    for _ in range(3):
+        one, two = [*resonance, 0.0, 0.0], [0.0, *resonance, 0.0]
+        three = [0.0, 0.0, *resonance]
+        resonance = [
+            a - 2 * radius * math.cos(2) * b + radius**2 * c
+            for a, b, c in zip(one, two, three, strict=True)
+        ]
+    answer = control.call("margins", system=_tf([(1 - radius) ** 3], resonance, 1.0))
+    low, high = answer["not_read_between"][0]["value"]
+    assert low < answer["phase_crossover_frequency"]["value"] < high
+    assert answer["gain_margin"]["value"] == pytest.approx(7.99965, rel=1e-3)
+
+
+@needs_env
 def test_a_gain_margin_at_standstill_is_found(control: Client) -> None:
     # L = -1 / (z - 0.5) is -2 at 0 rad/s, and nowhere else real and negative.
     answer = control.call("margins", system=_tf([-1], [1, -0.5], 0.1))
