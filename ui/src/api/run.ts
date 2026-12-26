@@ -378,6 +378,11 @@ export interface Tokens {
    * above and none of the binary's totals, and whether they were billed is unknown.
    */
   readonly cutShort: Readonly<Record<string, Usage>>;
+  /**
+   * Per attribution, what responses cut off had started with and the figures above count: what
+   * each had written when it was cut is in none.
+   */
+  readonly cutCounted?: Readonly<Record<string, Usage>>;
 }
 
 export function tokens(value: unknown): Tokens {
@@ -389,6 +394,9 @@ export function tokens(value: unknown): Tokens {
     byKind: each(t.by_kind, "tokens by kind"),
     total: usage(t.total),
     cutShort: each(t.not_in_binary_totals_billing_unknown, "the cut-off responses' tokens"),
+    ...(t.cut_short_in_binary_totals === undefined
+      ? {}
+      : { cutCounted: each(t.cut_short_in_binary_totals, "the counted cut-off tokens") }),
   };
 }
 

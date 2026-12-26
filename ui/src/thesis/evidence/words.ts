@@ -49,6 +49,8 @@ export const EVIDENCE_COPY = {
   lowerBoundLine: "A lower bound: some calls were not priced at the rate they paid.",
   cutOff:
     "A response was cut off by a connection error; its tokens are listed separately and the cost shown is a lower bound.",
+  cutCounted:
+    "A response was cut off by a connection error; what it had written by then is in no figure, and the cost shown is a lower bound.",
   reconciliation: "Against what the sessions reported",
   noReconciliation: "No session reported a figure to set the priced calls against.",
   reportedUsd: "Reported by the sessions",
