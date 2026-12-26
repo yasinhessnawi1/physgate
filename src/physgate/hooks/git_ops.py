@@ -226,6 +226,13 @@ _REBASE_CONFIG = re.compile(r"(?<![a-z0-9_-])(pull\.rebase|branch\.(.*\.rebase|a
 _NOT_REBASING = frozenset({"false", "no", "off", "0", "", "never"})
 #: Options and words of ``git config`` that only read or remove a key.
 _CONFIG_ONLY_READS = ("--get", "--get-all", "--get-regexp", "--unset", "--unset-all", "--list")
+#: Options of ``git config`` whose next word is their value, whatever it looks like: in
+#: ``--comment --get pull.rebase true`` the comment is ``--get``, and the key is set (git 2.54).
+_CONFIG_WITH_VALUE = (
+    *("--file", "--blob", "--type", "--default", "--value", "--url", "--comment"),
+)
+#: The sections a renamed section may not become, by the refusal each one's keys would meet.
+_RENAMED_INTO = {"remote": FORCE_PUSH, "push": FORCE_PUSH, "pull": REBASE, "branch": REBASE}
 #: The forbidden long options, each matched spelt out or abbreviated (``_names``).
 _SKIP_HOOKS_LONG = ("--no-verify",)
 _FORCE_PUSH_LONG = (
@@ -349,6 +356,18 @@ def _sets_push_config(assigned: list[str]) -> bool:
     """Whether a ``GIT_CONFIG*`` variable sets a push refspec or mirroring for a remote."""
     return any(
         w.split("=", 1)[0].startswith("GIT_CONFIG") and _PUSH_CONFIG.search(w.lower())
+        for w in assigned
+    )
+
+
+def _sets_rebase_config(assigned: list[str]) -> bool:
+    """Whether a ``GIT_CONFIG*`` variable names a key that makes a pull rebase.
+
+    The key alone is enough: its value stands in a variable of its own, which another command
+    may set.
+    """
+    return any(
+        w.split("=", 1)[0].startswith("GIT_CONFIG") and _REBASE_CONFIG.search(w.lower())
         for w in assigned
     )
 
@@ -489,6 +508,8 @@ def check_command(
         return FORCE_PUSH
     if role and (reason := _role_environment_refusal(assigned)):
         return reason
+    if _sets_rebase_config(assigned):
+        return REBASE
     argv = unwrap(cmd.argv)
     offset = len(cmd.argv) - len(argv)
     if role and seen and _opaque_env(cmd.argv[: offset + 1]):
@@ -531,6 +552,8 @@ def check_command(
         return HOOK_CONFIG
     if sub == "config" and any(_PUSH_CONFIG.search(w.lower()) for w in rest):
         return FORCE_PUSH
+    if sub == "config" and (reason := _renames_a_section(rest)):
+        return reason
     if sub == "commit" and any(_short_cluster_has(sub, f, "n") for f in flags):
         return SKIP_HOOKS
     if sub in _PUSHERS and (
@@ -565,6 +588,7 @@ def _pulls_by_rebasing(globals_: list[str], sub: str, rest: list[str], flags: li
     ``git pull --rebase`` and ``-r`` with any value but a false one; ``pull.rebase``,
     ``branch.<name>.rebase`` and ``branch.autoSetupRebase`` set true, by ``-c`` for any command
     or by ``git config``. Reading or removing such a key, or setting it false, is neither.
+    (A ``GIT_CONFIG*`` variable that names one is refused before: :func:`_sets_rebase_config`.)
     """
     for word in globals_:
         key, eq, value = word.removeprefix("-c").partition("=")
@@ -577,11 +601,45 @@ def _pulls_by_rebasing(globals_: list[str], sub: str, rest: list[str], flags: li
                 return True
             if _short_cluster_has(sub, flag, "r") and _rebases(flag.partition("r")[2] or "true"):
                 return True
-    if sub == "config" and not any(f.split("=", 1)[0] in _CONFIG_ONLY_READS for f in flags):
+    if sub == "config" and not _config_only_reads(rest):
         for key, value in zip(rest, rest[1:], strict=False):
             if _REBASE_CONFIG.fullmatch(key.lower()) and _rebases(value):
                 return True
     return False
+
+
+def _config_only_reads(rest: list[str]) -> bool:
+    """Whether an option of ``git config`` says that it only reads or removes.
+
+    Read as git reads them: up to the first word that is no option, each option's value stepped
+    over. After that word a ``--get`` is the value to set.
+    """
+    words = iter(rest)
+    for word in words:
+        if word == "--" or not word.startswith("-"):
+            return False
+        if word.split("=", 1)[0] in _CONFIG_ONLY_READS:
+            return True
+        attached = "=" in word if word.startswith("--") else not word.endswith("f")
+        if not attached and (not word.startswith("--") or _names(word, _CONFIG_WITH_VALUE)):
+            next(words, None)
+    return False
+
+
+def _renames_a_section(rest: list[str]) -> str | None:
+    """Why a ``git config`` that renames a section is refused, or ``None``.
+
+    A key set in a section of any name comes into force once the section is renamed into the one
+    git reads it in, and neither command names the key.
+    """
+    words = [w.lower() for w in rest]
+    if not _is_a_rename(words):
+        return None
+    return _RENAMED_INTO.get(words[-1].split(".", 1)[0])
+
+
+def _is_a_rename(words: list[str]) -> bool:
+    return any(w == "rename-section" or _names(w, ("--rename-section",)) for w in words)
 
 
 def _rebases(value: str) -> bool:
@@ -641,8 +699,7 @@ def _config_changes_exec(rest: list[str]) -> bool:
     words = [w.lower() for w in rest]
     if any(_EXEC_CONFIG.search(w) or w in ("alias", "include", "includeif") for w in words):
         return True
-    renames = any(w in ("rename-section", "--rename-section") for w in words)
-    return renames and any(w.split(".", 1)[0] == "core" for w in words)
+    return _is_a_rename(words) and any(w.split(".", 1)[0] == "core" for w in words)
 
 
 def _found_in(cmd: SimpleCommand, position: str) -> list[tuple[SimpleCommand, str]]:
