@@ -185,8 +185,8 @@
   {
     "name": "a_halted_try_is_priced_at_another_role_s_reviewer",
     "file": "src/physgate/evaluation/observe/cost.py",
-    "old": "                return config.models.reviewers[role]\n",
-    "new": "                return max(config.models.reviewers.values())\n",
+    "old": "                return config.models.reviewers[role]\n            msg = \"the log does not say which role a halted review was for, and reviewers differ\"\n",
+    "new": "                return max(config.models.reviewers.values())\n            msg = \"the log does not say which role a halted review was for, and reviewers differ\"\n",
     "tests": [
       "tests/unit/orchestrator/test_a_review_try_a_halt_ended_is_priced_at_its_role_s_reviewer_in_a_log_of_any_age.py"
     ],
