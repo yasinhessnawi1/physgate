@@ -10,6 +10,7 @@ written outside the interview's own folder.
 - :mod:`.actions`: the actions the model may answer with, each a closed, bounded form.
 - :mod:`.schema`: the schema the binary holds an answer to, made from those forms.
 - :mod:`.call`: one call of the model, what it is sent and what is taken from its stream.
+- :mod:`.read_back`: a person's words shown with the numbers read in them, before they are sent.
 - :mod:`.start`: a request to start a run on the frozen brief: checked, and refused for now.
 - :mod:`.cli`: the command.
 

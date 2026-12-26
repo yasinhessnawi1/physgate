@@ -239,6 +239,11 @@ def figures(text: str) -> tuple[Figure, ...]:
     return tuple(shown)
 
 
+def figure_places(text: str) -> tuple[tuple[int, int], ...]:
+    """Where the number of each figure of ``text`` stands, one place for each of :func:`figures`."""
+    return tuple(match.span("number") for match in _FIGURE.finditer(_blanked(text)))
+
+
 @dataclass(frozen=True)
 class Criterion:
     """One acceptance criterion: its number, its statement and the parts of its source."""

@@ -13,6 +13,17 @@ refuses it; the model carries out nothing and has no tool.
 - ``/start SHA256``: ask that a run be started on the frozen brief (:mod:`.start`).
 - ``/end``: end the interview. The end of the input ends it too.
 
+With ``--read-back`` a line is not sent as it is typed: it waits, joined by a space to the words
+already waiting, and all of them are shown with each number the brief's check will read in them
+(:mod:`.read_back`). Then there are two more:
+
+- ``/send``: record and send exactly the waiting words, as one message.
+- ``/again``: drop them. Nothing of them is recorded.
+
+While words wait, a confirmation and a start are refused, and an end drops the words: nothing but
+``/send`` sends them. It shows what the brief's check will read; it does not say the numbers are
+right.
+
 Any other line that begins with ``/`` is refused and sent nowhere, so a mistyped command is
 never a message. A confirmation and a start are read from the person's own input and from
 nowhere else: the model can ask for a start, and only the person's line makes one.
@@ -98,6 +109,7 @@ from physgate.collaborator.actions import (
     RequestStart,
     parse,
 )
+from physgate.collaborator.read_back import shown_back
 from physgate.collaborator.record import (
     MAX_MESSAGE,
     MAX_REASON,
@@ -164,6 +176,9 @@ DEFAULT_COLUMNS = 80
 #: What ends a line of the command's that was cut to fit the terminal.
 _CUT = "…"
 CONFIRM, START, END = "/confirm", "/start", "/end"
+#: The two more there are with ``--read-back``, and what the record's first line then says.
+SEND, AGAIN = "/send", "/again"
+READ_BACK = "each message shown with its values and sent by the person"
 #: What a person does after an interview stopped on a canary.
 CANARY_SEEN = (
     "this interview was stopped because a canary showed: text marked as held-out material or "
@@ -544,6 +559,10 @@ class Interview:
     say: Say
     #: The status the interview ended with, once it has: ``None`` while it goes on.
     ended: int | None = None
+    #: Whether a message waits, shown with what is read in it, until the person sends it.
+    read_back: bool = False
+    #: The words that wait, and are neither recorded nor sent; empty where none do.
+    waiting: str = ""
 
     @property
     def record(self) -> Path:
@@ -605,6 +624,7 @@ class Interview:
 
     def ended_by_its_input(self) -> None:
         """End the interview because the person's input ended: the harness's line, not theirs."""
+        self._drop()
         self._by_the_harness("end", "carried_out", "the person's input ended")
         self.ended = 0
 
@@ -621,7 +641,17 @@ class Interview:
             self.say(f"[not recorded, not sent] {why}")
             return
         word, _, rest = text.strip().partition(" ")
-        if word == END and not rest:
+        if self.read_back and word in (SEND, AGAIN) and not rest:
+            if not self.waiting:
+                self.say("[not sent] no words are waiting")
+            elif word == SEND:
+                self._send()
+            else:
+                self._drop()
+        elif self.waiting and word in (CONFIRM, START):
+            self.say(f"[not recorded, not sent] words are waiting: {SEND} or {AGAIN} first")
+        elif word == END and not rest:
+            self._drop()
             self._by_the_person("end")
             self._by_the_harness("end", "carried_out")
             self.ended = 0
@@ -636,10 +666,47 @@ class Interview:
                 self._by_the_person("start", brief_sha256=digest)
                 self._start(digest)
         elif word.startswith("/"):
-            self.say(f"[not recorded, not sent] the commands are {CONFIRM}, {START} and {END}")
+            known = f"{CONFIRM}, {START} and {END}"
+            if self.read_back:
+                known = f"{SEND}, {AGAIN}, {known}"
+            self.say(f"[not recorded, not sent] the commands are {known}")
+        elif self.read_back:
+            self._wait(text)
         else:
-            self._by_the_person("message", text=text, text_sha256=sha256_of(text))
-            self._turn()
+            self._message(text)
+
+    def _message(self, text: str) -> None:
+        """Record ``text`` as the person's message and send it."""
+        self._by_the_person("message", text=text, text_sha256=sha256_of(text))
+        self._turn()
+
+    def _wait(self, text: str) -> None:
+        """Add ``text`` to the waiting words and show them all with what is read in them."""
+        joined = f"{self.waiting} {text.strip()}".strip()
+        if len(joined) > MAX_MESSAGE:
+            self.say(
+                f"[not added] the words together are over {MAX_MESSAGE} characters: "
+                f"{SEND} or {AGAIN}"
+            )
+            return
+        self.waiting = joined
+        for line in shown_back(joined):
+            self.say(line)
+        self.say(
+            f"[not sent] {SEND} sends exactly these words, {AGAIN} drops them, another line "
+            "adds to them"
+        )
+
+    def _send(self) -> None:
+        """Send the waiting words as one message; they wait no more, whatever the call does."""
+        text, self.waiting = self.waiting, ""
+        self._message(text)
+
+    def _drop(self) -> None:
+        """Drop the waiting words, if any: nothing of them is recorded."""
+        if self.waiting:
+            self.waiting = ""
+            self.say("[dropped, not sent] the waiting words were dropped")
 
     def _freeze(self, digest: str) -> None:
         """Freeze the proposal the person confirmed, if it is still the bytes that were proposed.
@@ -1097,7 +1164,16 @@ def _held(
         listed(folder)
     except OSError as exc:
         return _fail(str(exc) or "the interview's folder cannot be made")
-    held = Interview(folder, args.operator, settings, credential, base_url, check, say)
+    held = Interview(
+        folder,
+        args.operator,
+        settings,
+        credential,
+        base_url,
+        check,
+        say,
+        read_back=args.read_back,
+    )
     uncleared = 0
     try:
         # Each call puts the credential on disk while it runs. The folder's lock is held, so no
@@ -1128,11 +1204,17 @@ def _held(
                         "held_out_canaries": Quantity(value=len(check.held_out), unit="1"),
                         "held_out": HELD_OUT_NONE if args.nothing_held_out else HELD_OUT_NAMED,
                         "review_canaries": Quantity(value=len(check.review_material), unit="1"),
+                        **({"read_back": READ_BACK} if args.read_back else {}),
                     },
                 )
                 say(
                     f"interview {folder.name} with {args.operator}; write to the model, or "
                     f"{CONFIRM} SHA256, {START} SHA256, {END}"
+                    + (
+                        f"; your words wait until {SEND} sends them or {AGAIN} drops them"
+                        if args.read_back
+                        else ""
+                    )
                 )
                 if args.nothing_held_out:
                     say(f"[{HELD_OUT_NONE}] no held-out canary is looked for in this interview")
@@ -1217,6 +1299,13 @@ def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private su
         help=(
             "the run holds nothing out: allowed only when the parameters name no held-out root "
             "and no held-out canary, and recorded in the interview's record"
+        ),
+    )
+    made.add_argument(
+        "--read-back",
+        action="store_true",
+        help=(
+            f"show each message with the numbers read in it, and send it only when you type {SEND}"
         ),
     )
     made.set_defaults(func=_intake)

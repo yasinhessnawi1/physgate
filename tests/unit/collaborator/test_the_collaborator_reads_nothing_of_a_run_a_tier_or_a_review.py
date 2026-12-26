@@ -31,6 +31,7 @@ ALLOWED = {
     "physgate.collaborator": "itself",
     "physgate.collaborator.actions": "itself",
     "physgate.collaborator.call": "itself",
+    "physgate.collaborator.read_back": "itself",
     "physgate.collaborator.record": "itself",
     "physgate.collaborator.schema": "itself",
     "physgate.collaborator.start": "itself",
