@@ -206,6 +206,18 @@ describe("the timeline of a run in which rules decide", () => {
     expect(said.filter((s) => s.includes("fixed rule of the run made"))).toEqual([]);
   });
 
+  it("an item sent to be decided names the queue until someone has decided it", () => {
+    const raised = runEvent({
+      seq: 900,
+      ts: "2026-12-01T12:00:00.000000Z",
+      kind: "contract_item_raised",
+      item_id: "c1",
+    });
+    expect(rowsOf([...LOG, raised], MODELS).at(-1)?.sentence).toBe(
+      "A failed contract between design areas was sent to the decision queue",
+    );
+  });
+
   it("a person's own decision in it is still told as a person's", () => {
     const signed = changed((e) =>
       e.kind === "rule_applied"

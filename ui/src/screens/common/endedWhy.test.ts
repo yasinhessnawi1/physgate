@@ -43,11 +43,13 @@ describe("a run that only records decisions", () => {
     expect(runEndWords(end)).toContain("the plan did not pass its review");
   });
 
-  it("does not give the gate as the reason where it only watched: there it ends nothing", () => {
-    const watched: RunEvent = { ...GATE_FAILED, mode: "observe" };
-    const end = runEnd([watched], 1, recorded.completion, recordedEnd(recorded));
-    expect(standingOf(recorded, end).sentence).toMatch(/^Ended: this run recorded its decisions/);
-    expect(runEndWords(end)).toMatch(/^Ended · decisions recorded/);
+  it("does not give the gate as the reason where it only watched, or its mode is not known", () => {
+    for (const mode of ["observe", "a later mode"]) {
+      const watched: RunEvent = { ...GATE_FAILED, mode };
+      const end = runEnd([watched], 1, recorded.completion, recordedEnd(recorded));
+      expect(standingOf(recorded, end).sentence).toMatch(/^Ended: this run recorded its decisions/);
+      expect(runEndWords(end)).toMatch(/^Ended · decisions recorded/);
+    }
   });
 
   it("does not say that nothing was started once a decision that acts let the plan go", () => {

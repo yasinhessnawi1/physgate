@@ -49,8 +49,8 @@ export type RunEnd = ByRules &
         /** How many subtasks the decomposition announced, or ``null`` when no such line exists. */
         readonly announced: number | null;
         readonly gate: IntegrationGate;
-        /** Whether the gate only watched the whole design: its failure then ended nothing. */
-        readonly gateWatched?: boolean;
+        /** Whether the gate was on for the whole design: only then does its failure end a run. */
+        readonly gateOn?: boolean;
         /** Subtasks the log set aside for a person. */
         readonly setAside: number;
         /**
@@ -190,9 +190,7 @@ export function runEnd(
     planned: planned.size,
     announced: count,
     gate,
-    ...(ran?.kind === "integration_gate_ran" && ran.mode === "observe"
-      ? { gateWatched: true }
-      : {}),
+    ...(ran?.kind === "integration_gate_ran" && ran.mode === "on" ? { gateOn: true } : {}),
     setAside: setAside.size,
     recorded,
     unsigned,
@@ -203,7 +201,7 @@ export function runEnd(
 
 /** Whether a run that only recorded its decisions ended on the gate's failure on the whole design. */
 export function gateEndedIt(end: Extract<RunEnd, { kind: "ended" }>): boolean {
-  return end.gate === "not-pass" && end.gateWatched !== true;
+  return end.gate === "not-pass" && end.gateOn === true;
 }
 
 /** The words for the run list's "where it stands" column, with any unapproved module named. */

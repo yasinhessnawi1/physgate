@@ -78,8 +78,8 @@ export const PARTS_COPY = {
   unchecked:
     "The physics gate's catalogue does not list this exact name. Where the name's ending says what " +
     "kind of quantity it is, a unit of another kind is refused when you record it, and the gate " +
-    "sometimes checks the range. For any other name a unit that does not fit stops nothing: the " +
-    "value is recorded as unchecked.",
+    "sometimes checks the range. For any other name, any unit the gate can read is taken, and " +
+    "the value is recorded as unchecked.",
   next:
     "Every part is decided. The run takes up your decisions when it goes on, or when it is " +
     "resumed if it is not going now: it writes what you stated into the design, and the " +
