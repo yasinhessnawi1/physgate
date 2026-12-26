@@ -225,7 +225,11 @@ def test_a_file_changed_behind_the_link_hides_nothing(root: Path) -> None:
     (root / GATE).write_text("CHECK = False\n")
     settings.write_text("forged\n")
     told = sentinel.MOVED_BEHIND_A_LINK.format(paths=above)
-    assert _check(root, config) == told
+    try:
+        said = _check(root, config)
+    except OSError as error:
+        pytest.fail(f"the link is not named: {error}")
+    assert said == told
     assert settings.read_text() == "{}\n"
     assert _decisions(config) == [
         ("put back", [str(settings)]),
