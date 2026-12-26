@@ -51,7 +51,15 @@ short by. The line, with what it found named, is printed and appended either way
 Only a run that is over is appended: one that waits, or halted where a resume or a person may
 still take it on, is refused with `--append`, since a trend holds one line per run, and printed
 without it. A run whose halt nothing can lift (a failed plan call, a full disk, an incident no
-command resolves) is over, unless a session it started has no end on the log.
+command resolves) is over, unless a session it started has no end on the log. A plan the
+account's usage limit stopped is refused too: it is made again when the limit resets.
+
+The trend knows a run by its configuration, not by its directory. So once a run whose plan
+failed is on a trend, a run made again with the same `--run-id` and inputs is refused there as
+the same run: give it a new run id. Whether a person may still take a halted run on is asked of
+its log alone. So a run halted on an incident a person may resolve stays refused, even where
+`physgate incident resolve` refuses it too, because its stream or its policy limits were changed
+or lost since, or cannot be shown.
 
 ## Reproduction
 

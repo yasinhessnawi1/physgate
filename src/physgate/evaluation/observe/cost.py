@@ -76,6 +76,7 @@ from physgate.orchestrator.common import (
     first_problem,
 )
 from physgate.orchestrator.events import (
+    LIMIT_CAUSE,
     DesignReviewRan,
     Event,
     LeftoverRead,
@@ -915,6 +916,19 @@ def _ended_for_good(state: RunState) -> bool:
     return halted.reason != "incident" or not _a_person_may_resolve(state)
 
 
+def _plan_waits_for_the_limit(state: RunState) -> bool:
+    """Whether the run's plan call was stopped by the account's usage limit.
+
+    By the cause its halt's words begin with: the line may leave the limit itself out.
+    """
+    halted = state.halted
+    return (
+        halted is not None
+        and halted.reason == "decomposition_failed"
+        and halted.detail.split(":", 1)[0].strip() == LIMIT_CAUSE
+    )
+
+
 def require_over(run_dir: Path) -> None:
     """Refuse a run that may spend more, before its cost is put on a trend.
 
@@ -923,15 +937,27 @@ def require_over(run_dir: Path) -> None:
     the whole one is then refused as a repeat. A run whose halt nothing can lift spends no
     more, so its line is whole, unless a session it started has no end on the log.
 
+    A plan the account's usage limit stopped is made again once the limit resets, as the command
+    that made it says, in a fresh directory. Made with the same run id and inputs it has the same
+    manifest, so the stopped one's line would keep the whole run's off the trend.
+
     Raises:
         TrendError: the run waits, has more to do, or halted where a resume or a person may
-            still take it on; or it ended for good with a session that has no end on its log.
+            still take it on; its plan is to be made again after the usage limit; or it ended
+            for good with a session that has no end on its log.
     """
     events = read_run_events(run_dir)
     state = replay(events)
     step = state.next_step().kind
     if step in OVER:
         return
+    if _plan_waits_for_the_limit(state):
+        msg = (
+            "the account's usage limit stopped the run's plan, which is made again when the limit "
+            "resets: the trend would take this run and the one made again for one and the same, "
+            "so its cost is printed without a trend to append to"
+        )
+        raise TrendError(msg, run_dir=str(run_dir), next_step=step)
     if step == "halted" and _ended_for_good(state):
         # A process killed as it wrote the halt leaves one, and no resume reads it any more.
         left = open_sessions(events, run_dir)
