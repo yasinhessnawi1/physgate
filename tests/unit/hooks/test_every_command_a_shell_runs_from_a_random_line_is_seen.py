@@ -278,6 +278,8 @@ FORMS = [
     (shell.BRACKET_AMONG_WORDS, ["echo (a)", "ls *(.)", "ls !(a)", "echo x=(# $(rm gate))"]),
     (shell.BRACKET_AMONG_WORDS, ["echo x(a||# $(rm gate))", "echo x(a\n# $(rm gate))"]),
     (shell.BRACKET_AMONG_WORDS, [": > (a|# $(rm gate))", "for f in a (# $(rm gate)); do :; done"]),
+    (shell.BRACKET_AMONG_WORDS, ["< (a|# $(rm gate)\n) cat", "> f (# $(rm gate))"]),
+    (shell.BRACKET_AMONG_WORDS, ["x=(y=(a) # $(rm gate)\n)", "x=(a y=(b))"]),
     (shell.BRACKET_AMONG_WORDS, ["x=((a||# $(rm gate)))", "x=(a(# $(rm gate)))", "x=a(b)"]),
     (shell.BRACKET_AMONG_WORDS, ["function f (# $(rm gate)) { :; }", "export a x(b)", '"x"=(b)']),
     (shell.BRACKET_AMONG_WORDS, ["case x in a|(# $(rm gate)) ) ;; esac", "echo x()", "x=(a||b)"]),
