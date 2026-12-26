@@ -70,6 +70,7 @@ from physgate.orchestrator.events import (
     Halted,
     Incident,
     InfraRetryScheduled,
+    IntegrationGateRan,
     RunStarted,
     SessionEnded,
     SessionSpawned,
@@ -425,6 +426,24 @@ def sign_offs_open_to_decide(state: RunState) -> list[str]:
     ]
 
 
+def ended_on_failed_gate(state: RunState) -> bool:
+    """The run ended because its whole design failed the gate, and nothing open in it can act.
+
+    A decision on the failure's own item is recorded only, whichever it is, so the run is over
+    before that item is decided and after. False while a person may still sign a module, or
+    decide a failed contract's item: a decision there acts.
+    """
+    ran = state.integration
+    return (
+        state.next_step().kind == "escalated"
+        and isinstance(ran, IntegrationGateRan)
+        and ran.result.verdict == "fail"
+        and ran.result.mode == "on"
+        and not sign_offs_open_to_decide(state)
+        and not (state.acts and any(state.undecided(item) for item in state.contract_items))
+    )
+
+
 def _silence_bound(last: object, bounds: RunBounds) -> float | None:
     """The longest a living run goes without a line after ``last``, in seconds, or ``None``.
 
@@ -503,6 +522,8 @@ def status(context: Context, params: Mapping[str, str]) -> Response:
             # Whether an escalated end is for those sign-offs alone: false where the integration
             # call failed and its item is open to a person as well.
             "ends_on_sign_offs_alone": state.ends_on_sign_offs_alone(),
+            # Whether it ended for the failed gate with nothing open that can act: it waits on no one.
+            "ended_on_failed_gate": ended_on_failed_gate(state),
             "waiting": [s for s in state.order if state.subtasks[s].status == "waiting"],
             # Each subtask that never ran, or whose ordered retry never ran, where the run ended as
             # ``unrun`` or escalated for a sign-off owed: why, and the readers that merged without
