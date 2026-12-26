@@ -162,7 +162,7 @@ def add_parser(subparsers: Any) -> None:
 
 
 @contextlib.contextmanager
-def _nobody_drives(run_dir: Path) -> Iterator[None]:
+def nobody_drives(run_dir: Path) -> Iterator[None]:
     """Inside, no command drives the run: a run that goes on has no guide to write yet.
 
     Raises:
@@ -297,7 +297,7 @@ def write(
         simulation = (
             None if args.simulation_report is None else read_simulation(args.simulation_report)
         )
-        with _nobody_drives(run_dir), _alone(run_dir):
+        with nobody_drives(run_dir), _alone(run_dir):
             _ready_to_write(args, run_dir, folder, claimed)
             work, log, config = _run_of(run_dir)
             unfinished = ended(log, work.commit).status.state == "unfinished"

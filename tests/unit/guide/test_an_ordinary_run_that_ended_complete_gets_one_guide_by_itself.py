@@ -9,6 +9,8 @@ it. The AI is a scripted session, or a stand-in program that is never a model.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
+import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +32,7 @@ from physgate.build.guide.progress import GONE, STATUS_FILE, Progress, as_seen, 
 from physgate.build.guide.writer import after_run, cli
 from physgate.build.guide.writer.call import CALLS_DIR, TIME_S
 from physgate.build.guide.writer.folder_in import now_utc, tell
+from physgate.build.guide.writer.status import Ended
 from physgate.collaborator import call as one_turn
 from physgate.orchestrator import cli as orchestrator_cli
 from physgate.orchestrator.autopilot import STOPS_FILE
@@ -141,6 +144,30 @@ def test_a_run_whose_log_does_not_say_that_the_design_passed_gets_none(tmp_path:
 
 
 @pytest.mark.parametrize(
+    ("state", "wanted"),
+    [("finished", 1), ("finished_with_open_points", 1), ("unfinished", 0)],
+)
+def test_a_design_that_is_whole_gets_its_guide_also_with_open_points(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str, wanted: int
+) -> None:
+    run_dir = _run(tmp_path)
+    real = after_run.ended
+
+    def ended(log: bytes, commit: str) -> Ended:
+        found = real(log, commit)
+        status = found.status.model_copy(update={"state": state})
+        return dataclasses.replace(found, status=status)
+
+    monkeypatch.setattr(after_run, "ended", ended)
+    assert len(_after(run_dir).given) == wanted
+
+
+@pytest.mark.parametrize("name", ["decompose", "restart-role", "queue"])
+def test_no_other_command_asks_for_one(tmp_path: Path, name: str) -> None:
+    assert _after(_run(tmp_path), name).given == []
+
+
+@pytest.mark.parametrize(
     "marked",
     [
         {"reportable": True},
@@ -202,6 +229,27 @@ def test_a_choice_that_cannot_be_read_is_a_no(tmp_path: Path, held: str) -> None
     else:
         (run_dir / after_run.CHOICE).write_text(held)
     assert _after(run_dir).given == []
+
+
+def test_a_choice_is_never_written_into_a_run_that_another_command_drives(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    before = _bytes(run_dir)
+    fd = os.open(run_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        after_run.choose(run_dir, wanted=False)
+        assert _bytes(run_dir) == before
+    finally:
+        os.close(fd)
+    after_run.choose(run_dir, wanted=False)
+    assert after_run.chosen(run_dir) is False
+
+
+def test_a_choice_is_never_written_into_a_measured_run(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path, gate_mode="observe")
+    before = _bytes(run_dir)
+    after_run.choose(run_dir, wanted=False)
+    assert _bytes(run_dir) == before
 
 
 # -- one for each run ----------------------------------------------------------------------------
@@ -316,10 +364,12 @@ def test_a_process_that_cannot_be_started_is_said_and_is_none_of_the_run_s(
     def broken(*_: object) -> int:
         raise OSError("no process can be made")
 
+    reached = False
     try:
         after_run.after(run_dir, "run", 0, begin=broken, home=tmp_path)
     except OSError:
-        pytest.fail("the run's command was reached by what went wrong")
+        reached = True
+    assert not reached, "the run's command was reached by what went wrong"
     assert _status(run_dir).failed[0].why == (after_run.WHY["not_started"],)
     assert "no process can be made" in json.loads(capsys.readouterr().err)["why"]
 
@@ -333,6 +383,25 @@ def test_where_no_work_folder_will_do_the_page_says_so(tmp_path: Path) -> None:
     assert begun.given == []
     assert _status(run_dir).failed[0].why == (after_run.WHY["no_place"],)
     assert not (run_dir.parent / after_run.WORK).exists()
+
+
+@pytest.mark.parametrize("wrong", ["a run lies there", "a link", "another disk"])
+def test_a_work_folder_of_the_wrong_kind_is_not_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wrong: str
+) -> None:
+    run_dir = _run(tmp_path)
+    first = tmp_path.resolve() / after_run.WORK
+    if wrong == "a run lies there":
+        (first / "other").mkdir(parents=True)
+        (first / "other" / "run.json").write_text("{}")
+    elif wrong == "a link":
+        (tmp_path / "elsewhere").mkdir()
+        first.symlink_to(tmp_path / "elsewhere")
+    else:
+        monkeypatch.setattr(after_run, "same_disk", lambda _run, where: where != first)
+    # The next place is taken: the one in the home folder.
+    ((_, folder, _),) = _after(run_dir).given
+    assert folder.parent == tmp_path.resolve() / "home" / after_run.WORK
 
 
 def test_no_report_is_named_and_the_seed_is_the_run_s(tmp_path: Path) -> None:
@@ -473,13 +542,17 @@ def test_the_run_s_command_ends_while_its_writer_works_and_no_login_is_left(tmp_
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "CLAUDE"))}
     env |= {"PHYSGATE_CLAUDE_BIN": str(binary), "CLAUDE_CODE_OAUTH_TOKEN": DUMMY}
     # Both streams are read to their end: a writer that held one would keep this waiting.
+    done = None
     try:
         done = subprocess.run(
             [sys.executable, "-c", _ENDS, str(run_dir), str(tmp_path)],
             env=env, capture_output=True, text=True, timeout=60, check=False,
         )  # fmt: skip
-    except subprocess.TimeoutExpired:
-        pytest.fail("the run's command waited for its writer")
+    except subprocess.TimeoutExpired as exc:
+        # Its line says which process still works: that one is not left behind.
+        line = next(one for one in (exc.stderr or b"").splitlines() if b'"pid"' in one)
+        os.kill(json.loads(line)["pid"], signal.SIGTERM)
+    assert done is not None, "the run's command waited for its writer"
     assert (done.returncode, done.stdout) == (0, "the result\n"), done.stderr
     said = json.loads(done.stderr)
     pid, work = said["pid"], Path(said["work"])

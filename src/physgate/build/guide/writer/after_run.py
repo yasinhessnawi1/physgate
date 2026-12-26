@@ -93,14 +93,18 @@ class _Choice(BaseModel):
 def choose(run_dir: Path, wanted: bool | None) -> None:  # noqa: FBT001 - the option's own value
     """Keep the person's yes or no in the run's folder, where one was given and there is a run.
 
-    Never raises: the run goes on where it cannot be kept, which is said on the error stream.
+    Nothing is written into a run that another command drives, which refuses this one, nor into
+    one that is measured, which gets no guide whatever is said. Never raises: the run goes on where
+    the choice cannot be kept, which is said on the error stream.
     """
     try:
-        if wanted is None or not (run_dir / cli.CONFIG).is_file():
+        config = run_dir / cli.CONFIG
+        if wanted is None or not config.is_file() or measured(load_run_config(config)):
             return
         choice = _Choice(schema_version=1, kind="build_guide_choice", wanted=wanted)
-        write_whole(run_dir / CHOICE, (choice.model_dump_json() + "\n").encode("utf-8"))
-    except OSError as exc:
+        with cli.nobody_drives(run_dir):
+            write_whole(run_dir / CHOICE, (choice.model_dump_json() + "\n").encode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - none of it is the run's
         said = {"build_guide": "the choice holds for this command alone", "why": str(exc)}
         print(json.dumps(said, sort_keys=True), file=sys.stderr)
 
