@@ -1737,6 +1737,10 @@ class FindsRechecked(_Event):
     surfaced: tuple[NonEmptyStr, ...] = ()
 
 
+#: Who decides at level 5: the name every rule's decision is written under, and no person's.
+LEVEL5_BY = "no person signed (level 5)"
+
+
 class RuleApplied(_Event):
     """A fixed rule of a run at level 5 applied where a person decides at level 4.
 

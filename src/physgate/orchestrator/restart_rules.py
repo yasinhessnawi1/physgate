@@ -11,7 +11,7 @@ The same rules serve replay, which refuses a restart line they do not allow, and
 which proposes one: what is refused here is refused in both. Three moments are allowed:
 
 - A: the module ended unmerged and sizing's closing pass has not been dispatched;
-- B: as A, but the closing pass already ended, merged or not: its follow-up record is scoped to
+- B: as A, but the closing pass already ended, merged or rejected: its follow-up record is scoped to
   its successor;
 - C: as B, and the integration call was skipped because the design was incomplete: the call is
   taken back, and made again once the design is complete.
@@ -19,9 +19,16 @@ which proposes one: what is refused here is refused in both. Three moments are a
 Refused always: a module that merged at any attempt, or after the integration call ran or
 integration's subtask was dispatched (restarting those is designed, not built: everything that
 depends on the merged module would have to run again); sizing's closing pass, and its first pass
-but in the one case below; integration's own subtask; a subtask that has not ended, or waits on a
-person's decision; a closing pass that is running or waits on a person; a run whose first line
-allows no restart; and a module past its allowance.
+but in the one case below; integration's own subtask; a subtask that has not ended; a closing
+pass that is running, waits on a person, or whose item was decided without effect; a run whose
+first line allows no restart; and a module past its allowance.
+
+A module has ended without a merge by one rule, which the waits of readers and builders ask too
+(:func:`~physgate.orchestrator.producer_wait.ended_unmerged`): it is rejected, or its item was
+decided and the decision took no effect. Of the second kind only one may be restarted: a person's
+approve that was only recorded, once no hold on the record waits for the module any more
+(:func:`waited_for_by`). An open item, a decision held for an operator, a decision of another
+verb and one a fixed rule wrote leave it refused.
 
 Every module reads what sizing's first pass sizes, so it is restarted only where nothing after it
 has run. In a run whose first line names the sizing hold (``sizing_restart: hold``), a first pass
@@ -37,11 +44,13 @@ import json
 from typing import TYPE_CHECKING
 
 from physgate.orchestrator.events import (
+    LEVEL5_BY,
     ClosedHold,
     DecisionTaken,
     IntegrationGateRan,
     IntegrationGateSkipped,
 )
+from physgate.orchestrator.producer_wait import ended_unmerged
 
 if TYPE_CHECKING:
     from physgate.orchestrator.protocols import StatedAssumption
@@ -229,6 +238,57 @@ def holds_to_close(state: RunState, replaced: set[str]) -> tuple[ClosedHold, ...
     )
 
 
+def _recorded_only(state: RunState, subtask_id: str) -> DecisionTaken | None:
+    """The decision that ended ``subtask_id`` without taking effect; ``None`` if none did."""
+    sub = state.subtasks[subtask_id]
+    if sub.status != "escalated" or not ended_unmerged(state, subtask_id):
+        return None
+    return state.taken.get(sub.queue_item or "")
+
+
+def _persons_approve(taken: DecisionTaken) -> bool:
+    """Whether ``taken`` is an approve, and a person's: not one a fixed rule of the run wrote."""
+    return taken.verb == "approve" and taken.resolved_by != LEVEL5_BY
+
+
+def waited_for_by(state: RunState, subtask_id: str) -> list[str]:
+    """The subtasks the record still holds back for ``subtask_id``, which has ended; sorted.
+
+    A reader whose hold on it is not let go, and a builder whose hold does not yet say that its
+    designer ended without a merge. The run writes either line where it next goes on. A builder
+    whose hold says so is held for good and waits for nothing: a restart closes that hold.
+    """
+    readers = {r for r, producer in state.producer_waits.open if producer == subtask_id}
+    builders = {
+        b
+        for (b, designer), held in state.design_waits.open.items()
+        if designer == subtask_id and held.why != "ended_unmerged"
+    }
+    return sorted(readers | builders)
+
+
+def _why_not_ended(state: RunState, subtask_id: str) -> str | None:
+    """Why ``subtask_id`` has not ended so that it may be restarted; ``None`` where it has."""
+    sub = state.subtasks[subtask_id]
+    if sub.status == "rejected":
+        return None
+    taken = _recorded_only(state, subtask_id)
+    if taken is None:
+        return _NOT_ENDED.get(sub.status, f"it is {sub.status}")
+    if not _persons_approve(taken):
+        return (
+            "the decision on its item was recorded and took no effect: of such decisions only a "
+            "person's approve lets a module be restarted"
+        )
+    waiting = waited_for_by(state, subtask_id)
+    if waiting:
+        return (
+            "a person's approve of its item was only recorded, and the record still holds "
+            f"{', '.join(waiting)} for it: resume the run first"
+        )
+    return None
+
+
 def refusal(state: RunState, subtask_id: str) -> str | None:
     """Why ``subtask_id`` cannot be restarted now; ``None`` if it can."""
     if state.restarts == 0:
@@ -252,8 +312,9 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
             return NEVER
     if sub.status == "done" or any(attempt.merged is not None for attempt in sub.attempts):
         return MERGED
-    if sub.status != "rejected":
-        return _NOT_ENDED.get(sub.status, f"it is {sub.status}")
+    not_ended = _why_not_ended(state, subtask_id)
+    if not_ended is not None:
+        return not_ended
     ran = state.integration
     if isinstance(ran, IntegrationGateRan) or state.integration_escalated is not None:
         return "the integration call ran on the design: restarting after it is designed, not built"
@@ -269,6 +330,11 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
         if status in ("active", "waiting"):
             return "sizing's closing pass is running: restart once it has ended"
         if status == "escalated":
+            if ended_unmerged(state, closing):
+                return (
+                    "sizing's closing pass did not merge: the decision on its item was recorded "
+                    "and took no effect, and no module is restarted after that"
+                )
             return "sizing's closing pass waits on a person's decision: decide it first"
     done = taken(state, subtask_id)
     if done >= state.restarts:
@@ -286,6 +352,10 @@ def _why_unmerged(state: RunState, sub: SubtaskState) -> str:
         if now.resized is not None:
             return f"ended with sizing's closing pass{attempt}"
         return f"its fix was not accepted{attempt}"
+    taken = _recorded_only(state, sub.plan.subtask_id)
+    if taken is not None:
+        whose = "a person's approve of" if _persons_approve(taken) else "the decision on"
+        return f"{whose} {sub.queue_item} was only recorded, so nothing merged{attempt}"
     if sub.status == "escalated":
         return f"waits on a person's decision on {sub.queue_item}{attempt}"
     if sub.status == "removed":

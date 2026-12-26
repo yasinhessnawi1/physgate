@@ -35,6 +35,13 @@ BUDGET, DRIVE, FW, INTEG = runner.BUDGET, runner.DRIVE, runner.FW, runner.INTEG
 
 _RECORDED = Path(__file__).resolve().parents[1] / "evaluation" / "whole" / "recorded_runs"
 
+_APPROVED = (
+    Path(__file__).resolve().parents[1]
+    / "orchestrator"
+    / "recorded"
+    / "run_incomplete_after_an_approve_that_only_recorded"
+)
+
 #: Recorded runs that ended escalated, each with whether the sign-offs alone are what is owed.
 ENDED_ESCALATED = {
     "acts_rejected_a_sign_off_owed": True,
@@ -94,6 +101,10 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Path]]
             (root / recorded).mkdir()
             shutil.copyfile(_RECORDED / f"{recorded}.jsonl", root / recorded / "events.jsonl")
             shutil.copyfile(root / "complete" / "run.json", root / recorded / "run.json")
+        # A run that ended with a module a person approved, where the approve was only recorded.
+        (root / "approve-recorded").mkdir()
+        shutil.copyfile(_APPROVED / "events.jsonl", root / "approve-recorded" / "events.jsonl")
+        shutil.copyfile(root / "complete" / "run.json", root / "approve-recorded" / "run.json")
     yield {"root": root, "ui": fake_ui(base / "checkout")}
 
 
@@ -300,3 +311,16 @@ def test_the_status_serves_whether_a_failed_gate_ended_the_run(live: Live) -> No
     for recorded, alone in ENDED_ESCALATED.items():
         assert served(live, recorded)["ended_on_failed_gate"] is not alone
     assert served(live, "complete")["ended_on_failed_gate"] is False
+
+
+def test_a_module_whose_approve_was_only_recorded_is_served_as_the_command_prints_it(
+    live: Live,
+) -> None:
+    from physgate.orchestrator.waiting import printed_step
+
+    state = replay(read_events(_APPROVED / "events.jsonl"))
+    printed, _ = printed_step(state.next_step().kind, state)
+    (row,) = served(live, "approve-recorded")["complete_except"]
+    assert [row] == printed["complete_except"]
+    assert (row["subtask"], row["restartable"]) == ("s2", True)
+    assert "waits" not in row["why"]

@@ -54,6 +54,7 @@ from pydantic import ValidationError
 
 from physgate.build.bom.sheet import Entry, Sheet, sheet_bytes, sheet_of
 from physgate.orchestrator import restart_rules
+from physgate.orchestrator.events import LEVEL5_BY as LEVEL5_BY
 from physgate.orchestrator.events import DecisionTaken, Event, Merged, RuleApplied, RuleName
 from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.plan import Component
@@ -67,9 +68,6 @@ from physgate.orchestrator.queue import (
     statuses_now,
 )
 from physgate.orchestrator.replay import RunState
-
-#: Who decides at level 5: the name every rule's decision is written under.
-LEVEL5_BY = "no person signed (level 5)"
 
 #: Verdicts two reviewers of one attempt may give, for :func:`combined_verdict`.
 Verdict = Literal["pass", "fail", "blocked"]
@@ -339,11 +337,13 @@ def decide_open_items(
 
 
 def owed_restarts(state: RunState, events: Iterable[Event] = ()) -> list[str]:
-    """Every module that ended without a merge and may be restarted now, by the run's state.
+    """Every module that ended rejected and may be restarted now, by the run's state.
 
-    Read from the state alone, whatever ended the module (the last attempt rejected, a review
+    Read from the state alone, whatever rejected the module (the last attempt rejected, a review
     with no verdict at the last attempt, a fix that was not accepted): at level 5 each is
-    restarted while its allowance lasts. ``events`` is kept for callers that pass the log.
+    restarted while its allowance lasts. A module that ended on a person's approve that was only
+    recorded may be restarted too (:func:`restart_rules.refusal`), and the rule leaves that to a
+    person. ``events`` is kept for callers that pass the log.
     """
     del events
     return [
