@@ -1122,6 +1122,27 @@ def test_a_root_that_cannot_be_put_back_keeps_no_other_root_from_it(
     assert planted.exists() == (stuck == "session")
 
 
+def test_a_root_that_cannot_even_be_walked_keeps_no_other_root_from_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The worktree's roots are taken first; the one outside it is put back all the same.
+    _started(root)
+    planted = root / "outside" / "session" / "planted"
+    planted.parent.mkdir()
+    planted.write_text("x\n")
+    signatures = sentinel._Here.signatures
+
+    def walked(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
+        if any(path.startswith(str(root / "worktree")) for path in roots):
+            raise OSError(5, "Input/output error")
+        return signatures(here, roots, exclude)
+
+    monkeypatch.setattr(sentinel._Here, "signatures", walked)
+    with pytest.raises(OSError, match="Input/output error"):
+        _check(root)
+    assert not planted.exists()
+
+
 def _denied(*_args: object) -> str:
     raise PermissionError(1, "Operation not permitted")
 

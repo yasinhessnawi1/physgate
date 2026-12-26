@@ -228,6 +228,8 @@ def test_a_proposal_in_a_folder_beneath_the_proposals_is_refused(config: Session
         assert graph.NOT_IN_THE_FOLDER in _write(config, name, good)
     assert _write(config, "sub/../electrical.driver.json", good) == "allow"
     assert _write(config, "./electrical.driver.json", good) == "allow"
+    # A Mac's file system finds the folder in either case, and so does this check.
+    assert _write(config, "../Proposals/electrical.driver.json", good) == "allow"
 
 
 def test_a_notebook_edit_into_the_proposals_is_refused(config: SessionConfig) -> None:
