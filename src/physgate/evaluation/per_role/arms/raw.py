@@ -37,6 +37,7 @@ roots: it is removed with the credential once the end check has read it.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -96,7 +97,7 @@ from physgate.orchestrator.invocation import (
     session_python_bytecode,
 )
 from physgate.orchestrator.managed import answering_models
-from physgate.orchestrator.processes import kill_own, stop_tree
+from physgate.orchestrator.processes import StartInAnotherZoneError, kill_own, stop_tree
 from physgate.orchestrator.protocols import MessageUsage
 from physgate.orchestrator.role_python import RolePython, session_bin
 from physgate.orchestrator.run_config import (
@@ -554,6 +555,11 @@ class BudgetWatch:
             stop_tree(self._process.pid, self._started)
         except Exception as exc:  # noqa: BLE001 - recorded; the group is killed instead
             self.stop_error = repr(exc)
+            if isinstance(exc, StartInAnotherZoneError) and self._process.returncode is None:
+                # The session is this process's own child, not reaped, so its pid is no other's:
+                # its tree is stopped by that alone, with what left its group.
+                with contextlib.suppress(Exception):
+                    stop_tree(self._process.pid)
             # The dispatcher's kill of a session it spawned leading a group of its own and
             # has not reaped: the group by its id, with no process table. What left the
             # group is not reached, and the result is refused (require_stopped).
