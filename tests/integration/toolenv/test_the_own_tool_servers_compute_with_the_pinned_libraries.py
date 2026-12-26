@@ -470,6 +470,56 @@ def test_a_mesh_under_the_worktree_is_read_for_mujoco_and_one_outside_is_not(
     assert "outside the worktree" in client.refusal("load_model", path="models/linked.xml")
 
 
+def _servo(stiffness: float) -> str:
+    """A cart on a slide held by a position servo, stepped at 10 ms."""
+    return (
+        '<mujoco><option timestep="0.01" integrator="Euler"/><worldbody><body>'
+        '<joint name="x" type="slide" axis="1 0 0" damping="1"/>'
+        '<geom type="box" size=".1 .05 .02" mass="0.5"/></body></worldbody>'
+        f'<actuator><position joint="x" kp="{stiffness}"/></actuator></mujoco>'
+    )
+
+
+@needs_env
+def test_a_simulation_that_blows_up_is_refused_every_time_and_never_answered_as_at_rest(
+    mujoco: tuple[Client, Path], tmp_path: Path
+) -> None:
+    client, _ = mujoco
+    client.call("load_model", xml=_servo(60000))
+    for _ in range(3):
+        said = client.refusal("step", steps=20, controls=[0.1])
+        assert "BADQACC" in said and "back at its start" in said, said
+        state = client.call("state")
+        assert state["time"]["value"] == 0.0 and state["controls"] == [0.0]
+    # A few steps that end before it blows up are still answered.
+    early = client.call("step", steps=3, controls=[0.1])
+    assert early["time"]["value"] == pytest.approx(0.03)
+    # A control past what the library takes is dropped by it, and so refused here.
+    assert "BADCTRL" in client.refusal("step", steps=1, controls=[1e11])
+    # The library's own log is not left in the folder the server was started in.
+    assert not list(tmp_path.rglob("MUJOCO_LOG.TXT"))
+    client.call("load_model", xml=_servo(60))
+    calm = client.call("step", steps=500, controls=[0.1])
+    assert calm["time"]["value"] == pytest.approx(5.0)
+    assert calm["joints"][0]["position"]["value"][0] == pytest.approx(0.1, abs=0.02)
+
+
+@needs_env
+def test_a_mesh_without_a_name_is_named_after_its_file_as_the_library_names_it(
+    mujoco: tuple[Client, Path],
+) -> None:
+    client, root = mujoco
+    (root / "meshes").mkdir()
+    (root / "meshes" / "wheel.v2.stl").write_bytes(_tetrahedron())
+    model = (
+        '<mujoco><asset><mesh{} file="meshes/wheel.v2.stl"/></asset><worldbody><body>'
+        '<freejoint/><geom type="mesh" mesh="{}"/></body></worldbody></mujoco>'
+    )
+    assert client.call("load_model", xml=model.format("", "wheel.v2"))["bodies"] == 2
+    assert client.call("load_model", xml=model.format(' name="tyre"', "tyre"))["bodies"] == 2
+    assert "not found" in client.refusal("load_model", xml=model.format(' name="tyre"', "wheel.v2"))
+
+
 @needs_env
 def test_mujoco_s_own_refusal_is_one_bounded_line_with_no_path_of_the_machine(
     mujoco: tuple[Client, Path],
