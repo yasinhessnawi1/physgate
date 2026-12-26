@@ -788,11 +788,13 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
         sep = next((s for s in _SEPARATORS if text.startswith(s, i)), None)
         definition = re.compile(r"\(\s*\)").match(text, i) if sep == "(" else None
         if exact and sep == "(" and definition is None:
-            before = [*cmd.words, *([word] if in_word and not word.endswith("=") else [])]
+            listed = in_word and word.endswith("=")  # an array's words, not a pattern
+            before = [] if listed else [*cmd.words, *([word] if in_word else [])]
             named = next((w for w in before if w not in _RESERVED_PREFIXES), None)
-            # A bracket straight after one opens inside it: no command has started between.
-            nested = among_words and text[:i].rstrip(" \t").endswith("(")
-            among_words = nested if named is None else named not in _TAKE_BRACKETS
+            # The next bracket is in or beside the same pattern until the command ends.
+            among_words = among_words or (named is not None and named not in _TAKE_BRACKETS)
+        elif sep is not None and sep not in "()|":
+            among_words = False
         if pattern and sep in ("|", ")"):
             end_word()
             if pattern and sep == ")":

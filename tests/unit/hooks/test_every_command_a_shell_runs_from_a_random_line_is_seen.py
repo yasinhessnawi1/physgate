@@ -158,6 +158,8 @@ def test_a_command_named_after_an_empty_substitution_is_found_and_still_marked(l
         "f() { echo $1; } # why",
         "[[ $a =~ ^(b|c)$ ]] && f # why",
         "awk '{print $1}' f | sed \"s/a/$(printf '%s' b)/\"",
+        "ls (a) ; ( # why\nls)",
+        "declare -a names=( # why\na b)",
     ],
 )
 def test_an_ordinary_line_is_not_refused(line: str) -> None:
@@ -221,6 +223,8 @@ def test_a_pattern_of_case_is_no_command() -> None:
         'echo "$((1 #2))"',
         "echo x((# $(b)",
         "echo x( ( # $(b)",
+        "echo x(a)(# $(b))",
+        "echo x(a|(# $(b)))",
         # zsh ends the command at the line break here, and bash joins the two lines.
         'echo "$((echo a \\\nb) )"',
         "echo ${x:-{a}}",
