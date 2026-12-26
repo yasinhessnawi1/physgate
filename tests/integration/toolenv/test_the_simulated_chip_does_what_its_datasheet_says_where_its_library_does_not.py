@@ -256,13 +256,14 @@ def test_a_fast_pwm_output_at_top_is_constant_and_one_at_zero_is_never_off(tmp_p
 
 
 def test_motors_that_change_over_in_one_instruction_are_never_both_off(tmp_path: Path) -> None:
+    # At clk/8 a period is longer than the hold, so a stop wrongly begun at one would be seen.
     # OC1A clears and OC1B, inverting, sets on the same match: one enable falls as the other rises.
     main = [*store(0x24, 0x60), *wide(0x86, 799), *wide(0x88, 400), *wide(0x8A, 400),
-            *store(0x80, 0xB2), *store(0x81, 0x19)]  # fmt: skip
+            *store(0x80, 0xB2), *store(0x81, 0x1A)]  # fmt: skip
     marks = [{"name": "running", "t_s": START / 16e6 + 0.001}]
     summary, _ = run(tmp_path, main, markers=marks, motors_off_hold_s=0.0001)
-    assert abs(summary["pwm"]["PB5"]["frequency_hz"] - 20_000) < 1
-    assert abs(summary["pwm"]["PB6"]["frequency_hz"] - 20_000) < 1
+    assert abs(summary["pwm"]["PB5"]["frequency_hz"] - 2_500) < 1
+    assert abs(summary["pwm"]["PB6"]["frequency_hz"] - 2_500) < 1
     assert summary["events"][0]["motors_off_cycle"] is None
 
 
