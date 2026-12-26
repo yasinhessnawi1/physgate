@@ -53,6 +53,22 @@ def _low(name: str) -> str:
     return name[0].lower() + name[1:]
 
 
+#: The guide's own words for a part of which it does not know more, and what may follow one.
+OWN_WORDS = (
+    "Battery", "Capacitor", "Converter", "Fuse", "Mains part", "Motor", "Part", "Piece",
+    "Power source",
+)  # fmt: skip
+_OWN_WORD = re.compile(
+    rf"(?:{'|'.join(OWN_WORDS)})"
+    r"(?: no\. \d+(?: \([^()]*\))*|(?: [^\s()\u201c]+)?(?: \([^()\u201c]*\))*)"
+)
+
+
+def is_own_word(name: str) -> bool:
+    """Whether a name is the guide's own word with a mark or a number: nobody finds a part by it."""
+    return _OWN_WORD.fullmatch(name) is not None
+
+
 def in_sentence(part: Part) -> str:
     """One part in the middle of a sentence, without its article: "motor mount"."""
     return _low(short_name(part))

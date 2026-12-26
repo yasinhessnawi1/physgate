@@ -418,7 +418,8 @@ def plug_check(guide: Guide) -> PlugCheck | None:
             stops=True,
             text="Ask someone who knows the design which holder the cells go into, and which of "
             "its two ends is plus, before you go on: the design names no holder. Once you know, "
-            "take every cell out of it. Hold the red tip on its plus end and the black tip on its "
+            "and once the person who knows electronics has looked at that holder, take every cell "
+            "out of it. Hold the red tip on its plus end and the black tip on its "
             "minus end, where its wires or its board begin. The two tips must not touch each "
             "other. What is joined by mistake here shorts the cells at once.",
             right=_SILENT,

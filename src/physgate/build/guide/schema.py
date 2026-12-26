@@ -1149,6 +1149,17 @@ class BatteryPlug(_Held):
     robot: PlugNumber | None = None
 
 
+class Called(_Held):
+    """What the design calls a thing that the guide has only a word of its own for."""
+
+    #: The guide's own name of it, as the list before the first joint has it.
+    name: Line
+    #: The design's name, which is a label and nothing to do; none where it is not shown.
+    said: Annotated[str, StringConstraints(min_length=1, max_length=61, pattern=r"\S")] | None
+    #: Whether the design has a name for it at all.
+    named: bool = True
+
+
 class Guide(_Held):
     """The whole build guide."""
 
@@ -1204,6 +1215,12 @@ class Guide(_Held):
     unmeasured: Annotated[tuple[Line, ...], Field(max_length=50)] = ()
     #: The parts with a danger in how they are powered that the design's wiring list leaves out.
     unwired: Annotated[tuple[Id, ...], Field(max_length=50)] = ()
+    #: The sides of the wiring that only their words tie to a part of the guide. The wiring gives
+    #: them no part number, so nothing shows that they are that part.
+    matched_by_words: Annotated[tuple[Line, ...], Field(max_length=200)] = ()
+    #: What the design calls the parts of the list before the first joint, where the guide's own
+    #: name for one does not say which it is.
+    called: Annotated[tuple[Called, ...], Field(max_length=300)] = ()
     #: How the wires are joined; none where the design does not record it.
     joints: Literal["plugged", "soldered"] | None = None
     rails: Annotated[tuple[Rail, ...], Field(max_length=50)]
@@ -1250,11 +1267,13 @@ _ADDED = frozenset(
         "before",
         "blocked",
         "breaks",
+        "called",
         "can_give",
         "found_after",
         "joints",
         "making",
         "making_note",
+        "matched_by_words",
         "missing",
         "open_points",
         "power",

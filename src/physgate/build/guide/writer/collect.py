@@ -66,7 +66,10 @@ def _in_names(
             update={
                 "parts": tuple(
                     one.model_copy(
-                        update={"value": usb_named(one.value or "") or named(one.value, "") or None}
+                        update={
+                            "value": usb_named(one.value or "") or named(one.value, "") or None,
+                            "whole": one.value,
+                        }
                     )
                     for one in held.parts
                 ),

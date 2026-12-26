@@ -34,10 +34,14 @@ def _of(tmp_path: Path, said: str) -> Guide:
     """The lamp with a fuse that has a picture of its own: a cartridge of 5 x 20 mm."""
     rated = rig.rated(rated_current=(1.5, "A"), interrupting_rating_dc=(1000, "A"))
     offer = rig.offer("TCC-1.5A", said, maker="Optifuse", ratings=rated)
+    can = "Aluminium electrolytic 330 uF 16 V, 8 x 11.5 mm"
+    capacitor = rig.offer("UVR1C331MPD", can, maker="Nichicon")
     changed: dict[str, bytes | None] = {
         rig.NETLIST: rig.LAMP.replace("Maker FUSE-2A (fast)", "TCC-1.5A")
         .replace('"2 A"', '"1.5 A"')
+        .replace('"CAP-100"', '"UVR1C331MPD"')
         .encode(),
+        ".physgate/find/electrical.cap.json": rig.record("electrical.cap", capacitor),
         RECORD: rig.record("electrical.fuse", offer),
         # Nothing but the holder is open of this fuse: it is strong enough for the pack.
         PACK: rig.record(
@@ -47,6 +51,8 @@ def _of(tmp_path: Path, said: str) -> Guide:
     places = whole.places()
     (fuse,) = [one for one in places["bought"] if one["part"] == "FUSE-2A"]
     fuse["part"] = "TCC-1.5A"
+    for one in places["bought"]:
+        one["part"] = "UVR1C331MPD" if one["part"] == "CAP-100" else one["part"]
     script = (Say(answer=places), *list(_good().values())[1:])
     return _attempt(tmp_path, *script, changed=changed)[0].guide
 
@@ -175,7 +181,10 @@ def test_a_joint_to_a_fuse_is_marked_as_one_that_waits_and_no_other_is(tmp_path:
     fuse = next(one for one in lamp.parts if one.safety and one.safety.category == "fuse")
     loose = fuse.model_copy(update={"drawn": only(Drawn, name="cartridge_fuse", sizes={})})
     parts = tuple(loose if one.id == fuse.id else one for one in lamp.parts)
-    before = {one.id: one.stops for one in power.with_wiring(lamp).wiring}
+    leads = fuse.model_copy(update={"drawn": only(Drawn, name="pigtail_fuse", sizes={})})
+    known = tuple(leads if one.id == fuse.id else one for one in lamp.parts)
+    soldered = power.with_wiring(lamp.model_copy(update={"parts": known}))
+    before = {one.id: one.stops for one in soldered.wiring}
     after = power.with_wiring(lamp.model_copy(update={"parts": parts})).wiring
     waits = {one.id for one in after if one.stops and not before[one.id]}
     assert waits == {

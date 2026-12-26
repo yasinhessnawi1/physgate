@@ -310,7 +310,8 @@ def test_each_voltage_is_measured_in_a_step_of_its_own(guide: Guide) -> None:
     (net, *_) = guide.power_nets
     volts = net.volts
     assert volts is not None
-    net = net.model_copy(update={"name": "+5V", "at": "“5V” of the lamp board (U1)"})
+    places = {"at": "“5V” of the lamp board (U1)", "returns_at": "“GND” of the lamp board (U1)"}
+    net = net.model_copy(update={"name": "+5V", **places})
     pack = net.model_copy(update={"name": "+3V3", "volts": volts.model_copy(update={"value": 3.3})})
     listed = power.tests(guide.model_copy(update={"power_nets": (net, pack)}))
     assert listed is not None

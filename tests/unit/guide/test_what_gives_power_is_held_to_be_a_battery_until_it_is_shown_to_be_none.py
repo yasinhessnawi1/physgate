@@ -323,7 +323,8 @@ def test_a_fuse_that_is_asked_about_is_fitted_by_nobody_yet(tmp_path: Path) -> N
     assert joints
     for one in joints:
         assert one.stops
-        assert (one.text or "").startswith(power.FUSE_YET)
+        # No record shows that it is a fuse, so the person who looks at the parts comes first.
+        assert power.FUSE_YET.removeprefix("Do not make this joint yet. ") in (one.text or "")
     assert guide.wiring_checks is not None
     (look,) = [one for one in guide.wiring_checks.steps if one.title.startswith("Look at the fuse")]
     assert "It is not fitted yet" in look.text
@@ -441,9 +442,10 @@ def test_no_tip_of_the_meter_goes_to_a_battery_that_may_be_connected(tmp_path: P
             assert near not in one, one
     assert not any("ends of the battery" in one for one in said)
     # Before the fuse nothing is measured, not even at a pin of a board.
-    pin = "“VBAT” of the lamp board (U1)"
+    pin, back = "“VBAT” of the lamp board (U1)", "“GND” of the lamp board (U1)"
+    seven = Volts(value=7.4, unit="V")
     early = tuple(
-        one.model_copy(update={"at": pin, "volts": Volts(value=7.4, unit="V")})
+        one.model_copy(update={"at": pin, "returns_at": back, "volts": seven})
         for one in guide.power_nets
     )
     assert "/PACK" in {one.name for one in early}

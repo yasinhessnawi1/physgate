@@ -31,9 +31,11 @@ from physgate.build.guide.power import (
     look_first,
     program,
     tests,
+    to_look_at,
     wiring_words,
 )
-from physgate.build.guide.schema import DoList, DoStep, FromRun, Guide, OpenPoint
+from physgate.build.guide.said import is_own_word
+from physgate.build.guide.schema import Called, DoList, DoStep, FromRun, Guide, OpenPoint
 from physgate.build.guide.source import FIRST_TESTS, PERSON, PERSON_TITLE, PUT_IN, needs_person
 from physgate.build.guide.stops import BATTERY_IN, questions
 from physgate.build.guide.warnings import SOLDER_FIRST, dangerous, warned
@@ -772,6 +774,11 @@ def with_its_power(guide: Guide) -> Guide:
             )
         }
     )
+    # The made-up design has no other name for what the guide calls just "Fuse".
+    called = tuple(
+        Called(name=one, said=None, named=False) for one in to_look_at(whole) if is_own_word(one)
+    )
+    whole = whole.model_copy(update={"called": called})
     whole = whole.model_copy(update={"wiring_first": look_at_parts(whole)})
     asked = " ".join(questions(whole))
     look = look_first(whole)

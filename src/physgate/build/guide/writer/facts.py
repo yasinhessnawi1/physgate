@@ -69,6 +69,8 @@ class WiredPart(_Held):
     ref: str
     value: str | None
     description: str | None
+    #: Its value as the netlist has it, which is judged and shown as a name in quotes alone.
+    whole: str | None = None
     part_number: str | None
     maker: str | None
     #: Its symbol, as ``library:part``: a schematic's own library says what kind of thing it is.

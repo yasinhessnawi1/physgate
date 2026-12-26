@@ -159,17 +159,21 @@ def test_a_check_with_a_tip_at_a_joint_that_waits_waits_too(tmp_path: Path) -> N
 
 def test_what_waited_for_that_person_is_seen_to_before_the_power(tmp_path: Path) -> None:
     guide = power.with_wiring(whole.settled(_guide(tmp_path)))
-    at = next(n for n, one in enumerate(guide.wiring, start=1) if "(U1)" in one.left)
+    # Nothing but its words says what the lamp's board is, and its capacitor.
+    says = "The design does not show whether something here gives the robot its power."
+    wait = [n for n, one in enumerate(guide.wiring, start=1) if says in (one.text or "")]
+    assert len(wait) > 1
+    said = f"pictures {', '.join(map(str, wait[:-1]))} and {wait[-1]}"
     assert guide.wiring_checks is not None
     off = next(one for one in guide.wiring_checks.steps if one.title == power.OFF_TITLE)
-    assert f"The joints of picture {at} wait for the person" in off.text
+    assert f"The joints of {said} wait for the person" in off.text
     assert "do all of these checks again" in off.text
     first = power.tests(guide)
     assert first is not None
     titles = [one.title for one in first.steps]
     assert "See that nothing is left to join but the power" in titles
     seen = titles.index("See that nothing is left to join but the power")
-    assert f"picture {at} had to wait" in first.steps[seen].text
+    assert f"{said} had to wait" in first.steps[seen].text
     assert seen < titles.index("Connect the battery, last of all")
 
 

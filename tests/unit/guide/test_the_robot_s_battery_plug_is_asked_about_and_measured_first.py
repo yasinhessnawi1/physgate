@@ -314,18 +314,24 @@ def test_nobody_solders_the_robot_s_plug_before_it_is_known_to_be_the_right_one(
     assert power.with_wiring(power.with_wiring(guide)).wiring == guide.wiring
     (tmp_path / "right").mkdir()
     right = _guide(tmp_path / "right", "XT60-M")
-    assert not any(one.stops for one in plugs.plug_steps(right))
+    # The plug is known. What waits still is the fuse, which only its words call one.
+    waits = {one.id for one in plugs.plug_steps(right) if one.stops}
+    assert waits <= {"wire_f1_joints"}
 
 
 def test_what_lies_on_the_battery_s_own_line_waits_with_its_plug(tmp_path: Path) -> None:
     """The fuse is joined to that line too, and nobody knows yet what the line begins with.
 
-    The board waits as well, but for another reason: nothing shows that it gives no power.
+    The board and the capacitor wait as well, but for another reason: nothing shows that they give
+    no power.
     """
     guide = _guide(tmp_path, "XT60-F")
     named = {one.id for one in plugs.plug_steps(guide)}
     assert named == {"wire_j1_joints", "wire_f1_joints"}
-    assert {one.id for one in guide.wiring if not one.stops} == {"wire_c1_joints"}
+    assert {one.id for one in guide.wiring if not one.stops} == set()
+    # Beside the battery's own line, the plug's question is asked of nothing.
+    others = [one for one in guide.wiring if one.id not in named]
+    assert not any(plugs.PLUG_YET in (one.text or "") for one in others)
 
 
 def test_nobody_is_told_to_do_anything_with_the_battery_s_own_wires(tmp_path: Path) -> None:
@@ -389,6 +395,7 @@ def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_pa
     assert guide.wiring_checks is not None
     title = "Hear that minus of the plug reaches \u201cGND\u201d"
     (hears,) = [one for one in guide.wiring_checks.steps if one.title == title]
+    assert power.PERSON_SAYS_WHERE in hears.text, "no other place is known to give no power"
     assert hears.text.count("the contact marked \u2212") == 1, "it is held against another place"
 
     def said(**at: str) -> str:
@@ -408,7 +415,8 @@ def test_no_tip_of_the_meter_goes_into_the_plug_once_the_battery_is_in_it(tmp_pa
         assert "Listen for a short between" in held
         assert "Measure the supply" not in held
         assert "Leave the voltage to that person" in held
-    assert title not in said(returns_at=there)
+    # Against itself the plug would always sound: the person shows the other place.
+    assert title in said(returns_at=there)
 
 
 def test_a_plug_that_may_be_the_wrong_one_is_called_an_open_question(tmp_path: Path) -> None:

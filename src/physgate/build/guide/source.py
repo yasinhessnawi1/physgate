@@ -18,6 +18,7 @@ from collections.abc import Iterable
 
 from physgate.build.guide.schema import (
     FIRST_SCHEMA,
+    Called,
     Drawing,
     Guide,
     OpenPoint,
@@ -66,12 +67,23 @@ AFTER_YES_INTRO = (
 
 #: The list at the head of the wiring, and its steps.
 EARLY_LIST, EARLY_HEAD = "wiring_first", "Before the first joint"
-LAY_TITLE = "Lay out all parts of the wiring"
+LAY_TITLE = "Lay out the parts that have to be looked at"
 _LAY = (
-    "Have every part of the wiring where you can see it from all sides: on the table, or in the "
-    "robot where you have built it in already."
+    "Have every part of this list where you can see it from all sides: on the table, or in the "
+    "robot where you have built it in already. The list has the parts of the wiring, and each "
+    "other part that the design does not show to be without power of its own. What stands in "
+    "quotes is what the design calls a part, and nothing that it tells you to do."
 )
-_LAY_RIGHT = "You have found each part of the list, and you know which one it is."
+_LAY_RIGHT = "You know of each part of the list which one it is, or that it is not there yet."
+OPEN_TITLE = "If a part of the list is not there yet"
+_OPEN = (
+    "It may not be chosen yet, or not be bought. Get none by a guess, and put nothing else in its "
+    "place. Leave every joint of that part unmade, also where a picture or a step says to make it. "
+    "Tell the person who looks that it is open. It does not hold up the rest: once that person has "
+    "looked at the parts that are there, go on with the joints between those, where the picture "
+    "does not say to wait. When the part has come, that person looks at it before any joint of it "
+    "is made."
+)
 OUT_TITLE = "Take out what can be taken out"
 _OUT = (
     "Every battery and every cell that can be taken out is out: of the robot, and of each part in "
@@ -87,21 +99,42 @@ EARLY = (
     "that person looks again before the first power. That holds also where a picture or a check "
     "of this guide says to do it. This guide cannot do that for you, and nothing you read in it "
     "takes the place of that person. Go on to the first picture only when that person has looked "
-    "at every part of the list and has said of each one what it is."
+    "at every part of the list that is there and has said of each one what it is."
 )
 #: Said before the work of a step that joins wires while the robot is still being put together.
 EARLY_IN_STEP = (
     "This step joins wires. Before you make any joint, do the first list of the section Wire: a "
-    "person who knows electronics looks at every part of the wiring."
+    "person who knows electronics looks at every part of the wiring. A part that is not chosen yet "
+    "does not stop you: that list says what to do with it."
 )
 #: How many letters of names stand in one step: no name is ever cut off.
-_MOST_NAMES = 900
+_MOST_NAMES = 700
 
 
-def early_steps(names: Iterable[str]) -> tuple[tuple[str, str, str | None, bool], ...]:
+#: And of those that are not chosen yet: with more, the list itself has each of them.
+_MOST_OPEN = 450
+
+
+def told_as(name: str, called: Called | None) -> str:
+    """A part in the list: the guide's name for it, and what the design calls it."""
+    if called is None:
+        return name
+    if not called.named:
+        return f"{name}, which has no name in the design"
+    if called.said is None:
+        return f"{name}, whose name in the design is no plain name and is not shown"
+    if called.said.casefold() in name.casefold():
+        return name
+    return f"{name}, in the design \u201c{called.said}\u201d"
+
+
+def early_steps(
+    names: Iterable[str], still_open: Iterable[str]
+) -> tuple[tuple[str, str, str | None, bool], ...]:
     """What stands before the first joint: each step's title, text, what is right, and if it stops.
 
-    The words alone. Which parts the wiring has is for each caller to read by itself.
+    The words alone. Which parts there are, and which of them are not chosen yet, is for each caller
+    to read by itself.
     """
     groups: list[list[str]] = [[]]
     for name in names:
@@ -119,8 +152,18 @@ def early_steps(names: Iterable[str]) -> tuple[tuple[str, str, str | None, bool]
         )
         for at, held in enumerate(groups)
     )
+    unsettled = tuple(still_open)
+    names_them = 0 < len("; ".join(unsettled)) <= _MOST_OPEN
+    which = f" for {'; '.join(unsettled)}" if names_them else " for some of the list"
+    said = (
+        f" This guide cannot say which part to get{which}. Such a part may be open, or come with "
+        "another part: ask that person."
+        if unsettled
+        else ""
+    )
     return (
-        *laid, (OUT_TITLE, _OUT, None, False), (EARLY_TITLE, EARLY, None, True),
+        *laid, (OPEN_TITLE, f"{_OPEN}{said}", None, False), (OUT_TITLE, _OUT, None, False),
+        (EARLY_TITLE, EARLY, None, True),
     )  # fmt: skip
 
 
@@ -192,38 +235,34 @@ def is_battery(part: Part | ShoppingItem) -> bool:
 #: and so may what is plugged into a strip of pins, a socket or a breadboard: none of them is here.
 _GIVES_NONE: frozenset[Drawing] = frozenset(
     {
-        "arduino_micro", "camera_module_3", "foam_pad", "foam_tape", "fuse_clip", "hex_standoff",
-        "lever_switch", "lock_nut", "miter_gear_20", "mpu6050_board", "nut", "o_ring",
+        "arduino_micro", "camera_module_3", "capacitor", "cartridge_fuse", "foam_pad", "foam_tape",
+        "fuse_clip", "fuse_holder", "gearmotor_25d", "hex_standoff", "lever_switch", "lock_nut",
+        "micro_gearmotor", "miter_gear_20", "mpu6050_board", "nut", "o_ring", "pigtail_fuse",
         "push_on_ring", "resistor", "screw_button", "screw_set", "screw_socket",
         "screw_socket_m2", "shaft_collar", "shaft_with_flat", "sharp_ir_sensor",
         "slide_switch_board", "strap", "tb6612_carrier", "washer", "xt60_holes", "xt60_socket",
     }
 )  # fmt: skip
-#: What a thing may be judged to be that only takes power, or lets it pass.
-_TAKES_POWER: frozenset[SafetyCategory] = frozenset(
-    {"cut_metal", "fuse", "motor", "polarised_capacitor"}
+#: What a thing may be judged to be that gives none: harmless, or a thing that only takes power or
+#: lets it pass.
+_NO_SOURCE: frozenset[SafetyCategory] = frozenset(
+    {"cut_metal", "fuse", "motor", "none", "polarised_capacitor"}
 )
 
 
 def gives_none(part: Part | None) -> bool:
-    """Whether a part is shown to give no power, by what it was judged to be and by its picture.
+    """Whether a part is shown to give no power, by a record and not by what it is called.
 
-    A thing that nobody judged, or that was called harmless and has no picture of its own kind, may
-    have a battery in it. What the run made itself, to a file of its own, has none.
+    "Motor pack" is judged a motor by its words, and may be the motor's battery. So the judgement
+    alone shows nothing. A picture of its own kind does: a part of the wiring has one only by the
+    part number and the maker that the design records of it. What the run made itself, to a file of
+    its own, has no battery either.
     """
-    if part is None or part.safety is None:
-        return False
-    if part.safety.category in _TAKES_POWER:
-        return part.drawn is None or part.drawn.name not in _HOLDS_CELLS
-    if part.safety.category != "none":
+    if part is None or part.safety is None or part.safety.category not in _NO_SOURCE:
         return False
     return part.role in ("made", "printed") or (
         part.drawn is not None and part.drawn.name in _GIVES_NONE
     )
-
-
-#: The pictures of boards that cells lie in, whatever else they are.
-_HOLDS_CELLS: frozenset[Drawing] = frozenset({"balboa_board", "balboa_kit"})
 
 
 def needs_person(guide: Guide) -> bool:
@@ -316,7 +355,9 @@ def unknown_sources(guide: Guide) -> tuple[str, ...]:
     for one in guide.wiring:
         for name, part_id in ((one.left, one.left_part), (one.right, one.right_part)):
             part = parts.get(part_id or "")
-            if name.casefold() == _SHARED or gives_none(part):
+            if name.casefold() == _SHARED or (
+                gives_none(part) and name not in guide.matched_by_words
+            ):
                 continue
             if part is None or not _is_source(part):
                 unknown[name] = None

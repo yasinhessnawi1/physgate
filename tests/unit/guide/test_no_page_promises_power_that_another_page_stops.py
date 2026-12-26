@@ -128,13 +128,12 @@ def test_a_line_to_be_measured_is_found_at_a_pin_a_reader_can_see(guide: Guide) 
     assert held.power_nets
     assert held.wiring_checks is not None
     for net in held.power_nets:
-        assert net.at is not None
-        assert net.returns_at is not None
+        # Where no part of the line is shown to give no power, the person points at the place.
+        places = [one or power.PERSON_SAYS_WHERE for one in (net.at, net.returns_at)]
         listens = next(one.text for one in held.wiring_checks.steps if f"“{net.name}”" in one.title)
-        assert net.at in listens
-        assert net.returns_at in listens
+        assert all(one in listens for one in places)
         # It is measured away from the battery's own ends.
-        assert "battery" not in net.at.lower()
+        assert all("battery" not in one.lower() for one in places)
 
 
 @pytest.mark.parametrize(

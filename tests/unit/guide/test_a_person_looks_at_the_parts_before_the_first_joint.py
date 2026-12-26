@@ -190,7 +190,9 @@ def test_the_wiring_begins_with_the_look_at_all_its_parts() -> None:
     names = sides - {"The shared joints"}
     assert any("J9" in one for one in names)
     for name in names:
-        assert re.search(rf"[:;] {re.escape(name[:1])}?{re.escape(name[1:])}[;.]", said, re.I), name
+        assert re.search(rf"[:;] {re.escape(name[:1])}?{re.escape(name[1:])}[;.,]", said, re.I), (
+            name
+        )
 
 
 def _first(guide: Guide) -> DoList:

@@ -23,18 +23,22 @@ from physgate.build.guide.plugs import (
     HALVES,
     LEADS,
     ONCE_SETTLED,
+    OPEN_PLUG,
     PLUG_YET,
     PlugCheck,
     battery_lines,
     is_cell,
     joined,
+    lacks_cell_holder,
     of_the_plug,
     plug_check,
     plug_steps,
     plug_waits,
 )
 from physgate.build.guide.said import (
+    NO_RECORD,
     SHARED,
+    is_own_word,
     pin_said,
     quoted,
     several,
@@ -70,8 +74,10 @@ from physgate.build.guide.source import (
     POWER_UP,
     SEND,
     early_steps,
+    gives_none,
     is_battery,
     needs_person,
+    told_as,
     unknown_sources,
 )
 from physgate.build.guide.stops import (
@@ -249,9 +255,14 @@ def _end(step: WiringStep, name: str) -> str:
     return pin_said(name)
 
 
+#: Where a tip goes on a line that has no place of a part which is shown to give no power.
+PERSON_SAYS_WHERE = "the place that the person who knows electronics shows you"
+
+
 def _net_at(name: str, at: str | None) -> str:
     """A net where a tip of the meter finds it."""
-    return quoted(name) if at is None else f"{at}, on the line {quoted(name)}"
+    where = PERSON_SAYS_WHERE if at is None else at
+    return f"{where}, on the line {quoted(name)}"
 
 
 def _wires(step: WiringStep) -> str:
@@ -571,10 +582,10 @@ def checks(guide: Guide) -> DoList | None:
             "first.",
             shows=shows([], "multimeter_beep"),
         )
-    for net in guide.power_nets:
-        # Against another contact of the same line: against itself it would always sound.
-        if _at_the_plug(guide, net.returns_at):
-            continue
+    for net in sorted(guide.power_nets, key=lambda one: _at_the_plug(guide, one.returns_at)):
+        # Against another contact of the same line: against itself it would always sound. Where no
+        # other place is known to give no power, the person shows one.
+        there = None if _at_the_plug(guide, net.returns_at) else net.returns_at
         if (found := _plug_minus(guide, net.returns)) is not None:
             contact, at = found
             marked = contact.startswith("contact marked")
@@ -588,7 +599,7 @@ def checks(guide: Guide) -> DoList | None:
                     else "Look into the robot's own battery plug, and find the contact that meets "
                     "the minus of the battery. Hold one tip on it"
                 )
-                + f", and the other on {_net_at(net.returns, net.returns_at)}.",
+                + f", and the other on {_net_at(net.returns, there)}.",
                 right="The multimeter sounds, and goes on sounding.",
                 warning=f"If it is silent, touch the {'contact marked +' if marked else 'other'}"
                 f"{'' if marked else ' contact'}. If it sounds there, the wires of the plug are "
@@ -648,17 +659,80 @@ def checks(guide: Guide) -> DoList | None:
     return DoList(id="wiring_checks", title="Before any power", steps=tuple(steps.held))
 
 
+#: The supplies that hold no power, whatever they are called.
+_USED_UP: frozenset[Supply] = frozenset(
+    {"contact_glue", "filament", "metal_sheet", "sensor_cable", "solder", "strap", "tape"}
+)
+NO_CELL_HOLDER = "Holder of the cells, which the design does not name"
+NO_FUSE_HOLDER = "Holder of the fuse, which the design does not name"
+
+
+def _sides(guide: Guide) -> dict[str, str | None]:
+    """Each thing of the wiring by its name, with the part it is."""
+    return {
+        name: part
+        for one in guide.wiring
+        for name, part in ((one.left, one.left_part), (one.right, one.right_part))
+        if name.casefold() != SHARED
+    }
+
+
+def to_look_at(guide: Guide) -> tuple[str, ...]:
+    """What a person looks at before the first joint, by the guide's names.
+
+    All of the wiring, and whatever else is to get and no record shows to give no power: with what
+    is known of it by its words alone, it may be a battery. A name that has its part number is taken
+    before one that has none.
+    """
+    sides = _sides(guide)
+    names = list(sides)
+    line = {given.part: one for one in guide.shopping for given in one.gives}
+    for part in guide.parts:
+        if part.id in sides.values() or part.role not in ("bought", "fastener"):
+            continue
+        item = line.get(part.id)
+        unrecorded = item is not None and item.why == NO_RECORD
+        if part.id in guide.unwired or unrecorded or not gives_none(part):
+            names.append(part.name if item is None else item.name)
+    names += [
+        one.name
+        for one in guide.shopping
+        if not one.gives
+        and not one.lab
+        and not isinstance(one.source, WrittenByCode)
+        and (
+            one.safety is None
+            or one.safety.category != "none"
+            or not set(one.supplies) <= _USED_UP
+            or is_own_word(one.name)
+        )
+    ]
+    if lacks_cell_holder(guide):
+        names.append(NO_CELL_HOLDER)
+    if bare_fuses(guide.parts):
+        names.append(NO_FUSE_HOLDER)
+    return tuple(dict.fromkeys(names))
+
+
+def still_open(guide: Guide) -> tuple[str, ...]:
+    """What of it this guide knows no part to get for: it is open, or comes with another part."""
+    return tuple(
+        name
+        for name in to_look_at(guide)
+        if name in (NO_CELL_HOLDER, NO_FUSE_HOLDER)
+        or name.startswith(OPEN_PLUG)
+        or _sides(guide).get(name, "") is None
+    )
+
+
 def look_at_parts(guide: Guide) -> DoList | None:
     """What stands before the first joint: every part laid out, and the person who looks at it."""
     if dangerous(guide) or not needs_person(guide) or not (guide.wiring or guide.unwired):
         return None
-    names = [
-        name for one in guide.wiring for name in (one.left, one.right) if name.casefold() != SHARED
-    ]
-    parts = {one.id: one.name for one in guide.parts}
-    names += [parts[one] for one in guide.unwired if one in parts]
+    called = {one.name: one for one in guide.called}
+    names = [told_as(one, called.get(one)) for one in to_look_at(guide)]
     steps = Steps(EARLY_LIST)
-    for title, text, right, stops in early_steps(dict.fromkeys(names)):
+    for title, text, right, stops in early_steps(names, still_open(guide)):
         steps.add(title, text, right=right, stops=stops)
     return DoList(id=EARLY_LIST, title=EARLY_HEAD, steps=tuple(steps.held))
 
@@ -724,9 +798,7 @@ def program(guide: Guide, file: str | None, *, own_way: bool) -> tuple[DoList, .
     if unknown(guide) or questions(guide):
         # The cable gives the board power too, whichever way the program is sent.
         lacks = (
-            ["The design leaves out something about its power: the section Test says what."]
-            if unknown(guide)
-            else []
+            [f"The design does not say {'; nor '.join(unknown(guide))}."] if unknown(guide) else []
         )
         steps.add(
             "Stop here: do not connect the board",

@@ -78,6 +78,9 @@ SO_ONLY = (
     'side"; "stops" where the clause ends, or before "and" ("It turns and stops.")'
 )
 
+#: What points at one thing, and what may stand behind a thing that is named first.
+_POINTS = frozenset({"a", "an", "it", "its", "the"})
+_MAY_FOLLOW = frozenset(f"{_DOES}{_BETWEEN}".split()) - _POINTS
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ ,.-"
 _BEGINS = re.compile(r"(?:A|An|The|It|Its) ")
 MOST_NAMED = 12
@@ -99,6 +102,13 @@ def unlisted(text: str, *, sentences: bool) -> tuple[str, ...]:
     # A lamp on a stand is a thing, and "stand on it" is an order: the only such word there is.
     if words[:1] == ["stand"]:
         found.append("stand, as the first word")
+    # So is an arm, and "arm the motors" is an order. Any thing at all with "the" or "it" right
+    # behind it is done to something: "back the robot", "frame it".
+    first, after = (*words[:2], "", "")[:2]
+    if first not in _POINTS and after in _POINTS:
+        found.append(f"{after}, right after the first word")
+    if first == "arm" and after and after not in _MAY_FOLLOW:
+        found.append("arm, as the first word before a thing")
     # "On its wheels" says where a thing is, and "it stays on" that it has power.
     if re.search(r"\bon\b(?! (?:a|an|the|its|top)\b)", " ".join(words)):
         found.append("on, without what it is on")
@@ -223,6 +233,82 @@ def named(text: str | None, instead: str) -> str:
     """
     said = " ".join((text or "").split())
     return said if said and _named(said, is_known) else instead
+
+
+#: What a sentence has in it, and the name of a thing to buy hardly ever.
+_SENTENCES = """
+the this that these those it its is are was be you your all now not no before after then if when
+please must may can do does never always
+"""
+_OF_A_SENTENCE = frozenset(_SENTENCES.split())
+_ENDS = re.compile(r"[.!?;:](?:\s|$)")
+
+
+def said_as(text: str) -> str | None:
+    """What a design calls a part, to be shown in quotes; none where it reads as a sentence.
+
+    Such a name may have any word in it, so that a person finds the part by it. It stands in one
+    list alone, which says that it is a name. One without a space in it is a mark.
+    """
+    said = " ".join("".join(one if one.isprintable() else " " for one in text).split())
+    said = re.sub('[\u201c\u201d\u201e"]', "", said).strip()
+    words = said.split()
+    if not said or len(words) > _MOST_WORDS:
+        return None
+    if len(words) > 1 and (
+        _ENDS.search(said) is not None
+        or _OF_A_SENTENCE & set(re.findall(r"[a-z]+", said.casefold()))
+    ):
+        return None
+    return said if len(said) <= MOST_NAME else f"{said[:MOST_NAME].rstrip()}\u2026"
+
+
+def reads_as_words(mark: str) -> bool:
+    """Whether a part number or an id is made of words, and may be read as something to do."""
+    words = re.findall(r"[^\W\d_]+", mark)
+    said = [one for one in words if len(one) > 1 and re.search("[aeiouy]", one.casefold())]
+    return "_" in mark or (len(said) > 1 and not is_label(mark))
+
+
+def number_said(number: str) -> str:
+    """A part number as a guide shows it: a code as it is, one made of words in quotes."""
+    return in_quotes(number, [number]) if reads_as_words(number) else number
+
+
+#: A run's own name for a piece, a record or a list: words with a line between them.
+_MARK = re.compile(r"[\w./+-]*[^\W_]_[^\W_][\w./+-]*")
+_ASIDE = re.compile(r"\u201c[^\u201d]*\u201d|\bin the file \S+")
+
+
+def bare_marks(line: str) -> tuple[str, ...]:
+    """What of ``line`` is a run's own mark, and stands there without quotes."""
+    return tuple(_MARK.findall(_ASIDE.sub(" ", line)))
+
+
+def in_quotes(line: str, marks: Iterable[str] = ()) -> str:
+    """``line`` with each mark of the run in it as a name in quotes, and ``marks`` as well."""
+    known = {one for one in marks if one}
+    longest = "|".join(re.escape(one) for one in sorted(known, key=len, reverse=True))
+    given = rf"|(?<![\w./+-])(?:{longest})(?![\w/+-])" if longest else ""
+    return re.sub(
+        rf"(?P<aside>{_ASIDE.pattern}){given}|{_MARK.pattern}",
+        lambda one: one[0] if one["aside"] else _with_quotes(one[0]),
+        line,
+    )
+
+
+def whole_quotes(line: str, most: int) -> str:
+    """``line`` with at most ``most`` characters, and never cut inside a name in quotes."""
+    said = line[:most]
+    opened = said.rfind("\u201c")
+    if len(line) > most and opened > said.rfind("\u201d"):
+        said = said[:opened].rstrip(" ,;")
+    return said or line[:most].replace("\u201c", "")
+
+
+def _with_quotes(mark: str) -> str:
+    said = mark.rstrip(".")
+    return f"\u201c{said}\u201d{mark[len(said) :]}"
 
 
 def _named(said: str, noun: Callable[[str], bool]) -> bool:

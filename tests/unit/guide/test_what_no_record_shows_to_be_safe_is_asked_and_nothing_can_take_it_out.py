@@ -249,13 +249,25 @@ def _switched(behind: str, *, symbol: str = "Switch:SW", kind: str = "passive") 
 
 def test_a_line_behind_a_switch_that_no_check_covers_is_asked_about() -> None:
     known, unknown = _switched("power_in"), _switched("passive")
-    assert plugs.unmeasured(known) == ()
-    assert "/VSW" in {one.name for one in known.power_nets}
-    assert plugs.unmeasured(unknown) == ("\u201cB\u201d of the slide switch (SW1)",)
+    # The check is there. Only the words call the switch one, so the person says where to measure.
+    assert {one.at for one in known.power_nets if one.name == "/VSW"} == {None}
+    assert plugs.unmeasured(known) == ("\u201cB\u201d of the slide switch (SW1)",)
+    there = tuple(
+        one.model_copy(update={"at": "\u201cB\u201d of the slide switch (SW1)"})
+        if one.name == "/VSW"
+        else one
+        for one in known.power_nets
+    )
+    assert plugs.unmeasured(known.model_copy(update={"power_nets": there})) == ()
+    assert plugs.unmeasured(unknown) == (
+        "\u201c/VSW\u201d",
+        "\u201cB\u201d of the slide switch (SW1)",
+    )
     (point,) = [one for one in unknown.open_points if one.title == plugs.LINES_TITLE]
     assert "\u201cB\u201d of the slide switch (SW1)" in point.text
     assert any(
-        "no check covers these: \u201cB\u201d of the slide" in one for one in plugs.asked(unknown)
+        "no check covers these: \u201c/VSW\u201d, \u201cB\u201d of the slide" in one
+        for one in plugs.asked(unknown)
     )
     points = tuple(one for one in unknown.open_points if one != point)
     forgot = unknown.model_copy(update={"open_points": points})
@@ -599,8 +611,8 @@ def test_one_of_three_questions_of_a_step_is_missed_though_the_step_still_stops_
 def test_a_joint_that_waits_says_so_in_the_program_s_own_words(tmp_path: Path) -> None:
     guide = _waiting(tmp_path)
     waits = [one for one in guide.wiring if power.has_to_wait(guide, one)]
-    # At the battery, its plug, its fuse, and the board of which nobody knows what it is.
-    assert len(waits) == 4  # noqa: PLR2004
+    # At the battery, its plug, its fuse, and the board and the capacitor that no record shows.
+    assert len(waits) == 5  # noqa: PLR2004
 
     def changed(step: WiringStep, **more: object) -> Guide:
         return guide.model_copy(

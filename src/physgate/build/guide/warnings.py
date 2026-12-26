@@ -146,8 +146,10 @@ def _polarity(name: str, safety: Safety) -> str:
 #: before the multimeter is set and the battery is out.
 POWER_CHECK = (
     "Do the checks of this list one after another, from the first to the last, before anything "
-    "gets power. The multimeter is set first, then everything that gives power is taken away, and "
-    "only then a tip touches the robot. If it sounds where it must be silent, find the fault first."
+    "gets power. Leave out a check that says it has to wait for a part or a joint, and go on with "
+    "the next one. Once that part is in, do the whole list again. The multimeter is set first, "
+    "then everything that gives power is taken away, and only then a tip touches the robot. If it "
+    "sounds where it must be silent, find the fault first."
 )
 
 

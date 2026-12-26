@@ -34,10 +34,12 @@ from physgate.build.guide import folder as folder_module
 from physgate.build.guide.check import VIEW_DEGREES, WAYS, left_of
 from physgate.build.guide.components import main, merged, reader
 from physgate.build.guide.folder import Loaded, Read, guide_of, load, taken
+from physgate.build.guide.power import look_at_parts
 from physgate.build.guide.schema import (
     DRAWN_SIZES,
     Drawing,
     Front,
+    Guide,
     Supply,
     WayArrow,
     WireColour,
@@ -327,12 +329,20 @@ def _wheeled(side: str = "right", seen_from: float = 0, wide: float = 4, lies: f
     return edit
 
 
+def _looked_at(guide: dict[str, Any]) -> None:
+    """A plain block may be anything, so the list before the first joint has it as well."""
+    listed = look_at_parts(Guide.model_validate_json(json.dumps(guide)))
+    assert listed is not None
+    guide["wiring_first"] = json.loads(listed.model_dump_json(exclude_none=True))
+
+
 def _bar_for_a_wheel(guide: dict[str, Any]) -> None:
     _wheeled()(guide)
     bar = _one(guide["parts"], "wheel")
     bar["shape"] = [{"kind": "box", "size": at(20, 8, 4), "centre": at(0, 0, 2)}]
     sizes = {"width": mm(20), "length": mm(8), "height": mm(4)}
     bar["drawn"] = {"name": "plain_block", "sizes": sizes}
+    _looked_at(guide)
 
 
 def _square_plate_for_a_wheel(guide: dict[str, Any]) -> None:
@@ -342,6 +352,7 @@ def _square_plate_for_a_wheel(guide: dict[str, Any]) -> None:
     plate["shape"] = [{"kind": "box", "size": at(20, 20, 4), "centre": at(0, 0, 2)}]
     sizes = {"width": mm(20), "length": mm(20), "height": mm(4)}
     plate["drawn"] = {"name": "plain_block", "sizes": sizes}
+    _looked_at(guide)
 
 
 def _lathe(sides: int) -> list[Triangle]:

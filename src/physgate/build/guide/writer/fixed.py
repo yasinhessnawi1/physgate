@@ -892,7 +892,10 @@ def on_the_table(guide: Guide, coming: Mapping[str, str]) -> tuple[str, ...]:
     pictures = [
         (at + 1, step.left_part, step.right_part)
         for at, step in enumerate(guide.wiring)
-        if step.left_part in parts and step.right_part in parts and not step.stops
+        if step.left_part in parts
+        and step.right_part in parts
+        and not step.stops
+        and not {step.left, step.right} & set(guide.matched_by_words)
     ]
     if not pictures:
         return ()

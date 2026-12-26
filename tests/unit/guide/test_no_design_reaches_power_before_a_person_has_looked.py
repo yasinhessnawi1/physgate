@@ -561,12 +561,19 @@ def _by_usb(name: str, volts: float = 5.0) -> Guide:
         safety = part.safety.model_copy(update={"rating": Figure(value=volts, unit="V")})
         return part.model_copy(update={"safety": safety})
 
-    # The lamp's screws and its board by their own pictures, and nothing to buy that is no part.
+    # Its small parts and its board by their own pictures, and nothing to buy that is no part.
     harmless = only(Safety, category="none", rating=None)
     board = _part("board", "bought", "arduino_micro").model_copy(update={"safety": harmless})
-    screw = only(Drawn, name="screw_socket")
+    drawn = {"screw": "screw_socket", "fuse": "cartridge_fuse", "cap": "capacitor"}
     parts = [
-        one.model_copy(update={"drawn": screw}) if "screw" in one.id else rated(one)
+        next(
+            (
+                one.model_copy(update={"drawn": only(Drawn, name=picture)})
+                for word, picture in drawn.items()
+                if word in one.id
+            ),
+            rated(one),
+        )
         for one in guide.parts
     ]
     wiring = [

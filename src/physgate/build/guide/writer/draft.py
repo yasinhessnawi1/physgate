@@ -32,7 +32,7 @@ from physgate.build.guide.plugs import (
     is_switch,
     joined_by,
 )
-from physgate.build.guide.power import NO_HOLDER_YET, ONE_CELL_V
+from physgate.build.guide.power import NO_HOLDER_YET, ONE_CELL_V, to_look_at
 from physgate.build.guide.said import (
     MADE,
     MADE_UNSAID,
@@ -40,6 +40,7 @@ from physgate.build.guide.said import (
     RECORDED,
     SHARED,
     USED,
+    is_own_word,
     pin_said,
     quoted,
     short_name,
@@ -50,6 +51,7 @@ from physgate.build.guide.said import (
 from physgate.build.guide.schema import (
     BatteryPlug,
     Bytes,
+    Called,
     Count,
     Drawing,
     FromLog,
@@ -87,7 +89,15 @@ from physgate.build.guide.source import (
 )
 from physgate.build.guide.stops import bare_fuses, drawing_of, tells_of_power
 from physgate.build.guide.warnings import GRAVEST, SOLDER_FIRST, TUBE_FIRST, dangerous
-from physgate.build.guide.words import is_company
+from physgate.build.guide.words import (
+    in_quotes,
+    is_company,
+    is_label,
+    number_said,
+    reads_as_words,
+    said_as,
+    whole_quotes,
+)
 from physgate.build.guide.writer.battery import plug_of, points
 from physgate.build.guide.writer.catalogue import Entry, entry_of, printed, shown
 from physgate.build.guide.writer.facts import (
@@ -113,7 +123,8 @@ from physgate.build.guide.writer.names import (
     open_name,
 )
 from physgate.build.guide.writer.netlist import returns, sign_of
-from physgate.build.guide.writer.places import Resolved, safety_of
+from physgate.build.guide.writer.places import A_PART, Resolved, safety_of
+from physgate.build.guide.writer.safety import head_of
 from physgate.build.guide.writer.shopping import NOT_COUNTED
 from physgate.build.guide.writer.work import Sources, Work
 
@@ -228,6 +239,8 @@ class _Drafter:
         #: Every part the wiring list has a word of.
         self.joined: set[str] = set()
         self.entries: dict[str, Entry | None] = {}
+        #: The components that only their words tie to a part, and no number.
+        self.by_words: set[str] = set()
         self.points: list[OpenPoint] = []
         self.files: dict[str, tuple[bytes, str]] = {
             name: (data, "The part's shape, for the picture")
@@ -298,6 +311,7 @@ class _Drafter:
             if part.id in known or is_plain(head, part.safety):
                 continue
             number = self.resolved.numbers.get(part.id) or f"no. {at + 1}"
+            number = f"no. {at + 1}" if reads_as_words(number) else number
             named = named_by(self.noun(part), head, number) + (f", {rest}" if rest else "")
             self.parts[at] = part.model_copy(update={"name": named[:200]})
 
@@ -329,6 +343,8 @@ class _Drafter:
             if fact is None:
                 same = [f for f in self.facts.values() if _same(one, f)]
                 fact = same[0] if len(same) == 1 else None
+                if fact is not None:
+                    self.by_words.add(one.ref)
             if fact is not None:
                 makers = [entry_of(by, fact.part_number) for by in fact.makers]
                 self.entries[one.ref] = next((e for e in makers if e is not None), None)
@@ -381,6 +397,11 @@ class _Drafter:
 
     # -- the open points
 
+    def marked(self, text: str) -> str:
+        """``text`` with what the run calls its things in quotes, where that is made of words."""
+        numbers = (one for one in self.facts if reads_as_words(one))
+        return in_quotes(text, (*numbers, *(one for one in self.work.names if one in text)))
+
     def named(self, about: str) -> str:
         """What a gap is about, in the words the guide uses for it."""
         number = {number: part for part, number in self.resolved.numbers.items()}
@@ -393,17 +414,22 @@ class _Drafter:
             found = self.component(wired[0])
         if found is None and re.fullmatch(r"[a-z]+\.[a-z0-9_]+", about):
             # A find record is named after what it was made for.
-            found = about.partition(".")[2].replace("_", " ").capitalize()
-        return found or about
+            mark = about.partition(".")[2]
+            words = mark.replace("_", " ").capitalize()
+            found = words if is_label(words) else in_quotes(mark, [mark])
+        if found is None:
+            # Any other name is the run's own, and may be made of words that are an order.
+            found = about if about in _OWN_PHRASES or is_label(about) else in_quotes(about, [about])
+        return found
 
     def called_by_number(self, fact: ShoppingFact) -> str:
         """A thing to get, by its own number and by what the guide calls it."""
         known = shown(fact, self.work)
         if known.entry is not None or is_plain(known.name, safety_of(fact.safety)):
-            return f"{known.name} ({fact.part_number})"
+            return f"{known.name} ({number_said(fact.part_number)})"
         noun = noun_of(known.name, safety_of(fact.safety), known.role)
         said = labelled(noun, known.name)
-        return f"{noun} ({fact.part_number})" if said == noun else f"{said} ({fact.part_number})"
+        return f"{said} ({number_said(fact.part_number)})"
 
     def file_of(self, gap: Gap) -> str:
         """The run's file a gap is read from."""
@@ -452,8 +478,9 @@ class _Drafter:
             names = [self.named(one.about) for one in gaps]
             found.append(
                 OpenPoint(
-                    title=_several(names, 3)[:200],
-                    text=f"{_sentence(text)[:800]} This is about: {_several(names, 12)[:380]}.",
+                    title=whole_quotes(_several(names, 3), 200),
+                    text=f"{whole_quotes(self.marked(_sentence(text)), 800)} "
+                    f"This is about: {whole_quotes(_several(names, 12), 380)}.",
                     source=FromRun(kind="run", file=self.file_of(gaps[0])),
                 )
             )
@@ -566,7 +593,7 @@ class _Drafter:
             source=FromRun(kind="run", file=offer.place.file),
             id=_name_id(f"get_{fact.part_number}", ids),
             group=_group(parts[0]),
-            name=f"{parts[0].name} ({fact.part_number})"[:200],
+            name=f"{parts[0].name} ({number_said(fact.part_number)})"[:200],
             why=USED.format(where=_where(offer)),
             note=(
                 self.not_yet(parts)
@@ -591,7 +618,10 @@ class _Drafter:
     def material(self, fact: ShoppingFact, supply: Supply, ids: set[str]) -> ShoppingItem:
         """A line for something the pieces are made of, or that is used up."""
         offer = fact.offers[0]
-        pieces = [one.replace("_", " ") for one in fact.material_of]
+        pieces = [
+            words if is_label(words := one.replace("_", " ")) else in_quotes(one, [one])
+            for one in fact.material_of
+        ]
         use = f". It is for: {_several(pieces, 12)}." if pieces else "."
         other = " It is one of the materials its record offers." if fact.standing == "other" else ""
         return ShoppingItem(
@@ -765,8 +795,8 @@ class _Drafter:
                 rails[name] = shared
                 for pin in net.pins:
                     to = (pin.ref, None)
-                    colour = shared if pin.colour is None else pin.colour
                     start = self.pin(pin, parts[pin.ref])
+                    colour = pin.colour or _own_wire(start) or shared
                     wires[to].append(Wire(start=start, end=name, colour=colour))
                     files[to] = wiring.place.file
         ids: set[str] = set()
@@ -834,6 +864,36 @@ class _Drafter:
             return self.called(one.value or one.ref, [one.ref], self.safety(one))
         return (name if one.ref in name else f"{name[:150]} ({one.ref})")[:200]
 
+    def called_in_the_design(self, guide: Guide) -> tuple[Called, ...]:
+        """What the design calls each part to be looked at that the guide has only a word for."""
+        facts: dict[str, ShoppingFact] = {}
+        for item in guide.shopping:
+            number = next(
+                (n for one in item.gives if (n := self.resolved.numbers.get(one.part))), None
+            )
+            fact = self.facts.get(number or "") or next(
+                (one for n, one in self.facts.items() if item.name.endswith(f"({number_said(n)})")),
+                None,
+            )
+            if fact is not None:
+                facts[item.name] = fact
+        wired = {self.component(one): one for one in self.wired}
+        found: list[Called] = []
+        for name in to_look_at(guide):
+            if not is_own_word(name):
+                continue
+            one = wired.get(name)
+            fact = facts.get(name)
+            if one is not None:
+                fact = self.facts.get(self.judged[one.place.file, one.ref].part_number or "")
+            whole = None if one is None or one.whole == one.ref else one.whole
+            raw = whole if fact is None else head_of(fact.offers[0].part)
+            said = None if raw is None else said_as(raw)
+            if said is not None and tells_of_power(said):
+                said = None
+            found.append(Called(name=name, said=said, named=bool(raw)))
+        return tuple(found)
+
     def by_what_it_joins(self, one: WiredPart) -> str | None:
         """A name for a component that the list only marks: the part that it is there for.
 
@@ -859,6 +919,12 @@ class _Drafter:
             return None
         noun = "Plug" if re.match(r"[JP]\d", one.ref) else "Part"
         return f"{noun} for the {name[:1].lower()}{name[1:140]}"
+
+    def matched(self, wiring: Sequence[WiringStep]) -> tuple[str, ...]:
+        """The sides of the wiring that are tied to a part by their words alone."""
+        sides = {side for step in wiring for side in (step.left, step.right)}
+        names = (self.component(one) for one in self.wired if one.ref in self.by_words)
+        return tuple(name for name in dict.fromkeys(names) if name in sides)
 
     def power_nets(self) -> tuple[PowerNet, ...]:
         """The nets that feed something, a battery's own among them, each with its return."""
@@ -1036,9 +1102,10 @@ class _Drafter:
         return rating.value <= ONE_CELL_V or (count is not None and count.value > 1)
 
     def probe(self, net: WiredNet) -> str | None:
-        """Where a tip of the meter finds a net: a pin of it, best not one of a battery.
+        """Where a tip of the meter finds a net: a pin of a part that is shown to give no power.
 
-        Nor the end of a loose fuse, where there is another: it lies in its holder.
+        None where the net has no such pin: then the person who looks at the parts says where. Best
+        it is not the end of a loose fuse, which lies in its holder.
         """
         parts = {(one.place.file, one.ref): one for one in self.wired}
 
@@ -1062,12 +1129,16 @@ class _Drafter:
             loose = drawn == "cartridge_fuse"
             # The robot's own plug is the last resort: with the battery in it no tip gets there, and
             # its minus measured against itself says nothing.
-            live = judged in _POWER_GROUP - {"fuse"}
             last = (one == plug, covered) if back else (covered, one == plug)
-            # What is not shown to give no power is touched only where a line has nothing else.
-            return live, not gives_none(part), beside, loose, *last, pin.ref not in self.part_of
+            return beside, loose, *last
 
-        for pin in sorted(net.pins, key=rank):
+        def shown_none(pin: WiredPin) -> bool:
+            part = next((p for p in self.parts if p.id == self.part_of.get(pin.ref)), None)
+            judged = self.judged[pin.place.file, pin.ref].safety.category
+            live = judged is None or judged in _POWER_GROUP - {"fuse"}
+            return not live and pin.ref not in self.by_words and gives_none(part)
+
+        for pin in sorted(filter(shown_none, net.pins), key=rank):
             one = parts[pin.place.file, pin.ref]
             return f"{pin_said(self.pin(pin, one))} of {side(self.component(one))}"[:200]
         return None
@@ -1164,6 +1235,7 @@ class _Drafter:
             battery_plug=self.battery_plug(wiring),
             unmeasured=self.unmeasured(nets),
             unwired=unwired,
+            matched_by_words=self.matched(wiring),
             rails=rails,
             wiring=wiring,
             program=(),
@@ -1180,6 +1252,7 @@ class _Drafter:
         if points and run.state != "unfinished":
             run = run.model_copy(update={"state": "finished_with_open_points"})
         guide = guide.model_copy(update={"open_points": points, "run": run})
+        guide = guide.model_copy(update={"called": self.called_in_the_design(guide)})
         guide = without_wiring(guide) if dangerous(guide) else guide
         said = {
             part: "\n".join(one.part for one in self.facts[number].offers)
@@ -1196,7 +1269,7 @@ def without_wiring(guide: Guide) -> Guide:
             "rails": (), "wiring": (), "wiring_first": None, "wiring_checks": None,
             "wiring_note": None, "wiring_warning": None, "program": (), "tests": (),
             "battery_plug": None,
-            "unmeasured": (),
+            "unmeasured": (), "matched_by_words": (), "called": (),
         }
     )  # fmt: skip
 
@@ -1209,6 +1282,16 @@ def without_steps(guide: Guide) -> Guide:
             "front": None,
         }
     )  # fmt: skip
+
+
+#: What a gap is about where it is no single thing of the design: words of this program.
+_OWN_PHRASES = frozenset({A_PART, "commit", "made pieces", "wiring"})
+
+
+def _own_wire(pin: str) -> WireColour | None:
+    """The colour of the wire that a part has of its own at a pin, by what a builder finds there."""
+    said = pin.replace(" ", "_")
+    return next((one for one in get_args(WireColour) if one == said), None)
 
 
 def _group(part: Part) -> str:

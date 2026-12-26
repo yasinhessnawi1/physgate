@@ -160,7 +160,7 @@ from physgate.build.guide.warnings import (
     gives_power,
     has_joints,
 )
-from physgate.build.guide.words import is_joint, is_label
+from physgate.build.guide.words import bare_marks, is_joint, is_label
 from physgate.build.models3d.glb import GlbError, read_glb
 
 #: The guides written in the first version of the layout, before it had safety rules, by their
@@ -899,7 +899,7 @@ _OF_A_RECORD = re.compile(
     )
     + "|"
     + re.escape(RECORDED).replace(re.escape("{where}"), IN_THE_FILE)
-    + r"\. It is for: [a-z0-9 ,-]{1,600}\."
+    + r"\. It is for: [A-Za-z0-9_ ,\u201c\u201d-]{1,600}\."
 )
 _OF_A_PIECE = re.compile(
     f"{re.escape(MADE).replace(re.escape('{where}'), IN_THE_FILE)}|{re.escape(MADE_UNSAID)}"
@@ -935,6 +935,7 @@ def _quotes(guide: Guide) -> list[str]:
         return []
     known = [one.name for one in guide.parts] + [one.name for one in guide.rails]
     known += [one.strip("\u201c\u201d") for one in guide.unmeasured]
+    known += [one.said for one in guide.called if one.said is not None]
     for step in guide.wiring:
         known += (
             step.left,
@@ -963,6 +964,11 @@ def _quotes(guide: Guide) -> list[str]:
         f"the shopping line {one.id} says why in words that are not this guide's: {one.why[:80]}"
         for one in guide.shopping
         if isinstance(one.source, FromRun) and _OF_A_RECORD.fullmatch(one.why) is None
+    ]
+    found += [
+        f"the open point {one.title[:60]!r} has a mark of the design that is not in quotes: {mark}"
+        for one in guide.open_points
+        for mark in (*bare_marks(one.title), *bare_marks(one.text))
     ]
     return found + [
         f"the making line {one.part} has words that are not this guide's: {one.text[:80]}"

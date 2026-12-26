@@ -15,6 +15,18 @@
       "robot": "XT60-M"
     },
     "cables": [],
+    "called": [
+      {
+        "name": "Fuse",
+        "named": false,
+        "said": null
+      },
+      {
+        "name": "Motor",
+        "named": false,
+        "said": null
+      }
+    ],
     "changes": [
       {
         "source": {
@@ -110,6 +122,7 @@
       }
     ],
     "making_note": null,
+    "matched_by_words": [],
     "missing": [],
     "notes": [
       {
@@ -1278,8 +1291,8 @@
           "file": "modules/wiring/stand.kicad_sch",
           "kind": "run"
         },
-        "stops": false,
-        "text": null,
+        "stops": true,
+        "text": "Do not make this joint yet. The design does not show whether something here gives the robot its power. Before anyone makes it, a person who knows electronics has to look at the source, its plug, plus and minus, the fuse and the check for shorts, and has to say yes. On the left is the fuse, on the right the shared joints. What goes together then: end 1 to the shared joint “/PACK” with a red wire; end 2 to the shared joint “+5V” with an orange wire.",
         "title": "The fuse",
         "warning": null,
         "wires": [
@@ -1302,7 +1315,7 @@
       "rule_warnings": [
         {
           "rule": "power_check",
-          "text": "Do the checks of this list one after another, from the first to the last, before anything gets power. The multimeter is set first, then everything that gives power is taken away, and only then a tip touches the robot. If it sounds where it must be silent, find the fault first."
+          "text": "Do the checks of this list one after another, from the first to the last, before anything gets power. Leave out a check that says it has to wait for a part or a joint, and go on with the next one. Once that part is in, do the whole list again. The multimeter is set first, then everything that gives power is taken away, and only then a tip touches the robot. If it sounds where it must be silent, find the fault first."
         }
       ],
       "steps": [
@@ -1335,7 +1348,7 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Go through the pictures again from the top. Follow each wire with your finger from one end to the other. Leave out picture 2: what they join has to wait, and is not joined yet.",
+          "text": "Go through the pictures again from the top. Follow each wire with your finger from one end to the other. Leave out pictures 2 and 3: what they join has to wait, and is not joined yet.",
           "title": "Compare each joint with its picture",
           "warning": null
         },
@@ -1453,7 +1466,7 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Hold one tip on “+5V”, and the other on “GND”.",
+          "text": "Hold one tip on the place that the person who knows electronics shows you, on the line “+5V”, and the other on the place that the person who knows electronics shows you, on the line “GND”.",
           "title": "Listen for a short between “+5V” and “GND”",
           "warning": "If it goes on sounding, stop. Something is joined that must not be: find it first."
         },
@@ -1476,7 +1489,7 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Look into the robot's own XT60 plug: its two contacts are marked + and −. Hold one tip on the contact marked −, and the other on “GND”.",
+          "text": "Look into the robot's own XT60 plug: its two contacts are marked + and −. Hold one tip on the contact marked −, and the other on the place that the person who knows electronics shows you, on the line “GND”.",
           "title": "Hear that minus of the plug reaches “GND”",
           "warning": "If it is silent, touch the contact marked +. If it sounds there, the wires of the plug are swapped, and the battery would go in the wrong way round. Put that right before you go on."
         },
@@ -1513,7 +1526,7 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": true,
-          "text": "Do not connect the battery: this guide does not have the steps that must come before it.",
+          "text": "Do not connect the battery: this guide does not have the steps that must come before it. The joints of picture 3 wait for the person who knows electronics as well: make them only when that person says so, with every battery out, and then do all of these checks again.",
           "title": "Stop here: leave the power off",
           "warning": null
         },
@@ -1544,19 +1557,33 @@
           "file": null,
           "id": "wiring_first_step_1",
           "key": null,
-          "right_when": "You have found each part of the list, and you know which one it is.",
+          "right_when": "You know of each part of the list which one it is, or that it is not there yet.",
           "shows": [],
           "source": {
             "kind": "written_after_the_run_by_code"
           },
           "stops": false,
-          "text": "Have every part of the wiring where you can see it from all sides: on the table, or in the robot where you have built it in already. These are all of them: Plug; Sensor; LiPo battery; Fuse.",
-          "title": "Lay out all parts of the wiring",
+          "text": "Have every part of this list where you can see it from all sides: on the table, or in the robot where you have built it in already. The list has the parts of the wiring, and each other part that the design does not show to be without power of its own. What stands in quotes is what the design calls a part, and nothing that it tells you to do. These are all of them: Plug; Sensor; LiPo battery; Fuse, which has no name in the design; Capacitor 100 uF; Motor, which has no name in the design; Strange tape.",
+          "title": "Lay out the parts that have to be looked at",
           "warning": null
         },
         {
           "file": null,
           "id": "wiring_first_step_2",
+          "key": null,
+          "right_when": null,
+          "shows": [],
+          "source": {
+            "kind": "written_after_the_run_by_code"
+          },
+          "stops": false,
+          "text": "It may not be chosen yet, or not be bought. Get none by a guess, and put nothing else in its place. Leave every joint of that part unmade, also where a picture or a step says to make it. Tell the person who looks that it is open. It does not hold up the rest: once that person has looked at the parts that are there, go on with the joints between those, where the picture does not say to wait. When the part has come, that person looks at it before any joint of it is made.",
+          "title": "If a part of the list is not there yet",
+          "warning": null
+        },
+        {
+          "file": null,
+          "id": "wiring_first_step_3",
           "key": null,
           "right_when": null,
           "shows": [],
@@ -1570,7 +1597,7 @@
         },
         {
           "file": null,
-          "id": "wiring_first_step_3",
+          "id": "wiring_first_step_4",
           "key": null,
           "right_when": null,
           "shows": [],
@@ -1578,7 +1605,7 @@
             "kind": "written_after_the_run_by_code"
           },
           "stops": true,
-          "text": "Make no joint yet, and touch nothing with the tips of a multimeter. Show every part of the list above to a person who knows electronics. It is the same person who looks again before the first power. Ask of each part whether it holds or gives power of its own: one with a battery inside, a lead that comes from a battery, a supply, a solar panel. What that person names, or is not sure of, is joined to nothing, and no tip of a multimeter touches it, until that person looks again before the first power. That holds also where a picture or a check of this guide says to do it. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on to the first picture only when that person has looked at every part of the list and has said of each one what it is.",
+          "text": "Make no joint yet, and touch nothing with the tips of a multimeter. Show every part of the list above to a person who knows electronics. It is the same person who looks again before the first power. Ask of each part whether it holds or gives power of its own: one with a battery inside, a lead that comes from a battery, a supply, a solar panel. What that person names, or is not sure of, is joined to nothing, and no tip of a multimeter touches it, until that person looks again before the first power. That holds also where a picture or a check of this guide says to do it. This guide cannot do that for you, and nothing you read in it takes the place of that person. Go on to the first picture only when that person has looked at every part of the list that is there and has said of each one what it is.",
           "title": "Stop here: a person who knows electronics looks at the parts",
           "warning": null
         }
@@ -1616,6 +1643,6 @@
     }
   },
   "progress": null,
-  "sha256": "f5bb27f3d3a9d0199ddec19f14a4245ab5aa9cf474c1c347b43c1e34e40971bd",
+  "sha256": "62381088cda22ec9412a1d49dad77d8e226caf7ce81740056f75ab312e0c4da7",
   "state": "shown"
 }
