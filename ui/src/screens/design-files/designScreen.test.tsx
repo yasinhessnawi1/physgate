@@ -530,7 +530,10 @@ describe("the ticks", () => {
     await open("&section=wire");
     expect(text()).toContain("The battery, last of all");
     expect(text()).toContain("Stop here: a person who knows electronics looks first");
-    // One picture waits, and the last of the checks does: every other one is ticked off.
+    // The battery's picture waits, and that of the fuse, which only its name calls one. So do the
+    // last of the checks: every other one is ticked off.
+    const joints = served2.guide.wiring.filter((one) => !one.stops);
+    expect(joints.map((one) => one.id)).toEqual(["power"]);
     const open_ = [
       ...served2.guide.wiring_first.steps,
       ...served2.guide.wiring_checks.steps,
@@ -546,14 +549,13 @@ describe("the ticks", () => {
     expect(text().indexOf(early)).toBeLessThan(
       text().indexOf(served2.guide.wiring[0]?.title ?? "no picture"),
     );
-    expect(boxes()).toBe(2 + open_.length);
+    expect(boxes()).toBe(joints.length + open_.length);
     const early_ = served2.guide.wiring_first.steps.length - 1;
     const guide = guideAnswer(structuredClone(served2));
     if (guide.state !== "shown") throw new Error("the guide is not shown");
     expect(ticksOf(guide.guide, "wire")).toEqual([
       ...open_.slice(0, early_).map((one) => `do.${one.id}`),
       "wire.power",
-      "wire.fuse",
       ...open_.slice(early_).map((one) => `do.${one.id}`),
     ]);
     expect(ticksOf(guide.guide, "assemble")).toHaveLength(3);
