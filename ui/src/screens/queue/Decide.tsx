@@ -3,8 +3,9 @@
  * two positions. Each button opens a confirmation that says first, in one sentence, what is
  * recorded and by whom; then the exact line the queue writes, echoing the note as it is typed;
  * what the server checks first and does not write; and what follows: what the item says the verb
- * will do where the run acts on decisions, and otherwise nothing else in it. Only a rejection
- * needs a reason. What the page showed of the item goes with the decision, so the server refuses
+ * will do where the run acts on decisions, and otherwise nothing else in it. A rejection
+ * needs a reason, and so does an approve the server refuses without one. What the attempt assumed,
+ * and the module's rounds before a restart, stand above the buttons. What the page showed of the item goes with the decision, so the server refuses
  * it if the item changed meanwhile. Approve and the domain's value bind only to sealed work, so
  * both are disabled while a transcript does not hold its seal; approve also while the item links
  * none, but on an item raised after its run's end, which binds its digest alone.
@@ -14,6 +15,9 @@ import { useMemo, useState } from "react";
 import type { Result } from "../../api/client";
 import {
   AFTER_RUN_SOURCES,
+  APPROVE_NEEDS_REASON,
+  type Consequence,
+  isBlank,
   type ItemView,
   offeredPositions,
   type Position,
@@ -21,26 +25,37 @@ import {
   type Verb,
 } from "../../api/queue";
 import { Button, type Confirmation } from "../../design/components/actions/Button";
+import { Quantity } from "../../design/components/data/Quantity";
 import { ErrorState } from "../../design/components/status/States";
 import { usePaletteEntries } from "../../shell/palette";
 import {
-  APPROVE_RECORDS_ONLY,
+  assumedLead,
+  assumedWhy,
   chooseWords,
   consequenceWords,
   decidedWords,
   effectWords,
   DECISION_COPY,
   decisionSummary,
+  earlierDecisionWords,
+  earlierRoundWords,
   POSITION_WORDS,
+  reasonRule,
   setAsideLine,
   supersededOutcome,
   UNSEALED_WORDS,
 } from "../../words/queue";
 import { countOf } from "../../words/count";
+import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { dayAndMinute, utc } from "../../words/runs";
 import { lineToWrite, whyNot } from "./model";
 import { useRunPhase } from "./runPhase";
 import { RunStateNote } from "./RunStateNote";
+
+/** The approve button's label, on the button and in the palette. */
+function approveLabelOf(consequence: Consequence | null): `${string}…` {
+  return consequence === null ? "Approve…" : consequenceWords(consequence).approveLabel;
+}
 
 export function Decide({
   view,
@@ -75,13 +90,13 @@ export function Decide({
     (view.trajectories.length === 0 && !AFTER_RUN_SOURCES.includes(view.item.source));
   const approveWhy = why ?? (unsealed ? UNSEALED_WORDS.approve : null);
   // A primitive, so the palette's entries are recomputed exactly when the label changes.
-  const recordsOnly = view.item.consequence?.onApprove === "record_only";
+  const approveLabel = approveLabelOf(view.item.consequence);
   const entries = useMemo(
     () => [
       {
         id: "queue-approve",
         section: "This item",
-        label: recordsOnly ? APPROVE_RECORDS_ONLY : "Approve…",
+        label: approveLabel,
         disabledBecause: approveWhy,
         run: () => {
           setOpened("approve");
@@ -97,7 +112,7 @@ export function Decide({
         },
       },
     ],
-    [why, approveWhy, recordsOnly],
+    [why, approveWhy, approveLabel],
   );
   usePaletteEntries(entries);
 
@@ -122,8 +137,10 @@ export function Decide({
       : stated.length > 1
         ? stated
         : [];
-  const choices = view.item.consequence === null ? null : consequenceWords(view.item.consequence);
-  const approveLabel = choices?.approveLabel ?? "Approve…";
+  const choices = consequence === null ? null : consequenceWords(consequence);
+  const approveNeedsReason = APPROVE_NEEDS_REASON.includes(view.item.source);
+  const assumptions = view.item.assumptions ?? [];
+  const rounds = view.item.earlierRounds ?? [];
   const confirmation = (verb: Verb, position?: Position): Confirmation => {
     const who = operator ?? "no one";
     const { consequence } = view.item;
@@ -138,7 +155,9 @@ export function Decide({
             : "Reject this item?",
       summary: (note) => decisionSummary(who, verb, view.item.decisionRequired, note, position),
       writes: (note) =>
-        lineToWrite(view, verb, note, who, position) ?? "nothing until the reason is written",
+        (verb === "approve" && approveNeedsReason && isBlank(note)
+          ? null
+          : lineToWrite(view, verb, note, who, position)) ?? "nothing until the reason is written",
       check:
         `that the item is still the one shown (its digest ${view.itemSha256}) and that each of ` +
         `its ${countOf(view.trajectories.length, "transcript")} ` +
@@ -159,7 +178,9 @@ export function Decide({
                 : choices.reject,
       recordedAs: operator === null ? "no operator: this page names none" : `${operator} (human)`,
       confirmLabel: verb === "approve" ? "Approve" : verb === "reject" ? "Reject" : "Choose",
-      ...(verb === "reject" ? { needsReason: true } : { takesNote: true }),
+      ...(verb === "reject" || (verb === "approve" && approveNeedsReason)
+        ? { needsReason: true }
+        : { takesNote: true }),
       children: (
         <>
           {/* On a run that is not going, its state: the decision waits for a resume. */}
@@ -188,6 +209,39 @@ export function Decide({
     <section className="pg-queue-decide" aria-label="Decide">
       {/* First, so a page that cannot decide says so before anything else of the item. */}
       {why !== null && <p className="pg-queue-why-not">{why}</p>}
+      {assumptions.length > 0 && (
+        <section className="pg-queue-assumed" aria-label="Values this try assumed">
+          <p>{assumedLead(assumptions.length, consequence?.onApprove === "merge_attempt")}</p>
+          <ul className="pg-list">
+            {assumptions.map((a) => (
+              <li key={`${a.nodeId}/${a.name}`} className="pg-list-row">
+                <span className="pg-list-row-main">
+                  {quantityLabel(a.name)} · {nodeLabel(a.nodeId)}
+                </span>
+                <Quantity {...a.q} />
+                <p className="pg-panel-note">{assumedWhy(a)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {rounds.length > 0 && (
+        <details className="pg-details pg-queue-rounds">
+          <summary>This module was started again: its earlier rounds</summary>
+          <ul className="pg-list">
+            {rounds.map((r) => (
+              <li key={r.round}>
+                {earlierRoundWords(r)}
+                {r.decisions.map((one) => (
+                  <p key={one.itemId} className="pg-panel-note">
+                    {earlierDecisionWords(one)}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="pg-queue-actions">
         <Button
           variant="act"
@@ -233,7 +287,7 @@ export function Decide({
         </ul>
       )}
       <p className="pg-panel-note">
-        {DECISION_COPY.reasonRule} {setAsideLine(phase === "going")}
+        {reasonRule(view.item.source)} {setAsideLine(phase === "going")}
       </p>
       {answer !== null &&
         (answer.ok ? (

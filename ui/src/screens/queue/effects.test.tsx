@@ -131,9 +131,14 @@ const ROWS = JSON.parse(
   readFileSync(resolve(process.cwd(), "../tests/fixtures/queue_sentences.json"), "utf8"),
 ) as Row[];
 
-function recordOf(c: Record<string, unknown>): Consequence {
-  const indicators = (c.confirmed_indicators ?? []) as { attempt: number; kind: string }[];
+function recordOf(c: Record<string, unknown>, source?: string): Consequence {
+  const indicators = (c.confirmed_indicators ?? []) as {
+    attempt: number;
+    kind: string;
+    round?: number;
+  }[];
   return {
+    ...(source === undefined ? {} : { source }),
     attempt: (c.attempt ?? null) as number | null,
     attemptCommit: (c.attempt_commit ?? null) as string | null,
     onApprove: c.on_approve,
@@ -150,7 +155,7 @@ function recordOf(c: Record<string, unknown>): Consequence {
 describe("the sentences are the ones the command line says", () => {
   it.each(ROWS.map((r) => [r.name, r] as const))("%s", (_name, row) => {
     const said = Object.fromEntries(
-      effectWords(recordOf(row.consequence)).map((e) => [
+      effectWords(recordOf(row.consequence, row.source)).map((e) => [
         e.key === "approve" || e.key === "reject" || e.key === "note" ? e.key : `choose_${e.key}`,
         e.text,
       ]),

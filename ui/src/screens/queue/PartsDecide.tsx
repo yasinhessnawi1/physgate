@@ -26,7 +26,7 @@ import { Button, type Confirmation } from "../../design/components/actions/Butto
 import { Id } from "../../design/components/data/Id";
 import type { Refusal } from "../../design/components/status/States";
 import { quantityLabel, word } from "../../words/humanise";
-import { beforeWords, CHOICE_WORDS, CONFIRM_TITLE, PARTS_COPY } from "../../words/parts";
+import { beforeWords, CHOICE_WORDS, CONFIRM_TITLE, PARTS_COPY, planSays } from "../../words/parts";
 import { DECISION_COPY, effectWords, withoutReferences } from "../../words/queue";
 import { whyNot } from "./model";
 import { RunStateNote } from "./RunStateNote";
@@ -206,6 +206,12 @@ export function PartsDecide({
                 </span>
               )}
             </dd>
+            {planSays(component) !== null && (
+              <>
+                <dt>The plan says</dt>
+                <dd>{planSays(component)}</dd>
+              </>
+            )}
             <dt>Design area</dt>
             <dd>{sentenceCase(component.domain)}</dd>
             <dt>Module role</dt>

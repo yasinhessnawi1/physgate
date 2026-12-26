@@ -45,6 +45,13 @@ export type QueueSource = (typeof SOURCES)[number];
 export const AFTER_RUN_SOURCES: readonly QueueSource[] = ["drawing_release", "bom_line"];
 
 /**
+ * The sources of an item whose approve must say why, in its note: a blocked review, whose open
+ * check the person then decides, and a failing line of the bill of materials, taken as it is.
+ * The server refuses an approve of either without one.
+ */
+export const APPROVE_NEEDS_REASON: readonly QueueSource[] = ["review_blocked", "bom_line"];
+
+/**
  * ``release`` and ``end_run``: the plan's item, which lets a held run dispatch or ends it.
  * ``sign``: a sign-off item, whose approve signs the values it shows (ARCH-130).
  */
@@ -106,13 +113,23 @@ export type WhyRecordOnly = (typeof WHY_RECORD_ONLY)[number];
  * nothing in the run acts on it.
  */
 export interface Consequence {
+  /**
+   * The item's own source: a decision on a drawing or on a line of the bill of materials changes
+   * nothing in the run, and still does something, which the words say.
+   */
+  readonly source?: QueueSource;
   readonly attempt: number | null;
   readonly attemptCommit: string | null;
   readonly onApprove: OnApprove;
   readonly onReject: OnReject;
   readonly whyRecordOnly: WhyRecordOnly | null;
   /** Every reward-hacking indicator a review of the subtask confirmed: which attempt, which kind. */
-  readonly confirmedIndicators: readonly { readonly attempt: number; readonly kind: string }[];
+  readonly confirmedIndicators: readonly {
+    readonly attempt: number;
+    readonly kind: string;
+    /** The module's round the attempt was in, before a restart; absent for the present round. */
+    readonly round?: number;
+  }[];
   /** How many hits the scan before review found, for an item whose review never judged them. */
   readonly scanHits: number;
   /**
@@ -120,6 +137,8 @@ export interface Consequence {
    * item listed before hits named their attempt.
    */
   readonly scanHitAttempts: readonly (number | null)[];
+  /** The round each of those hits is from, in the same order; absent where none names one. */
+  readonly scanHitRounds?: readonly (number | null)[];
   /** Each earlier attempt no review judged itself, and the later attempt whose review judged its hits. */
   readonly judgedEarlier: readonly { readonly attempt: number; readonly judgedBy: number }[];
   /** What choosing each position does, on an item that offers positions; ``null`` otherwise. */
@@ -172,13 +191,25 @@ function attemptOf(value: unknown): number | null {
   return attempt;
 }
 
+/** The module's round an attempt was in: named only for one before a restart. */
+function roundOf(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  const round = count(value, "a round");
+  if (round < 1) throw new ShapeError("a round");
+  return round;
+}
+
 function consequence(value: unknown, source: QueueSource): Consequence | null {
   if (value === undefined || value === null) return null;
   const c = object(value, "an item's consequence");
   const commit = optionalText(c.attempt_commit, "an attempt's commit");
   if (commit !== null && !/^[0-9a-f]{40}$/.test(commit))
     throw new ShapeError("an attempt's commit");
+  const rounds = list(c.scan_hits, "the scan's hits").map((raw) =>
+    roundOf(object(raw, "a scan hit").round),
+  );
   return {
+    source,
     attempt: optionalCount(c.attempt, "the attempt an item concerns"),
     attemptCommit: commit,
     onApprove: oneOf(c.on_approve, ON_APPROVE, "what approve does"),
@@ -192,12 +223,14 @@ function consequence(value: unknown, source: QueueSource): Consequence | null {
       return {
         attempt: count(i.attempt, "an indicator's attempt"),
         kind: text(i.kind, "an indicator's kind"),
+        ...(roundOf(i.round) === null ? {} : { round: count(i.round, "a round") }),
       };
     }),
     scanHits: list(c.scan_hits, "the scan's hits").length,
     scanHitAttempts: list(c.scan_hits, "the scan's hits").map((raw) =>
       attemptOf(object(raw, "a scan hit").attempt),
     ),
+    ...(rounds.some((round) => round !== null) ? { scanHitRounds: rounds } : {}),
     judgedEarlier:
       c.judged_earlier === undefined
         ? []
@@ -219,6 +252,32 @@ export interface CitedQuantity {
   readonly q: Quantity;
 }
 
+/** Why a value no specification gave may be assumed, by the names the record uses. */
+export const ASSUMPTION_BASES = ["source", "conservative_bound", "deferred_measurement"] as const;
+
+/** One value an attempt assumed, as its reviewer was shown it. */
+export interface StatedAssumption extends CitedQuantity {
+  readonly basis: (typeof ASSUMPTION_BASES)[number];
+  readonly reason: string;
+  /** The test that will confirm or refute it, where the record names one. */
+  readonly acceptanceTest: string | null;
+}
+
+/** A round of the item's module before a restart put the present one in its place. */
+export interface EarlierRound {
+  readonly round: number;
+  readonly attempts: number;
+  readonly restartedBy: string;
+  /** What the restart was told to change, quoted as the record holds it. */
+  readonly change: string;
+  readonly decisions: readonly {
+    readonly itemId: string;
+    readonly verb: "approve" | "reject" | "choose" | null;
+    readonly note: string | null;
+    readonly resolvedBy: string;
+  }[];
+}
+
 export interface QueueItem {
   readonly itemId: string;
   readonly ts: string;
@@ -232,6 +291,47 @@ export interface QueueItem {
   readonly trajectories: readonly string[];
   /** What each verb will do; ``null`` on an item no run that acts on decisions listed. */
   readonly consequence: Consequence | null;
+  /** Every value the attempt assumed: an approve that merges it takes each one in. */
+  readonly assumptions?: readonly StatedAssumption[];
+  /** The module's rounds before its restarts, oldest first. */
+  readonly earlierRounds?: readonly EarlierRound[];
+}
+
+function assumption(raw: unknown): StatedAssumption {
+  const a = object(raw, "an assumed value");
+  const assumed = object(a.assumed, "why a value was assumed");
+  return {
+    nodeId: text(a.node_id, "a node id"),
+    name: text(a.quantity, "a quantity's name"),
+    q: requireQuantity({ value: a.value, unit: a.unit }),
+    basis: oneOf(assumed.basis, ASSUMPTION_BASES, "what an assumption rests on"),
+    reason: text(assumed.reason, "an assumption's reason"),
+    acceptanceTest: optionalText(assumed.acceptance_test, "an assumption's test"),
+  };
+}
+
+function earlierRound(raw: unknown): EarlierRound {
+  const r = object(raw, "an earlier round");
+  const round = count(r.round, "a round");
+  if (round < 1) throw new ShapeError("a round");
+  return {
+    round,
+    attempts: count(r.attempts, "a round's attempts"),
+    restartedBy: text(r.restarted_by, "who started a module again"),
+    change: text(r.change, "what a restart was told to change"),
+    decisions: list(r.decisions, "a round's decisions").map((value) => {
+      const d = object(value, "a decision of an earlier round");
+      return {
+        itemId: text(d.item_id, "an item id"),
+        verb:
+          d.verb === null
+            ? null
+            : oneOf(d.verb, ["approve", "reject", "choose"] as const, "a decision's verb"),
+        note: optionalText(d.note, "a decision's note"),
+        resolvedBy: text(d.resolved_by, "who decided"),
+      };
+    }),
+  };
 }
 
 export function queueItem(value: unknown): QueueItem {
@@ -258,6 +358,12 @@ export function queueItem(value: unknown): QueueItem {
       text(raw, "a trajectory link"),
     ),
     consequence: consequence(item.consequence, source),
+    ...(item.assumptions === undefined
+      ? {}
+      : { assumptions: list(item.assumptions, "the assumed values").map(assumption) }),
+    ...(item.earlier_rounds === undefined || item.earlier_rounds === null
+      ? {}
+      : { earlierRounds: list(item.earlier_rounds, "the earlier rounds").map(earlierRound) }),
   };
 }
 

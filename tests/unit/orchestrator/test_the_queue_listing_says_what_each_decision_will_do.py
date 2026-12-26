@@ -46,6 +46,30 @@ FIXTURE = Path(__file__).parents[2] / "fixtures" / "queue_sentences.json"
 ROWS: list[dict[str, Any]] = json.loads(FIXTURE.read_text())
 
 
+#: What an item raised after its run's end binds besides; no other item binds either.
+_BOUND: dict[str, dict[str, Any]] = {
+    "drawing_release": {
+        "drawing": {
+            "part": "plate",
+            "record": "plate.drawing.json",
+            "record_sha256": "a" * 64,
+            "geometry_hash": "sha256:" + "b" * 64,
+        }
+    },
+    "bom_line": {
+        "bom_line": {
+            "node": "electrical.motor_driver",
+            "part_number": None,
+            "quantity": None,
+            "failed": [{"rule": "availability", "message": "none in stock"}],
+            "sheet_sha256": "a" * 64,
+            "role": "electrical",
+            "compared_with_sheet": None,
+        }
+    },
+}
+
+
 def _item(consequence: dict[str, Any] | None, source: str = "review_unavailable") -> QueueItem:
     return QueueItem.model_validate_json(
         json.dumps(
@@ -59,8 +83,9 @@ def _item(consequence: dict[str, Any] | None, source: str = "review_unavailable"
                 "artefact_diff": "",
                 "triggering_finding": "no verdict",
                 "quantities": [],
-                "trajectories": ["sessions/s-1/stdout.jsonl"],
+                "trajectories": [] if source in _BOUND else ["sessions/s-1/stdout.jsonl"],
                 "consequence": consequence,
+                **_BOUND.get(source, {}),
             }
         )
     )

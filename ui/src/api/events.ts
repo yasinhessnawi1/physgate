@@ -376,6 +376,10 @@ export interface PlanComponent {
   readonly label: string;
   readonly own: readonly string[];
   readonly shared: readonly string[];
+  /** How many pieces the plan says the design needs; absent on a plan made before it said. */
+  readonly quantity?: number;
+  /** The maker's part number the plan names, unverified; absent where it names none. */
+  readonly partNumber?: string;
 }
 
 function designPair(value: unknown): DesignPair {
@@ -385,6 +389,14 @@ function designPair(value: unknown): DesignPair {
     builder: text(p.builder, "a building subtask"),
     nodes: list(p.nodes, "a design's nodes").map((n) => text(n, "a node")),
   };
+}
+
+/** A count of pieces: a whole number of at least one, with the unit one. */
+function pieces(value: unknown): number {
+  const q = object(value, "a count of pieces");
+  const n = count(q.value, "a count of pieces");
+  if (n < 1 || q.unit !== "1") throw new ShapeError("a count of pieces");
+  return n;
 }
 
 function planComponent(value: unknown): PlanComponent {
@@ -397,6 +409,10 @@ function planComponent(value: unknown): PlanComponent {
     label: text(c.label, "a component's label"),
     own: names(c.own, "a component's own names"),
     shared: names(c.shared, "a component's shared names"),
+    ...(c.quantity === undefined || c.quantity === null ? {} : { quantity: pieces(c.quantity) }),
+    ...(c.part_number === undefined || c.part_number === null
+      ? {}
+      : { partNumber: text(c.part_number, "a part number") }),
   };
 }
 

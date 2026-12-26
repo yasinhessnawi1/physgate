@@ -67,8 +67,8 @@ export const PARTS_COPY = {
     "values.",
   declare:
     "Once every part is decided, the run writes what you stated into the design as fixed " +
-    "values, and the physics gate checks each value's unit and range before any AI agent " +
-    "starts. No AI agent may change them. A value the gate stops comes back to you as this part " +
+    "values, and the physics gate checks each value's unit, and its range only where the harness " +
+    "has a sourced one, before any AI agent starts. No AI agent may change them. A value the gate stops comes back to you as this part " +
     "again.",
   find: "The system picks a part to buy and sizes it.",
   refused: "The server refused this choice, and nothing was written:",
@@ -76,16 +76,29 @@ export const PARTS_COPY = {
     "The queue is read again: if the part changed or was decided meanwhile, the page now shows " +
     "it as it is.",
   unchecked:
-    "The physics gate's catalogue does not name this quantity, so its value is recorded as " +
-    "unchecked: written onto the part, but held to no unit or range.",
+    "The physics gate's catalogue does not list this exact name. The gate still checks its unit, " +
+    "and sometimes its range, where the name's ending says what kind of quantity it is; " +
+    "otherwise the value is recorded as unchecked.",
   next:
     "Every part is decided. The run takes up your decisions when it goes on, or when it is " +
     "resumed if it is not going now: it writes what you stated into the design, and the " +
-    "physics gate checks each value's unit and range. The run then continues, or brings the " +
+    "physics gate checks each value's unit, and its range where the harness has a sourced one. The run then continues, or brings the " +
     "part back here with the gate's finding.",
   written:
     "This cannot be edited or undone; the item closes. The time is stamped when it is written.",
 } as const;
+
+/** How many of a part the plan says the design needs, and its part number: the plan's claims. */
+export function planSays(part: {
+  readonly quantity?: number;
+  readonly partNumber?: string;
+}): string | null {
+  const said = [
+    ...(part.quantity === undefined ? [] : [`${String(part.quantity)} needed`]),
+    ...(part.partNumber === undefined ? [] : [`part number ${part.partNumber}`]),
+  ];
+  return said.length === 0 ? null : said.join(", ");
+}
 
 /** The confirmation's title for each choice. */
 export const CONFIRM_TITLE: Readonly<Record<PartsPosition, string>> = {
