@@ -301,7 +301,10 @@ def parse(command: str) -> list[SimpleCommand]:
         seen = {_as_told(c) for c in out}
         again: list[SimpleCommand] = []
         _parse_into(command, again, depth=0, exact=True)
-        out += [c for c in again if _as_told(c) not in seen]
+        if any(_as_told(c) not in seen for c in again):
+            # Whole and in its own order: a command is judged where the ones before it leave the
+            # shell, so one that only this reading finds says nothing alone.
+            out += again
     return out
 
 
@@ -319,7 +322,10 @@ def _as_told(cmd: SimpleCommand) -> tuple[object, ...]:
 
 
 def _opens_a_case(words: list[str]) -> bool:
-    """Whether ``words`` are ``case WORD in``, behind nothing but reserved words."""
+    """Whether ``words`` are ``case WORD in``, behind nothing but reserved words.
+
+    A quoted word is no reserved one, and is given here as an empty one.
+    """
     return words[-3:-2] == ["case"] and words[-1] == "in" and set(words[:-3]) <= _RESERVED_PREFIXES
 
 
@@ -399,6 +405,11 @@ def _parameter_end(text: str, i: int, quoted: bool) -> int:
             i = _string_end(text, i + 1) + 1
         elif text[i] == "'" and singles:
             i = _single_end(text, i + 1) + 1
+        elif text.startswith("$'", i):
+            if not singles:
+                msg = "a $'...' in a quoted ${...}, which zsh takes for a quote and bash does not"
+                raise ShellSyntaxError(msg)
+            i = _end_of_ansi_c(text, i + 2) + 1
         elif text[i] == "{":
             msg = "a brace in a ${...}, which bash ends at the next closing brace and zsh does not"
             raise ShellSyntaxError(msg)
@@ -586,6 +597,10 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
     # The second reading only: how many ``case`` are open, and whether a pattern of one is next.
     # A pattern is no command, and its words are neither run nor opened.
     cases, pattern = 0, False
+    # The command's words as reserved words are looked for in them: a quoted one is none.
+    spelt: list[str] = []
+    # Where an empty substitution ended: a ``#`` right there is part of a word.
+    emptied = -1
     # A bracket opened among a command's words: a pattern of file names in zsh, in which a ``#``
     # starts no comment. bash runs no such line.
     among_words = False
@@ -595,12 +610,15 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
         nonlocal word, word_dynamic, in_word, bare, quotes, cases, pattern
         if in_word:
             alternatives = _alternatives(word, bare, quotes)
+            before = len(cmd.words)
             cmd.add(word, word_dynamic, _EXPANDS.search(bare) is not None, alternatives)
-            if exact and _opens_a_case(cmd.words):
+            if len(cmd.words) > before:
+                spelt.append(word if bare == word else "")
+            if exact and _opens_a_case(spelt):
                 word, in_word = "", False
                 end_command()
                 cases, pattern = cases + 1, True
-            elif cases and cmd.words == ["esac"]:
+            elif cases and spelt == ["esac"]:
                 cases, pattern = cases - 1, False
         word, word_dynamic, in_word, bare, quotes = "", False, False, "", []
 
@@ -616,6 +634,7 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
             # whole group to the background. One command marked is enough to say so.
             mine[-1].background = True
         cmd = _Builder()
+        spelt.clear()
 
     while i < len(text):
         c = text[i]
@@ -659,7 +678,7 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
                 _run_in_text(piece[2:-1], out, depth, string=False)
             elif _run_one(piece, out, depth, string=False):
                 # Nothing is left of it: the word goes on as if it were not there.
-                i = end
+                i = emptied = end
                 continue
             word += piece
             bare += "\0" * len(piece)
@@ -726,6 +745,9 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
             word_dynamic = in_word = True
             i += 1
             continue
+        if c == "#" and i == emptied and not in_word:
+            word, bare, in_word, i = "#", "#", True, i + 1
+            continue
         if c == "#" and not in_word and among_words:
             msg = "a '#' after a bracket among a command's words, a comment in some shells only"
             raise ShellSyntaxError(msg)
@@ -775,6 +797,7 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
             end_word()
             if pattern and sep == ")":
                 cmd, pattern = _Builder(), False
+                spelt.clear()
                 i += 1
                 continue
             if pattern:

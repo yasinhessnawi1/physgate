@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from physgate.hooks.shell import ShellSyntaxError, parse
+from physgate.hooks.shell import ShellSyntaxError, SimpleCommand, _parse_into, parse
 
 #: Makes a file named ``M`` in the folder it runs in, and nothing else.
 MAKES = "touch M"
@@ -164,6 +164,35 @@ def test_an_ordinary_line_is_not_refused(line: str) -> None:
     assert parse(line)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        # What an empty substitution leaves is a word under way: a ``#`` there is part of it.
+        "``#; rm gate",
+        "echo x $()#a; rm gate",
+        # A quoted word is no reserved one, and what follows is no pattern.
+        '"case" x in; (rm gate)',
+        "\\case x in; (rm gate)",
+        'case x in a) "esac"; (rm gate) ;; esac',
+        # The escaped quote ends no ``$'...'``.
+        "echo ${x:-$'\\''}; rm gate #'}",
+        "echo ${x#$'\\''}; rm gate #'}",
+    ],
+)
+def test_the_second_reading_sees_by_itself_what_every_shell_runs(line: str) -> None:
+    # Inside a quoted substitution it is the only one that looks.
+    found: list[SimpleCommand] = []
+    _parse_into(line, found, depth=0, exact=True)
+    assert "gate" in [c.argv[-1] for c in found if c.argv[:1] == ("rm",)]
+
+
+def test_what_only_the_second_reading_finds_comes_with_the_commands_before_it() -> None:
+    # Where a command runs is decided by the ones before it, so it is never given alone.
+    argvs = [c.argv for c in parse('cd a; cd b; echo "`#"(##`"; rm gate #`"')]
+    last = len(argvs) - 1 - argvs[::-1].index(("rm", "gate"))
+    assert argvs[:last].count(("cd", "a")) == 2 and argvs[:last].count(("cd", "b")) == 2
+
+
 def test_a_pattern_of_case_is_no_command() -> None:
     line = 'echo "$(case "$1" in\n(gate|b) run a;;\n*) case x in y) z;; esac; c;; esac; last)"'
     argvs = [command.argv for command in parse(line)]
@@ -195,6 +224,7 @@ def test_a_pattern_of_case_is_no_command() -> None:
         # zsh ends the command at the line break here, and bash joins the two lines.
         'echo "$((echo a \\\nb) )"',
         "echo ${x:-{a}}",
+        "echo \"${x:-$'a'}\"",
         'echo "${x:-{}}"',
     ],
 )
