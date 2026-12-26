@@ -371,11 +371,13 @@ def schema_refusal(stdout: str) -> str | None:
     return None
 
 
-def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
+def plan_problems(
+    plan: Plan, roles: Sequence[str], brief: str, *, sketch: bool = False
+) -> list[str]:
     """Everything wrong with a schema-valid plan that the schema cannot say.
 
     ``roles`` are the run's, and ``brief`` the brief the plan was made from: a system
-    requirement is held to the criteria the brief numbers.
+    requirement is held to the criteria the brief numbers. ``sketch`` is as for :func:`judge`.
     """
     found: list[str] = []
     names = [m.name for m in plan.modules]
@@ -422,7 +424,7 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
             found.append(f"interface node {node.id!r} is owned by a role no module has")
     return (
         found
-        + form_problems(plan)
+        + form_problems(plan, sketch=sketch)
         + _declared_problems(plan)
         + _cross_cutting_problems(plan, roles)
         + _integration_problems(plan, roles, brief)
@@ -436,15 +438,17 @@ def plan_problems(plan: Plan, roles: Sequence[str], brief: str) -> list[str]:
 _PLAIN_DIRECTORY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
 
 
-def form_problems(plan: Plan) -> list[str]:
+def form_problems(plan: Plan, *, sketch: bool = False) -> list[str]:
     """What is wrong with how ``plan`` is written, which its designer can put right once told.
 
     A module directory not written plainly, more interface nodes than a run may hold, and an
     interface quantity whose name is nearly a relation's own. A plan refused for these alone is
     asked for once more, told each (:func:`judge`): nothing before the answer says these rules.
+    A ``sketch`` is not held to the first: it is never asked for again, and no run reads its
+    directories.
     """
     found: list[str] = []
-    for module in plan.modules:
+    for module in () if sketch else plan.modules:
         if _PLAIN_DIRECTORY.fullmatch(module.module_dir):
             continue
         plain = str(PurePosixPath(module.module_dir))
@@ -1608,6 +1612,7 @@ def judge(
     parts: bool = False,
     lost: str | None = None,
     accept_misorder: bool = False,
+    sketch: bool = False,
 ) -> tuple[FailureCause | None, str, Plan | None, str | None, int]:
     """Decide from the result object whether the call produced a usable plan.
 
@@ -1620,6 +1625,8 @@ def judge(
     ``lost`` is what the binary said in the stream it could not save, if anything
     (:func:`~physgate.orchestrator.budget.writes_lost`): a call that ended as a finished
     one and said so gives no plan, under its own cause.
+    ``sketch`` is a plan no run starts from, whose call is never made again: how its module
+    directories are written is not held (:func:`form_problems`); every other rule is.
     """
     end = classify_session_end(result, exit_code=exit_code, stopped_at_wall_clock=timed_out)
     turns = int((result or {}).get("num_turns") or 0)
@@ -1677,10 +1684,10 @@ def judge(
     except UnitSpellingError as exc:
         # A schema-stage refusal: the call is made once more, as for the binary's own refusal.
         return "schema_refused", str(exc), None, seen_model, turns
-    problems = plan_problems(plan, roles, brief)
+    problems = plan_problems(plan, roles, brief, sketch=sketch)
     if problems:
         said = "; ".join(problems)
-        if problems == form_problems(plan):
+        if problems == form_problems(plan, sketch=sketch):
             # Nothing else is wrong: a schema-stage refusal, as a unit's is.
             return "schema_refused", f"{FORM_REFUSAL_HEAD}{said}", None, seen_model, turns
         return "invalid_plan", said, None, seen_model, turns
@@ -1863,6 +1870,7 @@ def call(
     prompt: str | None = None,
     session_id: str | None = None,
     accept_misorder: bool = False,
+    sketch: bool = False,
 ) -> Outcome:
     """Make one decomposition call, isolated, as session ``session_id``, and judge what came back.
 
@@ -1873,6 +1881,7 @@ def call(
     therefore the first call's prompt whatever the run does with a rejected plan; the
     answer is judged against ``brief`` either way. ``accept_misorder`` is set for the call made once
     more after a refusal, which accepts a plan the order check would refuse (:func:`judge`).
+    ``sketch`` is set for a call whose plan no run starts from (:func:`judge`).
     """
     binary = claude_binary()
     reported = binary_version(binary)
@@ -1973,6 +1982,7 @@ def call(
         parts=parts,
         lost=writes_lost(stdout),
         accept_misorder=accept_misorder,
+        sketch=sketch,
     )
     limit: UsageLimit | None = None
     if cause == "api_error":
