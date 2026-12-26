@@ -155,7 +155,8 @@ without calling the Write tool. So the shell is covered twice.
    redirected into one whatever the command. It finds paths in globs, `~` and
    `$VAR`, after a `cd`, inside `dd of=…` and `python -c "open('…')"`. A reader
    carrying a flag that writes (`git diff --output`, `find -fprint`, `tree -o`,
-   `less -o`, `rg --pre`, …) is a writer. It is deliberately coarse, because a
+   `less -o`, `rg --pre`, …), run together with others (`tree -ao`) or shortened
+   (`file --comp`) too, is a writer. It is deliberately coarse, because a
    shell cannot be modelled completely.
 2. **After the call, and before the next one**, the sentinel compares every
    protected path's `lstat` signature (type, mode, device, inode, size,
@@ -165,7 +166,11 @@ without calling the Write tool. So the shell is covered twice.
      file; anything new is moved into a quarantine, never deleted. No byte is
      kept of a file the session may not read (the held-out tier, a withheld run
      record): a change to one is found by its digest, nothing is put back, and
-     every later call is refused;
+     every later call is refused. A folder in the way that was closed is opened,
+     and gets its recorded mode back at the end. One path that cannot be put back
+     keeps no other from it, nor does a root whose way down is now a link: the
+     rest is put back and logged, and then the call is refused, as is every later
+     one while the path is not back (for the link, to the session's end);
    - `journal` (the graph store): the journal's existing bytes must be
      unchanged; appends are the orchestrator's, and the store's own staleness
      guard refuses one that was not; node files must hold what the journal
@@ -191,7 +196,10 @@ shells read too differently (`\c` in `$'…'`, a zero step, a ksh command
 string), and a `cd` through a value set at run time, is refused. A call whose
 working directory is not absolute is refused. A test puts every such construct
 through each shell installed and holds the layer to checking every word the
-shell produces. A quoted `$` is a literal character, a word whose written
+shell produces. What the shell runs from inside a double-quoted string (backticks as well as
+`$(…)`) or an arithmetic expansion is parsed as the command it is, a `&` after a
+`( … )` sends that whole group to the background, `coproc` is a background job,
+and zsh's `>! file` writes `file`. A quoted `$` is a literal character, a word whose written
 prefix is already inside a root is judged by that prefix, a variable that could
 hold more than 1,024 values is refused, `eval` runs where it stands, `chdir` is
 `cd`, `$"…"` is its string, `~N` is a directory the call has been in, `~name`
@@ -340,9 +348,10 @@ or both must refuse, and where both accept every field must be the same. Two
 validators that drift apart is the defect the equivalence test exists to catch;
 a change to either that makes them disagree fails it.
 
-The validation library and the state package are imported only on the two
-paths that need them: a Write or Edit into the proposals directory, and the
-sentinel's node check after the store changed. A test reads the interpreter's
+The validation library and the state package are imported only on the paths
+that need them: a Write or Edit of a node proposal, of the completion
+declaration or of a dispute, and the sentinel's node check after the store
+changed. A test reads the interpreter's
 own import log from every generated command and fails if any other call loads
 them.
 
@@ -371,6 +380,13 @@ uv run python tests/integration/hooks/measure_latency.py latency.json
 - **Reads of the held-out tier have one layer** where the OS layer is absent. A
   read moves no signature, so the sentinel cannot see one; where the OS layer
   runs, a shell command's read is refused by the operating system.
+- **A read of a folder above a withheld place is not refused by the first layer.**
+  `grep -rn torque .` in a worktree that holds the reviewers' material, or
+  `tar -cf a.tar <folder>` on the folder the held-out tier lies in, names only the
+  folder above. The command is allowed, nothing the sentinel compares moves, and no
+  log line says so. Where the OS layer runs, it denies the read of the withheld
+  files; without it (development only) nothing does. To refuse it here would
+  refuse an ordinary search of the worktree.
 - **The first hook of a session** takes the sentinel's record: it keeps the
   bytes of every protected file the session may read in one pack, and finds the files of the code
   the rare paths load, without importing them, so a change to them is seen from
