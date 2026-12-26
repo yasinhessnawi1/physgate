@@ -848,6 +848,10 @@ class Fit:
         """Every gear mesh's circles and centre distance."""
         self._try(("the gears",), "be measured", self.relations.gears, self.bodies)
 
+    def unneeded(self) -> None:
+        """Every relation nothing needs, of those whose two sides were built."""
+        self.relations.unneeded(self._owned)
+
     def run(self) -> None:
         """Every check that needs the solids, or as many as the bound on the work lets through."""
         stages = (
@@ -859,7 +863,7 @@ class Fit:
             ("stated distances", self.clearances),
             ("gear meshes", self.meshes),
             ("screws in their holes", self.screws),
-            ("relations that nothing needs", self.relations.unneeded),
+            ("relations that nothing needs", self.unneeded),
         )
         for index, (name, stage) in enumerate(stages):
             self.work.stage = name
@@ -1293,7 +1297,10 @@ def _places(about: Sequence[Sequence[str]]) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Print the report on the run at ROOT; 0 whatever it finds, 2 where the record is refused."""
+    """Print the report on the run at ROOT, and write it to ``--out`` where that is given.
+
+    0 whatever it finds, 2 where the record is refused, and 1 where only the file was not written.
+    """
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("root", help="the run's merged work, which holds modules/")
     parser.add_argument("--parts-list", help=f"a list of format {PARTS_LIST}")
@@ -1313,10 +1320,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"broke down: {type(broken).__name__}: {broken}", file=sys.stderr)
         why = f"the check broke down on it ({type(broken).__name__}: {broken})"
         report, code = not_recorded(why), 2
-    if args.out is not None:
-        with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    # Printed first: the work is done, and a file that cannot be written must not lose it.
     print(as_text(report), end="")
+    if args.out is not None:
+        try:
+            with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        except OSError as refused:
+            print(f"not written: {args.out}: {refused.strerror}", file=sys.stderr)
+            code = code or 1
     return code
 
 
