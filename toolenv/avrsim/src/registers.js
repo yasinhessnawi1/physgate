@@ -85,6 +85,7 @@ export const FEATURE_EFFECTS = Object.freeze({
   bootloader_session: ['timing'],
   digital_input_disable: ['behaviour'],
   adc_clock: ['behaviour'],
+  i2c_clock: ['behaviour'],
   on_chip_debug: [],
   pll_frequency: [],
   pll_configuration: ['timing', 'behaviour'],
@@ -139,12 +140,12 @@ each(
 ); // prettier-ignore
 each(
   [[0x35, 'TIFR0'], [0x36, 'TIFR1'], [0x38, 'TIFR3']],
-  modelled('avr8js timer, its C compare flag and a zero written to a flag in completeTimer'),
+  modelled('avr8js timer, its C compare flag and which flags a write clears in completeTimer'),
 ); // prettier-ignore
 each(
   [[0x3b, 'PCIFR'], [0x3c, 'EIFR'], [0x3d, 'EIMSK'], [0x68, 'PCICR'], [0x69, 'EICRA'],
    [0x6a, 'EICRB'], [0x6b, 'PCMSK0']],
-  modelled('avr8js pin-change and external interrupts'),
+  modelled('avr8js pin-change and external interrupts, completed by completePinInterrupts'),
 ); // prettier-ignore
 each(
   [[0x3f, 'EECR'], [0x40, 'EEDR'], [0x41, 'EEARL'], [0x42, 'EEARH']],
@@ -176,7 +177,7 @@ each(
   [[0x78, 'ADCL'], [0x79, 'ADCH'], [0x7c, 'ADMUX']],
   modelled('avr8js ADC, an input without a model ending the evidence'),
 ); // prettier-ignore
-put(0x7a, 'ADCSRA', modelled('avr8js ADC, guarded by the chip (adc_input, adc_clock)', {
+put(0x7a, 'ADCSRA', modelled('avr8js ADC, guarded by the chip (adc_input, adc_clock, ADIF)', {
   uses: (value) => ((value & 0xa0) === 0xa0 ? ['adc_auto_trigger'] : []),
 })); // prettier-ignore
 put(0x7b, 'ADCSRB', modelled('avr8js ADC: MUX5 guarded by the chip, ACME reported', {
@@ -242,7 +243,7 @@ put(0x64, 'PRR0', powerReduction('PRR0', { 0x80: 'twi', 0x20: 'timer0', 0x08: 't
 put(0x65, 'PRR1', powerReduction('PRR1', { 0x80: 'usb', 0x10: 'timer4', 0x08: 'timer3', 0x01: 'usart1' }));
 each([[0x66, 'OSCCAL'], [0x67, 'RCCTRL']], reported('rc_oscillator'));
 
-put(0xb8, 'TWBR', modelled('the chip\'s TWI at its bit rate'));
+put(0xb8, 'TWBR', modelled('the chip\'s TWI at its bit rate, above 400 kHz reported (i2c_clock)'));
 put(0xb9, 'TWSR', modelled('the chip\'s TWI: status bits read-only'));
 put(0xbb, 'TWDR', modelled('the chip\'s TWI'));
 put(0xbc, 'TWCR', modelled('the chip\'s TWI as a master'));
@@ -262,7 +263,7 @@ put(0xc7, 'CLKSTA', reported('clock_source', { on: 'read', uses: always('clock_s
 each(
   [[0xc8, 'UCSR1A'], [0xc9, 'UCSR1B'], [0xca, 'UCSR1C'], [0xcc, 'UBRR1L'], [0xcd, 'UBRR1H'],
    [0xce, 'UDR1']],
-  modelled('avr8js USART; nothing sends to its receiver, as on an unconnected pin'),
+  modelled('avr8js USART, completed by completeUsart; nothing sends to its receiver, as on an unconnected pin'),
 ); // prettier-ignore
 put(0xcb, 'UCSR1D', reported('usart1_flow_control', { uses: writes(0x03, 'usart1_flow_control') }));
 

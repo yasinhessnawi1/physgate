@@ -4,8 +4,10 @@ The simulator's core also runs a board stepped by a caller. This holds the open-
 the bytes they gave before that was added: a small program in machine code (the same bytes on
 every machine) drives the PWM, takes the encoders' interrupts, converts the battery's channel,
 reads the inertial sensor over the bus, and is reset by its watchdog, under a scenario that uses
-every kind of input and fault a scenario has. The digests below were taken from the simulator as
-it was before the stepping mode, and change only with the simulator's own version.
+every kind of input and fault a scenario has. The digests below change only with the simulator's
+own version. Those of 0.5.0 were the bytes from before the stepping mode. 0.6.0 sends the byte the
+program writes after its sensor did not acknowledge, and the START it asks for while SDA is held
+once SDA is let go; a watchdog reset is no PWM period.
 """
 
 from __future__ import annotations
@@ -71,8 +73,8 @@ SCENARIO = {
 }
 #: sha256 of the trace and of the summary.
 BEFORE = {
-    "trace": "15e5f36ab91b5e0184d297898e4fd924834746e8e089ee2c035a2e29f85fa200",
-    "summary": "50795c43ef9db2f872aba91094cb56654ab789c62ea275e64fa89b12dc47fa60",
+    "trace": "4579eb64c73ee9e9fb90be05bb89f7dfd4451e3a49e17e3300879d5594032fca",
+    "summary": "4094f88412832426bf29190db9f930cdb22a182f1912e35b248a2bc6c0f1314d",
 }
 
 
@@ -98,7 +100,10 @@ def test_the_open_loop_run_gives_the_bytes_it_gave_before_the_stepping_mode(tmp_
     assert summary["encoders"]["edges"]["left"] > 100 and summary["encoders"]["edges"]["right"] > 50
     assert {"INT6", "PCINT0"} <= set(summary["vectors"])
     assert summary["twi"]["bytes"] > 1000 and summary["twi"]["nacks"] > 0
-    assert summary["pwm"]["PB6"]["last_high_cycles"] == 600
+    # Compare value 300 at two cycles a step, seen at the end of the instruction the edge falls in.
+    assert summary["rig"]["avrsim"] == "0.6.0"
+    assert summary["pwm"]["PB6"]["last_high_cycles"] == 601
+    assert summary["pwm"]["PB6"]["period_cycles"]["max"] <= 804  # no reset's time among them
     found = {
         "trace": hashlib.sha256(out.read_bytes()).hexdigest(),
         "summary": hashlib.sha256(written).hexdigest(),
