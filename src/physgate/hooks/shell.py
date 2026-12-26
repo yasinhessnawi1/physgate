@@ -341,7 +341,15 @@ def _expansion_end(text: str, i: int, quoted: bool) -> int:
         return _backtick_end(text, i + 1) + 1
     if text.startswith("$((", i):
         close = _arithmetic_end(text, i + 3)
-        return _substitution_end(text, i + 2) + 1 if close is None else close
+        if close is not None:
+            return close
+        end = _substitution_end(text, i + 2)
+        if quoted and "\\\n" in text[i:end]:
+            msg = (
+                "a line continued in a quoted $((...) ...), which zsh ends there and bash does not"
+            )
+            raise ShellSyntaxError(msg)
+        return end + 1
     if text.startswith("$(", i):
         return _substitution_end(text, i + 2) + 1
     if text.startswith("${", i):
@@ -760,7 +768,9 @@ def _parse_into(  # noqa: C901 - one branch per piece of syntax
         if exact and sep == "(" and definition is None:
             before = [*cmd.words, *([word] if in_word and not word.endswith("=") else [])]
             named = next((w for w in before if w not in _RESERVED_PREFIXES), None)
-            among_words = named is not None and named not in _TAKE_BRACKETS
+            # A bracket straight after one opens inside it: no command has started between.
+            nested = among_words and text[:i].rstrip(" \t").endswith("(")
+            among_words = nested if named is None else named not in _TAKE_BRACKETS
         if pattern and sep in ("|", ")"):
             end_word()
             if pattern and sep == ")":

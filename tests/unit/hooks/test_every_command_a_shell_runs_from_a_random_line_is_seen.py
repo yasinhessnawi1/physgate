@@ -190,6 +190,10 @@ def test_a_pattern_of_case_is_no_command() -> None:
         "echo (# $(b))",
         "ls *(.) # x",
         'echo "$((1 #2))"',
+        "echo x((# $(b)",
+        "echo x( ( # $(b)",
+        # zsh ends the command at the line break here, and bash joins the two lines.
+        'echo "$((echo a \\\nb) )"',
         "echo ${x:-{a}}",
         'echo "${x:-{}}"',
     ],
