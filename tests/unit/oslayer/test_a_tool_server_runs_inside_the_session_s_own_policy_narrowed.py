@@ -864,3 +864,16 @@ def test_a_link_the_session_left_at_a_denied_place_is_followed_to_make_nothing(r
     (worktree / "knowledge").symlink_to(outside)
     _linux_args(root)
     assert not list(outside.iterdir())
+
+
+def test_a_link_at_a_denied_place_to_one_not_there_in_the_worktree_makes_only_an_empty_directory(
+    root: Path,
+) -> None:
+    worktree = root / "run" / "worktrees" / "s1"
+    (worktree / "corpora").symlink_to(worktree / "elsewhere" / "sub")
+    text = shlex.join(_linux_args(root))
+    # What is denied is where the link leads: the way there is made at the top of the worktree,
+    # and rebuilt for the server, so what is put there later is not there inside.
+    assert (worktree / "elsewhere").is_dir() and not list((worktree / "elsewhere").iterdir())
+    assert f"--tmpfs {worktree / 'elsewhere'}" in text
+    assert f"--tmpfs {worktree} " not in text

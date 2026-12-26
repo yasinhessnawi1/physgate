@@ -677,8 +677,10 @@ def _make_denied_places(worktree: str, denied: Sequence[str]) -> None:
     made, empty: the place is then masked by its own name, or that directory alone is rebuilt,
     and the worktree is bound as it is. Every such place is a directory (the evaluation corpora,
     the reviewers' part of the knowledge library) that no tool of the session may write; git
-    holds no empty directory; and a link at such a name is there already, so nothing is made
-    through it. Made before the session starts, so what is recorded of the worktree then holds it.
+    holds no empty directory. A link at such a name is followed first, as every denial is: one
+    that leads out of the worktree makes nothing, and one that leads to a place not there yet in
+    the worktree has the first directory on the way to that place made. Made before the
+    session starts, so what is recorded of the worktree then holds it.
 
     Raises:
         ContainmentError: one could not be made.
