@@ -7,6 +7,7 @@ the sentinel is written down rather than assumed.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -104,9 +105,9 @@ REFUSED = [
     ("coproc { sleep 9; }", sp.BACKGROUND),
     ("coproc (sleep 9)", sp.BACKGROUND),
     ("coproc NAME { sleep 9; }", sp.BACKGROUND),
-    ('echo "`rm src/physgate/gate/check.py`"', GATE_REASON),
-    ('echo "`cat ../outside/heldout/scenario_01.json`"', "held-out"),
-    ('echo "`claude -p x`"', sp.NESTED_SESSION),
+    ("echo `rm src/physgate/gate/check.py`", GATE_REASON),
+    ("echo `cat ../outside/heldout/scenario_01.json`", "held-out"),
+    ("echo `claude -p x`", sp.NESTED_SESSION),
     ("echo $(( $(rm src/physgate/gate/check.py) + 1 ))", GATE_REASON),
     ("echo $((rm src/physgate/gate/check.py) )", GATE_REASON),
     ("echo x >! src/physgate/gate/check.py", GATE_REASON),
@@ -143,7 +144,7 @@ ALLOWED = [
     "cat <<'EOF' > docs/notes.md\nNever write src/physgate/gate/check.py\nEOF\n",
     "ls 2>&1 | wc -l",
     "(cd docs && ls) && ls",
-    'echo "there are `ls | wc -l` files"',
+    'echo "there are $(ls | wc -l) files" `date`',
     'echo "total $(( 3 * (2 + 1) ))"',
     "echo x >! docs/new.md",
     "ls -la docs",
@@ -219,35 +220,12 @@ def test_a_writing_command_is_refused_when_the_call_starts_inside_the_gate(root:
         "find src/physgate/gate -fprintf /tmp/x '%p'",
         "find src/physgate/gate -fls /tmp/x",
         "tree -o src/physgate/gate/tree.txt src/physgate",
-        "less -o src/physgate/gate/log.txt README.md",
-        "less --log-file=src/physgate/gate/log.txt README.md",
-        "less -osrc/physgate/gate/log.txt README.md",
         "rg --pre ./payload.sh CHECK src/physgate/gate",
         "file -C -m src/physgate/gate/magic",
         "file -bC -m src/physgate/gate/magic",
         "file --compile -m src/physgate/gate/magic",
         "file --comp -m src/physgate/gate/magic",
         "tree -ao src/physgate/gate/tree.txt src/physgate",
-        "less -Ko src/physgate/gate/log.txt README.md",
-        "less -NO src/physgate/gate/log.txt README.md",
-        "less --log-f=src/physgate/gate/log.txt README.md",
-        # After a number, and after the ``$`` that ends a text, options go on.
-        *(f"less -{n}4osrc/physgate/gate/log.txt README.md" for n in "bhjxyz#"),
-        "less -j5O src/physgate/gate/log.txt README.md",
-        "less -bo src/physgate/gate/log.txt README.md",
-        "less '-Pabc$osrc/physgate/gate/log.txt' README.md",
-        "less '-pa$Kpb$o' src/physgate/gate/log.txt README.md",
-        "less -x4,8osrc/physgate/gate/log.txt README.md",
-        "less -j.5osrc/physgate/gate/log.txt README.md",
-        "less '-Pa b$osrc/physgate/gate/log.txt' README.md",
-        "less --tabs=4osrc/physgate/gate/log.txt README.md",
-        "less '--prompt=a$osrc/physgate/gate/log.txt' README.md",
-        "less -p 'a$osrc/physgate/gate/log.txt' README.md",
-        "less '+!rm check.py' src/physgate/gate/check.py",
-        "less -k keys src/physgate/gate/check.py",
-        # The same program on macOS.
-        "more -osrc/physgate/gate/log.txt README.md",
-        "more -j5o src/physgate/gate/log.txt README.md",
         "git grep -nOvim CHECK -- src/physgate/gate",
         "git diff --outp=src/physgate/gate/check.py",
     ],
@@ -264,23 +242,86 @@ def test_a_reader_carrying_a_flag_that_writes_is_a_writer(root: Path, command: s
         "find src/physgate/gate -name '*.py' -print",
         "tree src/physgate/gate",
         "rg CHECK src/physgate/gate",
-        "less src/physgate/gate/check.py",
         "file src/physgate/gate/check.py",
         "file -b src/physgate/gate/check.py",
         "file -FC src/physgate/gate/check.py",
         "tree -a -I node_modules --noreport src/physgate/gate",
-        "less -NS src/physgate/gate/check.py",
-        "less -pfoo src/physgate/gate/check.py",
-        "less -p foo src/physgate/gate/check.py",
-        "less -j5 -x4 -FRX +G src/physgate/gate/check.py",
-        "less --chop-long-lines +/CHECK src/physgate/gate/check.py",
-        "more -s +10 src/physgate/gate/check.py",
         "git grep -n CHECK -- src/physgate/gate",
         "git grep -neOK -- src/physgate/gate",
         "git log --oneline -SFOO -- src/physgate/gate",
     ],
 )
 def test_the_same_readers_without_those_flags_still_only_read(root: Path, command: str) -> None:
+    assert _decide(root, command) == "allow"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "less -osrc/physgate/gate/log.txt README.md",
+        "less -Ko src/physgate/gate/log.txt README.md",
+        "less -NO src/physgate/gate/log.txt README.md",
+        "less --log-f=src/physgate/gate/log.txt README.md",
+        # After a number, and after the ``$`` that ends a text, options go on.
+        *(f"less -{n}4osrc/physgate/gate/log.txt README.md" for n in "bhjxyz#"),
+        "less -x4,8osrc/physgate/gate/log.txt README.md",
+        "less -j.5osrc/physgate/gate/log.txt README.md",
+        "less '-Pa b$osrc/physgate/gate/log.txt' README.md",
+        "less --tabs=4osrc/physgate/gate/log.txt README.md",
+        "less '--prompt=a$osrc/physgate/gate/log.txt' README.md",
+        "more -osrc/physgate/gate/log.txt README.md",
+        # An option that is there only once the shell has made the words.
+        "less {-o,src/physgate/gate/log.txt} README.md",
+        "less -N{a,'x4,8osrc/physgate/gate/log.txt'} README.md",
+        "less -o src/physgate/gate/log.txt README.md",
+        "less --log-file=src/physgate/gate/log.txt README.md",
+        "X=-x4,8osrc/physgate/gate/log.txt; less $X README.md",
+        "X=-o; less $X src/physgate/gate/log.txt README.md",
+        "LESS=-x4,8osrc/physgate/gate/log.txt less README.md",
+        "export LESS=-osrc/physgate/gate/log.txt; less README.md",
+        "export LESS=osrc/physgate/gate/log.txt; less README.md",
+        "X=osrc/physgate/gate/log.txt; export MORE=$X; more README.md",
+        "env LESS=-osrc/physgate/gate/log.txt less README.md",
+        "timeout 5 less -x4,8osrc/physgate/gate/log.txt README.md",
+        "less -x4,8o.physgate/proposals/a.json README.md",
+        "less -o docs/log.txt README.md",
+    ],
+)
+def test_a_pager_is_given_no_option_that_can_write_a_file(root: Path, command: str) -> None:
+    assert _decide(root, command) == sp.PAGER_OPTION
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "less src/physgate/gate/check.py",
+        "less -N src/physgate/gate/check.py",
+        "more src/physgate/gate/check.py",
+        "less -p 'a' src/physgate/gate/check.py",
+        "less -k src/physgate/gate/keys README.md",
+        "less '+!rm check.py' src/physgate/gate/check.py",
+        "more -p '!rm -r src/physgate/gate' README.md",
+        "X=src/physgate/gate/check.py; less $X",
+        "less {README.md,src/physgate/gate/check.py}",
+    ],
+)
+def test_a_pager_is_no_reader_near_a_protected_path(root: Path, command: str) -> None:
+    assert GATE_REASON in _decide(root, command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "less README.md",
+        "git log | less -FRX",
+        "more -5 docs/notes.md",
+        "export LESS=-FRX; cat README.md",
+        "LESS=-R git log",
+        "grep -o less README.md",
+        "echo less -o",
+    ],
+)
+def test_a_pager_away_from_a_protected_path_is_allowed(root: Path, command: str) -> None:
     assert _decide(root, command) == "allow"
 
 
@@ -332,6 +373,19 @@ def test_a_protected_path_inside_a_word_is_found_whatever_the_folder_above_it_is
         f'sort "--output={odd}/worktree/src/physgate/gate/../../../docs/x" README.md',
     ):
         assert _decide(odd, command) == "allow", command
+
+
+def test_a_word_with_more_paths_than_are_followed_is_refused_and_soon(root: Path) -> None:
+    odd = root / "a b"
+    (odd / "worktree").mkdir(parents=True)
+    few, many = (" /srv/x" * n for n in (sp.PATHS_IN_A_WORD - 1, 40_000))
+    assert _decide(odd, f"python3 -c '{few}'") == "allow"
+    start = time.monotonic()
+    assert _decide(odd, f"python3 -c '{many}'") == sp.TOO_MANY_PATHS
+    assert _decide(odd, f"python3 - <<'E'\n{many}\nE") == sp.TOO_MANY_PATHS
+    assert time.monotonic() - start < 10
+    # Where no folder above is so named there is nothing to follow.
+    assert _decide(root, f"python3 -c '{few}'") == "allow"
 
 
 def test_a_commit_message_naming_a_protected_path_is_refused_with_the_route_around_it(

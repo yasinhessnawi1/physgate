@@ -198,6 +198,14 @@ STARTUP_ENV = (
     "This command sets {name}, which names a file a shell runs as it starts; no session "
     "hands a shell a startup file. Run the shell without it."
 )
+TOO_MANY_PATHS = (
+    "This command holds a text with so many paths in it that they cannot all be checked in time, "
+    "so it is refused. Put the text in a file with the Write tool, or split the command."
+)
+PAGER_OPTION = (
+    "This command gives less or more an option that can write a file, so it is refused. Show the "
+    "file with cat, head, tail or sed -n."
+)
 #: The variables that name a file a shell reads as it starts. ``BASH_ENV`` has no other use,
 #: and bash reads it however deep it is started (a recipe, a script's interpreter line), so a
 #: command that sets it by name is refused whatever it runs. ``ENV`` is an everyday name in
@@ -248,7 +256,7 @@ UNPARSEABLE = (
 )
 
 _READERS = {
-    "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "wc", "diff",
+    "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff",
     "cmp", "ls", "stat", "file", "sha256sum", "shasum", "md5", "md5sum", "du", "tree",
     "realpath", "readlink", "basename", "dirname", "test", "[", "true", "pwd", "echo",
 }  # fmt: skip
@@ -275,17 +283,13 @@ _WRITING_LETTERS: dict[str, tuple[str, str]] = {
     "file": ("C", "efFmP"),
     "git": ("O", "efABCm"),
 }
-#: ``less``, by each name it goes by: ``more`` is the same program on macOS.
+#: ``less``, by each name it goes by: ``more`` is the same program on macOS. It writes a log file
+#: and runs commands by options that go on after a number or a ``$`` (``-j5oFILE``), and by the
+#: ``LESS`` variable. So it is no reader whatever its options: ``cat``, ``head``, ``tail`` and
+#: ``sed -n`` show the same, and a session has no terminal to page in.
 _PAGERS = frozenset({"less", "more"})
-#: The options with which it only shows a file. After a number, and after the ``$`` that ends a
-#: text, its options go on (``-j5oFILE``), some name a file it writes or takes commands from, and
-#: a word with a ``+`` is a command to it. So every option not listed makes it a writer.
-_PAGER_SHOWS = re.compile(
-    r"-|--|-[aAcCdeEfFgGiIJLmMnNqQrRsSuUVwWX]+|-[bhjxyz]?\d+|-p[^$]+|\+[FG]?|\+\d+|\+/[\w .-]*"
-    r"|--(?:no-init|quit-if-one-screen|quit-at-eof|raw-control-chars|RAW-CONTROL-CHARS"
-    r"|chop-long-lines|line-numbers|LINE-NUMBERS|ignore-case|IGNORE-CASE|squeeze-blank-lines"
-    r"|help|version)"
-)
+#: The variables ``less`` takes options from.
+_PAGER_VARIABLES = frozenset({"LESS", "MORE"})
 #: The readers that take a long option by any beginning of its name.
 _ABBREVIATES = frozenset({"git", "file"})
 _BACKGROUNDERS = {"nohup", "setsid", "disown", "at", "batch", "crontab", "launchctl", "daemonize"}
@@ -309,8 +313,6 @@ def _carries(word: str, flag: str) -> bool:
 
 def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
     """True if a word of ``words`` is an option that makes the reader ``head`` write or run."""
-    if head in _PAGERS:
-        return _pager_writes(words)
     flags = _WRITING_FLAGS.get(head, ())
     if any(_carries(word, flag) for word in words for flag in flags):
         return True
@@ -330,21 +332,6 @@ def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
                 return True
             if letter in takes_value:
                 break
-    return False
-
-
-def _pager_writes(words: tuple[str, ...]) -> bool:
-    """True unless each option in ``words`` is one with which ``less`` only shows a file."""
-    pattern = False
-    for word in words:
-        if pattern:
-            pattern = False
-            if "$" in word:
-                return True
-        elif word == "-p":
-            pattern = True
-        elif word[:1] in ("-", "+") and _PAGER_SHOWS.fullmatch(word) is None:
-            return True
     return False
 
 
@@ -374,7 +361,8 @@ def _is_the_named_command(word: str) -> bool:
 
 
 def _only_reads(argv: tuple[str, ...]) -> bool:
-    return _is_a_reader(argv) and not _writes_by_option(_name(argv[0]), argv[1:])
+    head = _name(argv[0])
+    return _is_a_reader(argv) and head not in _PAGERS and not _writes_by_option(head, argv[1:])
 
 
 def _is_a_reader(argv: tuple[str, ...]) -> bool:
@@ -382,7 +370,7 @@ def _is_a_reader(argv: tuple[str, ...]) -> bool:
     if not _is_the_named_command(argv[0]):
         return False
     head = _name(argv[0])
-    if head in _READERS or head == "find":
+    if head in _READERS or head in _PAGERS or head == "find":
         return True
     if head == "git":
         subs = [w for w in argv[1:] if not w.startswith("-")]
@@ -459,6 +447,10 @@ _PATH_ENDS = re.compile(r"[\'\"`\n,;()<>|&]")
 _NAME_CHARACTER = re.compile(r"[\w.~$/{}*?\[\]-]")
 
 
+class _TooManyPathsError(Exception):
+    """A word with more than :data:`PATHS_IN_A_WORD` places a path could start at."""
+
+
 def _oddly_named_roots(config: ConfigView) -> list[tuple[str, ...]]:
     """The spellings of each protected root that :data:`_PATHLIKE` would cut, as folded parts.
 
@@ -482,6 +474,8 @@ def _oddly_named_roots(config: ConfigView) -> list[tuple[str, ...]]:
     return [tuple(s.casefold().split("/")[1:]) for s in sorted(odd)]
 
 
+#: The most places in one word a path is followed from; a word with more is refused.
+PATHS_IN_A_WORD = 1000
 #: The longest path a system takes; what is longer is cut, and starts no walk of its own.
 _LONGEST_PATH = 4096
 
@@ -498,9 +492,14 @@ def _roots_written_in(word: str, roots: list[tuple[str, ...]]) -> Iterator[str]:
     if not roots:
         return
     for text in dict.fromkeys((word, re.sub(r"\\(.)", r"\1", word))):
-        for start in range(1, len(text)):
-            if text[start] != "/" or _NAME_CHARACTER.match(text[start - 1]):
-                continue
+        starts = [
+            at
+            for at in range(1, len(text))
+            if text[at] == "/" and not _NAME_CHARACTER.match(text[at - 1])
+        ]
+        if len(starts) > PATHS_IN_A_WORD:
+            raise _TooManyPathsError
+        for start in starts:
             line = text[start : start + _LONGEST_PATH].split("\n", 1)[0]
             for resolving in (False, True):
                 yield from _roots_reached(line, roots, resolving)
@@ -660,17 +659,40 @@ def _text_words(text: str) -> Iterator[str]:
 
 
 def _command_words(cmd: SimpleCommand) -> Iterator[tuple[str, bool]]:
-    pager = not _PAGERS.isdisjoint(_name(word) for word in cmd.argv)
     for n, word in enumerate(cmd.argv):
         yield word, n in cmd.dynamic
-        if pager and ("$" in word or word[:1] in ("-", "+")):
-            # The file it writes may follow any ``o`` in its options.
-            for o in re.finditer("[oO]", word):
-                yield word[o.end() :], n in cmd.dynamic
         for alternative in cmd.alternatives.get(n) or ():
             yield alternative, n in cmd.dynamic
     for assignment in cmd.assignments:
         yield assignment.partition("=")[2], "$" in assignment
+
+
+def _pager_may_write(cmd: SimpleCommand, argv: tuple[str, ...], cwd: str, env: _Env | None) -> bool:
+    """Whether ``cmd`` gives ``less`` an option that may name a file it writes.
+
+    That is any option with an ``o`` in it, in whatever word the shell makes of the command's, or
+    in a variable it takes its options from. The file's name may stand right after the ``o``, so
+    it is not looked for: the command is refused whatever file it names.
+    """
+    offset = len(cmd.argv) - len(argv)
+    given: list[tuple[str, bool]] = []
+    at = next((n for n, word in enumerate(argv) if _name(word) in _PAGERS), None)
+    if at is not None and (at == 0 or not _only_reads(argv)):
+        for n in range(offset + at + 1, len(cmd.argv)):
+            words = (cmd.argv[n], *(cmd.alternatives.get(n) or ()))
+            given += [(word, n in cmd.dynamic) for word in words]
+    set_here = [*cmd.assignments]
+    if offset or (argv and _name(argv[0]) in _ASSIGNERS):
+        set_here += cmd.argv
+    for word in set_here:
+        name, eq, value = word.partition("=")
+        if eq and name.removesuffix("+") in _PAGER_VARIABLES:
+            given.append((f"-{value}", "$" in value))
+    for word, dynamic in given:
+        texts = [word] if env is None or not dynamic else [word, *env.expand(word, True, [cwd])]
+        if any(text[:1] in ("-", "+") and "o" in text.casefold() for text in texts):
+            return True
+    return False
 
 
 def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = None) -> str | None:
@@ -692,6 +714,8 @@ def check(cmd: SimpleCommand, cwd: str, config: ConfigView, env: _Env | None = N
     startup = _sets_a_startup_file(cmd)
     if startup is not None:
         return STARTUP_ENV.format(name=startup)
+    if _pager_may_write(cmd, argv, cwd, env):
+        return PAGER_OPTION
     ambiguous = _ambiguous_cd(cmd, cwd)
     if ambiguous is not None:
         return AMBIGUOUS_CD.format(path=ambiguous)
@@ -1333,6 +1357,8 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
                 return refuse(CD_UNKNOWN.format(what=f"${exc.args[0]}"))
             except _UnboundedError as exc:
                 return refuse(VARIABLE_UNBOUNDED.format(word=exc.args[0], limit=VARIABLE_LIMIT))
+            except _TooManyPathsError:
+                return refuse(TOO_MANY_PATHS)
             except _UnknownTildeError as exc:
                 return refuse(TILDE_UNKNOWN.format(word=exc.args[0]))
             except _UnresolvedParameterError as exc:
