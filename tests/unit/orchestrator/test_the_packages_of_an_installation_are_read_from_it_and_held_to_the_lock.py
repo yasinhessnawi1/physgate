@@ -120,6 +120,7 @@ def test_an_entry_without_one_exact_version_is_refused(entry: str) -> None:
         "python_version >= '3.9'",
         "python_version < '3.9'",
         "python_version > '3.12'",
+        "python_version < '3.12'",
         "python_version <= '3.12'",
         "python_full_version >= '3.12'",
         "python_full_version < '3.100.0'",
