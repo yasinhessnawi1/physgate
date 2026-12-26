@@ -119,7 +119,9 @@ def test_a_complete_run_gets_its_guide_and_the_page_is_told_at_once(
 ) -> None:
     run_dir = _run(tmp_path)
     before = _bytes(run_dir)
-    ((given, folder, tokens),) = _after(run_dir, name).given
+    begun = _after(run_dir, name).given
+    assert len(begun) == 1
+    ((given, folder, tokens),) = begun
     assert (given, tokens) == (run_dir.resolve(), after_run.TOKENS)
     assert folder.parent == tmp_path.resolve() / after_run.WORK
     assert (_status(run_dir).state, _status(run_dir).stage) == ("writing", "reading")
