@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 #: is left out, so that a longer row of them is one that leads nowhere.
 _MOST_MENDS = 60
 _FLOATS = re.compile(r"^(\S+) floats: nothing there at the end of (\S+) ")
-_APART = re.compile(r"^the finished build is .* apart are \[(.*)\]$")
+_APART = re.compile(r"the finished build is .* apart are \[(.*)\]")
 _HIDDEN = re.compile(r"^(\S+) arrives (?:in|outside the picture of) the step (step_\d+)\b")
 
 
@@ -210,7 +210,7 @@ class _Mend:
         ids = {f"step_{at + 1}": at for at in range(len(self.steps))}
         found: list[Fault] = []
         for one in why:
-            floats, apart = _FLOATS.match(one), _APART.match(one)
+            floats, apart = _FLOATS.match(one), _APART.fullmatch(one)
             if floats is not None:
                 at = ids[floats[2]]
                 to = at + 1 if at + 1 < len(self.steps) else None
