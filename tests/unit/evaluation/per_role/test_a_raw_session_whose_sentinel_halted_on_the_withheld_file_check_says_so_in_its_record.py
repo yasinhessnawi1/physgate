@@ -49,10 +49,6 @@ from physgate.orchestrator import dispatch  # noqa: E402
 from physgate.orchestrator.credentials import Credential  # noqa: E402
 from physgate.oslayer.probe import Absent  # noqa: E402
 
-#: The installer is given the machine's own shared temporary directories, as the rows it is
-#: borrowed from give it.
-pytestmark = pytest.mark.machine_temps
-
 TASK = parse_task(json.dumps(own_task()).encode())
 FIELD = "withheld_halt"
 
@@ -187,6 +183,7 @@ def test_a_session_refused_for_a_change_that_was_put_back_is_counted_as_before(
     # Not vacuous: its own end check refused it, for a protected path it put back.
     assert s.exits == [["SessionStart", 0], ["SessionEnd", 2]]
     assert ("sentinel", "put back", "SessionEnd") in s.logged
+    assert ("sentinel", "unrestorable", "SessionEnd") not in s.logged
     assert ("sentinel", "refuse", "SessionEnd") in s.logged
     assert s.record.get(FIELD, "not said") is False
     assert raw_exclusion(s.record, s.stream, TASK) is None, "a trial counted before is excluded"
