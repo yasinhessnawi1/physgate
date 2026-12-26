@@ -157,7 +157,22 @@ def in_turn(did: Sequence[Told], on: Sequence[Ring], bench: Bench) -> tuple[list
         end = min((n for n in fastens if ring.next_to in found[n].parts), default=len(found))
         at = min(turns, default=end) if ring.side == "inner" else max(turns, default=end - 1) + 1
         found.insert(at, put)
-    return found, list(dict.fromkeys(asks))
+    return _after_the_row(found, on), list(dict.fromkeys(asks))
+
+
+def _after_the_row(did: Sequence[Told], on: Sequence[Ring]) -> list[Told]:
+    """``did`` with what goes against a part of a row told once that part is on the shaft."""
+    small = {ring.part for ring in on}
+    in_row = {name for ring in on for name in ring.row}
+    found = list(did)
+    for one in did:
+        if one.do not in _PUTS or not one.to & small or (one.parts - one.to) & in_row:
+            continue
+        puts = [n for n, held in enumerate(found) if any(_is_on(held, name) for name in one.to)]
+        at = found.index(one)
+        if max(puts, default=at) > at:
+            found.insert(max(puts), found.pop(at))
+    return found
 
 
 def _is_on(one: Told, name: str) -> bool:

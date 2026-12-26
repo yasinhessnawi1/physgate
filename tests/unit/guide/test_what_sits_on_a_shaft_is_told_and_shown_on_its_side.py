@@ -384,13 +384,16 @@ def test_two_that_do_not_hold_each_other_back_are_each_told_of_by_the_larger_par
     assert _faults(guide, solids) == []
 
 
-def test_what_goes_against_a_part_of_a_row_and_sits_on_no_shaft_is_still_told() -> None:
+@pytest.mark.parametrize("first", [True, False])
+def test_what_goes_against_a_part_of_a_row_and_sits_on_no_shaft_is_told_after_it(
+    first: bool,
+) -> None:
     solids = {**_build("beside"), "plate": _solid(box((4, 20, 20), (26, 0, 0)))}
     solids["collar"] = _ring(1, 14, 24)
-    on, why = _told(solids, [PUSH, do("put_against", "plate", "collar")])
+    plate = do("put_against", "plate", "collar")
+    on, why = _told(solids, [plate, PUSH] if first else [PUSH, plate])
     assert why == []
-    assert "Put the plate against the collar." in on.text
-    assert OUTER in on.text
+    assert on.text == (WHEEL_ON, OUTER, "Put the plate against the collar.")
 
 
 @pytest.mark.parametrize("way", [1, -1])
