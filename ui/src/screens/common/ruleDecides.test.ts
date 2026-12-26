@@ -74,6 +74,33 @@ describe("whether a rule's line took effect", () => {
     expect(unapprovedModules(chose)).toEqual([]);
   });
 
+  it("is held to the position chosen: a choice of another one was not this rule's", () => {
+    const at = { seq: 900, ts: "2026-12-01T12:00:00.000000Z" };
+    const item = { item_id: "c1", subtask_id: null, verb: "choose" };
+    const rule = runEvent({
+      ...at,
+      ...item,
+      kind: "rule_applied",
+      rule: "contract_producer",
+      position: "producer",
+      detail: "kept",
+    });
+    if (rule.kind !== "rule_applied") throw new Error("a rule's line");
+    const chose = (position: string) =>
+      runEvent({
+        ...at,
+        ...item,
+        kind: "decision_taken",
+        position,
+        note: null,
+        resolved_by: RULES_SIGN_AS,
+        acts: true,
+        why_not: null,
+      });
+    expect(ruleTookEffect([rule, chose("producer")], rule)).toBe(true);
+    expect(ruleTookEffect([rule, chose("consumer")], rule)).toBe(false);
+  });
+
   it("a rejection must name the rule: one that names another rule was not this one's", () => {
     const first = LOG.find((e) => e.kind === "rule_applied" && e.rule === "ended_to_restart");
     if (first?.kind !== "rule_applied") throw new Error("the log holds a rule's rejection");
@@ -170,6 +197,15 @@ describe("the timeline of a run in which rules decide", () => {
     );
   });
 
+  it("before the decision is taken, no row says that a rule decided the item", () => {
+    const first = LOG.findIndex((e) => e.kind === "rule_applied");
+    const said = sentences(LOG.slice(0, first + 1));
+    expect(said.filter((s) => s.startsWith("Set aside"))).toEqual([
+      expect.stringMatching(/^Set aside for a decision\. /),
+    ]);
+    expect(said.filter((s) => s.includes("fixed rule of the run made"))).toEqual([]);
+  });
+
   it("a person's own decision in it is still told as a person's", () => {
     const signed = changed((e) =>
       e.kind === "rule_applied"
@@ -201,6 +237,38 @@ describe("a module started again", () => {
     const without = changed((e) => (e.kind === "merged" && e.subtask === HELD ? null : e));
     const end = runEnd(without, 0, NO_OWNER);
     expect(end.kind === "ended" ? [end.merged, end.planned] : null).toEqual([2, 3]);
+  });
+});
+
+describe("a person's decision that does not act", () => {
+  const decision = (over: object) =>
+    runEvent({
+      seq: 900,
+      ts: "2026-12-01T12:00:00.000000Z",
+      kind: "decision_taken",
+      subtask_id: "s1",
+      item_id: "i1",
+      verb: "approve",
+      note: null,
+      resolved_by: "A Person",
+      acts: false,
+      ...over,
+    });
+  const said = (over: object) => rowsOf([...LOG, decision(over)], MODELS).at(-1)?.sentence;
+
+  it("says that it waits for the operator, where it is held and acts once confirmed", () => {
+    const held = said({ why_not: "held_os_layer_off" });
+    expect(held).toContain("; it is held, and counts only once the operator confirms it");
+    expect(held).not.toContain("recorded only");
+  });
+
+  it("says that it is recorded only for every other reason, and on a line that gives none", () => {
+    for (const over of [{ why_not: "scan_hit" }, { why_not: null }, {}])
+      expect(said(over)).toMatch(/; it is recorded only$/);
+  });
+
+  it("says neither of one that acts, the confirmed one among them", () => {
+    expect(said({ acts: true, why_not: null })).toMatch(/to approve$/);
   });
 });
 

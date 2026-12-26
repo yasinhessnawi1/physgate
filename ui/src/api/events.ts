@@ -300,6 +300,8 @@ export type RunEvent = Line &
         readonly resolvedBy: string;
         /** Whether it acts in the run, or is only recorded. */
         readonly acts: boolean;
+        /** Whether it is held: it does not act yet, and is taken again once the operator confirms it. */
+        readonly held: boolean;
       }
     /** A fixed rule applied where a person would decide; written before what the rule does. */
     | {
@@ -786,6 +788,7 @@ export function runEvent(value: unknown): RunEvent {
         note: optionalText(e.note, "a note"),
         resolvedBy: text(e.resolved_by, "who decided"),
         acts: flag(e.acts, "whether a decision acts"),
+        held: optionalText(e.why_not, "why a decision does not act") === "held_os_layer_off",
       };
     case "rule_applied":
       return {
@@ -843,9 +846,9 @@ export function runEvent(value: unknown): RunEvent {
 }
 
 /**
- * Who decided a queue item, by the log: ``rule`` where a fixed rule signed the decision taken, or
- * where a rule's line names the item and no decision is on the log yet; ``person`` where another
- * name signed it; ``null`` where the log says neither.
+ * Who decided a queue item, by the log: ``rule`` where a fixed rule signed the decision taken,
+ * ``person`` where another name signed it, ``null`` where no decision on it was taken. A rule's
+ * line alone decides nothing: it is written before the decision, which may never have come.
  */
 export function decidedBy(
   events: readonly RunEvent[],
@@ -855,7 +858,7 @@ export function decidedBy(
   const taken = events.findLast((e) => e.kind === "decision_taken" && e.itemId === itemId);
   if (taken?.kind === "decision_taken")
     return taken.resolvedBy === RULES_SIGN_AS ? "rule" : "person";
-  return events.some((e) => e.kind === "rule_applied" && e.itemId === itemId) ? "rule" : null;
+  return null;
 }
 
 type RuleLine = Extract<RunEvent, { kind: "rule_applied" }>;

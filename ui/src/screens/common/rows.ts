@@ -163,11 +163,11 @@ const SET_ASIDE: Readonly<Record<Decider, string>> = {
   unsaid: "Set aside for a decision.",
 };
 
-/** Where an item goes to be decided: "a person", "a fixed rule", or "a decision". */
+/** Where an item goes to be decided: "a person", "a fixed rule", or the queue where no one is named. */
 const TO: Readonly<Record<Decider, string>> = {
   person: "a person",
   rule: "a fixed rule of the run",
-  unsaid: "a decision",
+  unsaid: "the decision queue",
 };
 
 /** Who ordered or chose what a row tells. */
@@ -285,6 +285,14 @@ function clauseWords(event: Extract<RunEvent, { kind: "contract_ruled" }>, by: D
   return event.level === "gate"
     ? `The physics gate's refusal stands over ${clause}`
     : `${capital(clause)} failed: ruled for ${TO[by]}`;
+}
+
+/** What a decision that does not act is said to be: held for the operator, or recorded only. */
+function doesNotAct(taken: Extract<RunEvent, { kind: "decision_taken" }>): string {
+  if (taken.acts) return "";
+  return taken.held
+    ? "; it is held, and counts only once the operator confirms it"
+    : "; it is recorded only";
 }
 
 /** What ended a task with nothing accepted, by whose decision it rests on. */
@@ -808,7 +816,7 @@ function sentenceRow(
       return {
         ...base,
         depth: event.subtask === null ? 0 : 1,
-        sentence: `The run took ${by} decision${about}, ${did}${event.acts ? "" : "; it is recorded only"}`,
+        sentence: `The run took ${by} decision${about}, ${did}${doesNotAct(event)}`,
         meta: event.resolvedBy === RULES_SIGN_AS ? "" : `decided by ${event.resolvedBy}`,
         subtask: event.subtask,
         ids: [`item ${event.itemId}`],
