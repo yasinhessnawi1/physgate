@@ -9,8 +9,13 @@
 //   interrupts that nested in it, and exclusive, without them. An interrupt left without a RETI
 //   (its return address taken off the stack by anything else) is counted as such and dropped;
 // - after SEI and after RETI one more instruction runs before a pending interrupt is taken
-//   (datasheet "Interrupt Response Time" and the SEI example);
-// - the stack's high-water mark is the least stack pointer after any instruction, and its
+//   (datasheet "Interrupt Response Time" and the SEI example), and after a write of SREG that sets
+//   I as well: the datasheet does not say so, the toolchain's own manual does (avr-libc, "Why are
+//   interrupts re-enabled in the middle of writing the stack pointer?"), and every stack frame the
+//   compiler sets up under interrupts rests on it;
+// - the stack's high-water mark is the least stack pointer after any instruction, but for the ones
+//   between the two writes that set it ("Stack Pointer": two 8-bit registers; the compiler writes
+//   SPH, then SPL), when it holds neither the old value nor the new, and its
 //   headroom the distance from it down to the highest the heap reached (avr-libc's __brkval,
 //   taken whenever both its bytes have been written) or, below that, to the end of static data
 //   (__heap_start); a negative headroom is a collision of stack and heap;
@@ -19,11 +24,15 @@
 //   Time"; "Power Management and Sleep Modes" says four: the rig takes the longer); any other
 //   sleep mode, or idle with interrupts off, ends the run's evidence at that SLEEP;
 // - a probe is a function symbol of the ELF: an entry is the CPU arriving at its address, its
-//   return the RET (or RETI) executed at the stack depth it was entered at; its statistics start
+//   return the RET (or RETI) executed at the stack depth it was entered at; arriving there again
+//   at the depth of an entry still open is a turn of a loop that begins at its first instruction,
+//   and no entry; an entry whose return address leaves the stack some other way (a longjmp) is
+//   closed without a duration; its statistics start
 //   again at each reset and are given per reset as well as over the run; its lateness is against
 //   the grid of its period through the earliest phase any of its entries kept (LATENESS);
 // - a PWM output's period and high time are taken between the pin's own edges while a timer's
-//   compare unit drives it;
+//   compare unit drives it; the time an output stands still because it was stopped (its compare
+//   value at 0 or TOP, its unit disconnected, its timer's clock off, a reset) is no period;
 // - the motors are off while both DRV8838 enable inputs (PB5 and PB6) are low, from their pins'
 //   levels (board.js), for at least `motors_off_hold_s` without a break; the compare registers'
 //   zero is kept beside it as `ocr_zero_cycle`, which is not the motors' state;
@@ -157,6 +166,14 @@ export const NOT_SHOWN = Object.freeze([
     'depends on it must run several seeds',
   'an edge on INT0 to INT3 or INT6 while its mask bit is clear does not set its flag ' +
     'here, as in avr8js; the datasheet does not settle whether the part sets it',
+  'an edge on a pin of PCMSK0 while PCIE0 is clear sets PCIF0 here, so its interrupt waits ' +
+    'and is taken once PCIE0 is set; the datasheet does not settle whether the part sets it',
+  'USART1 has no transmit buffer behind its shift register here: UDRE1 comes back a whole ' +
+    'character after a write, where the part frees UDR1 once the byte has moved on, so a ' +
+    'firmware that waits for it is shown waiting up to one character time too long',
+  'a byte written to UDR1 with the transmitter off (TXEN1 clear) is not sent and not ' +
+    'counted; UDRE1 and TXC1 still come back after its character time here, and the ' +
+    'datasheet does not say what they do',
 ]);
 /** The EEPROM's endurance (datasheet "EEPROM Data Memory": at least 100,000 write/erase cycles). */
 export const EEPROM_ENDURANCE_CYCLES = 100_000;
@@ -394,6 +411,9 @@ export class Rig {
     this.unwound = {};
     this.frames = [];
     this.minSp = RAMEND;
+    this.halfSp = null; // the stack pointer between the writes of SPH and SPL, else null
+    this.enabledBySreg = false; // the instruction under way set I by writing SREG
+    this.lowestOpen = Infinity; // the least stack pointer an open probe entry was entered at
     this.resets = [];
     this.unmodelled = {};
     this.ocr = { OCR1A: { value: 0, writes: 0, max: 0 }, OCR1B: { value: 0, writes: 0, max: 0 } };
@@ -515,6 +535,18 @@ export class Rig {
     this.ocrChanged(cpu.cycles);
     this.frames = [];
     this.ddrSeen = {};
+    this.halfSp = null;
+    this.enabledBySreg = false;
+    this.lowestOpen = Infinity;
+    observeWrite(cpu, REG.SPH, () => {
+      this.halfSp = chip.sp;
+    });
+    observeWrite(cpu, REG.SPL, () => {
+      this.halfSp = null;
+    });
+    observeWrite(cpu, REG.SREG, (value, old) => {
+      if (value & ~old & 0x80) this.enabledBySreg = true;
+    });
     for (const probe of this.probes.values()) {
       probe.open = [];
       if (probe.epoch && probe.epoch.entries) probe.epochs.push(probe.epoch);
@@ -552,6 +584,9 @@ export class Rig {
     for (const [name, address] of Object.entries(timerRegisters)) {
       observeWrite(cpu, address, (value) => this.trace.event(cpu.cycles, { type: 'timer', register: name, value }));
     }
+    for (const address of [REG.TCCR0A, REG.TCCR0B, REG.TCCR1A, REG.TCCR1B, REG.TCCR3A, REG.TCCR3B]) {
+      observeWrite(cpu, address, () => this.dropStoppedPulses());
+    }
     const sixteen = { ICR1: [REG.ICR1L, chip.timer1, 'icr'], ICR3: [REG.ICR3L, chip.timer3, 'icr'],
       OCR3A: [REG.OCR3AL, chip.timer3, 'nextOcrA'] }; // prettier-ignore
     for (const [name, [address, timer, field]] of Object.entries(sixteen)) {
@@ -565,6 +600,8 @@ export class Rig {
       port.addListener((value, previous) => this.pins(letter, port, value, previous));
     }
     chip.usart1.onByteTransmit = (byte) => {
+      // Only an enabled transmitter sends what is written ("UDRn"); avr8js hands on every write.
+      if (!chip.usart1.txEnable) return;
       this.usart.bytes += 1;
       if (this.usart.text.length < MAX_USART_TEXT) this.usart.text += String.fromCharCode(byte);
       this.trace.event(cpu.cycles, { type: 'usart1', byte });
@@ -613,6 +650,13 @@ export class Rig {
     const off = !this.enables.left && !this.enables.right;
     const last = this.offTimeline[this.offTimeline.length - 1];
     if (last[0] === cycle) {
+      if (last[1] === off) return;
+      if (off && this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1]) {
+        // On and off again within one instruction: a pulse too short to time here (fast PWM at a
+        // compare value of 0 gives one every period), and still a break in the motors' being off.
+        this.offTimeline.push([cycle, true]);
+        return;
+      }
       // Two changes in one cycle: the later one stands.
       last[1] = off;
       if (this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1] === off) this.offTimeline.pop();
@@ -649,6 +693,33 @@ export class Rig {
     }
   }
 
+  /** The timer compare units that can drive a pin and do (datasheet "Alternate Functions of
+   * Port B", C and D): PB7 is OC0A's and OC1C's. */
+  compareUnits(name) {
+    const { timer0, timer1, timer3 } = this.chip;
+    const units = { PB5: [[timer1, 'A']], PB6: [[timer1, 'B']], PB7: [[timer1, 'C'], [timer0, 'A']],
+      PC6: [[timer3, 'A']], PD0: [[timer0, 'B']] }; // prettier-ignore
+    return (units[name] ?? []).filter(([timer, unit]) => timer[`comp${unit}`]);
+  }
+
+  /** Whether the pin's output has stood still through a period since this was last asked. */
+  stoodStill(name) {
+    let still = false;
+    for (const [timer, unit] of this.compareUnits(name)) {
+      still ||= timer.steady[unit];
+      timer.steady[unit] = false;
+    }
+    return still;
+  }
+
+  /** A timer's control register was written: a pin no unit drives now, or whose timer has no
+   * clock, is in no period. */
+  dropStoppedPulses() {
+    for (const [name, pin] of Object.entries(this.pwm)) {
+      if (!this.compareUnits(name).some(([timer]) => timer.CS)) pin.rise = null;
+    }
+  }
+
   pwmEdge(name, cycle, level) {
     let pin = this.pwm[name];
     if (!pin) {
@@ -656,6 +727,7 @@ export class Rig {
       this.pwm[name] = pin;
     }
     if (level) {
+      if (this.stoodStill(name)) pin.rise = null;
       if (pin.rise !== null) {
         pin.lastPeriod = cycle - pin.rise;
         add(pin.period, pin.lastPeriod);
@@ -846,12 +918,17 @@ export class Rig {
         avrInstruction(cpu);
       }
       const sp = data[93] | (data[94] << 8);
-      if (sp < minSp) minSp = sp;
-      // An interrupt whose return address is no longer on the stack has been left without RETI.
-      while (this.frames.length && sp > this.frames[this.frames.length - 1].sp) this.unwind();
+      if (sp !== this.halfSp) {
+        this.halfSp = null; // set whole, or moved on by a push, a call or an interrupt
+        if (sp < minSp) minSp = sp;
+        // An interrupt whose return address is no longer on the stack has been left without RETI.
+        while (this.frames.length && sp > this.frames[this.frames.length - 1].sp) this.unwind();
+        if (sp > this.lowestOpen) this.abandonEntries(sp);
+      }
       if (sleeps && !this.enterSleep()) break;
       const after = cpu.pc;
-      if (flag & (F_SEI | F_RETI)) {
+      if (flag & (F_SEI | F_RETI) || this.enabledBySreg) {
+        this.enabledBySreg = false;
         // The next instruction runs before any pending interrupt is taken.
         const sreg = data[95];
         data[95] = sreg & 0x7f;
@@ -895,7 +972,9 @@ export class Rig {
     this.sleeping = true;
     this.sleep.idle_entries += 1;
     // "If the ADC is enabled, a conversion starts automatically when this mode is entered."
-    if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) cpu.writeData(REG.ADCSRA, data[REG.ADCSRA] | 0x40);
+    if (data[REG.ADCSRA] & 0x80 && !(data[REG.ADCSRA] & 0x40)) {
+      cpu.writeData(REG.ADCSRA, (data[REG.ADCSRA] & ~0x10) | 0x40); // no one written to ADIF: it stays
+    }
     return true;
   }
 
@@ -948,13 +1027,30 @@ export class Rig {
         this.trace.event(open.entry, { type: 'probe', symbol: probe.symbol, cycles: duration });
       }
     }
+    this.findLowestOpen();
+  }
+
+  /** The stack has risen past open probe entries: their return addresses are gone. */
+  abandonEntries(sp) {
+    for (const { open } of this.probes.values()) while (open.length && open[open.length - 1].sp < sp) open.pop();
+    this.findLowestOpen();
+  }
+
+  findLowestOpen() {
+    this.lowestOpen = Infinity;
+    for (const { open } of this.probes.values()) {
+      if (open.length) this.lowestOpen = Math.min(this.lowestOpen, open[open.length - 1].sp);
+    }
   }
 
   probeEntry(pc, cpu) {
     const probe = this.probes.get(pc);
     const entry = cpu.cycles;
     const sp = cpu.data[93] | (cpu.data[94] << 8);
+    // Back at the first instruction with its entry still open: a turn of a loop, not a call.
+    if (probe.open.length && probe.open[probe.open.length - 1].sp === sp) return;
     probe.open.push({ entry, sp });
+    this.lowestOpen = Math.min(this.lowestOpen, sp);
     const epoch = probe.epoch;
     if (epoch.last !== null) add(epoch.periods, entry - epoch.last);
     if (epoch.first === null) epoch.first = entry;
