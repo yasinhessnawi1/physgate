@@ -29,13 +29,16 @@ from physgate.flags import Assumptions, Reviewers, replans
 from physgate.orchestrator import closing_wait, design_wait, restart_rules
 from physgate.orchestrator.accounting import UNRECONCILED_LINE, unreconciled_words
 from physgate.orchestrator.arbitration import (
+    NOT_COUNTED,
     ClauseConflict,
     Held,
     Standing,
+    Withdrawn,
     arbitrate,
     clause_conflicts,
     contract_standing,
     dispute_standing,
+    same_value,
 )
 from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, after_rejection, attempt_limit
 from physgate.orchestrator.common import (
@@ -184,7 +187,7 @@ from physgate.orchestrator.producer_wait import (
     held_dispatch,
     take,
 )
-from physgate.orchestrator.protocols import ChosenValue, QuantityRef
+from physgate.orchestrator.protocols import ChosenValue, DisputeWithdrawn, QuantityRef
 from physgate.orchestrator.queue import (
     DECOMPOSITION_NAME,
     PLAN,
@@ -453,16 +456,6 @@ def _review_outcome(attempt: AttemptState) -> Outcome | None:
 
 def _refuse(message: str) -> NoReturn:
     raise ValueError(message)
-
-
-def _same(a: QuantityRef, b: QuantityRef) -> bool:
-    """The same value exactly, in a unit the gate's parser reads as the same items."""
-    from physgate.gate.units import UnitRefusedError, parse
-
-    try:
-        return a.value == b.value and parse(1, a.unit).unit_items() == parse(1, b.unit).unit_items()
-    except UnitRefusedError:
-        return False
 
 
 def _item_id(run_id: str, subtask_id: str, round_: int) -> str:
@@ -1092,6 +1085,8 @@ class RunState:
                 _refuse("an assumption check's refusal in a run that admits no assumption")
             if event.followed:
                 self._followed(sub, event)
+            if event.withdrawn:
+                self._withdrew(sub, event)
             now.changes = event
         elif isinstance(event, CompletionDeclared):
             self._declared(sub, now, event)
@@ -1919,6 +1914,28 @@ class RunState:
                 )
         now.declaration = event
 
+    def _withdrew(self, sub: SubtaskState, event: ProposalsChecked) -> None:
+        """Hold a change check's withdrawn disputes to the lines before it.
+
+        Each quantity once, in order, its held value one the log gives, and the withdrawal one
+        :meth:`withdraws` takes: so no line drops a dispute that was never ruled.
+        """
+        if sub.plan.subtask_id == self.completion_subtask:
+            _refuse("a withdrawal never comes from the subtask marked as the completion owner's")
+        names = [(w.position.node_id, w.position.name) for w in event.withdrawn]
+        if names != sorted(set(names)):
+            _refuse("an attempt withdraws each dispute once, in order")
+        for one in event.withdrawn:
+            held = one.held.position
+            if (held.node_id, held.name) != (one.position.node_id, one.position.name):
+                _refuse("a withdrawal's held value is of the quantity it was disputed on")
+            self._held_by_the_log(one.held, one.position.unit, of="a withdrawal")
+            if not self.withdraws(sub.plan.subtask_id, one.position, one.reason, one.held):
+                _refuse(
+                    "a change check withdraws a dispute the lines before it do not: only after a "
+                    "ruling, by stating the value the graph holds or by a withdrawal left as it was"
+                )
+
     def _disputed(self, sub: SubtaskState, now: AttemptState, event: DisputeRecorded) -> None:
         """Take a dispute: after the attempt's accepted change check, each quantity once, sorted."""
         if sub.plan.subtask_id == self.completion_subtask:
@@ -1929,6 +1946,9 @@ class RunState:
         here = event.position
         if last is not None and (here.node_id, here.name) <= (last.node_id, last.name):
             _refuse("an attempt disputes each quantity once, in order")
+        back = now.changes.withdrawn if now.changes is not None else ()
+        if any((w.position.node_id, w.position.name) == (here.node_id, here.name) for w in back):
+            _refuse("a dispute of a quantity whose dispute the same attempt withdrew")
         now.disputes.append(event)
 
     def _assumed(self, now: AttemptState, event: AssumptionStated) -> None:
@@ -2001,12 +2021,14 @@ class RunState:
         if now.queued:
             self._ended(sub, now)
 
-    def _held_by_the_log(self, held: Held, disputed_unit: str) -> None:
+    def _held_by_the_log(
+        self, held: Held, disputed_unit: str, *, of: str = "an arbitration"
+    ) -> None:
         """Refuse a held value the log does not give: its revision, or its unit's kind.
 
         The revision is the node's latest recorded write, or for a node no line wrote, at most the
         decomposition's head; the unit is of the disputed quantity's kind. The registry is loaded
-        here, where a ruling is replayed, and never by the hook.
+        here, where a ruling is replayed, and never by the hook. ``of`` names the line's part.
         """
         from physgate.series.consistency import unit_kind_problem
 
@@ -2017,9 +2039,9 @@ class RunState:
             else held.revision <= self.base_revision
         )
         if not revision_held:
-            _refuse("an arbitration's held value at a revision no write of its node puts there")
+            _refuse(f"{of}'s held value at a revision no write of its node puts there")
         if unit_kind_problem(held.position.unit, disputed_unit) is not None:
-            _refuse("an arbitration's held value in a unit of another kind than the dispute's")
+            _refuse(f"{of}'s held value in a unit of another kind than the dispute's")
 
     def write_of(self, held: Held) -> WriteDone | None:
         """The recorded write that put ``held``'s revision; ``None`` for one before the run.
@@ -2956,10 +2978,76 @@ class RunState:
         """
         return any(
             (value.position.node_id, value.position.name) == (disputed.node_id, disputed.name)
-            and _same(value.position, disputed)
-            and _same(value.position, held.position)
+            and same_value(value.position, disputed)
+            and same_value(value.position, held.position)
             for value in self.subtasks[subtask_id].chosen
         )
+
+    def ruled_before(self, subtask_id: str, position: QuantityRef) -> bool:
+        """Whether an earlier attempt's dispute of the quantity was ruled, by more than the gate."""
+        here = (position.node_id, position.name)
+        return any(
+            (line.conflict.node_id, line.conflict.quantity) == here and line.level != NOT_COUNTED
+            for attempt in self.subtasks[subtask_id].attempts[:-1]
+            for line in attempt.arbitrations
+        )
+
+    def withdraws(self, subtask_id: str, position: QuantityRef, reason: str, held: Held) -> bool:
+        """Whether the dispute the attempt in progress holds is one its role took back.
+
+        No tool of a session deletes a dispute's file, so it is taken back by writing it again
+        with the value the graph holds. In order:
+
+        1. A person's choice of the value stands and is ruled as one: no withdrawal.
+        2. No earlier attempt's dispute of the quantity was ruled: no withdrawal, so a first
+           worry about the graph's own value is never lost. A dispute the gate decided was never
+           weighed, and does not count.
+        3. The dispute states the value the graph holds: withdrawn.
+        4. The file is as the last word on the quantity left it, a withdrawal: withdrawn still,
+           though sizing has written another value since.
+        """
+        if self.chosen_holds(subtask_id, position, held):
+            return False
+        if not self.ruled_before(subtask_id, position):
+            return False
+        here = (position.node_id, position.name)
+        earlier = self.subtasks[subtask_id].attempts[:-1]
+        if same_value(position, held.position):
+            return True
+        last: DisputeRecorded | Withdrawn | None = None
+        for attempt in earlier:
+            said: list[DisputeRecorded | Withdrawn] = [*attempt.disputes]
+            said += attempt.changes.withdrawn if attempt.changes is not None else ()
+            for one in said:
+                if (one.position.node_id, one.position.name) == here:
+                    last = one
+        return isinstance(last, Withdrawn) and (last.position, last.reason) == (position, reason)
+
+    def withdrawn(self, subtask_id: str) -> tuple[DisputeWithdrawn, ...]:
+        """Each quantity the subtask's last word on is a withdrawal, sorted, for its reviewer.
+
+        The dispute shown is the latest ruled one that held another value than the graph did
+        then, so the reviewer sees what was wanted; where none did, the latest ruled one.
+        ``held`` is the graph's value as the last withdrawal read it.
+        """
+        back: dict[tuple[str, str], Held] = {}
+        ruled: dict[tuple[str, str], list[tuple[bool, int, QuantityRef]]] = {}
+        for attempt in self.subtasks[subtask_id].attempts:
+            for one in attempt.changes.withdrawn if attempt.changes is not None else ():
+                back[(one.position.node_id, one.position.name)] = one.held
+            for dispute in attempt.disputes:
+                back.pop((dispute.position.node_id, dispute.position.name), None)
+            for dispute, ruling in zip(attempt.disputes, attempt.arbitrations, strict=False):
+                position = dispute.position
+                other = not same_value(position, ruling.held.position)
+                ruled.setdefault((position.node_id, position.name), []).append(
+                    (other, attempt.number, position)
+                )
+        found = []
+        for key, held in sorted(back.items(), key=lambda item: item[0]):
+            _, number, disputed = max(ruled[key], key=lambda entry: entry[:2])
+            found.append(DisputeWithdrawn(attempt=number, disputed=disputed, held=held.position))
+        return tuple(found)
 
     def _integrate(
         self, event: IntegrationGateRan | IntegrationGateSkipped | IntegrationEscalated

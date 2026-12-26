@@ -857,9 +857,10 @@ def role_prompt(
             "wrong for your work, do not write the node: dispute it by writing "
             ".physgate/disputes/<node id>.<quantity>.json whole with the Write tool, as "
             '{"value": <number>, "unit": "<unit>", "reason": "<why, at most 500 characters>"}. '
-            "The harness rules on it by a fixed precedence and shows it to no other session; a "
-            "file left in place disputes again on your next attempt, and deleting it withdraws "
-            "it.\n"
+            "The harness rules on it by a fixed precedence and shows its reason to no other "
+            "session; a file left as it is disputes again on your next attempt. No tool of yours "
+            "deletes it. After a ruling, write it again with exactly the value and unit the graph "
+            "holds to withdraw it.\n"
         )
     if request.interfaces:
         # The edge a contract clause reads, which values alone never form.

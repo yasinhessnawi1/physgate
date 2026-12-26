@@ -444,6 +444,17 @@ class StatedAssumption(_Frozen):
         return f"{self.node_id}:{self.quantity}"
 
 
+class DisputeWithdrawn(_Frozen):
+    """A dispute the subtask took back: what it held, at which attempt, and what the graph holds.
+
+    Never the reason: that is the disputing session's text, kept on the run's record.
+    """
+
+    attempt: Annotated[int, Field(ge=1, le=ATTEMPT_LIMIT)]
+    disputed: QuantityRef
+    held: QuantityRef
+
+
 class Artefact(_Frozen):
     """What an attempt produced, as the gate and the reviewer receive it."""
 
@@ -516,6 +527,10 @@ class Artefact(_Frozen):
     returned_plain: Annotated[
         tuple[ReturnedPlain, ...], Field(max_length=MAX_STATED * ATTEMPT_LIMIT)
     ] = ()
+    #: Each dispute the subtask took back after a ruling, sorted by node and quantity, for its
+    #: reviewer to know both values. Left out of a dump when empty, so every other attempt is
+    #: recorded as before.
+    withdrawn: tuple[DisputeWithdrawn, ...] = ()
 
     @model_serializer(mode="wrap")
     def _omit_absent_series(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -526,6 +541,8 @@ class Artefact(_Frozen):
             data.pop("assumptions", None)
         if not self.returned_plain:
             data.pop("returned_plain", None)
+        if not self.withdrawn:
+            data.pop("withdrawn", None)
         if self.interfaces_issued is None:
             data.pop("interfaces_issued", None)
         if self.ordered_by_person is None:

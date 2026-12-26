@@ -5,9 +5,11 @@ not write the node. It writes its position as one file of its worktree,
 ``.physgate/disputes/<node id>.<quantity>.json``, holding one JSON object with three keys, each
 once: ``{"value": <number>, "unit": "<unit>", "reason": "<why>"}``. The path names the node and
 the quantity, so an attempt holds one dispute per quantity. A file left in place is the next
-attempt's dispute too; deleting it withdraws it. A dispute is data: the change check reads it
-from the attempt's commit and the run's log records it, and the merge and the reviewer's packet
-leave the directory out, so no later worktree and no reviewer holds another role's reason.
+attempt's dispute too. No tool of a session deletes it: once a dispute was ruled, its role takes it
+back by writing the file again with the value and unit the graph holds (``RunState.withdraws``).
+A dispute is data: the change check reads it from the attempt's commit and the run's log records
+it, and the merge and the reviewer's packet leave the directory out, so no later worktree and no
+reviewer holds another role's reason. A reviewer is told both values of a dispute taken back.
 
 It is held as node proposals are: written with the Write or Edit tool only, and read by two
 readers with :func:`parse`, the hook before the file exists and the change check from the commit

@@ -17,6 +17,7 @@ from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from physgate.orchestrator.arbitration import Withdrawn
 from physgate.orchestrator.budget import ATTEMPT_LIMIT, SessionEnd
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.declaration import Declaration
@@ -292,6 +293,9 @@ class ChangeCheck(_Frozen):
     #: Every dispute the attempt holds, read from the commit checked, sorted by node and quantity.
     #: Never on the change check's own line: the loop records each on a line of its own.
     disputes: tuple[Dispute, ...] = ()
+    #: Each dispute the loop found taken back after a ruling (``RunState.withdraws``), moved here
+    #: from :attr:`disputes`. The checker leaves it empty: it reads a commit, never the rulings.
+    withdrawn: tuple[Withdrawn, ...] = ()
     #: Each interface the attempt's nodes revise, derived at this check, in id order;
     #: empty unless the check was asked to follow and something differed.
     followed: tuple[FollowedInterface, ...] = ()

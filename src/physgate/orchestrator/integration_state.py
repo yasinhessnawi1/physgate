@@ -162,6 +162,16 @@ def _quantity(name: str) -> str:
     return "a quantity the catalogue does not name"
 
 
+def unit_shown(unit: str) -> str | None:
+    """``unit`` in the unit registry's own names, or ``None`` where the gate's parser refuses it."""
+    try:
+        items = parse(1, unit).unit_items()
+    except UnitRefusedError:
+        return None
+    named = " * ".join(name if power == 1 else f"{name}**{power}" for name, power in items)
+    return named or "dimensionless"
+
+
 def _measure(value: float | int, unit: str) -> str:
     """A value in the unit registry's own names for its unit, or said to be in a refused unit.
 
@@ -169,12 +179,10 @@ def _measure(value: float | int, unit: str) -> str:
     and only the registry's names for what it parsed are written, each with its power: a name
     the registry does not define never parses, so no word of the unit as written is shown.
     """
-    try:
-        items = parse(value, unit).unit_items()
-    except UnitRefusedError:
+    named = unit_shown(unit)
+    if named is None:
         return f"{_q(value)}, in a unit the gate's parser refuses"
-    named = " * ".join(name if power == 1 else f"{name}**{power}" for name, power in items)
-    return f"{_q(value)} {_q(named or 'dimensionless')}"
+    return f"{_q(value)} {_q(named)}"
 
 
 #: The renderers a finding quotes the log with, as this document does.

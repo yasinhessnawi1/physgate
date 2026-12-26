@@ -14,7 +14,8 @@ attempt's refusal, never a crash. The merge and the reviewer's packet leave the 
 the file stays on its attempt's branch. A merge with disputes takes three git calls; a process
 killed between them leaves the integration worktree mid-merge of exactly that commit, and the next
 process finishes that merge rather than aborting it, where a merge of any other commit in progress
-is aborted and refused. No prompt names the channel yet.
+is aborted and refused. What the harness tells a session to write to take a dispute back, the
+hook and the change check both allow.
 """
 
 from __future__ import annotations
@@ -632,6 +633,42 @@ def test_a_dispute_the_run_branch_held_is_withdrawn_by_deleting_it_within_write_
     assert f"D\t{PATH}" in changed
     check = checker(tmp_path, run).check("s1", commit, "control")
     assert (check.refused_by, check.reason, check.disputes) == (None, None, ())
+
+
+@pytest.mark.parametrize(
+    ("unit", "value"),
+    [("A", 3), ("mm", 0.0964), ("rad/s", 12.5), ("1/s", 200), ("K/W", 8), ("kg*m**2", 2e-05),
+     ("degC", 60), ("dimensionless", 29.86), ("V/(rad*s)", 1.5), ("N*m*s/rad", 0.25)],
+)  # fmt: skip
+def test_what_the_harness_orders_its_own_checks_allow(
+    tmp_path: Path, unit: str, value: float
+) -> None:
+    from physgate.orchestrator.arbitration import Held, same_value
+    from physgate.orchestrator.repair import Finding
+
+    # Sizing holds the quantity in ``unit``; the session writes what the finding tells it to.
+    bus = node("sizing.bus", "sizing", quantities={"supply_voltage": quantity(value, unit)})
+    position = QuantityRef(node_id="sizing.bus", name="supply_voltage", value=value, unit=unit)
+    held = Held(position=position, source="sizing", written_by="sizing", revision=1)
+    text = Finding.from_arbitration([(held, None)]).text
+    shown = re.search(r'the design graph holds (\S+) "([^"]+)", ', text)
+    path = re.search(r"write (\S+) again with the Write tool", text)
+    assert shown is not None and path is not None and path[1] == PATH
+    copied = "copy the unit from the node's own file" in text
+    assert copied is (len(shown[2]) > dispute.UNIT_MAX)
+    said = body(json.loads(shown[1]), unit if copied else shown[2], "Withdrawn.")
+
+    home = tmp_path / "hook"
+    home.mkdir()
+    config = write_config(home, role="control")[2]
+    make_store(Path(str(config.store_root)), bus)
+    assert through_hook(config, "Write", said, path[1]) == "allow"
+    run, _ = attempt(tmp_path, "s1", {PATH: body(value * 2, unit)})
+    _, commit = attempt(tmp_path, "s1", {path[1]: said}, number=2)
+    make_store(tmp_path / "store", bus)
+    check = GitChangeChecker(run, tmp_path / "store", dict(PLANNED)).check("s1", commit, "control")
+    assert (check.refused_by, check.reason) == (None, None)
+    assert [same_value(d.position, position) for d in check.disputes] == [True]
 
 
 # --- a dispute stays on its attempt's branch ----------------------------------------------------

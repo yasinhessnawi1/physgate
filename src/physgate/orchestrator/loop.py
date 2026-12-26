@@ -44,6 +44,7 @@ from physgate.orchestrator.arbitration import (
     DisputeConflict,
     Held,
     Level,
+    Withdrawn,
     arbitrate,
     dispute_standing,
 )
@@ -75,7 +76,7 @@ from physgate.orchestrator.decisions import (
 from physgate.orchestrator.declaration import DECLARATION_PATH, DeclarationError
 from physgate.orchestrator.decompose import contracts_of
 from physgate.orchestrator.design_wait import wait_line
-from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, disputer_problem
+from physgate.orchestrator.dispute import DISPUTES_DIR, UNRECORDABLE, Dispute, disputer_problem
 from physgate.orchestrator.escalation import TO_THE_QUEUE, EscalationInterface, bind
 from physgate.orchestrator.escalation_state import RUBRIC_ITEM, escalation_state
 from physgate.orchestrator.events import (
@@ -227,6 +228,7 @@ from physgate.orchestrator.protocols import (
     Artefact,
     AssumptionClass,
     AttemptScope,
+    DisputeWithdrawn,
     Gate,
     GateResult,
     IntegrationArtefact,
@@ -1988,18 +1990,20 @@ class Loop:
                 raise RunStateError(str(exc), subtask=subtask_id, attempt=str(attempt)) from None
             if order is not None:
                 return order.instruction, order
+        finding = before.finding if before is not None else None
         # A level-2 finding is rebuilt from its rulings, never taken as written: a session reads it.
-        sized = before is not None and before.finding.source == "arbitration"
-        if sized and before is not None and before.finding != self._sized_finding(previous):
-            msg = "the run-event log does not replay as a run"
-            why = "a rejection whose finding is not the one its rulings give"
-            raise CorruptEventLogError(msg, seq=str(before.seq), reason=why)
+        if before is not None and before.finding.source == "arbitration":
+            finding = self._sized_finding(previous)
+            # A line written before a dispute could be taken back tells the session to delete its
+            # file, which no tool of a session can: it is held to those words, and told these.
+            if before.finding not in (finding, self._sized_finding(previous, deleting=True)):
+                msg = "the run-event log does not replay as a run"
+                why = "a rejection whose finding is not the one its rulings give"
+                raise CorruptEventLogError(msg, seq=str(before.seq), reason=why)
         declared = self.state.declared_heads()
         instruction = (
-            repair_instruction(
-                previous.number, before.finding, declared, budget=self.state.repair_budget
-            )
-            if before
+            repair_instruction(previous.number, finding, declared, budget=self.state.repair_budget)
+            if finding is not None
             else None
         )
         return instruction, None
@@ -3110,6 +3114,10 @@ class Loop:
             )
             if check.refused_by is None:
                 returned = self._returned_plain(subtask_id, role, session.attempt_commit)
+        settled = self._withdrawn_apart(subtask_id, check)
+        if settled is None:
+            return False
+        check = settled
         self._emit(
             ProposalsChecked(
                 **self._env(),
@@ -3169,6 +3177,9 @@ class Loop:
             order = order.model_copy(
                 update={"instruction": merged_values.ordered(order.instruction, read.lines)}
             )
+        withdrawn = self._withdrawn_shown(subtask_id)
+        if withdrawn is None:
+            return False
         artefact = Artefact(
             subtask_id=subtask_id,
             attempt=attempt,
@@ -3191,6 +3202,7 @@ class Loop:
             interfaces_issued=merged_values.shown(read),
             assumptions=tuple(line.assumption for line in sub.attempts[-1].assumptions),
             returned_plain=returned,
+            withdrawn=withdrawn,
         )
         self._stage(subtask_id, attempt, "gate")
         mode = self.config.gate_mode
@@ -3320,6 +3332,68 @@ class Loop:
         self._stage(subtask_id, attempt, "decide")
         return self._merge_attempt(subtask_id, attempt)
 
+    def _withdrawn_apart(self, subtask_id: str, check: ChangeCheck) -> ChangeCheck | None:
+        """``check`` with each dispute its role took back moved out of its disputes.
+
+        Only of an accepted check, and only of a quantity ruled before: a first dispute is
+        recorded whatever the journal says. The graph's value is read as a ruling reads it;
+        ``None`` where the journal cannot give it: the run has halted, and the check's line is
+        not written.
+        """
+        if check.refused_by is not None:
+            return check
+        disputes: list[Dispute] = []
+        withdrawn: list[Withdrawn] = []
+        for dispute in check.disputes:
+            position = dispute.position
+            if not self.state.ruled_before(subtask_id, position):
+                disputes.append(dispute)
+                continue
+            held = self._held_at(
+                subtask_id, position.node_id, position.name, self.state.journal_head
+            )
+            if held is None:
+                return None
+            if self.state.withdraws(subtask_id, position, dispute.reason, held):
+                withdrawn.append(Withdrawn(position=position, reason=dispute.reason, held=held))
+            else:
+                disputes.append(dispute)
+        return check.model_copy(update={"disputes": tuple(disputes), "withdrawn": tuple(withdrawn)})
+
+    def _withdrawn_shown(self, subtask_id: str) -> tuple[DisputeWithdrawn, ...] | None:
+        """What the reviewer is told of the disputes the subtask took back; ``None`` if halted.
+
+        The graph's value is read now: a withdrawal of an earlier attempt whose file is gone read
+        it then, and sizing may have written another since. A quantity its node no longer has is
+        left out: there is no value to work to. Each withdrawal's own held value is first held to
+        the journal at its revision, as a ruling's is: the replay alone cannot read that value.
+        """
+        for attempt in self.state.subtasks[subtask_id].attempts:
+            for back in attempt.changes.withdrawn if attempt.changes is not None else ():
+                was = back.held.position
+                again = self._held_at(subtask_id, was.node_id, was.name, back.held.revision)
+                if again is None:
+                    return None
+                if again != back.held:
+                    detail = (
+                        f"journal revision {back.held.revision} does not hold the value its "
+                        "withdrawal holds"
+                    )
+                    self._incident(subtask_id, "foreign_journal_line", detail)
+                    return None
+        shown = []
+        head = self.state.journal_head
+        for one in self.state.withdrawn(subtask_id):
+            try:
+                held = self._read_held(one.held.node_id, one.held.name, head)
+            except (DesignStateError, ValueError) as exc:
+                detail = f"{one.held.node_id} at journal revision {head}: {exc}"
+                self._incident(subtask_id, "foreign_journal_line", detail)
+                return None
+            if held is not None:
+                shown.append(one.model_copy(update={"held": held.position}))
+        return tuple(shown)
+
     def _arbitrate(self, subtask_id: str, attempt: int, gate: GateResult | None) -> bool:
         """Rule each dispute of the attempt by the precedence table, one line each (ARCH-040).
 
@@ -3367,21 +3441,33 @@ class Loop:
         contract definition every contract result carries.)
         """
         try:
-            lines = [ln for ln in self._graph.records_after(0) if ln.rev <= head]
-            if not lines or lines[-1].rev != head:
-                msg = "the canonical journal ends before the revision the run records"
-                raise StoreStaleError(msg, revision=str(head))
-            line = {ln.node_id: ln for ln in lines}.get(node)
-            found = validate_node(line.payload).quantities.get(name) if line is not None else None
-            if line is not None and found is not None:
-                position = QuantityRef(node_id=node, name=name, value=found.value, unit=found.unit)
-                by = {"source": found.source, "written_by": found.written_by}
-                return Held(position=position, revision=line.rev, **by)
+            held = self._read_held(node, name, head)
+            if held is not None:
+                return held
             detail = f"the journal holds no {name} of {node} at revision {head}"
         except (DesignStateError, ValueError) as exc:
             detail = f"{node} at journal revision {head}: {exc}"
         self._incident(subtask_id, "foreign_journal_line", detail)
         return None
+
+    def _read_held(self, node: str, name: str, head: int) -> Held | None:
+        """Quantity ``name`` of ``node`` at journal revision ``head``; ``None`` if it has none.
+
+        Raises:
+            DesignStateError: the journal cannot be read, or ends before ``head``.
+            ValueError: the node's line is no node.
+        """
+        lines = [ln for ln in self._graph.records_after(0) if ln.rev <= head]
+        if not lines or lines[-1].rev != head:
+            msg = "the canonical journal ends before the revision the run records"
+            raise StoreStaleError(msg, revision=str(head))
+        line = {ln.node_id: ln for ln in lines}.get(node)
+        found = validate_node(line.payload).quantities.get(name) if line is not None else None
+        if line is None or found is None:
+            return None
+        position = QuantityRef(node_id=node, name=name, value=found.value, unit=found.unit)
+        by = {"source": found.source, "written_by": found.written_by}
+        return Held(position=position, revision=line.rev, **by)
 
     def _held_holds(self, subtask_id: str, now: AttemptState | None = None) -> bool:
         """Each ruling's held value is what the journal gives at its ruling's head; False if halted.
@@ -3404,14 +3490,17 @@ class Loop:
                 return False
         return True
 
-    def _sized_finding(self, now: AttemptState) -> Finding:
-        """The level-2 finding, built from the attempt's rulings and the writes on the record."""
+    def _sized_finding(self, now: AttemptState, *, deleting: bool = False) -> Finding:
+        """The level-2 finding, built from the attempt's rulings and the writes on the record.
+
+        With ``deleting``, in the words it had before a dispute could be taken back.
+        """
         sized = [
             (ln.held, self.state.writer_of(ln.held))
             for ln in now.arbitrations
             if ln.level == "sizing"
         ]
-        return Finding.from_arbitration(sized)
+        return Finding.from_arbitration(sized, deleting=deleting)
 
     def _arbitration_sessions(self, subtask_id: str) -> list[SessionEnded]:
         """The domain's sessions, then each sizing session whose write put a held revision."""

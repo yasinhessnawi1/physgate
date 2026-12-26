@@ -572,6 +572,7 @@ def _chose_sizing_order(
     effect: DecisionEffect,
     item_id: str,
     note: str | None,
+    deleting: bool = False,
 ) -> PersonOrder | None:
     """The order choosing sizing's value gives: the graph's value as each ruling held it."""
     sized = tuple(
@@ -581,12 +582,12 @@ def _chose_sizing_order(
     )
     if effect == "retry":
         text = chose_sizing_retry_instruction(
-            rejected.number, sized, note, budget=state.repair_budget
+            rejected.number, sized, note, budget=state.repair_budget, deleting=deleting
         )
         kind: PersonOrderKind = "retry_after_arbitration"
     elif effect == "fix":
         text = chose_sizing_fix_instruction(
-            rejected.number, sized, note, budget=state.repair_budget
+            rejected.number, sized, note, budget=state.repair_budget, deleting=deleting
         )
         kind = "fix_after_arbitration"
     else:
@@ -595,20 +596,31 @@ def _chose_sizing_order(
 
 
 def _order_fits(
-    state: RunState, sub: SubtaskState, effect: DecisionEffect, item_id: str, note: str | None
+    state: RunState,
+    sub: SubtaskState,
+    effect: DecisionEffect,
+    item_id: str,
+    note: str | None,
+    *,
+    deleting: bool = False,
 ) -> bool:
     """Whether the reviewer of the session a decision orders could read what it is told whole.
 
     A reject's order is the note and what it quotes, so one with no note orders nothing. A
     choice's quotes the graph's values, which can be long without any note. A resize's is the
     closing pass's, with every value waiting and its own; and an order to the closing pass while
-    values wait is the values order wrapping it.
+    values wait is the values order wrapping it. With ``deleting``, a choice of sizing's
+    value is measured in the words its order had before a dispute could be taken back.
     """
     now = sub.attempts[-1]
     if effect == "resize":
         order = closing_order(state, None, values_chosen(sub, item_id))
     elif note is None and not now.queued:
         return True
+    elif deleting and now.queued:
+        order = _chose_sizing_order(
+            state, now, effect=effect, item_id=item_id, note=note, deleting=True
+        )
     else:
         order = person_order(state, now, effect=effect, item_id=item_id, note=note)
         if sub.plan.subtask_id == state.closing_pass():
@@ -1128,6 +1140,10 @@ def require_taken(state: RunState, event: DecisionTaken) -> None:
         and effect in ("fix", "retry", "resize")
         and not _order_fits(state, sub, effect, event.item_id, event.note)
     )
+    if too_long and now.queued and not event.order_too_long:
+        # Taken while the order told the session to delete its files, in fewer words: it stands
+        # where that order fitted. The loop measures a choice it takes in the present words.
+        too_long = not _order_fits(state, sub, effect, event.item_id, event.note, deleting=True)
     if too_long:
         effect = "end_subtask"
     if event.order_too_long != too_long:
