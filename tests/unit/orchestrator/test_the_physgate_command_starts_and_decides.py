@@ -220,6 +220,11 @@ def _run_args(tmp_path: Path) -> list[str]:
 
         source = Path(__file__).resolve().parents[3] / "src" / "physgate"
         shutil.copytree(source, package, ignore=shutil.ignore_patterns("__pycache__"))
+        # What an installer states of the project and of one package.
+        for name, version in (("physgate", "0.0.0"), ("Pint", "0.26.1")):
+            stated = package.parent / f"{name.lower()}-{version}.dist-info"
+            stated.mkdir()
+            (stated / "METADATA").write_text(f"Name: {name}\nVersion: {version}\n")
         # The manifest the builder writes, of what this stand-in holds.
         manifest = install_manifest(tmp_path / "install")
         (tmp_path / "install" / MANIFEST_NAME).write_text(json.dumps(manifest))

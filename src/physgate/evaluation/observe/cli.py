@@ -34,6 +34,7 @@ from physgate.evaluation.observe.manifest import read_manifest
 from physgate.evaluation.observe.rerun import rerun, through_the_command
 from physgate.evaluation.observe.trace import read_traces
 from physgate.evaluation.observe.variance import measure_variance, repeat_run
+from physgate.orchestrator.events import first_install, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 
 if TYPE_CHECKING:
@@ -72,7 +73,12 @@ def _guarded(command: Callable[[argparse.Namespace], int]) -> Callable[[argparse
 
 
 def _manifest(args: argparse.Namespace) -> int:
-    _print(read_manifest(args.run_dir))
+    manifest = read_manifest(args.run_dir)
+    first = first_install(read_events(args.run_dir / "events.jsonl"))
+    # How many packages the run recorded of its hooks' installation when it started; left out
+    # of a run that recorded none, which prints as it always has.
+    listed = None if first is None else first.packages
+    _print(manifest, **({} if listed is None else {"packages_recorded": len(listed)}))
     return 0
 
 

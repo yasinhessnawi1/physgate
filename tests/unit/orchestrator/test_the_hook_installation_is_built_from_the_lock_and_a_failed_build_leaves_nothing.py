@@ -35,7 +35,10 @@ from physgate.orchestrator.install import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-LOCKED = "pydantic==2.13.5 --hash=sha256:00\n"
+LOCKED = (
+    "pydantic==2.13.5 --hash=sha256:00\n"
+    "elsewhere==1.0 ; sys_platform == 'nowhere' --hash=sha256:00\n"
+)
 
 STAND_IN = r"""#!{python}
 import json, os, pathlib, shutil, sys
@@ -46,6 +49,10 @@ with (here / "calls.jsonl").open("a") as log:
 cwd = pathlib.Path.cwd()
 if any((place / "pyproject.toml").exists() for place in (cwd, *cwd.parents)):
     sys.exit("the settings of a project where the command was given were read")
+def stated(site, name, version):
+    (site / f"{{name}}-{{version}}.dist-info").mkdir()
+    said = f"Name: {{name}}\nVersion: {{version}}\n"
+    (site / f"{{name}}-{{version}}.dist-info" / "METADATA").write_text(said)
 fail = here / "fail"
 step = argv[0] if argv[0] != "pip" else ("packages" if "-r" in argv else "project")
 if step == "export":
@@ -61,15 +68,23 @@ else:
         shutil.copy(argv[argv.index("-r") + 1], here / "given.txt")
         (site / "pydantic.py").write_text("")
         os.chmod(site / "pydantic.py", 0o444)
+        for name, version in json.loads((here / "installs.json").read_text()):
+            stated(site, name, version)
     else:
         package = pathlib.Path(argv[-1]) / "src" / "physgate"
         ignored = shutil.ignore_patterns("__pycache__", ".DS_Store")
         shutil.copytree(package, site / "physgate", ignore=ignored)
+        stated(site, "physgate", "0.0.0")
 if fail.exists() and fail.read_text() == step:
     if step == "packages":
         os.chmod(site, 0o555)
     sys.exit("no network")
 """
+
+
+def installs(tools: Path, *packages: tuple[str, str]) -> None:
+    """What the stand-in installer puts in for the lock, whatever the lock asks for."""
+    (tools / "installs.json").write_text(json.dumps(packages))
 
 
 @pytest.fixture
@@ -79,6 +94,7 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     uv = bin_dir / "uv"
     uv.write_text(STAND_IN.format(python=sys.executable, locked=LOCKED))
     uv.chmod(0o755)
+    installs(bin_dir, ("pydantic", "2.13.5"))
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
     return bin_dir
 
@@ -140,6 +156,31 @@ def test_a_build_that_fails_is_removed_and_the_next_command_builds(
     prepare_install(dest, source)
     require_current(dest, source)
     _writable_again(dest)
+
+
+@pytest.mark.parametrize(
+    ("packages", "said"),
+    [
+        ((), {"missing": "pydantic 2.13.5"}),
+        ((("pydantic", "2.13.5"), ("pint", "0.26.1")), {"extra": "pint 0.26.1"}),
+        ((("pydantic", "2.13.6"),), {"other_version": "pydantic 2.13.6, not 2.13.5"}),
+        ((("pydantic", "2.13.5"), ("elsewhere", "1.0")), {"extra": "elsewhere 1.0"}),
+    ],
+    ids=["missing", "extra", "another version", "one for another platform"],
+)
+def test_a_build_whose_packages_are_not_the_locked_ones_is_refused_and_removed(
+    tmp_path: Path,
+    tools: Path,
+    source: Path,
+    packages: tuple[tuple[str, str], ...],
+    said: dict[str, str],
+) -> None:
+    dest = tmp_path / "install"
+    installs(tools, *packages)
+    with pytest.raises(InvocationError, match="not the ones the lock file names") as caught:
+        prepare_install(dest, source)
+    assert caught.value.context == {"path": str(dest), **said}
+    assert not dest.exists() and not build_record_path(dest).exists()
 
 
 def test_a_build_stopped_at_its_last_step_is_removed_with_its_record(

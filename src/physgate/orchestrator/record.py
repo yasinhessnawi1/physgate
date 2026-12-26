@@ -62,6 +62,7 @@ from physgate.orchestrator.exceptions import (
     RunStateError,
 )
 from physgate.orchestrator.managed import FlagCache, ObservedTraffic
+from physgate.orchestrator.packages import InstalledPackage
 from physgate.orchestrator.plan import (
     Component,
     CriterionWords,
@@ -178,6 +179,8 @@ class ReviewInstall(BaseModel):
     action: Literal["checked", "built"]
     seconds: Annotated[float, Field(ge=0)]
     entries: Annotated[int, Field(ge=0)]
+    #: Every package it holds, for the run's first installation line; ``None`` where not read.
+    packages: tuple[InstalledPackage, ...] | None = None
 
 
 class RoundReview(BaseModel):
