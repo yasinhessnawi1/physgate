@@ -185,6 +185,8 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
         (_step(brings="short"), set()),
         (_step(brings="short button"), {"small_dish"}),
         (_step(brings="long wide"), set()),
+        # Two threads are told apart by their thickness, whatever their lengths.
+        (_step(brings="short wide"), set()),
         (_step(brings="short unsized"), set()),
         (_step(tools=("Hex key 2.5 mm",)), {"key_all_in"}),
         (_step(tools=("Small hex keys", "Spanner 5.5 mm")), set()),
@@ -273,9 +275,10 @@ def test_a_tip_that_is_taken_out_changed_or_put_in_is_found(at: int, edit: Edit,
     assert faults(guide) == []
     steps = list(guide.assembly)
     steps[at] = steps[at].model_copy(update={"tip": edit(steps[at].tip)})
-    (found,) = faults(guide.model_copy(update={"assembly": tuple(steps)}))
-    assert found.startswith(f"the step step_{at + 1} ")
-    assert why in found
+    found = faults(guide.model_copy(update={"assembly": tuple(steps)}))
+    assert len(found) == 1
+    assert found[0].startswith(f"the step step_{at + 1} ")
+    assert why in found[0]
 
 
 @pytest.mark.parametrize("wording", [OLD_WORDING, NEW_WORDING])
@@ -283,8 +286,9 @@ def test_a_guide_of_an_earlier_wording_has_no_tip_and_needs_none(wording: str) -
     plain = _guide(_step(brings="short*2"), wording=wording)
     assert faults(plain) == []
     given = with_tips(plain).model_copy(update={"wording": wording})
-    (found,) = faults(given)
-    assert "the wording of this guide has none" in found
+    assert faults(given) == [
+        "the step step_1 has a tip, and the wording of this guide has none",
+    ]
 
 
 # -- the writer's own steps ----------------------------------------------------------------------
