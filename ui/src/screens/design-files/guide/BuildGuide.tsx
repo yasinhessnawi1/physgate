@@ -17,7 +17,7 @@ import { Assemble } from "./Assemble";
 import { type GuideWorld, windowHeight, WorldContext } from "./parts";
 import { doneIn, DoLists, Fix, Get, Overview, Print, Wire } from "./Sections";
 import { TicksContext, useGuideTicks } from "./ticks";
-import { GUIDE_COPY as COPY, sectionOf, SECTIONS, stepIndex } from "./words";
+import { GUIDE_COPY as COPY, isListed, sectionOf, SECTIONS, stepIndex } from "./words";
 
 type Parts = { readonly shop: Shop | null; readonly why: string | null };
 const WAITING: Parts = { shop: null, why: null };
@@ -137,16 +137,20 @@ export function BuildGuide({
   }, [section]);
   const body = useRef<HTMLDivElement>(null);
   const long = useLonger(body);
-  const at = SECTIONS.findIndex((one) => one.id === section);
-  const here = SECTIONS[at];
-  const next = SECTIONS[at + 1];
+  const listed = SECTIONS.filter((one) => one.id === section || isListed(guide, one.id));
+  const at = listed.findIndex((one) => one.id === section);
+  const here = listed[at];
+  // Between two steps the way on is the next step, and a step that stops has none beside it.
+  const step = section === "assemble" ? guide.assembly[index] : undefined;
+  const goesOn = step === undefined || (index === guide.assembly.length - 1 && !step.stops);
+  const next = goesOn ? listed[at + 1] : undefined;
   return (
     <WorldContext value={world}>
       <TicksContext value={ticks}>
         <div className="pg-guide" ref={top}>
           <nav className="pg-guide-nav" aria-label={COPY.sections}>
             <ul ref={tabs}>
-              {SECTIONS.map((one) => {
+              {listed.map((one) => {
                 const [done, of] = doneIn(guide, one.id, ticks);
                 return (
                   <li key={one.id}>

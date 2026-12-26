@@ -451,6 +451,46 @@ function wireSpools(kit: Kit): void {
   kit.wire("wireRed", [[-48, -4, 42], [-66, -12, 34], [-74, -20, 12], [-62, -36, 3], [-40, -42, 3]], 2.2); // prettier-ignore
 }
 
+/** A roll of tape, its loose end hanging down in front. */
+function tape(kit: Kit): void {
+  kit.plate("nylonPale", disc(46), 24, [0, 12, 46], {
+    holes: [{ x: 0, y: 0, r: 27 }],
+    turn: UPRIGHT,
+    curve: 48,
+    bevel: 0.6,
+  });
+  kit.plate("wireOrange", disc(27.5), 25, [0, 12.5, 46], {
+    holes: [{ x: 0, y: 0, r: 24 }],
+    turn: UPRIGHT,
+    curve: 48,
+  });
+  kit.box("nylonPale", [2, 24, 44], [45.4, 0, 24]);
+  kit.box("nylonPale", [38, 24, 1.6], [64, 0, 1]);
+}
+
+/** A strap that closes on itself: a loop standing on its edge, and its loose end. */
+function strap(kit: Kit): void {
+  const loop = Array.from({ length: 37 }, (_, i): readonly [number, number] => {
+    const a = (i / 36) * 2 * Math.PI;
+    return [38 * Math.cos(a), 26 * Math.sin(a)];
+  });
+  loop.slice(1).forEach(([x, y], i) => {
+    const [px, py] = loop[i] ?? [x, y];
+    const long = Math.hypot(x - px, y - py) + 0.6;
+    kit.plate("plastic", rounded(long, 2, 0.4), 20, [(x + px) / 2, (y + py) / 2, 0], {
+      turn: [0, 0, Math.atan2(y - py, x - px)],
+    });
+  });
+  kit.plate("plastic", rounded(62, 2, 0.4), 20, [26, -27.4, 0], { turn: [0, 0, -0.06] });
+  kit.plate("ash", rounded(26, 1, 0.3), 18, [42, -29.8, 1], { turn: [0, 0, -0.06] });
+}
+
+/** A stack of two flat sheets, one turned a little on the other. */
+function metalSheet(kit: Kit): void {
+  kit.plate("aluminium", rounded(120, 72, 1), 1.5);
+  kit.plate("aluminium", rounded(120, 72, 1), 1.5, [4, 3, 1.8], { turn: [0, 0, 0.09] });
+}
+
 const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   battery_bag: batteryBag,
   battery_charger: batteryCharger,
@@ -460,6 +500,7 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   fuses,
   hex_keys: hexKeys,
   laptop,
+  metal_sheet: metalSheet,
   micro_usb_cable: microUsbCable,
   multimeter: (kit) => {
     multimeter(kit, "off");
@@ -476,6 +517,8 @@ const DRAW: Readonly<Record<Supply, (kit: Kit) => void>> = {
   solder,
   soldering_iron: solderingIron,
   spanner,
+  strap,
+  tape,
   wire_spools: wireSpools,
 };
 
@@ -491,6 +534,7 @@ export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   fuses: [0.4, -0.8, 1],
   hex_keys: FLAT,
   laptop: [0.45, -1, 0.7],
+  metal_sheet: [0.35, -0.9, 0.9],
   micro_usb_cable: [0.1, -0.7, 1.1],
   multimeter: METER,
   multimeter_beep: METER,
@@ -501,6 +545,8 @@ export const SUPPLY_VIEW: Readonly<Partial<Record<Supply, Vec3>>> = {
   solder: [0.8, -1, 0.4],
   soldering_iron: [0.25, -1, 0.5],
   spanner: FLAT,
+  strap: [0.45, -1, 0.7],
+  tape: [0.8, -1, 0.5],
   wire_spools: [0.45, -1, 0.35],
 };
 

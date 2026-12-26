@@ -139,6 +139,23 @@ def _file(context: Context, run_dir: Path, *parts: str) -> Path:
     return context.allowlist.resolve(run_dir.joinpath(*parts))
 
 
+def _log(context: Context, run_dir: Path) -> list[Event]:
+    """The run's event log, read back whole.
+
+    A run has none between the writing of its configuration and its first line, and a folder that
+    was only copied for its design may never have one: that is a file that is not there, and no
+    fault of the server's.
+
+    Raises:
+        NotFoundError: the run has no event log.
+    """
+    path = _file(context, run_dir, EVENTS)
+    if not path.is_file():
+        msg = "the run has no event log"
+        raise NotFoundError(msg, name=run_dir.name)
+    return read_events(path)
+
+
 def _lines(body: str) -> Response:
     return Response(200, body.encode(), JSON_LINES)
 
@@ -198,7 +215,7 @@ def config(context: Context, params: Mapping[str, str]) -> Response:
 def events(context: Context, params: Mapping[str, str]) -> Response:
     """The run's event log, one record per line, as the package reads it back."""
     run_dir = run_dir_of(context, params)
-    return _lines(render_jsonl(read_events(_file(context, run_dir, EVENTS))))
+    return _lines(render_jsonl(_log(context, run_dir)))
 
 
 def events_from(context: Context, params: Mapping[str, str]) -> Response:
@@ -217,7 +234,7 @@ def events_from(context: Context, params: Mapping[str, str]) -> Response:
     the lines after it without the checks that hold each line to the ones before it.
     """
     run_dir = run_dir_of(context, params)
-    held = read_events(_file(context, run_dir, EVENTS))
+    held = _log(context, run_dir)
     first = int(params["seq"])
     return json_response({"count": len(held), "from": first, "lines": render_jsonl(held[first:])})
 
@@ -268,7 +285,7 @@ def trajectory(context: Context, params: Mapping[str, str]) -> Response:
         return decomposition_stream(context, params)
     ended = [
         event
-        for event in read_events(_file(context, run_dir, EVENTS))
+        for event in _log(context, run_dir)
         if isinstance(event, SessionEnded) and event.session_id == session_id
     ]
     sealed = next((event for event in ended if event.trajectory_seal is not None), None)
@@ -291,7 +308,7 @@ def decomposition_round_stream(context: Context, params: Mapping[str, str]) -> R
 
 def _round_stream(context: Context, params: Mapping[str, str], stream: str) -> Response:
     run_dir = run_dir_of(context, params)
-    sealed = recorded_seal(list(read_events(_file(context, run_dir, EVENTS))), stream)
+    sealed = recorded_seal(list(_log(context, run_dir)), stream)
     if sealed is None:
         msg = "the run records no sealed stream of that round of its decomposition"
         raise NotFoundError(msg, run=params["name"])
@@ -307,7 +324,7 @@ def prices(context: Context, params: Mapping[str, str]) -> Response:
 def cost(context: Context, params: Mapping[str, str]) -> Response:
     """The run's cost at the price sheet of the date named, as ``physgate cost`` prices it."""
     run_dir = run_dir_of(context, params)
-    log = read_events(_file(context, run_dir, EVENTS))
+    log = _log(context, run_dir)
     recorded = load_run_config(_file(context, run_dir, RUN_CONFIG))
     # Each call's result, read through the allowlist like every other file and held to
     # its session's seal: the reviews' lie under a review root the run does not record,
@@ -355,7 +372,7 @@ def trace(context: Context, params: Mapping[str, str]) -> Response:
 def decisions(context: Context, params: Mapping[str, str]) -> Response:
     """The run's decisions in log order, each with the sequence number that made it."""
     run_dir = run_dir_of(context, params)
-    log = read_events(_file(context, run_dir, EVENTS))
+    log = _log(context, run_dir)
     return json_response({"decisions": decision_sequence([_line(e) for e in log])})
 
 
@@ -457,7 +474,7 @@ def status(context: Context, params: Mapping[str, str]) -> Response:
     appears gone, and never reads its own clock for it.
     """
     run_dir = run_dir_of(context, params)
-    log = read_events(_file(context, run_dir, EVENTS))
+    log = _log(context, run_dir)
     state = replay(log)
     bounds = load_run_config(_file(context, run_dir, RUN_CONFIG)).bounds
     last = log[-1] if log else None
@@ -525,7 +542,7 @@ def tokens(context: Context, params: Mapping[str, str]) -> Response:
     no figure.
     """
     run_dir = run_dir_of(context, params)
-    account = TokenAccount.from_events(read_events(_file(context, run_dir, EVENTS)))
+    account = TokenAccount.from_events(_log(context, run_dir))
 
     def dumped(by: Mapping[str, _Record]) -> dict[str, object]:
         return {key: _model(usage) for key, usage in by.items()}
@@ -599,7 +616,7 @@ def history(context: Context, params: Mapping[str, str]) -> Response:
     if not lines:
         msg = "the run's journal holds no such node"
         raise NotFoundError(msg, node=node_id)
-    baseline, change_sets = change_history(read_events(_file(context, run_dir, EVENTS)))
+    baseline, change_sets = change_history(_log(context, run_dir))
     writer = {
         revision: {"subtask_id": change.subtask_id, "attempt": change.attempt}
         for change in change_sets

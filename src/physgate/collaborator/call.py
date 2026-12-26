@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +60,7 @@ from physgate.orchestrator.credentials import (
     write_login,
 )
 from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.held_call import run_to_end
 from physgate.orchestrator.invocation import claude_binary, decomposition_argv, isolated_env
 from physgate.orchestrator.managed import answering_models
 from physgate.orchestrator.run_config import Effort
@@ -171,6 +172,30 @@ class Answered:
     prompt_sha256: str
     #: When the account's usage limit resets, as the stream gave it, under that cause.
     resets: str | None = None
+    #: The binary's own line on why it ended before it wrote anything; none in any other case.
+    said: str | None = None
+
+
+#: The most of the binary's own error line that is kept.
+MOST_SAID = 300
+#: What a credential looks like, and any other long unbroken run of letters and figures.
+_SECRET = re.compile(
+    r"sk-[A-Za-z0-9_-]{4,}|(?i:bearer)\s+\S+|(?=[A-Za-z0-9_+/=-]*\d)[A-Za-z0-9_+/=-]{32,}"
+)
+
+
+def own_error(stderr: str, secret: str) -> str | None:
+    """The one line in which the binary says why it ended: short, and with no credential in it.
+
+    The line that begins with "Error" is taken where there is one, and else the last.
+    """
+    lines = [" ".join(one.split()) for one in stderr.splitlines() if one.strip()]
+    if not lines:
+        return None
+    line = next((one for one in lines if one.lower().startswith("error")), lines[-1])
+    hidden = _SECRET.sub(REDACTED_TEXT, line.replace(secret, REDACTED_TEXT))
+    plain = "".join(one for one in hidden if one.isprintable())
+    return plain if len(plain) <= MOST_SAID else plain[: MOST_SAID - 3] + "..."
 
 
 def _said(line: Line, proposals: Mapping[str, str]) -> dict[str, Any]:
@@ -318,28 +343,21 @@ def ask(
         base_url=base_url,
         api_key=credential.secret if credential.mode == "api_key" else None,
     )
+    heard: list[str] = []
     try:
         if credential.mode == "subscription":
             # The kind of place a one-turn call with no tool is made in; this folder is
             # cleared by the interview's own command, at its end and after a kill.
             write_login(workdir / "config", credential.secret, place="plan_call")
-        try:
-            done = subprocess.run(
-                argv,
-                cwd=workdir / "cwd",
-                env=env,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=False,
-                timeout=settings.wall_clock_s,
-            )
-            stdout, exit_code, timed_out = done.stdout, done.returncode, False
-        except subprocess.TimeoutExpired as exc:
-            raw = exc.stdout or b""
-            stdout = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-            exit_code, timed_out = None, True
+        stdout, exit_code, timed_out = run_to_end(
+            argv,
+            cwd=workdir / "cwd",
+            env=env,
+            prompt=prompt,
+            timeout=settings.wall_clock_s,
+            login_dir=workdir / "config",
+            hear=heard.append,
+        )
     finally:
         # The credential, and every file named like the log (which may hold it), are removed
         # whichever way the call ended, a failure to start included.
@@ -370,4 +388,6 @@ def ask(
         stream=seal(written),
         prompt_sha256=hashlib.sha256(sent).hexdigest(),
         resets=resets,
+        # A call that wrote something is told by what it wrote.
+        said=own_error(heard[0], credential.secret) if heard and not stdout.strip() else None,
     )

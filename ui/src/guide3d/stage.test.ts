@@ -80,6 +80,8 @@ const guide: Guide = {
   ),
 };
 
+const later = guide.assembly.at(-1)?.arrivals.at(-1)?.instances.at(-1) ?? "";
+
 let now = 0;
 let waiting: FrameRequestCallback[] = [];
 
@@ -134,8 +136,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function opened(options: Partial<StageOptions> = {}) {
-  const shop = await openShop(guide, "/api/runs/0/run-7");
+async function opened(options: Partial<StageOptions> = {}, of = guide) {
+  const shop = await openShop(of, "/api/runs/0/run-7");
   const host = document.createElement("div");
   Object.defineProperties(host, { clientWidth: { value: 800 }, clientHeight: { value: 500 } });
   const stage = shop.open(host, { theme: "light", still: false, ...options });
@@ -572,5 +574,28 @@ describe("giving back what was made", () => {
     expect(drawn.frames).toHaveLength(4);
     shop.destroy();
     expect(drawn.lost).toBe(1);
+  });
+});
+
+describe("a part that no step brings", () => {
+  it("is in the finished build and in no picture of a step", async () => {
+    // The first part goes in later than the last step, the way a battery does.
+    const steps = guide.assembly.map((step) => ({
+      ...step,
+      arrivals: step.arrivals
+        .map((move) => ({ ...move, instances: move.instances.filter((id) => id !== later) }))
+        .filter((move) => move.instances.length > 0),
+    }));
+    const { stage } = await opened({}, { ...guide, assembly: steps });
+    const shown = () => [...last().places.values()].map((one) => !one.startsWith("hidden"));
+    const nth = guide.instances.findIndex((one) => one.id === later);
+    guide.assembly.forEach((_, index) => {
+      stage.show({ kind: "step", index });
+      pass(0.2);
+      expect(shown()[nth], `step ${String(index)}`).toBe(false);
+    });
+    stage.show({ kind: "whole", apart: 0, turning: false });
+    pass(0.2);
+    expect(shown()[nth]).toBe(true);
   });
 });

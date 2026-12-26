@@ -11,8 +11,17 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { Guide, GuideFile, GuidePart, Shown, Source } from "../../../api/buildGuide";
-import { guideFileRoute } from "../../../api/buildGuide";
+import type {
+  Guide,
+  GuideFile,
+  GuidePart,
+  GuideSection,
+  RuleWarnings,
+  Shown,
+  Source,
+  UnshownNote,
+} from "../../../api/buildGuide";
+import { guideFileRoute, hasPicture, isPlain } from "../../../api/buildGuide";
 import { Icon } from "../../../design/components/icons/Icon";
 import type { Quantity } from "../../../design/quantity";
 import { unitSymbol, valueLabel } from "../../../design/quantity";
@@ -61,6 +70,16 @@ export function figure({ value, unit }: Quantity): string {
   return unit === "%" ? `${valueLabel(value)}%` : `${valueLabel(value)} ${unitSymbol(unit)}`;
 }
 
+/** The sign that stands where nobody drew the thing. */
+export function NoPicture({ className = "pg-guide-picture" }: { readonly className?: string }) {
+  return (
+    <span className={`${className} pg-guide-nopicture`}>
+      <Icon name="package" size={24} />
+      <small>{COPY.noPicture}</small>
+    </span>
+  );
+}
+
 /** A small drawn picture; decoration where its name stands beside it, else it says what it is.
  * Where there is no 3D, a plain sign of its kind stands in its place, so none is left empty. */
 export function Picture({
@@ -84,13 +103,22 @@ export function Picture({
     of.kind === "build"
       ? ({ role: "img", "aria-label": buildSays(guide, of) } as const)
       : ({ "aria-hidden": true } as const);
+  const part = of.kind === "part" ? guide.parts.get(of.part) : undefined;
+  if (part !== undefined && !hasPicture(guide, part)) return <NoPicture className={className} />;
   if (noShop !== null)
     return (
       <span className={`${className} pg-guide-nopicture`} {...said}>
         <Icon name={of.kind === "supply" ? "hammer" : "package"} size={24} />
       </span>
     );
-  return <canvas ref={canvas} width={wide} height={tall} className={className} {...said} />;
+  const drawn = <canvas ref={canvas} width={wide} height={tall} className={className} {...said} />;
+  if (part === undefined || !isPlain(guide, part)) return drawn;
+  return (
+    <span className="pg-guide-plain">
+      {drawn}
+      <small>{COPY.noPicture}</small>
+    </span>
+  );
 }
 
 /** The picture of one part. */
@@ -105,9 +133,11 @@ export function PartPicture({
 /** Whose shape a part's picture is. */
 export function madeBy(guide: Guide, part: GuidePart): string {
   if (part.role === "printed") return COPY.printed;
+  if (part.role === "made") return COPY.made;
   if (guide.models.has(part.id)) return COPY.makerModel;
+  if (part.drawn === null || isPlain(guide, part)) return COPY.noPicture;
   // A shop's page is no datasheet: the guide says so where one gave the dimensions.
-  return part.drawn?.datasheet == null ? COPY.drawn : COPY.datasheet;
+  return part.drawn.datasheet === null ? COPY.drawn : COPY.datasheet;
 }
 
 /** A tick a person makes, remembered in this browser. */
@@ -150,6 +180,52 @@ export function Warning({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** Why a section is empty: nothing written for it passed, or the design has nothing for it. */
+export function Nothing({
+  of,
+  children,
+}: {
+  readonly of: GuideSection;
+  readonly children?: string;
+}) {
+  const { guide } = useWorld();
+  const why = guide.missing.get(of);
+  if (why !== undefined)
+    return (
+      <section className="pg-guide-ended" aria-label={COPY.missing}>
+        <p>{COPY.missing}</p>
+        <ul>
+          {why.map((one) => (
+            <li key={one}>{one}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  return (
+    <p className="pg-guide-lead">
+      {children ??
+        (guide.run?.state === "unfinished" ? COPY.nothing.unfinished : COPY.nothing.none)}
+    </p>
+  );
+}
+
+/** The safety warnings of a place, in the server's own fixed words. */
+export function Safety({ of }: { readonly of: RuleWarnings }) {
+  if (of.length === 0) return null;
+  return (
+    <ul className="pg-guide-safety" aria-label={COPY.safety}>
+      {of.map((one) => (
+        <li key={one} className="pg-guide-warning">
+          <Icon name="octagon-x" size={18} />
+          <span>
+            <strong>{COPY.safety}.</strong> {one}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function RightWhen({ children }: { readonly children: ReactNode }) {
   return (
     <p className="pg-guide-right">
@@ -163,13 +239,26 @@ export function RightWhen({ children }: { readonly children: ReactNode }) {
 
 function sourceKey(source: Source): string {
   if (source.kind === "run") return `run ${source.file}`;
+  if (source.kind === "run_log") return `log ${String(source.line)}`;
+  if (source.kind === "adjusted_after_the_run")
+    return `adjusted ${source.file} ${source.axis} ${String(source.by)}`;
+  if (source.kind === "fitted_after_the_run")
+    return `fitted ${source.file} ${String(source.residual)}`;
   return source.kind === "maker" ? `maker ${source.url}` : source.kind;
 }
 
-/** Where the entries above come from, each place once, folded away. */
-export function Sources({ of }: { readonly of: readonly Source[] }) {
+/** Where the entries above come from, each place once, and what is said of them, folded away. */
+export function Sources({
+  of,
+  notes = [],
+  unshown = [],
+}: {
+  readonly of: readonly Source[];
+  readonly notes?: readonly string[];
+  readonly unshown?: readonly UnshownNote[];
+}) {
   const each = [...new Map(of.map((one) => [sourceKey(one), one])).values()];
-  if (each.length === 0) return null;
+  if (each.length + notes.length + unshown.length === 0) return null;
   return (
     <details className="pg-details pg-guide-sources">
       <summary>{COPY.sources}</summary>
@@ -184,10 +273,37 @@ export function Sources({ of }: { readonly of: readonly Source[] }) {
               <a href={one.url} target="_blank" rel="noreferrer">
                 {one.title}
               </a>
+            ) : one.kind === "run_log" ? (
+              COPY.fromLog(one.line)
+            ) : one.kind === "arranged_after_the_run" ? (
+              COPY.arranged
+            ) : one.kind === "adjusted_after_the_run" ? (
+              <>
+                {COPY.adjusted(one.axis, one.by)}: <span className="mono">{one.file}</span>
+              </>
+            ) : one.kind === "fitted_after_the_run" ? (
+              <>
+                {COPY.fitted(one.residual)}: <span className="mono">{one.file}</span>
+              </>
+            ) : one.kind === "written_after_the_run_by_code" ? (
+              COPY.byCode
+            ) : one.kind === "found_after_the_run_by_a_fit_check" ? (
+              COPY.byFitCheck
+            ) : one.kind === "found_after_the_run_by_a_simulation" ? (
+              COPY.bySimulation
             ) : (
               COPY.written
             )}
           </li>
+        ))}
+        {unshown.map((one) => (
+          <li key={`${sourceKey(one.source)} ${String(one.first)} ${String(one.last)}`}>
+            {COPY.unshown(one.first, one.last)}{" "}
+            {one.source.kind === "run" && <span className="mono">{one.source.file}</span>}
+          </li>
+        ))}
+        {[...new Set(notes)].map((one) => (
+          <li key={one}>{one}</li>
         ))}
       </ul>
     </details>

@@ -5,7 +5,49 @@ export const GUIDE_COPY = {
   tab: "Build guide",
   filesTab: "All files",
   tabs: "Build guide or all files",
-  none: "This run has no build guide.",
+  none: "No guide yet. Nothing writes one by itself: a person starts the writer at the terminal after the run has ended.",
+  writing: {
+    writing: "The build guide is being written",
+    failed: "The build guide is not whole",
+    kept: "The new build guide was not put in place",
+    waiting: "The build guide waits for the usage limit",
+  },
+  stage: {
+    reading: "Reading the run's files.",
+    places: "Now: finding where the design puts each part.",
+    assembly: "Now: the assembly steps.",
+    wiring: "Now: the words of the wiring.",
+    texts: "Now: what the robot is and what may go wrong.",
+    checking: "Now: checking the whole guide.",
+  },
+  since: (started: string, minutes: number) =>
+    `Started ${started.replace("T", " ").replace("Z", " UTC")}. It has at most ${String(minutes)} minutes.`,
+  waitingUntil: (resets: string) =>
+    `The account has used what it may for now. It can go on after: ${resets}.`,
+  waitingUnknown: "The account has used what it may for now. The limit did not say when it ends.",
+  again:
+    "To try again, a person starts the writer again at the terminal. It begins from the start.",
+  section: {
+    assembly: "Assembly steps",
+    wiring: "Words of the wiring",
+    texts: "What it is and what may go wrong",
+    guide: "The whole guide",
+  },
+  restShown: "What did pass the checks is shown below.",
+  beforeShown: "Until then, the guide below is the one from before.",
+  oldShown: "The guide below is the one from before. Nothing of this attempt is in it.",
+  missing: "This part of the guide is missing. Nothing written for it passed the checks:",
+  from: (commit: string) => `Written from commit ${commit.slice(0, 12)} of the design.`,
+  nothing: {
+    unfinished: "The run did not finish, so there is nothing to say here.",
+    none: "The design gives nothing for this section.",
+  },
+  blocked: (names: readonly string[]) =>
+    `No straight way in was found for: ${names.join(", ")}. In the picture it passes through other parts. Try to tilt it, or loosen what is in its way first.`,
+  hangs: (why: string) => `It touches nothing in the picture. ${why}`,
+  unwired: "Not in the design's wiring list",
+  unwiredBody:
+    "This guide does not show how to connect these parts, because the design does not say.",
   errorTitle: "The build guide could not be read",
   refusedTitle: "The build guide is not shown",
   refusedBody:
@@ -30,18 +72,57 @@ export const GUIDE_COPY = {
   stepOf: (n: number, of: number) => `Step ${String(n)} of ${String(of)}`,
   stepName: (n: number, title: string) => `Step ${String(n)}: ${title}`,
   parts: "Parts for this step",
+  /** How many of a part; the run may not have recorded it. */
+  times: (count: number | null, name: string) =>
+    count === null ? `${name}: count not recorded` : `${String(count)} × ${name}`,
   tools: "Tools",
   rightWhen: "Right when",
+  beforeYouStart: "Before you start",
+  moreNotes:
+    "The design has notes of its own on this step, which this guide does not show. “Where this comes from” at the end of the step says where they are. Read them, or ask someone who knows the design. Where they differ from this guide, follow the guide.",
+  unshown: (first: number, last: number) =>
+    `A note that is not shown here, ${first === last ? `line ${String(first)}` : `lines ${String(first)} to ${String(last)}`} of`,
   done: "Done",
   newParts:
-    "New parts stand out in a bright colour. Drag to turn the picture. The left and right arrow keys change the step.",
+    "New parts stand out: they are in one bright colour, or have a bright line round them. Drag to turn the picture. The left and right arrow keys change the step.",
   warning: "Careful",
   sources: "Where this comes from",
   fromRun: "This run",
+  fromLog: (line: number) => `This run's event log, line ${String(line)}`,
   written: "Written after the run by an AI",
+  byCode: "Written after the run by this program, from the design's own tables",
+  byFitCheck: "Found after the run by a separate check of how the parts fit",
+  bySimulation: "Found after the run by a simulation, and not on a real robot",
+  arranged: "Arranged after the run: the design gives it no position",
+  adjusted: (axis: string, by: number) =>
+    `Adjusted after the run: moved ${String(Math.round(Math.abs(by) * 100) / 100)} mm along ${by < 0 ? "−" : "+"}${axis}`,
+  fitted: (residual: number) =>
+    `Adjusted after the run: the design gives it no position, and its holes, shaft and faces meet its neighbours here, to ${String(residual)} mm`,
+  safety: "Safety",
+  noPicture: "No picture of this part",
+  noPosition: "Position not recorded in the design",
+  notPictured: "Not in the picture.",
+  notPlaced: "Not in the picture: the design does not record its place.",
+  about: (name: string, said: string) => `${name}: ${said}`,
+  noAssembly: "This guide has no assembly steps.",
+  openPoints: "Open points in this design",
+  foundAfter: "Open points found after the run, by a separate check of the fit",
+  simulated: "Found after the run, by a simulation of the robot",
+  foundHere: (title: string, text: string) =>
+    `Open point, found after the run by a separate check of the fit. ${title}. ${text}`,
+  runEnd: {
+    finished: "The run finished.",
+    finished_with_open_points: "The run finished, and leaves open points in the design.",
+    unfinished: "This run did not finish, so the design is not complete.",
+  },
+  merged: "done",
+  notMerged: "not done",
   goodToKnow: "Good to know",
   changes: "What this guide changed from the design",
   printed: "Printed",
+  made: "Made from metal",
+  making: "Cut and bent parts",
+  made_: (name: string) => `Made: ${name}`,
   makerModel: "Maker's 3D model",
   datasheet: "Drawn from the datasheet",
   drawn: "Drawn by the app",
@@ -58,6 +139,7 @@ export const GUIDE_COPY = {
     "The tools and supplies are drawn as examples of their kind. Yours may look different.",
   toTop: "Back to top",
   each: "each",
+  needed: (count: number) => `The build takes ${String(count)}.`,
   got: (name: string) => `Got it: ${name}`,
   print: "Print the parts",
   printed_: (name: string) => `Printed: ${name}`,
@@ -84,10 +166,36 @@ export const SECTIONS = [
   { id: "assemble", title: "Assemble", lead: "Put it together, one step at a time" },
   { id: "wire", title: "Wire", lead: "One picture at a time" },
   { id: "program", title: "Program", lead: "Load the programs" },
-  { id: "test", title: "Test", lead: "Check each part, then let it go" },
+  { id: "test", title: "Test", lead: "The first time it has power, one thing at a time" },
   { id: "fix", title: "Fix problems", lead: "When something is wrong" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
+
+/**
+ * Whether a section has something in it, or its absence is worth a word: one nothing passed for.
+ * An empty one is left out of the menu, and its address still opens and says that it is empty.
+ */
+export function isListed(guide: Guide, section: SectionId): boolean {
+  const texts = guide.missing.has("texts") && guide.run?.state !== "unfinished";
+  switch (section) {
+    case "overview":
+      return true;
+    case "get":
+      return guide.shopping.length > 0;
+    case "print":
+      return guide.prints.length + guide.making.length > 0;
+    case "assemble":
+      return guide.assembly.length > 0 || guide.missing.has("assembly");
+    case "wire":
+      return guide.wiring.length + guide.unwired.length > 0 || guide.wiringNote !== null;
+    case "program":
+      return guide.program.length > 0;
+    case "test":
+      return guide.tests.length > 0;
+    case "fix":
+      return guide.troubles.length > 0 || texts;
+  }
+}
 
 /** The section an address asks for; the overview for anything else. */
 export function sectionOf(asked: string | null): SectionId {
@@ -97,7 +205,7 @@ export function sectionOf(asked: string | null): SectionId {
 /** The step an address asks for, counted from 1 there and from 0 here, held inside the guide. */
 export function stepIndex(asked: string | null, count: number): number {
   const n = asked === null || !/^\d{1,3}$/.test(asked) ? 1 : Number(asked);
-  return Math.min(Math.max(n, 1), count) - 1;
+  return Math.max(Math.min(Math.max(n, 1), count) - 1, 0);
 }
 
 /** The eight sides a build is seen from, by how far round to its left the picture is taken. */

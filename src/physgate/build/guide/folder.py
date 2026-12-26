@@ -28,7 +28,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from physgate.build.guide.check import MAX_REASONS, Checked, check, names, run_files
+from physgate.build.guide.check import MAX_REASONS, Checked, check, first_version, names, run_files
 from physgate.build.guide.schema import MAX_GUIDE_BYTES, Guide, MakerModel
 from physgate.build.models3d.glb import MAX_GLB_BYTES, GlbError, read_glb
 from physgate.build.models3d.record import (
@@ -149,7 +149,7 @@ def verdict(guide: Guide, sha256: str, files: dict[str, bytes]) -> Checked:
                 del _verdicts[old]
     if mine:
         try:
-            answer.set_result(check(guide, files))
+            answer.set_result(check(guide, files, sha256))
         except BaseException as exc:
             with _verdicts_lock:
                 _verdicts.pop(key, None)
@@ -221,7 +221,7 @@ def load(read: Read, there: There) -> Loaded | None:
         return _refused(sha256, reasons)
     # What needs no file is held before any is read: a guide that names one file a thousand
     # times is refused without reading it once.
-    refused = names(guide) or _absent(guide, there)
+    refused = first_version(guide, sha256) + names(guide) or _absent(guide, there)
     if refused:
         return _refused(sha256, refused)
     held = _within(read, MAX_TOTAL_BYTES)

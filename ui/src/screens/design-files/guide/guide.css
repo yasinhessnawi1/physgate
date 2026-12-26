@@ -290,6 +290,10 @@
   color: var(--color-text-2);
 }
 
+.pg-guide-needed {
+  font-weight: 600;
+}
+
 .pg-guide-notes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -364,6 +368,26 @@
   gap: var(--space-3);
 }
 
+.pg-guide-know {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 72ch;
+  color: var(--color-text-2);
+}
+
+.pg-guide-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 72ch;
+}
+
+.pg-guide-more {
+  max-width: 72ch;
+  color: var(--color-text-2);
+}
+
 .pg-guide-do > li::before,
 .pg-guide-number {
   display: inline-grid;
@@ -415,7 +439,7 @@
   color: var(--color-surface);
 }
 
-.pg-guide-parts {
+.pg-guide .pg-guide-parts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: var(--space-2) var(--space-5);
@@ -447,7 +471,25 @@
 .pg-guide-nopicture {
   display: grid;
   place-items: center;
+  align-content: center;
   color: var(--color-text-3);
+  text-align: center;
+}
+
+.pg-guide-nopicture small,
+.pg-guide-plain small {
+  font-size: var(--type-label-size);
+  line-height: 1.1;
+}
+
+.pg-guide-plain {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.pg-guide-picture + small {
+  max-width: 72px;
 }
 
 .pg-guide h2:focus {
@@ -474,6 +516,14 @@
 .pg-guide-warning .pg-icon,
 .pg-guide-warning strong {
   color: var(--color-warn);
+}
+
+.pg-guide-safety {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .pg-guide-right .pg-icon,
@@ -752,6 +802,15 @@
   max-width: 76ch;
 }
 
+.pg-guide .pg-guide-lines {
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.pg-guide-lines li + li {
+  margin-top: var(--space-1);
+}
+
 .pg-guide-type {
   margin-right: var(--space-3);
   color: var(--color-text-2);
@@ -920,4 +979,16 @@
   .pg-guide-dots a {
     min-width: 24px;
   }
+}
+
+/* -- how the writing stands ------------------------------------------------------------------- */
+.pg-guide-standing {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+
+.pg-guide-standing ul {
+  padding-inline-start: var(--space-5);
+  list-style: disc;
 }

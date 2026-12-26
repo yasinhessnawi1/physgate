@@ -40,6 +40,7 @@ import {
   type GuideCable,
   type GuidePart,
   guideModelRoute,
+  hasPicture,
   type Pose,
   type Shown,
   type Supply,
@@ -226,11 +227,10 @@ async function fromFile(data: ArrayBuffer, part: GuidePart, looks: Looks): Promi
     geometry.dispose();
     material.dispose();
   });
-  const printed = part.role === "printed";
-  if (printed) {
+  if (part.role === "printed" || part.role === "made") {
     const all = [...byColour.values()].flatMap((one) => one.all);
     const geometry = mergeGeometries(all);
-    const [settled, fresh] = looks.of("pla", true);
+    const [settled, fresh] = looks.of(part.role === "made" ? "aluminium" : "pla", true);
     const skins = [{ geometry, settled, fresh }];
     return {
       skins,
@@ -538,9 +538,11 @@ class Pictures {
 export const openShop: GuideEngine = async (guide: Guide, base: string): Promise<Shop> => {
   if (!canDraw()) throw new Error(NO_WEBGL);
   const looks = new Looks();
+  // A part of no recorded size has neither a model nor a drawing, and no place to be shown in.
+  const pictured = [...guide.parts.values()].filter((one) => hasPicture(guide, one));
   const assets = new Map(
     await Promise.all(
-      [...guide.parts.values()].map(async (part): Promise<[string, Asset]> => {
+      pictured.map(async (part): Promise<[string, Asset]> => {
         const sha256 = guide.models.get(part.id);
         if (sha256 === undefined) return [part.id, fromDrawing(part, looks)];
         const answer = await fetch(guideModelRoute(base, sha256), { credentials: "omit" });

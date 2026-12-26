@@ -1,9 +1,11 @@
 {
   "checked": [
     "names: 6 parts, 3 steps",
+    "safety: not held to the table of warnings, which the first version has not",
     "files: 3 held to their sha256",
     "steps: 9 placed parts, each arriving once",
     "counts: parts list, print list and shopping list agree",
+    "older wording: held to its own fixed sentences, and not to the shafts",
     "room: no pair shares over 1 mm^3 outside 1 declared fits (2 pairs share any)",
     "nothing floats: every part is within 0.6 mm of another",
     "seen: every kind of part is in its step's picture",
@@ -22,6 +24,8 @@
           }
         ],
         "aside": [],
+        "before": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -43,13 +47,17 @@
         "id": "plate_down",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Plate on the table",
         "tools": [],
+        "unshown": [],
         "warning": null
       },
       {
@@ -70,6 +78,8 @@
           }
         ],
         "aside": [],
+        "before": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -91,13 +101,17 @@
         "id": "screws_in",
         "link": null,
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Screws in",
         "tools": ["Hex key 2.5 mm"],
+        "unshown": [],
         "warning": "Do not use a longer screw."
       },
       {
@@ -111,6 +125,8 @@
           }
         ],
         "aside": [],
+        "before": [],
+        "blocked": [],
         "camera": {
           "azimuth": {
             "unit": "deg",
@@ -132,16 +148,21 @@
         "id": "sensor_on",
         "link": "wire",
         "moves": [],
+        "remarks": [],
         "right_when": "Nothing wobbles.",
+        "rule_warnings": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
         },
+        "stops": false,
         "text": ["Do this first.", "Then do that."],
         "title": "Sensor on the plate",
         "tools": [],
+        "unshown": [],
         "warning": null
       }
     ],
+    "battery_plug": null,
     "cables": [
       {
         "colour": "red_wire",
@@ -171,6 +192,7 @@
         }
       }
     ],
+    "called": [],
     "changes": [
       {
         "source": {
@@ -235,6 +257,7 @@
         }
       }
     ],
+    "found_after": [],
     "front": {
       "at": "plug",
       "forward": "+y"
@@ -253,10 +276,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -271,10 +296,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -289,10 +316,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -307,10 +336,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -325,10 +356,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -343,10 +376,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -361,10 +396,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -379,10 +416,12 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       },
       {
         "apart": null,
@@ -397,13 +436,19 @@
           "unit": "deg",
           "value": [0.0, 0.0, 0.0]
         },
+        "sized": null,
         "source": {
           "file": "modules/stand/assembly.py",
           "kind": "run"
-        }
+        },
+        "unsure": null
       }
     ],
+    "joints": null,
     "kind": "build_guide",
+    "making": [],
+    "making_note": null,
+    "missing": [],
     "notes": [
       {
         "source": {
@@ -413,6 +458,7 @@
         "title": "Take your time"
       }
     ],
+    "open_points": [],
     "parts": [
       {
         "count": {
@@ -425,6 +471,7 @@
         "maker": null,
         "name": "Plate",
         "role": "printed",
+        "safety": null,
         "shape": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -438,6 +485,7 @@
         "drawn": {
           "datasheet": null,
           "name": "screw_socket",
+          "power": null,
           "resistance": null,
           "sizes": {
             "length": {
@@ -451,6 +499,7 @@
         "maker": null,
         "name": "Screw M3 × 10",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": null,
@@ -499,6 +548,7 @@
         "drawn": {
           "datasheet": null,
           "name": "washer",
+          "power": null,
           "resistance": null,
           "sizes": {
             "height": {
@@ -520,6 +570,7 @@
         "maker": null,
         "name": "Washer M3",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": {
@@ -554,6 +605,7 @@
         "drawn": {
           "datasheet": null,
           "name": "nut",
+          "power": null,
           "resistance": null,
           "sizes": {
             "across_flats": {
@@ -571,6 +623,7 @@
         "maker": null,
         "name": "Nut M3",
         "role": "fastener",
+        "safety": null,
         "shape": [
           {
             "bore": {
@@ -605,6 +658,7 @@
         "drawn": {
           "datasheet": null,
           "name": "tb6612_carrier",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -629,6 +683,7 @@
         },
         "name": "Sensor",
         "role": "bought",
+        "safety": null,
         "shape": [
           {
             "centre": {
@@ -657,6 +712,7 @@
         "drawn": {
           "datasheet": null,
           "name": "xt60_socket",
+          "power": null,
           "resistance": null,
           "sizes": {}
         },
@@ -665,6 +721,7 @@
         "maker": null,
         "name": "Plug",
         "role": "bought",
+        "safety": null,
         "shape": [
           {
             "centre": {
@@ -684,6 +741,7 @@
         }
       }
     ],
+    "power_nets": [],
     "print_note": "Clean the holes.",
     "print_settings": [
       {
@@ -722,16 +780,19 @@
       {
         "id": "load",
         "intro": null,
+        "rule_warnings": [],
         "steps": [
           {
             "file": "programs/check.ino",
             "id": "upload",
+            "items": [],
             "key": null,
             "right_when": "It says done.",
             "shows": [],
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Press the arrow.",
             "title": "Upload",
             "warning": null
@@ -747,6 +808,8 @@
         "name": "GND"
       }
     ],
+    "rule_warnings": [],
+    "run": null,
     "schema": 1,
     "shopping": [
       {
@@ -780,6 +843,8 @@
         "note": null,
         "price": null,
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -814,6 +879,8 @@
           "value": 12.5
         },
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [
           {
             "name": "A shop",
@@ -837,6 +904,8 @@
         "note": null,
         "price": null,
         "price_each": false,
+        "rule_warnings": [],
+        "safety": null,
         "shops": [],
         "source": {
           "kind": "written_after_the_run_by_an_ai"
@@ -850,11 +919,13 @@
     "tests": [
       {
         "id": "try",
-        "intro": null,
+        "intro": "Nobody has checked which way its motors turn. They may turn the other way than its program expects.",
+        "rule_warnings": [],
         "steps": [
           {
             "file": null,
             "id": "wave",
+            "items": [],
             "key": "1",
             "right_when": "It answers.",
             "shows": [
@@ -886,6 +957,7 @@
             "source": {
               "kind": "written_after_the_run_by_an_ai"
             },
+            "stops": false,
             "text": "Wave at the sensor.",
             "title": "Wave",
             "warning": null
@@ -895,10 +967,11 @@
         "warning": null
       }
     ],
+    "tied_by_number": [],
     "title": "Build a small stand",
     "troubles": [
       {
-        "fix": "Plug it in.",
+        "fix": "Look for a loose wire.",
         "reason": "No power",
         "see": "Nothing happens",
         "source": {
@@ -906,6 +979,9 @@
         }
       }
     ],
+    "unmeasured": [],
+    "unplaced": [],
+    "unwired": [],
     "wiring": [
       {
         "id": "power",
@@ -917,6 +993,7 @@
           "file": "modules/wiring/stand.kicad_sch",
           "kind": "run"
         },
+        "stops": false,
         "text": null,
         "title": "Sensor power",
         "warning": null,
@@ -937,10 +1014,12 @@
     "wiring_checks": {
       "id": "meter",
       "intro": null,
+      "rule_warnings": [],
       "steps": [
         {
           "file": null,
           "id": "beep",
+          "items": [],
           "key": null,
           "right_when": null,
           "shows": [
@@ -952,6 +1031,7 @@
           "source": {
             "kind": "written_after_the_run_by_an_ai"
           },
+          "stops": false,
           "text": "Touch the tips.",
           "title": "Beep",
           "warning": null
@@ -960,14 +1040,18 @@
       "title": "Check with a multimeter",
       "warning": null
     },
+    "wiring_first": null,
     "wiring_note": null,
-    "wiring_warning": "Plus and minus must never touch."
+    "wiring_rule_warnings": [],
+    "wiring_warning": "Solder only while nothing has power, and never on a battery itself. Plus and minus must never touch.",
+    "wording": "older"
   },
   "models": {
     "plate": {
       "sha256": "a4ab3612b3aaeb3893b364cd00be929049cc0dcfc703d3eb5cbc3470be88e4b1"
     }
   },
-  "sha256": "1eb00255ecc0304538e98aa775188273983bd1f88bb71b320c78038c8e682206",
+  "progress": null,
+  "sha256": "97a3c26d8da558c2e13c38f77b89e3f35682d5ce040673e084f45ae89a03743f",
   "state": "shown"
 }

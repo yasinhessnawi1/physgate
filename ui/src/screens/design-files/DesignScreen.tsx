@@ -1,11 +1,12 @@
 /**
  * The Design files screen: a run's build guide first, where it has one, and all its files second.
  *
- * With no guide the screen is the files alone, as they always were, under one line that says so.
+ * With no guide the screen is the files alone, as they always were, under the way to have one
+ * written. How the writing stands is said over the guide, or in its place where there is none.
  * A guide that did not pass its checks is not shown; its reasons are, and the files stay one tab
  * away. An address that names a module opens the files, as links from other screens do.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { buildGuideRoute, guideAnswer } from "../../api/buildGuide";
 import { TabPanel, Tabs } from "../../design/components/actions/Tabs";
@@ -13,16 +14,19 @@ import { ErrorState, LoadingState } from "../../design/components/status/States"
 import type { EngineLoader } from "../../guide3d/engine";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
-import { useJson } from "../common/read";
+import { useJson, useLiveJson } from "../common/read";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import DesignFiles from "./DesignFiles";
 import { BuildGuide } from "./guide/BuildGuide";
+import { Standing } from "./guide/Standing";
 import { GUIDE_COPY as COPY } from "./guide/words";
 import { DESIGN_FILES_COPY } from "./words";
 
 const AREA = "orchestration";
 const SLUG = "design-files";
+/** How often the page looks whether a guide that is being written is there. */
+const WRITING_EVERY_MS = 20_000;
 type Tab = "guide" | "files";
 
 export default function DesignScreen({
@@ -34,7 +38,25 @@ export default function DesignScreen({
   const { runs, config, status, base, label } = chosen;
   const answer = useJson(base === null ? null : buildGuideRoute(base), guideAnswer);
   const found = answer.result;
-  const none = found?.ok === true && found.value.state === "none";
+  // While a first guide is written the page looks again; one that is shown is left as it is.
+  const waits =
+    found?.ok === true && found.value.state === "none" && found.value.progress?.state === "writing";
+  const live = useLiveJson(
+    waits && base !== null ? buildGuideRoute(base) : null,
+    guideAnswer,
+    WRITING_EVERY_MS,
+  );
+  const now = live.result?.ok === true ? live.result.value.progress : null;
+  const over = waits && now !== null && now.state !== "writing";
+  const again = useRef(answer.again);
+  useEffect(() => {
+    again.current = answer.again;
+  });
+  useEffect(() => {
+    if (over) again.current();
+  }, [over]);
+  const progress = found?.ok === true ? (now ?? found.value.progress) : null;
+  const none = found?.ok === true && found.value.state === "none" && progress === null;
   const asked = query.get("tab");
   const tab: Tab =
     asked === "files" || (asked === null && query.get("module") !== null) ? "files" : "guide";
@@ -102,6 +124,9 @@ export default function DesignScreen({
               allShown={chosen.allShown}
               showAll={chosen.showAll}
             />
+            {found.ok && progress !== null && (
+              <Standing of={progress} shown={found.value.state === "shown"} />
+            )}
             {!found.ok ? (
               <ErrorState
                 title={COPY.errorTitle}

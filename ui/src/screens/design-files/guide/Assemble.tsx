@@ -3,16 +3,18 @@
  * what to do and with which parts on the other. The arrow keys change the step from anywhere on
  * the page but a field or the 3D view, whose own arrows turn it.
  */
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { AssemblyStep, Guide } from "../../../api/buildGuide";
+import type { AssemblyStep, Guide, GuidePart, Source } from "../../../api/buildGuide";
 import { Button } from "../../../design/components/actions/Button";
 import { Icon } from "../../../design/components/icons/Icon";
 import { notAShortcut } from "../../../shell/shortcuts";
 import {
   madeBy,
+  Nothing,
   PartPicture,
   RightWhen,
+  Safety,
   Sources,
   Tick,
   useWorld,
@@ -35,6 +37,67 @@ export function partsOf(guide: Guide, step: AssemblyStep): readonly (readonly [s
   return [...found];
 }
 
+/** That something the step brings was put in its place, or moved, after the run, where it was. */
+function arrangedIn(guide: Guide, step: AssemblyStep): readonly Source[] {
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  return [
+    ...guide.instances.filter((one) => comes.has(one.id)),
+    ...guide.cables.filter((one) => one.step === step.id),
+  ]
+    .map((one) => one.source)
+    .filter(
+      (one) =>
+        one.kind === "arranged_after_the_run" ||
+        one.kind === "adjusted_after_the_run" ||
+        one.kind === "fitted_after_the_run",
+    );
+}
+
+/** The same by the name a reader sees: two kinds of one name are one row with their count. */
+function rowsOf(guide: Guide, step: AssemblyStep) {
+  const rows = new Map<string, { part: GuidePart; kinds: string[]; count: number }>();
+  for (const [id, n] of partsOf(guide, step)) {
+    const part = guide.parts.get(id);
+    if (part === undefined) continue;
+    const row = rows.get(part.name) ?? { part, kinds: [], count: 0 };
+    row.kinds.push(id);
+    row.count += n;
+    rows.set(part.name, row);
+  }
+  return [...rows.values()];
+}
+
+/** What the design leaves open of how the step's parts of these kinds sit, each said once. */
+function sitting(guide: Guide, step: AssemblyStep, kinds: readonly string[]): readonly string[] {
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  const said = guide.instances
+    .filter((one) => kinds.includes(one.part) && comes.has(one.id))
+    .flatMap(({ unsure }) => (unsure === null ? [] : [unsure]));
+  return [...new Set(said)];
+}
+
+/** What is only to be known of how the step was drawn, each with the part it is about. */
+function drawing(
+  guide: Guide,
+  step: AssemblyStep,
+  left: readonly { readonly part: string; readonly why: string }[],
+): readonly string[] {
+  const named = (part: string, said: string) =>
+    COPY.about(guide.parts.get(part)?.name ?? part, said);
+  const comes = new Set(step.arrivals.flatMap((move) => move.instances));
+  return [
+    ...new Set(
+      guide.instances
+        .filter((one) => comes.has(one.id))
+        .flatMap((one) => [
+          ...(one.sized === null ? [] : [named(one.part, one.sized)]),
+          ...(one.hangs === null ? [] : [named(one.part, COPY.hangs(one.hangs))]),
+        ]),
+    ),
+    ...left.map((one) => named(one.part, one.why)),
+  ];
+}
+
 /** The room kept above and below a view that stays beside its text, in pixels. */
 const AROUND = 32;
 
@@ -44,6 +107,17 @@ const AROUND = 32;
  */
 export function staysInView(view: number, text: number, window: number): boolean {
   return text > window && view + AROUND <= window;
+}
+
+/** The step's view with the buttons to walk the steps, or those alone where nothing has a place. */
+function Stepped({ index, children }: { readonly index: number; readonly children: ReactNode }) {
+  const { guide } = useWorld();
+  if (guide.instances.length === 0) return <>{children}</>;
+  return (
+    <StageView show={{ kind: "step", index }} plays>
+      {children}
+    </StageView>
+  );
 }
 
 export function Assemble({ index }: { readonly index: number }) {
@@ -86,11 +160,17 @@ export function Assemble({ index }: { readonly index: number }) {
       sizes?.disconnect();
     };
   }, [index]);
-  if (step === undefined) return null;
+  if (step === undefined) return <Nothing of="assembly">{COPY.noAssembly}</Nothing>;
+  const kindOf = new Map(guide.instances.map((one) => [one.id, one.part]));
+  const blocked = new Set(
+    step.blocked.map((id) => guide.parts.get(kindOf.get(id) ?? "")?.name ?? id),
+  );
+  const missing = guide.unplaced.filter((one) => one.step === step.id);
+  const found = guide.foundAfter.filter((one) => one.step === step.id);
   return (
     <div className="pg-guide-assembly">
       <div className="pg-guide-left" ref={view} data-follows={follows}>
-        <StageView show={{ kind: "step", index }} plays>
+        <Stepped index={index}>
           <div className="pg-guide-walk">
             <Button
               icon="arrow-left"
@@ -132,21 +212,42 @@ export function Assemble({ index }: { readonly index: number }) {
               <Icon name="arrow-right" />
             </button>
           </div>
-        </StageView>
-        <p className="pg-guide-hint">{COPY.newParts}</p>
+        </Stepped>
+        {guide.instances.length > 0 && <p className="pg-guide-hint">{COPY.newParts}</p>}
       </div>
       <article className="pg-guide-step" aria-live="polite" ref={words}>
         <header>
           <p className="pg-guide-count">{COPY.stepOf(index + 1, guide.assembly.length)}</p>
           <h2>{step.title}</h2>
         </header>
+        <Safety of={step.ruleWarnings} />
         {step.warning !== null && <Warning>{step.warning}</Warning>}
+        {found.map((one) => (
+          <Warning key={one.title}>{COPY.foundHere(one.title, one.text)}</Warning>
+        ))}
+        {blocked.size > 0 && <Warning>{COPY.blocked([...blocked])}</Warning>}
+        {step.before.length > 0 && (
+          <section className="pg-guide-before" aria-label={COPY.beforeYouStart}>
+            <h3>{COPY.beforeYouStart}</h3>
+            {step.before.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </section>
+        )}
         <ol className="pg-guide-do">
-          {step.text.map((line) => (
-            <li key={line}>{line}</li>
+          {step.text.map((line, at) => (
+            <li key={at}>{line}</li>
           ))}
         </ol>
-        {step.link !== null && (
+        {step.remarks.length > 0 && (
+          <div className="pg-guide-know">
+            {step.remarks.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </div>
+        )}
+        {step.unshown.length > 0 && <p className="pg-guide-more">{COPY.moreNotes}</p>}
+        {step.link !== null && !step.stops && (
           <p>
             <a className="pg-btn pg-btn-browse" href={to(step.link)}>
               {COPY.open[step.link]}
@@ -155,21 +256,33 @@ export function Assemble({ index }: { readonly index: number }) {
           </p>
         )}
         <RightWhen>{step.rightWhen}</RightWhen>
-        <Tick id={`assemble.${step.id}`}>{COPY.done}</Tick>
+        {!step.stops && <Tick id={`assemble.${step.id}`}>{COPY.done}</Tick>}
         <section aria-label={COPY.parts}>
           <h3>{COPY.parts}</h3>
           <ul className="pg-guide-parts">
-            {partsOf(guide, step).map(([id, n]) => {
-              const part = guide.parts.get(id);
+            {rowsOf(guide, step).map(({ part, kinds, count }) => (
+              <li key={part.id}>
+                <PartPicture part={part.id} />
+                <span>
+                  <strong>
+                    {count} × {part.name}
+                  </strong>
+                  {part.role !== "fastener" && <small>{madeBy(guide, part)}</small>}
+                  {sitting(guide, step, kinds).map((said) => (
+                    <small key={said}>{said}</small>
+                  ))}
+                </span>
+              </li>
+            ))}
+            {missing.map((one) => {
+              const part = guide.parts.get(one.part);
               if (part === undefined) return null;
               return (
-                <li key={id}>
-                  <PartPicture part={id} />
+                <li key={`unplaced ${one.part}`}>
+                  <PartPicture part={one.part} />
                   <span>
-                    <strong>
-                      {n} × {part.name}
-                    </strong>
-                    {part.role !== "fastener" && <small>{madeBy(guide, part)}</small>}
+                    <strong>{COPY.times(one.count, part.name)}</strong>
+                    <small>{part.role === "fastener" ? COPY.notPictured : COPY.notPlaced}</small>
                   </span>
                 </li>
               );
@@ -187,8 +300,13 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
+            ...found.map((one) => one.source),
+            ...arrangedIn(guide, step),
+            ...missing.map((one) => one.source),
             ...partsOf(guide, step).flatMap(([id]) => guide.parts.get(id)?.source ?? []),
           ]}
+          notes={drawing(guide, step, missing)}
+          unshown={step.unshown}
         />
       </article>
     </div>
