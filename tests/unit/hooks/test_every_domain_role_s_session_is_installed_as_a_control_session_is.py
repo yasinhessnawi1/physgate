@@ -46,12 +46,13 @@ from physgate.oslayer.policy import board_devices, offline_block, sandbox_policy
 from physgate.toolenv.register import load_register, server_tools
 
 #: A control and a firmware session, without the OS layer and inside it with no remote host,
-#: and the digest of what each was installed with before two more roles were dispatched.
+#: and the digest of what each was installed with before two more roles were dispatched. The two
+#: inside it changed since by four more names a board can have on Linux, denied there, alone.
 BEFORE = {
     ("control", False): "edfce03fcb890ee18bc238dde0d3f1f632153b2477be4d4d8dbdc898d728b1f0",
-    ("control", True): "9eaba820ba5ff466a8f0e20dbae83b9bc3668e0b43674fca06ffb6a9a78f54be",
+    ("control", True): "e49a7dc8ee6b1d52fc6c87507f2dddc123f64913ade8452387f1dc939d2eab0b",
     ("firmware", False): "bcbf9b9f70b0278ba3f103dcba77ea0b8566711c4a5c31f544a6dbe199ee755a",
-    ("firmware", True): "461ab45c9233d7692edf3ddad608598ead023cd2122ede65aafe9087804e8911",
+    ("firmware", True): "4d0bf5edd98059e28d76fbcdaa2cedb66c38a76e424ccac38ec5df57eb514494",
 }
 PLACEHOLDER = "<rig>"
 SPEC = ".physgate/specs/s1.md"

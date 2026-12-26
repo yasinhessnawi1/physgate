@@ -173,8 +173,9 @@ UNREADABLE = (
 )
 
 #: The devices of each platform a board appears as, as the patterns the OS layer denies: its
-#: serial ports (USB, built-in, ARM and Bluetooth ones on Linux), and on Linux the USB and HID
-#: nodes a programmer opens directly. The machine's own terminal (``/dev/tty``) is not among
+#: serial ports (USB, built-in, ARM and Bluetooth ones on Linux, a gadget's own, and the stable
+#: names ``/dev/serial`` holds for them), and on Linux the USB and HID nodes a programmer opens
+#: directly. The machine's own terminal (``/dev/tty``) is not among
 #: them. The text rule folds case, so it also refuses a name that differs from one of these
 #: in case only (a pseudo-terminal of macOS among them), which the OS layer leaves alone.
 BOARD_DEVICES: Mapping[str, tuple[str, ...]] = {
@@ -183,10 +184,14 @@ BOARD_DEVICES: Mapping[str, tuple[str, ...]] = {
         "/dev/bus/usb",
         "/dev/hidraw*",
         "/dev/rfcomm*",
+        "/dev/serial*",
         "/dev/ttyACM*",
         "/dev/ttyAMA*",
+        "/dev/ttyGS*",
         "/dev/ttyS*",
+        "/dev/ttyTHS*",
         "/dev/ttyUSB*",
+        "/dev/ttymxc*",
     ),
 }
 #: The directory every one of them lies in.
