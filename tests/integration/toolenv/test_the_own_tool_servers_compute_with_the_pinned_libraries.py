@@ -309,6 +309,8 @@ def test_a_loop_of_no_gain_crosses_nothing_and_keeps_its_own_poles(control: Clie
         assert answer["not_read_between"] == answer["library_warnings"] == []
     sampled = control.call("margins", system=_tf([0], [1, -0.5], 0.1))
     assert sampled["stability_margin"]["value"] == 1
+    # It is one away at every frequency, so none is named.
+    assert sampled["stability_margin_frequency"]["note"] == "none"
 
 
 @needs_env
