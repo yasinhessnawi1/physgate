@@ -251,8 +251,8 @@ def test_the_line_that_closes_a_held_review_says_what_every_other_such_line_says
     kept = {name: getattr(closed, name) for name in said if name != "blocked_refused"}
     assert kept == {name: value for name, value in said.items() if name != "blocked_refused"}
     # The rule's line comes before what it is about, as at every other review.
-    (rule,) = [e for e in events if isinstance(e, RuleApplied)]
-    assert rule.rule == "blocked_refused" and rule.seq < closed.seq
+    rules = [e for e in events if isinstance(e, RuleApplied)]
+    assert [e.rule for e in rules] == ["blocked_refused"] and rules[0].seq < closed.seq
     _resolve(rig.run_dir)
     assert _drive(rig, resume=True) == "done"
 
