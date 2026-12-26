@@ -3,8 +3,9 @@
 The call's debug log is read for the served model catalog and the feature flags, and a log that
 is missing reads as neither seen off. A binary that ends early leaves none, so its call was
 recorded as managed settings that changed, and why it really ended was nowhere. The call keeps
-its cause now, the words on the catalog behind it. A call a model answered under a catalog not
-seen off is refused for that as before, whatever else is wrong with it.
+its cause now, the words on the catalog behind it. That is for a missing log alone: a log that is
+there and does not say the catalog was off refuses the call as before, and so does a call a model
+answered under a catalog not seen off, whatever else is wrong with it.
 
 The binary here is a script that writes a scripted stream; no model is asked.
 """
@@ -51,13 +52,15 @@ BOTH = pytest.mark.parametrize("made", [_planned, _replanned], ids=["a plan", "a
 
 @pytest.fixture
 def binary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Path]:
-    """Stand a script in for the binary: it writes ``stream``, no debug log, and exits."""
+    """Stand a script in for the binary: it writes ``stream`` and its debug ``log``, if any."""
 
-    def stand_in(*stream: dict[str, Any], code: int = 0) -> Path:
+    def stand_in(*stream: dict[str, Any], code: int = 0, log: str | None = None) -> Path:
         script = tmp_path / "claude"
         text = "".join(json.dumps(one) + "\n" for one in stream)
         script.write_text(
-            f"#!{sys.executable}\nimport sys\nsys.stdin.read()\n"
+            f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nlog = {log!r}\n"
+            "if log is not None:\n"
+            "    open(sys.argv[sys.argv.index('--debug-file') + 1], 'w').write(log)\n"
             f"sys.stdout.write({text!r})\nsys.exit({code})\n"
         )
         script.chmod(0o755)
@@ -107,6 +110,43 @@ def test_a_call_only_the_binary_itself_wrote_to_keeps_its_cause(
     cause, detail, answered = made(binary(_said("<synthetic>"), _result()))
     assert (cause, answered) == ("model_mismatch", False)
     assert CATALOG in detail
+
+
+@BOTH
+@pytest.mark.parametrize(
+    "log",
+    [
+        pytest.param("[servedCatalog] on\n", id="the catalog was served"),
+        pytest.param("[startup] ready\n", id="the catalog is not named"),
+        pytest.param("", id="nothing was written"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("stream", "code"),
+    [
+        pytest.param([], 1, id="no stream"),
+        pytest.param([_said("<synthetic>"), _result()], 0, id="the binary's own message"),
+    ],
+)
+def test_a_log_that_does_not_say_the_catalog_was_off_refuses_a_call_no_model_answered(
+    binary: Callable[..., Path],
+    made: Callable[[Path], Ended],
+    stream: list[dict[str, Any]],
+    code: int,
+    log: str,
+) -> None:
+    cause, detail, answered = made(binary(*stream, code=code, log=log))
+    assert (cause, answered) == ("managed_settings_changed", False)
+    assert detail.startswith(CATALOG)
+
+
+@BOTH
+def test_a_log_that_says_the_catalog_was_off_leaves_the_cause_alone(
+    binary: Callable[..., Path], made: Callable[[Path], Ended]
+) -> None:
+    said = "[servedCatalog] off (essential_traffic)\nGrowthBook is off for this session\n"
+    cause, detail, answered = made(binary(code=1, log=said))
+    assert (cause, detail, answered) == ("no_result", "the call ended with no_result", False)
 
 
 @BOTH

@@ -1925,7 +1925,7 @@ def call(
     # Read only after the call ended on its own: one stopped at its clock may have left a
     # process that writes the log again, so nothing of it is read then.
     observed: ObservedTraffic | None = None
-    ended = False
+    ended = logged = False
     try:
         done = run_call(
             argv,
@@ -1948,6 +1948,7 @@ def call(
         finally:
             try:
                 if ended:
+                    logged = os.path.lexists(workdir / DEBUG_LOG)
                     observed = read_debug_log(
                         workdir / DEBUG_LOG,
                         flags_off_by_setting=flags_off_by_setting(reported, env),
@@ -2000,7 +2001,7 @@ def call(
     changed = drift(workdir / "config", system_before)
     seen = traffic_refusal(observed, reported) if observed is not None else None
     if seen is not None:
-        if changed is None and never_answered(cause, answered):
+        if changed is None and never_answered(cause, answered, logged=logged):
             detail = f"{detail}; {seen}"
         else:
             changed = f"{changed}; {seen}" if changed else seen
@@ -2075,16 +2076,17 @@ def partial_output(stopped: subprocess.TimeoutExpired) -> str:
     return raw.decode(errors="replace") if isinstance(raw, bytes) else raw
 
 
-def never_answered(cause: str | None, answered: frozenset[str]) -> bool:
-    """Whether a call ended for ``cause`` before any model answered it.
+def never_answered(cause: str | None, answered: frozenset[str], *, logged: bool) -> bool:
+    """Whether a call ended for ``cause`` before any model answered it, and left no debug log.
 
-    A binary that ends early leaves no debug log, or one that names no catalog, and the log then
-    reads as not seen off (:func:`read_debug_log`). Such a call has no answer to refuse for it:
-    it keeps the cause it ended for, which :func:`traffic_refusal`'s words would hide. A call a
-    model answered is refused for them whatever else is wrong with it, since an answer refused
+    A binary that ends early leaves no log, and a missing one reads as a catalog not seen off
+    (:func:`read_debug_log`) though nothing says it was served. Such a call has no answer to
+    refuse for it: it keeps the cause it ended for, which :func:`traffic_refusal`'s words would
+    hide. With a log there (``logged``) the call is refused for what the log says or leaves out,
+    and one a model answered is refused whatever else is wrong with it, since an answer refused
     by the schema is asked for again.
     """
-    return cause is not None and not answering_models(answered)
+    return cause is not None and not logged and not answering_models(answered)
 
 
 def traffic_refusal(observed: ObservedTraffic, claude_version: str) -> str | None:

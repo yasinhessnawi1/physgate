@@ -45,6 +45,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import os
 import re
 import subprocess
 import uuid
@@ -637,7 +638,7 @@ def invoke(
         tool_answer_tokens=config.limits.tool_answer_tokens,
     )
     before = system_managed_facts()
-    ended = False
+    ended = logged = False
     observed = None
     try:
         if credential.mode == "subscription":
@@ -657,6 +658,7 @@ def invoke(
         finally:
             try:
                 if ended:
+                    logged = os.path.lexists(workdir / DEBUG_LOG)
                     observed = read_debug_log(
                         workdir / DEBUG_LOG,
                         flags_off_by_setting=flags_off_by_setting(reported, env),
@@ -693,7 +695,7 @@ def invoke(
     changed = drift(workdir / "config", before)
     seen = traffic_refusal(observed, reported) if observed is not None else None
     if seen is not None:
-        if changed is None and never_answered(cause, answered):
+        if changed is None and never_answered(cause, answered, logged=logged):
             detail = f"{detail}; {seen}"
         else:
             changed = f"{changed}; {seen}" if changed else seen
