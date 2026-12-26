@@ -292,8 +292,8 @@ kbd,
   vertical-align: middle;
 }
 
-/* Where a run stands may say what waits beside it, so its badge wraps rather than run off. */
-.pg-phase {
+/* An ended run may say what waits beside its word, so its badge wraps rather than run off. */
+.pg-phase[data-phase="done"] {
   min-width: 0;
   white-space: normal;
 }
@@ -1937,6 +1937,11 @@ kbd,
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
   min-width: 0;
+}
+
+/* The list scrolls sideways, so its column keeps room for a long badge. */
+.pg-runs-table .pg-run-standing {
+  min-width: 240px;
 }
 
 .pg-standing-sentence {

@@ -198,6 +198,13 @@ describe("nothing else keeps the word", () => {
     expect([s.word, s.sentence]).toEqual(["Ended", ENDED]);
   });
 
+  it("a log with no whole-design gate has no failure of it: the run is Complete with and without", () => {
+    const events = LOG.filter((e) => e.kind !== "integration_gate_ran");
+    expect(events.length).toBeLessThan(LOG.length);
+    expect(said(items(), { events }).word).toBe("Complete");
+    expect(said(items(DRAWING), { events }).word).toBe(`Complete · ${ONE_DRAWING}`);
+  });
+
   it("a warning of the whole-design gate is no failure: the run is Complete with and without", () => {
     expect(said(items(), { events: gated("warn") }).word).toBe("Complete");
     expect(said(items(DRAWING), { events: gated("warn") }).word).toBe(`Complete · ${ONE_DRAWING}`);
@@ -212,17 +219,26 @@ describe("nothing else keeps the word", () => {
 
   it("an item another one took the place of is counted nowhere", () => {
     const status = servedStatus("complete", true, { "run-1-item-0": "run-1-item-9" });
-    expect(said(items(DRAWING, LINE), { status }).word).toBe(`Complete · ${ONE_LINE}`);
-    expect(said(items(DRAWING), { status }).word).toBe("Complete");
+    const beside = said(items(DRAWING, LINE), { status });
+    expect(beside.word).toBe(`Complete · ${ONE_LINE}`);
+    expect(beside.home).toContain(`Complete · ${ONE_LINE}`);
+    const alone = said(items(DRAWING), { status });
+    expect(alone.word).toBe("Complete");
+    expect(alone.home).toContain("Complete: every module is declared complete.");
   });
 });
 
 describe("the run's own screens read it from the server's answers", () => {
-  it("the chosen run's standing names what waits", async () => {
+  const SUPERSEDED = servedStatus("complete", true, { "run-1-item-0": "run-1-item-9" });
+
+  it.each([
+    ["names what waits", servedStatus(), served, ONE_DRAWING],
+    ["leaves out a superseded item", SUPERSEDED, items(DRAWING, LINE), ONE_LINE],
+  ])("the chosen run's standing %s", async (_, status, queue, waits) => {
     const answers: Readonly<Record<string, string>> = {
-      status: JSON.stringify(servedStatus()),
+      status: JSON.stringify(status),
       events: LOG_TEXT,
-      queue: JSON.stringify(served),
+      queue: JSON.stringify(queue),
     };
     vi.stubGlobal(
       "fetch",
@@ -255,7 +271,7 @@ describe("the run's own screens read it from the server's answers", () => {
     const root = createRoot(host);
     root.render(<Shown />);
     await vi.waitFor(() => {
-      expect(host.textContent).toBe(`Complete · ${ONE_DRAWING}`);
+      expect(host.textContent).toBe(`Complete · ${waits}`);
     });
     root.unmount();
   });
