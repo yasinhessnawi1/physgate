@@ -3737,9 +3737,7 @@ class Loop:
                     self._record_account(subtask_id, exc.unreconciled)
                 if self._review_held(
                     subtask_id,
-                    exc.session_id,
-                    exc.managed,
-                    reviewer_model=exc.reviewer_model,
+                    exc,
                     dropped=exc.cause == "infrastructure" and exc.session_cause is not None,
                 ):
                     return None  # it ran under other conditions: neither recorded nor retried
@@ -3787,13 +3785,7 @@ class Loop:
                         self._sleep(delay)
                 retried = True
                 continue
-            if self._review_held(
-                subtask_id,
-                review.session_id,
-                review.managed,
-                review,
-                reviewer_model=review.reviewer_model,
-            ):
+            if self._review_held(subtask_id, review):
                 return None
             return review
 
@@ -4009,11 +4001,8 @@ class Loop:
     def _review_held(
         self,
         subtask_id: str,
-        session_id: str | None,
-        managed: tuple[SessionManaged, ...],
-        review: ReviewResult | None = None,
+        review: ReviewResult | ReviewUnavailableError,
         *,
-        reviewer_model: str | None,
         dropped: bool = False,
     ) -> bool:
         """Whether a review ran under other conditions than its run began with; then it halts.
@@ -4025,18 +4014,19 @@ class Loop:
         held review with a verdict spent is recorded here, as its verdict is not taken.
 
         Where other policy limits are all that differed, a person may accept them, so the review
-        is owed again: its try ends on a line that names it and holds no verdict, as every try a
-        review is run again after, and the incident names who saw the limits.
+        is owed again: its try ends on a line that names it and holds no verdict, with what every
+        such line says of the review, and the incident names who saw the limits.
 
         ``dropped`` is a review the machine ended: the missing limits of its last invocation are
         not judged where the reviewer marked them so (``limits_unjudged``), as a role session's
         are not, and the review is tried again. Everything else of that invocation is judged.
         """
+        session_id, managed = review.session_id, review.managed
         judged = self._limits_judged(managed, dropped=dropped)
         changed = self._review_change(managed, judged)
         if changed is None:
             return False
-        if review is not None:
+        if isinstance(review, ReviewResult):  # an error's spend is recorded where it is caught
             for message in review.usage:
                 self._emit(
                     TokensUsed(
@@ -4056,11 +4046,13 @@ class Loop:
         limits = self._review_limits(session_id, managed, judged)
         if limits is not None:
             detail = self._limits_changed(limits) or detail
+            attempt = self.state.subtasks[subtask_id].attempts[-1].number
+            self._blocked_refused(subtask_id, attempt, review.blocked_refused)
             self._emit(
                 ReviewUnavailable(
                     **self._env(),
                     subtask_id=subtask_id,
-                    attempt=self.state.subtasks[subtask_id].attempts[-1].number,
+                    attempt=attempt,
                     cause="infrastructure",
                     detail=(
                         f"{detail}; the run halts managed_settings_changed and no verdict is "
@@ -4068,8 +4060,11 @@ class Loop:
                     ),
                     retry=True,
                     session_id=session_id,
-                    reviewer_model=reviewer_model,
+                    reviewer_model=review.reviewer_model,
+                    spec_defects=review.spec_defects,
                     managed=managed,
+                    compactions=review.compactions,
+                    reading_size=review.reading_size,
                 )
             )
         self._emit(

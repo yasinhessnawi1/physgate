@@ -51,16 +51,25 @@ from physgate.orchestrator.events import (
     Halted,
     Incident,
     IncidentResolved,
+    OsLayerChecked,
     Resumed,
     ReviewRan,
+    ReviewUnavailable,
+    RuleApplied,
     read_events,
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError, ReviewUnavailableError
 from physgate.orchestrator.managed import ObservedTraffic, SessionManaged
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
-from physgate.orchestrator.protocols import MessageUsage, ReviewResult
+from physgate.orchestrator.protocols import (
+    MessageUsage,
+    ReadingSize,
+    ReviewResult,
+    SpecDefect,
+)
 from physgate.orchestrator.record import DecompositionSummary
 from physgate.orchestrator.replay import replay
+from physgate.oslayer.probe import Present
 
 #: The run's own limits with one restriction gone: a change only a person may accept.
 AFTER = NOT_THE_RULE["a restriction removed"]
@@ -79,10 +88,17 @@ def _saw(limits: bytes | None, **more: Any) -> SessionManaged:  # noqa: ANN401 -
     return SessionManaged(policy_limits_sha256=_digest(limits) if limits else None, **given)
 
 
-def _started(run_dir: Path, dispatcher: FakeDispatcher, *ids: str) -> Rig:
+def _started(
+    run_dir: Path,
+    dispatcher: FakeDispatcher,
+    *ids: str,
+    **overrides: Any,  # noqa: ANN401 - the run configuration's own fields
+) -> Rig:
     """A run on 2.1.322 whose decomposition received ``BEFORE`` and saw ``SEEN``."""
     _write(run_dir / "decomposition" / "config" / "policy-limits.json", BEFORE)
-    rig = Rig(run_dir, dispatcher=dispatcher, config_overrides={"claude_version": "2.1.322"})
+    rig = Rig(
+        run_dir, dispatcher=dispatcher, config_overrides={"claude_version": "2.1.322", **overrides}
+    )
     loop = rig.open()
     loop.record.start(
         plan(*ids),
@@ -129,10 +145,10 @@ def _result(rig: Rig, sid: str, *managed: SessionManaged) -> ReviewResult:
     )
 
 
-def _review_saw(tmp_path: Path, *managed: SessionManaged) -> Rig:
+def _review_saw(tmp_path: Path, *managed: SessionManaged, **overrides: Any) -> Rig:  # noqa: ANN401
     """A run whose first review ran under ``managed``, a second one ready under ``AFTER``."""
     run_dir = tmp_path / "run"
-    rig = _started(run_dir, FakeDispatcher(**_sessions(BEFORE, AFTER)), "s1", "s2")
+    rig = _started(run_dir, FakeDispatcher(**_sessions(BEFORE, AFTER)), "s1", "s2", **overrides)
     _review_files(run_dir, "rev-1", AFTER)
     for call, sid in ((2, "rev-2"), (3, "rev-3")):
         rig.reviewer.results[call] = _result(rig, sid, _saw(AFTER))
@@ -189,6 +205,56 @@ def test_a_review_with_no_verdict_that_saw_other_limits_is_owed_again_too(tmp_pa
     _resolve(rig.run_dir)
     assert _drive(rig, resume=True) == "done"
     assert len(rig.reviewer.seen) == 3
+
+
+@pytest.mark.parametrize("verdict", [True, False], ids=["a verdict", "no verdict"])
+def test_the_line_that_closes_a_held_review_says_what_every_other_such_line_says(
+    tmp_path: Path, verdict: bool
+) -> None:
+    present = Present(mechanism="bubblewrap", claude_version="2.1.322")
+    level5 = {"autonomy": "level5", "queue_decisions": "act", "os_layer": present}
+    rig = _review_saw(tmp_path, _saw(AFTER), **level5)
+    loop = rig.open()
+    loop.record.emit(OsLayerChecked(**loop.record.envelope(), state=present, as_recorded=None))
+    loop.close()
+    size = ReadingSize(
+        transcript=20,
+        earlier=0,
+        diff=5,
+        knowledge=10,
+        rest=0,
+        total=35,
+        sessions=1,
+        estimated_tokens=10,
+    )
+    said: dict[str, Any] = {
+        "compactions": 2,
+        "reading_size": size,
+        "spec_defects": (SpecDefect(finding="no limit is stated", blocking=False),),
+        "blocked_refused": 1,
+    }
+    if verdict:
+        rig.reviewer.results[1] = rig.reviewer.results[1].model_copy(update=said)
+    else:
+        del rig.reviewer.results[1]
+        rig.reviewer.unavailable[1] = ReviewUnavailableError(
+            "no verdict",
+            cause="no_verdict",
+            session_id="rev-1",
+            reviewer_model=rig.reviewer.model,
+            managed=(_saw(AFTER),),
+            **said,
+        )
+    assert _drive(rig) == "halted"
+    events = _events(rig)
+    (closed,) = [e for e in events if isinstance(e, ReviewUnavailable)]
+    kept = {name: getattr(closed, name) for name in said if name != "blocked_refused"}
+    assert kept == {name: value for name, value in said.items() if name != "blocked_refused"}
+    # The rule's line comes before what it is about, as at every other review.
+    (rule,) = [e for e in events if isinstance(e, RuleApplied)]
+    assert rule.rule == "blocked_refused" and rule.seq < closed.seq
+    _resolve(rig.run_dir)
+    assert _drive(rig, resume=True) == "done"
 
 
 def test_a_change_at_a_review_s_repair_resume_names_that_invocation(tmp_path: Path) -> None:
