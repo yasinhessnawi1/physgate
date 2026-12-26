@@ -310,7 +310,7 @@ def test_a_loop_of_no_gain_crosses_nothing_and_keeps_its_own_poles(control: Clie
     sampled = control.call("margins", system=_tf([0], [1, -0.5], 0.1))
     assert sampled["stability_margin"]["value"] == 1
     # It is one away at every frequency, so none is named.
-    assert sampled["stability_margin_frequency"]["note"] == "none"
+    assert sampled["stability_margin_frequency"].get("note") == "none"
 
 
 @needs_env
@@ -350,7 +350,7 @@ def test_the_least_margin_of_a_loop_read_in_part_is_called_the_least_of_those_fo
     )
     assert answer["not_read_between"] and answer["gain_margin"]["value"] is not None
     for name in ("gain_margin", "phase_margin", "stability_margin"):
-        assert answer[name]["note_scope"].startswith("smallest of those found")
+        assert answer[name].get("note_scope", "").startswith("smallest of those found")
     whole = control.call("margins", system=_tf([0.1], [1, -0.5], 0.01))
     assert "note_scope" not in whole["gain_margin"]
     assert whole["stability_margin"]["note_scope"] == "smallest up to the Nyquist frequency"
