@@ -4,7 +4,8 @@ The harness records a session's process before the session runs, and the session
 writes the record a resume compares with. A run stopped between the two leaves no such record, and
 every resume used to refuse, for good, with the session's credential files still on disk. Now:
 
-- the credential files are removed before any refusal of the leftovers' stop, whatever refuses;
+- the credential files are removed before any refusal of the leftovers' stop, whatever refuses. A
+  session that still runs keeps its own, and where no one can say what runs none is removed;
 - under the OS layer, with the stop confirmed, the stream empty and the hook log holding nothing,
   the resume records an incident of its own (``start_unrecorded``) and halts. A person at a
   terminal resolves it, and the attempt starts again with a new session;
@@ -15,6 +16,11 @@ every resume used to refuse, for good, with the session's credential files still
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
+import threading
+import uuid
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -47,6 +53,7 @@ from physgate.orchestrator.ports import (
     SessionRequest,
     SpawnHook,
 )
+from physgate.orchestrator.processes import ProcessTableError, started_at
 from physgate.orchestrator.replay import replay
 from physgate.oslayer.probe import Absent, Present
 
@@ -56,7 +63,9 @@ ABSENT = Absent(reason="no sandbox here")
 MADE_UP = "made-up-for-this-test"
 #: Every file a credential is put in, by either mode, in the session's own directory.
 CREDENTIAL_FILES = ("state/key", "state/key-helper.sh", "config/.credentials.json")
-SID = "sess-1"
+#: Its own id: whether a session still runs is read from every process of the machine by its id
+#: alone, and another worker's row may run one of a plainer name.
+SID = f"first-{uuid.uuid4()}"
 
 
 def _write(path: Path, text: str) -> None:
@@ -122,8 +131,8 @@ def _resumed(rig: Rig) -> str:
     return said
 
 
-def _left(rig: Rig) -> list[str]:
-    sdir = rig.run_dir / "sessions" / SID
+def _left(rig: Rig, sid: str = SID) -> list[str]:
+    sdir = rig.run_dir / "sessions" / sid
     return [name for name in CREDENTIAL_FILES if (sdir / name).exists()]
 
 
@@ -180,6 +189,87 @@ def test_a_credential_that_cannot_be_removed_is_named_beside_the_refusal_it_does
     # The other files of the session are gone, and nothing was removed through the link.
     assert not (sdir / "state" / "key").exists()
     assert (moved / ".credentials.json").exists()
+
+
+Running = Callable[..., subprocess.Popen[bytes]]
+
+
+@pytest.fixture
+def running() -> Iterator[Running]:
+    """Start a process that runs as a session, by the id on its command line, till the test ends."""
+    started: list[subprocess.Popen[bytes]] = []
+
+    def start(sid: str, flag: str = "--session-id") -> subprocess.Popen[bytes]:
+        argv = [sys.executable, "-c", "import time; time.sleep(600)", flag, sid]
+        process = subprocess.Popen(argv, start_new_session=True)
+        started.append(process)
+        # Reaped as it ends, as a dead orchestrator's child is by the system.
+        threading.Thread(target=process.wait, daemon=True).start()
+        return process
+
+    yield start
+    for process in started:
+        process.kill()
+        process.wait()
+
+
+def test_a_refused_stop_removes_the_files_of_what_it_stopped_and_not_of_what_still_runs(
+    tmp_path: Path, running: Running
+) -> None:
+    rig = _stopped(tmp_path, ABSENT)
+    # In the order the stop takes them: the first is stopped and refuses, the second is not reached.
+    first, second = f"a-{uuid.uuid4()}", f"b-{uuid.uuid4()}"
+    processes = {sid: running(sid) for sid in (first, second)}
+    loop = rig.open()
+    for sid, process in processes.items():
+        start = started_at(process.pid)
+        assert start is not None
+        loop._spawned(sid, process.pid, start)  # noqa: SLF001 - the loop's own writer
+        record = {"pid": process.pid, "started": start, "session_id": sid}
+        _write(_spawned_dir(rig.run_dir, sid) / "process.json", json.dumps(record))
+    loop.close()
+    with pytest.raises(InvocationError, match="the resume goes no further") as refused:
+        _real(rig.run_dir).stop_leftovers()
+    assert processes[first].wait(timeout=30) != 0
+    assert processes[second].poll() is None
+    assert _left(rig, first) == [] and _left(rig, SID) == []
+    assert _left(rig, second) == list(CREDENTIAL_FILES)
+    # Files that stay are said, not passed over.
+    assert refused.value.context.get("credentials_left") == second
+
+
+def test_a_review_that_still_runs_keeps_its_files_by_its_own_id(
+    tmp_path: Path, running: Running
+) -> None:
+    rig = _stopped(tmp_path, ABSENT)
+    here, gone = str(uuid.uuid4()), str(uuid.uuid4())
+    for sid in (here, gone):
+        sdir = rig.run_dir.parent / "no-review-root" / sid / "session"
+        _write(sdir / "owner.json", json.dumps({"run_id": "run-1"}))
+        for name in CREDENTIAL_FILES:
+            _write(sdir / name, MADE_UP)
+    # A review resumed to repair its verdict names its id after the other flag.
+    running(here, "--resume")
+    assert _real(rig.run_dir).remove_left_credentials() == [here]
+    root = rig.run_dir.parent / "no-review-root"
+    kept = {sid: (root / sid / "session" / "state/key").exists() for sid in (here, gone)}
+    assert kept == {here: True, gone: False}
+
+
+def test_nothing_is_removed_where_no_one_can_say_what_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _stopped(tmp_path, ABSENT)
+    _unread_log(rig.run_dir / "sessions" / SID)
+
+    def unlisted() -> frozenset[str]:
+        raise ProcessTableError("no listing")
+
+    monkeypatch.setattr(dispatch, "running_session_ids", unlisted)
+    with pytest.raises(InvocationError, match="event log could not be read") as refused:
+        _real(rig.run_dir).stop_leftovers()
+    assert _left(rig) == list(CREDENTIAL_FILES)
+    assert refused.value.context.get("credentials_left") == SID
 
 
 # --- the release, by a person, under the sandbox -------------------------------------------------

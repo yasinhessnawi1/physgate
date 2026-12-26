@@ -62,6 +62,9 @@ from physgate.orchestrator.canaries import canary_seen, redact_text
 from physgate.orchestrator.carried import DECISIONS_SECTION
 from physgate.orchestrator.common import NonEmptyStr
 from physgate.orchestrator.credentials import (
+    KEY_FILE,
+    KEY_HELPER,
+    LOGIN_FILE,
     REDACTED_TEXT,
     Credential,
     debug_logs_removed_on_failure,
@@ -149,6 +152,7 @@ from physgate.orchestrator.processes import (
     Proc,
     is_session,
     kill_own,
+    running_session_ids,
     started_at,
     stop_tree,
 )
@@ -1358,6 +1362,12 @@ _PROTECTED_KEYS = {
 #: bytecode (:mod:`~physgate.orchestrator.left_out`), and what stayed.
 LEFT_OUT_BEFORE_NAME = "left_out_before.json"
 LEFT_OUT_NAME = "left_out.json"
+
+
+def _holds_credential(sdir: Path) -> bool:
+    """Whether a file a session's credential is put in stands in its directory; none is read."""
+    state, config = sdir / "state", sdir / "config"
+    return any(map(os.path.lexists, (state / KEY_FILE, state / KEY_HELPER, config / LOGIN_FILE)))
 
 
 def _taken_up(sdir: Path) -> bool:
@@ -3100,32 +3110,44 @@ class ClaudeDispatcher:
     def stop_leftovers(self) -> list[Leftover]:
         """Stop every session a previous orchestrator left running (:meth:`_stopped_leftovers`).
 
-        Whatever refuses it, every session's credential files are removed first: a killed
-        orchestrator left them, and a resume that is refused each time would leave them for good.
-        Files that could not be removed are named beside the refusal, never in place of it.
+        Whatever ends it, the credential files of every session nothing runs as any more go first,
+        those of one it had just stopped among them: a killed orchestrator left them, and a resume
+        that is refused each time would leave them for good. A session the refusal left running
+        keeps its own. Files that stay are named beside the refusal, never in place of it.
         """
         try:
             return self._stopped_leftovers()
-        except Exception as exc:
+        except BaseException as exc:
             left = self.remove_left_credentials()
             if left and isinstance(exc, OrchestratorError):
                 exc.context["credentials_left"] = ", ".join(left)
             raise
 
     def remove_left_credentials(self) -> list[str]:
-        """Remove every session's credential files, whatever each removal meets.
+        """Remove the credential files of every session no process runs as, whatever each meets.
 
-        For a resume that is refused: nothing of the run is driven, so no session needs its own.
-        Nothing is signalled, and nothing else of a session is touched. Returns the sessions
-        whose files could not be removed.
+        For a resume that is refused. A session a process still names on its command line may be
+        running, and keeps its files; where the process table cannot be read none is removed.
+        Nothing is signalled, and nothing else of a session is touched. Returns the sessions whose
+        files are still there.
         """
+        running: frozenset[str] | None
+        try:
+            running = running_session_ids()
+        except OSError:
+            running = None
         left: list[str] = []
         for sdir in self._session_dirs():
+            # A review's session directory is named alike in every review's own.
+            session_id = sdir.name if sdir.name != SESSION_DIRNAME else sdir.parent.name
+            if running is None or session_id in running:
+                if _holds_credential(sdir):
+                    left.append(session_id)
+                continue
             try:
                 remove_secrets(sdir / "state", sdir / "config")
             except (InvocationError, OSError):
-                # A review's session directory is named alike in every review's own.
-                left.append(sdir.name if sdir.name != SESSION_DIRNAME else sdir.parent.name)
+                left.append(session_id)
         return left
 
     def _stopped_leftovers(self) -> list[Leftover]:

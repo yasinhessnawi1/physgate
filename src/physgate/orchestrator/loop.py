@@ -713,10 +713,11 @@ class Loop:
 
     @contextlib.contextmanager
     def _no_credential_left(self) -> Iterator[None]:
-        """Remove the credential files of the sessions left before, where a check here refuses.
+        """Remove the credential files of sessions that no longer run, where a check here refuses.
 
         These checks come before the left-over sessions are stopped, which removes them; a run
-        refused here each time would keep them on disk. Nothing else is stopped or written.
+        refused here each time would keep them on disk. A session that still runs keeps its own:
+        nothing is stopped here, and nothing else is written.
         """
         try:
             yield
