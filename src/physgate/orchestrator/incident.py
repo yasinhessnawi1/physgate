@@ -168,8 +168,8 @@ def shown(change: Proposed) -> list[str]:
         who = [
             f"left-over session {change.session_id} received other policy limits than the run's: "
             "its work is not taken, and its attempt starts again",
-            "the catalog and flags it saw, and the system's own managed files, were not read "
-            "again at the resume: nothing here says they were the run's",
+            "its own end recorded no other change: the catalog and flags, where its log was read, "
+            "and the managed settings were the run's",
         ]
     else:
         who = [

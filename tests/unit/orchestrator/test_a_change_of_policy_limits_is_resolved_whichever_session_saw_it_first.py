@@ -9,6 +9,8 @@ are bound to that. For all of them:
 - the person is shown the same comparison and types the same ``yes``;
 - the field is written only where other limits are all that changed. Beside other managed
   settings, another catalog, other flags or a second finding there is none, and the halt is final;
+- for a session a resume took up after its own end, only where that end recorded, in the place
+  apart from every session, that the catalog, the flags and the managed settings were the run's;
 - a review that ran under the changed limits gives no verdict and runs again;
 - a line without the field keeps its bytes, and a log without it replays to the same state.
 """
@@ -16,6 +18,7 @@ are bound to that. For all of them:
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +44,9 @@ from test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_
     lines,
     outcome,
 )
+from test_a_session_s_findings_are_on_the_record_before_it_is_ended import EndedBySession
 
+from physgate.orchestrator.dispatch import conditions_path, record_conditions
 from physgate.orchestrator.events import (
     Halted,
     Incident,
@@ -52,6 +57,7 @@ from physgate.orchestrator.events import (
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError, ReviewUnavailableError
 from physgate.orchestrator.managed import ObservedTraffic, SessionManaged
+from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.protocols import MessageUsage, ReviewResult
 from physgate.orchestrator.record import DecompositionSummary
 from physgate.orchestrator.replay import replay
@@ -268,7 +274,8 @@ def _taken_up(tmp_path: Path, *left: Any) -> Rig:  # noqa: ANN401 - the leftover
 
 
 def _left(sid: str = "left-1", **seen: Any) -> Any:  # noqa: ANN401 - the model's own fields
-    return leftover(sid, taken_up=True, policy_limits_sha256=_digest(AFTER), **seen)
+    given = {"policy_limits_sha256": _digest(AFTER), "conditions": _saw(AFTER), **seen}
+    return leftover(sid, taken_up=True, **given)
 
 
 def test_a_change_a_left_over_session_saw_first_is_resolved(tmp_path: Path) -> None:
@@ -284,8 +291,8 @@ def test_a_change_a_left_over_session_saw_first_is_resolved(tmp_path: Path) -> N
     assert (resolved.subtask_id, resolved.session_id) == (None, "left-1")
     assert '- "restrictions"."enforce_web_search_mcp_isolation"."allowed": false' in shown
     assert any("left-over session left-1" in line for line in shown), shown
-    # What the resume cannot read again of such a session is said, not passed over.
-    assert any("catalog" in line and "not read again" in line for line in shown), shown
+    # What the person's yes rests on is said: the word of the session's own end.
+    assert any("catalog" in line and "own end recorded" in line for line in shown), shown
     state = replay(read_events(rig.run_dir / "events.jsonl"))
     assert state.policy_baseline == _digest(AFTER) and state.halt_resumable()
 
@@ -321,6 +328,7 @@ def test_a_left_over_session_found_again_after_a_kill_is_no_second_incident(tmp_
         {"protected_changed": "a record changed"},
         {"os_layer_aborted": ("toolu_a",)},
         {"reaper_unverified": ("toolu_a",)},
+        {"conditions": _saw(AFTER, observed_traffic=SERVED)},
     ],
     ids=lambda given: next(iter(given)),
 )
@@ -346,6 +354,131 @@ def test_a_left_over_session_whose_two_records_of_its_limits_disagree_is_final(
     rig = _taken_up(tmp_path, _left(policy_limits_unsure="its two records disagree"))
     assert "limits" not in _incident(rig.run_dir)
     _refused(rig.run_dir, "names no session that saw other limits and nothing else")
+
+
+@pytest.mark.parametrize(
+    "conditions", [None, _saw(AFTER, observed_traffic=None)], ids=["no record", "log not read"]
+)
+def test_a_left_over_session_whose_end_does_not_say_the_limits_alone_changed_is_final(
+    tmp_path: Path, conditions: SessionManaged | None
+) -> None:
+    rig = _taken_up(tmp_path, _left(conditions=conditions))
+    incident = _incident(rig.run_dir)
+    assert "policy limits changed" in incident["detail"] and "limits" not in incident
+    _refused(rig.run_dir, "names no session that saw other limits and nothing else")
+
+
+def test_a_left_over_session_that_saw_another_catalog_alone_halts_as_at_its_own_end(
+    tmp_path: Path,
+) -> None:
+    same = {"policy_limits_sha256": _digest(BEFORE)}
+    rig = _taken_up(tmp_path, _left(**same, conditions=_saw(BEFORE, observed_traffic=SERVED)))
+    incident = _incident(rig.run_dir)
+    assert incident["detail"].startswith("leftover session left-1: the served catalog")
+    _refused(rig.run_dir, "names no session that saw other limits and nothing else")
+
+
+@dataclass
+class EndedOnDisk(EndedBySession):
+    """The first session received ``AFTER`` its end is on disk, and the stop is the real one."""
+
+    #: What that end recorded of the conditions the session ran under, if it did.
+    recorded: SessionManaged | None = None
+
+    def run(self, request: SessionRequest, on_spawn: SpawnHook | None = None) -> SessionReport:
+        first = not self.requests
+        report = super().run(request, on_spawn)
+        if first:
+            assert self.real_dir is not None
+            limits = self.real_dir / "sessions" / "sess-1" / "config" / "policy-limits.json"
+            _write(limits, AFTER)
+            if self.recorded is not None:
+                record_conditions(self.real_dir, "sess-1", self.recorded)
+        return report
+
+
+def _killed_after_the_end(tmp_path: Path, recorded: SessionManaged | None) -> Rig:
+    """The first session was ended on disk, and the process died before the loop's first line."""
+    run_dir = tmp_path / "run"
+    ended = EndedOnDisk(
+        real_dir=run_dir, stream="nothing", recorded=recorded, **_sessions(AFTER, AFTER)
+    )
+    rig = _started(run_dir, ended, "s1")
+    rig.reviewer.results[1] = _result(rig, "rev-1", _saw(AFTER))
+    loop = rig.open()
+    emit = loop._emit  # noqa: SLF001
+
+    def dying(event: Any) -> None:  # noqa: ANN401 - any line the loop writes
+        if ended.requests and event.kind != "session_spawned":
+            raise KilledError
+        emit(event)
+
+    loop._emit = dying  # type: ignore[method-assign]  # noqa: SLF001
+    assert outcome(loop.run) == "killed"
+    loop.close()
+    return rig
+
+
+def test_a_run_whose_left_over_session_saw_the_change_goes_on_once_a_person_accepts_it(
+    tmp_path: Path,
+) -> None:
+    rig = _killed_after_the_end(tmp_path, _saw(AFTER))
+    loop = rig.open()
+    assert "a person resolves that before any resume" in outcome(loop.resume)
+    loop.close()
+    assert _incident(rig.run_dir)["limits"]["session_id"] == "sess-1"
+    _resolve(rig.run_dir)
+    assert _drive(rig, resume=True) == "done"
+    # The left-over session's work is not taken: the attempt started again with a new session.
+    assert [e["session_id"] for e in _lines(rig.run_dir, "session_ended")] == ["sess-2"]
+    assert replay(_events(rig)).policy_baseline == _digest(AFTER)
+
+
+SYSTEM = "the system managed path /etc/managed-settings.json changed"
+
+
+@pytest.mark.parametrize(
+    "recorded",
+    [
+        None,
+        _saw(AFTER, observed_traffic=SERVED),
+        _saw(AFTER, managed_drift=SYSTEM),
+        _saw(OTHER),
+        _saw(None),
+    ],
+    ids=["no record", "another catalog", "a system file changed", "other limits", "no limits"],
+)
+def test_a_left_over_session_whose_own_end_saw_more_or_other_than_the_change_is_final(
+    tmp_path: Path, recorded: SessionManaged | None
+) -> None:
+    rig = _killed_after_the_end(tmp_path, recorded)
+    loop = rig.open()
+    outcome(loop.resume)
+    loop.close()
+    assert _lines(rig.run_dir, "incident")
+    assert not any("limits" in i for i in _lines(rig.run_dir, "incident"))
+    got = outcome_of(lambda: _resolve(rig.run_dir))
+    assert not isinstance(got, tuple), got
+    loop = rig.open()
+    assert outcome(loop.resume).startswith("raised RunStateError")
+    loop.close()
+
+
+@pytest.mark.parametrize("text", ["{", "[]", "{}", None], ids=["cut", "list", "empty", "link"])
+def test_a_record_of_the_conditions_that_is_not_one_is_none(
+    tmp_path: Path, text: str | None
+) -> None:
+    rig = _killed_after_the_end(tmp_path, _saw(AFTER))
+    path = conditions_path(rig.run_dir, "sess-1")
+    if text is None:
+        path.rename(tmp_path / "elsewhere")
+        path.symlink_to(tmp_path / "elsewhere")
+    else:
+        path.write_text(text)
+    loop = rig.open()
+    outcome(loop.resume)
+    loop.close()
+    assert "limits" not in _incident(rig.run_dir)
 
 
 # ── a role session, its end line written or not ──────────────────────────────

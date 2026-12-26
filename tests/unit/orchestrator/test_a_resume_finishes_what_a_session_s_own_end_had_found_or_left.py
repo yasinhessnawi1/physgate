@@ -33,6 +33,7 @@ from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.events import Halted, Incident, OsLayerChecked, SessionSpawned
 from physgate.orchestrator.exceptions import InvocationError, RunStateError
 from physgate.orchestrator.git import git
+from physgate.orchestrator.managed import ObservedTraffic, SessionManaged
 from physgate.orchestrator.merge import write_scope_violations
 from physgate.orchestrator.ports import Leftover, SessionReport, SessionRequest, SpawnHook
 from physgate.oslayer import placeholders
@@ -190,6 +191,37 @@ def test_the_loop_halts_on_what_the_resume_carries_and_starts_no_session(
     assert incident.cause == cause and next(iter(shown.values())) in incident.detail
     assert [e.reason for e in events if isinstance(e, Halted)] == ["incident"]
     assert len([e for e in events if isinstance(e, SessionSpawned)]) == 1
+
+
+# --- the conditions its own end saw ---------------------------------------------------------------
+
+SEEN = ObservedTraffic(
+    served_catalog="off", served_catalog_reason="not_first_party", feature_flags="off"
+)
+SYSTEM = "the system managed path /etc/managed-settings.json changed"
+
+
+@pytest.mark.parametrize("changed", [None, SYSTEM], ids=["nothing changed", "a system file"])
+def test_the_conditions_a_session_ran_under_are_kept_apart_from_it_and_read_at_the_resume(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    leftovers: list[int],  # noqa: F811
+    changed: str | None,
+) -> None:
+    session = Session(tmp_path, "plain", pause=0.0, wall_clock_s=60.0)
+    dispatcher = session.dispatcher(monkeypatch)
+    with monkeypatch.context() as at_its_end:
+        # What only the process that ran the session could see.
+        at_its_end.setattr(dispatch, "settle_debug_log", lambda *_a, **_kw: SEEN)
+        at_its_end.setattr(dispatch, "drift", lambda *_args: changed)
+        report = dispatcher.run(session.request(), session.spawned)
+    assert (report.observed_traffic, report.managed_drift) == (SEEN, changed)
+    kept = SessionManaged(observed_traffic=SEEN, managed_drift=changed, policy_limits_sha256=None)
+    # Nothing in the session's own directory says it: the session could have written there.
+    for path in _session_dir(session).rglob("*.json"):
+        assert "served_catalog" not in path.read_text(), path
+    (left,) = _resumed(session, dispatcher).stop_leftovers()
+    assert left.conditions == kept and left.managed_drift == changed
 
 
 # --- the sandbox's placeholders ------------------------------------------------------------------

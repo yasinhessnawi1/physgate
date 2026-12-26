@@ -1233,7 +1233,9 @@ class Loop:
 
         The dispatcher read them again only for such a session. The policy limits are held to the
         run's first only there: for a session left running nothing was read, and no digest is no
-        finding of its own. Two are found for a session its run never ended, too: a placeholder
+        finding of its own. So are the catalog and flags, as its own end kept them; a change of the
+        limits is one a person may accept only where that record is there and was read of a log.
+        Two are found for a session its run never ended, too: a placeholder
         the resume's sweep refused, and a protected path its run found changed and refused the
         attempt for, which is on no other record.
         """
@@ -1255,11 +1257,20 @@ class Loop:
             found.append(("managed_settings_changed", f"leftover session {sid}: "
                           f"{left.policy_limits_unsure}"))  # fmt: skip
         elif left.taken_up:
-            changed = self._limits_changed(
-                LimitsSeen(session_id=sid, kind="leftover", new_sha256=left.policy_limits_sha256)
+            now = LimitsSeen(session_id=sid, kind="leftover", new_sha256=left.policy_limits_sha256)
+            # With nothing to say that the rest was the run's, the same words name no one: the
+            # halt is final. What did differ is a finding of its own beside them.
+            known = left.conditions is not None and (
+                left.conditions.observed_traffic is not None
+                or self.config.claude_version not in TRAFFIC_ALLOWED_VERSIONS
             )
+            changed = self._limits_changed(now) if known else now.words(self._policy_baseline())
             if changed is not None:
                 found.append(("managed_settings_changed", changed))
+        if left.conditions is not None:
+            traffic = traffic_change(self._traffic_baseline(), left.conditions.observed_traffic)
+            if traffic is not None:
+                found.append(("managed_settings_changed", f"leftover session {sid}: {traffic}"))
         if left.os_layer_aborted:
             found.append(("os_layer_aborted", _possible_abort(sid, left.os_layer_aborted)))
         if left.reaper_unverified:

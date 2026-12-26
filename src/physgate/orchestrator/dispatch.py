@@ -128,6 +128,7 @@ from physgate.orchestrator.left_out import (
 )
 from physgate.orchestrator.managed import (
     ObservedTraffic,
+    SessionManaged,
     answering_models,
     drift,
     flag_cache,
@@ -1406,6 +1407,36 @@ def _recorded_findings(sdir: Path) -> EndFindings | None:
         record = json.loads(read_session_file(sdir / "ended.json"))
         return EndFindings.model_validate_json(json.dumps(record["findings"]))
     except (InvocationError, ValueError, KeyError, TypeError):
+        return None
+
+
+def conditions_path(run_dir: Path, session_id: str) -> Path:
+    """Where a role session's own end keeps what it saw of the conditions the session ran under."""
+    return run_dir / SENTINEL_APART_DIR / f"{session_id}.conditions.json"
+
+
+def record_conditions(run_dir: Path, session_id: str, seen: SessionManaged) -> None:
+    """Keep what a role session's end saw for a process that takes the session up after a kill.
+
+    Only the process that ran the session held its debug log, and the system's managed files as
+    they were before it. In the place apart from every session, not in the session's own
+    directory: a person may accept other policy limits on the word of this record that nothing
+    else changed, so a session must not be able to write it.
+
+    Raises:
+        InvocationError: the place apart is there as anything but the run's own.
+    """
+    apart = place_apart(run_dir)
+    name = conditions_path(run_dir, session_id).name
+    write_record(run_dir, apart.name, seen.model_dump(mode="json"), name)
+
+
+def recorded_conditions(run_dir: Path, session_id: str) -> SessionManaged | None:
+    """What :func:`record_conditions` kept of the session, or ``None`` where nothing says it."""
+    try:
+        kept = read_session_file(conditions_path(run_dir, session_id))
+        return SessionManaged.model_validate_json(kept)
+    except (InvocationError, ValueError):
         return None
 
 
@@ -2997,6 +3028,13 @@ class ClaudeDispatcher:
             if end.outcome == "completed"
             else None
         )
+        conditions = SessionManaged(
+            observed_traffic=observed,
+            managed_drift=drift(sdir / "config", system_before),
+            policy_limits_sha256=limits,
+        )
+        # Before the end record, so no end on disk is without it.
+        record_conditions(self._run.run_dir, session_id, conditions)
         write_record(
             sdir.parent,
             sdir.name,
@@ -3022,7 +3060,7 @@ class ClaudeDispatcher:
             node_files_halted=halted,
             hook_journal_appends=appends,
             usage=usage,
-            managed_drift=drift(sdir / "config", system_before),
+            managed_drift=conditions.managed_drift,
             policy_limits_sha256=limits,
             model_answered=model_answered(answered),
             observed_traffic=observed,
@@ -3552,9 +3590,11 @@ class ClaudeDispatcher:
         where its input is missing or cannot be read. The end record the dispatcher wrote sits in
         the session's directory too, so it only ever adds: what it names beside the derivations is
         a finding, and nothing it leaves out takes one away. Remote managed settings delivered
-        into the session are read from its configuration directory again; the withheld files' check
-        and that of the system's own managed files are taken live at the end, against what only
-        that process held.
+        into the session are read from its configuration directory again. The catalog and flags it
+        saw, and what changed among the system's own managed files, only that process could see:
+        they are taken from what it kept apart from the session (:func:`record_conditions`), and
+        where that is missing nothing says they were the run's. The withheld files' check is taken
+        live at the end.
         """
         recorded = _recorded_findings(sdir)
         aborted = aborted_tool_uses(data.decode(errors="replace")) if layered else ()
@@ -3573,6 +3613,18 @@ class ClaudeDispatcher:
                     f"its end record names the policy limits {recorded.policy_limits_sha256} "
                     f"where its configuration directory holds {digest}"
                 )
+        conditions = recorded_conditions(self._run.run_dir, session_id)
+        delivered = drift(sdir / "config", ())
+        if conditions is not None:
+            if unsure is None and conditions.policy_limits_sha256 != digest:
+                unsure = (
+                    f"its own end saw the policy limits {conditions.policy_limits_sha256} where "
+                    f"its configuration directory holds {digest}"
+                )
+            if delivered is None or delivered in (conditions.managed_drift or ""):
+                delivered = conditions.managed_drift
+            elif conditions.managed_drift is not None:
+                delivered = f"{delivered}; {conditions.managed_drift}"
         return {
             "taken_up": True,
             "os_layer_aborted": aborted,
@@ -3580,7 +3632,8 @@ class ClaudeDispatcher:
             "placeholders_refused": refused,
             "policy_limits_sha256": digest,
             "policy_limits_unsure": unsure,
-            "managed_drift": drift(sdir / "config", ()),
+            "managed_drift": delivered,
+            "conditions": conditions,
         }
 
     def _quarantine_of(self, session_id: str) -> str | None:

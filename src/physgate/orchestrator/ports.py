@@ -24,7 +24,7 @@ from physgate.orchestrator.declaration import Declaration
 from physgate.orchestrator.dispute import Dispute
 from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
-from physgate.orchestrator.managed import FlagCache, ObservedTraffic
+from physgate.orchestrator.managed import FlagCache, ObservedTraffic, SessionManaged
 from physgate.orchestrator.protocols import (
     AdmittedExport,
     IssuedState,
@@ -253,9 +253,12 @@ class Leftover(_Frozen):
     #: directory holds: what disagrees, which is a finding of its own.
     policy_limits_unsure: NonEmptyStr | None = None
     #: For a session taken up: the remote managed settings its configuration directory shows were
-    #: delivered into it. What changed among the system's own managed files, and the catalog and
-    #: flags it saw, are not read again: only the process that ran it held what to compare with.
+    #: delivered into it, and what its own end saw changed in the managed tier.
     managed_drift: NonEmptyStr | None = None
+    #: For a session taken up: the conditions its own end saw it run under, as that end kept them
+    #: apart from the session. ``None`` where nothing says it: then no change of its policy limits
+    #: is known to be one of the limits alone, and no person may accept it.
+    conditions: SessionManaged | None = None
     #: A role session's: the run's held records as its sentinel found them when it started, which
     #: the resume holds the records to, with its own writers, before it acts on them; ``None``
     #: where its sentinel's record names none, which the resume takes as a change. Empty where
