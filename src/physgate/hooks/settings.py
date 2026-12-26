@@ -58,6 +58,7 @@ from physgate.hooks.reasons import HARNESS_REASON as HARNESS_REASON
 from physgate.hooks.reasons import HARNESS_TEMPS_REASON as HARNESS_TEMPS_REASON
 from physgate.hooks.reasons import HELD_OUT_REASON as HELD_OUT_REASON
 from physgate.hooks.reasons import HOME_CLAUDE_REASON as HOME_CLAUDE_REASON
+from physgate.hooks.reasons import HOOK_CODE_REASON as HOOK_CODE_REASON
 from physgate.hooks.reasons import HOOK_STATE_REASON as HOOK_STATE_REASON
 from physgate.hooks.reasons import KNOWLEDGE_REASON as KNOWLEDGE_REASON
 from physgate.hooks.reasons import SENTINEL_APART_REASON as SENTINEL_APART_REASON
@@ -695,7 +696,7 @@ def build_config(request: InstallRequest, installation: Installation) -> Session
             raise ValueError(msg)
     worktree = Path(request.worktree)
     home = Path(request.user_home)
-    hook_code = "it is the code the hooks run from"
+    hook_code = HOOK_CODE_REASON
     protected: dict[str, tuple[str, Watch]] = {
         str(worktree / "src" / "physgate" / "gate"): (GATE_REASON, "revert"),
         str(worktree / "src" / "physgate" / "hooks"): (

@@ -71,6 +71,10 @@ WITHHELD_REASON = (
     "configuration names what the stream scan looks for to tell that the held-out tier was read"
 )
 
+#: Given for a write to the hooks' installation, and for a role or baseline session's read of the
+#: package in it, which is a whole copy of the harness.
+HOOK_CODE_REASON = "it is the code the hooks run from"
+
 #: Given for any tool's read or write of the session's hook state directory. The hooks keep there
 #: what the sentinel needs to put a protected path back, their log and, in the api_key mode, the
 #: credential's helper; they read and write it in their own processes, never through a tool.
