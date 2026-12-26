@@ -1119,28 +1119,87 @@ _OPEN_DIRECTORY = 0o700
 _LISTED = 0o500
 
 
+#: The error of a path whose way down holds a link, or something else that is no folder.
+THROUGH_A_LINK = "a part of the path above it is a link or no folder, so nothing was done there"
+
+
+def _set_mode(path: str, mode: int) -> None:
+    """``path``'s mode, set on what stands at the path itself: a link there is never followed.
+
+    macOS sets a mode without following the last part. Linux has no such call: the file is held
+    by a descriptor that follows no link and needs no permission on it, and its mode is set
+    through that descriptor's own name. A link in a part above the last is followed on both, so
+    a caller looks at those first (:func:`_reached_by_folders`).
+
+    Raises:
+        OSError: the mode could not be set, or a link stands at the path.
+    """
+    if os.chmod in os.supports_follow_symlinks:
+        os.chmod(path, mode, follow_symlinks=False)
+        return
+    fd = os.open(path, getattr(os, "O_PATH", os.O_RDONLY) | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        if stat.S_ISLNK(os.fstat(fd).st_mode):
+            raise OSError(errno.ELOOP, "a link stands where a mode was to be set", path)
+        os.chmod(f"/proc/self/fd/{fd}", mode)
+    finally:
+        os.close(fd)
+
+
+def _reached_by_folders(named: str, root: str) -> bool:
+    """Whether every part above ``named`` is a real folder, as far down as anything is there.
+
+    Looked at from the directory held, for a path named relative to it (:class:`_Here`), and
+    from ``root``, itself included, for any other. Below a part that is missing nothing exists.
+    """
+    held = named.startswith("./")
+    current = "." if held else os.path.dirname(root)
+    for part in os.path.dirname(named)[len(current) :].split("/"):
+        if not part:
+            continue
+        current = os.path.join(current, part)
+        try:
+            st = os.lstat(current)
+        except FileNotFoundError:
+            return True
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+    return True
+
+
 class _Directories:
     """The directories one put-back opens to reach what lies in them, and closes again after.
 
     A command can take a directory's permissions away, and a protected directory may have been
     read-only all along. Either stops the put-back of the files in it, so a directory in the way
     is opened for this user, and every recorded directory is given its recorded mode at the end.
+    None is opened, closed or put back through a link above it (:meth:`real`).
     """
 
-    def __init__(self, here: _Here, recorded: dict[str, Entry]) -> None:
-        """``here`` names the paths, and ``recorded`` is every entry under the roots."""
+    def __init__(self, here: _Here, recorded: dict[str, Entry], roots: list[str]) -> None:
+        """``here`` names the paths, and ``recorded`` is every entry under ``roots``."""
         self.here = here
         self.recorded = recorded
+        self.roots = roots
         #: The mode each directory had when it was opened.
         self.was: dict[str, int] = {}
+
+    def real(self, path: str) -> bool:
+        """Whether what is done at ``path`` is done there, and not where a link above it leads."""
+        named = self.here(path)
+        return all(
+            _reached_by_folders(named, self.here(root))
+            for root in self.roots
+            if _beneath_any(path, [root])
+        )
 
     def open(self, path: str) -> bool:
         """Open the directory at ``path``. False for anything else, or where it was opened."""
         st = os.lstat(self.here(path))
-        if not stat.S_ISDIR(st.st_mode) or path in self.was:
+        if not stat.S_ISDIR(st.st_mode) or path in self.was or not self.real(path):
             return False
         self.was[path] = stat.S_IMODE(st.st_mode)
-        os.chmod(self.here(path), self.was[path] | _OPEN_DIRECTORY)
+        _set_mode(self.here(path), self.was[path] | _OPEN_DIRECTORY)
         return True
 
     def reach(self, path: str) -> None:
@@ -1204,8 +1263,12 @@ class _Directories:
                 continue
             with contextlib.suppress(OSError):
                 mode = os.lstat(self.here(path)).st_mode
-                if stat.S_ISDIR(mode) and stat.S_IMODE(mode) != entry.signature[1]:
-                    os.chmod(self.here(path), entry.signature[1])
+                if (
+                    stat.S_ISDIR(mode)
+                    and stat.S_IMODE(mode) != entry.signature[1]
+                    and self.real(path)
+                ):
+                    _set_mode(self.here(path), entry.signature[1])
 
 
 def _restore_entry(
@@ -1218,7 +1281,7 @@ def _restore_entry(
         # Open to this process until everything beneath it is back: :func:`_revert` gives it its
         # recorded mode last.
         os.makedirs(path, exist_ok=True)
-        os.chmod(path, mode | _OPEN_DIRECTORY)
+        _set_mode(path, mode | _OPEN_DIRECTORY)
     elif kind == "file" and entry.digest is not None and (recorded or path) not in sealed:
         # A sealed file has no bytes kept: it stays as it is, and the check after the
         # put-back reports it as not put back.
@@ -1337,7 +1400,7 @@ def _revert(
         return [], []
     recorded = {p: _entry(raw) for p, raw in mine.items()}
     sealed = frozenset(base.get("sealed", ()))
-    directories = _Directories(here, recorded)
+    directories = _Directories(here, recorded, roots)
     current = directories.walk_all(roots, exclude)
     spared = _left_to_the_sandbox(current, mine, spare)
     for path in spared:
@@ -1352,6 +1415,8 @@ def _revert(
         """Put one path back; whether anything was done to it."""
         was, now = recorded.get(path), current.get(path)
         named = here(path)
+        if not directories.real(path):
+            raise OSError(errno.ELOOP, THROUGH_A_LINK, named)
         if now is None:
             directories.reach(path)
             _restore_entry(named, recorded[path], state, sealed, path)
@@ -1372,7 +1437,7 @@ def _revert(
                 # Its bytes are what they were; only its mode can have moved.
                 if now[1] == was.signature[1]:
                     return False
-                os.chmod(named, was.signature[1])
+                _set_mode(named, was.signature[1])
                 return True
             if now[1] == was.signature[1] and file_digest(named) == was.digest:
                 return False
@@ -1392,6 +1457,9 @@ def _revert(
         # decides: what counts is how it was left, so one that has meanwhile gone is no failure.
         for path in changed:
             if any(path.startswith(m.rstrip("/") + "/") for m in moved):
+                continue
+            if path not in current and any(path.startswith(m.rstrip("/") + "/") for m in met):
+                # What it lies in is not back: whatever stands there is not its own folder.
                 continue
             try:
                 if put_back(path):
@@ -1427,7 +1495,8 @@ def _revert(
             base["revert"][path] = [list(after[path]), entry.digest, entry.link]
     if errors is not None:
         errors += [exc for path, exc in met.items() if path in failed]
-    return sorted(set(touched)), sorted(set(failed))
+    # A path that was tried and is still wrong was not put back.
+    return sorted(set(touched) - set(failed)), sorted(set(failed))
 
 
 def _is_as_recorded(path: str, now: Any, entry: Entry) -> bool:
@@ -1921,10 +1990,13 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             return refuse(base["halted"])
         if failure is not None:
             # The record stays as it was, so the next call tries again and is refused as long as
-            # the path is not back; what was put back is on record before this call's refusal.
+            # the path is not back; what was put back, and what was not, is on record before this
+            # call's refusal.
+            show = _namer(config, state.apart, base)
             if put_back:
-                show = _namer(config, state.apart, base)
                 _event(config, hook_input, "put back", [show(p) for p in put_back])
+            if failed:
+                _event(config, hook_input, "unrestorable", [show(p) for p in failed])
             raise failure
         journals_changed, appended = _check_journals(base, state)
         records_changed = _check_records(base)

@@ -267,15 +267,22 @@ class BlobStore:
         return data
 
     def restore(self, path: str, digest: str, mode: int) -> None:
-        """Replace ``path`` with the stored bytes, as a new file with ``mode``."""
+        """Replace ``path`` with the stored bytes, as a new file with ``mode``.
+
+        The copy is made beside it under a name nobody can know before, and only where nothing
+        is at that name: a session can write in the folder of a protected file (its home), and a
+        link it left at a name it knew would be written through by a hook outside the sandbox.
+        """
         parent = os.path.dirname(path)
         os.makedirs(parent, exist_ok=True)
-        tmp = os.path.join(parent, f".{os.path.basename(path)}.sentinel-restore")
         data = self.read(digest)
+        name = f".{os.path.basename(path)}.{os.urandom(8).hex()}.sentinel-restore"
+        tmp = os.path.join(parent, name)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
-            with open(tmp, "wb") as handle:
+            with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.chmod(tmp, mode)
+                os.fchmod(handle.fileno(), mode)
             os.replace(tmp, path)
         except OSError:
             # Left there, the next check would take it for something the session planted.
