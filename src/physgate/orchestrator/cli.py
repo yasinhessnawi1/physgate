@@ -77,6 +77,7 @@ from physgate.orchestrator.events import (
     RunStarted,
     SubtaskPlanned,
     SubtaskRestarted,
+    first_install,
     planned_subtasks,
     read_events,
 )
@@ -106,6 +107,11 @@ from physgate.orchestrator.invocation import (
 )
 from physgate.orchestrator.loop import Loop, escalation_for, refuse_unregistered, require_gate
 from physgate.orchestrator.merge import GitMerger, RunGit, require_nothing_ignored
+from physgate.orchestrator.packages import (
+    InstalledPackage,
+    installed_packages,
+    require_recorded_packages,
+)
 from physgate.orchestrator.plan import set_plan_scale
 from physgate.orchestrator.protocols import Gate, PlanReviewer, Reviewer
 from physgate.orchestrator.queue import (
@@ -578,14 +584,25 @@ def _restart_role(args: argparse.Namespace) -> int:
 
 
 def _replan_caller(
-    environ: Mapping[str, str],
+    environ: Mapping[str, str], run_dir: Path
 ) -> Callable[[RunConfig], Callable[[str, Path, str], Called]]:
-    """What makes a re-plan's one call, its credential read only once every check passed."""
+    """What makes a re-plan's one call, its credential read only once every check passed.
+
+    The call is part of the run in ``run_dir``, so it is held to what a resume is held to: the
+    endpoint, the harness checkout, the binary's bytes and the account the run recorded. Refused
+    before the call's directory is made, so a refusal does not spend the re-plan.
+    """
 
     def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
         # Read only here, once every check before the call passed: a dry run reads none.
         credential = credential_for(config.auth, environ)
         base_url = environ.get("ANTHROPIC_BASE_URL")
+        require_endpoint(config, base_url)
+        require_harness(config, harness_state(_harness_root()))
+        if config.binary is not None:
+            binaries.require_same(config.binary, binaries.measure(claude_binary()))
+        in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
+        require_same_account(config, credential, in_effect=in_effect)
         return lambda prompt, workdir, session_id: invoke(
             prompt,
             config=config,
@@ -674,7 +691,7 @@ def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
     except OSError as exc:
         return _fail("the brief cannot be read", error=str(exc))
 
-    caller = _replan_caller(os.environ)
+    caller = _replan_caller(os.environ, run_dir)
 
     try:
         if not args.dry_run:
@@ -1162,7 +1179,11 @@ def _plan_reviewer(
         msg = "a run that reviews its plan needs its design reviewer, and none is registered"
         raise ReviewerNotRegisteredError(msg)
     checked = ReviewInstall(
-        path=str(install), action=action, seconds=seconds, entries=manifest_entries(install)
+        path=str(install),
+        action=action,
+        seconds=seconds,
+        entries=manifest_entries(install),
+        packages=installed_packages(install),
     )
     return reviewer, checked
 
@@ -1355,6 +1376,24 @@ def _recorded_manifest(run_dir: Path, install: Path) -> str | None:
     return None
 
 
+def _packages_to_record(run_dir: Path, install: Path) -> tuple[InstalledPackage, ...] | None:
+    """The installation's packages, for the run's first installation line; ``None`` after it.
+
+    Where that line already lists them, the installation is held to the list, wherever it lies.
+    A run whose first line lists none was recorded before the list existed: it is held to none,
+    and gains none, since what its earlier sessions ran on is not known.
+
+    Raises:
+        InvocationError: the installation holds other packages than the run recorded.
+    """
+    first = first_install(read_events(run_dir / "events.jsonl"))
+    if first is None:
+        return installed_packages(install)
+    if first.packages is not None:
+        require_recorded_packages(install, installed_packages(install), first.packages)
+    return None
+
+
 def _quarantine_request(args: argparse.Namespace) -> tuple[str, str, str] | None:
     """The operator's ``--quarantine`` as (session id, who, why); who is the OS user."""
     session = getattr(args, "quarantine", None)
@@ -1491,6 +1530,7 @@ def _drive_run(
             in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
             require_same_account(config, credential, in_effect=in_effect)
         install_bin, action, checked_in = _install_bin(install, run_dir)
+        packages = _packages_to_record(run_dir, install)
         finish_move(GitSpecs(run), run_dir)  # a restart a killed process recorded and did not move
         store_root = run_dir / "store"
         keeper = StoreKeeper(run, store_root, assumptions=config.assumptions == "on")
@@ -1560,6 +1600,7 @@ def _drive_run(
                 action=action,
                 seconds=checked_in,
                 entries=manifest_entries(install),
+                packages=packages,
             )
         )
         loop.record.emit(_os_layer_checked(loop.record.envelope(), config, layer))

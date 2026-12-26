@@ -12,6 +12,7 @@ here is the fallback:
   protected root);
 - its packages the ones the lock file names, held to the lock's hashes, never what is newest
   on the day (the project's build backend alone is pinned in the project file, not locked);
+- the packages found in it afterwards held to the lock by name and version (``packages``);
 - made read-only after it is built;
 - and the facts recorded per run: whether its owner is the session's user (then
   the same user can make it writable again), how many files still have a second
@@ -40,6 +41,11 @@ from physgate.orchestrator.exceptions import GitError, InvocationError
 from physgate.orchestrator.git import git
 from physgate.orchestrator.invocation import traffic_settings
 from physgate.orchestrator.managed import SystemManagedFile, TrafficSettings, system_managed_facts
+from physgate.orchestrator.packages import (
+    installed_packages,
+    locked_packages,
+    require_locked_packages,
+)
 from physgate.oslayer.harness_temp import harness_temp_dir
 
 #: Every file the build put in the installation, by path and sha256: the
@@ -100,7 +106,8 @@ def prepare_install(dest: Path, project_root: Path) -> Path:
     Returns the installation's ``physgate`` command.
 
     Raises:
-        InvocationError: ``dest`` already exists, or the installer failed.
+        InvocationError: ``dest`` already exists, the installer failed, or what it put there is
+            not the packages the lock file names.
     """
     if dest.exists():
         msg = "an installation already exists there; a new one goes in a new directory"
@@ -170,7 +177,9 @@ def _build(dest: Path, project_root: Path) -> None:
             if done.returncode != 0:
                 msg = "building the hook installation failed"
                 raise InvocationError(msg, command=" ".join(argv[:3]), stderr=done.stderr[-600:])
+        asked = locked_packages(Path(locked).read_text())
     _require_package_is_source(dest, project_root)
+    require_locked_packages(dest, installed_packages(dest), asked)
     manifest = install_manifest(dest)
     (dest / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1, sort_keys=True))
     write_build_record(dest)

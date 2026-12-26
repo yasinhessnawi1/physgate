@@ -134,7 +134,7 @@ def real_call(
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(decompose, "claude_binary", lambda: FAKE)
         patch.setattr(decompose, "binary_version", lambda binary=None: config.claude_version)
-        patch.setattr(subprocess, "run", ran)
+        patch.setattr(decompose, "run_call", ran)
         patch.setattr(decompose, "traffic_refusal", lambda *a, **k: None)
         patch.setattr(decompose, "drift", lambda *a, **k: None)
         return decompose.call(brief, workdir=workdir, **given)

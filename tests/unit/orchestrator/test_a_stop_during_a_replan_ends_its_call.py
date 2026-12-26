@@ -21,6 +21,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -124,8 +125,9 @@ time.sleep(120)
 """
 
 
-def test_a_replan_call_stopped_at_its_clock_leaves_nothing_of_its_group_running(
-    tmp_path: Path,
+@pytest.mark.parametrize("run", [replan._run, held_call.run_to_end], ids=["re-plan", "one turn"])
+def test_a_call_stopped_at_its_clock_leaves_nothing_of_its_group_running(
+    tmp_path: Path, run: Callable[..., tuple[str, int | None, bool]]
 ) -> None:
     pid_file = tmp_path / "call.pid"
     fake = tmp_path / "fake-claude"
@@ -134,7 +136,7 @@ def test_a_replan_call_stopped_at_its_clock_leaves_nothing_of_its_group_running(
     (tmp_path / "config").mkdir()
     pids: list[int] = []
     try:
-        stdout, code, timed_out = held_call.run_to_end(
+        stdout, code, timed_out = run(
             [str(fake)],
             cwd=tmp_path,
             env={"PATH": "/usr/bin:/bin"},

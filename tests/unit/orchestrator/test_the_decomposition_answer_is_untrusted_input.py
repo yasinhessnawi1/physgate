@@ -215,11 +215,17 @@ def test_a_directory_with_a_git_component_is_refused(module_dir: str) -> None:
     assert any(p.startswith("module 'a' ") and "a .git component" in p for p in found), found
 
 
-@pytest.mark.parametrize(
-    "module_dir", ["modules/.github", "modules/x.git", "modules/git", "modules/.gitkeep/a"]
-)
+@pytest.mark.parametrize("module_dir", ["modules/x.git", "modules/git"])
 def test_a_directory_whose_name_only_holds_git_is_not(module_dir: str) -> None:
     assert plan_problems(plan([module("a", module_dir)]), ["electrical"], BRIEF) == []
+
+
+@pytest.mark.parametrize("module_dir", ["modules/.github", "modules/.gitkeep/a"])
+def test_a_hidden_directory_is_refused_as_hidden_and_not_as_git_s_own(module_dir: str) -> None:
+    # Git would record it; the readers of a run's design files take no hidden name, and would
+    # leave the module out.
+    (found,) = plan_problems(plan([module("a", module_dir)]), ["electrical"], BRIEF)
+    assert "begins with a dot" in found and "a .git component" not in found
 
 
 def test_usage_is_counted_once_per_message_and_garbage_lines_are_skipped() -> None:

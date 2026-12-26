@@ -58,6 +58,7 @@ from physgate.orchestrator.events import (
     TokensUsed,
     read_events,
 )
+from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 
@@ -524,14 +525,22 @@ def test_a_replan_another_command_is_making_now_is_not_taken_as_cut_off(tmp_path
     login = _login_of_another_process(rig)
     endpoint = Endpoint()
     held = os.open(rig.run_dir, os.O_RDONLY | os.O_DIRECTORY)
+    log = (rig.run_dir / "events.jsonl").read_bytes()
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert _command(rig, tmp_path, _ports(rig, endpoint)) == 0
+        with pytest.raises(QueueError, match="a command is driving the run"):
+            # Its drive finds the run as it stands: a drive of its own would be refused.
+            autopilot(
+                _args(rig, tmp_path),
+                lambda _argv: 0,
+                ports=_ports(rig, endpoint),
+                sleep=lambda _s: None,
+            )
         assert login.exists(), "the call reads it still"
     finally:
         os.close(held)
-    ((rule, why),) = _said(rig)
-    assert rule == "restart_refused" and "a command is driving the run" in why
+    # Nothing is written: a line here would have refused the other command's next one.
+    assert (rig.run_dir / "events.jsonl").read_bytes() == log
     assert _restarts(rig) == [] and endpoint.sent == []
 
 

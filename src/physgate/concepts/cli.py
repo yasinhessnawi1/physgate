@@ -449,6 +449,8 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
             credential=held,
             prompt=prompt,
             session_id=session_id,
+            # No run starts from it and it is never asked for again.
+            sketch=True,
         )
 
     bound: MakeCall = make_call
