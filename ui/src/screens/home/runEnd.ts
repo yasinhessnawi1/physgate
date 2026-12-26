@@ -194,7 +194,7 @@ export function runEndWords(end: RunEnd): string {
   const words = endWords(end);
   return held.length === 0
     ? words
-    : `${words} · ${countOf(held.length, "unapproved module")}: ${held.join(", ")}`;
+    : `${words} · ${countOf(held.length, "unapproved module")}: ${held.map((id) => id.replace(/-[0-9a-f]{6}$/, "")).join(", ")}`;
 }
 
 function endWords(end: RunEnd): string {

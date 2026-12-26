@@ -96,7 +96,7 @@ describe("the end of a run that holds an unapproved module", () => {
         "review did not pass; no person decided that.",
     );
     expect(standingOf(DONE, end).word).toBe("Complete, 1 unapproved");
-    expect(runEndWords(end)).toBe(`Complete · 1 unapproved module: ${HELD}`);
+    expect(runEndWords(end)).toBe("Complete · 1 unapproved module: s2");
   });
 
   it("names it where every task merged and no module declares completion", () => {

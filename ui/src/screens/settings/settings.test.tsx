@@ -658,6 +658,21 @@ describe("System, as the run recorded it", () => {
     expect(pairs(host).length).toBeGreaterThan(0);
   });
 
+  it("shows the plan review's own effort and limit only where the run records them", async () => {
+    const own = { plan_review_effort: "medium", plan_review_max_output_tokens: 8000 };
+    const host = await open(routes({ "/api/runs/0/run-b/config": json(config(own)) }));
+    const system = section(host, "System, as the run recorded it");
+    expect(text(fact(system, "effort"))).toContain("High");
+    expect(text(fact(system, "plan-review-effort"))).toContain("Medium");
+    expect(text(fact(system, "plan-review-max-output-tokens"))).toContain("8000");
+  });
+
+  it("shows no row of the plan review's own where the run records none", async () => {
+    const host = await open(routes({ "/api/runs/0/run-b/config": json(config()) }));
+    const system = section(host, "System, as the run recorded it");
+    expect(system.querySelector('[data-field^="plan-review-"]')).toBeNull();
+  });
+
   it("a field the run did not record reads so, and is never filled from the catalogue", async () => {
     const answer = config();
     const recorded = answer.config as Record<string, unknown>;
