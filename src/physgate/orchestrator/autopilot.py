@@ -25,11 +25,15 @@ is let finish first, so nothing is left half written. Inside a drive, or a resta
 re-plan call, the signal is the step's own to handle, as it is for the command a person runs:
 its sessions are stopped and their credentials removed before it ends. Whatever ends the command,
 no credential file of a call it made is left (the sweep the next command on a killed run makes).
-It says why it stopped, and after how many drives, on one line of standard error and of
+It says why it stopped, and how many drives it began, on one line of standard error and of
 :data:`STOPS_FILE` in the run's directory: ``ended``, ``resume_failed`` (at level 5),
 ``drives_spent`` or the signal's name. A signal during a drive ends the process in that drive's
 own handler, so no line is written for it then. Nothing is written to the run's record for a
 stop, so a run at level 4 is recorded as it was.
+
+A run has one driver. Each line the command writes itself is written under the run directory's
+lock, as a restart's are (:func:`_alone`): where another command drives the run by then, nothing
+is written, and the command ends with that said.
 
 A re-plan's call is made once per restart, never again. A command that ended before the restart
 the call was for, or a call the harness refused once it had ended, does not cost the module that
@@ -71,13 +75,15 @@ from physgate.orchestrator.events import (
     Event,
     FindsRechecked,
     RestartReplanned,
+    Resumed,
     RuleApplied,
     read_events,
 )
-from physgate.orchestrator.exceptions import OrchestratorError
+from physgate.orchestrator.exceptions import OrchestratorError, QueueError
 from physgate.orchestrator.find import FIND_DIR, is_find_path, last_readings, rechecked
 from physgate.orchestrator.git import git, git_blob
 from physgate.orchestrator.ports import MaterialCheck
+from physgate.orchestrator.queue import _undriven
 from physgate.orchestrator.record import RunRecord
 from physgate.orchestrator.replan import (
     Called,
@@ -93,6 +99,7 @@ from physgate.orchestrator.replan import (
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.orchestrator.stop_signals import (
+    DRIVER_WAIT_S,
     STOP_SIGNALS,
     on_stop_signals,
     remove_left_credentials,
@@ -109,8 +116,8 @@ RESTART_NOTE = (
 #: The change it writes in their place where the restart issues no answer. No longer than the
 #: other: a specification at its size limit then restarts with either.
 UNCHANGED_NOTE = (
-    "Restarted by the level 5 rule: every attempt of this module was rejected. Its specification "
-    "is unchanged: no re-plan's answer was used."
+    "Restarted by the level 5 rule: this module ended without a merge. Its specification is "
+    "unchanged: no re-plan's answer was used."
 )
 #: The most drives one command makes where ``--max-drives`` names none.
 MAX_DRIVES = 1_000
@@ -119,6 +126,9 @@ MAX_DRIVES = 1_000
 STOPS_FILE = "autopilot-stops.jsonl"
 #: How long a drive that waits for the usage limit is waited for where its record names no reset.
 UNNAMED_RESET_WAIT_S = 300
+
+#: How often the run directory's lock is asked for again while another command holds it.
+_LOCK_WAIT_S = 0.05
 
 _T = TypeVar("_T")
 
@@ -148,6 +158,39 @@ class _Stopped(BaseException):  # noqa: N818 - a stop, not an error: never caugh
         self.signum = signum
 
 
+@contextlib.contextmanager
+def _alone(run_dir: Path) -> Iterator[None]:
+    """Inside, no other command drives the run: its directory's lock is held here.
+
+    Asked for as long as a driving command asks (:data:`DRIVER_WAIT_S`), so a look or a sweep of
+    another command's does not end this one. Never asked for inside itself: the kernel refuses it.
+
+    Raises:
+        QueueError: a command drives the run; nothing was written.
+    """
+    deadline = time.monotonic() + DRIVER_WAIT_S
+    while True:
+        held = _undriven(run_dir, "autopilot writes nothing and stops")
+        try:
+            held.__enter__()
+        except QueueError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(_LOCK_WAIT_S)
+        else:
+            break
+    try:
+        yield
+    finally:
+        held.__exit__(None, None, None)
+
+
+def _write(run_dir: Path, fields: dict[str, object]) -> RuleApplied:
+    """One line of a rule's, written while no other command drives the run."""
+    with _alone(run_dir):
+        return _emit(run_dir)(fields)
+
+
 def _emit(run_dir: Path) -> Callable[[dict[str, object]], RuleApplied]:
     def emit(fields: dict[str, object]) -> RuleApplied:
         record = RunRecord(load_run_config(run_dir / "run.json"), run_dir)
@@ -161,11 +204,42 @@ def _emit(run_dir: Path) -> Callable[[dict[str, object]], RuleApplied]:
     return emit
 
 
+def _resumes(run_dir: Path) -> int:
+    """How many times the run's log says it was resumed; none where it cannot be read."""
+    try:
+        return sum(isinstance(e, Resumed) for e in read_events(run_dir / "events.jsonl"))
+    except (OSError, OrchestratorError):
+        return 0
+
+
+def without_replaced_word(rest: Sequence[str]) -> list[str]:
+    """``resume``'s arguments without ``--credential-replaced``, however short it was written.
+
+    The parser takes any beginning of an option that is no other option's, and ``--cr`` is the
+    shortest of this one.
+    """
+    return [
+        one
+        for one in rest
+        if not (one.startswith("--cr") and "--credential-replaced".startswith(one))
+    ]
+
+
 def _run_once(
     main: Callable[[Sequence[str]], int], argv: Sequence[str], run_dir: Path
 ) -> Callable[[], autonomy.Driven]:
+    """One drive of ``resume`` with ``argv``, each time it is called.
+
+    A person's word that a refused credential was replaced is of one resume. Once a drive has
+    resumed the run it is given no more: ``resume`` refuses it for a run that is not halted on
+    one, which would end the command at its second drive. Until then it stays, so a word given
+    wrongly is still refused.
+    """
+    before = _resumes(run_dir)
+
     def once() -> autonomy.Driven:
-        code = main(["resume", *argv])
+        taken = _resumes(run_dir) > before
+        code = main(["resume", *(without_replaced_word(argv) if taken else argv)])
         if code != EXIT_WAITING_FOR_LIMIT:
             return autonomy.Driven(code)
         waiting = limit_wait(run_dir, utc_now(), limit_reset=False)
@@ -198,7 +272,15 @@ def recheck_finds(run_dir: Path, target: Path, since: Path | None = None) -> Fin
     ``since`` (an earlier evaluation run of the same brief), so each run monitors the finds
     the last one made. Written where the branch moved since the last reading, or where none was
     written yet and a record is there to read; ``None`` where nothing was written.
+
+    Raises:
+        QueueError: another command drives the run, whose log this may not write.
     """
+    with _alone(run_dir):
+        return _recheck_finds(run_dir, target, since)
+
+
+def _recheck_finds(run_dir: Path, target: Path, since: Path | None) -> FindsRechecked | None:
     events = read_events(run_dir / "events.jsonl")
     state = replay(events)
     head = state.run_head
@@ -258,8 +340,10 @@ def _decide(
     run_dir: Path, sheet: autonomy.PartsSheet | None = None
 ) -> Callable[[], list[RuleApplied]]:
     def decide() -> list[RuleApplied]:
-        state = replay(read_events(run_dir / "events.jsonl"))
-        return autonomy.decide_open_items(run_dir, state, _emit(run_dir), sheet)
+        # One hold over the lines and the decisions: neither is written beside another driver.
+        with _alone(run_dir):
+            state = replay(read_events(run_dir / "events.jsonl"))
+            return autonomy.decide_open_items(run_dir, state, _emit(run_dir), sheet)
 
     return decide
 
@@ -378,16 +462,17 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
                 said = restart_one(state, events, subtask_id)
             except OrchestratorError as exc:
                 # Refused: said on a line of its own, which no count takes as a rule applied.
-                _emit(run_dir)(
+                _write(
+                    run_dir,
                     {
                         "rule": "restart_refused",
                         "subtask_id": subtask_id,
                         "detail": f"the restart was refused: {exc}"[:900],
-                    }
+                    },
                 )
                 continue
             # Written once the restart is taken: a line names only a restart that was made.
-            _emit(run_dir)({"rule": "restart_replan", "subtask_id": subtask_id, "detail": said})
+            _write(run_dir, {"rule": "restart_replan", "subtask_id": subtask_id, "detail": said})
             done.append(subtask_id)
         return done
 
@@ -395,7 +480,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
 
 
 def _resumed(run_dir: Path) -> None:
-    _emit(run_dir)({"rule": "limit_resumed", "detail": "the run resumed at the account's reset"})
+    _write(run_dir, {"rule": "limit_resumed", "detail": "the run resumed at the account's reset"})
 
 
 class _Guard:
@@ -514,9 +599,14 @@ def autopilot(
     since = getattr(args, "finds_since", None)
     drive_once = _run_once(main, ["--run-dir", str(run_dir), *rest], run_dir)
 
+    begun = 0
+
     def once() -> autonomy.Driven:
+        nonlocal begun
+        begun += 1
         ended = drive_once()
-        if level5:
+        # A resume that failed is followed by no write of this command's.
+        if level5 and ended.code != autonomy.EXIT_RESUME_FAILED:
             # Every drive of an evaluation run at level 5 reads its find records again.
             try:
                 guard.step(lambda: recheck_finds(run_dir, args.target.resolve(), since))()
@@ -542,11 +632,11 @@ def autopilot(
             )
     except _Stopped as stop:
         code = 128 + stop.signum
-        said.append((str(stop), 0))
+        said.append((str(stop), begun))
     finally:
         # Whatever ended the command: no credential file of a call it made is left behind.
         remove_held_secrets()
         remove_left_credentials(run_dir)
-        reason, drives = said[-1] if said else ("raised", 0)
+        reason, drives = said[-1] if said else ("raised", begun)
         _say(run_dir, reason, drives, code)
     return code
