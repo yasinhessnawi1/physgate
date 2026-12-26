@@ -1140,8 +1140,8 @@ def test_a_root_that_cannot_even_be_walked_keeps_no_other_root_from_it(
     planted.write_text("x\n")
     signatures = sentinel._Here.signatures
 
-    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], list[str]], object]:
-        def walk(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
+    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], dict[str, list[str]]], object]:
+        def walk(here: sentinel._Here, roots: list[str], exclude: dict[str, list[str]]) -> object:
             if any(path.startswith(str(lost)) for path in roots):
                 raise OSError(5, "Input/output error")
             return signatures(here, roots, exclude)
