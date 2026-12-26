@@ -157,8 +157,10 @@ without calling the Write tool. So the shell is covered twice.
    carrying a flag that writes (`git diff --output`, `find -fprint`, `tree -o`,
    `rg --pre`, …), run together with others (`tree -ao`) or shortened
    (`file --comp`) too, is a writer. `less`, and `more`, which is the same
-   program on macOS, is a reader only with a short list of options. It is deliberately coarse, because a
-   shell cannot be modelled completely.
+   program on macOS, is no reader near a protected path, and is given no option with
+   an `o` in it anywhere: it can write a log file by one. `cat`, `head`, `tail` and
+   `sed -n` show the same. The rule is deliberately coarse, because a shell cannot
+   be modelled completely.
 2. **After the call, and before the next one**, the sentinel compares every
    protected path's `lstat` signature (type, mode, device, inode, size,
    modification and change time, link count) with the record it took at the
@@ -201,12 +203,26 @@ working directory is not absolute is refused. A test puts every such construct
 through each shell installed and holds the layer to checking every word the
 shell produces. A command line is read twice, and what either reading finds is judged: once ending a
 string or a substitution at the first character that could end it, and once by the
-shell's own rules for comments, here-documents and `case` inside one. So what the shell
-runs from inside a double-quoted string (backticks as well as `$(…)`) or an arithmetic
-expansion is parsed as the command it is, and a line that bash and zsh split in
-different places is refused. A test with fixed seeds has each installed shell run random
-lines and holds the reading to seeing every command that ran; it shows no more than the
-shapes it makes. A `&` after a
+shell's own rules. The second reading refuses the rare forms that shells split in
+different ways, or that this reader would need long rules for:
+
+- backticks inside double quotes (`$(…)` does the same there);
+- a comment or a `case` inside a substitution;
+- `$'…'` inside `${…}`, and `$$` directly before a quote;
+- a substitution with no command in it;
+- an unquoted `(` among a command's words, as in `ls !(a)`. An array's assignment, a
+  function's `()`, a group, `[[ ]]`, `(( ))` and a pattern of `case` keep theirs;
+- a `#` inside a pattern of `case` or a `[[ ]]`;
+- a `case` whose `in` is on another line, and a `{` with no space after it;
+- in `$((…))` and `((…))`: a single quote, half a pair of square brackets, a line break,
+  a `;`, a backslash or a comment.
+
+What the shell runs from inside a double-quoted string or an arithmetic expansion is
+otherwise parsed as the command it is. A test with fixed seeds has each installed shell
+run random lines and holds the reading to seeing every command that ran; it shows no
+more than the shapes it makes. Any command that names a `GIT_CONFIG` variable is
+refused, unless it only reads; a name put together while the command runs
+(`export "$A$B=…"`) is not seen. A `&` after a
 `( … )` sends that whole group to the background, `coproc` is a background job,
 and zsh's `>! file` writes `file`. A quoted `$` is a literal character, a word whose written
 prefix is already inside a root is judged by that prefix, a variable that could
