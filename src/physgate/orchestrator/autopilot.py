@@ -33,7 +33,8 @@ stop, so a run at level 4 is recorded as it was.
 
 A run has one driver. Each line the command writes itself is written under the run directory's
 lock, as a restart's are (:func:`_alone`): where another command drives the run by then, nothing
-is written, and the command ends with that said.
+is written to the run's record, and the command ends with that said. The line of
+:data:`STOPS_FILE` is no part of that record, and is written without the lock.
 
 A re-plan's call is made once per restart, never again. A command that ended before the restart
 the call was for, or a call the harness refused once it had ended, does not cost the module that
@@ -170,7 +171,7 @@ def _alone(run_dir: Path) -> Iterator[None]:
     """
     deadline = time.monotonic() + DRIVER_WAIT_S
     while True:
-        held = _undriven(run_dir, "autopilot writes nothing and stops")
+        held = _undriven(run_dir, "autopilot writes nothing to the run's record and stops")
         try:
             held.__enter__()
         except QueueError:

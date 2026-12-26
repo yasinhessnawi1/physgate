@@ -144,7 +144,7 @@ def test_a_restart_s_own_line_is_not_written_beside_another_driver(
             restart()
         except QueueError as exc:
             said = str(exc)
-    assert "autopilot writes nothing and stops" in said
+    assert "autopilot writes nothing to the run's record and stops" in said
     assert log.read_bytes() == before and endpoint.sent == []
     # And written once nothing else drives the run.
     restart()
