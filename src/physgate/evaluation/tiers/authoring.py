@@ -146,8 +146,8 @@ The metrics the scorer computes on it, each with the unit every bound on it is w
 {metrics}
   - actuator_peak, in the unit of actuator_limit: the largest magnitude of the controller's
     output while the loop answers the reference step, over the settling_time horizon. The
-    scorer follows the loop's fastest poles, so a kick that even time samples step over still
-    counts, and an output too fast to follow fails;
+    scorer follows the loop's fastest poles, so a kick that even time samples step over
+    still counts, and an output too fast to follow fails;
 Every task bounds settling_time: the scorer simulates for twenty times its upper bound.
 
 The answer, a controller C(s) = K * N(s) / D(s), is the file {answer}:
