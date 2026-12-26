@@ -302,7 +302,7 @@ GUIDE_IMPORTS = {
     "physgate.build.guide.hazards",
     "physgate.build.guide.looked", "physgate.build.guide.plugs", "physgate.build.guide.power",
     "physgate.build.guide.said", "physgate.build.guide.schema", "physgate.build.guide.solids",
-    "physgate.build.guide.source", "physgate.build.guide.stops",
+    "physgate.build.guide.shafts", "physgate.build.guide.source", "physgate.build.guide.stops",
     "physgate.build.guide.warnings", "physgate.build.guide.words",
     "physgate.build.models3d.glb", "physgate.build.models3d.record",
 }  # fmt: skip
@@ -315,7 +315,7 @@ REACHES = {
 GUIDE_RULES = (
     "aside.py", "schema.py", "solids.py", "stops.py", "warnings.py", "hazards.py",
     "cutting.py", "check.py", "folder.py", "looked.py", "plugs.py", "power.py",
-    "progress.py", "said.py", "source.py", "words.py",
+    "progress.py", "said.py", "shafts.py", "source.py", "words.py",
 )  # fmt: skip
 
 
