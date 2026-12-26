@@ -53,7 +53,7 @@ class Client:
     def __init__(self, argv: list[str], home: Path) -> None:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "MPLBACKEND": "Agg"}
         self.process = subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, cwd=home
         )
         self.n = 0
         assert self.request("initialize", OPENING)["result"]["serverInfo"]["version"] == "1"
@@ -137,6 +137,10 @@ def test_a_sampled_integrator_s_margins_are_those_of_its_closed_form(control: Cl
     assert answer["gain_crossover_frequency"]["value"] == pytest.approx(200 * half, rel=1e-9)
     assert answer["closed_loop"].startswith("stable")
     assert answer["not_read_between"] == [] and answer["library_warnings"] == []
+    # A crossover a hundred thousandth of a radian a sample is found as well as a quick one.
+    slow = control.call("margins", system=_tf([1e-5], [1, -1], 0.01))
+    assert slow["gain_crossover_frequency"]["value"] == pytest.approx(1e-3, rel=1e-6)
+    assert slow["phase_margin"]["value"] == pytest.approx(90, abs=1e-3)
     # Nothing it answers is infinite past the gain margin either, and it says what that means.
     past = control.call("margins", system=_tf([2.02], [1, -1], 0.01))
     assert past["gain_margin"]["value"] == pytest.approx(1 / 1.01, rel=1e-9)
@@ -171,10 +175,10 @@ def test_a_jump_across_the_axis_is_no_margin_and_a_narrow_peak_s_crossings_are_f
     control: Client,
 ) -> None:
     # A pole on the unit circle at 1 rad a sample: the phase jumps there, with no crossing.
-    ringing = control.call("margins", system=_tf([0.01, 0], [1, -2 * math.cos(1), 1], 1.0))
-    assert all(
-        abs(found["frequency"]["value"] - 1) > 0.05 for found in ringing["every_gain_margin"]
-    ), ringing
+    for gain in (0.01, -0.01):
+        ringing = control.call("margins", system=_tf([gain], [1, -2 * math.cos(1), 1], 1.0))
+        at = [found["frequency"]["value"] for found in ringing["every_gain_margin"]]
+        assert all(abs(frequency - 1) > 0.05 for frequency in at), (gain, at)
     # Nearly on it, a peak a millionth of a radian wide that alone rises above one.
     radius = 1 - 1e-6
     narrow = control.call(
