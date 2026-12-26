@@ -522,7 +522,7 @@ def status(context: Context, params: Mapping[str, str]) -> Response:
             # Whether an escalated end is for those sign-offs alone: false where the integration
             # call failed and its item is open to a person as well.
             "ends_on_sign_offs_alone": state.ends_on_sign_offs_alone(),
-            # Whether it ended for the failed gate with nothing open that can act: it waits on no one.
+            # Whether it ended for the failed gate with nothing open that can act: it waits on none.
             "ended_on_failed_gate": ended_on_failed_gate(state),
             "waiting": [s for s in state.order if state.subtasks[s].status == "waiting"],
             # Each subtask that never ran, or whose ordered retry never ran, where the run ended as
