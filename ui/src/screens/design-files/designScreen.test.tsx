@@ -570,6 +570,7 @@ describe("a tip beside a step", () => {
       tip: { id: "key_all_in", text: TIP, source: { kind: "written_after_the_run_by_code" } },
       stops,
     });
+    Object.assign(guide.guide, { wording: "with_tips" });
     return guide;
   };
   const tips = () => [...box.querySelectorAll(".pg-guide-tip")].map((one) => one.textContent);
@@ -578,6 +579,9 @@ describe("a tip beside a step", () => {
     answers[`${BASE}/build-guide`] = [200, withTip(false)];
     await open("&section=assemble&step=4");
     expect(tips()).toEqual([`Tip: ${TIP}`]);
+    // All else of the step is as in a guide without tips.
+    expect(text()).toContain(served2.guide.assembly[3]?.title);
+    expect(box.querySelector(".pg-guide-know")).not.toBeNull();
     expect(box.querySelector(".pg-guide-warning .pg-guide-tip")).toBeNull();
     expect(box.querySelector(".pg-guide-tip [data-icon]")).toBeNull();
     expect(text()).not.toContain("key_all_in");

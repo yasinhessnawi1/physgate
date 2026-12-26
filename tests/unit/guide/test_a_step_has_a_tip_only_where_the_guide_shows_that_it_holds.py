@@ -6,6 +6,7 @@ fails here. The checker works the tips out again, and a guide of an earlier word
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -16,8 +17,10 @@ import pytest
 import test_the_design_says_which_screw_holds_what_and_an_ai_only_when as cart
 import whole_run_rig as whole
 from guide_writer_rig import only
+from pydantic import ValidationError
 from test_a_whole_guide_is_written_in_sections_and_placed_in_one_move import _attempt, _good
 from test_what_the_design_records_of_a_joint_reaches_the_reader import _held
+from ui_guide_rig import first_guide_data
 
 from physgate.build.guide import tips as tips_module
 from physgate.build.guide.cutting import cuts
@@ -116,6 +119,7 @@ def _lines(how: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(one for line in how if (one := line.format(**filled)))
 
 
+STIFF = "As you do the next line, feel how hard each screw turns while it still turns freely."
 LID = "Take the 2 screws M3 × 6. They fasten the lid to the {}."
 
 
@@ -175,6 +179,15 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
         (_step(LID.format("deck"), *_lines(NUT), brings="lock*2"), {
             "lock_nut_stiff", "spanner_flat"}),
         (_step(LID.format("deck"), *_lines(NUT), brings="nut*2"), {"nut_crooked", "spanner_flat"}),
+        # Nor is a nut on a screw that is stiff from the start, or that may be.
+        (
+            _step(LID.format("deck"), *_lines(NUT), STIFF, brings="nut*2"),
+            {"spanner_flat"},
+        ),
+        (
+            _step(LID.format("deck"), *_lines(NUT), "Turn each nut back a turn.", brings="nut*2"),
+            {"spanner_flat"},
+        ),
         # Which of the two gets stiff is not said, so nothing is.
         (_step(LID.format("deck"), *_lines(NUT), brings="nut lock"), {"spanner_flat"}),
         # In a pocket no spanner is used, and no nut is turned onto a screw.
@@ -294,6 +307,16 @@ def test_a_guide_of_an_earlier_wording_has_no_tip_and_needs_none(wording: str) -
     ]
 
 
+def test_a_guide_in_the_first_version_of_the_layout_has_no_tip() -> None:
+    data = first_guide_data()
+    Guide.model_validate_json(json.dumps(data))
+    data["assembly"][0]["tip"] = {
+        "source": {"kind": "written_after_the_run_by_code"}, "id": TIPS[0].id, "text": TIPS[0].text,
+    }  # fmt: skip
+    with pytest.raises(ValidationError, match=r"a guide of the first version has no .*\btip\b"):
+        Guide.model_validate_json(json.dumps(data))
+
+
 # -- the writer's own steps ----------------------------------------------------------------------
 
 
@@ -319,8 +342,9 @@ def test_the_words_a_condition_asks_for_are_those_the_writer_has(form: str, tip:
     for torque in (None, Torque(value=0.1, above=False)):
         said = made(Making((replace(joint, torque=torque),)), bench)
         assert tip in _holding(_step(*said.lines, brings="lock"))
-    stiff = made(Making((replace(joint, torque=Torque(value=0.1, above=True)),)), bench)
-    assert ("screw_crooked" in _holding(_step(*stiff.lines))) is False
+    stiff = made(Making((replace(joint, back=None, torque=Torque(value=0.1, above=True)),)), bench)
+    assert STIFF in stiff.lines
+    assert not {"screw_crooked", "nut_crooked"} & _holding(_step(*stiff.lines, brings="nut"))
 
 
 def test_a_whole_guide_is_stored_with_its_tips_and_read_back_only_with_them(

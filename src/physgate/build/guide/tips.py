@@ -160,6 +160,14 @@ def _nut(kind: str) -> Callable[[Shown], bool]:
     return holds
 
 
+def _plain_nut(shown: Shown) -> bool:
+    """Plain nuts are turned onto screws that are not stiff by themselves.
+
+    Where a nut is turned back in the end, the lines do not say whether its screw is.
+    """
+    return _nut("nut")(shown) and not shown.says(_STIFF) and not shown.says(_TURNED_BACK)
+
+
 def _printed_with_a_hole(shown: Shown) -> bool:
     """The step brings a printed part that a screw goes through or into."""
     printed = [one for one, _ in shown.brings if one.role == "printed"]
@@ -243,7 +251,7 @@ TIPS: tuple[Listed, ...] = (
         "nut_crooked",
         "If a nut is stiff from its first turn, take it off and start it again: it may sit "
         "crooked.",
-        _nut("nut"),
+        _plain_nut,
         _SCREWS,
     ),
     Listed(
