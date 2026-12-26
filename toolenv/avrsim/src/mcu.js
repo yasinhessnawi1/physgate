@@ -273,23 +273,45 @@ const RESPONSE_CYCLES_MISSING = 2;
  *   sending a 1 (an address or data bit, or a NOT ACK) loses arbitration, status 0x38 ("Arbitration
  *   lost in SLA+W or data bytes" / "in SLA+R or NOT ACK bit"), while a 0 sent or an ACK reads back
  *   as itself. The loss is reported when the byte's nine bit periods are over.
+ * - A START asked for while SDA is held low, or while a STOP is still being sent, is kept and sent
+ *   when the bus is free ("TWCR", TWSTA: "if the bus is not free, the TWI waits until a STOP
+ *   condition is detected, and then generates a new START condition"; SDA let go with SCL high is
+ *   one). A STOP and a START asked for in one write are sent in that order ("Transmission Modes",
+ *   the status tables' rows with STA and STO both one).
+ * - A data byte written after a NOT ACK is sent like any other ("Master Transmitter Mode", status
+ *   0x20 and 0x30: "Data byte will be transmitted and ACK or NOT ACK will be received").
+ * - A bus step above 400 kHz, the most the part's interface and the bus are specified for
+ *   ("2-wire Serial Interface Characteristics", f_SCL), is reported (`i2c_clock`): it runs, and
+ *   whether the board's would is not shown.
  */
+const TWI_MAX_HZ = 400_000;
 class TimedTWI extends AVRTWI {
-  constructor(cpu, bus, onTransfer) {
+  constructor(cpu, bus, onTransfer, report) {
     super(cpu, TWI, FREQUENCY_HZ);
     this.TWI.constant = true;
     cpu.data[REG.TWCR] = 0; // avr8js sets TWINT at construction; the part's TWCR resets to 0
     this.bus = bus;
     this.onTransfer = onTransfer;
+    this.report = report;
     this.pending = null;
     this.stepFrom = 0;
+    this.stopping = false; // from the write that asks for a STOP until it has been sent
+    this.startNext = false; // a START to send once that STOP has been
     const twi = this;
     const enabled = () => !!(cpu.data[REG.TWCR] & 0x04);
     const held = () => !!(twi.bus.held && twi.bus.held());
     this.eventHandler = {
       start(repeated) {
         if (!enabled()) return;
-        twi.later(1, () => (twi.bus.start(repeated) ? twi.completeStart() : null));
+        const attempt = () => {
+          if (!twi.bus.start(repeated)) {
+            twi.stepFrom = twi.cpu.cycles;
+            twi.later(1, attempt); // SDA held: the START waits, TWSTA set
+            return;
+          }
+          twi.completeStart();
+        };
+        twi.later(1, attempt);
       },
       stop() {
         if (!enabled()) return;
@@ -334,9 +356,28 @@ class TimedTWI extends AVRTWI {
     const write = cpu.writeHooks[REG.TWCR];
     cpu.writeHooks[REG.TWCR] = (value, old, addr, mask) => {
       if (!(value & 0x04)) this.abort();
+      const begins = (value & 0x84) === 0x84;
+      if (this.stopping) {
+        // Nothing but a START can follow, and it waits for the STOP; the flag is already clear.
+        if (!(value & 0x20)) this.startNext = false;
+        else if (begins) this.startNext = true;
+        write(value & ~0x80, old, addr, mask);
+        cpu.data[REG.TWCR] = value & ~0x80;
+        return true;
+      }
       if (value & 0x80) this.stepFrom = cpu.cycles;
-      if (!write(value, old, addr, mask)) cpu.data[REG.TWCR] = value & ~0x80;
+      const idle = begins && !this.busy;
+      const { status } = this;
+      this.stopping = idle && !!(value & 0x10);
+      this.startNext = this.stopping && !!(value & 0x20);
+      // avr8js looks at TWSTA first: with both asked for it is given the STOP alone.
+      write(this.startNext ? value & ~0x20 : value, old, addr, mask);
+      cpu.data[REG.TWCR] = value & ~0x80;
       if (!(value & 0x80) && old & 0x80) cpu.data[REG.TWCR] |= 0x80;
+      if (idle && !(value & 0x30) && (status === 0x20 || status === 0x30)) {
+        this.busy = true;
+        this.eventHandler.writeByte(cpu.data[REG.TWDR]);
+      }
       return true;
     };
     cpu.writeHooks[REG.TWSR] = (value, old) => {
@@ -353,6 +394,7 @@ class TimedTWI extends AVRTWI {
   /** Run `step` `bits` SCL periods after the TWCR write that began it (avr8js hands the step on
    * one cycle after that write). */
   later(bits, step) {
+    if (FREQUENCY_HZ / this.cyclesPerBit > TWI_MAX_HZ) this.report('i2c_clock');
     const run = () => {
       this.pending = null;
       step();
@@ -372,13 +414,21 @@ class TimedTWI extends AVRTWI {
     if (this.pending) this.cpu.clearClockEvent(this.pending);
     this.pending = null;
     this.busy = false;
+    this.stopping = false;
+    this.startNext = false;
     this.cpu.data[REG.TWSR] = (this.cpu.data[REG.TWSR] & 0x07) | 0xf8;
   }
 
   completeStop() {
     this.busy = false;
+    this.stopping = false;
     this.cpu.data[REG.TWCR] &= ~0x10; // TWSTO is cleared when the STOP has been sent
     this.cpu.data[REG.TWSR] = (this.cpu.data[REG.TWSR] & 0x07) | 0xf8; // no relevant state
+    if (!this.startNext) return;
+    this.startNext = false;
+    this.busy = true;
+    this.stepFrom = this.cpu.cycles;
+    this.eventHandler.start(false);
   }
 }
 
@@ -679,19 +729,21 @@ export class ATmega32U4 {
     for (const [letter, config] of Object.entries(PORT_CONFIGS)) {
       this.ports[letter] = new AVRIOPort(cpu, config);
     }
+    completePinInterrupts(cpu, this.ports.B.PCINT);
     this.timer0 = new AVRTimer(cpu, TIMER0);
     this.timer1 = new AVRTimer(cpu, TIMER1);
     this.timer3 = new AVRTimer(cpu, TIMER3);
     for (const timer of [this.timer0, this.timer1, this.timer3]) completeTimer(cpu, timer);
     this.usart1 = new AVRUSART(cpu, USART1, FREQUENCY_HZ);
-    this.twi = new TimedTWI(cpu, options.bus, options.onTransfer ?? (() => {}));
+    completeUsart(cpu, this.usart1);
+    const unmodelled = options.onUnmodelled ?? (() => {});
+    this.twi = new TimedTWI(cpu, options.bus, options.onTransfer ?? (() => {}), unmodelled);
     cpu.data[REG.TWAR] = 0xfe; // address 0x7F, general call off, at reset
     this.adcInputs = adcChannels(options.analogChannels ?? BATTERY_CHANNELS);
     this.adc = new AVRADC(cpu, { ...ADC, muxChannels: this.adcInputs });
     if ('now' in options.eeprom) options.eeprom.now = () => cpu.cycles;
     this.eeprom = new AVREEPROM(cpu, options.eeprom, EEPROM);
     this.watchdog = new Watchdog(this);
-    const unmodelled = options.onUnmodelled ?? (() => {});
     const end = options.onEvidenceEnd ?? (() => {});
     this.usb = new Usb(this, { sof: !!options.sof, report: unmodelled });
     this.guardAdc(unmodelled, end);
@@ -753,11 +805,15 @@ export class ATmega32U4 {
    * reference AVCC, and a start with the ADC disabled an interrupt flag the part never sets. A
    * conversion the model has no value for ends the evidence instead of starting; a clock outside
    * 50 to 200 kHz, at which the part does not resolve the 10 bits it is read as, is reported.
+   * ADIF is cleared by a one written to it, with the interrupt it holds, and kept by a zero
+   * (datasheet "ADCSRA"); avr8js stores the written bit.
    */
   guardAdc(report, end) {
     const { cpu } = this;
     const start = cpu.writeHooks[REG.ADCSRA];
-    cpu.writeHooks[REG.ADCSRA] = (value, old, address, mask) => {
+    cpu.writeHooks[REG.ADCSRA] = (written, old, address, mask) => {
+      if (written & 0x10) cpu.clearInterrupt(this.adc.ADC);
+      const value = (written & ~0x10) | (written & 0x10 ? 0 : old & 0x10);
       if (value & 0x40 && !this.adc.converting) {
         const mux = (cpu.data[REG.ADMUX] & 0x1f) | (cpu.data[REG.ADCSRB] & 0x20);
         const refs = cpu.data[REG.ADMUX] >> 6;
@@ -775,7 +831,9 @@ export class ATmega32U4 {
         const clock = FREQUENCY_HZ / divisor;
         if (clock > ADC_CLOCK_HZ.max || clock < ADC_CLOCK_HZ.min) report('adc_clock');
       }
-      return start(value, old, address, mask);
+      start(value, old, address, mask);
+      cpu.data[REG.ADCSRA] = value;
+      return true;
     };
   }
 
@@ -824,15 +882,85 @@ export function observeWrite(cpu, address, observe) {
 }
 
 /**
+ * A write to a register of flags, held to the bits the instruction names. SBI and CBI act on one
+ * bit only ("I/O Memory": "the CBI and SBI instructions will only operate on the specified bit, and
+ * can therefore be used on registers containing such Status Flags"; "Toggling the Pin": SBI
+ * toggles "one single bit in a port"). Note 3 of "Register Summary" says the opposite, as older
+ * parts' sheets do; toggling one pin with SBI could not work if it held here. avr8js names the bit
+ * in `mask`, and clears every flag read as set unless it is applied. The registers SBI reaches
+ * that are cleared by a one are TIFRn, PCIFR and EIFR.
+ */
+const namedBits = (value, mask) => value & (mask ?? 0xff);
+
+/**
+ * What avr8js's ports leave out of the pin-change interrupt (datasheet "PCICR", "PCIFR",
+ * "PCMSK0"): PCIE0 enables it, so setting the bit takes a waiting one and clearing it holds one
+ * back; PCMSK0 chooses the pins and is no enable, where avr8js reads its bit 0 as one.
+ */
+function completePinInterrupts(cpu, pinChange) {
+  for (const register of [REG.EIFR, REG.PCIFR]) {
+    const clear = cpu.writeHooks[register];
+    cpu.writeHooks[register] = (value, old, addr, mask) => clear(namedBits(value, mask), old, addr, mask);
+  }
+  cpu.writeHooks[REG.PCICR] = (value) => {
+    cpu.data[REG.PCICR] = value;
+    cpu.updateInterruptEnable(pinChange, value);
+    return true;
+  };
+  cpu.writeHooks[REG.PCMSK0] = (value) => {
+    cpu.data[REG.PCMSK0] = value;
+    return true;
+  };
+}
+
+/**
+ * What avr8js's USART leaves out of the 32U4's: the data register empty interrupt is a level, run
+ * "as long as UDREn is set" ("Transmitter Flags and Interrupts"); and of UCSR1A only U2X1 and
+ * MPCM1 are written, TXC1 being cleared by a one and every other flag read-only ("UCSRnA").
+ */
+function completeUsart(cpu, usart) {
+  usart.UDRE.constant = true;
+  const write = cpu.writeHooks[REG.UCSR1A];
+  cpu.writeHooks[REG.UCSR1A] = (value, old, addr, mask) => {
+    write(value, old, addr, mask);
+    cpu.data[REG.UCSR1A] = (value & 0x03) | (old & (value & 0x40 ? 0xbc : 0xfc));
+    return true;
+  };
+}
+
+// avr8js's names for a timer's mode and for when its compare values and overflow flag are taken.
+const PHASE_CORRECT = 1;
+const FAST_PWM = 3;
+const PHASE_AND_FREQUENCY_CORRECT = 4;
+const COMPARE_AT_BOTTOM = 2;
+const OVERFLOW_AT_TOP = 1;
+
+/**
  * What avr8js's timer leaves out of the 32U4's TIFRn and TIMSKn: the C compare unit's flag and
  * enable, and a write of a zero to a flag, which leaves it set (avr8js stores the written byte).
+ *
+ * And its count, in the modes that only count up:
+ *
+ * - a count above TOP (TOP lowered under it, or the count written over it) misses the match, goes
+ *   on to the counter's maximum and wraps there ("Clear Timer on Compare Match (CTC) Mode"; "Fast
+ *   PWM Mode" for ICRn), where avr8js wraps it at once;
+ * - a compare value above TOP never matches ("Fast PWM Mode");
+ * - in fast PWM the output changes on the timer clock after the match, and at the clock that clears
+ *   the counter the period's start stands over a match at TOP. So a compare value of n gives a
+ *   pulse of n + 1 clocks: 0 "a narrow spike for each TOP+1 timer clock cycle", TOP "a constant
+ *   high or low output" ("Fast PWM Mode"). avr8js applies a match at 0 before the period's start,
+ *   which shows an output at 0 as fully on. The C unit's output follows as A's and B's do.
+ *
+ * `steady` says of each unit that the timer has gone through a period in which its output does not
+ * change (a compare value of TOP, or in the phase correct modes 0 or TOP: "Phase Correct PWM
+ * Mode", its extreme values). The rig reads and clears it.
  */
 function completeTimer(cpu, timer) {
   const { config } = timer;
   const interrupts = [timer.OVF, timer.OCFA, timer.OCFB];
   if (config.OCFC) interrupts.push(timer.OCFC);
-  cpu.writeHooks[config.TIFR] = (value) => {
-    for (const interrupt of interrupts) cpu.clearInterruptByFlag(interrupt, value);
+  cpu.writeHooks[config.TIFR] = (value, old, addr, mask) => {
+    for (const interrupt of interrupts) cpu.clearInterruptByFlag(interrupt, namedBits(value, mask));
     return true;
   };
   if (config.OCFC) {
@@ -844,6 +972,70 @@ function completeTimer(cpu, timer) {
       return true;
     };
   }
+
+  const units = ['A', 'B', ...(config.OCFC ? ['C'] : [])].map((name) => ({
+    name,
+    value: `ocr${name}`,
+    next: `nextOcr${name}`,
+    output: `comp${name}`,
+    flag: timer[`OCF${name}`],
+    matched: false, // in fast PWM: a match whose output change is due at the next clock
+  }));
+  timer.steady = { A: false, B: false, C: false };
+  const markSteady = (orZero) => {
+    const { TOP } = timer;
+    for (const { name, value, output } of units) {
+      if (timer[output] > 1 && (timer[value] === TOP || (orZero && timer[value] === 0))) timer.steady[name] = true;
+    }
+  };
+
+  const clock = () => {
+    const from = timer.tcnt;
+    const wraps = from === timer.TOP || from === timer.MAX;
+    const fast = timer.timerMode === FAST_PWM;
+    timer.tcnt = wraps ? 0 : from + 1;
+    for (const unit of units) {
+      const output = timer[unit.output];
+      if (fast && output) {
+        if (wraps && output !== 1) timer.updateCompPin(output, unit.name, true);
+        else if (unit.matched) timer.updateCompPin(output, unit.name);
+      }
+      unit.matched = false;
+      if (wraps && timer.ocrUpdateMode === COMPARE_AT_BOTTOM) timer[unit.value] = timer[unit.next];
+      if (timer.tcnt !== timer[unit.value]) continue;
+      cpu.setInterruptFlag(unit.flag);
+      if (fast) unit.matched = true;
+      else if (output) timer.updateCompPin(output, unit.name);
+    }
+    if (!wraps) return;
+    if (timer.tovUpdateMode === OVERFLOW_AT_TOP || from === timer.MAX) cpu.setInterruptFlag(timer.OVF);
+    if (fast) markSteady(false);
+  };
+
+  // avr8js calls its count through this property; what is left to it is the phase correct modes,
+  // a written count and a changed clock.
+  const count = timer.count;
+  timer.count = (reschedule = true, external = false) => {
+    if (timer.timerMode === PHASE_CORRECT || timer.timerMode === PHASE_AND_FREQUENCY_CORRECT) {
+      count(reschedule, external);
+      return;
+    }
+    let clocks = external ? 1 : 0;
+    if (timer.divider) {
+      clocks = Math.floor((cpu.cycles - timer.lastCycle) / timer.divider);
+      timer.lastCycle += clocks * timer.divider;
+    }
+    // "A CPU write overrides (has priority over) all counter clear or count operations."
+    if (!timer.tcntUpdated) for (; clocks > 0; clocks -= 1) clock();
+    count(reschedule);
+  };
+  const phaseCount = timer.phasePwmCount.bind(timer);
+  timer.phasePwmCount = (value, clocks) => {
+    const wasUp = timer.countingUp;
+    const counted = phaseCount(value, clocks);
+    if (timer.countingUp && !wasUp) markSteady(true); // past BOTTOM
+    return counted;
+  };
 }
 
 export { EEPROMMemoryBackend, PinState };
