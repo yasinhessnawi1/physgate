@@ -151,9 +151,10 @@ def _build(dest: Path, project_root: Path) -> None:
             # The lock file as it stands, without the developer's tools. A lock that does not hold
             # what the project file asks for is refused: the project is added below without its
             # packages, so one the lock lacks would be missed only when a hook imports it.
+            # The interpreter is named here too: the installer would look for one of its own.
             [
                 *("uv", "export", "--quiet", "--locked", "--no-dev", "--no-emit-project"),
-                *("--project", root, "--output-file", locked),
+                *("--python", sys.executable, "--project", root, "--output-file", locked),
             ],
             ["uv", "venv", "--quiet", "--python", sys.executable, made],
             [*install, "--require-hashes", "-r", locked],

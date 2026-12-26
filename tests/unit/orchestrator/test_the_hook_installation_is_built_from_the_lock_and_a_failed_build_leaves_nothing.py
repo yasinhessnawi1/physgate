@@ -174,8 +174,14 @@ def test_a_build_is_the_same_wherever_the_command_is_given_and_however_its_place
 def test_a_package_the_project_names_and_the_lock_lacks_stops_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drifted: bool
 ) -> None:
-    # The real installer reads the lock here, with no network and nothing in its cache; the
-    # steps after it are not run.
+    # The real installer reads the lock here, with no network, nothing in its cache and no
+    # interpreter that it could find by itself; the steps after it are not run.
+    installer = shutil.which("uv")
+    assert installer is not None
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/uv").symlink_to(installer)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setenv("HOME", str(tmp_path))
     root, dest = tmp_path / "project", tmp_path / "install"
     root.mkdir()
     for name in ("pyproject.toml", "uv.lock", "README.md", "LICENSE"):
