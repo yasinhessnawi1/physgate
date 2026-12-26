@@ -47,12 +47,13 @@ from physgate.toolenv.register import load_register, server_tools
 
 #: A control and a firmware session, without the OS layer and inside it with no remote host,
 #: and the digest of what each was installed with before two more roles were dispatched. The two
-#: inside it changed since by four more names a board can have on Linux, denied there, alone.
+#: inside it changed since by four more names a board can have on Linux, denied there, alone. All
+#: four changed since by the package the hooks run from, denied to reads, alone.
 BEFORE = {
-    ("control", False): "edfce03fcb890ee18bc238dde0d3f1f632153b2477be4d4d8dbdc898d728b1f0",
-    ("control", True): "e49a7dc8ee6b1d52fc6c87507f2dddc123f64913ade8452387f1dc939d2eab0b",
-    ("firmware", False): "bcbf9b9f70b0278ba3f103dcba77ea0b8566711c4a5c31f544a6dbe199ee755a",
-    ("firmware", True): "4d0bf5edd98059e28d76fbcdaa2cedb66c38a76e424ccac38ec5df57eb514494",
+    ("control", False): "eb1d701adbaf558b15af6f2d98c896c5c08f4fbe18ea95e08f9264a92afc4879",
+    ("control", True): "1e8c65a2e336989108e3645c2322aef0572345398c1835bcd052003194b5a6c7",
+    ("firmware", False): "55c987e84c8cb1582980f48f9502cd2e36481e4b5a9e698c24370c3389751c3f",
+    ("firmware", True): "309c9a6f75e61e4934b07108f1f071cd801241bd37c332c8507f413632c5193d",
 }
 PLACEHOLDER = "<rig>"
 SPEC = ".physgate/specs/s1.md"

@@ -34,10 +34,12 @@ BEFORE = {
     # and both platforms' OS-layer profiles deny a board's device nodes to reads and writes.
     # Since then Linux's profile denies four more names a board can have there (``/dev/serial*``
     # and three kinds of built-in port). Taken out again, every digest is the one before.
-    ("role", False): "1111d64c7b84898326e2605d7363cbb2a0dc49b2ff03fbe2a452b7724c8edef4",
+    # Since then, for the role and raw sessions alone: the package the hooks run from is denied to
+    # reads (its root of the configuration, and one more path in both platforms' denials).
+    ("role", False): "c72bcc8275fc8521c69e20414ca59fb3a776a1c5b89cb5a41f510ae2660ea204",
     ("reviewer", False): "cf0ac0b0be669fcf8e0d5125aef833d7dd320e07a31c23a20a5268088444ea7c",
     ("orchestrator", False): "aca96092b287b4b0fc3c6f3f2b14ecc75db02c29ec76d9e94503522b1ef3c8ef",
-    ("baseline", False): "544739822570140744a9853498bee3eabd889d204d67492a1393bffec7af6832",
+    ("baseline", False): "a0bfdad1c79a6a1273f457e536138abe53dddd76cd4c7993b0e94fc68761bd72",
     # Inside the layer the configuration now says so (``"os_layer": true``), so that a command's
     # read of the harness checkout is left to the layer there and refused where it is absent.
     # That key is the only change from the digests taken before the options, beside the tool
@@ -46,10 +48,10 @@ BEFORE = {
     # directories and the harness's own temporary place are refused both ways (two roots of the
     # configuration, named in both platforms' denials), and a shared directory is no longer
     # writable to a sandboxed command. Each named by the rig here, not taken from the machine.
-    ("role", True): "e5919d5ca70e822b1f1640788edb87a218e9c9dbcaae4be8872fe2715110ca9c",
+    ("role", True): "b314a2b3341cca33dba5ede84e02ede82e7260ba0e9a83b40626a406ceb7e6b9",
     ("reviewer", True): "bbd6c0d29261497ffe583a626f9080681cb79f2afcc61581a91bcbfea51f2e73",
     ("orchestrator", True): "70b1ef263674f8b0cc1a0934f58cfc3228e3a2187b4d35fd64c0b21716695f9d",
-    ("baseline", True): "4586ea23697d5015deee277f7f41eafafeac15294d25bb8e1ac9cff48a9b666d",
+    ("baseline", True): "816e9e7d9a99221a4769dc185b403ca2e459b74ff270df5aad9249bdad255225",
 }
 PLACEHOLDER = "<rig>"
 

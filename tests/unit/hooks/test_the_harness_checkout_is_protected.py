@@ -36,6 +36,8 @@ from physgate.hooks.settings import (
     build_config,
     current_installation,
 )
+from physgate.oslayer.containment import server_read_denied
+from physgate.oslayer.policy import sandbox_policy
 
 
 def _harness(tmp: Path) -> Path:
@@ -404,13 +406,33 @@ def test_a_session_reads_no_copy_of_the_harness_in_the_hooks_installation(
     assert _reads(config, package.parent, shell=True) is None
     # Nothing is sealed for it: the sentinel's own question is answered as before.
     assert not read_refused(str(source), config)
-    # A command inside the layer is not refused here, as it is not the checkout.
+    # Inside the layer a command's word is left to the layer, as the checkout's is, and the layer
+    # denies the read: of the package, and of nothing else the hooks run from.
     inside = config.model_copy(update={"os_layer": True})
     assert _reads(inside, source, shell=True) is None
     assert _reads(inside, source, shell=False) == HOOK_CODE_REASON
+    for platform in ("darwin", "linux"):
+        denied = _denied_reads(inside, platform)
+        assert str(package) in denied
+        installed = config.installation
+        for left_open in (installed.environment_root, installed.base_prefix, installed.interpreter):
+            assert not any(Path(left_open).is_relative_to(path) for path in denied)
+        # Nor does a contained tool server of the session read it.
+        assert str(package) in server_read_denied(inside, platform)
+
+
+def _denied_reads(config: SessionConfig, platform: str) -> list[str]:
+    home = Path(config.worktree).parent / "session-home"
+    policy = sandbox_policy(
+        config, home=str(home), temp_dir=str(home / "tmp"), platform=platform, network="none"
+    )
+    denied: list[str] = policy.settings["sandbox"]["filesystem"]["denyRead"]
+    return denied
 
 
 def test_the_orchestrator_s_own_sessions_read_the_hooks_package_as_before(tmp_path: Path) -> None:
     config, package = _installed_elsewhere(tmp_path)
     other = config.model_copy(update={"profile": "orchestrator"})
     assert _reads(other, package / "reviewers" / "claude.py", shell=False) is None
+    built, package = _installed_elsewhere(tmp_path / "own", profile="orchestrator", role=None)
+    assert str(package) not in _denied_reads(built, "darwin")
