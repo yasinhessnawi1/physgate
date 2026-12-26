@@ -263,25 +263,31 @@ _WRITING_FLAGS: dict[str, tuple[str, ...]] = {
     ),
     "git": ("--output", "-O", "--open-files-in-pager"),
     "tree": ("-o",),
-    "less": ("-o", "-O", "--log-file", "--LOG-FILE"),
     "rg": ("--pre",),
     "file": ("-C", "--compile"),
 }  # fmt: skip
 #: The readers whose one-letter options may be run together (``tree -ao FILE``), each with the
 #: letters that write, or run a program, wherever they stand in the run, and the letters whose
-#: value is the rest of the word, after which no letter is an option. After a letter of ``less``
-#: that takes a number the options go on (``-j5oFILE``), so none of those is among them. ``git``
-#: is ``git grep``: in git's other readers an ``O`` names a file that is read.
+#: value is the rest of the word, after which no letter is an option. ``git`` is ``git grep``: in
+#: git's other readers an ``O`` names a file that is read.
 _WRITING_LETTERS: dict[str, tuple[str, str]] = {
     "tree": ("o", ""),
-    "less": ("oO", 'kpPtTD"'),
     "file": ("C", "efFmP"),
     "git": ("O", "efABCm"),
 }
-#: What ends such a value before the word does: ``less`` goes on with options after a ``$``.
-_VALUE_ENDS = {"less": "$"}
+#: ``less``, by each name it goes by: ``more`` is the same program on macOS.
+_PAGERS = frozenset({"less", "more"})
+#: The options with which it only shows a file. After a number, and after the ``$`` that ends a
+#: text, its options go on (``-j5oFILE``), some name a file it writes or takes commands from, and
+#: a word with a ``+`` is a command to it. So every option not listed makes it a writer.
+_PAGER_SHOWS = re.compile(
+    r"-|--|-[aAcCdeEfFgGiIJLmMnNqQrRsSuUVwWX]+|-[bhjxyz]?\d+|-p[^$]+|\+[FG]?|\+\d+|\+/[\w .-]*"
+    r"|--(?:no-init|quit-if-one-screen|quit-at-eof|raw-control-chars|RAW-CONTROL-CHARS"
+    r"|chop-long-lines|line-numbers|LINE-NUMBERS|ignore-case|IGNORE-CASE|squeeze-blank-lines"
+    r"|help|version)"
+)
 #: The readers that take a long option by any beginning of its name.
-_ABBREVIATES = frozenset({"git", "less", "file"})
+_ABBREVIATES = frozenset({"git", "file"})
 _BACKGROUNDERS = {"nohup", "setsid", "disown", "at", "batch", "crontab", "launchctl", "daemonize"}
 _BACKGROUNDERS |= {"systemd-run", "screen", "tmux"}
 _PACKAGE_RUNNERS = {"npx", "bunx", "pnpx"}
@@ -303,6 +309,8 @@ def _carries(word: str, flag: str) -> bool:
 
 def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
     """True if a word of ``words`` is an option that makes the reader ``head`` write or run."""
+    if head in _PAGERS:
+        return _pager_writes(words)
     flags = _WRITING_FLAGS.get(head, ())
     if any(_carries(word, flag) for word in words for flag in flags):
         return True
@@ -317,12 +325,26 @@ def _writes_by_option(head: str, words: tuple[str, ...]) -> bool:
     for word in words:
         if not word.startswith("-") or word.startswith("--"):
             continue
-        letters = iter(word[1:])
-        for letter in letters:
+        for letter in word[1:]:
             if letter in writes:
                 return True
-            if letter in takes_value and _VALUE_ENDS.get(head, "") not in letters:
+            if letter in takes_value:
                 break
+    return False
+
+
+def _pager_writes(words: tuple[str, ...]) -> bool:
+    """True unless each option in ``words`` is one with which ``less`` only shows a file."""
+    pattern = False
+    for word in words:
+        if pattern:
+            pattern = False
+            if "$" in word:
+                return True
+        elif word == "-p":
+            pattern = True
+        elif word[:1] in ("-", "+") and _PAGER_SHOWS.fullmatch(word) is None:
+            return True
     return False
 
 
@@ -437,8 +459,8 @@ _PATH_ENDS = re.compile(r"[\'\"`\n,;()<>|&]")
 _NAME_CHARACTER = re.compile(r"[\w.~$/{}*?\[\]-]")
 
 
-def _oddly_named_roots(config: ConfigView) -> list[re.Pattern[str]]:
-    """The spellings of each protected root that :data:`_PATHLIKE` would cut, as patterns.
+def _oddly_named_roots(config: ConfigView) -> list[tuple[str, ...]]:
+    """The spellings of each protected root that :data:`_PATHLIKE` would cut, as folded parts.
 
     A folder above the root may be named with a space, a ``+``, an ``@`` or another character
     no token goes on past, so a path inside an option's value or a program's text is never one
@@ -457,41 +479,59 @@ def _oddly_named_roots(config: ConfigView) -> list[re.Pattern[str]]:
         parts = spelling.split("/")
         last = max(n for n, part in enumerate(parts) if part and not _PATHLIKE.fullmatch(part))
         odd.add("/".join(parts[: last + 1]))
-    return [re.compile(re.escape(s), re.IGNORECASE) for s in sorted(odd)]
+    return [tuple(s.casefold().split("/")[1:]) for s in sorted(odd)]
 
 
-#: A step of a path that leads nowhere else: ``//``, ``/./``, and a folder left again at once.
-_IDLE_STEP = re.compile(r"/(?:\.?(?=/)|(?!\.\.?/)[^/\n]+/\.\.(?=/))")
+#: The longest path a system takes; what is longer is cut, and starts no walk of its own.
+_LONGEST_PATH = 4096
 
 
-def _spellings(word: str) -> set[str]:
-    """``word``, and ``word`` with its backslashes, or its idle steps, or both taken out."""
-    found = {word, re.sub(r"\\(.)", r"\1", word)}
-    for spelling in tuple(found):
-        shorter = _IDLE_STEP.sub("", spelling)
-        while shorter != spelling:
-            spelling, shorter = shorter, _IDLE_STEP.sub("", shorter)
-        found.add(spelling)
-    return found
+def _roots_written_in(word: str, roots: list[tuple[str, ...]]) -> Iterator[str]:
+    """Every path inside ``word`` that leads into one of ``roots``, however it is spelt.
 
-
-def _roots_written_in(word: str, roots: list[re.Pattern[str]]) -> Iterator[str]:
-    """Every path inside ``word`` that starts with the spelling of one of ``roots``.
-
-    Not one the word itself starts with: that word is a path of its own, and is judged whole.
+    From each ``/`` that no name stands before, the way is walked a part at a time, as the
+    system would: nothing for ``//`` and ``/./``, and a part back for ``..``, once as written
+    and once from where a link before it leads. Where a root is reached, the rest is given with
+    it, to be judged as the path it is. Not from the start of the word: that is a path of its
+    own, and is judged whole.
     """
-    readings = sorted(_spellings(word)) if roots else []
-    for text, root in itertools.product(readings, roots):
-        for found in root.finditer(text):
-            start, end = found.span()
-            if not start or _NAME_CHARACTER.match(text[start - 1]):
+    if not roots:
+        return
+    for text in dict.fromkeys((word, re.sub(r"\\(.)", r"\1", word))):
+        for start in range(1, len(text)):
+            if text[start] != "/" or _NAME_CHARACTER.match(text[start - 1]):
                 continue
-            after = text[end : end + 1]
-            if after == "/":
-                stop = _PATH_ENDS.search(text, end)
-                yield text[start : stop.start() if stop else len(text)]
-            elif not after or not _NAME_CHARACTER.match(after):
-                yield text[start:end]
+            line = text[start : start + _LONGEST_PATH].split("\n", 1)[0]
+            for resolving in (False, True):
+                yield from _roots_reached(line, roots, resolving)
+
+
+def _roots_reached(line: str, roots: list[tuple[str, ...]], resolving: bool) -> Iterator[str]:
+    """Each of ``roots`` the path at the start of ``line`` comes to, with what follows it."""
+    way: list[str] = []
+    end = 0
+    for part in line.split("/"):
+        end += len(part) + 1
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if resolving:
+                way = os.path.realpath("/" + "/".join(way)).split("/")[1:]
+            del way[-1:]
+            continue
+        way.append(part)
+        folded = part.casefold()
+        for root in roots:
+            if len(root) != len(way) or not folded.startswith(root[-1]):
+                continue
+            if any(a.casefold() != b for a, b in zip(way[:-1], root, strict=False)):
+                continue
+            reached = "/" + "/".join([*way[:-1], part[: len(root[-1])]])
+            if folded == root[-1]:
+                stop = _PATH_ENDS.search(line, end - 1)
+                yield reached + line[end - 1 : stop.start() if stop else len(line)]
+            elif not _NAME_CHARACTER.match(part[len(root[-1])]):
+                yield reached
 
 
 def _protected_names(config: ConfigView) -> set[str]:
@@ -620,8 +660,13 @@ def _text_words(text: str) -> Iterator[str]:
 
 
 def _command_words(cmd: SimpleCommand) -> Iterator[tuple[str, bool]]:
+    pager = not _PAGERS.isdisjoint(_name(word) for word in cmd.argv)
     for n, word in enumerate(cmd.argv):
         yield word, n in cmd.dynamic
+        if pager and ("$" in word or word[:1] in ("-", "+")):
+            # The file it writes may follow any ``o`` in its options.
+            for o in re.finditer("[oO]", word):
+                yield word[o.end() :], n in cmd.dynamic
         for alternative in cmd.alternatives.get(n) or ():
             yield alternative, n in cmd.dynamic
     for assignment in cmd.assignments:
