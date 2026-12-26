@@ -501,6 +501,32 @@ def test_a_process_table_that_cannot_be_read_refuses_until_it_answers(
     assert _readable(tier) == frozenset()
 
 
+@pytest.mark.parametrize("settled", [True, False], ids=["settled", "not settled"])
+def test_a_review_that_runs_with_its_start_a_time_zone_apart_is_still_read_for_what_it_shows(
+    tier: OnTier, monkeypatch: pytest.MonkeyPatch, settled: bool
+) -> None:
+    def zone_apart(*_: Any) -> bool:  # noqa: ANN401
+        msg = "the same start if the time zone changed"
+        raise processes.StartInAnotherZoneError(msg)
+
+    monkeypatch.setattr(processes, "is_session", zone_apart)
+    directory = _by_hand(tier, "old", held_out=_recorded(tier))
+    if settled:
+        _unreadable_held_out(tier, directory)
+        _settle(tier, directory)
+    assert _readable(tier) == frozenset()
+    # Read as a running session's: a line it is still writing is left for the next read, and
+    # nothing is kept of a scan of a stream that still grows.
+    stream = directory / "review" / SID / "session" / "stdout.jsonl"
+    stream.write_bytes(CLEAN.encode() + b'{"cut')
+    assert _readable(tier) == frozenset()
+    assert not (tier.made.store / ROLE / "withheld" / "scans").exists()
+    shown = json.dumps({"type": "user", "message": {"content": tier.made.canaries[0]}})
+    stream.write_bytes(CLEAN.encode() + shown.encode() + b"\n")
+    assert _readable(tier) == frozenset({tier.made.version})
+    assert not (tier.made.store / ROLE / "withheld" / "scans").exists()
+
+
 # --- the same bytes, read alike --------------------------------------------------------------
 
 
