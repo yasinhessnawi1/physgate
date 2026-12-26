@@ -33,12 +33,16 @@ from mcp_stdio import RefusedError, Server, quantity  # noqa: E402 - the line ab
 #: Told to every answer's reader, so an answer is never mistaken for evidence.
 NOTE = "A working aid: nothing here is evidence. Compute it in a module script and record it."
 
-#: How near the stability boundary a pole counts as on it, as a share of its own size: a pole
-#: met twice is found apart by about this much.
-ON_BOUNDARY = 1e-7
+#: Said where poles lie on the boundary of stability, or where rounding hides on which side.
+UNDECIDED = "on the boundary of stability, or too near it for these numbers to tell"
+#: Said where one plus the loop has no direct gain left, so nothing follows from closing it.
+NOT_DEFINED = "not defined: one plus the loop's direct gain is zero, so it cannot be closed"
 #: The most a value of the loop may owe to rounding and still be read, as a share of itself: a
 #: tenth of a degree of phase at the most.
 TRUSTED = 1e-3
+#: A loop surely smaller than this is read as nothing, however much of it rounding made, as at a
+#: zero on the unit circle: a gain margin there would be beyond a thousand million.
+NOTHING = 1e-9
 #: The lowest frequency a sampled loop is evaluated at, as a share of its Nyquist frequency.
 LOWEST = 1e-10
 #: What is still this far from zero at a change of sign jumped there, and did not cross.
@@ -154,23 +158,108 @@ def _omega(given: dict[str, Any]) -> list[float]:
     return [scale * w for w in given["value"]]
 
 
-def _stability(poles: Any, *, sampled: bool) -> str:  # noqa: ANN401 - the library's array
-    """Where a system with these poles stands: stable, unstable, or on the boundary."""
-    sizes = [abs(complex(p)) for p in poles]
-    # How far each pole lies past the boundary, and the distance that counts as on it.
-    if sampled:
-        past = [(size - 1.0, ON_BOUNDARY) for size in sizes]
+def _verdict(roots: Any, held: Callable[[Any], Any], *, sampled: bool) -> str:  # noqa: ANN401 - numpy arrays
+    """Where a system with these poles stands: stable, unstable, or not to be told from them.
+
+    ``held`` answers, for points of the plane, whether rounding is too small to move a pole
+    through each. Where that holds all along the boundary, as many poles lie beyond it as were
+    found there. Where it holds along a line further out, so do those found beyond that line.
+    """
+    import numpy as np
+
+    roots = np.asarray(roots, dtype=complex)
+    if not len(roots):
+        return "stable"
+    past = np.abs(roots) - 1 if sampled else roots.real
+
+    def clear(line: float) -> bool:
+        # Close about each pole, where the line comes nearest to it.
+        beside = np.maximum(np.abs(past - line), 1e-12 * np.abs(roots))[:, None]
+        steps = np.linspace(-20, 20, 41) * beside
+        if sampled:
+            points = (1 + line) * np.exp(1j * (np.angle(roots)[:, None] + steps))
+        else:
+            points = line + 1j * (roots.imag[:, None] + steps)
+        return bool(np.all(held(points.ravel())))
+
+    furthest = float(np.max(past))
+    if furthest > 0:
+        return "unstable" if any(clear(furthest * k) for k in (0, 0.25, 0.5, 0.75)) else UNDECIDED
+    return "stable" if clear(0) else UNDECIDED
+
+
+def _polynomial_stability(terms: list[Any], *, sampled: bool) -> str:
+    """Where the roots of the sum of ``terms`` stand, each a polynomial's coefficients."""
+    import numpy as np
+
+    total, sizes = np.zeros(1), np.zeros(1)
+    for term in terms:
+        total, sizes = np.polyadd(total, term), np.polyadd(sizes, np.abs(term))
+    rounding = 4 * len(sizes) * np.finfo(float).eps
+    return _verdict(
+        np.roots(total),
+        lambda s: np.abs(np.polyval(total, s)) > rounding * np.polyval(sizes, np.abs(s)),
+        sampled=sampled,
+    )
+
+
+def _matrix_stability(matrix: Any, sizes: Any, *, sampled: bool) -> str:  # noqa: ANN401 - numpy arrays
+    """Where the eigenvalues of ``matrix`` stand, its entries worked out from ones of ``sizes``."""
+    import numpy as np
+    from scipy.linalg import matrix_balance
+
+    if not len(matrix):
+        return "stable"
+    even, (scale, _) = matrix_balance(matrix, permute=False, separate=True)
+    rounding = 4 * len(even) * np.finfo(float).eps * np.linalg.norm(sizes * scale / scale[:, None])
+    unit = np.eye(len(even))
+    return _verdict(
+        np.linalg.eigvals(even),
+        lambda s: np.linalg.svd(s[:, None, None] * unit - even, compute_uv=False)[:, -1] > rounding,
+        sampled=sampled,
+    )
+
+
+def _given_polynomials(given: dict[str, Any]) -> list[Any]:
+    """The numerator and denominator as given: the library drops the poles of a zero numerator."""
+    import numpy as np
+
+    parts = (given["transfer_function"][name] for name in ("numerator", "denominator"))
+    return [np.trim_zeros(np.asarray(part, dtype=float), "f") for part in parts]
+
+
+def _own_stability(system: Any, given: dict[str, Any]) -> str:  # noqa: ANN401 - a library system
+    """Where the system itself stands, from the form it was given in."""
+    import numpy as np
+
+    if hasattr(system, "A"):
+        return _matrix_stability(system.A, np.abs(system.A), sampled=bool(system.dt))
+    return _polynomial_stability(_given_polynomials(given)[1:], sampled=bool(system.dt))
+
+
+def _closed_stability(loop: Any, given: dict[str, Any]) -> str:  # noqa: ANN401 - a library system
+    """Where the loop stands when closed by unity negative feedback.
+
+    A state-space loop's poles are those of its closed state matrix: the coefficients of a
+    polynomial of high order do not hold them.
+    """
+    import numpy as np
+
+    tiny = 4 * np.finfo(float).eps
+    if hasattr(loop, "A"):
+        direct = float(loop.D[0, 0])
+        if abs(1 + direct) <= tiny * (1 + abs(direct)):
+            return NOT_DEFINED
+        fed = loop.B @ loop.C / (1 + direct)
+        # What rounding makes of one plus the direct gain, it makes of all that is fed back.
+        lost = np.abs(fed) * (1 + abs(direct)) / abs(1 + direct)
+        where = _matrix_stability(loop.A - fed, np.abs(loop.A) + lost, sampled=bool(loop.dt))
     else:
-        least = 1e-12 * max(sizes, default=0.0)
-        past = [
-            (complex(p).real, max(ON_BOUNDARY * size, least))
-            for p, size in zip(poles, sizes, strict=True)
-        ]
-    if any(not math.isfinite(over) or over > near for over, near in past):
-        return "unstable"
-    if any(over >= -near for over, near in past):
-        return "on the boundary of stability"
-    return "stable"
+        num, den = _given_polynomials(given)
+        if len(num) == len(den) and abs(num[0] + den[0]) <= tiny * (abs(num[0]) + abs(den[0])):
+            return NOT_DEFINED
+        where = _polynomial_stability([num, den], sampled=bool(loop.dt))
+    return f"{where}, closed by unity negative feedback"
 
 
 def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, float]], ...]:  # noqa: ANN401 - coefficient arrays
@@ -182,13 +271,24 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
     import numpy as np
     from scipy.optimize import brentq, minimize_scalar
 
-    def loop(angle: Any) -> tuple[Any, Any]:  # noqa: ANN401 - a number or an array of them
-        """The loop at ``exp(j angle)``, and the share of it that rounding may have made."""
+    if not np.any(num):
+        # Nothing comes round the loop: it crosses nothing, and stays one away from -1.
+        return [], [], [(1.0, math.nan)], []
+
+    def loop(angle: Any) -> tuple[Any, Any, Any]:  # noqa: ANN401 - a number or an array of them
+        """The loop at ``exp(j angle)``, the share of it rounding may have made, and if it is read.
+
+        Near a zero on the unit circle the share is large and the loop is nothing, which is known
+        well enough. What the denominator loses is lost of any value, so that is never let pass.
+        """
         z = np.exp(1j * np.asarray(angle, dtype=float))
         top, bottom = np.polyval(num, z), np.polyval(den, z)
+        eps = 2 * np.finfo(float).eps
         with np.errstate(all="ignore"):
-            lost = np.sum(np.abs(num)) / np.abs(top) + np.sum(np.abs(den)) / np.abs(bottom)
-            return top / bottom, 2 * np.finfo(float).eps * lost
+            below = eps * np.sum(np.abs(den)) / np.abs(bottom)
+            lost = eps * np.sum(np.abs(num)) / np.abs(top) + below
+            most = (np.abs(top) + eps * np.sum(np.abs(num))) / np.abs(bottom)
+            return top / bottom, lost, (lost < TRUSTED) | ((below < TRUSTED) & (most < NOTHING))
 
     # Even in the logarithm from far below any crossover, even up to the Nyquist frequency, and
     # close about each root near the unit circle, where a resonance is narrower than both.
@@ -201,8 +301,7 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
         [np.geomspace(LOWEST * np.pi, np.pi, 20_001), np.linspace(0, np.pi, 5001), *near]
     )
     angles = np.unique(angles[(angles > 0) & (angles < np.pi)])
-    values, lost = loop(angles)
-    read = lost < TRUSTED
+    values, lost, read = loop(angles)
     # The evaluated angles on either side of each run of unread ones.
     edges = np.concatenate([[0.0], angles[read], [math.pi]])
     places = np.concatenate([[0], np.nonzero(read)[0] + 1, [len(angles) + 1]])
@@ -212,6 +311,14 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
     angles, values, lost = angles[read], values[read], lost[read]
     if not len(angles):
         raise RefusedError("rounding leaves nothing of the loop to be read at any frequency")
+
+    def across(v: Any) -> Any:  # noqa: ANN401 - a number or an array of them
+        """How far the loop is turned from the real axis. Where it is nothing, it has no turn."""
+        size = np.abs(v)
+        return np.where(size > 0, np.imag(v) / np.where(size > 0, size, 1), 1.0)
+
+    def level(v: Any) -> Any:  # noqa: ANN401 - a number or an array of them
+        return np.log(np.maximum(np.abs(v), np.finfo(float).tiny))
 
     def crossings(of: Callable[[Any], Any]) -> list[float]:
         """The angles where ``of`` passes through zero, and not where it jumps past it."""
@@ -224,11 +331,11 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
             float(brentq(lambda x: float(of(loop(x)[0])), angles[a], angles[b], xtol=1e-15))
             for a, b in zip(turns, ends, strict=True)
         ]
-        return [at for at in found if abs(float(of(loop(at)[0]))) < JUMP]
+        return [at for at in found if abs(float(of(loop(at)[0]))) < JUMP and loop(at)[1] < TRUSTED]
 
     # Where the loop is real and negative: crossing the axis on the way, or at either end, where
     # it is always real.
-    real = [*crossings(lambda v: np.imag(v) / np.abs(v))]
+    real = [*crossings(across)]
     real += [end for end in (0.0, math.pi) if float(loop(end)[1]) < TRUSTED]
     gains = [
         (1 / abs(complex(loop(at)[0])), at / dt)
@@ -237,7 +344,7 @@ def _sampled_margins(num: Any, den: Any, dt: float) -> tuple[list[tuple[float, f
     ]
     phases = [
         (math.degrees(np.angle(complex(loop(at)[0]))) % 360 - 180, at / dt)
-        for at in crossings(lambda v: np.log(np.abs(v)))
+        for at in crossings(level)
     ]
     k = int(np.argmin(np.abs(values + 1)))
     closer = minimize_scalar(
@@ -275,11 +382,15 @@ def margins(arguments: dict[str, Any]) -> dict[str, Any]:
             gm, pm, sm, wpc, wgc, wms = (float(x) for x in control.stability_margins(loop))
             all_found = control.stability_margins(loop, returnall=True)
             every = [(float(g), float(w)) for g, w in zip(all_found[0], all_found[3], strict=True)]
-        closed = _stability(np.roots(np.polyadd(num, den)), sampled=bool(loop.dt))
+        closed = _closed_stability(loop, arguments["system"])
     scope = "smallest up to the Nyquist frequency" if loop.dt else "smallest interior minimum"
+    partly: dict[str, str] = {}
+    if unread:
+        scope = "smallest of those found: there may be a smaller one in not_read_between"
+        partly = {"note_scope": scope}
     return {
-        "gain_margin": quantity(gm, "dimensionless", note_scale="a ratio, not dB"),
-        "phase_margin": quantity(pm, "deg"),
+        "gain_margin": quantity(gm, "dimensionless", note_scale="a ratio, not dB", **partly),
+        "phase_margin": quantity(pm, "deg", **partly),
         "stability_margin": quantity(sm, "dimensionless", note_scope=scope),
         "phase_crossover_frequency": quantity(wpc, "rad/s"),
         "gain_crossover_frequency": quantity(wgc, "rad/s"),
@@ -288,7 +399,7 @@ def margins(arguments: dict[str, Any]) -> dict[str, Any]:
             {"gain_margin": quantity(g, "dimensionless"), "frequency": quantity(w, "rad/s")}
             for g, w in every
         ],
-        "closed_loop": f"{closed}, closed by unity negative feedback",
+        "closed_loop": closed,
         "not_read_between": [quantity(list(ends), "rad/s") for ends in unread[:20]],
         "library_warnings": _texts(warned),
         "note": NOTE,
@@ -312,15 +423,19 @@ _FIGURES: dict[str, tuple[str, str | None, dict[str, str]]] = {
 }
 
 
-def _step_figures(system: Any, end: float) -> tuple[dict[str, float], float, str]:  # noqa: ANN401 - a library system
+def _step_figures(
+    system: Any,  # noqa: ANN401 - a library system
+    given: dict[str, Any],
+    end: float,
+) -> tuple[dict[str, float], float, str]:
     """The step figures up to ``end``, the time step they were worked out at, and what to know."""
     import control
     import numpy as np
 
     poles = control.poles(system)
-    where = _stability(poles, sampled=bool(system.dt))
+    where = _own_stability(system, given)
     if where != "stable":
-        return {}, math.nan, f"The system is {where}: it has no steady state and no step figures."
+        return {}, math.nan, f"The system is {where}: no step figures are given for it."
     if system.dt:
         steps, coarse = round(end / system.dt), False
         if steps > MOST_STEPS * 10:
@@ -358,7 +473,7 @@ def step_response(arguments: dict[str, Any]) -> dict[str, Any]:
         raise RefusedError("times increase strictly from 0")
     unit = arguments.get("output_unit", "dimensionless")
     response = control.step_response(system, T=times)
-    figures, step, said = _step_figures(system, float(times[-1]))
+    figures, step, said = _step_figures(system, arguments["system"], float(times[-1]))
     return {
         "time": quantity(_floats(response.time), "s"),
         "output": quantity(_floats(response.outputs), unit),
@@ -417,8 +532,9 @@ TOOLS = {
     "margins": (
         "Gain margin (a ratio), phase margin (deg), stability margin and their frequencies "
         "(rad/s) of an open loop given inline, broken where the margins are claimed; every "
-        "gain margin when there are several; and whether the closed loop is stable. Of a loop "
-        "that is not stable when closed, the margins do not say how far it is from trouble.",
+        "gain margin when there are several; whether the closed loop is stable, where these "
+        "numbers can tell; and the frequencies where rounding hid a sampled loop. Of a loop that "
+        "is not stable when closed, the margins do not say how far it is from trouble.",
         _object(["system"], system=SYSTEM),
         margins,
     ),

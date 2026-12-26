@@ -200,7 +200,16 @@ def test_what_rounding_hides_of_a_sampled_loop_is_named(control: Client) -> None
     low, high = answer["not_read_between"][0]["value"]
     assert low < high and answer["not_read_between"][0]["unit"] == "rad/s"
     # A margin not found may lie there, so it is not said to be infinite.
-    assert answer["phase_margin"] == {"value": None, "unit": "deg", "note": "none"}
+    assert answer["phase_margin"]["value"] is None and answer["phase_margin"]["note"] == "none"
+    # Of a loop as good as nothing the denominator's loss is still named: any value may be wrong.
+    faint = control.call("margins", system=_tf([1e-30], clustered, 0.01))
+    assert faint["not_read_between"] and faint["phase_margin"].get("note") == "none"
+    # Six zeros at 0.99, and enough gain that what rounding makes there is not nothing.
+    zeros = [1.0]
+    for _ in range(6):
+        zeros = [a - 0.99 * b for a, b in zip([*zeros, 0.0], [0.0, *zeros], strict=True)]
+    loud = control.call("margins", system=_tf([1e7 * c for c in zeros], [1.0, *([0.0] * 6)], 0.01))
+    assert loud["not_read_between"] and loud["closed_loop"].startswith("unstable")
     whole = control.call("margins", system=_tf([0.1], [1, -0.5], 0.01))
     assert whole["not_read_between"] == [] and whole["phase_margin"]["note"] == "infinite"
 
@@ -216,6 +225,164 @@ def test_a_continuous_loop_s_margins_come_with_whether_it_is_stable_when_closed(
     assert answer["closed_loop"] == f"{said}, closed by unity negative feedback"
 
 
+#: What is said of poles on the boundary, and of those that rounding does not tell from it.
+BOUNDARY = "on the boundary of stability, or too near it for these numbers to tell"
+
+
+def _diagonal_when_closed(poles: list[float]) -> dict[str, Any]:
+    """A sampled state-space loop whose poles are ``poles`` when it is closed."""
+    back = [0.0005 + 0.0001 * k for k in range(len(poles))]
+    matrix = [
+        [gain + (pole if i == k else 0) for k, gain in enumerate(back)]
+        for i, pole in enumerate(poles)
+    ]
+    model = {"A": matrix, "B": [[1]] * len(poles), "C": [back], "D": [[0]]}
+    return {"state_space": model, "sample_time": {"value": 0.01, "unit": "s"}}
+
+
+@needs_env
+@pytest.mark.parametrize(("order", "slowest"), [(12, 0.999), (9, 0.999), (9, 1.001), (3, 1.001)])
+def test_a_state_space_loop_is_called_stable_by_its_own_closed_poles(
+    control: Client, order: int, slowest: float
+) -> None:
+    # Of these orders the polynomials' coefficients do not hold the slow poles.
+    poles = [0.9 + (slowest - 0.9) * k / (order - 1) for k in range(order)]
+    answer = control.call("margins", system=_diagonal_when_closed(poles))
+    said = "stable" if slowest < 1 else "unstable"
+    assert answer["closed_loop"] == f"{said}, closed by unity negative feedback"
+
+
+@needs_env
+def test_a_state_space_loop_with_a_direct_gain_is_closed_with_it(control: Client) -> None:
+    # x' = 3x + u, y = 2x + D u: closed, the pole is 3 - 2 / (1 + D).
+    for direct, said in ((-0.5, "stable"), (0.0, "unstable"), (1.0, "unstable")):
+        system = {"state_space": {"A": [[3]], "B": [[1]], "C": [[2]], "D": [[direct]]}}
+        assert control.call("margins", system=system)["closed_loop"].startswith(f"{said},")
+    system = {"state_space": {"A": [[-3]], "B": [[1]], "C": [[2]], "D": [[-1]]}}
+    assert control.call("margins", system=system)["closed_loop"].startswith("not defined")
+
+
+@needs_env
+def test_poles_that_the_coefficients_do_not_hold_are_not_said_to_be_stable_or_not(
+    control: Client,
+) -> None:
+    # Eight poles at 0.99: rounding of the coefficients alone moves them past one.
+    clustered = [1.0]
+    for _ in range(8):
+        clustered = [
+            a - 0.99 * b for a, b in zip([*clustered, 0.0], [0.0, *clustered], strict=True)
+        ]
+    system = _tf([1e-18], clustered, 0.01)
+    answer = control.call("margins", system=system)
+    assert answer["closed_loop"] == f"{BOUNDARY}, closed by unity negative feedback"
+    step = control.call("step_response", system=system, times={"value": [0, 1], "unit": "s"})
+    assert step["rise_time"]["value"] is None and BOUNDARY in step["figures_note"]
+
+
+@needs_env
+@pytest.mark.parametrize(
+    "system",
+    [
+        _tf([-1], [1]),
+        _tf([-1], [1], 0.1),
+        _tf([-1, 0], [1, 1]),
+        _tf([-0.3, 0], [0.1 + 0.2, 1]),
+    ],
+)
+def test_a_loop_that_cannot_be_closed_is_not_called_stable(
+    control: Client, system: dict[str, Any]
+) -> None:
+    assert control.call("margins", system=system)["closed_loop"].startswith("not defined")
+
+
+@needs_env
+def test_a_loop_of_no_gain_crosses_nothing_and_keeps_its_own_poles(control: Client) -> None:
+    for system, said in (
+        (_tf([0], [1, -0.5], 0.1), "stable"),
+        (_tf([0], [1, -1.5], 0.1), "unstable"),
+        (_tf([0], [1, 1]), "stable"),
+        (_tf([0], [1, -1]), "unstable"),
+    ):
+        answer = control.call("margins", system=system)
+        assert answer["gain_margin"]["note"] == answer["phase_margin"]["note"] == "infinite"
+        assert answer["closed_loop"].startswith(f"{said},")
+        assert answer["not_read_between"] == answer["library_warnings"] == []
+    sampled = control.call("margins", system=_tf([0], [1, -0.5], 0.1))
+    assert sampled["stability_margin"]["value"] == 1
+
+
+@needs_env
+@pytest.mark.parametrize(
+    ("system", "gain"),
+    [
+        # The bilinear rule puts two zeros at the Nyquist frequency.
+        (_tf([0.0025, 0.005, 0.0025], [1, -1.8, 0.81], 0.01), None),
+        (_tf([1, 2, 1], [10, -2, 1], 0.01), None),
+        # A notch at 1 rad a sample. Turned round, its gain margin is at standstill.
+        (_tf([0.1, -0.2 * math.cos(1), 0.1], [1, -1.2, 0.4], 1.0), None),
+        (
+            _tf([-0.1, 0.2 * math.cos(1), -0.1], [1, -1.2, 0.4], 1.0),
+            0.2 / (0.2 - 0.2 * math.cos(1)),
+        ),
+    ],
+)
+def test_a_zero_on_the_unit_circle_is_not_taken_for_rounding(
+    control: Client, system: dict[str, Any], gain: float | None
+) -> None:
+    answer = control.call("margins", system=system)
+    assert answer["not_read_between"] == [] and answer["library_warnings"] == []
+    assert answer["phase_margin"]["note"] == "infinite"
+    if gain is None:
+        assert answer["gain_margin"]["note"] == "infinite" and answer["every_gain_margin"] == []
+    else:
+        assert answer["gain_margin"]["value"] == pytest.approx(gain, rel=1e-9)
+        assert all(one["gain_margin"]["value"] < 1e3 for one in answer["every_gain_margin"])
+
+
+@needs_env
+def test_the_least_margin_of_a_loop_read_in_part_is_called_the_least_of_those_found(
+    control: Client,
+) -> None:
+    answer = control.call(
+        "margins", system=_diagonal_when_closed([0.9 + 0.009 * k for k in range(12)])
+    )
+    assert answer["not_read_between"] and answer["gain_margin"]["value"] is not None
+    for name in ("gain_margin", "phase_margin", "stability_margin"):
+        assert answer[name]["note_scope"].startswith("smallest of those found")
+    whole = control.call("margins", system=_tf([0.1], [1, -0.5], 0.01))
+    assert "note_scope" not in whole["gain_margin"]
+    assert whole["stability_margin"]["note_scope"] == "smallest up to the Nyquist frequency"
+
+
+@needs_env
+def test_a_gain_margin_at_standstill_is_found(control: Client) -> None:
+    # L = -1 / (z - 0.5) is -2 at 0 rad/s, and nowhere else real and negative.
+    answer = control.call("margins", system=_tf([-1], [1, -0.5], 0.1))
+    assert answer["gain_margin"]["value"] == pytest.approx(0.5)
+    assert answer["phase_crossover_frequency"]["value"] == 0
+
+
+@needs_env
+def test_what_the_library_warns_of_is_in_the_answer(control: Client) -> None:
+    # 1 / s with an s left in both: the library divides nothing by nothing at 0 rad/s.
+    answer = control.call("margins", system=_tf([1, 0], [1, 0, 0]))
+    assert answer["library_warnings"] and all(answer["library_warnings"])
+    assert answer["phase_margin"]["value"] == pytest.approx(90)
+
+
+@needs_env
+@pytest.mark.parametrize(
+    "system",
+    [_tf([5e-8], [1, -(1 - 5e-8)], 1e-6), _tf([1], [1, 1e6 + 1e-6, 1])],
+)
+def test_a_slow_stable_system_is_not_taken_for_one_on_the_boundary(
+    control: Client, system: dict[str, Any]
+) -> None:
+    step = control.call("step_response", system=system, times={"value": [0, 0.01], "unit": "s"})
+    assert "boundary" not in step["figures_note"]
+    assert step["steady_state_value"]["value"] == pytest.approx(1)
+
+
 FIGURES = ("rise_time", "settling_time", "overshoot", "peak", "peak_time", "steady_state_value")
 
 
@@ -225,10 +392,16 @@ FIGURES = ("rise_time", "settling_time", "overshoot", "peak", "peak_time", "stea
     [
         (_tf([4], [1, -0.2, 4]), "unstable"),
         (_tf([1], [1, -0.001]), "unstable"),
-        (_tf([1], [1, 0]), "on the boundary of stability"),
-        (_tf([4], [1, 0, 4]), "on the boundary of stability"),
+        (_tf([1], [1, 0]), BOUNDARY),
+        (_tf([4], [1, 0, 4]), BOUNDARY),
         (_tf([1], [1, -1.001], 0.1), "unstable"),
-        (_tf([1], [1, 1], 0.1), "on the boundary of stability"),
+        (_tf([1], [1, 1], 0.1), BOUNDARY),
+        # One pole on it and one well past it.
+        (_tf([1], [1, -2.2, 1.2], 0.1), "unstable"),
+        (_tf([1], [1, -5, 0]), "unstable"),
+        # Poles met twice there, which are found a little to each side of it.
+        (_tf([1], [1, -2, 1], 0.1), BOUNDARY),
+        (_tf([1], [1, 0, 8, 0, 16]), BOUNDARY),
     ],
 )
 def test_a_system_that_is_not_stable_is_given_its_samples_and_no_step_figure(
