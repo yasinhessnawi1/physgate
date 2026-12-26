@@ -352,6 +352,15 @@ class TellsPromptsSent(Protocol):
         ...
 
 
+@runtime_checkable
+class RemovesLeftCredentials(Protocol):
+    """A dispatcher that removes the credential files a killed orchestrator's sessions left."""
+
+    def remove_left_credentials(self) -> list[str]:
+        """Remove every session's credential files; the sessions whose files could not be."""
+        ...
+
+
 #: Told a review session's id once the review's own scan of its stream showed a held-out canary,
 #: before the stream is redacted: the redaction may replace the very line the scan counted.
 ShownHook = Callable[[str], None]

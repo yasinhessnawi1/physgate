@@ -31,6 +31,7 @@ from test_a_session_s_findings_are_on_the_record_before_it_is_ended import START
 from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator import dispatch
 from physgate.orchestrator.events import (
+    CredentialReplaced,
     Incident,
     IncidentResolved,
     OsLayerChecked,
@@ -39,7 +40,13 @@ from physgate.orchestrator.events import (
     start_unrecorded_words,
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError, InvocationError, RunStateError
-from physgate.orchestrator.ports import Leftover, SessionReport, SessionRequest, SpawnHook
+from physgate.orchestrator.ports import (
+    Leftover,
+    RemovesLeftCredentials,
+    SessionReport,
+    SessionRequest,
+    SpawnHook,
+)
 from physgate.orchestrator.replay import replay
 from physgate.oslayer.probe import Absent, Present
 
@@ -89,6 +96,9 @@ class StoppedAtFirst(FakeDispatcher):
 
     def end_leftovers(self) -> None:
         self._held.end_leftovers()
+
+    def remove_left_credentials(self) -> list[str]:
+        return _real(self.run_dir).remove_left_credentials()
 
 
 def _stopped(tmp_path: Path, layer: Present | Absent | None = PRESENT) -> Rig:
@@ -166,7 +176,7 @@ def test_a_credential_that_cannot_be_removed_is_named_beside_the_refusal_it_does
     (sdir / "config").symlink_to(moved)
     with pytest.raises(InvocationError, match="the resume goes no further") as refused:
         _real(rig.run_dir).stop_leftovers()
-    assert SID in refused.value.context["credentials_left"]
+    assert refused.value.context.get("credentials_left") == SID
     # The other files of the session are gone, and nothing was removed through the link.
     assert not (sdir / "state" / "key").exists()
     assert (moved / ".credentials.json").exists()
@@ -340,7 +350,8 @@ def test_the_replay_takes_a_release_only_of_its_own_incident_and_under_the_sandb
 ) -> None:
     rig = _halted(tmp_path)
     _resolve(rig.run_dir)
-    *head, resolved = read_events(rig.run_dir / "events.jsonl")
+    events: list[Any] = list(read_events(rig.run_dir / "events.jsonl"))
+    *head, resolved = events
     assert isinstance(resolved, IncidentResolved)
     replay([*head, resolved])
     at = next(i for i, e in enumerate(head) if isinstance(e, Incident))
@@ -368,9 +379,9 @@ def test_the_replay_takes_a_release_only_of_its_own_incident_and_under_the_sandb
         # The run goes on with no word of a person.
         [*head[: at + 1], resolved],
     ]
-    for events in refused:
+    for forged in refused:
         with pytest.raises(CorruptEventLogError):
-            replay(events)
+            replay(forged)
 
 
 def test_a_release_moves_no_policy_limits_and_a_change_of_limits_is_never_written_as_one(
@@ -415,3 +426,41 @@ def test_a_resume_killed_anywhere_ends_at_the_one_halt_a_person_may_release(
     assert len(_lines(rig.run_dir, "halted")) == 1
     _resolve(rig.run_dir)
     assert _resumed(rig) == "done"
+
+
+# --- a refusal before the left-over sessions are looked at ---------------------------------------
+
+
+@pytest.mark.parametrize("how", ["run", "resume"])
+def test_the_credential_files_are_gone_where_the_sandbox_is_missing_now(
+    tmp_path: Path, how: str
+) -> None:
+    rig = _stopped(tmp_path)
+    loop = rig.open()
+    # As a run that does not allow the sandbox's absence: this process finds none.
+    loop.config = loop.config.model_copy(update={"os_layer_absent": "refuse"})
+    loop.record.emit(OsLayerChecked(**loop.record.envelope(), state=ABSENT, as_recorded=None))
+    before = (rig.run_dir / "events.jsonl").read_bytes()
+    assert "RunStateError" in outcome(getattr(loop, how))
+    loop.close()
+    assert _left(rig) == []
+    # Nothing else was done: the session is as it was, for the resume that may go on.
+    assert (rig.run_dir / "events.jsonl").read_bytes() == before
+    assert not (rig.run_dir / "sessions" / SID / "after_stop.json").exists()
+
+
+def test_the_credential_files_are_gone_where_a_replaced_credential_is_refused(
+    tmp_path: Path,
+) -> None:
+    rig = _stopped(tmp_path)
+    loop = rig.open()
+    word = CredentialReplaced(was="a" * 12, now="b" * 12, by="a person")
+    said = outcome(lambda: loop.resume(credential_replaced=word))
+    loop.close()
+    assert "a credential is replaced only for" in said
+    assert _left(rig) == []
+
+
+def test_the_real_dispatcher_is_one_the_loop_asks_to_remove_them(tmp_path: Path) -> None:
+    # The loop asks only a dispatcher that offers it: one that lost the method would be passed by.
+    assert isinstance(_real(tmp_path), RemovesLeftCredentials)

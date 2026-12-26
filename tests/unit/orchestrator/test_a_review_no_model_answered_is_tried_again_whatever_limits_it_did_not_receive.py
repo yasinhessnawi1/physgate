@@ -34,6 +34,9 @@ from test_a_change_of_policy_limits_is_resolved_whichever_session_saw_it_first i
     _sessions,
     _started,
 )
+from test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest import (  # noqa: E501
+    outcome,
+)
 
 from physgate.orchestrator.events import Merged, ReviewUnavailable, read_events
 from physgate.orchestrator.exceptions import ReviewUnavailableError
@@ -109,6 +112,26 @@ def test_a_review_without_every_condition_still_halts_the_run(tmp_path: Path, ca
     causes = [line["cause"] for line in _lines(rig.run_dir, "incident")]
     assert causes == ["managed_settings_changed"]
     assert len(rig.reviewer.seen) == 1  # never tried again
+
+
+def test_a_mark_before_the_last_invocation_is_none_and_no_person_can_accept_its_limits(
+    tmp_path: Path,
+) -> None:
+    rig = _rig(tmp_path)
+    _ended(rig, _dropped(), _saw(None))
+    loop = rig.open()
+    assert outcome(loop.run) == "halted"
+    loop.close()
+    (incident,) = _lines(rig.run_dir, "incident")
+    assert "limits" not in incident
+
+
+def test_a_review_whose_end_was_not_classified_as_the_machine_s_is_held(tmp_path: Path) -> None:
+    # As one whose stream something else wrote to ends: infrastructure, with no session's cause.
+    rig = _rig(tmp_path)
+    _ended(rig, _dropped())
+    rig.reviewer.unavailable[1].session_cause = None
+    assert _drive(rig) == "halted"
 
 
 def test_a_verdict_given_under_no_limits_is_held_whatever_its_mark_says(tmp_path: Path) -> None:

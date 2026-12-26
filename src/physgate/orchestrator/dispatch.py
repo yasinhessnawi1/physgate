@@ -3107,16 +3107,26 @@ class ClaudeDispatcher:
         try:
             return self._stopped_leftovers()
         except Exception as exc:
-            left: list[str] = []
-            for sdir in self._session_dirs():
-                try:
-                    remove_secrets(sdir / "state", sdir / "config")
-                except (InvocationError, OSError):
-                    # A review's session directory is named alike in every review's own.
-                    left.append(sdir.name if sdir.name != SESSION_DIRNAME else sdir.parent.name)
+            left = self.remove_left_credentials()
             if left and isinstance(exc, OrchestratorError):
                 exc.context["credentials_left"] = ", ".join(left)
             raise
+
+    def remove_left_credentials(self) -> list[str]:
+        """Remove every session's credential files, whatever each removal meets.
+
+        For a resume that is refused: nothing of the run is driven, so no session needs its own.
+        Nothing is signalled, and nothing else of a session is touched. Returns the sessions
+        whose files could not be removed.
+        """
+        left: list[str] = []
+        for sdir in self._session_dirs():
+            try:
+                remove_secrets(sdir / "state", sdir / "config")
+            except (InvocationError, OSError):
+                # A review's session directory is named alike in every review's own.
+                left.append(sdir.name if sdir.name != SESSION_DIRNAME else sdir.parent.name)
+        return left
 
     def _stopped_leftovers(self) -> list[Leftover]:
         """Stop every session a previous orchestrator left running, before anything else.
@@ -3744,8 +3754,9 @@ class ClaudeDispatcher:
             if unconfirmed is None and "not_released" in after_stop:
                 msg = (
                     "the record a session's first hook writes is missing: the run was stopped "
-                    "before that hook, or the record was removed, and nothing here tells the two "
-                    "apart; the resume goes no further, and no command releases this run"
+                    "before that hook, or the record was removed. It is not offered to a person "
+                    f"to release, since {after_stop['not_released']}; the resume goes no "
+                    "further, and no command releases this run"
                 )
             raise InvocationError(
                 msg,

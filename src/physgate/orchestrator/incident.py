@@ -222,7 +222,7 @@ def unstarted_shown(state: RunState, run_dir: Path) -> tuple[str, list[str]] | N
         raise RunStateError(msg, detail=incident.detail, why=str(why_not))
     return session_id, [
         f"left-over session {session_id} was stopped, and the record its first hook writes is "
-        "missing: nothing its start would have left is there",
+        "missing; its stream is empty, and its hook log holds nothing",
         f"incident: {incident.detail}",
         "a run stopped in the session's first seconds leaves this. So would a session that "
         "removed its own record and left nothing else; the harness cannot tell the two apart",

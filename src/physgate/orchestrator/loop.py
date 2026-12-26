@@ -21,7 +21,7 @@ import hashlib
 import os
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -171,6 +171,7 @@ from physgate.orchestrator.exceptions import (
     LimitNotResetError,
     MergeConflictError,
     MergeRefusedError,
+    OrchestratorError,
     QueueError,
     QueueItemMismatchError,
     ReviewerNotRegisteredError,
@@ -219,6 +220,7 @@ from physgate.orchestrator.ports import (
     MaterialCheck,
     Merger,
     RecordsSpawns,
+    RemovesLeftCredentials,
     SessionKind,
     SessionReport,
     SessionRequest,
@@ -698,7 +700,8 @@ class Loop:
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
         """
-        self._require_os_layer()
+        with self._no_credential_left():
+            self._require_os_layer()
         if self._took_an_owed_halt():
             return self._drive()
         if self.state.halted is None and self.state.interrupted() is not None:
@@ -707,6 +710,38 @@ class Loop:
         if self.state.halted is None and not self._journal_clean():
             return self.state.next_step()
         return self._drive()
+
+    @contextlib.contextmanager
+    def _no_credential_left(self) -> Iterator[None]:
+        """Remove the credential files of the sessions left before, where a check here refuses.
+
+        These checks come before the left-over sessions are stopped, which removes them; a run
+        refused here each time would keep them on disk. Nothing else is stopped or written.
+        """
+        try:
+            yield
+        except OrchestratorError as exc:
+            if isinstance(self._dispatcher, RemovesLeftCredentials):
+                left = self._dispatcher.remove_left_credentials()
+                if left:
+                    exc.context["credentials_left"] = ", ".join(left)
+            raise
+
+    def _require_credential_refused(self) -> None:
+        """Refuse a person's word of a replaced credential for a run that is not halted on one.
+
+        Raises:
+            RunStateError: as above, or the halt names no attempt to resume.
+        """
+        halted = self.state.halted
+        if halted is None or halted.reason != "credential_refused":
+            msg = "a credential is replaced only for a run halted on a refused credential"
+            raise RunStateError(msg, run_dir=str(self.run_dir))
+        if self.state.interrupted() is None:
+            # The word is recorded on the attempt's resume: with none to name, nothing would
+            # say from where on the run drew on the new secret.
+            msg = "the run halted on a refused credential names no attempt to resume"
+            raise RunStateError(msg, run_dir=str(self.run_dir))
 
     def _took_an_owed_halt(self) -> bool:
         """Take the halt the record owes, then stop the leftovers; whether one was owed.
@@ -761,18 +796,11 @@ class Loop:
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
         """
-        limit_word = self._limit_reset(limit_reset_by)
-        if credential_replaced is not None:
-            halted_now = self.state.halted
-            if halted_now is None or halted_now.reason != "credential_refused":
-                msg = "a credential is replaced only for a run halted on a refused credential"
-                raise RunStateError(msg, run_dir=str(self.run_dir))
-            if self.state.interrupted() is None:
-                # The word is recorded on the attempt's resume: with none to name, nothing would
-                # say from where on the run drew on the new secret.
-                msg = "the run halted on a refused credential names no attempt to resume"
-                raise RunStateError(msg, run_dir=str(self.run_dir))
-        self._require_os_layer()
+        with self._no_credential_left():
+            limit_word = self._limit_reset(limit_reset_by)
+            if credential_replaced is not None:
+                self._require_credential_refused()
+            self._require_os_layer()
         if self._took_an_owed_halt():
             return self._drive()
         halted = self.state.halted
@@ -1049,8 +1077,13 @@ class Loop:
         # account names it, after the run's end as before it.
         found += self._account_findings()
         # A process killed after an incident and before it ended the leftover left it to be found
-        # again. The run is halted on that incident, which stands: the same words are not a second.
-        standing = {(i.cause, i.detail) for i in self.state.open_incidents if i.subtask_id is None}
+        # again. The run is halted on that incident. Where it is one a person may release, the
+        # same words are no second incident, beside which no one could; any other is written again.
+        standing = {
+            (i.cause, i.detail)
+            for i in self.state.open_incidents
+            if i.subtask_id is None and (i.limits is not None or i.cause == "start_unrecorded")
+        }
         found = [one for one in found if one not in standing]
         causes = {cause for cause, _ in found}
         halt = next((c for c in LEFTOVER_HALTS if c in causes), None)

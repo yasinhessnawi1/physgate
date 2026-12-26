@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 from accounted import reaccount
+from design_review_rig import outcome_of
 from loop_fakes import FakeDispatcher, KilledError, Rig, plan, usage
 from test_a_change_of_policy_limits_is_resolved_on_the_record import (
     BEFORE,
@@ -160,6 +161,9 @@ def test_a_change_a_review_saw_first_is_resolved_and_the_review_runs_again(tmp_p
     assert [e.point for e in events if isinstance(e, Resumed)] == ["verify_reading"]
     # The verdict given under the changed limits is on no line: the review ran again.
     assert [e.result.session_id for e in events if isinstance(e, ReviewRan)] == ["rev-2", "rev-3"]
+    # Its try is closed on the record by a line that names it and holds no verdict.
+    closed = _lines(rig.run_dir, "review_unavailable")
+    assert [(line["session_id"], line["retry"]) for line in closed] == [("rev-1", True)]
     spent = {e["attribution"] for e in _lines(rig.run_dir, "tokens_used")}
     assert "reviewer:rev-1" in spent
     assert replay(events).policy_baseline == _digest(AFTER)
@@ -243,7 +247,9 @@ def test_limits_a_review_brought_in_are_what_a_later_change_is_compared_with(
     assert _drive(rig) == "halted"
     _resolve(rig.run_dir)
     assert _drive(rig, resume=True) == "halted"
-    resolved, shown = _resolve(rig.run_dir)
+    got = outcome_of(lambda: _resolve(rig.run_dir))
+    assert isinstance(got, tuple), got
+    resolved, shown = got
     assert (resolved.old_sha256, resolved.new_sha256) == (_digest(AFTER), _digest(OTHER))
     assert '+ "restrictions"."enforce_web_search_mcp_isolation"."allowed": false' in shown
 
@@ -300,7 +306,8 @@ def test_a_left_over_session_found_again_after_a_kill_is_no_second_incident(tmp_
     loop.close()
     del found.end_leftovers
     assert _drive(rig) == "halted"
-    assert _incident(run_dir)["limits"]["session_id"] == "left-1"
+    found_once = [line["limits"]["session_id"] for line in _lines(run_dir, "incident")]
+    assert found_once == ["left-1"]
     _resolve(run_dir)
 
 
