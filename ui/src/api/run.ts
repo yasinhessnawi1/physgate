@@ -234,7 +234,7 @@ export interface RunStatus {
   readonly endedOnFailedGate?: boolean;
   /**
    * Each module that is not in the design of a run that ended without its whole-design call, where
-   * the run allows restarts, and whether a person may start it again.
+   * the run allows restarts, and whether it may be started again.
    */
   readonly completeExcept?: readonly {
     readonly subtask: string;

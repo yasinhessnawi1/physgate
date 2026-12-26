@@ -272,6 +272,28 @@ describe("a person's decision that does not act", () => {
   });
 });
 
+describe("a module left out of the design where rules decide", () => {
+  const LEFT = {
+    ...DONE,
+    completeExcept: [{ subtask: "s2", restartable: true }],
+  } as unknown as RunStatus;
+  const first = LOG.findIndex((e) => e.kind === "subtask_restarted");
+  const cut = LOG.slice(0, first);
+
+  it("may be started again, and no person is said to do it", () => {
+    const said = standingOf(LEFT, runEnd(cut, 0, NO_OWNER));
+    expect(said.detail).toContain("the s2 module, which may be started again.");
+    expect(`${said.sentence ?? ""} ${said.detail ?? ""}`).not.toMatch(/\bperson\b/);
+  });
+
+  it("the same of sizing's first pass", () => {
+    const owed = { ...LEFT, kind: "restart_owed" } as unknown as RunStatus;
+    const said = standingOf(owed, runEnd(cut, 0, NO_OWNER));
+    expect(said.sentence).toContain("That pass may be started again.");
+    expect(`${said.sentence ?? ""} ${said.detail ?? ""}`).not.toMatch(/\bperson\b/);
+  });
+});
+
 describe("the lines a person needs besides", () => {
   const at = { seq: 900, ts: "2026-12-01T12:00:00.000000Z" };
   it.each([

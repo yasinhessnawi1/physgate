@@ -15,7 +15,7 @@
  * is going again at its next read of the status.
  */
 import type { RunStatus } from "../api/run";
-import { type RunEnd, runEndWords, unsignedEnd } from "../screens/home/runEnd";
+import { gateEndedIt, type RunEnd, runEndWords, unsignedEnd } from "../screens/home/runEnd";
 import { countOf } from "./count";
 import { dayAndMinute } from "./runs";
 
@@ -192,7 +192,7 @@ function endedAs(end: RunEnd): string {
       end.recorded,
       end.planHeld === true
         ? "the plan did not pass its review, and no design task was started"
-        : end.gate === "not-pass"
+        : gateEndedIt(end)
           ? GATE_FAILED
           : null,
     );
@@ -270,20 +270,37 @@ function failedGateSentence(waiting: number | null): string {
   );
 }
 
+/**
+ * Whether a person is the one to start a module again: not where fixed rules decide, since the run
+ * does it there itself, and not said where the log that tells the two apart was not read.
+ */
+function personRestarts(end: RunEnd | null): boolean {
+  return end !== null && end.rulesDecide !== true;
+}
+
 /** What a run that ended for sizing's first pass to be started again is said to be. */
-export const RESTART_OWED_WORDS =
-  "Ended: sizing's first pass was rejected, so nothing after it was started. A person may start " +
-  "that pass again.";
+function restartOwedWords(end: RunEnd | null): string {
+  return (
+    "Ended: sizing's first pass was rejected, so nothing after it was started. " +
+    (personRestarts(end)
+      ? "A person may start that pass again."
+      : "That pass may be started again.")
+  );
+}
 
 /** Each module that is not in an ended run's design, and whether it may be started again. */
-function leftOutWords(status: RunStatus): string | null {
+function leftOutWords(status: RunStatus, end: RunEnd | null): string | null {
   const left = status.completeExcept ?? [];
   if (left.length === 0) return null;
   return `Not in the design: ${left
     .map(
       (m) =>
         `the ${moduleName(m.subtask)} module, which ` +
-        (m.restartable ? "a person may start again" : "cannot be started again"),
+        (!m.restartable
+          ? "cannot be started again"
+          : personRestarts(end)
+            ? "a person may start again"
+            : "may be started again"),
     )
     .join("; ")}.`;
 }
@@ -354,12 +371,12 @@ export function standingOf(status: RunStatus, end: RunEnd | null): Standing {
           sentence: withUnapproved(unrun.sentence, end),
           detail: unrun.detail,
         };
-      const left = detailOf(neverRanDetail(status), leftOutWords(status));
+      const left = detailOf(neverRanDetail(status), leftOutWords(status, end));
       if (status.kind === "restart_owed")
         return {
           phase,
           word: "Ended",
-          sentence: withUnapproved(RESTART_OWED_WORDS, end),
+          sentence: withUnapproved(restartOwedWords(end), end),
           detail: left,
         };
       if (end === null) {

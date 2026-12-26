@@ -43,6 +43,36 @@ describe("a run that only records decisions", () => {
     expect(runEndWords(end)).toContain("the plan did not pass its review");
   });
 
+  it("does not give the gate as the reason where it only watched: there it ends nothing", () => {
+    const watched: RunEvent = { ...GATE_FAILED, mode: "observe" };
+    const end = runEnd([watched], 1, recorded.completion, recordedEnd(recorded));
+    expect(standingOf(recorded, end).sentence).toMatch(/^Ended: this run recorded its decisions/);
+    expect(runEndWords(end)).toMatch(/^Ended · decisions recorded/);
+  });
+
+  it("does not say that nothing was started once a decision that acts let the plan go", () => {
+    const review = runEvent({ ...at(1), kind: "design_review_ran", held_item: "r-plan" });
+    const decided = (acts: boolean) =>
+      runEvent({
+        ...at(2),
+        kind: "decision_taken",
+        subtask_id: null,
+        item_id: "r-plan",
+        verb: "approve",
+        note: null,
+        resolved_by: "A Person",
+        acts,
+        why_not: acts ? null : "record_only_source",
+      });
+    const said = (acts: boolean) =>
+      standingOf(
+        recorded,
+        runEnd([review, decided(acts)], 0, recorded.completion, recordedEnd(recorded)),
+      ).sentence;
+    expect(said(false)).toContain("no design task was started");
+    expect(said(true)).not.toContain("no design task was started");
+  });
+
   it("says neither where the log holds neither", () => {
     const passed = runEvent({ ...at(1), kind: "design_review_ran" });
     for (const log of [[], [passed]]) {
@@ -85,15 +115,20 @@ describe("a run that ended for sizing's first pass to be started again", () => {
   it("has ended, and says what a person may do", () => {
     expect(silentTooLong(owed)).toBe(false);
     expect(phaseOf(owed)).toBe("done");
-    for (const end of [null, runEnd([], 0, owed.completion)]) {
-      const said = standingOf(owed, end);
-      expect(said.word).toBe("Ended");
-      expect(said.sentence).toContain("sizing's first pass was rejected");
-      expect(said.sentence).toContain("A person may start that pass again.");
-      expect(said.detail).toBe(
-        "Not in the design: the budget module, which a person may start again.",
-      );
-    }
+    const said = standingOf(owed, runEnd([], 0, owed.completion));
+    expect(said.word).toBe("Ended");
+    expect(said.sentence).toContain("sizing's first pass was rejected");
+    expect(said.sentence).toContain("A person may start that pass again.");
+    expect(said.detail).toBe(
+      "Not in the design: the budget module, which a person may start again.",
+    );
+  });
+
+  it("names no one where its log was not read, which says whether rules decide", () => {
+    const said = standingOf(owed, null);
+    expect(said.word).toBe("Ended");
+    expect(said.sentence).toContain("That pass may be started again.");
+    expect(said.detail).toBe("Not in the design: the budget module, which may be started again.");
   });
 });
 

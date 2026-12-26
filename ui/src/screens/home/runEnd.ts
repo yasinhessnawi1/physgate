@@ -26,12 +26,15 @@ import { countOf } from "../../words/count";
 /** What the log says of the whole-design gate. */
 export type IntegrationGate = "pass" | "not-pass" | "not-run";
 
-/** The modules a fixed rule accepted although no review passed them; absent where none is. */
-interface Unapproved {
+/** What the log says of the fixed rules that decide in a run where a person would. */
+interface ByRules {
+  /** The modules a rule accepted although no review passed them; absent where none is. */
   readonly unapproved?: readonly string[];
+  /** Whether rules decide in this run, and start a module again; absent where a person does. */
+  readonly rulesDecide?: boolean;
 }
 
-export type RunEnd = Unapproved &
+export type RunEnd = ByRules &
   (
     | { readonly kind: "complete" }
     | { readonly kind: "all-merged" }
@@ -46,6 +49,8 @@ export type RunEnd = Unapproved &
         /** How many subtasks the decomposition announced, or ``null`` when no such line exists. */
         readonly announced: number | null;
         readonly gate: IntegrationGate;
+        /** Whether the gate only watched the whole design: its failure then ended nothing. */
+        readonly gateWatched?: boolean;
         /** Subtasks the log set aside for a person. */
         readonly setAside: number;
         /**
@@ -142,7 +147,12 @@ export function runEnd(
     events.flatMap((e) => (e.kind === "subtask_planned" ? [last(e.subtask)] : [])),
   );
   const found = unapprovedModules(events);
-  const unapproved = found.length === 0 ? {} : { unapproved: found };
+  const byRules: ByRules = {
+    ...(found.length === 0 ? {} : { unapproved: found }),
+    ...(events.some((e) => e.kind === "run_started" && e.rulesDecide === true)
+      ? { rulesDecide: true }
+      : {}),
+  };
   const merged = new Set(events.flatMap((e) => (e.kind === "merged" ? [e.subtask] : [])));
   const setAside = new Set(events.flatMap((e) => (e.kind === "escalated" ? [e.subtask] : [])));
   const announced = events.find((e) => e.kind === "decomposed");
@@ -155,7 +165,7 @@ export function runEnd(
   const counted = completion.modules.filter((m) => !m.sizing);
   if (completion.owner) {
     if (counted.length > 0 && counted.every((m) => m.state === "complete") && openItems === 0)
-      return { kind: "complete", ...unapproved };
+      return { kind: "complete", ...byRules };
   } else if (
     planned.size > 0 &&
     mergedCount === planned.size &&
@@ -163,7 +173,7 @@ export function runEnd(
     gate === "pass" &&
     openItems === 0
   )
-    return { kind: "all-merged", ...unapproved };
+    return { kind: "all-merged", ...byRules };
   const held = completion.owner ? counted.find((m) => m.state !== "complete") : undefined;
   return {
     kind: "ended",
@@ -180,12 +190,20 @@ export function runEnd(
     planned: planned.size,
     announced: count,
     gate,
+    ...(ran?.kind === "integration_gate_ran" && ran.mode === "observe"
+      ? { gateWatched: true }
+      : {}),
     setAside: setAside.size,
     recorded,
     unsigned,
     ...(planHeldAtEnd(events) && recorded !== null ? { planHeld: true } : {}),
-    ...unapproved,
+    ...byRules,
   };
+}
+
+/** Whether a run that only recorded its decisions ended on the gate's failure on the whole design. */
+export function gateEndedIt(end: Extract<RunEnd, { kind: "ended" }>): boolean {
+  return end.gate === "not-pass" && end.gateWatched !== true;
 }
 
 /** The words for the run list's "where it stands" column, with any unapproved module named. */
@@ -204,7 +222,7 @@ function endWords(end: RunEnd): string {
     const why =
       end.planHeld === true
         ? "the plan did not pass its review, nothing was started · "
-        : end.gate === "not-pass"
+        : gateEndedIt(end)
           ? "the whole-design gate did not pass · "
           : "";
     return end.recorded.length === 0
