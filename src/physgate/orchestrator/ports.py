@@ -259,8 +259,13 @@ class Leftover(_Frozen):
     #: A role session's: the run's held records as its sentinel found them when it started, which
     #: the resume holds the records to, with its own writers, before it acts on them; ``None``
     #: where its sentinel's record names none, which the resume takes as a change. Empty where
-    #: no start was read at all: a dispatcher that installs no sentinel.
+    #: no start was read at all: a dispatcher that installs no sentinel, or a session whose start
+    #: was not recorded.
     records_at_start: tuple[RecordAtStart, ...] | None = ()
+    #: Whether a role session was stopped before its first hook wrote its record: under the OS
+    #: layer, its stop confirmed, its stream empty and its hook log holding nothing. A finding of
+    #: its own, which a person may release; in any other case the resume is refused.
+    start_unrecorded: bool = False
 
 
 class ChangeCheck(_Frozen):

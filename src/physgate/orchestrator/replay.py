@@ -155,6 +155,7 @@ from physgate.orchestrator.events import (
     WriteDone,
     WriteIntended,
     read_events,
+    start_unrecorded_words,
 )
 from physgate.orchestrator.exceptions import (
     CorruptEventLogError,
@@ -203,6 +204,7 @@ from physgate.orchestrator.repair import FindingSource
 from physgate.orchestrator.run_config import load_run_config
 from physgate.orchestrator.sign_off import RaisedSignOff, SignOffRules, known_rules
 from physgate.orchestrator.wait_cycle import never_ran
+from physgate.oslayer.probe import Present
 from physgate.reviewers.scan import judged_attempts
 from physgate.roles import owners_of as _cross_owners
 from physgate.state.store import payload_digest
@@ -632,6 +634,10 @@ class RunState:
         #: The reviews an incident names for a change of policy limits, by the digest received: a
         #: review's files lie outside the run directory, so a later change is compared by these.
         self.reviews_limits: dict[str, str] = {}
+        #: Whether the last layer line says the OS layer is present, and the sessions spawned
+        #: while it did: only one of those is released where its start was not recorded.
+        self.layered = False
+        self.spawned_layered: set[str] = set()
         #: The rule's resolution of a session's change, before the session's end line.
         self.ruled: IncidentResolved | None = None
         #: A person's resolution of the halt on an unreconciled account, if one is recorded since.
@@ -742,6 +748,10 @@ class RunState:
             self.windows.append(event)
 
     def _record(self, event: Event) -> None:
+        if isinstance(event, OsLayerChecked):
+            self.layered = isinstance(event.state, Present)
+        elif isinstance(event, SessionSpawned) and self.layered:
+            self.spawned_layered.add(event.session_id)
         if isinstance(event, RunStarted):
             self.gate_mode = event.gate_mode
             self.reviewers = event.reviewers or "paired"
@@ -3384,7 +3394,8 @@ class RunState:
         The rule's, while the run goes on and the session it judged has not yet ended; a
         person's, after the halt of a lone ``managed_settings_changed`` incident, naming the
         session that saw it and the limits it received (:meth:`limits_seen`). Either moves the
-        baseline.
+        baseline. Or a person's, after the halt of a lone ``start_unrecorded`` incident, naming
+        its session (:meth:`start_unrecorded`), which moves nothing.
         """
         if event.old_sha256 != self.policy_baseline:
             _refuse("a resolution starts from the run's policy limits as they stand")
@@ -3403,13 +3414,16 @@ class RunState:
                 and halted.reason == "incident"
                 and incident is not None
                 and self.open_incidents == [incident]
-                and incident.cause == "managed_settings_changed"
+                and incident.cause == event.cause
                 and incident.subtask_id == event.subtask_id
                 and (self.resolved is None or self.resolved.seq < halted.seq)
             )
             if not lone:
-                _refuse("a person resolves the halt of one managed-settings incident, once")
-            if self.limits_seen() != (event.session_id, event.new_sha256):
+                _refuse("a person resolves the halt of one incident the command takes, once")
+            if event.cause == "start_unrecorded":
+                if self.start_unrecorded() != event.session_id:
+                    _refuse("a release names the session whose start was not recorded")
+            elif self.limits_seen() != (event.session_id, event.new_sha256):
                 _refuse("a resolution names the session that saw the change, and its limits")
             self.resolved = event
         self.policy_baseline = event.new_sha256
@@ -3438,6 +3452,19 @@ class RunState:
         if seen.kind == "session" and shown is not None and shown != named:
             return None
         return named if incident.detail == seen.words(self.policy_baseline) else None
+
+    def start_unrecorded(self) -> str | None:
+        """The session the run's last incident says was stopped before its first hook, or ``None``.
+
+        Only one the record shows spawned while the OS layer was present, and only where the
+        incident says exactly that (:func:`start_unrecorded_words`).
+        """
+        incident = self.incident
+        if incident is None or incident.cause != "start_unrecorded":
+            return None
+        return next(
+            (s for s in self.spawned_layered if incident.detail == start_unrecorded_words(s)), None
+        )
 
     def _limits_held(self, event: SessionEnded) -> None:
         """Refuse a session end under other limits than the baseline, with nothing recorded for it.

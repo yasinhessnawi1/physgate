@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from accounted import reaccount
-from loop_fakes import FakeDispatcher, Rig, plan, usage
+from loop_fakes import FakeDispatcher, KilledError, Rig, plan, usage
 from test_a_change_of_policy_limits_is_resolved_on_the_record import (
     BEFORE,
     NOT_THE_RULE,
@@ -282,6 +282,26 @@ def test_a_change_a_left_over_session_saw_first_is_resolved(tmp_path: Path) -> N
     assert any("catalog" in line and "not read again" in line for line in shown), shown
     state = replay(read_events(rig.run_dir / "events.jsonl"))
     assert state.policy_baseline == _digest(AFTER) and state.halt_resumable()
+
+
+def test_a_left_over_session_found_again_after_a_kill_is_no_second_incident(tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    found = LeftBehind(left=[_left()], **_sessions(AFTER, AFTER))
+    rig = _started(run_dir, found, "s1")
+    _write(run_dir / "sessions" / "left-1" / "config" / "policy-limits.json", AFTER)
+    loop = rig.open()
+
+    def dead() -> None:
+        raise KilledError
+
+    # The incident is written, and the process dies before the session is ended.
+    found.end_leftovers = dead  # type: ignore[method-assign]
+    assert outcome(loop.run) == "killed"
+    loop.close()
+    del found.end_leftovers
+    assert _drive(rig) == "halted"
+    assert _incident(run_dir)["limits"]["session_id"] == "left-1"
+    _resolve(run_dir)
 
 
 @pytest.mark.parametrize(

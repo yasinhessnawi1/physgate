@@ -160,6 +160,7 @@ from physgate.orchestrator.events import (
     blocked_refused_words,
     completion_mark_problem,
     completion_owner_problem,
+    start_unrecorded_words,
 )
 from physgate.orchestrator.exceptions import (
     CorruptEventLogError,
@@ -430,7 +431,8 @@ def refuse_unregistered(
 #: Which of a resume's leftover findings names its one halt, first found first: a stream something
 #: else wrote, then an exposure, then reviewer material, then a stream set aside; then, last, what a
 #: session taken up after its own end showed beside its stream: a refused placeholder, other policy
-#: limits, a possible abort, an unverified reaping.
+#: limits, a possible abort, an unverified reaping. Last, a session stopped before its first hook,
+#: which alone a person may release: beside any other finding it never names the halt.
 LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "trajectory_tampered",
     "account_unreconciled",
@@ -442,6 +444,7 @@ LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "os_layer_aborted",
     "reaper_unverified",
     "run_records_changed",
+    "start_unrecorded",
 )
 
 
@@ -1045,6 +1048,10 @@ class Loop:
         # Whatever was left, or nothing: every held record is the orchestrators' as the write
         # account names it, after the run's end as before it.
         found += self._account_findings()
+        # A process killed after an incident and before it ended the leftover left it to be found
+        # again. The run is halted on that incident, which stands: the same words are not a second.
+        standing = {(i.cause, i.detail) for i in self.state.open_incidents if i.subtask_id is None}
+        found = [one for one in found if one not in standing]
         causes = {cause for cause, _ in found}
         halt = next((c for c in LEFTOVER_HALTS if c in causes), None)
         if len(found) > 1 and halt is not None:
@@ -1128,7 +1135,8 @@ class Loop:
         where no one will read it.
         """
         if left.kind != "session" or left.records_at_start == ():
-            # No start was read for it: a dispatcher that installs no sentinel, as a test's.
+            # No start was read for it: a dispatcher that installs no sentinel, as a test's, or
+            # a session stopped before its first hook, which is a finding of its own.
             return []
         sid = left.session_id
         if left.records_at_start is None:
@@ -1203,6 +1211,8 @@ class Loop:
         if left.placeholders_refused is not None:
             found.append(("placeholder_refused", f"leftover session {sid}: "
                           f"{left.placeholders_refused}"))  # fmt: skip
+        if left.start_unrecorded:
+            found.append(("start_unrecorded", start_unrecorded_words(sid)))
         if left.managed_drift is not None:
             found.append(("managed_settings_changed", f"leftover session {sid}: "
                           f"{left.managed_drift}"))  # fmt: skip

@@ -21,15 +21,26 @@ from typing import Any
 
 import pytest
 from loop_fakes import FakeDispatcher, KilledError, Rig, plan
+from test_a_change_of_policy_limits_is_resolved_on_the_record import _lines, _refused, _resolve
 from test_a_session_end_s_findings_are_recorded_before_its_incidents_and_a_kill_writes_the_rest import (  # noqa: E501
+    dies_at,
     outcome,
 )
 from test_a_session_s_findings_are_on_the_record_before_it_is_ended import STARTED, _real
 
+from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator import dispatch
-from physgate.orchestrator.events import OsLayerChecked
-from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.events import (
+    Incident,
+    IncidentResolved,
+    OsLayerChecked,
+    Resumed,
+    read_events,
+    start_unrecorded_words,
+)
+from physgate.orchestrator.exceptions import CorruptEventLogError, InvocationError, RunStateError
 from physgate.orchestrator.ports import Leftover, SessionReport, SessionRequest, SpawnHook
+from physgate.orchestrator.replay import replay
 from physgate.oslayer.probe import Absent, Present
 
 PRESENT = Present(mechanism="bubblewrap", claude_version="2.1.301")
@@ -52,7 +63,6 @@ def _spawned_dir(run_dir: Path, sid: str = SID) -> Path:
     record = {"pid": 999_999, "started": STARTED, "session_id": sid}
     _write(sdir / "process.json", json.dumps(record))
     _write(sdir / "stdout.jsonl", "")
-    # What stood in the worktree before, as the sweep at a resume reads it: nothing.
     for name in CREDENTIAL_FILES:
         _write(sdir / name, MADE_UP)
     return sdir
@@ -160,3 +170,248 @@ def test_a_credential_that_cannot_be_removed_is_named_beside_the_refusal_it_does
     # The other files of the session are gone, and nothing was removed through the link.
     assert not (sdir / "state" / "key").exists()
     assert (moved / ".credentials.json").exists()
+
+
+# --- the release, by a person, under the sandbox -------------------------------------------------
+
+
+def _baseline_apart(rig: Rig) -> None:
+    """The part of the session's record its first hook writes first, out of the session's reach."""
+    _write(rig.run_dir / "sentinel-apart" / f"{SID}.json", "{}")
+
+
+def _halts(rig: Rig) -> None:
+    """A resume records what it found, halts, and says a person is asked first."""
+    assert "a person resolves that before any resume" in _resumed(rig)
+    assert len(_lines(rig.run_dir, "halted")) == 1
+
+
+def _halted(tmp_path: Path) -> Rig:
+    rig = _stopped(tmp_path)
+    _halts(rig)
+    return rig
+
+
+def test_a_stop_before_the_first_hook_is_an_incident_a_person_resolves_and_the_attempt_starts_again(
+    tmp_path: Path,
+) -> None:
+    rig = _halted(tmp_path)
+    (incident,) = _lines(rig.run_dir, "incident")
+    assert (incident["cause"], incident["subtask_id"]) == ("start_unrecorded", None)
+    assert incident["detail"] == start_unrecorded_words(SID)
+    assert _left(rig) == []
+    # The harness does not go on by itself, however often it is asked.
+    _halts(rig)
+    baseline = _state(rig).policy_baseline
+    resolved, shown = _resolve(rig.run_dir)
+    assert resolved.cause == "start_unrecorded" and not resolved.rule
+    assert resolved.old_sha256 == resolved.new_sha256 == baseline
+    said = "\n".join(shown)
+    assert SID in said and "starts again" in said
+    # What the harness cannot know is said, not left to be guessed.
+    assert "removed its own record" in said and "policy limits" not in said
+    assert _resumed(rig) == "done"
+    events = read_events(rig.run_dir / "events.jsonl")
+    assert [e.point for e in events if isinstance(e, Resumed)] == ["resolve"]
+    assert [e["session_id"] for e in _lines(rig.run_dir, "session_ended")] == ["sess-2"]
+    assert replay(events).policy_baseline == baseline
+
+
+def _stream_holds_a_line(rig: Rig) -> None:
+    _write(rig.run_dir / "sessions" / SID / "stdout.jsonl", "{}\n")
+
+
+def _stream_gone(rig: Rig) -> None:
+    (rig.run_dir / "sessions" / SID / "stdout.jsonl").unlink()
+
+
+def _hook_log_holds_a_record(rig: Rig) -> None:
+    record = json.dumps({"decision": "allow", "session": SID})
+    _write(rig.run_dir / "sessions" / SID / "state" / LOG_NAME, record + "\n")
+
+
+def _hook_log_unread(rig: Rig) -> None:
+    _write(rig.run_dir / "sessions" / SID / "state" / LOG_NAME, "not a record\n")
+
+
+def _hook_log_a_dangling_link(rig: Rig) -> None:
+    log = rig.run_dir / "sessions" / SID / "state" / LOG_NAME
+    log.symlink_to(rig.run_dir / "nowhere")
+
+
+def _ended_already(rig: Rig) -> None:
+    _write(rig.run_dir / "sessions" / SID / "ended.json", "{}")
+
+
+#: One condition gone, by what the run's files then hold.
+NOT_RELEASED = {
+    "the stream holds a line": _stream_holds_a_line,
+    "the stream is gone": _stream_gone,
+    "the hook log holds a record": _hook_log_holds_a_record,
+    "the hook log cannot be read": _hook_log_unread,
+    "the hook log is a link to nothing": _hook_log_a_dangling_link,
+    "the first hook's record was written, and is gone": _baseline_apart,
+    "the session has an end record": _ended_already,
+}
+
+
+@pytest.mark.parametrize("case", NOT_RELEASED)
+def test_without_every_condition_every_resume_refuses_and_nothing_can_be_released(
+    tmp_path: Path, case: str
+) -> None:
+    rig = _stopped(tmp_path)
+    NOT_RELEASED[case](rig)
+    for _ in range(2):
+        assert "the resume goes no further" in _resumed(rig)
+    assert _lines(rig.run_dir, "incident") == []
+    assert _left(rig) == []
+    with pytest.raises(RunStateError, match="only a run halted on one"):
+        _resolve(rig.run_dir)
+
+
+@pytest.mark.parametrize("layer", [ABSENT, None], ids=["absent", "not-recorded"])
+def test_outside_the_sandbox_it_is_refused_in_true_words(
+    tmp_path: Path, layer: Absent | None
+) -> None:
+    rig = _stopped(tmp_path, layer)
+    said = _resumed(rig)
+    assert "the resume goes no further" in said
+    assert "stopped before that hook, or the record was removed" in said
+    assert _lines(rig.run_dir, "incident") == []
+    # A later process under the sandbox does not make the session one that ran under it.
+    loop = rig.open()
+    loop.record.emit(OsLayerChecked(**loop.record.envelope(), state=PRESENT, as_recorded=None))
+    loop.close()
+    assert "the resume goes no further" in _resumed(rig)
+    with pytest.raises(InvocationError) as refused:
+        _real(rig.run_dir).stop_leftovers()
+    assert "sandbox" in refused.value.context["not_released"]
+
+
+def test_a_stop_that_is_not_confirmed_is_refused_and_can_be_released_once_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _stopped(tmp_path)
+    with monkeypatch.context() as patched:
+        patched.setattr(dispatch, "still_running", lambda *a: "still running after the stop: [1]")
+        assert "the resume goes no further" in _resumed(rig)
+        assert _lines(rig.run_dir, "incident") == []
+    _halts(rig)
+
+
+def test_beside_another_finding_it_is_final(tmp_path: Path) -> None:
+    rig = _stopped(tmp_path)
+    # What the session's own end is kept to have found of a protected path.
+    kept = {"protected_changed": ["store/journal.jsonl"]}
+    _write(rig.run_dir / "sessions" / SID / "after_stop.json", json.dumps(kept))
+    _halts(rig)
+    causes = [line["cause"] for line in _lines(rig.run_dir, "incident")]
+    assert len(causes) == 2 and causes[-1] == "start_unrecorded"
+    _refused(rig.run_dir, "only a run halted on one")
+
+
+@pytest.mark.parametrize(
+    "later",
+    [_stream_holds_a_line, _stream_gone, _hook_log_holds_a_record, _baseline_apart],
+)
+def test_the_command_looks_again_and_refuses_what_no_longer_holds(
+    tmp_path: Path,
+    later: Any,  # noqa: ANN401 - one change to the session's files
+) -> None:
+    rig = _halted(tmp_path)
+    later(rig)
+    _refused(rig.run_dir, "no longer what its incident says")
+
+
+def test_the_command_records_nothing_unless_the_person_types_yes(tmp_path: Path) -> None:
+    rig = _halted(tmp_path)
+    _refused(rig.run_dir, "not confirmed", "y")
+
+
+# --- the record ----------------------------------------------------------------------------------
+
+
+def _state(rig: Rig) -> Any:  # noqa: ANN401 - the replayed run's state
+    return replay(read_events(rig.run_dir / "events.jsonl"))
+
+
+def test_the_replay_takes_a_release_only_of_its_own_incident_and_under_the_sandbox(
+    tmp_path: Path,
+) -> None:
+    rig = _halted(tmp_path)
+    _resolve(rig.run_dir)
+    *head, resolved = read_events(rig.run_dir / "events.jsonl")
+    assert isinstance(resolved, IncidentResolved)
+    replay([*head, resolved])
+    at = next(i for i, e in enumerate(head) if isinstance(e, Incident))
+    layer = next(i for i, e in enumerate(head) if isinstance(e, OsLayerChecked))
+    limits = {"cause": "managed_settings_changed", "new_sha256": "a" * 64}
+    refused = [
+        [*head, resolved.model_copy(update={"session_id": "sess-9"})],
+        [*head, resolved.model_copy(update={"subtask_id": "s1"})],
+        [*head, resolved.model_copy(update=limits)],
+        [*head, resolved, resolved.model_copy(update={"seq": resolved.seq + 1})],
+        # The incident says something else, or more.
+        [
+            *head[:at],
+            head[at].model_copy(update={"detail": head[at].detail + "\n"}),
+            *head[at + 1 :],
+            resolved,
+        ],
+        # The session was spawned with no sandbox on the record.
+        [
+            *head[:layer],
+            head[layer].model_copy(update={"state": ABSENT}),
+            *head[layer + 1 :],
+            resolved,
+        ],
+        # The run goes on with no word of a person.
+        [*head[: at + 1], resolved],
+    ]
+    for events in refused:
+        with pytest.raises(CorruptEventLogError):
+            replay(events)
+
+
+def test_a_release_moves_no_policy_limits_and_a_change_of_limits_is_never_written_as_one(
+    tmp_path: Path,
+) -> None:
+    rig = _halted(tmp_path)
+    resolved, _ = _resolve(rig.run_dir)
+    row = json.loads(resolved.model_dump_json())
+    IncidentResolved.model_validate_json(json.dumps(row))
+    for given in (
+        {"new_sha256": "a" * 64},
+        {"subtask_id": "s1"},
+        {"by": "rule", "rule": True},
+        {"omitted": 1},
+        {"cause": "managed_settings_changed"},
+        {"cause": "run_records_changed"},
+    ):
+        with pytest.raises(ValueError):  # noqa: PT011 - any refusal of the line
+            IncidentResolved.model_validate_json(json.dumps(row | given))
+
+
+@pytest.mark.parametrize("before", ["incident", "end", "leftover_read", "halted"])
+def test_a_resume_killed_anywhere_ends_at_the_one_halt_a_person_may_release(
+    tmp_path: Path, before: str
+) -> None:
+    rig = _stopped(tmp_path)
+    loop = rig.open()
+    if before == "end":
+        # The incident is written, and the process dies before the session is ended.
+        def dead() -> None:
+            raise KilledError
+
+        rig.dispatcher.end_leftovers = dead  # type: ignore[method-assign]
+    else:
+        dies_at(loop, 1, before)
+    assert outcome(loop.resume) == "killed"
+    loop.close()
+    if before == "end":
+        del rig.dispatcher.end_leftovers
+    _resumed(rig)
+    assert [line["cause"] for line in _lines(rig.run_dir, "incident")] == ["start_unrecorded"]
+    assert len(_lines(rig.run_dir, "halted")) == 1
+    _resolve(rig.run_dir)
+    assert _resumed(rig) == "done"

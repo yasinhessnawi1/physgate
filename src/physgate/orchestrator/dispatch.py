@@ -1201,6 +1201,36 @@ def end_check_at_resume(sdir: Path, session_id: str, install_bin: Path) -> EndCh
     return EndCheck(argv, 30.0)
 
 
+def why_not_unstarted(run_dir: Path, session_id: str) -> str | None:
+    """Why the role session's files do not show a stop before its first hook, or ``None``.
+
+    ``None`` only where nothing the session, its binary or its hooks would leave is there: the
+    record its first hook writes is missing, and so is the part that hook writes first, in the
+    place apart no session's command reaches; the stream its orchestrator opened is there and
+    empty; the hook log holds nothing; and its own run wrote no end of it. A session that removed
+    its record would leave the first alone. That it ran under the OS layer, without which a
+    process of the session could empty the others too, and that its stop is confirmed are the
+    caller's to hold.
+    """
+    sdir = run_dir / "sessions" / session_id
+    baseline = sdir / "state" / "sessions" / session_id / "sentinel" / "baseline.json"
+    if os.path.lexists(baseline):
+        return "the record its first hook writes is there"
+    if os.path.lexists(run_dir / SENTINEL_APART_DIR / f"{session_id}.json"):
+        return "its first hook did run: the part of its record kept apart from the session is there"
+    try:
+        if read_stream_file(sdir / "stdout.jsonl"):
+            return "its stream is not empty"
+    except InvocationError as exc:
+        return f"its stream cannot be read: {exc}"
+    records, unread = _hook_records(sdir / "state")
+    if records or unread is not None or os.path.islink(sdir / "state" / LOG_NAME):
+        return "its hook log holds something, or cannot be read"
+    if _taken_up(sdir) and os.path.lexists(sdir / "ended.json"):
+        return "its own run recorded its end"
+    return None
+
+
 def records_at_start(sdir: Path, session_id: str) -> tuple[RecordAtStart, ...] | None:
     """The run's held records as the role session's sentinel recorded them at its start.
 
@@ -3152,7 +3182,14 @@ class ClaudeDispatcher:
                 # Before any git call on the attempt, as at a session's end under its
                 # orchestrator; a refusal leaves the session unended for the next resume.
                 written |= self._settle_at_resume(
-                    sdir, session_id, pid, started, stopped, leads, by_run=session_id in settled
+                    sdir,
+                    session_id,
+                    pid,
+                    started,
+                    stopped,
+                    leads,
+                    by_run=session_id in settled,
+                    layered=_spawned_under_the_layer(session_id, events),
                 )
             found.append((sdir, session_id, pid, killed, stopped, kind, written))
         # Phase 2: nothing of this run is running now, so no session still needs its
@@ -3184,7 +3221,7 @@ class ClaudeDispatcher:
         # none stops at the first: a stream that is gone is no stream that showed nothing.
         leftovers: list[Leftover] = []
         failures: list[tuple[str, str]] = []
-        for sdir, session_id, pid, killed, stopped, kind, _written in found:
+        for sdir, session_id, pid, killed, stopped, kind, written in found:
             # Read again for what its own end showed beside the stream: only a role session its
             # own run ended, never one left running.
             # A session the write account names settled is one too, whether or not its end
@@ -3208,9 +3245,13 @@ class ClaudeDispatcher:
                 if kind == "session":
                     # What the run's held records were when it started: the loop holds them to
                     # it, and to its own writers, before anything of the run is acted on.
-                    at_start = records_at_start(sdir, session_id)
+                    # One stopped before its first hook has no record of a start to hold them to:
+                    # that is a finding, which a person looks at.
+                    unstarted = written["sentinel_after_stop"].get("start_unrecorded") is True
+                    at_start = () if unstarted else records_at_start(sdir, session_id)
                     said: dict[str, Any] = {
                         "records_at_start": at_start,
+                        "start_unrecorded": unstarted,
                         "protected_changed": _protected_said(_protected_kept(sdir)),
                     }
                     if layered and not again:
@@ -3621,6 +3662,7 @@ class ClaudeDispatcher:
         leads: bool,
         *,
         by_run: bool = False,
+        layered: bool = False,
     ) -> dict[str, Any]:
         """Stop what a role session found at a resume left in its group; check once more.
 
@@ -3635,7 +3677,10 @@ class ClaudeDispatcher:
         while a group of that id has a member, so its members are the session's). When another
         process holds the pid, no group of that id has a member of the session's left. Then the
         stop is confirmed from the process table and the sentinel's check runs again, whatever
-        the confirmation found; a session whose sentinel record is missing refuses.
+        the confirmation found; a session whose sentinel record is missing refuses, but for one:
+        spawned under the OS layer (``layered``), its stop confirmed, with nothing on disk that its
+        start would have left (:func:`why_not_unstarted`). That one was stopped before its first
+        hook, and the loop halts on it for a person.
 
         The event log and the sentinel's record are files the session's user can write too:
         without the OS layer, which confines what a session's processes can write, a process the
@@ -3667,10 +3712,22 @@ class ClaudeDispatcher:
                 check, session_id, sdir, {"PATH": "/usr/bin:/bin"}, sdir / "state"
             )
         else:
-            after_stop = {
-                "refused": "the sentinel's record of the session is missing",
-                "no_record": True,
-            }
+            why_not = (
+                "its stop is not confirmed"
+                if unconfirmed is not None
+                else "the record does not show it spawned under the sandbox"
+                if not layered
+                else why_not_unstarted(self._run.run_dir, session_id)
+            )
+            after_stop = (
+                {"refused": None, "no_record": True, "start_unrecorded": True}
+                if why_not is None
+                else {
+                    "refused": "the sentinel's record of the session is missing",
+                    "no_record": True,
+                    "not_released": why_not,
+                }
+            )
         settled = {
             "left_running": list(swept),
             "stop_unconfirmed": unconfirmed,
@@ -3684,11 +3741,18 @@ class ClaudeDispatcher:
                 "a session found at the resume is not confirmed stopped, or the sentinel's "
                 "check after its stop failed; the resume goes no further"
             )
+            if unconfirmed is None and "not_released" in after_stop:
+                msg = (
+                    "the record a session's first hook writes is missing: the run was stopped "
+                    "before that hook, or the record was removed, and nothing here tells the two "
+                    "apart; the resume goes no further, and no command releases this run"
+                )
             raise InvocationError(
                 msg,
                 session_id=session_id,
                 stop=unconfirmed or "",
                 check=str(after_stop["refused"] or ""),
+                not_released=str(after_stop.get("not_released", "")),
             )
         return settled
 
