@@ -372,6 +372,20 @@ def _sets_rebase_config(assigned: list[str]) -> bool:
     )
 
 
+def _sets_unknown_config(assigned: list[str]) -> bool:
+    """Whether a ``GIT_CONFIG*`` variable that names a key takes it from what only a run knows.
+
+    Or adds to what the variable holds: the key is then written in no one place.
+    """
+    for word in assigned:
+        name, _, value = word.partition("=")
+        if name.startswith(("GIT_CONFIG_KEY", "GIT_CONFIG_PARAMETERS")) and (
+            name.endswith("+") or "$" in value or "`" in value
+        ):
+            return True
+    return False
+
+
 def _opaque_env(argv: tuple[str, ...]) -> bool:
     """Whether an ``env`` among the wrapper words uses an option whose effect is not visible.
 
@@ -510,6 +524,8 @@ def check_command(
         return reason
     if _sets_rebase_config(assigned):
         return REBASE
+    if _sets_unknown_config(assigned):
+        return DYNAMIC_GIT
     argv = unwrap(cmd.argv)
     offset = len(cmd.argv) - len(argv)
     if role and seen and _opaque_env(cmd.argv[: offset + 1]):
@@ -620,7 +636,8 @@ def _config_only_reads(rest: list[str]) -> bool:
             return False
         if word.split("=", 1)[0] in _CONFIG_ONLY_READS:
             return True
-        attached = "=" in word if word.startswith("--") else not word.endswith("f")
+        # In letters run together, what follows the ``f`` is the file's name.
+        attached = "=" in word if word.startswith("--") else word.find("f") != len(word) - 1
         if not attached and (not word.startswith("--") or _names(word, _CONFIG_WITH_VALUE)):
             next(words, None)
     return False
