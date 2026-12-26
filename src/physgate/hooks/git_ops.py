@@ -12,7 +12,10 @@ aliases or its includes.
 
 A rebase is refused outright. The rule it implements permits a rebase only onto
 the session's own branch, which rewrites nothing, and the orchestrator owns
-every merge, so there is no rebase a session needs.
+every merge, so there is no rebase a session needs. A pull that rebases, asked
+for by its option or by the configuration that makes every later pull one, is a
+rebase, and so is refused with it; ``filter-branch`` and a ``symbolic-ref`` that
+writes are refused as the other ways to write a ref are.
 
 Only commands are matched, never text: the parser hands over each simple
 command, including those inside substitutions, subshells and ``sh -c``, and a
@@ -207,14 +210,22 @@ _VALUE_OPTIONS = {
     "merge": frozenset({"-m", "--message", "-F", "--file", "-s", "--strategy", "-X"}),
     "push": frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"}),
     "branch": frozenset({"-u", "--set-upstream-to"}),
+    "symbolic-ref": frozenset({"-m"}),
 }
 #: The short options of each subcommand whose value may follow in the same word (``-mtext``).
-_VALUE_LETTERS = {"commit": "mFCctS", "merge": "mFsXS", "push": "o", "branch": "u"}
+_VALUE_LETTERS = {
+    "commit": "mFCctS", "merge": "mFsXS", "push": "o", "branch": "u", "pull": "sXSjo",
+}  # fmt: skip
 _HEAD_MOVERS = {"checkout", "switch", "symbolic-ref"}
 #: Subcommands that push: ``send-pack`` and ``http-push`` are the plumbing under ``push``.
 _PUSHERS = frozenset({"push", "send-pack", "http-push"})
 #: Configuration that makes a plain push a forcing or deleting one.
 _PUSH_CONFIG = re.compile(r"remote\.[^=\s]*\.(push|mirror)\b|^push\.default\b")
+#: Configuration that makes a plain pull a rebasing one, and the values that say it does not.
+_REBASE_CONFIG = re.compile(r"(?<![a-z0-9_-])(pull\.rebase|branch\.(.*\.rebase|autosetuprebase))")
+_NOT_REBASING = frozenset({"false", "no", "off", "0", "", "never"})
+#: Options and words of ``git config`` that only read or remove a key.
+_CONFIG_ONLY_READS = ("--get", "--get-all", "--get-regexp", "--unset", "--unset-all", "--list")
 #: The forbidden long options, each matched spelt out or abbreviated (``_names``).
 _SKIP_HOOKS_LONG = ("--no-verify",)
 _FORCE_PUSH_LONG = (
@@ -541,18 +552,70 @@ def check_command(
             return HARD_RESET
     if sub == "rebase" and flags != ["--abort"]:
         return REBASE
+    if _pulls_by_rebasing(globals_, sub, rest, flags):
+        return REBASE
     if sub == "update-ref" or _forces_a_branch(sub, rest, flags):
         return REF_WRITE
     return None
+
+
+def _pulls_by_rebasing(globals_: list[str], sub: str, rest: list[str], flags: list[str]) -> bool:
+    """Whether a command is a pull that rebases, or sets the configuration that makes one.
+
+    ``git pull --rebase`` and ``-r`` with any value but a false one; ``pull.rebase``,
+    ``branch.<name>.rebase`` and ``branch.autoSetupRebase`` set true, by ``-c`` for any command
+    or by ``git config``. Reading or removing such a key, or setting it false, is neither.
+    """
+    for word in globals_:
+        key, eq, value = word.removeprefix("-c").partition("=")
+        if _REBASE_CONFIG.fullmatch(key.lower()) and _rebases(value if eq else "true"):
+            return True
+    if sub == "pull":
+        for flag in flags:
+            _, eq, value = flag.partition("=")
+            if _names(flag, ("--rebase",)) and _rebases(value if eq else "true"):
+                return True
+            if _short_cluster_has(sub, flag, "r") and _rebases(flag.partition("r")[2] or "true"):
+                return True
+    if sub == "config" and not any(f.split("=", 1)[0] in _CONFIG_ONLY_READS for f in flags):
+        for key, value in zip(rest, rest[1:], strict=False):
+            if _REBASE_CONFIG.fullmatch(key.lower()) and _rebases(value):
+                return True
+    return False
+
+
+def _rebases(value: str) -> bool:
+    """Whether a value of git's rebase setting asks for one: any but a false one does."""
+    return value.lower() not in _NOT_REBASING
+
+
+def _writes_a_symbolic_ref(rest: list[str], flags: list[str]) -> bool:
+    """Whether a ``git symbolic-ref`` deletes the ref it names, or is given what to point it at."""
+    if any(_names(f, ("--delete",)) or _short_cluster_has("symbolic-ref", f, "d") for f in flags):
+        return True
+    named, reason = 0, False
+    for word in rest:
+        if reason:
+            reason = False
+        elif word == "-m":
+            reason = True
+        elif not word.startswith("-"):
+            named += 1
+    return named > 1
 
 
 def _forces_a_branch(sub: str, rest: list[str], flags: list[str]) -> bool:
     """Whether a command forces, deletes, moves or copies a branch, by any subcommand.
 
     ``git branch`` with a forcing or deleting option; ``checkout -B``, ``switch -C`` and
-    ``worktree add -B``, which reset a branch that exists to another commit; and a ``fetch``
-    whose refspec forces (``+``) an update of a local branch.
+    ``worktree add -B``, which reset a branch that exists to another commit; a ``fetch``
+    whose refspec forces (``+``) an update of a local branch; ``filter-branch``, which rewrites
+    every branch it is given; and a ``symbolic-ref`` that writes.
     """
+    if sub == "filter-branch":
+        return True
+    if sub == "symbolic-ref":
+        return _writes_a_symbolic_ref(rest, flags)
     if sub == "branch":
         return any(
             _names(f, _REF_WRITE_LONG) or any(_short_cluster_has(sub, f, x) for x in "fdDmMcC")
