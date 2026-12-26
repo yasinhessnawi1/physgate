@@ -1489,3 +1489,21 @@ def test_a_failed_put_back_removes_its_own_copy_and_nothing_else(tmp_path: Path)
     with pytest.raises(OSError):  # noqa: PT011 - a folder in the file's place, whatever it is called
         store.restore(str(shut), digest, 0o600)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["blobs", "folder", "kept"]
+
+
+def test_the_put_back_opens_no_link_even_at_the_name_it_chose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The name is random, and the file is still made only where nothing is.
+    store = snapshot.BlobStore(str(tmp_path / "blobs"))
+    kept, other = tmp_path / "kept", tmp_path / "other"
+    kept.write_text("x\n")
+    other.write_text("someone else's\n")
+    digest = store.keep(str(kept))
+    monkeypatch.setattr(os, "urandom", lambda n: b"\0" * n)
+    link = tmp_path / f".kept.{'00' * 8}.sentinel-restore"
+    link.symlink_to(other)
+    with contextlib.suppress(FileExistsError):
+        store.restore(str(kept), digest, 0o600)
+    assert other.read_text() == "someone else's\n"
+    assert link.is_symlink() and not kept.is_symlink()

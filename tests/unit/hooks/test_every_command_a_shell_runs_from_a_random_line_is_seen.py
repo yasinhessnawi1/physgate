@@ -163,7 +163,12 @@ def test_a_command_named_after_an_empty_substitution_is_found_and_still_marked(l
     ],
 )
 def test_an_ordinary_line_is_not_refused(line: str) -> None:
-    assert parse(line)
+    refused = ""
+    try:
+        assert parse(line)
+    except ShellSyntaxError as exc:
+        refused = str(exc)
+    assert not refused
 
 
 @pytest.mark.parametrize(
