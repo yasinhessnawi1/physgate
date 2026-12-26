@@ -124,6 +124,10 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   in `run-logs/` in the app's folder, never into the run's folder. If it refuses to go on,
   the app shows the harness's own reason from that file. The reason is never hidden: where
   it names a terminal command, only that command is left out of what is shown.
+- **A build guide may follow.** When the run ends complete, the harness writes its build guide
+  with a process of its own, on the same account; one real guide took 4 calls and 2.98 USD.
+  **Run → Stop** does not reach that process. To have none, start or resume the run once from
+  Terminal with `--no-build-guide`, which the run keeps.
 - **Run → Stop <run>** asks a run started since the app was opened to stop, the way `kill`
   in a terminal would (after a dialog naming the run). The harness then ends its sessions
   and removes their credentials. A run started in an earlier launch, or from a terminal,

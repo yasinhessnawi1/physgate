@@ -5,7 +5,7 @@ export const GUIDE_COPY = {
   tab: "Build guide",
   filesTab: "All files",
   tabs: "Build guide or all files",
-  none: "No guide yet. Nothing writes one by itself: a person starts the writer at the terminal after the run has ended.",
+  none: "No guide yet. One is written by itself after an ordinary run has ended complete, unless it was switched off when the run was started. It uses the run's AI account: one real guide took 4 calls and 2.98 USD. A run that measures something, or that was driven to its end unattended, gets none by itself. A person can make one by hand at the terminal: the README says how, under “Make a build guide by hand”.",
   writing: {
     writing: "The build guide is being written",
     failed: "The build guide is not whole",
@@ -26,7 +26,7 @@ export const GUIDE_COPY = {
     `The account has used what it may for now. It can go on after: ${resets}.`,
   waitingUnknown: "The account has used what it may for now. The limit did not say when it ends.",
   again:
-    "To try again, a person starts the writer again at the terminal. It begins from the start.",
+    "It is not tried again by itself. To make the guide by hand, a person starts the writer at the terminal: the README says how, under “Make a build guide by hand”. It begins from the start.",
   section: {
     assembly: "Assembly steps",
     wiring: "Words of the wiring",

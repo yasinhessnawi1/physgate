@@ -184,7 +184,9 @@ describe("which tab opens", () => {
     answers[`${BASE}/build-guide`] = [200, { state: "none", progress: null }];
     await open();
     expect(text()).toContain("No guide yet.");
-    expect(text()).toContain("a person starts the writer at the terminal");
+    expect(text()).toContain("One is written by itself after an ordinary run has ended complete");
+    expect(text()).toContain("one real guide took 4 calls and 2.98 USD");
+    expect(text()).toContain("the README says how, under “Make a build guide by hand”");
     expect(box.querySelector('[role="tablist"]')).toBeNull();
     expect(text()).toContain("No design files in this run");
   });
@@ -267,7 +269,8 @@ describe("how the writing stands", () => {
     await open("&section=get");
     expect(standing()).toContain("Assembly steps");
     expect(standing()).toContain("step 2 brings nut, which is brought already");
-    expect(standing()).toContain("a person starts the writer again at the terminal");
+    expect(standing()).toContain("It is not tried again by itself.");
+    expect(standing()).toContain("the README says how, under “Make a build guide by hand”");
     expect(standing()).toContain("What did pass the checks is shown below.");
     expect(box.querySelectorAll(".pg-guide-item").length).toBeGreaterThan(0);
   });
