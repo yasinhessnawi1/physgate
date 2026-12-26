@@ -37,8 +37,10 @@ restart: the rule's next pass makes it, in the same command if that drives again
 one if not. The module restarts under the answer the log holds of the rule's own re-plan, or under
 the old specification where that gave no answer, was refused or left no result on the log. An
 answer that drops or rewords a criterion of the old specification is refused, since no person
-reads it, and the rule's line says so (:func:`~physgate.orchestrator.replan.lost_criteria`); one
-an earlier version of the harness took is held to the same before it is used. An answer to a
+reads it, and the rule's line says so (:func:`~physgate.orchestrator.replan.lost_criteria`), as is
+one that no longer names a design node another module's specification names too
+(:func:`~physgate.orchestrator.replan.lost_nodes`); one an earlier version of the harness took is
+held to the same before it is used. An answer to a
 re-plan a person made is theirs to confirm: the rule's restart of that module is refused, and the
 module waits for them. A person's re-plan that gave no answer is spent, as the rule's own is.
 """
@@ -83,7 +85,10 @@ from physgate.orchestrator.replan import (
     ReplanStore,
     call_dir,
     lost_criteria,
+    lost_nodes,
+    paired_nodes,
     says_lost,
+    says_unnamed,
 )
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig, load_run_config
@@ -308,14 +313,20 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             caller=ports.caller,
         )
 
-    def lost(state: RunState, events: Sequence[Event], line: RestartReplanned) -> tuple[str, ...]:
-        """The criteria the answer on ``line`` drops or rewords, of the old specification."""
+    def lost(state: RunState, events: Sequence[Event], line: RestartReplanned) -> str:
+        """What the answer on ``line`` loses of the old specification, in words; blank for nothing.
+
+        A criterion it drops or rewords, or a design node of another module's it no longer names.
+        """
         if line.spec is None or line.by != autonomy.LEVEL5_BY:
-            return ()
+            return ""
         store = ports.store_for(load_run_config(run_dir / "run.json"))
         issued = issued_at(state, events, line.subtask_id, state.run_head or "")
         old = store.read(issued, state.subtasks[line.subtask_id].plan.spec_path)
-        return lost_criteria(old, line.spec)
+        criteria = lost_criteria(old, line.spec)
+        nodes = lost_nodes(line.spec, paired_nodes(state, line.subtask_id, old))
+        said = [says_lost(criteria)] if criteria else []
+        return "; ".join([*said, says_unnamed(nodes)] if nodes else said)
 
     def restart_one(state: RunState, events: Sequence[Event], subtask_id: str) -> str:
         """Restart one owed module; what came of its re-plan, in the words of the rule's line.
@@ -324,7 +335,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
         command, an earlier pass of this one or a person, what it left is used: its line on the
         log, or its folder alone. The answer a person's gave is not the rule's to use, and
         ``restart_role`` refuses it. An answer of the rule's own that an earlier version of the
-        harness took without comparing the criteria is compared here, before it is used.
+        harness took without holding it to the old one (:func:`lost`) is held here, before use.
         """
         number = restart_rules.taken(state, subtask_id) + 1
         line = replanned_line(events, subtask_id, number)
@@ -335,7 +346,7 @@ def _restart(run_dir: Path, *, brief: bytes, ports: Ports) -> Callable[[], list[
             missing = lost(state, events, line)
             answered = line.spec is not None and not missing
             if missing:
-                unanswered = _refused_answer(says_lost(missing))
+                unanswered = _refused_answer(missing)
             elif line.cause == "answer_refused":
                 unanswered = _refused_answer(line.detail)
         elif left.exists() or left.is_symlink():

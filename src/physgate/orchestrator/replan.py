@@ -17,7 +17,9 @@ interfaces are code's, so no interface can change. The answer is checked by code
 recorded: that it is not blank, its length with the person's change below it, that it does not
 write the heading the person's change is added under, that every criterion number the system's
 requirements cite of the module is still issued, that every interface node the old
-specification names is still named, and that it shows no material a session may not read; the
+specification names is still named, as is every design node it names that this module and
+another build between them (the run's recorded design pairs: the other module's specification is
+not issued again and names the node still), and that it shows no material a session may not read; the
 prompt is held to the same canaries before it is sent.
 
 Three steps, each bound to the one before by a digest it printed:
@@ -84,6 +86,7 @@ from physgate.orchestrator.decompose import (
     schema_refusal,
     traffic_refusal,
 )
+from physgate.orchestrator.design_pairs import named_nodes
 from physgate.orchestrator.events import (
     Decomposed,
     Event,
@@ -188,6 +191,16 @@ KEEP_CRITERIA = (
 )
 
 
+def keep_nodes(nodes: Sequence[str]) -> str:
+    """What the call is told of the design nodes its module shares with another: name each."""
+    return (
+        "Another module's specification names each of these design nodes too, which one of the "
+        f"two modules writes and the other works from: {', '.join(nodes)}. That specification is "
+        "not written again, so name each of them still, by the same id: an answer that leaves one "
+        "out is refused."
+    )
+
+
 def prompt_for(
     brief: str,
     *,
@@ -201,6 +214,7 @@ def prompt_for(
     rejected: Sequence[str],
     limit: int = SPEC_MAX_CHARS,
     keep_criteria: bool = False,
+    design_nodes: Sequence[str] = (),
 ) -> str:
     """The re-plan's prompt: a fixed template around what it is sent, each part quoted as data.
 
@@ -209,11 +223,13 @@ def prompt_for(
     ``contracts`` are the interface contracts by path, sent in path order; ``findings`` is what
     refused the module's last judged attempt (:func:`last_findings`), ``None`` where nothing says;
     ``rejected`` each assumption a review of the module rejected, by code's fields;
-    ``keep_criteria`` whether the answer is held to every criterion of ``spec``.
+    ``keep_criteria`` whether the answer is held to every criterion of ``spec``;
+    ``design_nodes`` the design nodes it must name still (:func:`paired_nodes`).
     """
     parts = [
         instruction(limit),
         *([KEEP_CRITERIA] if keep_criteria else []),
+        *([keep_nodes(design_nodes)] if design_nodes else []),
         "The brief:\n" + "\n".join(quoted(brief)),
         f"The module: {json.dumps(module)}, in the role {json.dumps(role)}, in the directory "
         f"{json.dumps(module_dir)}.",
@@ -306,6 +322,41 @@ def interfaces(events: Sequence[Event]) -> tuple[str, ...]:
         if isinstance(event, Decomposed):
             found += list(event.interface_nodes)
     return tuple(found)
+
+
+def paired_nodes(state: RunState, subtask_id: str, spec: str) -> tuple[str, ...]:
+    """The design nodes ``spec`` names that the module and another build between them, sorted.
+
+    Of the run's recorded design pairs (:mod:`~physgate.orchestrator.design_pairs`), whichever
+    side the module is on: the pair, and the other module's specification, keep the node's id
+    through a restart. Empty in a run that recorded none.
+    """
+    held = {
+        node
+        for pair in state.design_pairs or ()
+        if subtask_id in (pair.designer, pair.builder)
+        for node in pair.nodes
+    }
+    return tuple(sorted(held.intersection(named_nodes(spec))))
+
+
+def lost_nodes(answer: str, nodes: Sequence[str]) -> tuple[str, ...]:
+    """Which of the design nodes ``nodes`` the specification ``answer`` no longer names.
+
+    Read as the plan's specifications were when the pairs were recorded, so an id written with a
+    capital or a hyphen names its node, and one that stands only in what a node constrains does
+    not.
+    """
+    named = set(named_nodes(answer))
+    return tuple(node for node in nodes if node not in named)
+
+
+def says_unnamed(lost: Sequence[str]) -> str:
+    """Why an answer that no longer names the design nodes ``lost`` is refused, in code's words."""
+    return (
+        f"it no longer names design node {', '.join(lost)}, which another module's "
+        "specification names too"
+    )
 
 
 def _names(text: str, node_id: str) -> bool:
@@ -415,6 +466,7 @@ def answer_problems(
     nodes: Sequence[str],
     limit: int = SPEC_MAX_CHARS,
     keep_criteria: bool = False,
+    design_nodes: Sequence[str] = (),
 ) -> list[str]:
     """Why code refuses ``answer`` as the module's new specification; empty where it does not.
 
@@ -424,7 +476,8 @@ def answer_problems(
     ``criteria`` the numbers the system's requirements cite of the module; ``nodes`` the run's
     interface nodes, of which each the old specification ``old`` names must still be named.
     With ``keep_criteria`` every criterion ``old`` numbers must stand in the answer too, under its
-    number and word for word (:func:`lost_criteria`).
+    number and word for word (:func:`lost_criteria`). ``design_nodes`` are the design nodes the
+    module shares with another, each of which must still be named (:func:`paired_nodes`).
     Each reason is code's words and the record's names, never the answer's.
     """
     problems: list[str] = []
@@ -448,6 +501,9 @@ def answer_problems(
     lost = [node for node in nodes if _names(old, node) and not _names(answer, node)]
     if lost:
         problems.append("it no longer names interface node " + ", ".join(lost))
+    unnamed = lost_nodes(answer, design_nodes)
+    if unnamed:
+        problems.append(says_unnamed(unnamed))
     reworded = lost_criteria(old, answer) if keep_criteria else ()
     if reworded:
         problems.append(says_lost(reworded))
@@ -830,6 +886,7 @@ def replan_role(
         # At level 4 a person reads the answer against the old specification and confirms it. Above
         # it the rule restarts the module unread, so code holds the answer to every criterion.
         keep_criteria = config.autonomy != "level4"
+        design_nodes = paired_nodes(state, subtask_id, old)
         prompt = prompt_for(
             text,
             module=module_name(state, subtask_id),
@@ -844,6 +901,7 @@ def replan_role(
             rejected=rejected_lines(state, subtask_id),
             limit=plan_sizes(config.limits.plan_scale)[0],
             keep_criteria=keep_criteria,
+            design_nodes=design_nodes,
         )
         shows = material.seen(prompt)
         if shows is not None:
@@ -885,6 +943,7 @@ def replan_role(
                 nodes=interfaces(events),
                 limit=plan_sizes(config.limits.plan_scale)[0],
                 keep_criteria=keep_criteria,
+                design_nodes=design_nodes,
             )
             shown = material.seen(answer)
             if shown is not None:
