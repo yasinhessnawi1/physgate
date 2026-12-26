@@ -86,6 +86,7 @@ export const GUIDE_COPY = {
   newParts:
     "New parts stand out: they are in one bright colour, or have a bright line round them. Drag to turn the picture. The left and right arrow keys change the step.",
   warning: "Careful",
+  tip: "Tip",
   sources: "Where this comes from",
   fromRun: "This run",
   fromLog: (line: number) => `This run's event log, line ${String(line)}`,

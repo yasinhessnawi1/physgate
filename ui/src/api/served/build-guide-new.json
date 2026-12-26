@@ -57,6 +57,7 @@
         },
         "stops": false,
         "text": ["Do this first.", "Then do that."],
+        "tip": null,
         "title": "Plate on the table",
         "tools": [],
         "unshown": [],
@@ -113,6 +114,7 @@
         },
         "stops": false,
         "text": ["Do this first.", "Then do that."],
+        "tip": null,
         "title": "Screws in",
         "tools": ["Hex key 2.5 mm"],
         "unshown": [],
@@ -163,6 +165,7 @@
         },
         "stops": false,
         "text": ["Do this first.", "Then do that."],
+        "tip": null,
         "title": "Sensor on the plate",
         "tools": [],
         "unshown": [],
@@ -234,6 +237,7 @@
           "Lay it on.",
           "Lay it on."
         ],
+        "tip": null,
         "title": "Bracket on the sensor",
         "tools": [],
         "unshown": [

@@ -48,9 +48,11 @@ KIND = "build_guide"
 #: The version a guide is written in now, and the first one, which is still read.
 SCHEMA = 2
 FIRST_SCHEMA = 1
-#: The fixed sentences of a guide: those of the first guides an AI wrote, and those of now.
+#: The fixed sentences of a guide: those of the first guides an AI wrote, and those after them.
 OLD_WORDING: Final = "older"
 NEW_WORDING: Final = "newer"
+#: The same as the newer ones, with a tip beside some steps of the assembly.
+TIPS_WORDING: Final = "with_tips"
 #: The most bytes a guide may have.
 MAX_GUIDE_BYTES = 4 * 1024 * 1024
 
@@ -769,6 +771,14 @@ class Unshown(_Sourced):
     last: LineNumber
 
 
+class Tip(_Sourced):
+    """A short piece of workshop knowledge beside a step, from the program's own list."""
+
+    source: WrittenByCode
+    id: Id
+    text: Line
+
+
 class AssemblyStep(_Sourced):
     """One step: what arrives and from where, what to do, and when it is right."""
 
@@ -780,6 +790,8 @@ class AssemblyStep(_Sourced):
     text: Annotated[tuple[Text, ...], Field(min_length=1, max_length=MOST_LINES)]
     #: What to know beside it. Nothing here is a thing to do, so nothing of it has a number.
     remarks: Annotated[tuple[Text, ...], Field(max_length=20)] = ()
+    #: What makes the work easier (:mod:`.tips`); only a guide of the wording with tips has any.
+    tip: Tip | None = None
     #: Where the design's own documents say more of it, which is not shown.
     unshown: Annotated[tuple[Unshown, ...], Field(max_length=MOST_UNSHOWN)] = ()
     tools: Annotated[tuple[Line, ...], Field(max_length=20)] = ()
@@ -1171,8 +1183,8 @@ class Guide(_Held):
     kind: Literal["build_guide"]
     schema_: Literal[1, 2] = Field(alias="schema")
     #: Which of the fixed sentences it has. A guide is held whole to those it was written with, so
-    #: one of the older wording still opens; what is written now has the newer one.
-    wording: Literal["older", "newer"] = OLD_WORDING
+    #: one of an earlier wording still opens; what is written now has the one with tips.
+    wording: Literal["older", "newer", "with_tips"] = OLD_WORDING
     title: Line
     summary: Text
     #: How the run ended; a guide of the first version does not say.
@@ -1292,6 +1304,7 @@ _ADDED = frozenset(
         "safety",
         "sized",
         "stops",
+        "tip",
         "unmeasured",
         "unplaced",
         "unshown",

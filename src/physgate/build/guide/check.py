@@ -53,10 +53,12 @@ In order, and each a sentence when it fails:
    side of it that the shapes show, and goes on after it on the outer side and before it on the
    inner one; where the shapes do not show it, the step stops and asks. The picture brings the two
    in that order and apart, and nothing hides the small one (:mod:`.shafts`).
+15. **Tips.** A step has the tip that the program's own list gives it, word for word, or none; a
+   step that stops never has one (:mod:`.tips`).
 
 A guide says by which wording it was written, and is held whole to the sentences of that one, so an
 older guide still opens. A guide of the older wording is not held to rule 14, and what was run says
-so.
+so. Only a guide of the wording with tips may have any, and it has to have all of them.
 
 A guide shows no assembly when its run did not finish or its build has a dangerous voltage. It
 then has no placed parts, and its parts list, shopping, wiring and texts are held to the rest.
@@ -163,6 +165,7 @@ from physgate.build.guide.stops import (
     questions,
     tells_of_power,
 )
+from physgate.build.guide.tips import faults as tip_faults
 from physgate.build.guide.warnings import (
     JOINS_NOW,
     SOLDER_FIRST,
@@ -1508,7 +1511,7 @@ def check(
         reasons += faults(guide)
         ran.append("safety: every warning that follows from the parts, word for word")
     reasons += _files(guide, files) + _steps(guide) + _items(guide) + _stops(guide) + _counts(guide)
-    reasons += _cells_out(guide) + _quotes(guide)
+    reasons += _cells_out(guide) + _quotes(guide) + tip_faults(guide)
     reasons += _first_power(guide) + _beside(guide) if finished else []
     ran += [
         f"files: {len(guide.files)} held to their sha256",
