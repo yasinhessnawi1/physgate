@@ -9,7 +9,9 @@ told from the strings alone, so nothing is concluded: the stop and the resume sa
 
 from __future__ import annotations
 
-import subprocess
+import contextlib
+import os
+import signal
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,6 +19,7 @@ from pathlib import Path
 import pytest
 from test_a_stop_leaves_nothing_running import family
 
+from physgate.evaluation.per_role.arms.raw import BudgetWatch
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.processes import (
     ProcessTableError,
@@ -33,6 +36,12 @@ FORM = "%a %b %d %H:%M:%S %Y"
 def _moved(started: str | None, by: timedelta) -> str:
     assert started is not None
     return (datetime.strptime(started, FORM) + by).strftime(FORM)
+
+
+def _end(pid: int) -> None:
+    """Kill the child a failed test left, so that none outlives it."""
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
 
 
 @pytest.mark.parametrize(
@@ -91,15 +100,42 @@ def test_a_process_that_does_not_name_the_session_is_not_it_whatever_its_start(
         parent.wait()
 
 
-def test_the_wall_clock_does_not_wait_for_a_session_it_cannot_stop() -> None:
-    process = subprocess.Popen(["/bin/sleep", "20"], start_new_session=True)
+@pytest.mark.parametrize("by", ["its wall clock", "its watch"])
+def test_a_session_ended_a_zone_apart_takes_what_left_its_group_with_it(
+    tmp_path: Path, by: str
+) -> None:
+    # The runtime starts each command in a process group of its own, which a kill of the
+    # session's group does not reach.
+    process, pid, child = family(tmp_path, session="live")
     try:
-        recorded = _moved(started_at(process.pid), timedelta(hours=8))
+        recorded = _moved(started_at(pid), timedelta(hours=8))
+        clock, cause = (0.2, None) if by == "its wall clock" else (60.0, "stalled")
         began = time.monotonic()
-        # Raised to the caller, which kills the session as its own child.
-        with pytest.raises(OSError, match="time zone"):
-            await_session(process, recorded, 0.2)
+        # Raised to the caller all the same: what else the session left cannot be told by its
+        # record, so its end is not confirmed.
+        with pytest.raises(ProcessTableError, match="time zone"):
+            await_session(process, recorded, clock, stop_when=lambda: cause)
         assert time.monotonic() - began < 15
+        assert started_at(child) is None and started_at(pid) is None
+        # Not reaped: its group is still its own, for the caller to kill.
+        assert process.returncode is None
     finally:
         kill_own(process)
+        _end(child)
     assert process.returncode is not None
+
+
+def test_the_raw_arm_s_watch_ends_a_session_a_zone_apart_with_what_left_its_group(
+    tmp_path: Path,
+) -> None:
+    process, pid, child = family(tmp_path, session="live")
+    try:
+        recorded = _moved(started_at(pid), timedelta(hours=8))
+        watch = BudgetWatch(tmp_path / "stream", 1, process, recorded)
+        watch._stop("budget_exhausted")
+        assert started_at(child) is None and process.returncode is not None
+        # The stop is still recorded as one that failed: the result is refused.
+        assert watch.stop_error is not None and "time zone" in watch.stop_error
+    finally:
+        kill_own(process)
+        _end(child)

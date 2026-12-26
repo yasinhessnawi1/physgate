@@ -307,8 +307,9 @@ def stop_tree(root: int, started: str | None = None) -> int:
 
     Raises:
         StartInAnotherZoneError: the start differs as one instant does in two time zones: it is
-            not signalled, and not taken for stopped either. The caller ends its own child
-            without this table (:func:`kill_own`), or refuses.
+            not signalled, and not taken for stopped either. A caller whose own unreaped child
+            ``root`` is asks again without ``started``, since its pid is then no other's; any
+            other caller refuses.
         ProcessTableError: the process table could not be read.
     """
     collected = tree(root)
