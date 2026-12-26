@@ -39,17 +39,24 @@ _IN_METAL = (
     "is in the metal behind."
 )
 _IN_PLASTIC = "Start each screw straight. There is no nut: the screw turns into the plastic."
-#: Said where a screw is stiff from the start: a patch on it keeps it from working loose.
-_STIFF = re.compile(r"As you do the next line, feel how hard each (?:set )?screw turns .+")
+#: The lines for the set screws a part is bought with, which sit in it already.
+_OWN_SET_SCREWS = re.compile(r"Find the small set screw in the side of .+")
+#: Said where a screw is stiff from the start: a patch on it keeps it from working loose. Of a set
+#: screw it says nothing that a tip here speaks of.
+_STIFF = re.compile(r"As you do the next line, feel how hard each screw turns .+")
 _TURNED_BACK = re.compile(r"Turn each nut back .+")
 _STRETCH = re.compile(r"Stretch .+ round .+\. Begin on one side\.")
 _BACKING = re.compile(r"Peel off the backing of the tape\.|.+ Peel off the backing first, if .+")
 _KEY = re.compile(r"Hex key \S+ mm")
-_THREAD = re.compile(r"\bM(\d+(?:\.\d+)?)\b")
+#: A thread as a run writes it, also with the length right behind it: "M3", "M3x16".
+_THREAD = re.compile(r"\bM(\d+(?:\.\d+)?)(?![\d.])")
 #: The widest thread of a screw that is small, in mm.
 _SMALL = 3.0
 #: What has a thread of its own in metal, for a screw to turn into.
 _THREADED = frozenset({"gearmotor_25d", "hex_standoff", "shaft_collar"})
+#: What the program calls the lock nuts it knows by their part number. One without a number is said
+#: to be a lock nut by an AI alone, and has its sizes behind its name.
+_LOCK_NUTS = frozenset({"Lock nut M3"})
 
 
 @dataclass(frozen=True)
@@ -106,6 +113,25 @@ def _made(shown: Shown, line: str | re.Pattern[str]) -> bool:
     return any(_is(said, line) for joint in shown.joints for said in joint.lines)
 
 
+def _all_made(shown: Shown, line: str) -> bool:
+    """Whether every joint of the step is made as ``line`` says, and it turns no other screw.
+
+    A tip about "a screw" is read for each screw of the step. One that cuts into plastic is stiff
+    from its first turn when all is well, and one that sits in its part already is not to come out.
+    """
+    return (
+        bool(shown.joints)
+        and all(line in joint.lines for joint in shown.joints)
+        and not shown.says(_OWN_SET_SCREWS)
+    )
+
+
+def _thread(part: Part) -> str | None:
+    """The one thread a part's name gives; none where it gives none, or two."""
+    found = set(_THREAD.findall(part.name))
+    return found.pop() if len(found) == 1 else None
+
+
 def _one_thing(said: str) -> bool:
     """Whether a line names one single part there."""
     return re.match(r"the (?!\d+ )", said) is not None and re.search(r" and |,| of them", said) is (
@@ -130,16 +156,17 @@ def _two_lengths(shown: Shown) -> bool:
     """The step brings screws of one kind and thread, and of more than one length."""
     lengths: dict[tuple[str, str], set[float]] = {}
     for part, _ in shown.screws():
-        thread = _THREAD.search(part.name)
+        thread = _thread(part)
         if thread is not None and part.drawn is not None and "length" in part.drawn.sizes:
-            kind = drawing_of(part), thread[1]
+            kind = drawing_of(part), thread
             lengths.setdefault(kind, set()).add(part.drawn.sizes["length"].value)
     return any(len(one) > 1 for one in lengths.values())
 
 
 def _several_between_two(shown: Shown) -> bool:
     """The step makes one joint, of several screws, between one part and one other."""
-    if len(shown.joints) != 1 or _made(shown, _TURNED_BACK):
+    loose = _made(shown, _TURNED_BACK)
+    if len(shown.joints) != 1 or loose or shown.says(_OWN_SET_SCREWS):
         return False
     (joint,) = shown.joints
     return (
@@ -150,14 +177,21 @@ def _several_between_two(shown: Shown) -> bool:
     )
 
 
-def _nut(kind: str) -> Callable[[Shown], bool]:
-    """Nuts are turned onto screws, and all that the step brings are of this kind."""
+def _nuts(shown: Shown, kind: str) -> tuple[Part, ...]:
+    """The nuts that are turned onto screws; none where the step brings one of another kind."""
+    nuts = tuple(one for one, _ in shown.brings if drawing_of(one).endswith("nut"))
+    alike = all(drawing_of(one) == kind for one in nuts)
+    return nuts if alike and _made(shown, _NUT) else ()
 
-    def holds(shown: Shown) -> bool:
-        nuts = {drawing_of(one) for one, _ in shown.brings if drawing_of(one).endswith("nut")}
-        return _made(shown, _NUT) and nuts == {kind}
 
-    return holds
+def _known_lock_nut(shown: Shown) -> bool:
+    """Lock nuts are turned onto screws, each known by its part number.
+
+    A plain nut that turns easily and then gets stiff has a fault, so an AI's word for what a nut
+    is does not do here.
+    """
+    nuts = _nuts(shown, "lock_nut")
+    return bool(nuts) and all(one.name in _LOCK_NUTS for one in nuts)
 
 
 def _plain_nut(shown: Shown) -> bool:
@@ -165,7 +199,7 @@ def _plain_nut(shown: Shown) -> bool:
 
     Where a nut is turned back in the end, the lines do not say whether its screw is.
     """
-    return _nut("nut")(shown) and not shown.says(_STIFF) and not shown.says(_TURNED_BACK)
+    return bool(_nuts(shown, "nut")) and not shown.says(_STIFF) and not shown.says(_TURNED_BACK)
 
 
 def _printed_with_a_hole(shown: Shown) -> bool:
@@ -179,9 +213,9 @@ def _printed_with_a_hole(shown: Shown) -> bool:
 def _small_screws(shown: Shown) -> bool:
     """The step brings several screws, and each has a thread of M3 or less."""
     screws = shown.screws()
-    threads = [_THREAD.search(part.name) for part, _ in screws]
+    threads = [_thread(part) for part, _ in screws]
     return sum(n for _, n in screws) > 1 and all(
-        one is not None and float(one[1]) <= _SMALL for one in threads
+        one is not None and float(one) <= _SMALL for one in threads
     )
 
 
@@ -244,7 +278,7 @@ TIPS: tuple[Listed, ...] = (
     Listed(
         "lock_nut_stiff",
         "A lock nut may turn easily at first and then get stiff: it is made to grip the screw.",
-        _nut("lock_nut"),
+        _known_lock_nut,
         "https://engineerfix.com/which-way-do-nylon-lock-nuts-go-on/",
     ),
     Listed(
@@ -258,21 +292,21 @@ TIPS: tuple[Listed, ...] = (
         "screw_backwards",
         "Turn each screw backwards first until you feel it sink a little, and then forwards: so it "
         "finds the start of the thread.",
-        lambda shown: _made(shown, _IN_METAL),
+        lambda shown: _all_made(shown, _IN_METAL),
         _SCREWS,
     ),
     Listed(
         "screw_crooked",
         "If a screw is stiff from its first turn, take it out and start it again: it may sit "
         "crooked.",
-        lambda shown: _made(shown, _IN_METAL) and not shown.says(_STIFF),
+        lambda shown: _all_made(shown, _IN_METAL) and not shown.says(_STIFF),
         _SCREWS,
     ),
     Listed(
         "plastic_again",
         "If a screw has to go in a second time, turn it backwards first until it drops into the "
         "thread it made before.",
-        lambda shown: _made(shown, _IN_PLASTIC),
+        lambda shown: _all_made(shown, _IN_PLASTIC),
         "https://www.irrelevant-tech.com/?p=580",
     ),
     Listed(

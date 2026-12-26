@@ -44,7 +44,12 @@ from physgate.build.guide.schema import (
 )
 from physgate.build.guide.stops import SAID_WITH, is_question, tells_of_power
 from physgate.build.guide.tips import TIPS, faults, wanted, with_tips
-from physgate.build.guide.writer.actions import _MADE, _SAID, Making, made, sticking
+from physgate.build.guide.writer import fixed
+from physgate.build.guide.writer import tables as writer_tables
+from physgate.build.guide.writer.actions import _MADE, _SAID, Making, Told, made, sticking, tool_for
+from physgate.build.guide.writer.actions import _lines as action_lines
+from physgate.build.guide.writer.catalogue import CATALOGUE
+from physgate.build.guide.writer.places import Described, _name_of
 from physgate.build.guide.writer.tables import Torque
 
 BY_CODE = WrittenByCode(kind="written_after_the_run_by_code")
@@ -73,6 +78,14 @@ PARTS = (
     _part("grub", "Set screw M3 × 9", drawn="screw_set", long=9),
     _part("lock", "Lock nut M3", drawn="lock_nut"),
     _part("nut", "Nut M3", drawn="nut"),
+    # What an AI says of a nut without a part number: its sizes are part of its name.
+    _part("read", "Lock nut M3, across flats 5.5 mm, height 4 mm", drawn="lock_nut"),
+    _part("tight", "Screw M3x6", drawn="screw_socket", long=6),
+    _part("tight_long", "Screw M3x16", drawn="screw_socket", long=16),
+    _part("between", "Screw M3.5x8", drawn="screw_socket", long=8),
+    _part("half", "Screw M2.5x8", drawn="screw_socket", long=8),
+    _part("two", "Screw M2x16", drawn="screw_socket", long=16),
+    _part("either", "Screw M3 or M2", drawn="screw_socket", long=8),
 )
 
 
@@ -188,6 +201,9 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
             _step(LID.format("deck"), *_lines(NUT), "Turn each nut back a turn.", brings="nut*2"),
             {"spanner_flat"},
         ),
+        # A plain nut that gets stiff has a fault, and only an AI says that this one is none.
+        (_step(LID.format("deck"), *_lines(NUT), brings="read*2"), {"spanner_flat"}),
+        (_step(LID.format("deck"), *_lines(NUT), brings="lock read"), {"spanner_flat"}),
         # Which of the two gets stiff is not said, so nothing is.
         (_step(LID.format("deck"), *_lines(NUT), brings="nut lock"), {"spanner_flat"}),
         # In a pocket no spanner is used, and no nut is turned onto a screw.
@@ -202,12 +218,21 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
         # Two threads are told apart by their thickness, whatever their lengths.
         (_step(brings="short wide"), set()),
         (_step(brings="short unsized"), set()),
+        # A run may write the length right behind the thread.
+        (_step(brings="tight tight_long"), {"two_lengths", "small_dish"}),
+        (_step(brings="half*2"), {"small_dish"}),
+        (_step(brings="between*2"), set()),
+        (_step(brings="half two"), {"small_dish"}),
+        (_step(brings="either*2"), set()),
         (_step(tools=("Hex key 2.5 mm",)), {"key_all_in"}),
         (_step(tools=("Small hex keys", "Spanner 5.5 mm")), set()),
         (_step(LID.format("deck"), brings="lid"), {"printed_strings"}),
         # Not where the part is no print, nor where the screws go through others.
         (_step(LID.format("plate"), brings="plate"), set()),
         (_step(LID.format("plate"), brings="deck"), set()),
+        # The deckhouse is no deck.
+        (_step("Take the screw. It fastens the deckhouse to the plate.", brings="deck"), set()),
+        (_step("Take the screw. It fastens the afterdeck to the plate.", brings="deck"), set()),
         (_step("Put the lid on the deck.", brings="lid"), set()),
         (_step("Stretch the ring round the wheel. Begin on one side."), {
             "ring_held", "ring_twisted"}),
@@ -248,6 +273,47 @@ def test_the_last_of_a_joint_s_lines_are_not_those_of_the_joint_after_it() -> No
     then = "Take the screw M3 × 6. It fastens the lid to the gearmotor."
     assert "standoff_still" not in _holding(_step(first, *_lines(NUT), then, *_lines(METAL)))
     assert "standoff_still" in _holding(_step(then, *_lines(NUT), first, *_lines(METAL)))
+
+
+# -- steps with joints of more than one kind -----------------------------------------------------
+
+#: What a screw tip says of "a screw" has to be true of every screw of the step.
+OF_ALL_SCREWS = {"screw_backwards", "screw_crooked", "plastic_again"}
+MOTOR = (LID.format("gearmotor"), *_lines(METAL))
+DECK = (LID.format("deck"), *_lines(PLASTIC))
+OWN_SET_SCREWS = fixed._set_screws([(_part("wheel", "Wheel", "bought"), 2)])
+
+
+@pytest.mark.parametrize(
+    ("text", "holds"),
+    [
+        (MOTOR, {"screw_backwards", "screw_crooked"}),
+        ((*MOTOR, *MOTOR), {"screw_backwards", "screw_crooked"}),
+        (DECK, {"plastic_again"}),
+        ((*DECK, *DECK), {"plastic_again"}),
+        # A screw that cuts into plastic is stiff from its first turn when all is well.
+        ((*MOTOR, *DECK), set()),
+        ((*DECK, *MOTOR), set()),
+        *(
+            ((*one, LID.format("plate"), *_lines(_MADE[form][0])), set())
+            for one in (MOTOR, DECK)
+            for form in ("set", "unknown", "nut", "nut_in_pocket")
+        ),
+        # The set screws a part is bought with sit in it already, and are no joint of the design.
+        ((*MOTOR, *OWN_SET_SCREWS), set()),
+        ((*DECK, *OWN_SET_SCREWS), set()),
+    ],
+)
+def test_what_is_said_of_a_screw_holds_for_every_screw_of_the_step(
+    text: tuple[str, ...], holds: set[str]
+) -> None:
+    assert _holding(_step(*text)) & OF_ALL_SCREWS == holds
+
+
+def test_the_set_screws_a_part_is_bought_with_are_none_of_all_the_screws() -> None:
+    joint = (LID.format("deck"), *_lines(PLASTIC))
+    assert "all_screws_first" in _holding(_step(*joint, brings="short*2"))
+    assert "all_screws_first" not in _holding(_step(*joint, *OWN_SET_SCREWS, brings="short*2"))
 
 
 # -- one a step, once a guide, none where it stops -----------------------------------------------
@@ -345,6 +411,70 @@ def test_the_words_a_condition_asks_for_are_those_the_writer_has(form: str, tip:
     stiff = made(Making((replace(joint, back=None, torque=Torque(value=0.1, above=True)),)), bench)
     assert STIFF in stiff.lines
     assert not {"screw_crooked", "nut_crooked"} & _holding(_step(*stiff.lines, brings="nut"))
+
+
+def test_a_nut_that_the_design_turns_back_is_known_by_the_writer_s_own_line() -> None:
+    held, bench = _held("")
+    joint = next(one for one in held.joints if one.form == "nut")
+    back = {"nut_crooked", "all_screws_first"}
+    for turned in (90, 180, 360, 45):
+        said = made(Making((replace(joint, back=turned, torque=None),)), bench)
+        assert not back & _holding(_step(*said.lines, brings="nut*2 long*2"))
+    # The same joint made tight has both.
+    said = made(Making((replace(joint, back=None, torque=None),)), bench)
+    assert back <= _holding(_step(*said.lines, brings="nut*2 long*2"))
+
+
+def test_a_stiff_set_screw_says_nothing_of_the_nut_beside_it() -> None:
+    held, bench = _held("")
+    grub = next(one for one in held.joints if one.form == "set")
+    nut = (LID.format("deck"), *_lines(NUT))
+    stiff = replace(grub, torque=Torque(value=0.1, above=True))
+    for grubs in ((stiff,), (stiff, stiff)):
+        said = made(Making(grubs), bench).lines
+        assert any("feel how hard" in one for one in said)
+        assert "nut_crooked" in _holding(_step(*nut, *said, brings="nut*2"))
+
+
+def test_a_rubber_ring_is_known_by_the_writer_s_own_line() -> None:
+    title, how, _ = _SAID["stretch_round"]
+    said = action_lines(title.format(part="the tyre", to="the wheel"), how)
+    assert _holding(_step(*said)) == {"ring_held", "ring_twisted"}
+
+
+def test_a_tape_with_glue_of_its_own_is_known_by_the_writer_s_own_line() -> None:
+    tape = _part("tape", "Foam tape", "bought", "foam_tape")
+    title = "Put the foam tape against the deck"
+    put = Told(title, (f"{title}.",), "", frozenset(), puts=True, to=frozenset({"deck_1"}))
+    for many in ({"tape_1": "tape"}, {"tape_1": "tape", "tape_2": "tape"}):
+        told = replace(put, parts=frozenset({*many, "deck_1"}))
+        said = fixed._taped(told.lines, told, many, {"tape": tape}, {"tape": True})
+        assert _holding(_step(*said)) == {"tape_clean"}
+        # Without glue of its own there is nothing to peel off, and nothing to keep clean.
+        said = fixed._taped(told.lines, told, many, {"tape": tape}, {"tape": False})
+        assert _holding(_step(*said)) == set()
+
+
+def test_a_hex_key_is_known_by_the_name_the_writer_gives_it() -> None:
+    key = tool_for(_part("short", "Screw M3 × 6", drawn="screw_socket", long=6))
+    assert key is not None
+    assert _holding(_step(tools=(key,))) == {"key_all_in"}
+
+
+def test_a_thread_is_read_as_the_writer_s_tables_read_it() -> None:
+    assert tips_module._THREAD.pattern == writer_tables._THREAD.pattern
+
+
+def test_only_a_part_number_makes_a_lock_nut_known() -> None:
+    known = {one.name for one in CATALOGUE.values() if one.drawing == "lock_nut"}
+    assert known == tips_module._LOCK_NUTS
+    # One that an AI describes has its sizes behind its name, whatever the AI calls it.
+    sizes = {"across_flats": Length(value=5.5, unit="mm"), "height": Length(value=4, unit="mm")}
+    drawn = Drawn(name="lock_nut", sizes=sizes)
+    for name in known:
+        for own in (name, "Lock nut", ""):
+            said = _name_of(only(Described, name=own, drawing="lock_nut"), drawn)
+            assert said == "Lock nut, across flats 5.5 mm, height 4 mm"
 
 
 def test_a_whole_guide_is_stored_with_its_tips_and_read_back_only_with_them(
