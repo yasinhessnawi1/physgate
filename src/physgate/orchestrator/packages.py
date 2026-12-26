@@ -35,6 +35,15 @@ _LOCKED = re.compile(
     r"(\s*;\s*(?P<marker>.+))?"
 )
 _NUMBERS = re.compile(r"\d+(\.\d+)*")
+#: A version as the packaging standard lets it be spelled, capitals and leading zeros included.
+_SPELLED = re.compile(
+    r"v?((?P<epoch>[0-9]+)!)?(?P<release>[0-9]+(\.[0-9]+)*)"
+    r"([-_.]?(?P<pre>alpha|beta|preview|pre|rc|a|b|c)[-_.]?(?P<pre_n>[0-9]*))?"
+    r"(-(?P<dash_n>[0-9]+)|[-_.]?(?P<post>post|rev|r)[-_.]?(?P<post_n>[0-9]*))?"
+    r"([-_.]?(?P<dev>dev)[-_.]?(?P<dev_n>[0-9]*))?"
+    r"(\+(?P<local>[a-z0-9]+([-_.][a-z0-9]+)*))?"
+)
+_PRE = {"alpha": "a", "beta": "b", "c": "rc", "pre": "rc", "preview": "rc"}
 _VERSIONS = frozenset({"python_version", "python_full_version", "implementation_version"})
 _ORDER: dict[type[ast.cmpop], Callable[[tuple[int, ...], tuple[int, ...]], bool]] = {
     ast.Eq: operator.eq,
@@ -112,11 +121,14 @@ def require_locked_packages(
 ) -> None:
     """Refuse a build whose packages are not the locked ones; the project itself is left out.
 
+    A package may spell its version otherwise than the lock does (2024.07.04 for 2024.7.4): one
+    version is compared, not one text.
+
     Raises:
         InvocationError: a package is missing, is not in the lock, or is of another version.
     """
     here = {one.name: one.version for one in installed if one.name != PROJECT}
-    differs = _differences(here, locked)
+    differs = _differences(here, locked, same=_same_version)
     if differs:
         msg = "the packages of the hook installation are not the ones the lock file names"
         raise InvocationError(msg, path=str(dest), **differs)
@@ -126,6 +138,8 @@ def require_recorded_packages(
     dest: Path, installed: Iterable[InstalledPackage], recorded: Iterable[InstalledPackage]
 ) -> None:
     """Refuse an installation that holds other packages than the run recorded when it started.
+
+    Both sides are what the packages state of themselves, so the very text is compared.
 
     Raises:
         InvocationError: a package is missing, was not there, or is of another version.
@@ -141,14 +155,42 @@ def require_recorded_packages(
         raise InvocationError(msg, path=str(dest), **differs)
 
 
-def _differences(here: Mapping[str, str], asked: Mapping[str, str]) -> dict[str, str]:
+def _same_version(one: str, other: str) -> bool:
+    return _version(one) == _version(other)
+
+
+def _version(spelled: str) -> tuple[object, ...]:
+    """What ``spelled`` names, alike for every spelling of one version.
+
+    A text the standard does not read as a version is only ever itself.
+    """
+    read = _SPELLED.fullmatch(spelled.lower())
+    if read is None:
+        return (spelled,)
+    post = read["dash_n"] if read["post"] is None else read["post_n"]
+    return (
+        int(read["epoch"] or 0),
+        _numbers(read["release"]),
+        read["pre"] and (_PRE.get(read["pre"], read["pre"]), int(read["pre_n"] or 0)),
+        None if post is None else int(post or 0),
+        read["dev"] and int(read["dev_n"] or 0),
+        [int(p) if p.isdigit() else p for p in re.split(r"[-_.]", read["local"] or "")],
+    )
+
+
+def _differences(
+    here: Mapping[str, str],
+    asked: Mapping[str, str],
+    *,
+    same: Callable[[str, str], bool] = operator.eq,
+) -> dict[str, str]:
     said = {
         "missing": [f"{name} {asked[name]}" for name in sorted(set(asked) - set(here))],
         "extra": [f"{name} {here[name]}" for name in sorted(set(here) - set(asked))],
         "other_version": [
             f"{name} {here[name]}, not {asked[name]}"
             for name in sorted(set(here) & set(asked))
-            if here[name] != asked[name]
+            if not same(here[name], asked[name])
         ],
     }
     return {kind: "; ".join(names) for kind, names in said.items() if names}

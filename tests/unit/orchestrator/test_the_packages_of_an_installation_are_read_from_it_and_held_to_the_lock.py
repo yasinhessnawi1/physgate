@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from packaging.markers import Marker
+from packaging.version import Version
 
 import physgate
 from physgate.orchestrator.exceptions import InvocationError
@@ -178,6 +179,86 @@ def test_a_package_missing_extra_or_of_another_version_is_named(
     with pytest.raises(InvocationError, match="not the ones the lock file names") as caught:
         require_locked_packages(tmp_path, installed, {"a": "1", "b": "2"})
     assert caught.value.context == {"path": str(tmp_path), **said}
+
+
+#: One version in two spellings: the lock's, and one a package's metadata may state.
+SAME_VERSION = [
+    ("2024.7.4", "2024.07.04"),
+    ("1.0", "1.0.0"),
+    ("1.0", "v1.0"),
+    ("1.0", "0!1.0"),
+    ("1.0rc1", "1.0-RC.1"),
+    ("1.0rc1", "1.0c1"),
+    ("1.0a0", "1.0.alpha"),
+    ("1.0b2", "1.0_beta_02"),
+    ("1.0.post1", "1.0-1"),
+    ("1.0.post1", "1.0.rev1"),
+    ("1.0.dev3", "1.0-dev03"),
+    ("1.0+cpu.1", "1.0+CPU-01"),
+]
+#: Two versions, however alike they look.
+OTHER_VERSION = [
+    ("2024.7.4", "2024.7.40"),
+    ("1.0", "10"),
+    ("1.0", "1.0.1"),
+    ("1.0", "1!1.0"),
+    ("1.0", "1.0rc1"),
+    ("1.0", "1.0.post0"),
+    ("1.0", "1.0.dev0"),
+    ("1.0", "1.0+cpu"),
+    ("1.0.1", "1.0-1"),
+    ("1.0a1", "1.0b1"),
+    ("1.0a1", "1.0a2"),
+    ("1.0.post1", "1.0.post2"),
+    ("1.0.dev1", "1.0.dev2"),
+    ("1.0.post1", "1.0.dev1"),
+    ("1.0rc1", "1.0rc1.dev1"),
+    ("1.0+cpu", "1.0+cu121"),
+]
+
+
+def refused_by_the_lock(
+    dest: Path, installed: tuple[InstalledPackage, ...], locked: dict[str, str]
+) -> str | None:
+    """What the comparison with the lock says of another version; ``None`` where it accepts."""
+    try:
+        require_locked_packages(dest, installed, locked)
+    except InvocationError as refusal:
+        return str(refusal.context["other_version"])
+    return None
+
+
+@pytest.mark.parametrize(("locked", "stated"), SAME_VERSION)
+def test_one_version_in_another_spelling_is_the_locked_one(
+    tmp_path: Path, locked: str, stated: str
+) -> None:
+    assert Version(locked) == Version(stated)
+    put(tmp_path, "physgate", "0.0.0")
+    put(tmp_path, "a", stated)
+    installed = installed_packages(tmp_path)
+    assert refused_by_the_lock(tmp_path, installed, {"a": locked}) is None
+    # The record keeps the spelling the package states, and a run is held to that very text.
+    assert {one.name: one.version for one in installed}["a"] == stated
+    with pytest.raises(InvocationError, match="this run recorded when it started"):
+        require_recorded_packages(tmp_path, installed, listed(physgate="0.0.0", a=locked))
+
+
+@pytest.mark.parametrize(("locked", "stated"), OTHER_VERSION)
+def test_another_version_is_refused_however_alike_it_looks(
+    tmp_path: Path, locked: str, stated: str
+) -> None:
+    assert Version(locked) != Version(stated)
+    with pytest.raises(InvocationError, match="not the ones the lock file names") as caught:
+        require_locked_packages(tmp_path, listed(physgate="0", a=stated), {"a": locked})
+    assert caught.value.context["other_version"] == f"a {stated}, not {locked}"
+
+
+def test_a_version_outside_the_standard_is_only_its_own_text(tmp_path: Path) -> None:
+    require_locked_packages(tmp_path, listed(physgate="0", a="2004d-x"), {"a": "2004d-x"})
+    with pytest.raises(InvocationError, match="not the ones the lock file names"):
+        require_locked_packages(tmp_path, listed(physgate="0", a="2004D-x"), {"a": "2004d-x"})
+    with pytest.raises(InvocationError, match="not the ones the lock file names"):
+        require_locked_packages(tmp_path, listed(physgate="0", a="2004e-x"), {"a": "2004d-x"})
 
 
 def test_what_a_run_recorded_is_held_to_the_project_s_version_too(tmp_path: Path) -> None:
