@@ -383,6 +383,7 @@ def test_a_stack_pointer_set_in_another_order_or_by_one_byte_is_still_measured(
         "SPL first": [*low, *high],
         "SPH alone": high,
         "SPH alone, then a pop": [*high, 0x900F],
+        "a push between the two": [*ldi(25, 0xE0), *high, 0x938F, *out(SPL, 25)],
         "SPL long after": [*high, *([0] * 8), *low],
     }
     found = {
@@ -390,7 +391,8 @@ def test_a_stack_pointer_set_in_another_order_or_by_one_byte_is_still_measured(
         for name, main in cases.items()
     }
     assert found == {"SPL first": 0x09E0, "SPH alone": 0x0910,
-                     "SPH alone, then a pop": 0x0910, "SPL long after": 0x0910}  # fmt: skip
+                     "SPH alone, then a pop": 0x0910, "a push between the two": 0x090F,
+                     "SPL long after": 0x0910}  # fmt: skip
 
 
 def test_an_interrupt_whose_frame_crosses_a_page_still_returns_by_its_reti(tmp_path: Path) -> None:

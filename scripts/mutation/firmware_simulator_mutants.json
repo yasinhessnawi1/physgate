@@ -10969,10 +10969,10 @@
     "tool_environment": true
   },
   {
-    "name": "motors_changeover_kept_as_a_stop",
+    "name": "motors_changeover_taken_as_a_stop",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "=== off) this.offTimeline.pop();",
-    "new": "=== off) { /* kept */ }",
+    "old": "      last[1] = off;\n",
+    "new": "",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
     ],
