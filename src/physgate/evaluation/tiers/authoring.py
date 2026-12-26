@@ -145,7 +145,9 @@ The loop is unity negative feedback around C(s) * G(s), driven by a unit step re
 The metrics the scorer computes on it, each with the unit every bound on it is written in:
 {metrics}
   - actuator_peak, in the unit of actuator_limit: the largest magnitude of the controller's
-    output while the loop answers the reference step, over the settling_time horizon;
+    output while the loop answers the reference step, over the settling_time horizon. The
+    scorer follows the loop's fastest poles, so a kick that even time samples step over still
+    counts, and an output too fast to follow fails;
 Every task bounds settling_time: the scorer simulates for twenty times its upper bound.
 
 The answer, a controller C(s) = K * N(s) / D(s), is the file {answer}:
@@ -226,12 +228,16 @@ def entry_refusal(task: Task) -> str | None:
     The split and the pool hold every task to this one check, so nothing enters the pool
     that would stop a later split: a task is written as a visible one (``tier_not_visible``;
     the schema makes a visible task one of our own), and carries no canary, which is given at
-    the split and only there (``carries_canary``).
+    the split and only there (``carries_canary``). A control task names the scorer's version of
+    today (``scorer_version_not_current``): the version before is still held for the tasks written
+    for it, and what it misses is no way into a new tier.
     """
     if task.tier != "visible":
         return "tier_not_visible"
     if task.canary is not None:
         return "carries_canary"
+    if task.scorer.id == "control" and task.scorer.version != CONTROL_SCORER_VERSION:
+        return "scorer_version_not_current"
     return None
 
 

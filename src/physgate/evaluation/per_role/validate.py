@@ -121,8 +121,8 @@ def refusal_reasons(tier: Path) -> dict[str, int]:
     that says nothing of the task): ``not_a_task``, ``scorer_refuses_task``,
     ``good_fails:<metric>``, ``bad_passes:<metric>``, ``brief_leak``, ``brief_unchecked``
     (the leak check itself failed), ``id_not_directory``, and the split's entry check's own
-    reasons (``tier_not_visible``, ``carries_canary``). A task counts once under each reason
-    it has.
+    reasons (``tier_not_visible``, ``carries_canary``, ``scorer_version_not_current``). A task
+    counts once under each reason it has.
     """
     reasons: Counter[str] = Counter()
     for entry in sorted(p for p in tier.iterdir() if p.is_dir()):

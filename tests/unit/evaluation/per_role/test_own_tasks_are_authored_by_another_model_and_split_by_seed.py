@@ -337,6 +337,8 @@ def test_the_split_takes_only_what_its_entry_check_admits(
         ({"tier": "held_out", "canary": "a" * 32}, "tier_not_visible"),
         ({"tier": "validation", "canary": "a" * 32}, "tier_not_visible"),
         ({"canary": "a" * 32}, "carries_canary"),
+        ({"scorer": {"id": "control", "version": "1.1.0"}}, "scorer_version_not_current"),
+        ({"scorer": {"id": "control", "version": "9.9.9"}}, "scorer_version_not_current"),
     ],
 )
 def test_the_entry_check_names_why_a_task_may_not_be_split(

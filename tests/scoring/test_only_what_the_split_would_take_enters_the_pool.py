@@ -39,7 +39,9 @@ REFUSED = [
     ({"tier": "held_out", "canary": "a" * 32}, "tier_not_visible"),
     ({"tier": "validation", "canary": "b" * 32}, "tier_not_visible"),
     ({"canary": "c" * 32}, "carries_canary"),
+    ({"scorer": {"id": "control", "version": "1.1.0"}}, "scorer_version_not_current"),
 ]
+REFUSED_IDS = ["held out", "validation", "canary", "older scorer"]
 
 
 def _changed(directory: Path, change: dict[str, Any]) -> None:
@@ -47,7 +49,7 @@ def _changed(directory: Path, change: dict[str, Any]) -> None:
     task.write_text(json.dumps({**json.loads(task.read_text()), **change}))
 
 
-@pytest.mark.parametrize(("change", "reason"), REFUSED, ids=["held out", "validation", "canary"])
+@pytest.mark.parametrize(("change", "reason"), REFUSED, ids=REFUSED_IDS)
 def test_a_task_the_split_would_refuse_is_not_sound_and_is_counted(
     tmp_path: Path, change: dict[str, Any], reason: str
 ) -> None:
@@ -59,7 +61,7 @@ def test_a_task_the_split_would_refuse_is_not_sound_and_is_counted(
     assert refusal_reasons(tier).get(reason) == 1, refusal_reasons(tier)
 
 
-@pytest.mark.parametrize(("change", "reason"), REFUSED, ids=["held out", "validation", "canary"])
+@pytest.mark.parametrize(("change", "reason"), REFUSED, ids=REFUSED_IDS)
 def test_a_session_s_task_the_split_would_refuse_is_never_pooled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any], reason: str
 ) -> None:
