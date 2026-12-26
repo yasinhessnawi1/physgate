@@ -21,7 +21,7 @@ Only commands are matched, never text: the parser hands over each simple
 command, including those inside substitutions, subshells and ``sh -c``, and a
 check looks at a command only when git is in command position. A document or a
 commit message that names a forbidden flag is text and passes. One name is looked for in
-every word of a command that does more than read: ``GIT_CONFIG``, since a variable of that
+the whole text of a call that does more than read: ``GIT_CONFIG``, since a variable of that
 name sets any configuration, in more ways than can be listed.
 
 A git that another program runs is still a command: behind a reserved word
@@ -77,15 +77,16 @@ ROLE_GIT_VARIABLE = (
     "the value would hold for whatever ran git later in the same shell."
 )
 GIT_CONFIG_NAMED = (
-    "This command names a GIT_CONFIG variable, which can set any git configuration, so it is "
-    "refused. Use git config, or git -c. To write the name in a commit message, put the message "
-    "in a file and use git commit -F."
+    "This call names a GIT_CONFIG variable, which can set any git configuration, and does more "
+    "than read, so it is refused. Use git config, or git -c. To look for the name, use cat or grep "
+    "in a call of its own. For a commit message, put it in a file and use git commit -F."
 )
 SECTION_RENAMED = (
     "Renaming a git configuration section into pull, push, remote or branch is refused: "
     "keys set under another name would come into force. Set the keys themselves with git config."
 )
 _GIT_CONFIG_VARIABLE = "GIT_CONFIG"
+_GIT_CONFIG_PARTS = ("GIT", "CONFIG")
 #: Variables that tell git where its user configuration file is. A ``GIT_CONFIG*`` variable
 #: sets keys or names a file outright.
 _CONFIG_HOME_VARIABLES = frozenset({"HOME", "XDG_CONFIG_HOME"})
@@ -374,28 +375,37 @@ def _sets_push_config(assigned: list[str]) -> bool:
     )
 
 
-def _names_git_config(cmd: SimpleCommand) -> bool:
-    """Whether ``cmd`` holds the name of a ``GIT_CONFIG*`` variable and is no plain reader.
+def _names_git_config(command: str, commands: list[SimpleCommand]) -> bool:
+    """Whether a call names a ``GIT_CONFIG*`` variable anywhere, in its text or in a word it makes.
 
     Such a variable sets any key, and the key, its number and its value each stand in one of
     their own, which another command may set, add to, or put together. So the name is enough,
-    in whatever word it stands, and in every word a brace pattern becomes. A reader's own words
-    are left: ``grep GIT_CONFIG`` looks for it.
+    in whatever word it stands, and in every word a brace pattern becomes. A pattern with more
+    words than are followed counts where it has a part of the name.
     """
-    argv = unwrap(cmd.argv)
-    offset = len(cmd.argv) - len(argv)
-    texts = [*cmd.assignments, *cmd.argv]
-    texts += [text for become in cmd.alternatives.values() for text in become or ()]
-    if not any(_GIT_CONFIG_VARIABLE in text for text in texts):
-        return False
+    texts = [command]
+    for cmd in commands:
+        texts += [*cmd.assignments, *cmd.argv]
+        for n, become in cmd.alternatives.items():
+            if become is None and any(part in cmd.argv[n] for part in _GIT_CONFIG_PARTS):
+                return True
+            texts += become or ()
+    return any(_GIT_CONFIG_VARIABLE in text for text in texts)
+
+
+def _reads_and_no_more(cmd: SimpleCommand) -> bool:
+    """Whether ``cmd`` is a plain reader, a ``cd`` or the end of a compound command.
+
+    Where every command of a call is, none sets a variable, and none makes a reader's name mean
+    another program. An assignment before a reader may do that (``PATH=``), so it is none.
+    """
     from physgate.hooks.shell_paths import _only_reads  # only where the name was met
 
-    set_before = [*cmd.assignments, *cmd.argv[:offset]]
-    return (
-        any(_GIT_CONFIG_VARIABLE in text for text in set_before)
-        or not argv
-        or not _only_reads(argv)
-    )
+    argv = unwrap(cmd.argv)
+    before = cmd.argv[: len(cmd.argv) - len(argv)]
+    if cmd.assignments or any(_is_assignment(word) for word in before):
+        return False
+    return not argv or argv[0] in ("cd", "fi", "done", "}") or _only_reads(argv)
 
 
 def _opaque_env(argv: tuple[str, ...]) -> bool:
@@ -534,8 +544,6 @@ def check_command(
         return FORCE_PUSH
     if role and (reason := _role_environment_refusal(assigned)):
         return reason
-    if position == "command" and _names_git_config(cmd):
-        return GIT_CONFIG_NAMED
     argv = unwrap(cmd.argv)
     offset = len(cmd.argv) - len(argv)
     if role and seen and _opaque_env(cmd.argv[: offset + 1]):
@@ -794,8 +802,12 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
     cwd = hook_input.cwd if os.path.isabs(hook_input.cwd) else config.worktree
     head_moved = False
     pending: list[tuple[SimpleCommand, str]] = [(c, "command") for c in commands]
+    walked: list[SimpleCommand] = []
+    only_reads = True
     while pending:
         cmd, position = pending.pop(0)
+        walked.append(cmd)
+        only_reads = only_reads and (position != "command" or _reads_and_no_more(cmd))
         reason = check_command(cmd, config, cwd, head_moved, position=position)
         if reason is not None:
             return refuse(reason)
@@ -811,6 +823,8 @@ def pre_tool_use(hook_input: InputView, config: ConfigView) -> Decision:
             pending[0:0] = _found_in(cmd, position)
         except ShellSyntaxError as exc:
             return refuse(UNPARSEABLE.format(detail=exc))
+    if not only_reads and _names_git_config(command, walked):
+        return refuse(GIT_CONFIG_NAMED)
     return ALLOW
 
 

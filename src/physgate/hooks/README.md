@@ -220,9 +220,9 @@ different ways, or that this reader would need long rules for:
 What the shell runs from inside a double-quoted string or an arithmetic expansion is
 otherwise parsed as the command it is. A test with fixed seeds has each installed shell
 run random lines and holds the reading to seeing every command that ran; it shows no
-more than the shapes it makes. Any command that names a `GIT_CONFIG` variable is
-refused, unless it only reads; a name put together while the command runs
-(`export "$A$B=…"`) is not seen. A `&` after a
+more than the shapes it makes. A call that names a `GIT_CONFIG` variable anywhere in
+its text is refused, unless each of its commands only reads (`sort` and `sed` do not
+count); a name put together while the call runs (`export "$A$B=…"`) is not seen. A `&` after a
 `( … )` sends that whole group to the background, `coproc` is a background job,
 and zsh's `>! file` writes `file`. A quoted `$` is a literal character, a word whose written
 prefix is already inside a root is judged by that prefix, a variable that could
