@@ -84,7 +84,7 @@ export const GUIDE_COPY = {
     `A note that is not shown here, ${first === last ? `line ${String(first)}` : `lines ${String(first)} to ${String(last)}`} of`,
   done: "Done",
   newParts:
-    "New parts are bright orange, or have a bright orange line round them. Drag to turn the picture. The left and right arrow keys change the step.",
+    "New parts stand out: they are in one bright colour, or have a bright line round them. Drag to turn the picture. The left and right arrow keys change the step.",
   warning: "Careful",
   sources: "Where this comes from",
   fromRun: "This run",
