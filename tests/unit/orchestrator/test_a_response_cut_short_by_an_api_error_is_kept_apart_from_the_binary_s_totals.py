@@ -488,7 +488,7 @@ def test_the_plan_call_ends_as_its_api_error_with_the_cut_line_on_its_outcome(
 
     monkeypatch.setattr(decompose, "claude_binary", lambda: "/nonexistent/claude")
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: "2.1.272")
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     # No binary ran, so no debug log or managed tier says anything; only the stream's end is read.
     monkeypatch.setattr(decompose, "traffic_refusal", lambda *a, **k: None)
     monkeypatch.setattr(decompose, "drift", lambda *a, **k: None)

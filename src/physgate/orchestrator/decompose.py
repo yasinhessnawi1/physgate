@@ -21,10 +21,12 @@ store, and records the run.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import uuid
 from collections import Counter
@@ -144,6 +146,7 @@ from physgate.orchestrator.record import (
 )
 from physgate.orchestrator.repair import quoted
 from physgate.orchestrator.run_config import RunConfig
+from physgate.orchestrator.stop_signals import track
 from physgate.orchestrator.trajectory import Seal, seal, through_first_result
 from physgate.orchestrator.usage_limit import UsageLimit, session_end
 from physgate.reviewers.contract import criterion_words, issued_criteria
@@ -1915,26 +1918,18 @@ def call(
     observed: ObservedTraffic | None = None
     ended = False
     try:
-        done = subprocess.run(
+        done = run_call(
             argv,
             cwd=workdir / "cwd",
             env=env,
-            # On stdin, not as an argument: one argument is capped at 128 KiB on Linux.
             input=sent,
-            capture_output=True,
-            text=True,
-            # The bytes the binary is given are the prompt's UTF-8, whatever the locale: the
-            # digest the record keeps is of these.
-            encoding="utf-8",
-            check=False,
             timeout=config.bounds.session_wall_clock_s,
+            login_dir=workdir / "config",
         )
         stdout, exit_code, timed_out = done.stdout, done.returncode, False
         ended = True
     except subprocess.TimeoutExpired as exc:
-        raw = exc.stdout or b""
-        stdout = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-        exit_code, timed_out = None, True
+        stdout, exit_code, timed_out = partial_output(exc), None, True
     finally:
         # The credential, and every file named like the log (which may hold it), are removed
         # whichever way the call ended, a failure to start included; each step runs whatever
@@ -2021,6 +2016,53 @@ def call(
         prompt_bytes=len(sent_bytes),
         usage_limit=limit,
     )
+
+
+def run_call(
+    argv: list[str], *, cwd: Path, env: dict[str, str], input: str, timeout: float, login_dir: Path
+) -> subprocess.CompletedProcess[str]:
+    """Run a planning call's binary to its end: the decomposition's, and a restart's re-plan.
+
+    The binary leads a process group of its own and is held for a stop signal of the run's
+    (:func:`~physgate.orchestrator.stop_signals.track`), its login file in ``login_dir`` with it,
+    as every role session is: a stop that lands while it runs ends it and its group and removes
+    the file. Stopped at its clock, or by anything raised while it is waited on, its whole group
+    is killed and it is reaped before this raises: nothing of it is left running.
+
+    Raises:
+        subprocess.TimeoutExpired: ``timeout`` seconds passed; it holds what was written.
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        # On stdin, not as an argument: one argument is capped at 128 KiB on Linux.
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        # The bytes the binary is given are the prompt's UTF-8, whatever the locale: the digest
+        # the record keeps is of these.
+        encoding="utf-8",
+        start_new_session=True,
+    )
+    track(process, login_dir)
+    # Closes the pipes on the way out, whichever way that is.
+    with process:
+        try:
+            stdout, stderr = process.communicate(input, timeout=timeout)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def partial_output(stopped: subprocess.TimeoutExpired) -> str:
+    """What a call stopped at its clock had written: bytes, though its output is read as text."""
+    raw = stopped.stdout or b""
+    return raw.decode(errors="replace") if isinstance(raw, bytes) else raw
 
 
 def never_answered(cause: str | None, answered: frozenset[str]) -> bool:

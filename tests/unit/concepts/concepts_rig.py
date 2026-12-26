@@ -193,7 +193,7 @@ def stand_in_binary(monkeypatch: pytest.MonkeyPatch, *streams: str) -> Binary:
 
     monkeypatch.setattr(decompose, "claude_binary", lambda: BINARY)
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: VERSION)
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     return binary
 
 

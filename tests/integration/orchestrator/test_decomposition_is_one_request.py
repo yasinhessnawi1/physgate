@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -593,23 +594,26 @@ def test_a_unit_refused_again_by_the_retry_fails_the_run_with_nothing_stored(
 def test_the_prompt_a_call_was_sent_is_recorded_by_its_digest_and_length(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import hashlib
-    import subprocess
-
     from physgate.orchestrator.decompose import PLANNER_LIBRARY_BEGIN
 
     # What the binary is handed on its standard input is what the record's digest is of. The API
     # stand-in sees only the model's turn, which the binary may re-frame, so the bytes are taken
-    # where the call hands them over: the call's own ``subprocess.run``, passed through.
+    # where the call hands them over: the call's own process, its one write, passed through.
     handed: list[tuple[str, str | None]] = []
-    real = subprocess.run
 
-    def watching(argv: Any, **given: Any) -> Any:
-        if isinstance(given.get("input"), str) and PLANNER_LIBRARY_BEGIN in given["input"]:
-            handed.append((given["input"], given.get("encoding")))
-        return real(argv, **given)
+    class Watched(subprocess.Popen[str]):
+        """The call's process: what it is handed, and the encoding it writes it in."""
 
-    monkeypatch.setattr(subprocess, "run", watching)
+        def __init__(self, *args: Any, **given: Any) -> None:
+            self.handed_in = given.get("encoding")
+            super().__init__(*args, **given)
+
+        def communicate(self, input: Any = None, timeout: Any = None) -> tuple[str, str]:
+            if isinstance(input, str) and PLANNER_LIBRARY_BEGIN in input:
+                handed.append((input, self.handed_in))
+            return super().communicate(input, timeout)
+
+    monkeypatch.setattr(subprocess, "Popen", Watched)
     api, made, run_dir = _through_the_rounds(tmp_path, ["V"])
     assert made.ok, made.detail
     (request,) = api.requests
