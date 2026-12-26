@@ -667,6 +667,36 @@ def _judged(
     return args, env, directories, links
 
 
+def _make_denied_places(worktree: str, denied: Sequence[str]) -> None:
+    """Make each denied place the worktree lacks an empty directory at its top, for Linux.
+
+    A denied place that is not there has its nearest existing parent rebuilt from the entries
+    of the server's start (:func:`_hidden_within`). Where that parent is the worktree itself, the
+    server would hold nothing the session makes at its top later, and a replaced file's old
+    bytes, for as long as the session lasts. So the first directory on the way to the place is
+    made, empty: the place is then masked by its own name, or that directory alone is rebuilt,
+    and the worktree is bound as it is. Every such place is a directory (the evaluation corpora,
+    the reviewers' part of the knowledge library) that no tool of the session may write; git
+    holds no empty directory. A link at such a name is followed first, as every denial is: one
+    that leads out of the worktree makes nothing, and one that leads to a place not there yet in
+    the worktree has the first directory on the way to that place made. Made before the
+    session starts, so what is recorded of the worktree then holds it.
+
+    Raises:
+        ContainmentError: one could not be made.
+    """
+    top = os.path.realpath(worktree)
+    for place in sorted({os.path.realpath(p) for p in denied}):
+        if place == top or not _within(place, top) or _nearest_existing(place) != top:
+            continue
+        first = os.path.join(top, os.path.relpath(place, top).split(os.sep)[0])
+        try:
+            os.mkdir(first)
+        except OSError as exc:
+            msg = f"the directory a server is denied at {first} could not be made: {exc}"
+            raise ContainmentError(msg) from exc
+
+
 def contained_servers(
     config: SessionConfig,
     servers: Sequence[ServerLaunch],
@@ -680,11 +710,15 @@ def contained_servers(
 
     Each server gets a directory of its own beneath the session's temporary directory, made
     here and empty; on macOS its profile is written into ``profiles_dir``, a place of the
-    harness's that no session writes.
+    harness's that no session writes. On Linux a denied place the worktree lacks is first made
+    there, empty (:func:`_make_denied_places`), so a server sees the worktree as it changes. In a
+    root withheld whole nothing is made: there the server is not to see even that a denied place
+    exists, and sees the top of the worktree as it was at the start.
 
     Raises:
         ContainmentError: two servers share a name, a server's directory is already there, the
-            platform has no wrapper, or a path cannot be put into one.
+            platform has no wrapper, a path cannot be put into one, or a denied place could not
+            be made.
     """
     names = [server.name for server in servers]
     if len(set(names)) != len(names):
@@ -707,6 +741,10 @@ def contained_servers(
         server.name: _judged(server, temp_dir / SERVERS_DIR / server.name, config.worktree)
         for server in servers
     }
+    # Not around a protected session's worktree: bound as it is, it would show the server that a
+    # denied place is there. Its server keeps the listing of the start, and no denied place.
+    if servers and platform != "darwin" and not withheld:
+        _make_denied_places(config.worktree, denied)
     entries: dict[str, dict[str, object]] = {}
     for server in servers:
         args_given, env, directories, links = judged[server.name]

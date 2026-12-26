@@ -1,7 +1,8 @@
 """Make one set of concept alternatives: N decomposition calls, each judged as a run's plan is.
 
-Every call goes through the run's own decomposition call, unchanged, and is judged by the run's
-own plan validator inside it. Each call is sent the prompt a run's first call is sent for the
+Every call goes through the run's own decomposition call, and is judged by the run's own plan
+validator inside it, all but how a module's directory is written: a run refuses that and asks once
+more, which a set never does. Each call is sent the prompt a run's first call is sent for the
 brief and the parameters, byte for byte, and after it one sentence written here, which names the
 architectures of the earlier validated alternatives and asks for one that differs from each. The
 first call, and any call with no validated alternative before it, is sent the run's prompt and

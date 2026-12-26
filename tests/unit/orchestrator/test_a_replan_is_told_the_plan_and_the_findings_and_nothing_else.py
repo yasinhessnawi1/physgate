@@ -259,7 +259,7 @@ def test_the_first_call_is_sent_the_prompt_it_is_given_on_stdin(
         sent.append((list(argv), kw))
         raise SentError
 
-    monkeypatch.setattr("physgate.orchestrator.decompose.subprocess.run", run)
+    monkeypatch.setattr("physgate.orchestrator.decompose.run_call", run)
     monkeypatch.setattr(decompose, "claude_binary", lambda: "claude")
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: "2.1.301")
     config = make_config(claude_version="2.1.301")

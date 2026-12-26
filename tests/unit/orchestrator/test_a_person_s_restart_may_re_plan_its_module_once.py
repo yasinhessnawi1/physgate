@@ -581,7 +581,7 @@ def test_the_first_call_s_prompt_and_schema_keep_their_bytes(
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(decompose, "claude_binary", lambda: FAKE)
         patch.setattr(decompose, "binary_version", lambda binary=None: config.claude_version)
-        patch.setattr(subprocess, "run", ran)
+        patch.setattr(decompose, "run_call", ran)
         patch.setattr(decompose, "traffic_refusal", lambda *a, **k: None)
         patch.setattr(decompose, "drift", lambda *a, **k: None)
         decompose.call(

@@ -413,22 +413,25 @@ def add_parsers(
     settle = incident_actions.add_parser(
         "resolve",
         help=(
-            "resolve a managed-settings or unreconciled-account incident at a terminal, so the "
-            "run can resume"
+            "resolve a managed-settings, unreconciled-account or lost-start incident at a "
+            "terminal, so the run can resume"
         ),
         description=(
-            "Resolve the halt of a run whose session received other policy limits than the "
-            "run's. Shows the change by key and value, asks you to type yes, and records who "
-            "resolved it, why, and both digests; the run's resume then accepts it, and every "
-            "later session is held to the new limits. Resolves too the halt of a run on one "
+            "Resolve the halt of a run whose session, review or left-over session received other "
+            "policy limits than the run's, where nothing else differs. Shows the change by key "
+            "and value, asks you to type yes, and records who resolved it, why, and both digests; "
+            "the run's resume then accepts it, and every later session is held to the new limits. "
+            "A review that ran under them runs again. Resolves too the halt of a run on one "
             "session's account that its binary's totals did not bear out: shows the figures, "
             "asks you to type yes, and records the difference as its own token line and who "
-            "resolved it and why. Refused unless run at a terminal."
+            "resolved it and why. Releases too a run stopped before a session's first hook, only "
+            "where that session ran under the sandbox and left nothing: its attempt starts again. "
+            "Refused unless run at a terminal."
         ),
     )
     settle.add_argument("--run-dir", required=True, type=Path)
     settle.add_argument("--by", required=True, help="who resolves it")
-    settle.add_argument("--reason", required=True, help="why the new limits are accepted")
+    settle.add_argument("--reason", required=True, help="why the run may go on")
     settle.set_defaults(func=_incident_resolve)
     _add_restart_role(subparsers)
     _add_autopilot(subparsers, registrations)
@@ -575,14 +578,25 @@ def _restart_role(args: argparse.Namespace) -> int:
 
 
 def _replan_caller(
-    environ: Mapping[str, str],
+    environ: Mapping[str, str], run_dir: Path
 ) -> Callable[[RunConfig], Callable[[str, Path, str], Called]]:
-    """What makes a re-plan's one call, its credential read only once every check passed."""
+    """What makes a re-plan's one call, its credential read only once every check passed.
+
+    The call is part of the run in ``run_dir``, so it is held to what a resume is held to: the
+    endpoint, the harness checkout, the binary's bytes and the account the run recorded. Refused
+    before the call's directory is made, so a refusal does not spend the re-plan.
+    """
 
     def caller(config: RunConfig) -> Callable[[str, Path, str], Called]:
         # Read only here, once every check before the call passed: a dry run reads none.
         credential = credential_for(config.auth, environ)
         base_url = environ.get("ANTHROPIC_BASE_URL")
+        require_endpoint(config, base_url)
+        require_harness(config, harness_state(_harness_root()))
+        if config.binary is not None:
+            binaries.require_same(config.binary, binaries.measure(claude_binary()))
+        in_effect = account_in_effect(config, read_events(run_dir / "events.jsonl"))
+        require_same_account(config, credential, in_effect=in_effect)
         return lambda prompt, workdir, session_id: invoke(
             prompt,
             config=config,
@@ -671,7 +685,7 @@ def _replan_role(args: argparse.Namespace, run_dir: Path, note: str) -> int:
     except OSError as exc:
         return _fail("the brief cannot be read", error=str(exc))
 
-    caller = _replan_caller(os.environ)
+    caller = _replan_caller(os.environ, run_dir)
 
     try:
         if not args.dry_run:

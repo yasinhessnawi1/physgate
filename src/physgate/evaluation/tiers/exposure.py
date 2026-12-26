@@ -1067,7 +1067,7 @@ def _reading(
         ExposureError: a record or a stream of it cannot be read, and it is not settled.
     """
     from physgate.orchestrator import decomposition_review as review
-    from physgate.orchestrator.processes import is_session
+    from physgate.orchestrator.processes import StartInAnotherZoneError, is_session
 
     settles = _settle_key(directory) in settled
     try:
@@ -1112,6 +1112,10 @@ def _reading(
     if record is not None and record.session_id not in sessions:
         try:
             running: bool | None = is_session(record.pid, record.started, record.session_id)
+        except StartInAnotherZoneError:
+            # The process at its pid names this very session, and its start is the recorded one
+            # but for the zone it is printed in: it is read as a running review's.
+            running = True
         except OSError as exc:
             if not settles:
                 what = (

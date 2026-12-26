@@ -76,6 +76,7 @@ from physgate.orchestrator.followed import FollowedInterface
 from physgate.orchestrator.install import InstallFacts
 from physgate.orchestrator.managed import (
     FlagCache,
+    LimitsSeen,
     ObservedTraffic,
     PolicyEntry,
     SessionManaged,
@@ -149,6 +150,11 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 #: not bear out after every reading the account takes, in a run under ``accounting_mismatch:
 #: halt``: an arithmetic disagreement on a stream the runtime alone wrote, which a person may
 #: resolve at a terminal. A stream something else wrote is ``trajectory_tampered``, never this.
+#: ``start_unrecorded`` is a role session a resume found whose first hook never wrote the record a
+#: resume compares with: under the sandbox, with its stop confirmed, its stream empty and its hook
+#: log holding nothing, it was stopped in its first seconds, and a person may release the run. A
+#: session that removed its own record leaves the same gap, so the harness never goes on by
+#: itself. A version from before this cause cannot read a log that holds it.
 IncidentCause = Literal[
     "cross_role_write",
     "merge_conflict",
@@ -179,7 +185,22 @@ IncidentCause = Literal[
     "run_records_changed",
     "no_progress",
     "waits_on_nothing",
+    "start_unrecorded",
 ]
+
+
+def start_unrecorded_words(session_id: str) -> str:
+    """What a ``start_unrecorded`` incident says of the one session it is about.
+
+    The loop writes it, and the command and the replay hold the incident to exactly it, so a
+    person's release is of that session and of nothing else.
+    """
+    return (
+        f"leftover session {session_id}: the record its first hook writes is missing; it was "
+        "spawned under the sandbox, its stop is confirmed, its stream is empty and its hook log "
+        "holds nothing"
+    )
+
 
 #: Why a run stopped short of the end of its plan.
 HaltReason = Literal[
@@ -697,6 +718,13 @@ class ReviewUnavailable(_Event):
     def _only_infrastructure_is_retried(self) -> ReviewUnavailable:
         if self.retry and self.cause != "infrastructure":
             msg = "only an infrastructure failure of a review is retried"
+            raise ValueError(msg)
+        unjudged = [n for n, seen in enumerate(self.managed, 1) if seen.limits_unjudged is not None]
+        if unjudged and (self.cause != "infrastructure" or unjudged != [len(self.managed)]):
+            msg = (
+                "only the last invocation of a review the machine ended has its missing policy "
+                "limits unjudged"
+            )
             raise ValueError(msg)
         if self.fresh and (self.retry or self.cause == "infrastructure"):
             msg = "a fresh review follows a review with no verdict for the reviewer's own reasons"
@@ -1551,11 +1579,27 @@ class Incident(_Event):
     #: For a lone ``account_unreconciled`` incident: the figures the check read, which a
     #: person's resolution is bound to. Left out of every other line, so each keeps its bytes.
     account: UnreconciledAccount | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: For a lone change of the account's policy limits: the session that saw it first and the
+    #: limits it received, which a person's resolution is bound to. Left out of every other line,
+    #: so each keeps its bytes. A version from before the field cannot read a log that holds it.
+    limits: LimitsSeen | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _figures_of_an_account(self) -> Incident:
         if self.account is not None and self.cause != "account_unreconciled":
             msg = "only an unreconciled account's incident carries its figures"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _who_saw_the_limits(self) -> Incident:
+        if self.limits is None:
+            return self
+        if self.cause != "managed_settings_changed":
+            msg = "only a change of managed settings names the session that saw other limits"
+            raise ValueError(msg)
+        if (self.limits.kind == "leftover") != (self.subtask_id is None):
+            msg = "a left-over session's incident is no subtask's, and every other session's is"
             raise ValueError(msg)
         return self
 
@@ -1747,20 +1791,25 @@ RULE_REASON = (
 
 
 class IncidentResolved(_Event):
-    """A change of the run's policy limits, resolved on the record, and the new baseline.
+    """An incident resolved on the record: a change of the run's policy limits, or a lost start.
 
     A person resolves a ``managed_settings_changed`` halt at a terminal, naming who and why, and
     the run's resume then accepts it; or the owner's rule resolves a change that only adds
     restrictions set to ``allowed: false`` as the session ends, and the run goes on. Either way
     the line carries both digests and the change by key and value: every later session is held to
     the new limits, and the baseline moves by this line alone.
+
+    Of a ``start_unrecorded`` halt a person alone releases the run: the line names the session and
+    changes nothing, the baseline's digest on both sides, and the attempt starts again. A version
+    from before that cause cannot read such a line.
     """
 
     kind: Literal["incident_resolved"] = "incident_resolved"
     subtask_id: NonEmptyStr | None
-    #: The session whose end showed the change.
+    #: The session that saw the change (a role session, a review or a left-over session), or the
+    #: left-over session whose start was not recorded.
     session_id: NonEmptyStr
-    cause: Literal["managed_settings_changed"] = "managed_settings_changed"
+    cause: Literal["managed_settings_changed", "start_unrecorded"] = "managed_settings_changed"
     by: NonEmptyStr
     reason: NonEmptyStr
     #: Whether the owner's rule resolved it, with no person.
@@ -1776,6 +1825,12 @@ class IncidentResolved(_Event):
         if self.rule != (self.by == RULE):
             msg = f"the rule, and only the rule, resolves as {RULE!r}"
             raise ValueError(msg)
+        if self.cause == "start_unrecorded":
+            nothing = self.old_sha256 == self.new_sha256 and not self.changes and not self.omitted
+            if self.rule or self.subtask_id is not None or not nothing:
+                msg = "only a person releases a lost start: no subtask's, and no limits change"
+                raise ValueError(msg)
+            return self
         if self.old_sha256 == self.new_sha256:
             msg = "a resolution moves the policy limits to other ones"
             raise ValueError(msg)

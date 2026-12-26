@@ -1354,6 +1354,13 @@ class ReviewResult(_Frozen):
     #: and not written, on a review whose packet recorded none, so it is recorded as before.
     reading_size: ReadingSize | None = Field(default=None, exclude_if=lambda v: v is None)
 
+    @model_validator(mode="after")
+    def _verdict_with_limits_judged(self) -> ReviewResult:
+        if any(seen.limits_unjudged is not None for seen in self.managed):
+            msg = "a review that gave a verdict has every invocation's policy limits judged"
+            raise ValueError(msg)
+        return self
+
     @property
     def owes_assumptions(self) -> bool:
         """Whether a gap the review found is one the next attempt is to close by an assumption."""

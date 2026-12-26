@@ -21,7 +21,7 @@ import hashlib
 import os
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -160,6 +160,7 @@ from physgate.orchestrator.events import (
     blocked_refused_words,
     completion_mark_problem,
     completion_owner_problem,
+    start_unrecorded_words,
 )
 from physgate.orchestrator.exceptions import (
     CorruptEventLogError,
@@ -170,6 +171,7 @@ from physgate.orchestrator.exceptions import (
     LimitNotResetError,
     MergeConflictError,
     MergeRefusedError,
+    OrchestratorError,
     QueueError,
     QueueItemMismatchError,
     ReviewerNotRegisteredError,
@@ -186,10 +188,10 @@ from physgate.orchestrator.held_records import record_change, second_names, unac
 from physgate.orchestrator.integration_state import issued_state
 from physgate.orchestrator.invocation import TRAFFIC_ALLOWED_VERSIONS
 from physgate.orchestrator.managed import (
+    LimitsSeen,
     ObservedTraffic,
     SessionManaged,
     UnshowableKeyError,
-    limits_with,
     policy_diff,
     policy_limits_change,
     policy_limits_unjudged,
@@ -218,6 +220,7 @@ from physgate.orchestrator.ports import (
     MaterialCheck,
     Merger,
     RecordsSpawns,
+    RemovesLeftCredentials,
     SessionKind,
     SessionReport,
     SessionRequest,
@@ -297,6 +300,7 @@ from physgate.orchestrator.replay import (
 from physgate.orchestrator.restart_rules import chain, order_at, rejected_assumptions
 from physgate.orchestrator.restart_rules import shown as quoted_note
 from physgate.orchestrator.restart_rules import shown_name as shown_person
+from physgate.orchestrator.review_root_record import run_limits
 from physgate.orchestrator.run_config import RunConfig, os_layer_refusal
 from physgate.orchestrator.sign_off import (
     Bound,
@@ -429,7 +433,8 @@ def refuse_unregistered(
 #: Which of a resume's leftover findings names its one halt, first found first: a stream something
 #: else wrote, then an exposure, then reviewer material, then a stream set aside; then, last, what a
 #: session taken up after its own end showed beside its stream: a refused placeholder, other policy
-#: limits, a possible abort, an unverified reaping.
+#: limits, a possible abort, an unverified reaping. Last, a session stopped before its first hook,
+#: which alone a person may release: beside any other finding it never names the halt.
 LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "trajectory_tampered",
     "account_unreconciled",
@@ -441,6 +446,7 @@ LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "os_layer_aborted",
     "reaper_unverified",
     "run_records_changed",
+    "start_unrecorded",
 )
 
 
@@ -644,6 +650,8 @@ class Loop:
         #: The figures of each unreconciled account found, by the incident's words for it: the
         #: lone incident carries them, for a person's resolution to be bound to.
         self._figures: dict[str, UnreconciledAccount] = {}
+        #: Who saw each lone change of policy limits found, by the incident's words for it.
+        self._limits: dict[str, LimitsSeen] = {}
         self._clock = clock
         self._appends: tuple[str, ...] = ()
         #: The items the operator confirms on this resume, and who; none on a plain run.
@@ -692,7 +700,8 @@ class Loop:
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
         """
-        self._require_os_layer()
+        with self._no_credential_left():
+            self._require_os_layer()
         if self._took_an_owed_halt():
             return self._drive()
         if self.state.halted is None and self.state.interrupted() is not None:
@@ -701,6 +710,39 @@ class Loop:
         if self.state.halted is None and not self._journal_clean():
             return self.state.next_step()
         return self._drive()
+
+    @contextlib.contextmanager
+    def _no_credential_left(self) -> Iterator[None]:
+        """Remove the credential files of sessions that no longer run, where a check here refuses.
+
+        These checks come before the left-over sessions are stopped, which removes them; a run
+        refused here each time would keep them on disk. A session that still runs keeps its own:
+        nothing is stopped here, and nothing else is written.
+        """
+        try:
+            yield
+        except OrchestratorError as exc:
+            if isinstance(self._dispatcher, RemovesLeftCredentials):
+                left = self._dispatcher.remove_left_credentials()
+                if left:
+                    exc.context["credentials_left"] = ", ".join(left)
+            raise
+
+    def _require_credential_refused(self) -> None:
+        """Refuse a person's word of a replaced credential for a run that is not halted on one.
+
+        Raises:
+            RunStateError: as above, or the halt names no attempt to resume.
+        """
+        halted = self.state.halted
+        if halted is None or halted.reason != "credential_refused":
+            msg = "a credential is replaced only for a run halted on a refused credential"
+            raise RunStateError(msg, run_dir=str(self.run_dir))
+        if self.state.interrupted() is None:
+            # The word is recorded on the attempt's resume: with none to name, nothing would
+            # say from where on the run drew on the new secret.
+            msg = "the run halted on a refused credential names no attempt to resume"
+            raise RunStateError(msg, run_dir=str(self.run_dir))
 
     def _took_an_owed_halt(self) -> bool:
         """Take the halt the record owes, then stop the leftovers; whether one was owed.
@@ -755,18 +797,11 @@ class Loop:
                 process recorded no OS layer, and the run acts on queue decisions or does not
                 allow the layer's absence.
         """
-        limit_word = self._limit_reset(limit_reset_by)
-        if credential_replaced is not None:
-            halted_now = self.state.halted
-            if halted_now is None or halted_now.reason != "credential_refused":
-                msg = "a credential is replaced only for a run halted on a refused credential"
-                raise RunStateError(msg, run_dir=str(self.run_dir))
-            if self.state.interrupted() is None:
-                # The word is recorded on the attempt's resume: with none to name, nothing would
-                # say from where on the run drew on the new secret.
-                msg = "the run halted on a refused credential names no attempt to resume"
-                raise RunStateError(msg, run_dir=str(self.run_dir))
-        self._require_os_layer()
+        with self._no_credential_left():
+            limit_word = self._limit_reset(limit_reset_by)
+            if credential_replaced is not None:
+                self._require_credential_refused()
+            self._require_os_layer()
         if self._took_an_owed_halt():
             return self._drive()
         halted = self.state.halted
@@ -1042,6 +1077,15 @@ class Loop:
         # Whatever was left, or nothing: every held record is the orchestrators' as the write
         # account names it, after the run's end as before it.
         found += self._account_findings()
+        # A process killed after an incident and before it ended the leftover left it to be found
+        # again. The run is halted on that incident. Where it is one a person may release, the
+        # same words are no second incident, beside which no one could; any other is written again.
+        standing = {
+            (i.cause, i.detail)
+            for i in self.state.open_incidents
+            if i.subtask_id is None and (i.limits is not None or i.cause == "start_unrecorded")
+        }
+        found = [one for one in found if one not in standing]
         causes = {cause for cause, _ in found}
         halt = next((c for c in LEFTOVER_HALTS if c in causes), None)
         if len(found) > 1 and halt is not None:
@@ -1055,6 +1099,7 @@ class Loop:
                     cause=cause,
                     detail=detail,
                     account=self._figures_of(cause, detail),
+                    limits=self._limits_of(cause, detail),
                 )
             )
         # Only now, with what they showed on the record, are they ended: a process killed before
@@ -1124,7 +1169,8 @@ class Loop:
         where no one will read it.
         """
         if left.kind != "session" or left.records_at_start == ():
-            # No start was read for it: a dispatcher that installs no sentinel, as a test's.
+            # No start was read for it: a dispatcher that installs no sentinel, as a test's, or
+            # a session stopped before its first hook, which is a finding of its own.
             return []
         sid = left.session_id
         if left.records_at_start is None:
@@ -1187,7 +1233,9 @@ class Loop:
 
         The dispatcher read them again only for such a session. The policy limits are held to the
         run's first only there: for a session left running nothing was read, and no digest is no
-        finding of its own. Two are found for a session its run never ended, too: a placeholder
+        finding of its own. So are the catalog and flags, as its own end kept them; a change of the
+        limits is one a person may accept only where that record is there and was read of a log.
+        Two are found for a session its run never ended, too: a placeholder
         the resume's sweep refused, and a protected path its run found changed and refused the
         attempt for, which is on no other record.
         """
@@ -1199,13 +1247,30 @@ class Loop:
         if left.placeholders_refused is not None:
             found.append(("placeholder_refused", f"leftover session {sid}: "
                           f"{left.placeholders_refused}"))  # fmt: skip
-        changed = left.policy_limits_unsure or (
-            policy_limits_change(self._policy_baseline(), left.policy_limits_sha256)
-            if left.taken_up
-            else None
-        )
-        if changed is not None:
-            found.append(("managed_settings_changed", f"leftover session {sid}: {changed}"))
+        if left.start_unrecorded:
+            found.append(("start_unrecorded", start_unrecorded_words(sid)))
+        if left.managed_drift is not None:
+            found.append(("managed_settings_changed", f"leftover session {sid}: "
+                          f"{left.managed_drift}"))  # fmt: skip
+        if left.policy_limits_unsure is not None:
+            # Two records of one session disagree on what it received: no change to show anyone.
+            found.append(("managed_settings_changed", f"leftover session {sid}: "
+                          f"{left.policy_limits_unsure}"))  # fmt: skip
+        elif left.taken_up:
+            now = LimitsSeen(session_id=sid, kind="leftover", new_sha256=left.policy_limits_sha256)
+            # With nothing to say that the rest was the run's, the same words name no one: the
+            # halt is final. What did differ is a finding of its own beside them.
+            known = left.conditions is not None and (
+                left.conditions.observed_traffic is not None
+                or self.config.claude_version not in TRAFFIC_ALLOWED_VERSIONS
+            )
+            changed = self._limits_changed(now) if known else now.words(self._policy_baseline())
+            if changed is not None:
+                found.append(("managed_settings_changed", changed))
+        if left.conditions is not None:
+            traffic = traffic_change(self._traffic_baseline(), left.conditions.observed_traffic)
+            if traffic is not None:
+                found.append(("managed_settings_changed", f"leftover session {sid}: {traffic}"))
         if left.os_layer_aborted:
             found.append(("os_layer_aborted", _possible_abort(sid, left.os_layer_aborted)))
         if left.reaper_unverified:
@@ -2301,21 +2366,25 @@ class Loop:
             # Settings above every source the hooks were installed in changed under the
             # session: nothing it did is taken, and a person looks first.
             return "managed_settings_changed", report.managed_drift
-        changed = (
-            policy_limits_change(self._policy_baseline(), report.policy_limits_sha256)
+        # The account's policy limits are applied without a trace the hooks see: the session ran
+        # under other limits than the run began with.
+        limits = (
+            self._limits_changed(
+                LimitsSeen(
+                    session_id=report.session_id,
+                    kind="session",
+                    new_sha256=report.policy_limits_sha256,
+                )
+            )
             if _unjudged(report) is None
             else None
         )
-        if changed is not None:
-            # The account's policy limits are applied without a trace the hooks see: the
-            # session ran under other limits than the run began with.
-            return "managed_settings_changed", changed
-        changed = traffic_change(self._traffic_baseline(), report.observed_traffic)
-        if changed is not None:
-            # On a pin whose sessions fetch the flags and may be served a catalog, the run is
-            # held to what it first saw: this session ran under other conditions.
-            return "managed_settings_changed", changed
-        return None
+        # On a pin whose sessions fetch the flags and may be served a catalog, the run is held to
+        # what it first saw: this session ran under other conditions. Beside other limits it is
+        # said in the same words, which are then no change of the limits alone.
+        traffic = traffic_change(self._traffic_baseline(), report.observed_traffic)
+        changed = "; ".join(why for why in (limits, traffic) if why is not None)
+        return ("managed_settings_changed", changed) if changed else None
 
     def _session_findings(
         self, report: SessionReport
@@ -2394,6 +2463,7 @@ class Loop:
                     cause=found[0][0],
                     detail=found[0][1],
                     account=self._figures_of(*found[0]),
+                    limits=self._limits_of(*found[0]),
                 )
             )
             return
@@ -2558,13 +2628,13 @@ class Loop:
         lone = ([("managed_settings_changed", changed)], "managed_settings_changed")
         if changed is None or baseline is None or now is None or found != lone:
             return None
-        before = limits_with(self.run_dir, baseline)
-        after = read_limits(session_limits(self.run_dir, report.session_id), now)
-        if before is None or after is None:
-            return None
         try:
+            before = run_limits(self.run_dir, baseline, self.state.reviews_limits)
+            after = read_limits(session_limits(self.run_dir, report.session_id), now)
+            if before is None or after is None:
+                return None
             changes, omitted = policy_diff(before, after)
-        except UnshowableKeyError:
+        except (UnshowableKeyError, RunStateError):
             return None
         if not stricter_only(changes, omitted):
             return None
@@ -3665,7 +3735,11 @@ class Loop:
                     )
                 if exc.unreconciled is not None:
                     self._record_account(subtask_id, exc.unreconciled)
-                if self._review_held(subtask_id, exc.session_id, exc.managed):
+                if self._review_held(
+                    subtask_id,
+                    exc,
+                    dropped=exc.cause == "infrastructure" and exc.session_cause is not None,
+                ):
                     return None  # it ran under other conditions: neither recorded nor retried
                 if exc.usage_limit is not None:
                     who = f"review session {exc.session_id or 'none'}"
@@ -3711,7 +3785,7 @@ class Loop:
                         self._sleep(delay)
                 retried = True
                 continue
-            if self._review_held(subtask_id, review.session_id, review.managed, review):
+            if self._review_held(subtask_id, review):
                 return None
             return review
 
@@ -3878,6 +3952,20 @@ class Loop:
         """The figures an ``account_unreconciled`` incident in ``detail``'s words carries."""
         return self._figures.get(detail) if cause == "account_unreconciled" else None
 
+    def _limits_of(self, cause: IncidentCause, detail: str) -> LimitsSeen | None:
+        """Who saw the change of policy limits a lone incident in ``detail``'s words says, if any.
+
+        Asked only for the one finding of its site: beside another, no incident names it.
+        """
+        return self._limits.get(detail) if cause == "managed_settings_changed" else None
+
+    def _limits_changed(self, seen: LimitsSeen) -> str | None:
+        """The words of ``seen``'s change from the run's limits, kept for its incident, if any."""
+        words = seen.words(self._policy_baseline())
+        if words is not None:
+            self._limits[words] = seen
+        return words
+
     def _owed_again(
         self, subtask_id: str, attempt: int, exc: ReviewUnavailableError, halt: str
     ) -> None:
@@ -3913,9 +4001,9 @@ class Loop:
     def _review_held(
         self,
         subtask_id: str,
-        session_id: str | None,
-        managed: tuple[SessionManaged, ...],
-        review: ReviewResult | None = None,
+        review: ReviewResult | ReviewUnavailableError,
+        *,
+        dropped: bool = False,
     ) -> bool:
         """Whether a review ran under other conditions than its run began with; then it halts.
 
@@ -3924,11 +4012,21 @@ class Loop:
         first catalog and flags. On a pin whose sessions carry that traffic, an invocation
         whose catalog and flags went unread (its stop was not confirmed) is held too. What a
         held review with a verdict spent is recorded here, as its verdict is not taken.
+
+        Where other policy limits are all that differed, a person may accept them, so the review
+        is owed again: its try ends on a line that names it and holds no verdict, with what every
+        such line says of the review, and the incident names who saw the limits.
+
+        ``dropped`` is a review the machine ended: the missing limits of its last invocation are
+        not judged where the reviewer marked them so (``limits_unjudged``), as a role session's
+        are not, and the review is tried again. Everything else of that invocation is judged.
         """
-        changed = self._review_change(managed)
+        session_id, managed = review.session_id, review.managed
+        judged = self._limits_judged(managed, dropped=dropped)
+        changed = self._review_change(managed, judged)
         if changed is None:
             return False
-        if review is not None:
+        if isinstance(review, ReviewResult):  # an error's spend is recorded where it is caught
             for message in review.usage:
                 self._emit(
                     TokensUsed(
@@ -3945,33 +4043,102 @@ class Loop:
             if review.unreconciled is not None:
                 self._record_account(subtask_id, review.unreconciled)
         detail = f"review session {session_id or 'none'} {changed}"
+        limits = self._review_limits(session_id, managed, judged)
+        if limits is not None:
+            detail = self._limits_changed(limits) or detail
+            attempt = self.state.subtasks[subtask_id].attempts[-1].number
+            self._blocked_refused(subtask_id, attempt, review.blocked_refused)
+            self._emit(
+                ReviewUnavailable(
+                    **self._env(),
+                    subtask_id=subtask_id,
+                    attempt=attempt,
+                    cause="infrastructure",
+                    detail=(
+                        f"{detail}; the run halts managed_settings_changed and no verdict is "
+                        "taken, the review owed again once a person accepts the limits"
+                    ),
+                    retry=True,
+                    session_id=session_id,
+                    reviewer_model=review.reviewer_model,
+                    spec_defects=review.spec_defects,
+                    managed=managed,
+                    compactions=review.compactions,
+                    reading_size=review.reading_size,
+                )
+            )
         self._emit(
             Incident(
                 **self._env(),
                 subtask_id=subtask_id,
                 cause="managed_settings_changed",
                 detail=detail,
+                limits=limits,
             )
         )
         self._halt_for(subtask_id, "managed_settings_changed")
         return True
 
-    def _review_change(self, managed: tuple[SessionManaged, ...]) -> str | None:
-        """How a review's invocations differ from what its run began with, or ``None``."""
-        held = self.config.claude_version in TRAFFIC_ALLOWED_VERSIONS
+    @staticmethod
+    def _limits_judged(managed: tuple[SessionManaged, ...], *, dropped: bool) -> int:
+        """How many of a review's invocations, from the first, have their policy limits judged.
+
+        All of them, but for the last of a review the machine ended, where the reviewer marked its
+        missing limits as unjudged. A mark anywhere else is none.
+        """
+        last = managed[-1] if managed else None
+        unjudged = dropped and last is not None and last.limits_unjudged is not None
+        return len(managed) - 1 if unjudged else len(managed)
+
+    def _review_change(self, managed: tuple[SessionManaged, ...], judged: int) -> str | None:
+        """How a review's first invocation that differs does, from what its run began with.
+
+        Everything that differs in it is said; ``None`` where no invocation differs. The policy
+        limits are read of the first ``judged`` invocations.
+        """
         for n, seen in enumerate(managed, start=1):
-            changed = (
-                seen.managed_drift
-                or policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
-                or (
-                    "had its catalog and flags not read: its stop was not confirmed"
-                    if held and seen.observed_traffic is None
-                    else traffic_change(self._traffic_baseline(), seen.observed_traffic)
-                )
+            limits = (
+                policy_limits_change(self._policy_baseline(), seen.policy_limits_sha256)
+                if n <= judged
+                else None
             )
-            if changed is not None:
-                return f"(invocation {n}): {changed}"
+            differs = [why for why in (limits, self._review_conditions(seen)) if why is not None]
+            if differs:
+                return f"(invocation {n}): {'; '.join(differs)}"
         return None
+
+    def _review_conditions(self, seen: SessionManaged) -> str | None:
+        """How one invocation's managed settings, catalog or flags differ from the run's first."""
+        if seen.managed_drift is not None:
+            return seen.managed_drift
+        if seen.observed_traffic is None and self.config.claude_version in TRAFFIC_ALLOWED_VERSIONS:
+            return "had its catalog and flags not read: its stop was not confirmed"
+        return traffic_change(self._traffic_baseline(), seen.observed_traffic)
+
+    def _review_limits(
+        self, session_id: str | None, managed: tuple[SessionManaged, ...], judged: int
+    ) -> LimitsSeen | None:
+        """The one change of policy limits a review saw, where nothing else differed; or ``None``.
+
+        ``None`` where any invocation's managed settings, catalog or flags differ, where the
+        invocations after the first that differs did not all receive the same limits, where one
+        of the first ``judged`` is marked as unjudged all the same, and where the review names no
+        session.
+        """
+        received = [seen.policy_limits_sha256 for seen in managed[:judged]]
+        baseline = self._policy_baseline()
+        first = next((n for n, now in enumerate(received) if now != baseline), None)
+        if (
+            session_id is None
+            or first is None
+            or len(set(received[first:])) != 1
+            or any(seen.limits_unjudged is not None for seen in managed[:judged])
+            or any(self._review_conditions(seen) is not None for seen in managed)
+        ):
+            return None
+        return LimitsSeen(
+            session_id=session_id, kind="review", new_sha256=received[first], invocation=first + 1
+        )
 
     def _scopes(self, subtask_id: str) -> tuple[AttemptScope, ...]:
         """Subtask scope always; module scope when this completes its module, or is sizing's.

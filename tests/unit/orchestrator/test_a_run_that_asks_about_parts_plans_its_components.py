@@ -628,7 +628,7 @@ def _sent_by_the_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **switch:
     assert not isinstance(config, Exception), config
     monkeypatch.setattr(decompose, "claude_binary", lambda: "/nonexistent/claude")
     monkeypatch.setattr(decompose, "binary_version", lambda binary=None: "2.1.272")
-    monkeypatch.setattr(subprocess, "run", ran)
+    monkeypatch.setattr(decompose, "run_call", ran)
     decompose.call(
         BRIEF,
         config=config,

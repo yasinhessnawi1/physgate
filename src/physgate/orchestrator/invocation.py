@@ -61,14 +61,20 @@ NO_TOOL_SERVER_ARGS = ("--strict-mcp-config", "--mcp-config", NO_TOOL_SERVERS)
 def claude_binary() -> str:
     """The Claude Code binary: ``PHYSGATE_CLAUDE_BIN`` if set, else ``claude`` on the path.
 
+    Always an absolute path, from the directory the command was given in: its version and digest
+    are read there, and a session starts in its worktree, where a relative path would name
+    another file. Links stay as named.
+
     Raises:
         InvocationError: there is none.
     """
-    found = os.environ.get("PHYSGATE_CLAUDE_BIN") or shutil.which(_BINARY)
+    named = os.environ.get("PHYSGATE_CLAUDE_BIN") or _BINARY
+    # A name alone is looked for on the search path; a path is used as given, whatever is there.
+    found = named if os.sep in named else shutil.which(named)
     if not found:
         msg = "no Claude Code binary found (set PHYSGATE_CLAUDE_BIN)"
         raise InvocationError(msg)
-    return found
+    return os.path.join(os.getcwd(), found)
 
 
 def version_argv(binary: str) -> list[str]:

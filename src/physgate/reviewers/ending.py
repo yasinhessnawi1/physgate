@@ -34,6 +34,7 @@ from physgate.orchestrator.processes import (
     PS_TIMEOUT_S,
     Proc,
     ProcessTableError,
+    StartInAnotherZoneError,
     stop_tree,
     table,
     tree,
@@ -151,6 +152,12 @@ def await_session(
     seen in its tree while it ran and every process still in its process group is
     stopped too. ``stop_when`` is asked at every poll; the first cause it names stops the
     session as its wall clock would, and is returned as ``stopped_for``.
+
+    Raises:
+        StartInAnotherZoneError: the machine's time zone changed since ``started`` was recorded.
+            The session was stopped with its tree and is not reaped; what it left running before
+            that was not looked for, so its end is not confirmed.
+        ProcessTableError: the process table could not be read.
     """
     seen: dict[tuple[int, str], Proc] = {}
     at_clock: list[Proc] = []
@@ -174,7 +181,20 @@ def await_session(
             # and named so, though the stop of its tree is what ends it.
             held = collected and (started is None or collected[0].started == started)
             at_clock = collected[1:] if held else []
-            stop_tree(process.pid, started)
+            try:
+                stop_tree(process.pid, started)
+            except StartInAnotherZoneError as exc:
+                # It is this process's own child, not reaped, so its pid is no other's: it is
+                # stopped with its tree by that alone, what left its group included, which the
+                # caller's kill of the group misses. Raised all the same: what it left earlier
+                # cannot be told by starts recorded in another zone.
+                stop_tree(process.pid)
+                msg = (
+                    f"the session at pid {process.pid} was stopped with its process tree; its "
+                    "start reads as in another time zone than its record's, so what it may have "
+                    "left running before cannot be told"
+                )
+                raise StartInAnotherZoneError(msg) from exc
             exit_code = process.wait()
             stopped_for = None if timed_out else cause
             break

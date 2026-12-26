@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import stat
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -163,16 +162,12 @@ def test_the_decomposition_call_keeps_the_run_s_own(
 ) -> None:
     config = _config(plan_review_effort="low", plan_review_max_output_tokens=8000)
 
-    def run(argv: list[str], **given: Any) -> object:  # noqa: ANN401 - subprocess.run's own
+    def run(argv: list[str], **given: Any) -> object:  # noqa: ANN401 - run_call's own
         raise _Spawned(argv, given["env"])
 
     monkeypatch.setattr(decompose, "claude_binary", lambda: str(tmp_path / "claude"))
     monkeypatch.setattr(decompose, "binary_version", lambda _binary: config.claude_version)
-    monkeypatch.setattr(
-        decompose,
-        "subprocess",
-        SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired),
-    )
+    monkeypatch.setattr(decompose, "run_call", run)
     with pytest.raises(_Spawned) as spawned:
         decompose.call(
             "Build a robot.\n",

@@ -66,16 +66,18 @@ def unseen_removed(text: str) -> str:
     return text.translate(_unseen())
 
 
-def _unescaped(raw: str) -> str:
-    def one(m: re.Match[str]) -> str:
-        if m.group(1):
-            high, low = int(m.group(1), 16), int(m.group(2), 16)
-            return chr(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00))
-        if m.group(3):
-            return chr(int(m.group(3), 16))
-        return _SHORT[m.group(4)]
+def _escaped_one(m: re.Match[str]) -> str:
+    """The character one JSON escape stands for."""
+    if m.group(1):
+        high, low = int(m.group(1), 16), int(m.group(2), 16)
+        return chr(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00))
+    if m.group(3):
+        return chr(int(m.group(3), 16))
+    return _SHORT[m.group(4)]
 
-    return _JSON_ESCAPE.sub(one, raw)
+
+def _unescaped(raw: str) -> str:
+    return _JSON_ESCAPE.sub(_escaped_one, raw)
 
 
 def _values(value: object) -> Iterator[str]:
@@ -196,11 +198,13 @@ def _raw_holds(line: bytes, secret: str) -> bool:
 
 
 def redact_text(data: bytes, secret: str, mark: str) -> bytes:
-    """A whole stream with ``secret`` gone, line by line and across lines.
+    """A whole stream with ``secret`` gone, line by line, across lines and across pieces.
 
     Each line as :func:`redact_line` leaves it; then the stream is read as one text, every line's
     reading joined without its line break, and each line a remaining occurrence touches is
-    replaced by ``mark``. If an occurrence cannot be placed on lines, the whole stream is.
+    replaced by ``mark``. If an occurrence cannot be placed on lines, the whole stream is. Last,
+    the pieces the model's words were streamed in (:func:`_streamed_blocks`) are read joined, and
+    every piece an occurrence touches is replaced too; if that fails, the whole stream is.
     """
     out = [redact_line(line, secret, mark) for line in data.split(b"\n")]
     for _ in range(len(out) + 1):
@@ -208,7 +212,7 @@ def redact_text(data: bytes, secret: str, mark: str) -> bytes:
         joined = "".join(readings)
         at = joined.find(secret)
         if at < 0:
-            return b"\n".join(out)
+            break
         start, placed = 0, False
         for i, reading in enumerate(readings):
             end = start + len(reading)
@@ -217,7 +221,92 @@ def redact_text(data: bytes, secret: str, mark: str) -> bytes:
             start = end
         if not placed:
             return mark.encode()
-    return mark.encode()
+    else:
+        return mark.encode()
+    try:
+        for pieces in _streamed_blocks(out):
+            for i in _pieces_showing(pieces, secret):
+                out[i] = mark.encode()
+    except Exception:  # noqa: BLE001 - any failure fails closed: the whole stream goes
+        return mark.encode()
+    return b"\n".join(out)
+
+
+def _streamed_blocks(lines: list[bytes]) -> list[list[tuple[int, str]]]:
+    """Each content block's text as it was streamed: its pieces in order, each with its line.
+
+    A session's stream holds what the model writes twice: whole, in the message's own event, and
+    in pieces of a few characters, each in a ``content_block_delta`` event of its own. A piece
+    belongs to a session, the tool call it answers beneath (another agent's messages may lie
+    between), the message begun last there, the block's index and the kind of its delta.
+    """
+    blocks: dict[str, list[tuple[int, str]]] = {}
+    begun: dict[str, int] = {}
+    for i, line in enumerate(lines):
+        if b"content_block_delta" not in line and b"message_start" not in line:
+            continue
+        try:
+            read = _event(line.decode("utf-8"))
+        except (ValueError, RecursionError):
+            continue  # not an event: the passes before this one have read it as it stands
+        event = read.get("event") if isinstance(read, dict) else None
+        if not isinstance(read, dict) or not isinstance(event, dict):
+            continue
+        speaker = repr((read.get("session_id"), read.get("parent_tool_use_id")))
+        delta = event.get("delta")
+        if event.get("type") == "message_start":
+            begun[speaker] = i
+        elif event.get("type") == "content_block_delta" and isinstance(delta, dict):
+            key = repr((speaker, begun.get(speaker), event.get("index"), delta.get("type")))
+            text = "".join(_values({k: v for k, v in delta.items() if k != "type"}))
+            blocks.setdefault(key, []).append((i, text))
+    return list(blocks.values())
+
+
+def _pieces_showing(pieces: list[tuple[int, str]], secret: str) -> set[int]:
+    """The lines of the ``pieces`` that show ``secret`` when joined, as written or unescaped.
+
+    A tool's input is streamed as JSON text, so it is read with its escapes undone too; an
+    escape may itself be cut in two, so it is undone in the joined text and each character is
+    traced back to what it was written as.
+    """
+    joined = "".join(text for _, text in pieces)
+    shown: list[tuple[int, int]] = []
+    if secret in unseen_removed(joined):
+        shown += _spans([(c, i, i + 1) for i, c in enumerate(joined)], secret)
+    if secret in unseen_removed(_unescaped(joined)):
+        read: list[tuple[str, int, int]] = []
+        at = 0
+        for m in _JSON_ESCAPE.finditer(joined):
+            read += [(joined[i], i, i + 1) for i in range(at, m.start())]
+            read.append((_escaped_one(m), m.start(), m.end()))
+            at = m.end()
+        read += [(joined[i], i, i + 1) for i in range(at, len(joined))]
+        shown += _spans(read, secret)
+    found: set[int] = set()
+    start = 0
+    for line, text in pieces:
+        end = start + len(text)
+        if any(start < last and end > first for first, last in shown):
+            found.add(line)
+        start = end
+    return found
+
+
+def _spans(read: list[tuple[str, int, int]], secret: str) -> list[tuple[int, int]]:
+    """Where each occurrence of ``secret`` in ``read`` was written: its first and last place.
+
+    ``read`` is one character a time, with where it was written; what shows nothing is passed
+    over, as everywhere here.
+    """
+    seen = [one for one in read if ord(one[0]) not in _unseen()]
+    text = "".join(c for c, _, _ in seen)
+    spans: list[tuple[int, int]] = []
+    at = text.find(secret)
+    while at >= 0:
+        spans.append((seen[at][1], seen[at + len(secret) - 1][2]))
+        at = text.find(secret, at + 1)
+    return spans
 
 
 def _base64_cores(canary: str) -> list[str]:
