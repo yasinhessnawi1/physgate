@@ -10971,7 +10971,7 @@
   {
     "name": "motors_changeover_taken_as_a_stop",
     "file": "toolenv/avrsim/src/rig.js",
-    "old": "      last[1] = off;\n",
+    "old": "      last[1] = off;\n      if (this.offTimeline.length > 1 && this.offTimeline[this.offTimeline.length - 2][1] === off) this.offTimeline.pop();\n",
     "new": "",
     "tests": [
       "tests/integration/toolenv/test_the_simulated_chip_does_what_its_datasheet_says_where_its_library_does_not.py"
