@@ -275,7 +275,7 @@ jobs:
 
       - name: Test count and wall time, to the job summary
         if: always()
-        run: ./scripts/ci-job-summary.sh "static""$JOB_START" "$RUNNER_TEMP/static.log"
+        run: ./scripts/ci-job-summary.sh "static" "$JOB_START" "$RUNNER_TEMP/static.log"
 
   ui-unit:
     name: ui-unit

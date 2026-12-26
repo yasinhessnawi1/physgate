@@ -124,9 +124,10 @@ jobs:
         pin:
           - { rig: claude-code, version: "2.1.301" }
           - { rig: claude-code-2.1.322, version: "2.1.322" }
-    # A leg that finished took 43 to 60 minutes on a hosted runner in late November, and four legs
-    # were stopped at the old 60-minute limit; this one leaves room for a slow leg and new rows.
-    timeout-minutes: 90
+    # A leg that finished took 51 to 89 minutes on a hosted runner on 25 December 2026, and
+    # several were stopped at the old 90-minute limit that day; this one leaves room for a slow
+    # leg and new rows.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
 
