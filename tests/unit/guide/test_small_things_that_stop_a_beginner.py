@@ -6,7 +6,6 @@ from pathlib import Path
 
 import guide_writer_rig as rig
 import pytest
-from test_no_design_reaches_power_before_a_person_has_looked import PROGRAM
 from test_the_robot_s_battery_plug_is_asked_about_and_measured_first import _guide as _strong
 from test_what_code_alone_can_say_of_a_run_makes_most_of_its_guide import _drafted
 
@@ -14,6 +13,7 @@ from physgate.build.guide import power
 from physgate.build.guide.source import EARLY_IN_STEP
 from physgate.build.guide.warnings import POWER_CHECK
 from physgate.build.guide.words import unlisted
+from physgate.build.guide.writer.attempt import PROGRAM
 
 
 def test_a_check_that_has_to_wait_is_left_out_and_not_done_in_its_turn() -> None:
