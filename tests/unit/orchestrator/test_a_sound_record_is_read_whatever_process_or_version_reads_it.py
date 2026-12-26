@@ -61,10 +61,15 @@ def _halted_on_other_limits(tmp_path: Path) -> tuple[list[Event], int, int, int]
 
 
 def _older(tmp_path: Path) -> tuple[list[Event], list[Event]]:
-    """The lines before the session's end, then the end, its incident and its halt."""
+    """The lines before the session's end, then the end, its incident and its halt.
+
+    The incident as those versions wrote it: with no field that names who saw the limits.
+    """
     events, end, incident, halt = _halted_on_other_limits(tmp_path)
     three = [events[end], events[incident], events[halt]]
-    return [e for e in events if e not in three], three
+    before = [e for e in events if e not in three]
+    three[1] = events[incident].model_copy(update={"limits": None})
+    return before, three
 
 
 def test_a_log_with_a_session_s_end_before_its_incident_replays_to_its_halt(tmp_path: Path) -> None:
