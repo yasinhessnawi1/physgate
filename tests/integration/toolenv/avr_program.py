@@ -60,16 +60,24 @@ def program(setup: list[int], loop: list[int], handler: list[int]) -> list[int]:
     return [*words, *handler, *setup, *loop, *jmp(main + len(setup))]
 
 
-def elf(words: list[int], symbols: dict[str, tuple[int, int]] | None = None) -> bytes:
+def elf(
+    words: list[int],
+    symbols: dict[str, tuple[int, int]] | None = None,
+    functions: dict[str, int] | None = None,
+) -> bytes:
     """An AVR executable that loads ``words`` at flash 0.
 
-    ``symbols`` names data objects, each by its data address and size in bytes.
+    ``symbols`` names data objects, each by its data address and size in bytes; ``functions``
+    names functions, each by its word address.
     """
     code = struct.pack(f"<{len(words)}H", *words)
     names = b"\0"
     table = b"\0" * 16
     for name, (address, size) in (symbols or {}).items():
         table += struct.pack("<IIIBBH", len(names), 0x800000 + address, size, 1, 0, 1)
+        names += name.encode("ascii") + b"\0"
+    for name, word in (functions or {}).items():
+        table += struct.pack("<IIIBBH", len(names), 2 * word, 0, 2, 0, 1)
         names += name.encode("ascii") + b"\0"
     at_code = 52 + 32
     at_table = at_code + len(code)
