@@ -8,7 +8,8 @@ ignores, which no build puts in an installation, is named as what it is, since b
 changes nothing.
 
 The installer is a stand-in here, first on the search path: it writes down each command it is given
-and lays out what the real one would. The real one is run by the integration tests.
+and lays out what the real one would. One test asks the real one to read the lock; the integration
+tests run the rest of it.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -32,6 +34,7 @@ from physgate.orchestrator.install import (
     require_current,
 )
 
+ROOT = Path(__file__).resolve().parents[3]
 LOCKED = "pydantic==2.13.5 --hash=sha256:00\n"
 
 STAND_IN = r"""#!{python}
@@ -107,8 +110,10 @@ def test_the_packages_are_the_lock_s_held_to_its_hashes_and_the_project_brings_n
     assert prepare_install(dest, source) == dest / "bin" / "physgate"
     calls = _calls(tools)
     (export,) = [c for c in calls if c[0] == "export"]
-    # The lock as it stands, never resolved again, without the tools only a developer needs.
-    assert {"--frozen", "--no-dev", "--no-emit-project"} <= set(export)
+    # The lock as it stands, refused where the project file asks for more than it holds, and
+    # without the tools only a developer needs.
+    assert "--frozen" not in export
+    assert {"--locked", "--no-dev", "--no-emit-project"} <= set(export)
     assert export[export.index("--project") + 1] == str(source)
     packages, project = (c for c in calls if c[0] == "pip")
     assert "--require-hashes" in packages and str(source) not in packages
@@ -165,6 +170,42 @@ def test_a_build_is_the_same_wherever_the_command_is_given_and_however_its_place
     _writable_again(tmp_path / "install")
 
 
+@pytest.mark.parametrize("drifted", [False, True], ids=["as locked", "a package not locked"])
+def test_a_package_the_project_names_and_the_lock_lacks_stops_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drifted: bool
+) -> None:
+    # The real installer reads the lock here, with no network and nothing in its cache; the
+    # steps after it are not run.
+    root, dest = tmp_path / "project", tmp_path / "install"
+    root.mkdir()
+    for name in ("pyproject.toml", "uv.lock", "README.md", "LICENSE"):
+        shutil.copy(ROOT / name, root / name)
+    if drifted:
+        project = root / "pyproject.toml"
+        named = 'dependencies = [\n  "pydantic'
+        assert named in project.read_text()
+        given = named.replace("[\n", '[\n  "a-package-not-locked>=1",\n')
+        project.write_text(project.read_text().replace(named, given))
+    real, asked = subprocess.run, []
+
+    def only_the_lock(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:  # noqa: ANN401
+        asked.append(argv[1])
+        if argv[1] != "export":
+            return subprocess.CompletedProcess(argv, 1, "", "the lock was read")
+        env = {**kwargs.pop("env"), "UV_CACHE_DIR": str(tmp_path / "cache"), "UV_OFFLINE": "1"}
+        done: subprocess.CompletedProcess[str] = real(argv, env=env, **kwargs)
+        return done
+
+    monkeypatch.setattr(install.subprocess, "run", only_the_lock)
+    with pytest.raises(InvocationError, match="building the hook installation failed") as caught:
+        prepare_install(dest, root)
+    if drifted:
+        assert asked == ["export"], "a lock without a package the project names was taken"
+    else:
+        assert asked == ["export", "venv"], caught.value.context["stderr"]
+    assert (root / "uv.lock").read_bytes() == (ROOT / "uv.lock").read_bytes()
+
+
 def test_an_installation_already_there_is_refused_and_left_as_it_is(
     tmp_path: Path, tools: Path, source: Path
 ) -> None:
@@ -185,8 +226,17 @@ def test_a_half_made_installation_says_that_it_must_be_removed(
     (dest / "bin").mkdir(parents=True)
     with pytest.raises(InvocationError, match="no single copy of the package.*remove"):
         require_current(dest, source)
-    shutil.copytree(source / "src" / "physgate", dest / "lib/python3.12/site-packages/physgate")
+    copied = dest / "lib/python3.12/site-packages/physgate"
+    copied.mkdir(parents=True)
+    (copied / "__init__.py").write_text("")
+    with pytest.raises(InvocationError, match="not the source as it is now.*cut off.*remove") as at:
+        require_current(dest, source)
+    assert at.value.context["differs"] == "gate/runner.py"
+    shutil.copytree(source / "src" / "physgate", copied, dirs_exist_ok=True)
     with pytest.raises(InvocationError, match="no manifest.*remove"):
+        require_current(dest, source)
+    (dest / install.MANIFEST_NAME).write_text(json.dumps(install.install_manifest(dest)))
+    with pytest.raises(InvocationError, match="no record of its build.*remove"):
         require_current(dest, source)
 
 
@@ -222,6 +272,8 @@ def test_a_changed_or_new_source_file_still_asks_for_a_new_build(
     with pytest.raises(InvocationError, match="not the source as it is now") as caught:
         require_current(dest, source)
     assert caught.value.context["differs"] == "gate/new.py"
+    # A build that was finished was not cut off: the words do not say so.
+    assert "cut off" not in str(caught.value)
     assert "stray" not in caught.value.context
     _writable_again(dest)
 

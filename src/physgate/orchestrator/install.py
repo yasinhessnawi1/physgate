@@ -148,9 +148,11 @@ def _build(dest: Path, project_root: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="physgate-lock-", dir=harness_temp_dir()) as held:
         locked = str(Path(held) / "requirements.txt")
         steps = [
-            # The lock file as it stands (never resolved again), without the developer's tools.
+            # The lock file as it stands, without the developer's tools. A lock that does not hold
+            # what the project file asks for is refused: the project is added below without its
+            # packages, so one the lock lacks would be missed only when a hook imports it.
             [
-                *("uv", "export", "--quiet", "--frozen", "--no-dev", "--no-emit-project"),
+                *("uv", "export", "--quiet", "--locked", "--no-dev", "--no-emit-project"),
                 *("--project", root, "--output-file", locked),
             ],
             ["uv", "venv", "--quiet", "--python", sys.executable, made],
@@ -247,7 +249,7 @@ def _require_manifest_is_the_built_one(dest: Path) -> None:
     try:
         built = json.loads(record.read_text())["manifest_sha256"]
     except (FileNotFoundError, json.JSONDecodeError, KeyError, TypeError):
-        msg = "the installation has no record of its build beside it; build a new one"
+        msg = "the installation has no record of its build beside it" + _CUT_OFF
         raise InvocationError(msg, path=str(dest), record=str(record)) from None
     now = hashlib.sha256((Path(dest) / MANIFEST_NAME).read_bytes()).hexdigest()
     if now != built:
@@ -282,7 +284,8 @@ def _ignored(project_root: Path, paths: list[str]) -> set[str]:
     return {path.removeprefix(prefix) for path in said.split("\0") if path}
 
 
-def _require_package_is_source(dest: Path, project_root: Path) -> None:
+def _require_package_is_source(dest: Path, project_root: Path, *, cut_off: bool = False) -> None:
+    """Refuse a package that is not the source; ``cut_off`` where its build may not have ended."""
     source = Path(project_root) / "src" / "physgate"
     found = sorted(Path(dest).glob("lib/python*/site-packages/physgate"))
     if len(found) != 1:
@@ -317,6 +320,8 @@ def _require_package_is_source(dest: Path, project_root: Path) -> None:
         raise InvocationError(msg, path=str(source), stray=named, **context)
     if stale:
         msg = "the installation is not the source as it is now; build a new one"
+        if cut_off:
+            msg = "the installation is not the source as it is now" + _CUT_OFF
         raise InvocationError(msg, path=str(dest), differs=", ".join(stale[:5]))
 
 
@@ -343,8 +348,9 @@ def require_current(dest: Path, project_root: Path) -> None:
             record is missing, the manifest is not the one the build recorded, or
             a file was added, removed or changed since the build.
     """
-    _require_package_is_source(dest, project_root)
     manifest_path = Path(dest) / MANIFEST_NAME
+    # A build writes its manifest once the package is whole.
+    _require_package_is_source(dest, project_root, cut_off=not manifest_path.exists())
     try:
         built: dict[str, str] = json.loads(manifest_path.read_text())
     except (FileNotFoundError, json.JSONDecodeError):
