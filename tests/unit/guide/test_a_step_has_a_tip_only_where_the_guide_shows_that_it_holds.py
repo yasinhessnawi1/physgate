@@ -179,7 +179,8 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
         (_step(LID.format("deck"), *_lines(NUT), brings="nut lock"), {"spanner_flat"}),
         # In a pocket no spanner is used, and no nut is turned onto a screw.
         (_step(LID.format("deck"), *_lines(_MADE["nut_in_pocket"][0]), brings="lock*2"), set()),
-        (_step(LID.format("deck"), "Hold the nut with a spanner, and turn the screw."), set()),
+        (_step(LID.format("deck"), "Hold the nut with a spanner, and turn the screw "
+               "with its key until its head touches the lid."), set()),
         (_step(brings="short long"), {"two_lengths", "small_dish"}),
         (_step(brings="short*2"), {"small_dish"}),
         (_step(brings="short"), set()),
@@ -191,7 +192,9 @@ def test_the_list_has_each_tip_once_and_none_is_what_a_step_says_anyway() -> Non
         (_step(tools=("Hex key 2.5 mm",)), {"key_all_in"}),
         (_step(tools=("Small hex keys", "Spanner 5.5 mm")), set()),
         (_step(LID.format("deck"), brings="lid"), {"printed_strings"}),
-        (_step(LID.format("deck"), brings="plate"), set()),
+        # Not where the part is no print, nor where the screws go through others.
+        (_step(LID.format("plate"), brings="plate"), set()),
+        (_step(LID.format("plate"), brings="deck"), set()),
         (_step("Put the lid on the deck.", brings="lid"), set()),
         (_step("Stretch the ring round the wheel. Begin on one side."), {
             "ring_held", "ring_twisted"}),
