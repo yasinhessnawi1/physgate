@@ -39,9 +39,9 @@ again, now). A session that removed its own record leaves the same gap, so a per
 and decides. The policy limits do not move, and the attempt starts again with a new session.
 
 ``trajectory_tampered`` is never resolved: a stream
-something else wrote is not an account to settle. Nor is ``foreign_journal_line``: nothing on the
-record says what the graph journal held before, so nothing shows that it is right again. That halt
-is final, and a new run starts from the plan.
+something else wrote is not an account to settle. Nor is ``foreign_journal_line``: the record holds
+at most a fingerprint of what the graph journal held, never the bytes, and no command holds a
+journal that was put back to it. That halt is final, and a new run starts from the plan.
 """
 
 from __future__ import annotations

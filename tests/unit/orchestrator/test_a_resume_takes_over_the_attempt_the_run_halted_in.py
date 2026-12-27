@@ -179,11 +179,12 @@ def test_a_foreign_line_after_a_later_module_s_session_names_that_module(
     hooked(monkeypatch, loop, declared=SHAPE.order)
     _layer(loop)
     call = len(rig.dispatcher.requests) + 1
-    genuine = loop._graph.records_after  # noqa: SLF001 - the journal the loop accounts for
+    graph: Any = loop._graph  # noqa: SLF001 - the journal the loop accounts for
+    genuine = graph.records_after
 
     def forge() -> None:
         monkeypatch.setattr(
-            loop._graph,  # noqa: SLF001
+            graph,
             "records_after",
             lambda revision: [*genuine(revision), *genuine(0)[-1:]],
         )

@@ -296,7 +296,10 @@ class EmptyGraph:
 
     root = Path("graph")
 
-    def records_after(self, revision: int) -> list[Any]:
+    def journal_bytes(self) -> bytes:
+        return b""
+
+    def records_in(self, data: bytes, revision: int) -> list[Any]:
         return []
 
     def hold(self) -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loop_fakes import FakeGate, Rig, failing_gate_result, passing_gate_result, plan
+from loop_fakes import FakeGate, FakeGraph, Rig, failing_gate_result, passing_gate_result, plan
 from orch_helpers import make_config
 
 from physgate.orchestrator.events import (
@@ -364,7 +364,7 @@ def test_an_attempt_carries_the_journal_head_it_started_from(tmp_path: Path) -> 
     from physgate.orchestrator.record import DecompositionSummary
 
     gate = FakeGate()
-    rig = Rig(tmp_path, gate=gate)
+    rig = Rig(tmp_path, gate=gate, diff=FakeGraph(head=7))
     loop = rig.open()
     summary = DecompositionSummary(
         session_id="dec-1",

@@ -511,8 +511,18 @@ class GraphPort(Protocol):
         """The canonical store's directory, for a reader that never writes it."""
         ...
 
-    def records_after(self, revision: int) -> list[JournalLine]:
-        """Every canonical journal record after ``revision``, read-only."""
+    def journal_bytes(self) -> bytes:
+        """The canonical journal's bytes in one read, read-only; empty where there is none.
+
+        Raises ``OSError`` where it is there and could not be read.
+        """
+        ...
+
+    def records_in(self, data: bytes, revision: int) -> list[JournalLine]:
+        """The journal records after ``revision`` in bytes :meth:`journal_bytes` gave.
+
+        So the lines the loop judges and the bytes it holds to a fingerprint are the same read.
+        """
         ...
 
     def hold(self) -> None:

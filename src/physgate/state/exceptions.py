@@ -81,6 +81,15 @@ class StoreStaleError(DesignStateError):
     """
 
 
+class JournalChangedError(DesignStateError):
+    """The journal's earlier bytes are not the ones a fingerprint was taken of.
+
+    The journal was changed or cut at or before the fingerprint's revision, or is gone, or could
+    not be read. Growth alone is never this: what follows the fingerprint's revision is judged by
+    the rules for the lines themselves.
+    """
+
+
 class RecordMovedError(DesignStateError):
     """An append-only record is no longer the file its one writer holds.
 

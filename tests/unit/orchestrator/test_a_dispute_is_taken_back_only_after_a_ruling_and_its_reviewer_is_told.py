@@ -309,6 +309,10 @@ def test_a_withdrawal_whose_value_the_journal_does_not_hold_halts_the_run_before
         return [line for line in lines if line.rev > revision]
 
     setattr(graph, "records_after", changed)  # noqa: B010 - the journal is not the one read
+    # The bytes still fit the run's fingerprint, so the withdrawal's own check is what answers.
+    setattr(  # noqa: B010
+        graph, "journal_bytes", lambda: JournalGraph(journal=graph.journal).journal_bytes()
+    )
     driven(rig)
     events = events_of(rig)
     halted = [e for e in events if isinstance(e, Incident)]

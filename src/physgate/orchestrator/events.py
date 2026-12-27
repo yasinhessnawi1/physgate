@@ -1900,6 +1900,9 @@ class Decomposed(_Event):
     interface_nodes: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
     spec_commit: Sha
     head_revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including the head revision's line, taken of lines
+    #: held to the plan's interface nodes. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
     #: The digest of the policy limits the call received, ``None`` if none: the
     #: baseline every session of the run is held to.
     policy_limits_sha256: Sha256 | None = None
@@ -2523,6 +2526,9 @@ class WriteDone(_Event):
     attempt: Attempt
     node_id: NonEmptyStr
     revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including this revision's line, taken of bytes held
+    #: to the fingerprint before it. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StatedValue(BaseModel):
@@ -2572,6 +2578,9 @@ class PartsWriteDone(_Event):
     kind: Literal["parts_write_done"] = "parts_write_done"
     node_id: NonEmptyStr
     revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including this revision's line, taken of bytes held
+    #: to the fingerprint before it. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReleasedPart(BaseModel):

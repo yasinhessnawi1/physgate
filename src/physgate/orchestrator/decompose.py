@@ -153,9 +153,16 @@ from physgate.reviewers.contract import criterion_words, issued_criteria
 from physgate.reviewers.rubric import evaluation_words
 from physgate.roles import CrossCuttingDuty, owners_of
 from physgate.series.collect import series_library
-from physgate.state.exceptions import MalformedNodeIdError
+from physgate.state.exceptions import DesignStateError, MalformedNodeIdError
 from physgate.state.schema import NODE_ID_MAX_LENGTH, Node, validate_node_id
-from physgate.state.store import Store, payload_digest
+from physgate.state.store import (
+    JOURNAL_NAME,
+    Store,
+    journal_fingerprint,
+    journal_lines_in,
+    payload_digest,
+    read_graph_journal,
+)
 from physgate.unit_spelling import (
     MAX_LENGTH,
     UnitSpellingError,
@@ -3085,6 +3092,30 @@ def _followable(store: Store, interfaces: Sequence[str]) -> Followable | None:
     return Followable(role=owners[0], payload_sha256=produced) if produced else None
 
 
+def _fingerprint_as_written(root: Path, nodes: Sequence[Node], head: int) -> str:
+    """The journal's fingerprint at ``head``, of lines that are the interface nodes meant.
+
+    One read, after the last thing the decomposition does to the store: its lines up to ``head``
+    are held to ``nodes``, one line each in their order, and the fingerprint is of those bytes. A
+    line after them is left to the run, which judges what only grew.
+
+    Raises:
+        DecompositionError: the journal holds anything else there, or cannot be read.
+    """
+    try:
+        data = read_graph_journal(root)
+        lines = journal_lines_in(data, 0, str(root / JOURNAL_NAME))[:head]
+    except (OSError, DesignStateError) as exc:
+        msg = "the graph journal could not be read back after the interface nodes the plan gave"
+        raise DecompositionError(msg, reason=str(exc)) from exc
+    taken = journal_fingerprint(data, head)
+    meant = [(node.id, payload_digest(node.model_dump())) for node in nodes]
+    if taken is None or [(one.node_id, payload_digest(one.payload)) for one in lines] != meant:
+        msg = "the graph journal does not hold the interface nodes the plan gave as they were given"
+        raise DecompositionError(msg, revision=str(head))
+    return taken
+
+
 def start_run(
     outcome: Outcome,
     *,
@@ -3130,10 +3161,11 @@ def start_run(
             that does; refused before anything is written.
         DecompositionError: the plan is not of the form the run's roles call for, two
             subtasks were minted one id, an interface node's id is not a node id, the
-            store refused an interface node the plan validated, or the curated library
-            cannot be put into the target: a planned role's
-            file missing or empty, or the target holding other bytes where it goes; or the
-            brief's words for a requirement longer than a module's specification may be.
+            store refused an interface node the plan validated, or its journal does not hold
+            those nodes once they are written, or the curated library cannot be put into the
+            target: a planned role's file missing or empty, or the target holding other bytes
+            where it goes; or the brief's words for a requirement longer than a module's
+            specification may be.
     """
     require_fresh(run_dir, rounds=False)  # the journal is this decomposition's own
     if outcome.ok and refused is None and (reviewed is not None) != (config.design_review != "off"):
@@ -3206,6 +3238,7 @@ def start_run(
         store.close()
     init_repo(store_root)
     commit_all(store_root, f"Interface nodes of run {config.run_id}, written at decomposition\n")
+    fingerprint = _fingerprint_as_written(store_root, plan.interface_nodes, head)
     consumers, requirements = _lists(plan)
     record.start(
         entries,
@@ -3218,6 +3251,7 @@ def start_run(
             interface_nodes=tuple(n.id for n in plan.interface_nodes),
             spec_commit=spec_commit,
             head_revision=head,
+            journal_sha256=fingerprint,
             policy_limits_sha256=outcome.policy_limits_sha256,
             observed_traffic=outcome.observed_traffic,
             flag_cache=outcome.flag_cache,

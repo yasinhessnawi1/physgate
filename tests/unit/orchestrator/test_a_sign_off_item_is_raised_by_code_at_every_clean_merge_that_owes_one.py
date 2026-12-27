@@ -32,6 +32,7 @@ from sign_off_rig import (
     journal_start,
     layer,
     plant,
+    rewrite_behind_the_fingerprint,
 )
 from test_a_queue_decision_acts_at_a_boundary import decide
 
@@ -246,9 +247,7 @@ def test_values_no_write_of_the_merge_moved_halt_the_run_before_any_item_is_rais
 
     def tamper() -> None:
         line = next(ln for ln in graph.journal if (ln.node_id, ln.rev) == (LOOP, 3))
-        payload = json.loads(json.dumps(line.payload))
-        payload["quantities"]["phase_margin"]["value"] = 1.2
-        graph.journal[graph.journal.index(line)] = line.model_copy(update={"payload": payload})
+        rewrite_behind_the_fingerprint(graph, line, 1.2)
 
     rig.dispatcher.during[3] = tamper
     loop = journal_start(rig)

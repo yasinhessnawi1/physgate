@@ -524,7 +524,7 @@ def test_a_store_whose_journal_ends_before_the_recorded_revision_halts_with_no_r
     assert not contracts(events)
     _, incident, halted = halt_of(events)
     assert (incident.cause, halted.detail) == ("foreign_journal_line", "foreign_journal_line")
-    assert "journal revision 4" in incident.detail
+    assert "ends before revision 4" in incident.detail
 
 
 # --- a kill at each cut -------------------------------------------------------------------------

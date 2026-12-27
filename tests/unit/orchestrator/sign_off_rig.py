@@ -7,6 +7,7 @@ loop test uses.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -203,6 +204,23 @@ class JournalGraph(FakeGraph):
             JournalLine(rev=rev, op=op, node_id=node_id, version=version, payload=payload)  # type: ignore[arg-type]
         )
         return rev
+
+
+def rewrite_behind_the_fingerprint(graph: JournalGraph, line: JournalLine, value: float) -> None:
+    """Change ``line`` as the loop reads it, while the journal's bytes still fit its fingerprint.
+
+    The run's fingerprint of the journal finds a rewritten line before anything reads it. A test of
+    a check behind that one shows it a line the fingerprint did not cover.
+    """
+    payload = json.loads(json.dumps(line.payload))
+    payload["quantities"]["phase_margin"]["value"] = value
+    graph.journal[graph.journal.index(line)] = line.model_copy(update={"payload": payload})
+
+    def fitting() -> bytes:
+        lines = [line if one.rev == line.rev else one for one in graph.journal]
+        return JournalGraph(journal=lines).journal_bytes()
+
+    setattr(graph, "journal_bytes", fitting)  # noqa: B010
 
 
 #: The plan of a run whose modules write: sizing, the control module, an electrical one, and
