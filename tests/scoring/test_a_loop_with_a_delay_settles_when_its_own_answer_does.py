@@ -85,11 +85,13 @@ def test_a_slow_loop_with_a_short_delay_does_not_pass_as_a_fast_one(tmp_path: Pa
     delay = 4.27e-4
     answer = write_answer(tmp_path, controller([1.246, 3.351], [1.0, 0.0]))
     task = _task([2.0], [0.372, 1.0], delay, 0.2)
-    before = score(_as(task, BEFORE), answer)
-    assert before["passed"] and _row(before, "settling_time")["measured"]["value"] < 0.02
-    record = score(_as(task, CONTROL_SCORER_VERSION), answer)
     truth, _ = _simulated(2.0, 0.372, 1.246, 3.351, delay, 4.0)
     assert truth == pytest.approx(0.582, abs=1e-3)
+    # The version before overflows here, and what comes out of that is the machine's own: 0.0165 s
+    # and a pass on one, a refusal on another. On none is it the time the loop takes.
+    before = _row(score(_as(task, BEFORE), answer), "settling_time")["measured"]
+    assert before is None or before["value"] != pytest.approx(truth, rel=0.1)
+    record = score(_as(task, CONTROL_SCORER_VERSION), answer)
     assert _row(record, "settling_time")["measured"]["value"] == pytest.approx(truth, rel=2e-3)
     assert not _row(record, "settling_time")["passed"] and not record["passed"]
 
