@@ -474,6 +474,8 @@ def test_a_process_that_cannot_be_started_is_said_and_is_none_of_the_run_s(
         reached = True
     assert not reached, "the run's command was reached by what went wrong"
     assert _status(run_dir).failed[0].why == (after_run.WHY["not_started"],)
+    # The page was told, so the try is used up: its claim stands.
+    assert len(list((tmp_path / after_run.WORK).iterdir())) == 1
     assert "no process can be made" in json.loads(capsys.readouterr().err)["why"]
 
 
@@ -513,6 +515,20 @@ def test_a_try_the_page_could_not_be_told_of_is_not_used_up(
         assert _after(run_dir).given == []
     assert not (run_dir / "build_guide").exists()
     assert len(_after(run_dir, "resume").given) == 1
+
+
+def test_a_try_that_asked_for_a_writer_is_used_up_whatever_the_page_was_told(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _run(tmp_path)
+
+    def begin(*_: object) -> int:
+        # A writer may be at work by now, and the disk is full from here on.
+        monkeypatch.setattr(after_run, "tell", _broken)
+        raise OSError("no word came back from the process")
+
+    after_run.after(run_dir, "run", 0, begin=begin, home=tmp_path)
+    assert len(list((tmp_path / after_run.WORK).iterdir())) == 1
 
 
 def test_the_writer_is_started_apart_and_its_files_are_the_person_s_alone(
