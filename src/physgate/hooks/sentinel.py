@@ -38,7 +38,8 @@ says:
   that is another file now, is never put back: the store holds it open, and a
   put-back by replacing would leave the store appending to a file no path
   names. The journal is read without following a link, and a link in its place, or a second
-  name for its file, is a change too. The change is recorded and every later call is refused.
+  name for its file, is a change too. The change is recorded and every later call is refused;
+  the orchestrator reads that record and halts the run on it as an incident.
   The node files beside it are
   derived from the journal: one that no longer holds what the journal says, or
   that is missing while the journal names it, is rebuilt from the journal's

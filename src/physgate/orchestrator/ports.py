@@ -107,6 +107,9 @@ class SessionReport(_Frozen):
     node_files_halted: bool
     #: The hook log's record of every append to the graph journal during the session.
     hook_journal_appends: tuple[NonEmptyStr, ...] = ()
+    #: Whether the session's sentinel found the graph journal rewritten or replaced: the bytes
+    #: it held earlier are not there as they were. Never set for a journal that only grew.
+    journal_rewritten: bool = False
     usage: tuple[MessageUsage, ...]
     #: What changed in the managed-settings tier during the session, if anything.
     managed_drift: NonEmptyStr | None = None
@@ -269,6 +272,9 @@ class Leftover(_Frozen):
     #: layer, its stop confirmed, its stream empty and its hook log holding nothing. A finding of
     #: its own, which a person may release; in any other case the resume is refused.
     start_unrecorded: bool = False
+    #: As at a session end, for every role session left without an end on the record: whether its
+    #: sentinel found the graph journal rewritten or replaced, read from its hook log again.
+    journal_rewritten: bool = False
 
 
 class ChangeCheck(_Frozen):

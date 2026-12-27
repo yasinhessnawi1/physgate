@@ -22,6 +22,8 @@ the watch names a cause:
   words ends itself, as infrastructure.
 
 Either is the session's end as infrastructure, with that cause; nothing else of its end changes.
+The loop retries such an end as any of the machine's, except where the sentinel halted on the
+store's journal: that is an incident, and the run halts for a person.
 The watch never raises: a file it cannot read is read again at its next poll, and a session whose
 files cannot be read is waited for as before.
 """

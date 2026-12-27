@@ -13,7 +13,8 @@ What the orchestrator reads afterwards is its own record and the hook layer's,
 never the session's say-so: the stream it captured itself (never the
 transcript in the session's writable configuration directory), the hook
 layer's reading records for whether the required reading was completed, and
-the hook log for a node-file halt and for journal appends. The credential
+the hook log for a node-file halt, for journal appends and for a journal found
+rewritten. The credential
 reaches the session through a file, never its environment: an API key through a
 helper script the settings name, a subscription token as the binary's login file
 in the session's own configuration directory. Either is removed when the session
@@ -47,6 +48,7 @@ from physgate.hooks.config import SessionConfig
 from physgate.hooks.reading import compactions, outstanding
 from physgate.hooks.sentinel import (
     HALTING,
+    JOURNAL_CHANGED,
     _frozen_experiment_paths,
     held_apart,
     labeller,
@@ -1006,8 +1008,12 @@ _FAILED_CHECKS = (
 )
 #: The halt of a sentinel the loop judges by itself where the session completed: it rebuilds the
 #: node files from the journal. A rewritten journal is not one: the loop reads what follows its
-#: last write, and takes an earlier line that still has a line's form as it stands.
+#: last write, and takes an earlier line that still has a line's form as it stands. Nothing of
+#: such a session is committed, and the loop halts on it as an incident (``journal_rewritten``).
 _HALTS_THE_LOOP_JUDGES = frozenset({"node mismatch"})
+#: How the sentinel's refusal for a rewritten journal opens, whatever path it names: the words it
+#: saves as its halt before it logs the finding, and gives at every check from then on.
+_JOURNAL_REFUSAL = JOURNAL_CHANGED.split("{paths}", maxsplit=1)[0]
 
 
 def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> str | None:
@@ -3112,6 +3118,7 @@ class ClaudeDispatcher:
             reading_verified=self._read_in_full(Path(installed.config), session_id),
             node_files_halted=halted,
             hook_journal_appends=appends,
+            journal_rewritten=self._journal_rewritten(sdir / "state", session_id),
             usage=usage,
             managed_drift=conditions.managed_drift,
             policy_limits_sha256=limits,
@@ -3376,6 +3383,7 @@ class ClaudeDispatcher:
                         "records_at_start": at_start,
                         "start_unrecorded": unstarted,
                         "protected_changed": _protected_said(_protected_kept(sdir)),
+                        "journal_rewritten": self._journal_rewritten(sdir / "state", session_id),
                     }
                     if layered and not again:
                         said["placeholders_refused"] = self._swept_at_resume(sdir)
@@ -3947,6 +3955,27 @@ class ClaudeDispatcher:
             record.get("session") == session_id
             and record.get("hook") == "sentinel"
             and record["decision"] in HALTING - judged
+            for record in _hook_records(state)[0]
+        )
+
+    @staticmethod
+    def _journal_rewritten(state: Path, session_id: str) -> bool:
+        """Whether the session's sentinel found the graph journal rewritten or replaced.
+
+        From the line it logs when it finds it, or from any later refusal in the words it halted
+        with: it saves its halt before it logs the finding, so a check stopped between the two
+        leaves only the refusals after it.
+        """
+        return any(
+            record.get("session") == session_id
+            and record.get("hook") == "sentinel"
+            and (
+                record["decision"] == "journal changed"
+                or (
+                    record["decision"] == "refuse"
+                    and str(record.get("reason")).startswith(_JOURNAL_REFUSAL)
+                )
+            )
             for record in _hook_records(state)[0]
         )
 

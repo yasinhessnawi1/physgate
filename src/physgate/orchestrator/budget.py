@@ -78,7 +78,8 @@ def attempt_limit(budget: int) -> int:
 #: session's last tool results were all refusals of a hook, as many as the run's
 #: ``limits.stall_refusals``, and the orchestrator stopped it (:mod:`~physgate.orchestrator.
 #: session_watch`). Each is retried as any end of the machine's is; what the sentinel found is
-#: judged after the stop as it is after every end.
+#: judged after the stop as it is after every end, and a graph journal it found rewritten is an
+#: incident, never a retry.
 InfraCause = Literal[
     "api_error",
     "credential_refused",
