@@ -2013,6 +2013,71 @@
     ]
   },
   {
+    "name": "a_pair_is_held_by_any_other_pair",
+    "file": "src/physgate/briefs/check.py",
+    "old": "pair = f\"± {other} {units[at + 1]}\".rstrip()",
+    "new": "pair = \"±\"",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_torque_is_compared_as_it_is_spelt",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            unit = TORQUES.get(unit, unit)\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_exclamation_mark_is_part_of_a_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "_CLOSED = re.compile(r\"[?!",
+    "new": "_CLOSED = re.compile(r\"[?",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_reference_before_a_figure_is_a_figure_too",
+    "file": "src/physgate/briefs/check.py",
+    "old": "words = words.removesuffix(found[\"more\"])",
+    "new": "words = \"\"",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_rate_is_the_unit_it_begins_with",
+    "file": "src/physgate/briefs/check.py",
+    "old": "r\"\\s(?:(?:per|pr\\.?)",
+    "new": "r\"\\s(?:(?:perr)",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
     "name": "words_read_in_two_ways_hold_a_figure",
     "file": "src/physgate/briefs/check.py",
     "old": "        held = {figure.stated for figure in spoken if figure.clear}\n",
