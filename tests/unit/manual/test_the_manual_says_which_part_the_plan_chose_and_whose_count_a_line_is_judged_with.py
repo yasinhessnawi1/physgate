@@ -9,6 +9,7 @@ author. The wiring says that a part's value and footprint are not in its tables.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,11 @@ from physgate.cli import main
 
 FOUND = "electrical.wheel_encoder"
 NAME = "electrical.wheel\\_encoder"
+PACK = "electrical.battery_pack"
 
 
 def _planned(
-    where: Path, *, number: str | None = "ENC-12", count: int | None = 7, others: int = 1
+    where: Path, *, number: str | None = "ENC-12", count: int | None = 7, others: int | None = 1
 ) -> Path:
     """The fixture folder, its plan counting every component and choosing the encoder's part."""
     folder = copy_fixture(where)
@@ -46,6 +48,43 @@ def _states(folder: Path, value: int, *nodes: str) -> None:
     told = json.loads((FIXTURE / "quantities.json").read_text(encoding="utf-8"))
     told["quantities"] = {node: {"value": value, "unit": "1"} for node in nodes}
     (folder / "quantities.json").write_text(json.dumps(told), encoding="utf-8")
+
+
+def _also_finds_the_pack(folder: Path) -> None:
+    """The folder's run with the battery pack left to find too, so that two lines are checked.
+
+    Its decision states nothing then, its write and the revision that took are gone, and the
+    release's digest is made again from what is left, so replay takes the log as a run's.
+    """
+    log = folder / "events.jsonl"
+    lines = [json.loads(one) for one in log.read_text().splitlines()]
+    [plan] = [one for one in lines if one["kind"] == "decomposed"]
+    place = [one["node"] for one in plan["components"]].index(PACK) + 1
+    kept = [one for one in lines if one.get("node_id") != PACK]
+    for seq, one in enumerate(kept):
+        one["seq"] = seq
+        if one["kind"] == "decision_taken" and one["item_id"].endswith(f"-{place}"):
+            one.update(position="find", effect="find")
+            del one["parts_sha256"]
+        if one.get("node_id") == "mechanical.chassis_plate":
+            at = "expected_revision" if "expected_revision" in one else "revision"
+            one[at] -= 1
+    [release] = [one for one in kept if one["kind"] == "parts_released"]
+    release["components"][place - 1].update(choice="find", parts=None)
+    labels = {one["node"]: one["label"] for one in plan["components"]}
+    stated = [
+        {
+            "node": one["node"],
+            "label": labels[one["node"]],
+            "choice": one["choice"],
+            "declared": (one["parts"] or {}).get("declared", {}),
+            "texts": (one["parts"] or {}).get("texts", []),
+        }
+        for one in release["components"]
+    ]
+    record = json.dumps({"components": stated}, sort_keys=True, separators=(",", ":")).encode()
+    release.update(record_sha256=hashlib.sha256(record).hexdigest(), record_length=len(record))
+    log.write_text("".join(json.dumps(one) + "\n" for one in kept))
 
 
 def _parts(folder: Path, out: Path, capsys: pytest.CaptureFixture[str]) -> str:
@@ -101,6 +140,32 @@ def test_an_empty_file_of_quantities_does_not_make_its_author_the_source_of_the_
     parts = _parts(folder, tmp_path / "out", capsys)
     assert "Quantities needed: as the run's plan counts them.\n" in parts
     assert "as stated by" not in parts
+
+
+def test_where_the_plan_counts_some_lines_alone_the_others_are_said_to_have_no_count(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _planned(tmp_path / "in", others=None)
+    _also_finds_the_pack(folder)
+    parts = _parts(folder, tmp_path / "out", capsys)
+    assert (
+        "Quantities needed: as the run's plan counts them; a line the plan does not count has "
+        "none, so its minimum order is not judged and it cannot pass.\n" in parts
+    )
+    assert f"Check of {NAME}: passes." in parts
+
+
+def test_where_the_plan_counts_some_lines_and_a_person_another_both_are_named(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _planned(tmp_path / "in", others=None)
+    _also_finds_the_pack(folder)
+    _states(folder, 2, PACK)
+    parts = _parts(folder, tmp_path / "out", capsys)
+    assert (
+        "Quantities needed: as the run's plan counts them; for a line the plan does not count, "
+        "as stated by the fixture's operator.\n" in parts
+    )
 
 
 # --- which part -----------------------------------------------------------------------------------
