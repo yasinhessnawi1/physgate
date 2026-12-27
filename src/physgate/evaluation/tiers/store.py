@@ -77,6 +77,7 @@ import json
 import os
 import secrets
 import shutil
+import stat
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -802,25 +803,38 @@ def _out_of_place(path: Path) -> int:
 
 
 def _finder_files(store: Path) -> list[str]:
-    """Where the macOS Finder left its file in a place :func:`leftovers` counts it, as paths.
+    """Where files under the macOS Finder's own name lie in a place :func:`leftovers` counts them.
 
     In a role's root, its work root, a version beside the tiers, and the visible tier at any
     depth. The one stray name that may be said: another entry's can be a sealed task's id, so no
-    other is, and no sealed place is looked into.
+    other is, and no sealed place is looked into. For the same reason a file in a folder of the
+    visible tier is said by the tier it lies beneath, once, and never by that folder. Only a plain
+    file is one: a folder or a link of that name is counted as any other entry, and not said.
 
     Raises:
         OSError: a role's root cannot be listed.
     """
+
+    def holds_one(place: Path) -> bool:
+        try:
+            return stat.S_ISREG((place / FINDER_FILE).lstat().st_mode)
+        except OSError:
+            return False
+
     places: list[Path] = []
+    beneath: list[str] = []
     for role in get_args(Role):
         root = role_root(store, role)
         places += [root, root / WORK]
         names = sorted(os.listdir(root)) if root.is_dir() else []
         for name in names:
             if VERSION_NAME.fullmatch(name):
-                places.append(root / name)
-                places += [Path(here) for here, _, _ in os.walk(root / name / TIERS[0])]
-    return [str(p / FINDER_FILE) for p in places if os.path.lexists(p / FINDER_FILE)]
+                visible = root / name / TIERS[0]
+                places += [root / name, visible]
+                inside = (Path(here) for here, _, _ in os.walk(visible))
+                if any(holds_one(here) for here in inside if here != visible):
+                    beneath.append(f"beneath {visible}")
+    return [str(p / FINDER_FILE) for p in places if holds_one(p)] + beneath
 
 
 def leftover_refusal(
@@ -853,13 +867,12 @@ def leftover_refusal(
         f"{counts['temporary_version_left']} version(s) being written and "
         f"{counts['work_left']} other thing(s) out of a known place: a record of a session's "
         "work or what it left in a work root, a copy of a role's root under another name, a "
-        "version that is not what its manifest says, or any other entry the harness did not put "
-        "there. The "
-        "tasks in them are or become held-out and validation ones, or cannot be ruled out to be, "
-        "and carry no canary; nothing starts on it until a person has looked at them and removed "
-        "them. "
+        "version that is not what its manifest says (counted once, however many of its files "
+        "differ), or any other entry the harness did not put there. The tasks in them are or "
+        "become held-out and validation ones, or cannot be ruled out to be, and carry no canary; "
+        "nothing starts on it until a person has looked at them and removed them. "
         + (
-            f"Among them are {len(finder)} file(s) the macOS Finder left, which hold no task: "
+            f"Files under the name the macOS Finder gives its own ({FINDER_FILE}) lie here: "
             f"{', '.join(finder)}. "
             if finder
             else ""
