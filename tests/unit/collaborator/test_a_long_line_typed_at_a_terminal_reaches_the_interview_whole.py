@@ -188,9 +188,14 @@ def test_a_pipe_is_read_as_it_comes_and_nothing_is_said_of_a_terminal(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     given: list[object] = []
+
+    def takes(args: object, environ: object, typed: object, say: object) -> int:
+        given.append(typed)
+        return 0
+
     piped = io.StringIO("a line\n")
     monkeypatch.setattr(sys, "stdin", piped)
-    monkeypatch.setattr(cli, "intake", lambda args, environ, typed, say: given.append(typed) or 0)
+    monkeypatch.setattr(cli, "intake", takes)
 
     assert cli._intake(None) == 0  # type: ignore[arg-type]
     assert given == [piped] and capsys.readouterr().out == ""
