@@ -165,6 +165,11 @@ def test_a_gain_that_does_not_fall_below_one_is_lost_with_any_delay(
     assert _unstable_poles(ct.tf([gain], [1]), ct.tf([1], [1]), 0.1) == count
 
 
+def test_a_gain_that_grows_without_end_is_lost_with_any_delay() -> None:
+    # (s^2 + s + 1) / (s + 1): a plant may be given so.
+    assert _unstable_poles(ct.tf([0.1], [1]), ct.tf([1.0, 1.0, 1.0], [1.0, 1.0]), 0.1) == math.inf
+
+
 def test_a_resonance_narrower_than_the_grid_is_counted() -> None:
     # 0.6 % wide and 1.02 high at 100 rad/s: between two frequencies of the grid.
     c, g = ct.tf([0.0035, 0.5], [1.0, 0.0]), ct.tf([1.0], [1e-4, 6e-5, 1.0])

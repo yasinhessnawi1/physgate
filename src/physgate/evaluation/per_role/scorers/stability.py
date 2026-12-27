@@ -62,7 +62,7 @@ def unstable_poles(num: Floats, den: Floats, delay: float, frequencies: Floats) 
     num = np.trim_zeros(np.asarray(num, dtype=float), "f")
     den = np.trim_zeros(np.asarray(den, dtype=float), "f")
     through = abs(num[0] / den[0]) if num.size == den.size else 0.0
-    if through >= 1.0:
+    if num.size > den.size or through >= 1.0:
         return math.inf
     roots = np.roots(den)
     frequencies = np.union1d(frequencies, np.concatenate([_around(roots), _around(np.roots(num))]))

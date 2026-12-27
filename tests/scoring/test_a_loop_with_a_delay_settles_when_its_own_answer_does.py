@@ -183,8 +183,13 @@ def test_a_score_that_can_follow_neither_output_gives_both_reasons(tmp_path: Pat
 
 @pytest.mark.parametrize(
     "readings",
-    [[(1.0, 5.0), (1.1, 5.0)], [(1.0, 5.0), (1.0, 5.5)], [(1.0, 5.0), (math.nan, math.nan)]],
-    ids=["times apart", "overshoots apart", "one not settled"],
+    [
+        [(1.0, 5.0), (1.1, 5.0)],
+        [(1.0, 5.0), (1.0, 5.5)],
+        [(1.0, 0.0), (1.0, 0.02)],
+        [(1.0, 5.0), (math.nan, math.nan)],
+    ],
+    ids=["times apart", "overshoots apart", "small overshoots apart", "one not settled"],
 )
 def test_two_readings_that_do_not_agree_are_taken_again(
     monkeypatch: pytest.MonkeyPatch, readings: list[tuple[float, float]]
@@ -193,6 +198,15 @@ def test_two_readings_that_do_not_agree_are_taken_again(
     monkeypatch.setattr(effort, "_delayed_settling", lambda *_a: next(given))
     loop = ct.tf([0.5], [1]), ct.tf([1.0], [1.0])
     assert effort.delayed_settling(*loop, 0.3, 6.0) == (2.0, 7.0)
+
+
+def test_two_small_overshoots_a_hundredth_of_a_percent_apart_agree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given = iter([(1.0, 0.0), (1.0, 0.009), (2.0, 7.0), (2.0, 7.0)])
+    monkeypatch.setattr(effort, "_delayed_settling", lambda *_a: next(given))
+    loop = ct.tf([0.5], [1]), ct.tf([1.0], [1.0])
+    assert effort.delayed_settling(*loop, 0.3, 6.0) == (1.0, 0.009)
 
 
 def test_readings_that_never_agree_end_in_the_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
