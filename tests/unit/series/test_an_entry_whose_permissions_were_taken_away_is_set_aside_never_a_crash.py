@@ -183,10 +183,30 @@ def test_an_entry_that_cannot_be_moved_at_all_is_refused_and_said_to_stay(
     _directory(base, name, 0o755)
     _no_move(monkeypatch, name)
     series = _collect(base, run_dir)
+    assert [e.name for e in series.refused] == [name]
     (refused,) = series.refused
-    assert refused.name == name
     assert "it stays in the outbox" in refused.reason and "not permitted" in refused.reason
     assert series.discarded == ()
+
+
+def test_an_entry_the_system_does_not_let_be_looked_at_is_refused(
+    base: Path, run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An access list can refuse what the outbox's mode allows."""
+    _record(base)
+    real = os.stat
+
+    def look(path: Any, **where: Any) -> os.stat_result:
+        if path == "step_nominal.json":
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real(path, **where)
+
+    monkeypatch.setattr(os, "stat", look)
+    series = _collect(base, run_dir)
+    assert series.records == ()
+    assert [e.name for e in series.refused] == ["step_nominal.json"]
+    assert "cannot be looked at (Permission denied)" in series.refused[0].reason
+    assert "it stays in the outbox" in series.refused[0].reason
 
 
 def test_a_superseded_record_that_cannot_be_moved_is_refused_not_discarded(
