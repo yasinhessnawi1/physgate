@@ -132,6 +132,9 @@ class DecompositionSummary(BaseModel):
     interface_nodes: tuple[NonEmptyStr, ...]
     spec_commit: NonEmptyStr
     head_revision: int
+    #: The journal's fingerprint at that revision, of lines held to the plan's interface nodes;
+    #: ``None`` where the caller took none, and then left out of the line.
+    journal_sha256: str | None = None
     policy_limits_sha256: str | None = None
     observed_traffic: ObservedTraffic | None = None
     flag_cache: FlagCache | None = None
@@ -956,6 +959,7 @@ class RunRecord:
                 interface_nodes=decomposed.interface_nodes,
                 spec_commit=decomposed.spec_commit,
                 head_revision=decomposed.head_revision,
+                journal_sha256=decomposed.journal_sha256,
                 policy_limits_sha256=decomposed.policy_limits_sha256,
                 observed_traffic=decomposed.observed_traffic,
                 flag_cache=decomposed.flag_cache,

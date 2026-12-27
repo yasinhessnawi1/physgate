@@ -1900,6 +1900,9 @@ class Decomposed(_Event):
     interface_nodes: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
     spec_commit: Sha
     head_revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including the head revision's line, taken of lines
+    #: held to the plan's interface nodes. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
     #: The digest of the policy limits the call received, ``None`` if none: the
     #: baseline every session of the run is held to.
     policy_limits_sha256: Sha256 | None = None

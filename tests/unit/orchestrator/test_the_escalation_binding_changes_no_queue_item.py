@@ -111,11 +111,12 @@ ADDED_WITHIN: dict[str, dict[str, dict[str, Any]]] = {
 #: their own. ``proposed`` on the change check names the nodes an attempt proposed, which
 #: the escalation decision's state reports (its tests check it against the proposals).
 #: ``plan_sha256`` on the decomposition line is the digest of the run's own plan, which
-#: decomposition's tests check against the plan. ``journal_sha256`` on a landed write is the
-#: fingerprint of the graph journal up to it, which its own tests take again from the journal.
+#: decomposition's tests check against the plan. ``journal_sha256`` on it and on a landed
+#: write is the fingerprint of the graph journal up to it, which its own tests take again from
+#: the journal.
 SET_ASIDE: dict[str, frozenset[str]] = {
     "proposals_checked": frozenset({"proposed"}),
-    "decomposed": frozenset({"plan_sha256"}),
+    "decomposed": frozenset({"plan_sha256", "journal_sha256"}),
     "write_done": frozenset({"journal_sha256"}),
     "parts_write_done": frozenset({"journal_sha256"}),
 }

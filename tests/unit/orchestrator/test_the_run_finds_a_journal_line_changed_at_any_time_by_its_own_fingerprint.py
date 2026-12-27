@@ -3,10 +3,11 @@
 A session's sentinel compares the journal only while that session runs and calls a tool. So a line
 changed between two sessions, during a review or the gate's own work, or while no process drove the
 run was read as if the run had written it. Now each line that says a write of the run landed also
-holds the sha256 of the journal's bytes up to that write's line, and every read of the journal by
-the loop is held to the newest one, before the next step. A journal that is changed, cut, missing
-or unreadable is the incident the run already has for a journal it did not write; one that only
-grew is judged by the rules for the new lines, as before.
+holds the sha256 of the journal's bytes up to that write's line, as the decomposition's line does
+(tested in a file of its own), and every read of the journal by the loop is held to the newest one,
+before the next step. A journal that is changed, cut, missing or unreadable is the incident the run
+already has for a journal it did not write; one that only grew is judged by the rules for the new
+lines, as before.
 
 The rig is the loop's own over a real graph store: the plan's two interfaces at revisions 1 and 2,
 then one node a module.
@@ -41,7 +42,13 @@ from physgate.hooks import runtime
 from physgate.hooks.registry import REGISTRY
 from physgate.hooks.settings import worktree_identity
 from physgate.hooks.state import LOG_NAME
-from physgate.orchestrator.events import PartsWriteDone, WriteDone, WriteIntended, read_events
+from physgate.orchestrator.events import (
+    Decomposed,
+    PartsWriteDone,
+    WriteDone,
+    WriteIntended,
+    read_events,
+)
 from physgate.orchestrator.exceptions import InvocationError, RunStateError
 from physgate.orchestrator.incident import record_resolution
 from physgate.orchestrator.loop import Loop
@@ -550,7 +557,7 @@ def test_a_recorded_log_replays_with_no_journal_and_its_lines_keep_their_bytes(l
     events = read_events(log)
     state = replay(events)
     assert state.journal_print is None and state.journal_head > 0
-    landed = [e for e in events if isinstance(e, WriteDone | PartsWriteDone)]
+    landed = [e for e in events if isinstance(e, Decomposed | WriteDone | PartsWriteDone)]
     assert landed and all("journal_sha256" not in e.model_dump_json() for e in landed)
 
 
