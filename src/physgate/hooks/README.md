@@ -180,7 +180,10 @@ without calling the Write tool. So the shell is covered twice.
      it is watched like any other. A folder above a root that was moved, with a link
      left in its place, holds the same files, so the link is looked for by itself: one
      that was not there at the session's first hook, or led elsewhere then, is
-     reported at once, and the session is refused to its end.
+     reported at once, and the session is refused to its end. So it is where those links
+     cannot be read. Whatever else that same check finds (the journal, the run's records,
+     the node files, the withheld files) is looked for and logged first, since no later
+     check of the session compares anything.
      The record says in one field how it was made. One without the field was made
      by an older version and is read the old way: every allowed place counts for
      every root, and no link is looked for. One whose field is unknown or damaged

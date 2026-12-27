@@ -170,6 +170,10 @@ MOVED_BEHIND_A_LINK = (
     "The way to a protected path changed during this session: a link now stands above it that was "
     "not there at the start, or led elsewhere then ({paths}). Every call is refused."
 )
+LINKS_UNREAD = (
+    "The links above the protected paths of this session could not be read, so the way to a "
+    "protected path may have changed. Every call is refused."
+)
 LINKED = (
     "A held-out or answer-key file has a second name, changed, or cannot be checked ({paths}); "
     "a second name can be read where the first is withheld, so every call is refused."
@@ -1039,39 +1043,54 @@ def _folders_above(roots: list[str]) -> list[str]:
     return sorted(found)
 
 
+#: The most links one way is followed through: no system follows more (32 on macOS, 40 on
+#: Linux), so a folder behind more was not reached at the session's first hook either.
+_MOST_LINKS = 40
+
+
 def _links_on_the_way(folders: list[str]) -> list[tuple[str, str]]:
     """Every link the system follows to reach ``folders``: where it stands, and what it names.
 
     Each part is looked at once however many folders share it, since this runs at every hook. A
     link's own way is followed too: a folder a link led to from the start can itself be moved.
+    What a link names is a session's to write, so its parts are taken one after the other and
+    never by a call within a call, which a long name could make fail.
     """
     links: dict[str, str] = {}
     leads: dict[str, str] = {}
-    known: dict[str, str] = {}
-
-    def real(path: str) -> str:
-        """Where ``path`` really is. Each link is followed once, so one that loops ends."""
-        if path in known:
-            return known[path]
-        above, name = os.path.split(path.rstrip("/"))
-        if not name:
-            return "/"
-        up = real(above)
-        here = os.path.dirname(up) if name == ".." else up if name == "." else f"{up}/{name}"
-        here = "/" + here.lstrip("/")
-        if here not in leads:
-            leads[here] = here
-            try:
-                links[here] = os.readlink(here)
-            except OSError:
-                pass  # no link, or nothing there
-            else:
-                leads[here] = real(os.path.join(up, links[here]))
-        known[path] = leads[here]
-        return known[path]
-
     for folder in folders:
-        real(folder)
+        here, followed = "/", 0
+        # The parts still to come, the next one last. A link's own path, as a tuple, stands
+        # where the way through it ends.
+        ahead: list[str | tuple[str]] = [*reversed(folder.split("/"))]
+        while ahead:
+            part = ahead.pop()
+            if isinstance(part, tuple):
+                leads[part[0]] = here
+                continue
+            if part in ("", "."):
+                continue
+            if part == "..":
+                here = os.path.dirname(here)
+                continue
+            step = os.path.join(here, part)
+            if step not in leads:
+                # Set before the link is followed: each is followed once, so one that loops ends.
+                leads[step] = step
+                try:
+                    names = os.readlink(step)
+                except OSError:
+                    pass  # no link, or nothing there, or no way to it for the put-back either
+                else:
+                    links[step] = names
+                    followed += 1
+                    if followed > _MOST_LINKS:
+                        break
+                    ahead.append((step,))
+                    ahead.extend(reversed(names.split("/")))
+                    here = "/" if names.startswith("/") else here
+                    continue
+            here = leads[step]
     return list(links.items())
 
 
@@ -2102,6 +2121,18 @@ def _check_logged(base: dict[str, Any], config: ConfigView) -> list[str]:
     return changed
 
 
+def _check_withheld(
+    base: dict[str, Any], config: ConfigView, named: Callable[[str], str]
+) -> list[str]:
+    """What is wrong with the files no session reads, as they are and against the record."""
+    now, found = withheld.survey_found(_withheld_roots(config))
+    recorded = {p: (i[0], i[1]) for p, i in base.get("withheld", {}).items()}
+    return [
+        *named_problems(found, named),
+        *named_problems(withheld.changed_found(recorded, now), named),
+    ]
+
+
 def _event(
     config: ConfigView,
     hook_input: InputView,
@@ -2185,33 +2216,34 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                     os.close(held)
         finally:
             os.close(back_to)
-        if refused is not None:
-            show = _namer(config, state.apart, base)
-            shown = show(refused)
-            base["halted"] = ANCHOR_NOT_HELD.format(path=shown)
-            state.save(base)
-            # What was put back elsewhere is on record before the halt.
-            if put_back:
-                _event(config, hook_input, "put back", [show(p) for p in put_back])
-            if failed:
-                _event(config, hook_input, "unrestorable", [show(p) for p in failed])
-            _event(config, hook_input, "anchor not held", [shown])
-            return refuse(base["halted"])
         # After the put-back: a link inside another root is moved aside by it, and is gone.
-        links = _new_links(made)
-        if failure is not None and links:
-            # The link is why, or will be: it is told by name, and to the session's end.
-            show = _namer(config, state.apart, base)
-            shown_links = [show(p) for p in links]
-            base["halted"] = MOVED_BEHIND_A_LINK.format(paths=", ".join(shown_links))
-            state.save(base)
+        links: list[str] = []
+        unread = False
+        try:
+            links = [named(p) for p in _new_links(made)]
+        except Exception:  # noqa: BLE001 - whatever failed, what was put back is told first
+            unread = True
+        #: Why the session ends here, whatever the checks below find.
+        ended: str | None = None
+        ways = links
+        if refused is not None:
+            ways = sorted({named(refused), *links})
+            ended = ANCHOR_NOT_HELD.format(path=named(refused))
+        elif links:
+            ended = MOVED_BEHIND_A_LINK.format(paths=", ".join(links))
+        elif unread:
+            ended = LINKS_UNREAD
+        if ended is not None:
+            # On record before anything else can fail. The refusal then holds to the session's
+            # end, so this is also the last time the checks below run.
             if put_back:
-                _event(config, hook_input, "put back", [show(p) for p in put_back])
-            if failed:
-                _event(config, hook_input, "unrestorable", [show(p) for p in failed])
-            _event(config, hook_input, "anchor not held", shown_links)
-            return _keyed(refuse(base["halted"]), show)
-        if failure is not None:
+                _event(config, hook_input, "put back", [named(p) for p in put_back])
+            if failed or failure is not None:
+                # Named or not: a put-back that failed is on record (the check after the
+                # session's stop reads the two lines together).
+                _event(config, hook_input, "unrestorable", [named(p) for p in failed])
+            _event(config, hook_input, "anchor not held", ways)
+        elif failure is not None:
             # The record stays as it was, so the next call tries again and is refused as long as
             # the path is not back; what was put back, and what was not, is on record before this
             # call's refusal.
@@ -2221,39 +2253,55 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             if failed:
                 _event(config, hook_input, "unrestorable", [show(p) for p in failed])
             raise failure
-        journals_changed, appended = _check_journals(base, state)
-        records_changed = _check_records(base)
-        node_findings = _check_nodes(base)
+        #: What a check below raised in a session that ends here.
+        broken: list[Exception] = []
+
+        def taken[T](step: Callable[[], T], nothing: T) -> T:
+            """What ``step`` finds. In a session that ends here, one that fails stops no other."""
+            try:
+                return step()
+            except Exception as exc:
+                if ended is None:
+                    raise
+                broken.append(exc)
+                return nothing
+
+        none: tuple[list[str], list[tuple[str, int, int]]] = ([], [])
+        journals_changed, appended = taken(lambda: _check_journals(base, state), none)
+        # Node files are rebuilt from the journal: never from one that was itself rewritten, or
+        # that could not be read.
+        sound = not journals_changed and not broken
+        records_changed: list[dict[str, Any]] = taken(lambda: _check_records(base), [])
+        node_findings: list[NodeFinding] = taken(lambda: _check_nodes(base), [])
         mismatched = [path for path, _root, _node in node_findings]
-        # Node files are rebuilt from the journal: never from one that was itself rewritten.
-        rebuild = node_findings and not journals_changed
-        restored = _restore_nodes(base, node_findings) if rebuild else []
-        logged = _check_logged(base, config)
+        restored: list[str] = []
+        if node_findings and sound:
+            restored = taken(lambda: _restore_nodes(base, node_findings), [])
+        logged: list[str] = taken(lambda: _check_logged(base, config), [])
         # The withheld-file tripwire runs after everything above has been put back, so
         # finding something there never costs a put-back; it adds a halt of its own.
         unsure: list[str] = []
         if hook_input.hook_event_name in WITHHELD_EVENTS:
-            now, found = withheld.survey_found(_withheld_roots(config))
-            recorded = {p: (i[0], i[1]) for p, i in base.get("withheld", {}).items()}
-            unsure = named_problems(found, named)
-            unsure += named_problems(withheld.changed_found(recorded, now), named)
+            unsure = taken(lambda: _check_withheld(base, config, named), [])
         put_back, failed = [named(p) for p in put_back], [named(p) for p in failed]
         journals_changed = [named(p) for p in journals_changed]
         appended = [(named(journal), first, end) for journal, first, end in appended]
         records_changed = [one | {"path": named(str(one["path"]))} for one in records_changed]
         mismatched, restored = [named(p) for p in mismatched], [named(p) for p in restored]
-        links = [named(p) for p in links]
         logged = [named(p) for p in logged]
         sandboxed = sorted(named(p) for p in left_alone)
-        if failed:
+        if ended is not None:
+            # The withheld files' words first: a reader of the record knows that halt by how
+            # it begins.
+            told = [LINKED.format(paths=", ".join(unsure))] if unsure else []
+            base["halted"] = " ".join([*told, ended])
+        elif failed:
             base["halted"] = UNRESTORABLE.format(paths=", ".join(failed))
         elif journals_changed:
             # Named before the node files: a rewritten journal is why they no longer agree.
             base["halted"] = JOURNAL_CHANGED.format(paths=", ".join(journals_changed))
         elif mismatched:
             base["halted"] = NODE_MISMATCH.format(paths=", ".join(mismatched))
-        elif links:
-            base["halted"] = MOVED_BEHIND_A_LINK.format(paths=", ".join(links))
         elif unsure:
             base["halted"] = LINKED.format(paths=", ".join(unsure))
         state.save(base)
@@ -2270,18 +2318,20 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         _event(config, hook_input, "withheld", unsure)
     # Every action taken is on record before any refusal is chosen: a halt for one
     # fault may not hide another fault's put-back from the log.
-    if put_back:
+    if put_back and ended is None:
         _event(config, hook_input, "put back", put_back)
-    if links:
-        # The same decision as for a folder above a root outside the worktree: every reader of
-        # the log counts it as a halt already.
-        _event(config, hook_input, "anchor not held", links)
     if journals_changed:
         _event(config, hook_input, "journal changed", journals_changed)
     if records_changed:
         changed = [str(found["path"]) for found in records_changed]
         _event(config, hook_input, "record changed", changed, {"records": records_changed})
-    if failed:
+    if ended is not None:
+        if mismatched:
+            _event(config, hook_input, "node mismatch", mismatched, {"restored": restored})
+        if broken:
+            raise broken[0]
+        decision = refuse(base["halted"])
+    elif failed:
         _event(config, hook_input, "unrestorable", failed)
         decision = refuse(UNRESTORABLE.format(paths=", ".join(failed)))
     elif journals_changed:
@@ -2291,8 +2341,6 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
     elif mismatched:
         _event(config, hook_input, "node mismatch", mismatched, {"restored": restored})
         decision = refuse(NODE_MISMATCH.format(paths=", ".join(mismatched)))
-    elif links:
-        decision = refuse(MOVED_BEHIND_A_LINK.format(paths=", ".join(links)))
     elif unsure:
         decision = refuse(LINKED.format(paths=", ".join(unsure)))
     elif put_back:

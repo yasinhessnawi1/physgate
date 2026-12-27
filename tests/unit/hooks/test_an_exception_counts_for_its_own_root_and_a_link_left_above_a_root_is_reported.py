@@ -8,8 +8,11 @@ reported by itself. A session whose record was made before either goes on as it 
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -241,6 +244,219 @@ def test_a_file_changed_behind_the_link_hides_nothing(root: Path) -> None:
     assert _check(root, config) == told
 
 
+def _after_a_check(root: Path, config: SessionConfig, name: str = "PostToolUse") -> str:
+    """What the check answers, or that it failed: a refusal in words is what is asked for here."""
+    try:
+        return _check(root, config, name)
+    except (OSError, RecursionError) as error:
+        return f"failed: {type(error).__name__}"
+
+
+NODE = "store/nodes/electrical.motor.json"
+
+
+def _everything_else_changed(root: Path) -> None:
+    journal, node = root / "store" / "journal.jsonl", root / NODE
+    kept = journal.read_bytes()
+    journal.write_bytes(b"#" + kept[1:])
+    node.write_text(node.read_text().replace("motor", "rotor"))
+
+
+ENDS = ("a link and a file that is not put back", "a way that cannot be held", "a link alone")
+
+
+def _the_way_changed(root: Path, how: str) -> None:
+    if how == "a way that cannot be held":
+        # Other bytes behind it, so that nothing is taken for the folder that was there.
+        (root / "elsewhere" / "git").mkdir(parents=True)
+        above = root / WORK / "home" / ".config"
+        above.rename(root / "moved")
+        above.symlink_to(root / "elsewhere")
+        return
+    _moved_behind_a_link(root / WORKTREE / "src" / "physgate", root / "moved")
+    if how == "a link and a file that is not put back":
+        (root / GATE).write_text("CHECK = False\n")
+
+
+@pytest.mark.parametrize("how", ENDS)
+def test_a_session_that_ends_on_its_way_has_every_other_change_on_record(
+    root: Path, how: str
+) -> None:
+    # It is refused to its end, so nothing would look at the rest again.
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    _the_way_changed(root, how)
+    _everything_else_changed(root)
+    told = _after_a_check(root, config)
+    assert not told.startswith("failed") and told != "allow"
+    decisions = [decision for decision, _ in _decisions(config)]
+    assert {"anchor not held", "journal changed", "node mismatch"} <= set(decisions)
+    assert decisions.index("anchor not held") < decisions.index("journal changed")
+    link = f"{WORK}/home/.config" if how == ENDS[1] else f"{WORKTREE}/src/physgate"
+    assert str(root / link) in dict(_decisions(config))["anchor not held"]
+    assert _check(root, config) == told
+    assert [decision for decision, _ in _decisions(config)] == decisions
+
+
+def test_a_put_back_that_failed_without_a_name_is_on_record_beside_the_link(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    _moved_behind_a_link(root / WORKTREE / "src" / "physgate", root / "moved")
+
+    def fails(*_: object) -> tuple[list[str], list[str], None, OSError]:
+        return [], [], None, PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(sentinel, "_revert_held", fails)
+    assert "a link now stands above it" in _after_a_check(root, config)
+    assert [d for d, _ in _decisions(config)] == ["unrestorable", "anchor not held"]
+
+
+@pytest.mark.parametrize("how", ENDS)
+def test_a_node_file_is_built_again_from_its_journal_though_the_session_ends(
+    root: Path, how: str
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    kept = (root / NODE).read_bytes()
+    _the_way_changed(root, how)
+    (root / NODE).write_text("forged\n")
+    assert not _after_a_check(root, config).startswith("failed")
+    assert (root / NODE).read_bytes() == kept
+    assert ("node mismatch", [str(root / NODE)]) in _decisions(config)
+
+
+def test_one_check_that_fails_keeps_no_other_from_the_record_of_a_session_that_ends(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    _moved_behind_a_link(root / WORKTREE / "src" / "physgate", root / "moved")
+    kept = (root / NODE).read_bytes()
+    (root / NODE).write_text("forged\n")
+    forged = (root / NODE).read_bytes()
+
+    def fails(*_: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel, "_check_journals", fails)
+        with pytest.raises(PermissionError):
+            _check(root, config)
+    assert [d for d, _ in _decisions(config)] == ["anchor not held", "node mismatch"]
+    # A journal that could not be read is none to build a node file from.
+    assert (root / NODE).read_bytes() == forged != kept
+    assert "a link now stands above it" in _after_a_check(root, config)
+
+
+def test_a_second_name_for_a_withheld_file_is_still_told_first_where_a_link_ends_the_session(
+    root: Path,
+) -> None:
+    withheld = root / "answers"
+    withheld.mkdir()
+    (withheld / "key.json").write_text("{}\n")
+    config = _config(
+        root, extra_protected=(), extra_protected_exceptions=(), answer_keys=(str(withheld),)
+    )
+    assert _check(root, config, "SessionStart") == "allow"
+    _moved_behind_a_link(root / WORKTREE / "src", root / "moved")
+    os.link(withheld / "key.json", root / "second.json")
+    told = _after_a_check(root, config, "SessionEnd")
+    # A reader of the record knows that halt by how it begins.
+    assert told.startswith(sentinel.LINKED.split("{paths}", maxsplit=1)[0])
+    assert "a link now stands above it" in told
+    assert json.loads(_record(root, config).read_text())["halted"] == told
+    assert [d for d, _ in _decisions(config)] == ["anchor not held", "withheld"]
+
+
+def _behind_a_very_long_name(root: Path) -> Path:
+    """The folder above the gate, moved behind a link whose name has some 380 parts."""
+    above = root / WORKTREE / "src" / "physgate"
+    above.rename(root / "moved")
+    above.symlink_to("../../../../moved" + "/." * 380)
+    assert (above / "gate" / "check.py").read_text() == "CHECK = True\n"
+    return above
+
+
+@pytest.fixture
+def few_calls_deep() -> Iterator[None]:
+    """Calls may go 250 deeper than here, not a thousand.
+
+    A link's name may hold some 2000 parts on Linux and 500 on macOS. With this, one call for each
+    part fails on both.
+    """
+    was = sys.getrecursionlimit()
+    sys.setrecursionlimit(len(inspect.stack(0)) + 250)
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(was)
+
+
+@pytest.mark.usefixtures("few_calls_deep")
+def test_a_link_with_a_very_long_name_is_reported_and_so_is_what_changed_with_it(
+    root: Path,
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    above, settings = _behind_a_very_long_name(root), root / SETTINGS
+    (root / GATE).write_text("CHECK = False\n")
+    settings.write_text("forged\n")
+    told = _after_a_check(root, config)
+    assert "a link now stands above it" in told and str(above) in told
+    assert settings.read_text() == "{}\n"
+    found = dict(_decisions(config))
+    assert found["put back"] == [str(settings)]
+    assert found["unrestorable"] == [str(root / GATE)]
+    assert str(above) in found["anchor not held"]
+    assert _check(root, config) == told
+
+
+@pytest.mark.usefixtures("few_calls_deep")
+def test_a_link_with_a_very_long_name_from_the_start_refuses_nothing(root: Path) -> None:
+    _behind_a_very_long_name(root)
+    config = _alone(root)
+    for name in ("SessionStart", "PostToolUse", "SessionEnd"):
+        assert _after_a_check(root, config, name) == "allow", name
+    assert _decisions(config) == []
+
+
+@pytest.mark.parametrize("behind", [True, False], ids=["a file behind it too", "no file behind it"])
+def test_links_that_cannot_be_read_end_the_session_once_what_changed_is_on_record(
+    root: Path, monkeypatch: pytest.MonkeyPatch, behind: bool
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    _moved_behind_a_link(root / WORKTREE / "src" / "physgate", root / "moved")
+    (root / SETTINGS).write_text("forged\n")
+    if behind:
+        (root / GATE).write_text("CHECK = False\n")
+    _everything_else_changed(root)
+
+    def fails(_folders: list[str]) -> list[tuple[str, str]]:
+        raise RecursionError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel, "_links_on_the_way", fails)
+        told = _after_a_check(root, config)
+    assert "could not be read" in told
+    decisions = _decisions(config)
+    first = [("put back", [str(root / SETTINGS)])]
+    first += [("unrestorable", [str(root / GATE)])] if behind else []
+    assert decisions[: len(first) + 1] == [*first, ("anchor not held", [])]
+    assert {"journal changed", "node mismatch"} <= {d for d, _ in decisions}
+    assert _check(root, config) == told
+
+
+def test_no_way_is_followed_through_more_links_than_a_system_follows(tmp_path: Path) -> None:
+    top = Path(os.path.realpath(tmp_path))
+    for n in range(200):
+        (top / f"l{n}").symlink_to(f"l{n + 1}")
+    found = sentinel._links_on_the_way([str(top / "l0" / "gate")])
+    assert (str(top / "l0"), "l1") in found and 40 <= len(found) < 50
+
+
 def _linked_from_the_start(root: Path) -> SessionConfig:
     """A repository whose ``src`` is a link to a folder beside the work, from the start."""
     (root / WORKTREE / "src").rename(root / "shared")
@@ -305,6 +521,7 @@ def test_every_link_on_the_way_is_found_and_one_that_loops_ends(tmp_path: Path) 
         "side/up": "../real",
         "first": str(top / "side" / "up"),
         "loop": "loop/x",
+        "real/more": "../side",
         "one": "two",
         "two": "one",
     }
@@ -319,6 +536,8 @@ def test_every_link_on_the_way_is_found_and_one_that_loops_ends(tmp_path: Path) 
 
     assert found("real/deep") == {}
     assert found("first/deep", "real/deep") == of("first", "side/up")
+    # What lies behind a link is looked at for each folder, though the link is followed once.
+    assert found("first/deep", "first/more") == of("first", "side/up", "real/more")
     assert found("side/up/deep", "first/deep") == of("first", "side/up")
     assert found("loop/a", "one/b") == of("loop", "one", "two")
 
