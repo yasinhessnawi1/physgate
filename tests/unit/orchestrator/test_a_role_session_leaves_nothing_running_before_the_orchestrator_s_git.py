@@ -585,8 +585,8 @@ def test_a_session_every_call_of_which_is_refused_is_stopped_at_once(
     assert session.at_first_git is None
 
 
-#: The halts the loop judges by itself once a session completed.
-LOOP_JUDGES = {"journal changed", "node mismatch"}
+#: The halt the loop judges by itself once a session completed.
+LOOP_JUDGES = {"node mismatch"}
 
 
 @pytest.mark.parametrize("decision", sorted(HALTING - LOOP_JUDGES))

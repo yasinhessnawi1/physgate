@@ -1004,9 +1004,10 @@ _FAILED_CHECKS = (
     "journal changed",
     "error",
 )
-#: The halts of a sentinel the loop judges by itself where the session completed: the journal
-#: against its own records, and the node files, which it rebuilds from the journal.
-_HALTS_THE_LOOP_JUDGES = frozenset({"journal changed", "node mismatch"})
+#: The halt of a sentinel the loop judges by itself where the session completed: it rebuilds the
+#: node files from the journal. A rewritten journal is not one: the loop reads what follows its
+#: last write, and takes an earlier line that still has a line's form as it stands.
+_HALTS_THE_LOOP_JUDGES = frozenset({"node mismatch"})
 
 
 def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> str | None:
