@@ -162,10 +162,11 @@ _RANGE_ROOM = 16
 def spoken_number(number: str, said: str, at: int) -> str:
     """``number``, typed by a person, as a brief writes it.
 
-    A unit stands right behind it, or at the end of its pair or its range. A comma is its decimal point and the spaces between its groups of three are left out, where it
-    can be read in one way only; else it is returned as it is, and :func:`refused_number` says
-    what to ask. It stands at ``at`` in ``said``: a group behind a word that names a numbered
-    thing may be that thing's number and another one.
+    A unit stands right behind it, or at the end of its pair or its range. A comma is its decimal
+    point and the spaces between its groups of three are left out, where it can be read in one way
+    only; else it is returned as it is, and :func:`refused_number` says what to ask. It stands
+    at ``at`` in ``said``: a group behind a word that names a numbered thing may be that thing's
+    number and another one.
     """
     if _TYPED.fullmatch(number) is None:
         return number
