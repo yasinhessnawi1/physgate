@@ -285,6 +285,24 @@ def test_a_run_stopped_before_its_first_line_and_its_first_session_reads_as_it_d
     assert _exposed(made) == set()
 
 
+def test_a_run_that_starts_its_first_session_while_it_is_read_is_not_taken_for_a_lost_one(
+    tmp_path: Path, made: StandInStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another trial beneath the same root, just begun: its log is read before its first line, and
+    # its first session's directory is made straight after.
+    runs = with_run_root(made, tmp_path / "runs")
+    run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
+    shutil.rmtree(run / "sessions")
+    (run / "events.jsonl").write_bytes(b"")
+
+    def read_then_begun(log: Path) -> list[object]:
+        (log.parent / "sessions" / "s-1").mkdir(parents=True, exist_ok=True)
+        return []
+
+    monkeypatch.setattr("physgate.evaluation.tiers.exposure.read_events", read_then_begun)
+    assert _exposed(made) == set()
+
+
 # ------------------------------------------------------------------- why a check comes too late
 
 

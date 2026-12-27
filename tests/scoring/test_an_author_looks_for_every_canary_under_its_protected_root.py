@@ -27,6 +27,7 @@ import argparse
 import dataclasses
 import json
 import os
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -218,15 +219,22 @@ def test_a_role_that_lost_its_register_is_given_no_session_to_pay_for(
     from physgate.evaluation.tiers.exposure import ExposureError
 
     (_root(tmp_path) / ("a" * 64)).mkdir()
-    ran = _Ending(_tasks(2), "ended", seen=False)
-    ran.calls.clear()
+    held: list[_Ending] = []
+
+    class Held(_Ending):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+            super().__init__(*args, **kwargs)
+            held.append(self)
+
+    monkeypatch.setattr(sys.modules[__name__], "_Ending", Held)
     why: object = None
     try:
         _author(tmp_path, monkeypatch)
     except ExposureError as exc:
         why = exc.context.get("refused_because")
     assert why == "register_missing", f"an author was started on a role with no register: {why}"
-    assert ran.calls == [], "the session ran"
+    (session,) = held
+    assert session.calls == [], "the session ran"
 
 
 def test_a_pipe_named_as_a_list_is_refused_without_waiting_for_a_writer(tmp_path: Path) -> None:

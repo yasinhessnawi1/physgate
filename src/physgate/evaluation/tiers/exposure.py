@@ -1024,6 +1024,9 @@ def _run_findings(
         ExposureError: a record of the run cannot be read; or it holds session directories and no
             line of an event log, and is not settled.
     """
+    # Looked at before the log is read, so that a run starting now is not taken for one that lost
+    # its log: its first lines are written before its first session's directory is made.
+    began = _has_sessions(run)
     try:
         config = load_run_config(run / RUN_RECORD)
         log = run / EVENT_LOG
@@ -1031,8 +1034,7 @@ def _run_findings(
     except Exception as exc:  # noqa: BLE001 - a run that cannot be read cannot be ruled out
         msg = f"a run under the run roots cannot be read: {type(exc).__name__}"
         raise _refuse("register_unreadable", msg) from exc
-    if not events and _has_sessions(run) and _settle_key(run) not in settled:
-        # The log is there, with its first lines, before any session is: this one was lost.
+    if began and not events and _settle_key(run) not in settled:
         raise _unreadable(
             "a run under the run roots holds session directories and no line of an event log"
         )
