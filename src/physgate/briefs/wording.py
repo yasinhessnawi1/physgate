@@ -9,12 +9,18 @@ part of it is taken for a number of its own, and is no plain number: a comma (``
 thousands set apart by a space, an apostrophe or an underscore (``1 200``), a power of ten
 (``5e3``, ``5 × 10³``), a leading point (``.9``), a fraction (``1/2``, ``½``), several points
 (``1.1.2``) and a number with its size in words (``2 thousand``). :func:`refused_number` says how
-those that can be mistaken for another number are written instead.
+those that can be mistaken for another number are written instead. Two of them are read in what a
+person typed, never in a brief, where a unit stands right behind (:func:`spoken_number`): a comma
+with one, two, or four or more digits after it (``0,5 A``), and thousands set apart by a space
+(``1 200 rpm``).
 
 **The words around a figure** (:func:`wordings`). A bound is compared by its words. A few
 spellings are read as one bound (:data:`_ONE_BOUND`): ``maximum``, ``max``, ``maks``, ``høyst``
 and ``≤``; ``minimum``, ``min``, ``minst`` and ``≥``; ``below``, ``under`` and ``<``; ``above``,
-``over`` and ``>``. No other is translated: ``høyst`` is not ``at most``. The words are plain
+``over`` and ``>``. And a closed table of two rows (:data:`SAME_LIMIT`) says which phrases set the
+same limit: ``at most``, ``no more than``, ``not more than``, ``maximum`` and ``ikke mer enn``; and
+the same for ``at least``. A bound is in a row only as the whole phrase (:func:`limit`). No other
+bound is translated: ``less than``, ``below`` and ``up to`` are not ``at most``. The words are plain
 English and plain Norwegian: before the figure (``not more than``, ``below``, ``maximum``,
 ``ikke mer enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and ``≥``), after it
 (``or less``, ``minimum``, ``eller mer``), and in the figure's clause (``the maximum current
@@ -30,7 +36,9 @@ before it. A word such as ``avoid`` before a figure with no bound is part of its
 **What it cannot see.** A wording outside these lists ("it tops out at 5 A") is read as no bound,
 and so is one in another sentence than its figure. A plain figure with no bound is read with the
 negation of its own clause only: in "it must not hum or draw 5 A" it is 5 A. A word that says the
-figure is only about right ("about", "roughly") is no bound.
+figure is only about right ("about", "roughly") is no bound. Two numbers side by side that look
+like one in groups ("2 100 mm rods", two of 100 mm) are read as one, but behind a word that names a
+numbered thing.
 """
 
 from __future__ import annotations
@@ -42,7 +50,8 @@ from typing import NamedTuple
 # --------------------------------------------------------------------------------- the number
 
 #: What may stand between groups of three digits: a space of any width, an apostrophe, ``_``.
-_APART = "[ \u00a0\u2009\u202f'\u2019_]"
+_SPACES = " \u00a0\u2009\u202f"
+_APART = f"[{_SPACES}'\u2019_]"
 _POINTS = r"\d+(?:[.,]\d+)*"
 _GROUPS = rf"\d{{1,3}}(?:{_APART}\d{{3}})+(?!\d)(?:[.,]\d+)?"
 _SUPERSCRIPT = "[\u207a\u207b]?[\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+"
@@ -100,6 +109,44 @@ def refused_number(number: str) -> str | None:
     if number.lstrip("-").startswith("."):
         return "with nothing before its point: write 0.9"
     return None
+
+
+#: The two ways a person may write a number that a brief may not: a comma as the decimal sign, but
+#: not with three digits after it, which may be a thousand; and thousands set apart by a space.
+_COMMA = r",(?!\d{3}\Z)\d+"
+_TYPED = re.compile(rf"-?(?:\d+{_COMMA}|[1-9]\d{{0,2}}(?:[{_SPACES}]\d{{3}})+(?:{_COMMA})?)")
+#: A word that names a thing by its number, with the numbers of others between: in ``pin 3 100 mm``
+#: and ``pins 1, 2 and 3 100 mm`` the 3 is a pin's.
+_NAMED = re.compile(
+    r"(?<!\w)(?:(?:pin|channel|ch|port|slot|terminal|motor|servo|sensor|wheel|leg|joint|axis|part|"
+    r"item|board|module|step|stage|phase|figure|fig|table|section|chapter|page|sheet|line|row|"
+    r"column|version|revision|rev|type|model|class|level|layer|variant|option|requirement|point|"
+    r"test|case|cell|hole|input|output|number|no|nr|id|ben|ledd|del|port|spor|side|ark|rad|lag|"
+    r"krav|hull|kl)(?:s|es)?|"
+    r"\w{0,20}(?:pinne|kanal|motor|servo|sensor|hjul|akse|kort|modul|trinn|steg|fase|figur|tabell|"
+    r"kapittel|avsnitt|linje|kolonne|versjon|modell|klasse|nivå|variant|alternativ|punkt|nummer|"
+    r"klemme|inngang|utgang)(?:e?ne|e?n|e?r|et)?)\.?"
+    r"(?:\s+(?:number|no|nummer|nr)\.?)?[\s#]{1,3}"
+    r"(?:\d{1,4}\s{0,2}(?:,|and|or|to|og|eller|til|&|/|[-\u2010-\u2015])\s{0,2}){0,8}\Z",
+    re.I,
+)
+#: How far before a number such a word is looked for, in characters.
+_NAMED_ROOM = 96
+
+
+def spoken_number(number: str, said: str, at: int) -> str:
+    """``number``, typed by a person with a unit right behind it, as a brief writes it.
+
+    A comma is its decimal point and the spaces between its groups of three are left out, where it
+    can be read in one way only; else it is returned as it is, and :func:`refused_number` says
+    what to ask. It stands at ``at`` in ``said``: a group behind a word that names a numbered
+    thing may be that thing's number and another one.
+    """
+    if _TYPED.fullmatch(number) is None:
+        return number
+    if _IN_GROUPS.search(number) and _NAMED.search(said, max(0, at - _NAMED_ROOM), at):
+        return number
+    return re.sub(f"[{_SPACES}]", "", number).replace(",", ".")
 
 
 # ------------------------------------------------------------------- the words around a figure
@@ -258,6 +305,23 @@ _ONE_BOUND = (
     # Marked, so that "never exceed" is not taken for "not exceed", one of the first bounds.
     (re.compile(r"exceed(?:s|ing|ed)?"), "exceed …"),
 )  # fmt: skip
+#: The phrases that set the same limit, one row for each end, as :func:`wordings` reads them:
+#: ``max``, ``maks``, ``høyst`` and ``≤`` are ``maximum`` there, ``ikke mer enn`` is ``not mer enn``
+#: and ``must not draw more than`` is ``not more than``. Closed: a phrase in no row is compared by
+#: its words. ``less than``, ``below``, ``up to``, ``more than`` and ``above`` belong to neither.
+SAME_LIMIT = (
+    ("at most", "no more than", "not more than", "maximum", "not mer enn"),
+    ("at least", "no less than", "not less than", "minimum", "not mindre enn"),
+)
+_COMPARISON = re.compile(rf"(?<!\w){_COMPARED}(?!\w)")
+#: Words between a negation and its comparison that leave another limit: ``not much more than``,
+#: ``not only more than``, ``not necessarily less than``.
+_LOOSENED = re.compile(
+    r"(?<!\w)(?:\w{1,20}ly|much|far|lot|many|bit|little|just|always|often|"
+    r"mye|langt|stort|særlig|vesentlig|betydelig|litt|noe|bare|kun|alltid|ofte|nødvendigvis|"
+    r"normalt|vanligvis)(?!\w)",
+    re.I,
+)
 
 
 class Wording(NamedTuple):
@@ -266,11 +330,23 @@ class Wording(NamedTuple):
     ``bound`` is every word that bounds or turns it, in one form, and empty where there is none;
     ``beside`` whether a bound stands right before or right after it, a word that may only say
     where (``over 4 wheels``) left out; ``clear`` whether the words can be read in one way only.
+    ``whole`` is whether a comparison among them stands right before the figure, with nothing in it
+    that leaves another limit: only then is it a phrase of :data:`SAME_LIMIT`.
     """
 
     bound: str
     beside: bool
     clear: bool
+    whole: bool
+
+
+def limit(bound: str) -> str:
+    """The first phrase of the row of :data:`SAME_LIMIT` that ``bound`` is in, or nothing.
+
+    The whole bound is looked up, so one with any other word in it (``not at most``, ``at most …``,
+    the end of a range) is in no row.
+    """
+    return next((row[0] for row in SAME_LIMIT if bound in row), "")
 
 
 def _said(bound: str) -> str:
@@ -351,6 +427,19 @@ def _negated(said: str, start: int, at: int, clause: int, bound: str) -> tuple[b
     return False, _NEW_STATEMENT.search(between) is not None
 
 
+def _right_before(said: str, clause: int, beside: re.Match[str], start: int) -> bool:
+    """Whether no word stands between ``beside`` and its figure at ``start``.
+
+    Nor may one between it and the negation before it leave another limit. ``clause`` is where the
+    words since the last figure begin.
+    """
+    between = said[beside.end("bound") : start] if beside["bound"] else ""
+    if re.search(r"\w", between):
+        return False
+    turned = [one.end() for one in _NEGATION.finditer(said, clause, beside.start())]
+    return not turned or _LOOSENED.search(said, turned[-1], beside.start()) is None
+
+
 def _one(
     said: str, sentence: int, start: int, before: str, after: str, follows: bool
 ) -> tuple[Wording, int]:
@@ -377,6 +466,7 @@ def _one(
         found = _IN_THE_CLAUSE.search(ahead)
         parts += _loose(ahead)
         at = start if found is None else start - len(ahead) + found.start()
+    whole = beside is not None and _right_before(said, clause, beside, start)
     bounded = bool(parts)
     if bounded:
         negated, clear = _negated(said, sentence, at, clause, parts[0])
@@ -428,7 +518,9 @@ def _one(
         clear = False
     elif turns:
         parts += turns
-    return Wording(" ".join(parts + later), beside is not None and not place, clear), taken
+    bound = " ".join(parts + later)
+    whole = whole or _COMPARISON.search(bound) is None
+    return Wording(bound, beside is not None and not place, clear, whole), taken
 
 
 def wordings(said: str, places: Sequence[tuple[int, int]]) -> tuple[Wording, ...]:
