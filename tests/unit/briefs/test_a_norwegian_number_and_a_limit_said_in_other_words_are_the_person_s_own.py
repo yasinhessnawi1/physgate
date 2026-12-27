@@ -119,6 +119,16 @@ NAMED = [
     "kanal nr. 3 100 mm",
     "nr 3 100 mm",
 ]
+#: Every word that names a numbered thing, and one form of each Norwegian ending.
+NAMING = (
+    "pin gpio channel ch port slot terminal motor servo sensor wheel leg joint axis part item "
+    "board module step stage phase figure fig table section chapter page sheet line row column "
+    "version revision rev type model class level layer variant option requirement point test case "
+    "cell hole input output number no nr id ben ledd del spor side ark rad lag krav hull kl pins "
+    "classes pinne kanal hjul akse kort modul trinn steg fase figur tabell kapittel avsnitt linje "
+    "kolonne versjon modell klasse nivå alternativ punkt nummer klemme inngang utgang kanalen "
+    "kanaler kanalene hjulet servokanal"
+)
 
 
 @pytest.mark.parametrize("message", NAMED)
@@ -126,6 +136,11 @@ def test_a_group_behind_a_word_that_names_a_numbered_thing_is_asked_about(messag
     problems = _against("It is 3100 mm", message)
 
     assert len(problems) == 1 and "it writes 3 100 with its digits set apart" in problems[0]
+
+
+@pytest.mark.parametrize("word", NAMING.split())
+def test_every_word_that_names_a_numbered_thing_keeps_its_number(word: str) -> None:
+    assert len(_against("It is 3100 mm", f"{word} 3 100 mm")) == 1
 
 
 @pytest.mark.parametrize(
@@ -172,6 +187,9 @@ def test_a_brief_s_own_number_is_never_read_the_norwegian_way() -> None:
         "0,5 A " * 10_000,
         "1 200 " * 20_000 + "rpm",
         "not " * 15_000 + "more than 0,5 A",
+        "at least max 5 A " * 8_000,
+        "at least " * 15_000 + "max 5 A",
+        "max 5 A " + "the limit is " * 10_000,
     ],
 )
 def test_a_message_written_to_be_slow_is_read_at_a_cost_near_its_length(text: str) -> None:
@@ -285,6 +303,132 @@ def test_a_phrase_with_another_word_in_it_is_in_no_row(said: str) -> None:
     for phrase in ("at most", "maximum", "no more than", "at least", "minimum", "no less than"):
         assert len(_against(f"It draws {phrase} 5 A", said)) == 1, phrase
         assert len(_against(said, f"It draws {phrase} 5 A")) == 1, phrase
+
+
+#: A bound with another limit's word outside it: the words read are the bound's alone, as before,
+#: but the limit meant may be the other way, so it is in no row.
+TURNED_BY_ANOTHER = (
+    ("at least max 5 A", "maximum"),
+    ("It must handle at least maximum 5 A", "maximum"),
+    ("It must handle more than the maximum of 5 A", "maximum"),
+    ("no less than the maximum of 5 A", "maximum"),
+    ("no less than the rated maximum of 5 A", "maximum"),
+    ("above the maximum of 5 A", "maximum"),
+    ("over the maximum current of 5 A", "maximum"),
+    ("beyond the maximum of 5 A", "maximum"),
+    ("It exceeds the maximum of 5 A", "maximum"),
+    ("It surpasses the maximum of 5 A", "maximum"),
+    ("up to the maximum of 5 A", "maximum"),
+    ("Den overstiger maks 5 A", "maximum"),
+    ("Den overskrider maks 5 A", "maximum"),
+    ("minst maks 5 A", "maximum"),
+    ("mer enn maks 5 A", "maximum"),
+    ("> maks 5 A", "maximum"),
+    (">= maks 5 A", "maximum"),
+    ("Den er utenfor maks 5 A", "maximum"),
+    ("Den trekker sjelden maks 5 A", "maximum"),
+    ("It seldom draws max 5 A", "maximum"),
+    ("It is above the usual 5 A maximum", "above maximum"),
+    ("It is over the usual 5 A maximum", "maximum"),
+    ("The maximum is over the usual 5 A", "maximum"),
+    ("It is above the 2 h rated maximum of 5 A", "maximum"),
+    ("At least, say, max 5 A", "maximum"),
+    ("5 A maximum or more", "maximum"),
+    ("5 A maximum, or more", "maximum"),
+    ("Max 5 A must be exceeded", "maximum"),
+    ("Maks 5 A skal overskrides", "maximum"),
+    ("From max 5 A upwards", "maximum"),
+    ("Fra maks 5 A og oppover", "maximum og oppover"),
+    ("at least no more than 5 A", "no more than"),
+    ("at least not more than 5 A", "not more than"),
+    ("minst ikke mer enn 5 A", "not mer enn"),
+    ("at least at most 5 A", "at most"),
+    ("no more than the minimum of 5 A", "minimum"),
+    ("at most min 5 A", "minimum"),
+    ("below minimum 5 A", "minimum"),
+    ("mindre enn minimum 5 A", "minimum"),
+    ("It must stay under the minimum of 5 A", "minimum"),
+    ("It stays beneath the minimum of 5 A", "minimum"),
+    ("It stays within the minimum of 5 A", "minimum"),
+    ("< min 5 A", "minimum"),
+    ("høyst minst 5 A", "minimum"),
+    ("opptil minst 5 A", "minimum"),
+    ("5 A minimum or less", "minimum"),
+    ("From min 5 A downwards", "minimum"),
+    ("at most no less than 5 A", "no less than"),
+    ("høyst ikke mindre enn 5 A", "not mindre enn"),
+)
+
+
+@pytest.mark.parametrize(("said", "read"), TURNED_BY_ANOTHER)
+def test_a_bound_with_another_limit_s_word_outside_it_is_in_no_row(said: str, read: str) -> None:
+    (figure,) = [one for one in figures(said, spoken=True) if one.unit == "A"]
+    assert (figure.bound, figure.limit) == (read, "")
+    for phrase in ("at most", "no more than", "maximum", "at least", "no less than", "minimum"):
+        # Its own words hold it as they did before there was a table.
+        if phrase != read:
+            assert len(_against(f"It draws {phrase} 5 A", said)) == 1, phrase
+            assert len(_against(said, f"It draws {phrase} 5 A")) >= 1, phrase
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "The maximum current is at most 5 A",
+        "Grense: maks 5 A",
+        "The limit is max 5 A",
+        "no more than the maximum of 5 A",
+        "It draws at least 3 A and at most 5 A",
+        "It needs more than 3 V. Max 5 A",
+        "It draws a maximum of 5 A",
+        "It draws max 5 A at above 20 °C",
+        "It draws max 5 A under load",
+        "It draws max 5 A above the deck",
+        "It draws max 5 A at more than 20 °C",
+        "It draws max 5 A and is at least safe",
+        "It needs more than 3 V. At 20 °C it draws max 5 A",
+    ],
+)
+def test_a_word_of_the_same_limit_or_of_another_figure_turns_nothing(said: str) -> None:
+    assert _against("It draws at most 5 A", said) == ()
+
+
+#: Every word that may stand between a bound and its figure and says how near it is.
+SOFTENING = (
+    "about around approximately approx roughly some exactly say only just circa ca omtrent rundt "
+    "cirka"
+)
+
+
+@pytest.mark.parametrize("word", SOFTENING.split())
+def test_a_word_between_a_bound_and_its_figure_keeps_it_out_of_the_row(word: str) -> None:
+    for said in (f"It draws maximum {word} 5 A", f"The maximum current is {word} 5 A"):
+        assert len(_against("It draws at most 5 A", said)) == 1, said
+        assert len(_against(said, "It draws at most 5 A")) == 1, said
+        # As before: by its words it is the maximum.
+        assert _against("It draws max 5 A", said) == (), said
+    assert len(_against("It draws at least 5 A", f"Den trekker minst {word} 5 A")) == 1
+
+
+#: Every word that loosens a negation, and how each stands between it and its comparison.
+LOOSENING = (
+    "really much far lot many bit little just always often seldom way deal uncommon unusual rare "
+    "mye langt stort særlig vesentlig betydelig litt noe bare kun alltid ofte sjelden sjeldent "
+    "uvanlig nevneverdig nødvendigvis normalt vanligvis"
+)
+
+
+@pytest.mark.parametrize("word", LOOSENING.split())
+def test_a_word_that_loosens_a_negation_keeps_it_out_of_the_row(word: str) -> None:
+    for comparison, phrase in (("more than", "at most"), ("mindre enn", "at least")):
+        said = f"It does not draw {word} {comparison} 5 A"
+        assert len(_against(f"It draws {phrase} 5 A", said)) == 1
+
+
+def test_only_a_word_behind_the_last_negation_loosens_it() -> None:
+    said = "It is not much louder and does not draw more than 5 A"
+
+    assert _against("It draws at most 5 A", said) == ()
 
 
 def test_the_table_is_two_closed_rows() -> None:

@@ -45,7 +45,8 @@ whether a brief is a good one: the checks are the ones a program can make.
   words. A few spellings are one bound (``max``, ``maks`` and ``høyst``, listed in
   :mod:`.wording`), and a closed table says which phrases set the same limit
   (:data:`~physgate.briefs.wording.SAME_LIMIT`): ``høyst`` holds ``at most``, and ``less than``
-  does not. No other bound is translated. In the message, and only there, ``0,5 A`` is 0.5 A
+  does not, nor does a phrase with another limit's word beside it (``at least max 5 A``). No
+  other bound is translated. In the message, and only there, ``0,5 A`` is 0.5 A
   and ``1 200 rpm`` is 1200 rpm (:func:`~physgate.briefs.wording.spoken_number`).
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
@@ -230,7 +231,8 @@ class Figure:
     space, in what a person typed. ``unit`` is the figure's own unit, or the unit written after its
     ``±`` pair; empty where it carries none. ``bound`` is every word around the figure that bounds
     or turns it, and ``clear`` whether they can be read in one way only; ``limit`` is the first
-    phrase of the row of the same limits its bound is in, empty where it is in none. ``pair`` is
+    phrase of the row of the same limits its bound is in, empty where it is in none or where a word
+    around it may set another limit (:attr:`~physgate.briefs.wording.Wording.whole`). ``pair`` is
     the other side of its ``±`` pair, and which side that is. ``held`` is whether the figure is one
     the unit rule holds, and ``said`` whether it carries a unit, says it is dimensionless or
     restates itself in a unit.
