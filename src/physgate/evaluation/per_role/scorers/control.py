@@ -23,7 +23,8 @@ a task written for 1.1.0 keeps the verdict 1.1.0 gives it. They differ in three 
 - the settling time and the overshoot of a loop with a delay: 1.1.0 simulates the Padé
   approximation, which breaks down once the delay is short beside the horizon and then reads
   far too early or never; from 1.2.0 the delay is followed exactly (:mod:`.effort`), and an
-  answer that cannot be followed fails with its reason. Without a delay nothing differs;
+  answer that cannot be followed fails with its reason. So does a loop with a delay that is not
+  shown stable (:mod:`.stability`), however settled it looks. Without a delay nothing differs;
 - the phase margin of a loop shown stable when closed: 1.1.0 gives each crossover a sign and
   takes the smallest, so a stable loop whose phase is above zero at one reads far below zero;
   from 1.2.0 it is the smallest distance to -180 degrees, either way round. A loop not shown
@@ -99,6 +100,11 @@ UNRESOLVED_PEAK = (
 UNRESOLVED_SETTLING = (
     "the settling time and the overshoot cannot be read: the delay is too short, or the loop "
     "moves too fast, for the answer to be followed to the end in the samples a score allows"
+)
+#: Why an answer with a delay fails whose loop is neither shown stable nor found unstable.
+STABILITY_NOT_SHOWN = (
+    "the settling time and the overshoot are not given: with its delay the loop could not be "
+    "shown to be stable, and an answer that looks settled does not show it"
 )
 #: Settling times at the two Padé orders further apart than this are flagged, in version 1.1.0.
 PADE_TOLERANCE = 0.005
@@ -290,6 +296,14 @@ def measure(
     and ``secondary`` are for the reference search, which screens many candidates coarsely, every
     simulated reading on those points alone; a score always uses the defaults.
     """
+    values, flags, _ = _read(task, answer, points, secondary=secondary)
+    return values, flags
+
+
+def _read(
+    task: Task, answer: LtiTf, points: int, *, secondary: bool
+) -> tuple[dict[str, float | None], dict[str, bool], list[str]]:
+    """What :func:`measure` gives, and why each reading that could not be taken was not."""
     renewed = task.scorer.version != EVEN_SAMPLES_VERSION
     plant = Plant(task)
     c, g = _controller_tf(answer), plant.tf()
@@ -317,18 +331,25 @@ def measure(
         "overshoot": None,
         "steady_state_error": None,
     }
+    unread: list[str] = []
     flags = {"no_gain_crossover": not crossed, "did_not_settle": False, "pade_unconverged": False}
     if values["max_real_pole"] is not None and values["max_real_pole"] < 0:
         horizon = _horizon(task)
         exact = renewed and plant.delay > 0 and points >= HORIZON_POINTS
         try:
+            settling, overshoot = math.nan, math.nan
             if unstable:  # an unstable loop does not settle, however slowly it grows
-                settling, overshoot = math.nan, math.nan
-            elif exact:
-                settling, overshoot = delayed_settling(c, g, plant.delay, horizon)
+                flags["did_not_settle"] = True
+            elif renewed and plant.delay > 0 and not shown_stable:
+                # Its poles could not be counted, or one lies on the axis: nobody has seen that
+                # it does not settle, so no flag is set, and the score says why.
+                unread.append(STABILITY_NOT_SHOWN)
             else:
-                settling, overshoot = _settling(t_loop, horizon, points)
-            flags["did_not_settle"] = math.isnan(settling)
+                if exact:
+                    settling, overshoot = delayed_settling(c, g, plant.delay, horizon)
+                else:
+                    settling, overshoot = _settling(t_loop, horizon, points)
+                flags["did_not_settle"] = math.isnan(settling)
             if not math.isnan(settling):
                 values["settling_time"] = settling
                 values["overshoot"] = overshoot
@@ -340,7 +361,7 @@ def measure(
                         abs(check - settling) > PADE_TOLERANCE * settling
                     )
         except UnresolvedSettlingError:
-            pass  # neither value is given and no flag is set: the score says why
+            unread.append(UNRESOLVED_SETTLING)  # neither value is given and no flag is set
         values["steady_state_error"] = abs(1.0 - float(ct.dcgain(t_loop)))
         if bounds_actuator_peak(task):
             even = actuator_peak(task, c, g, plant.delay, horizon, points)
@@ -348,7 +369,9 @@ def measure(
                 values[ACTUATOR_PEAK] = even
             else:
                 values[ACTUATOR_PEAK] = _resolved_peak(task, c, g, plant.delay, horizon, even)
-    return values, flags
+                if values[ACTUATOR_PEAK] is None:
+                    unread.append(UNRESOLVED_PEAK)
+    return values, flags, unread
 
 
 def _resolved_peak(
@@ -504,7 +527,7 @@ def score(task: Task, answer_path: Path) -> dict[str, Any]:
         record.update(answer_valid=False, reason=str(exc), specs=[], flags={}, passed=False)
         return record
     try:
-        values, flags = measure(task, answer)
+        values, flags, unread = _read(task, answer, HORIZON_POINTS, secondary=True)
     except (ValueError, ArithmeticError, IndexError, np.linalg.LinAlgError) as exc:
         # A controller whose loop the numerics cannot evaluate fails; it never crashes
         # the run that scores it. The reason is kept so a person can look.
@@ -531,12 +554,6 @@ def score(task: Task, answer_path: Path) -> dict[str, Any]:
         )
     passed = all(row["passed"] for row in rows if row["counts"] == "headline")
     record.update(answer_valid=True, specs=rows, flags=flags, passed=passed)
-    stable = values["max_real_pole"] is not None and values["max_real_pole"] < 0
-    unread = []
-    if stable and values["settling_time"] is None and not flags["did_not_settle"]:
-        unread.append(UNRESOLVED_SETTLING)
-    if stable and bounds_actuator_peak(task) and values[ACTUATOR_PEAK] is None:
-        unread.append(UNRESOLVED_PEAK)
     if unread:
         record["reason"] = "; ".join(unread)
     return record

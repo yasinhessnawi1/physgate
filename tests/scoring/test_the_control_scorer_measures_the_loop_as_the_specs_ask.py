@@ -116,10 +116,10 @@ def test_a_loop_the_numerics_cannot_evaluate_fails_without_crashing(
 ) -> None:
     from physgate.evaluation.per_role.scorers import control as module
 
-    def singular(*_args: object) -> object:
+    def singular(*_args: object, **_named: object) -> object:
         raise np.linalg.LinAlgError("singular matrix")
 
-    monkeypatch.setattr(module, "measure", singular)
+    monkeypatch.setattr(module, "phase_margin", singular)
     record = score(control_task(), write_answer(tmp_path, GOOD_PID))
     assert not record["passed"] and record["reason"].startswith("unmeasurable")
 

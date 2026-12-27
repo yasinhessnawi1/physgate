@@ -11,7 +11,8 @@ from __future__ import annotations
 #: 1.2.0 changes three readings and leaves every other as it was. ``actuator_peak`` is read on
 #: steps the loop's fastest modes set, where 1.1.0 read it on even samples and missed a kick
 #: between two. ``settling_time`` and ``overshoot`` of a loop with a delay come from the delayed
-#: loop itself, where 1.1.0 took them from a Padé approximation that a short delay breaks.
+#: loop itself, where 1.1.0 took them from a Padé approximation that a short delay breaks; a loop
+#: with a delay that is not shown stable gets neither.
 #: ``phase_margin`` of a loop shown stable when closed is its distance to the critical point,
 #: where 1.1.0 gave it a sign that reads some sound loops as far past it. A task that names 1.1.0
 #: is still judged by 1.1.0; a new task names this one.

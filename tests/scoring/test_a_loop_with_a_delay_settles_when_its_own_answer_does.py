@@ -237,7 +237,70 @@ def test_an_unstable_loop_that_grows_too_slowly_to_be_seen_does_not_settle() -> 
     assert values["settling_time"] is None and flags["did_not_settle"]
 
 
-def test_without_a_delay_both_versions_read_the_same() -> None:
+#: A gain of 0.92 through a filter this fast stays near one so far up that a delay of 0.32 s turns
+#: it more often than can be followed: its unstable poles are not counted.
+TOO_FAST_TO_COUNT, COUNTED = 1e-7, 1e-3
+
+
+def test_a_loop_that_is_not_shown_stable_gets_no_settling_time(tmp_path: Path) -> None:
+    # The same gain with a resonance of the controller at 402.5 rad/s, where the loop reaches
+    # -1.002: two poles lie at 0.00024 +- 402.5 i, so it grows, but far too slowly to be seen.
+    delay, fast = 0.32, TOO_FAST_TO_COUNT
+    w = 41.0 * math.pi / delay
+    ringing = [1.0, 0.02, w * w]
+    num = ct.tf([0.92], [1.0]) * ct.tf(ringing, [1.0]) + ct.tf([0.082 * 0.02, 0.0], [1.0]) * ct.tf(
+        [fast, 1.0], [1.0]
+    )
+    den = ct.tf([fast, 1.0], [1.0]) * ct.tf(ringing, [1.0])
+    answer = write_answer(
+        tmp_path,
+        controller([float(x) for x in num.num[0][0]], [float(x) for x in den.num[0][0]]),
+    )
+    task = _task([1.0], [1.0], delay, 30.0)
+    assert _row(score(_as(task, BEFORE), answer), "settling_time")["passed"]
+    record = score(_as(task, CONTROL_SCORER_VERSION), answer)
+    for metric in ("settling_time", "overshoot"):
+        assert _row(record, metric)["measured"] is None and not _row(record, metric)["passed"]
+    assert not record["passed"] and record.get("reason") == control.STABILITY_NOT_SHOWN
+    # Nobody has seen that it does not settle.
+    assert not record["flags"]["did_not_settle"]
+
+
+@pytest.mark.parametrize("points", [control.HORIZON_POINTS, 2001], ids=["a score", "a screen"])
+def test_a_count_that_cannot_be_made_is_the_only_thing_that_refuses_it(points: int) -> None:
+    task = _as(_task([1.0], [1.0], 0.32, 30.0), CONTROL_SCORER_VERSION)
+    read = {}
+    for fast in (TOO_FAST_TO_COUNT, COUNTED):
+        answer = LtiTf.model_validate_json(json.dumps(controller([0.92], [fast, 1.0])))
+        read[fast] = measure(task, answer, points=points)[0]
+    assert read[TOO_FAST_TO_COUNT]["settling_time"] is None
+    assert read[TOO_FAST_TO_COUNT]["overshoot"] is None
+    # Off by 0.92^n of its end value: below 2 % from the 47th delay on. A screen reads it coarsely.
+    assert read[COUNTED]["settling_time"] == pytest.approx(47 * 0.32, rel=0.05)
+
+
+@pytest.mark.parametrize("count", [None, 0.0], ids=["no count", "an undamped mode"])
+def test_no_loop_with_a_delay_settles_that_is_not_shown_stable(
+    monkeypatch: pytest.MonkeyPatch, count: float | None
+) -> None:
+    # Two poles as good as on the axis, or no count: neither shows the loop stable, whatever its
+    # answer looks like. The margin of either keeps its sign.
+    monkeypatch.setattr(control, "_unstable_poles", lambda *_a: count)
+    monkeypatch.setattr(control, "poles_are_damped", lambda _p: count is None)
+    task = _as(_task([5.5], [1.0, 1.2, 4.0], 0.02, 6.0), CONTROL_SCORER_VERSION)
+    servo = LtiTf.model_validate_json(json.dumps(controller([0.5, 0.24, 0.51], [0.0017, 1.0, 0.0])))
+    values, flags = measure(task, servo)
+    assert values["settling_time"] is None and values["overshoot"] is None
+    assert values["phase_margin"] is not None and values["phase_margin"] < -90.0
+    assert not flags["did_not_settle"]
+    assert measure(_as(task, BEFORE), servo)[0]["phase_margin"] == values["phase_margin"]
+
+
+@pytest.mark.parametrize("damped", [True, False], ids=["damped", "an undamped mode"])
+def test_without_a_delay_both_versions_read_the_same(
+    monkeypatch: pytest.MonkeyPatch, damped: bool
+) -> None:
+    monkeypatch.setattr(control, "poles_are_damped", lambda _p: damped)
     task = _task([2.0], [0.372, 1.0], None, 2.0)
     answer = LtiTf.model_validate_json(json.dumps(controller([1.246, 3.351], [1.0, 0.0])))
     before, now = (measure(_as(task, v), answer) for v in (BEFORE, CONTROL_SCORER_VERSION))
