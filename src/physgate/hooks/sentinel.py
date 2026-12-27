@@ -846,7 +846,7 @@ def _journal_state(root: str, blobs: BlobStore) -> dict[str, Any] | None:
         read = _read_journal(journal)
     except OSError:
         # A link or no file in the journal's place: no state matches it, so every check halts.
-        return {"size": -1, "digest": "", "blob": None, "identity": [-1, -1]}
+        return _never_held()
     if read is None:
         return None
     data, held = read
@@ -1830,12 +1830,19 @@ def _journal_holds(journal: str, was: dict[str, Any]) -> int | None:
     return None
 
 
+def _never_held() -> dict[str, Any]:
+    """The recorded state no journal matches (:func:`_journal_holds`): every later check halts."""
+    return {"size": -1, "digest": "", "blob": None, "identity": [-1, -1]}
+
+
 def _check_journals(
     base: dict[str, Any], state: _State
 ) -> tuple[list[str], list[tuple[str, int, int]]]:
     """Journals changed, and appends seen: (journal, first byte, end), end exclusive.
 
-    A changed journal is never put back: the store holds it open (the module's account).
+    A changed journal is never put back: the store holds it open (the module's account). Its
+    recorded state becomes one nothing matches, so that it is found again at every later check,
+    whatever it holds by then: a check stopped before it logs the finding loses nothing.
     """
     changed = []
     appended: list[tuple[str, int, int]] = []
@@ -1847,6 +1854,7 @@ def _check_journals(
         now = _journal_holds(journal, was)
         if now is None:
             changed.append(journal)
+            base["journal"][root] = _never_held()
         elif now > was["size"]:
             # Appended to: the orchestrator does that, and so could anything
             # that got past the first layer. The two cannot be told apart
@@ -1859,17 +1867,20 @@ def _check_journals(
 
 
 def _journals_not_held(base: dict[str, Any], config: ConfigView) -> list[str]:
-    """The journals that changed, only looked at. One that cannot be compared is one. No raise."""
+    """The journals that changed, where the comparison failed: one not compared is one. No raise."""
     changed = []
+    after: dict[str, Any] = {}
     for root in _roots(config, "journal"):
         journal = os.path.join(root, "journal.jsonl")
         try:
-            was = base["journal"][root]
+            was = after[root] = base["journal"][root]
             held = was is None or _journal_holds(journal, was) is not None
         except Exception:  # noqa: BLE001 - "not compared" is never read as "not changed"
             held = False
         if not held:
             changed.append(journal)
+            after[root] = _never_held()
+    base["journal"] = after
     return changed
 
 
@@ -2227,8 +2238,7 @@ def _halt_kept(
 
     Nothing else is compared in such a session, and nothing is put back or rebuilt. A journal
     rewritten after the halt would otherwise be on no record, and its session's end be taken, or
-    tried again, on it. The finding is logged before the halt is saved, so a check stopped between
-    the two leaves it. An append is recorded as in any other check.
+    tried again, on it. An append is recorded as in any other check.
     """
     named = Namer(config, state.apart, base, total=True)
     appended: list[tuple[str, int, int]] = []
@@ -2236,10 +2246,8 @@ def _halt_kept(
         changed, appended = _check_journals(base, state)
     except Exception:  # noqa: BLE001 - what failed may be the copy kept of an append
         changed = _journals_not_held(base, config)
-    try:
-        _tell_journals_changed(config, hook_input, [named(p) for p in changed])
-    finally:
-        state.save(base)
+    state.save(base)
+    _tell_journals_changed(config, hook_input, [named(p) for p in changed])
     for journal, first, end in appended:
         _event(config, hook_input, "journal append", [named(journal)], {"bytes": [first, end]})
 
@@ -2393,12 +2401,10 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             base["halted"] = NODE_MISMATCH.format(paths=", ".join(mismatched))
         elif unsure:
             base["halted"] = LINKED.format(paths=", ".join(unsure))
-        try:
-            # Before the halt is saved: its words may name another cause, and a check stopped
-            # between the two would leave the change on no record.
-            _tell_journals_changed(config, hook_input, journals_changed)
-        finally:
-            state.save(base)
+        state.save(base)
+        # The halt's words may name another cause, so the change is told by this line. A check
+        # stopped before it leaves a record no journal matches, and the next check tells it.
+        _tell_journals_changed(config, hook_input, journals_changed)
     finally:
         _unlock(fd)
     for journal, first, end in appended:

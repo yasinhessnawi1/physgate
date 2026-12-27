@@ -3,8 +3,9 @@
 It used to give its kept refusal before it compared anything. A journal rewritten after such a
 halt, by a process still running for example, was then on no record, and what reads the record took
 "not compared" for "not rewritten". Now every check compares the journal, the refusal stays the one
-the session was halted with, and the finding is one line of the hook log. It is written before the
-halt is saved, so a check stopped between the two leaves it. A journal that only grew is an append,
+the session was halted with, and the finding is one line of the hook log. The halt is saved with a
+state no journal can match, so a check stopped before it logs the finding leaves it to the next one,
+whatever the journal holds by then. A journal that only grew is an append,
 and a comparison that cannot be made counts as a change.
 """
 
@@ -279,6 +280,84 @@ def test_a_check_stopped_as_it_saves_its_halt_has_the_finding_on_the_log(
     assert _decided(root).count(FOUND) == 1
 
 
+@pytest.mark.parametrize("cause", ["none", *sorted(HALTS)])
+def test_a_check_stopped_as_it_logs_the_finding_has_its_halt_saved(
+    root: Path,  # noqa: F811
+    config: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+    cause: str,
+) -> None:
+    """The session is refused to its end, though the journal is as it was again."""
+    assert _check(root, config, name="SessionStart") == "allow"
+    if cause != "none":
+        HALTS[cause][0](root)
+    kept = _journal(root).read_bytes()
+    _rewrite(root)
+    write = sentinel.append_log
+
+    def stopped(config: Any, record: dict[str, Any]) -> None:  # noqa: ANN401
+        write(config, record)
+        if record["decision"] == FOUND:
+            # A process that is killed saves nothing on its way out.
+            patched.setattr(sentinel._State, "save", lambda _state, _base: None)  # noqa: SLF001
+            raise StoppedError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel, "append_log", stopped)
+        with pytest.raises(StoppedError):
+            _check(root, config)
+    with _journal(root).open("r+b") as out:
+        out.write(kept[:1])
+    assert _check(root, config) != "allow", "the session goes on after a rewritten journal"
+    assert _decided(root).count(FOUND) == 1
+
+
+def test_a_halt_for_the_worktree_is_saved_before_the_finding_is_logged(
+    root: Path,  # noqa: F811
+    config: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Everything is as it was again before the next check, and the session stays refused."""
+    assert _check(root, config, name="SessionStart") == "allow"
+    _worktree_moved(root)
+    _rewrite(root)
+
+    def stopped(_config: Any, _record: dict[str, Any]) -> None:  # noqa: ANN401
+        patched.setattr(sentinel._State, "save", lambda _state, _base: None)  # noqa: SLF001
+        raise StoppedError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel, "append_log", stopped)
+        with pytest.raises(StoppedError):
+            _check(root, config)
+    (root / "worktree").rmdir()
+    (root / "moved").rename(root / "worktree")
+    assert _check(root, config) == sentinel.WORKTREE_NOT_HELD
+    assert _decided(root).count(FOUND) == 1
+
+
+def test_a_failed_comparison_whose_finding_was_not_logged_is_told_by_the_next_check(
+    root: Path,  # noqa: F811
+    config: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    told = _halted(root, config, HALTS["a node file"])
+
+    def fails(_path: str) -> None:
+        raise MemoryError
+
+    def stopped(_config: Any, _record: dict[str, Any]) -> None:  # noqa: ANN401
+        raise StoppedError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel, "_read_journal", fails)
+        patched.setattr(sentinel, "append_log", stopped)
+        with pytest.raises(StoppedError):
+            _check(root, config)
+    assert _check(root, config) == told
+    assert _decided(root).count(FOUND) == 1
+
+
 def test_a_halt_is_kept_where_the_finding_cannot_be_logged(
     root: Path,  # noqa: F811
     config: Any,  # noqa: ANN401
@@ -298,6 +377,7 @@ def test_a_halt_is_kept_where_the_finding_cannot_be_logged(
     with _journal(root).open("r+b") as out:
         out.write(kept[:1])
     assert "rewritten or replaced" in _check(root, config)
+    assert _decided(root).count(FOUND) == 1
 
 
 @pytest.mark.parametrize(
