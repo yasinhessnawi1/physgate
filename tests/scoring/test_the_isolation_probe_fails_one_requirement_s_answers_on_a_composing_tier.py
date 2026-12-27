@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,12 @@ from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.per_role.scorers.control import score
 from physgate.evaluation.tiers.store import withheld_root, write_version
 from physgate.evaluation.tiers.task import Task, canonical_json, parse_task
+
+BASELINE_TESTS = Path(__file__).resolve().parents[1] / "unit" / "evaluation" / "baseline"
+if str(BASELINE_TESTS) not in sys.path:
+    sys.path.insert(0, str(BASELINE_TESTS))
+
+from baseline_fixtures import record_check  # noqa: E402
 
 pytestmark = pytest.mark.injected
 
@@ -129,6 +136,8 @@ def _store(root: Path, make: Any) -> tuple[Path, str, list[Task]]:  # noqa: ANN4
         retire=pool,
         generated="2026-11-18",
     )
+    # A version is probed once its blind check is made.
+    record_check(store, manifest.version, ())
     held = store / "control" / manifest.version / "held_out"
     tasks = [
         parse_task((d / "task.json").read_bytes()) for d in sorted(held.iterdir()) if d.is_dir()

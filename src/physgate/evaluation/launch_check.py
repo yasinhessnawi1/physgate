@@ -12,7 +12,8 @@ So what lies in those places is a launch condition, checked here and printed by 
   harness's and the sessions' temporary directories that are there, another user's as this
   user's own and one this user cannot list as one it can, the two as they were named before
   each user had its own, the shared temporary ones); a folder the walk cannot list is named as
-  not established. Only a directory is passed over as a user's parent: a link at such a name
+  not established, and so is a place the check was told to look at that is no directory. Only a
+  directory is passed over as a user's parent: a link at such a name
   is never followed, so what it names is read where it lies;
 - **the repository the trials are cloned from holds only what a trial may see**: one branch,
   no other reference (no tag, remote branch, stash or note), no linked worktree, and no object
@@ -22,7 +23,9 @@ So what lies in those places is a launch condition, checked here and printed by 
   kind, never named);
 - **no run that does not withhold the run roots is left beneath them**: a run's own sessions
   read whatever its run withholds not, and a run beneath the roots that withholds them not
-  reads every measured run's material there.
+  reads every measured run's material there. A run lies there beneath any other record too, but
+  for what a stopped decomposition was given or made itself; a run root that is itself a run's
+  directory is named, since nothing beneath a run is looked at.
 
 Each finding is one line naming its kind and its place; the check never reads a record's content
 but the run configuration's ``withheld_whole`` field, and never follows a link while it walks.
@@ -51,6 +54,9 @@ MATERIAL_NAMES = frozenset(
         "review_root.json",
     }
 )
+#: A run's own configuration, and the parameters a decomposition records first.
+RUN_NAME = "run.json"
+PARAMS_NAME = "params_source.json"
 #: How many entries the walk reads in all: past it the places are not established, which is a
 #: finding of its own. A walk goes as deep as a place does.
 MAX_ENTRIES = 2_000_000
@@ -80,14 +86,31 @@ def _under(path: str, roots: Iterable[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
 
 
+def _put_there(directory: str) -> frozenset[str]:
+    """What a decomposition stopped before its run's configuration put in ``directory``, by name.
+
+    As the exposure register's own walk reads it, so the two look into the same places; nothing
+    where its parameters record does not read (the register then refuses every reader).
+    """
+    from physgate.evaluation.tiers import exposure
+
+    try:
+        own = exposure._own(Path(directory), exposure._Walk(runs=[], records=[]))
+    except (exposure.ExposureError, OSError):
+        return frozenset()
+    return own or frozenset()
+
+
 def _walk(
-    top: str, refused: Sequence[str], budget: list[int]
+    top: str, refused: Sequence[str], budget: list[int], *, runs_alone: bool = False
 ) -> Iterator[tuple[str, tuple[str, ...] | None]]:
     """Each directory beneath ``top`` holding a material record, with every such record's name.
 
     Yields ``(top, None)`` once where the walk was cut short (its entries), and ``(directory,
     ())`` for each directory it cannot list: what lies there is not established. Never follows a
     link; never enters a refused place, nor a directory that holds a record (a run's own tree).
+    With ``runs_alone`` only a run's configuration is such a record: a directory that holds any
+    other is walked, but for what a stopped decomposition put in it (:func:`_put_there`).
     """
     stack = [top]
     while stack:
@@ -105,6 +128,11 @@ def _walk(
             return
         names = {e.name for e in entries}
         held = tuple(sorted(names & MATERIAL_NAMES))
+        passed: frozenset[str] = frozenset()
+        if runs_alone and RUN_NAME not in names:
+            held = ()
+            if PARAMS_NAME in names and directory != top:
+                passed = _put_there(directory)
         if held:
             yield directory, held
             continue
@@ -115,16 +143,29 @@ def _walk(
                 continue
             if not stat.S_ISDIR(st.st_mode) or entry.name in NOT_ENTERED:
                 continue
+            if entry.name in passed and not os.path.lexists(os.path.join(entry.path, RUN_NAME)):
+                continue
             stack.append(entry.path)
 
 
+def _not_there(place: Path) -> Finding:
+    """The finding for a place the check was told to look at and could not."""
+    return Finding(
+        "not_established", str(place), "it is not there or is no directory: nothing was looked at"
+    )
+
+
 def material_findings(places: Sequence[Path], refused: Sequence[Path]) -> list[Finding]:
-    """Run material found beneath ``places``, outside every ``refused`` place."""
+    """Run material found beneath ``places``, outside every ``refused`` place.
+
+    A place that is no directory is a finding of its own: nothing was looked at there.
+    """
     real_refused = [os.path.realpath(p) for p in refused]
     found: list[Finding] = []
     budget = [MAX_ENTRIES]
     for place in places:
         if not place.is_dir():
+            found.append(_not_there(place))
             continue
         for directory, names in _walk(str(place), real_refused, budget):
             if names is None:
@@ -454,7 +495,11 @@ def _counted(n: int, what: str) -> str:
 
 
 def withholding_findings(run_roots: Sequence[Path], registered: set[str]) -> list[Finding]:
-    """Each run beneath the run roots whose configuration does not withhold every one of them."""
+    """Each run beneath the run roots whose configuration does not withhold every one of them.
+
+    And each run root that is not there, or that is itself a run's directory: what lies beneath
+    it was not looked at.
+    """
     from physgate.orchestrator.exceptions import OrchestratorError
     from physgate.orchestrator.run_config import load_run_config
 
@@ -462,18 +507,25 @@ def withholding_findings(run_roots: Sequence[Path], registered: set[str]) -> lis
     budget = [MAX_ENTRIES]
     for root in run_roots:
         if not root.is_dir():
+            found.append(_not_there(root))
             continue
-        for directory, names in _walk(str(root), (), budget):
+        for directory, names in _walk(str(root), (), budget, runs_alone=True):
             if names is None:
                 found.append(Finding("not_established", str(root), "the walk was cut short"))
                 continue
             if not names:
                 found.append(Finding("not_established", directory, "it cannot be listed"))
                 continue
-            if "run.json" not in names:
-                continue
+            if directory == str(root):
+                found.append(
+                    Finding(
+                        "run_root_is_a_run",
+                        directory,
+                        "a run's record lies at its own top, so no run beneath it was looked at",
+                    )
+                )
             try:
-                config = load_run_config(Path(directory) / "run.json")
+                config = load_run_config(Path(directory) / RUN_NAME)
             except (OrchestratorError, OSError, ValueError):
                 found.append(Finding("run_unreadable", directory, "its run.json cannot be read"))
                 continue
@@ -526,8 +578,12 @@ def launch_findings(
         *map(Path, shared_temp_dirs()),
         *map(Path, claude_temp_dirs()),
     ]
-    places = [home, *MACHINE_PLACES, *also]
-    if not _under(os.path.realpath(store), [os.path.realpath(p) for p in places]):
+    # The machine's own places are looked at where the machine has them; what was asked for is
+    # looked at or named.
+    places = [home, *(p for p in MACHINE_PLACES if p.is_dir()), *also]
+    if not store.is_dir() or not _under(
+        os.path.realpath(store), [os.path.realpath(p) for p in places]
+    ):
         places.append(store)
     found += material_findings(places, refused)
     found += source_findings(source)

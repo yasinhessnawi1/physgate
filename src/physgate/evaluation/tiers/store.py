@@ -77,6 +77,7 @@ import json
 import os
 import secrets
 import shutil
+import stat
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -121,6 +122,8 @@ AUTHOR_EVIDENCE = "author"
 CHECK_EVIDENCE = "check"
 #: The root under a role's root where the blind check works while it runs.
 WORK = "work"
+#: The file the macOS Finder leaves in a folder it was shown.
+FINDER_FILE = ".DS_Store"
 #: What a record of a session's work out of the role's root ends with: ``author.working``,
 #: ``check.working``.
 WORKING = ".working"
@@ -696,9 +699,11 @@ def leftovers(
     work (an author's tasks before they are pooled, the check's copy of the held-out tasks,
     with no canary) is there until it is secured. Unless ``out_of_place`` is false, it also
     counts every entry in a role's root outside a known place (:func:`_out_of_place`), which
-    no run withholds; an authoring or blind-check session withholds the whole store but its
-    own work, so it is not refused for one. Only names are looked at, but in a version that
-    holds anything a run does not withhold, which is read and held to its manifest.
+    no run withholds, and every directory at the store's top that holds what only a role's root
+    holds under a name that is no role's (a copy of a role's root: every rule on what a run
+    withholds knows the roles' names alone); an authoring or blind-check session withholds the
+    whole store but its own work, so it is not refused for one. Only names are looked at, but in
+    a version that holds anything a run does not withhold, which is read and held to its manifest.
     ``ignoring``: entries a baseline round being resumed left itself, in a role's root or its
     work root, by path; that round settles them before anything else (:mod:`.baseline.runner`).
 
@@ -716,6 +721,8 @@ def leftovers(
             raise OSError(f"{here} is a link; a role's root is a directory the harness made")
         if not here.is_dir():
             continue
+        if out_of_place and role not in get_args(Role) and _holds_a_role_root_s(here):
+            counts["work_left"] += 1
         for name in os.listdir(here):
             folded = name.casefold()
             if folded.startswith(TEMPORARY):
@@ -795,6 +802,41 @@ def _out_of_place(path: Path) -> int:
     return 0
 
 
+def _finder_files(store: Path) -> list[str]:
+    """Where files under the macOS Finder's own name lie in a place :func:`leftovers` counts them.
+
+    In a role's root, its work root, a version beside the tiers, and the visible tier at any
+    depth. The one stray name that may be said: another entry's can be a sealed task's id, so no
+    other is, and no sealed place is looked into. For the same reason a file in a folder of the
+    visible tier is said by the tier it lies beneath, once, and never by that folder. Only a plain
+    file is one: a folder or a link of that name is counted as any other entry, and not said.
+
+    Raises:
+        OSError: a role's root cannot be listed.
+    """
+
+    def holds_one(place: Path) -> bool:
+        try:
+            return stat.S_ISREG((place / FINDER_FILE).lstat().st_mode)
+        except OSError:
+            return False
+
+    places: list[Path] = []
+    beneath: list[str] = []
+    for role in get_args(Role):
+        root = role_root(store, role)
+        places += [root, root / WORK]
+        names = sorted(os.listdir(root)) if root.is_dir() else []
+        for name in names:
+            if VERSION_NAME.fullmatch(name):
+                visible = root / name / TIERS[0]
+                places += [root / name, visible]
+                inside = (Path(here) for here, _, _ in os.walk(visible))
+                if any(holds_one(here) for here in inside if here != visible):
+                    beneath.append(f"beneath {visible}")
+    return [str(p / FINDER_FILE) for p in places if holds_one(p)] + beneath
+
+
 def leftover_refusal(
     store: Path,
     *,
@@ -811,6 +853,7 @@ def leftover_refusal(
         counts = leftovers(
             store, continuing=continuing, out_of_place=out_of_place, ignoring=ignoring
         )
+        finder = _finder_files(store) if out_of_place and counts["work_left"] else []
     except OSError as exc:
         return "store_unreadable", (
             f"the tier-set store {store} cannot be listed ({exc}), so a pool or a version "
@@ -822,9 +865,19 @@ def leftover_refusal(
     return left[0], (
         f"the tier-set store {store} holds {counts['pool_left']} pool(s), "
         f"{counts['temporary_version_left']} version(s) being written and "
-        f"{counts['work_left']} record(s) of a session's work out of a role's root, whose tasks "
-        "are or become held-out and validation ones and carry no canary; nothing starts on it "
-        "until a person has looked at them and removed them. A record of work a baseline round "
+        f"{counts['work_left']} other thing(s) out of a known place: a record of a session's "
+        "work or what it left in a work root, a copy of a role's root under another name, a "
+        "version that is not what its manifest says (counted once, however many of its files "
+        "differ), or any other entry the harness did not put there. The tasks in them are or "
+        "become held-out and validation ones, or cannot be ruled out to be, and carry no canary; "
+        "nothing starts on it until a person has looked at them and removed them. "
+        + (
+            f"Files under the name the macOS Finder gives its own ({FINDER_FILE}) lie here: "
+            f"{', '.join(finder)}. "
+            if finder
+            else ""
+        )
+        + "A record of work a baseline round "
         "left is not removed first: the cause is removed and the round resumed, which settles "
         "the trial and removes the record itself where the round was killed or stopped on a "
         "trial's clearing, its move, the check after it, or an error once the trial was scored. "
@@ -887,14 +940,17 @@ def write_version(
             pool is left (``pool_left``), a record is larger than the reader takes
             (``record_too_large``), or what was written cannot be removed or renamed (loudly,
             naming what to remove by hand).
-        ExposureError: the role's register or run roots cannot be made, or refuse as read.
+        ExposureError: the role holds a version and its register or run roots are gone
+            (``register_missing``), or they cannot be made, or refuse as read.
     """
     # The exposure register reads this module; it is reached when a version is written.
-    from physgate.evaluation.tiers.exposure import start_logs
+    from physgate.evaluation.tiers.exposure import require_logs, start_logs
 
     # A version is never written again, so one its own reader would refuse could never be
     # read: refused before anything is written, with the pool left whole.
     _require_readable(PROVENANCE_NAME, provenance)
+    # Before anything is made: logs that were removed are not begun again as empty ones.
+    require_logs(root / WITHHELD)
     make_role_root(root)
     # Before the version is there: a role never holds a version without its two logs, so a log
     # removed later is told from one never written.

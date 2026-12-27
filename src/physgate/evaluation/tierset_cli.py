@@ -29,7 +29,8 @@ prints what it published, one JSON line, in place of the status. It exits 0 when
 published as read, or as having no fresh version (a role with no version yet is the normal state
 of a new store); and 1 when a role is published as any other refusal (the store or a register
 could not be read, a version is not what its manifest says, several versions are fresh, the read
-failed), or when nothing is published (the folder is refused, or the files could not be written).
+failed), or when nothing is published (the folder is refused, the store is a practice one, or the
+files could not be written). The status itself says ``practice`` of a practice version.
 ``DIR`` is a folder of its own, judged as the gap trend's publication judges one, not the gap
 trend's folder and not beneath a withheld root; the UI's server is given it as a root and never
 the store.
@@ -57,8 +58,8 @@ inside a harness session's environment, as defence in depth only.
   refused (``settles_is_its_own_command``), naming the command below.
 - ``physgate tiers settle --withheld W --directory DIR --by NAME --reason TEXT`` settles a
   directory beneath the run roots that the register refuses because a record or a stream of it
-  cannot be read: the person has looked at it, and what of it cannot be read is passed over
-  from then on, for as long as it is the directory that was looked at. It marks no version (a
+  is gone or cannot be read: the person has looked at it, and what of it cannot be read is passed
+  over from then on, for as long as it is the directory that was looked at. It marks no version (a
   version the person judges it may have shown is marked with ``mark-exposed``) and writes one
   line of its own: the directory's identity (a digest of its device and inode and of its
   parameters record, never its path; another directory made at the same path is not settled),
@@ -114,7 +115,8 @@ writes nothing; a version it cannot read is one ``refused_because`` line with ex
 requirement it composes, an answer is built for that requirement alone by the seeded search and
 scored on the task, and the counts are printed on one JSON line. It is one measurement of ``V``,
 a line in the register, and like the writers it is given the role's withheld root and refuses
-inside a session. It runs in the evaluation environment; elsewhere it refuses
+inside a session. ``V``'s blind check is made first (``held_out_unchecked``): none may be made once
+a measurement is on the register. It runs in the evaluation environment; elsewhere it refuses
 (``evaluation_environment_missing``) and counts nothing. Whatever else goes wrong, it prints one
 line naming why, never a traceback or an error's own words (``probe_failed``), since either may
 name a held-out task.
@@ -312,6 +314,8 @@ def status(store: Path) -> dict[str, Any]:
                     "seed": manifest.seed,
                     "generated": manifest.generated,
                     "check": check,
+                    # Said of a practice version alone, as its manifest says it.
+                    **({"practice": True} if manifest.practice is not None else {}),
                 }
             )
     return {"versions": versions, "settles": settles, "left": leftovers(store)}

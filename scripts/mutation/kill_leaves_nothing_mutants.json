@@ -544,7 +544,7 @@
   {
     "name": "the_machine_s_other_places_are_not_walked",
     "file": "src/physgate/evaluation/launch_check.py",
-    "old": "    places = [home, *MACHINE_PLACES, *also]\n",
+    "old": "    places = [home, *(p for p in MACHINE_PLACES if p.is_dir()), *also]\n",
     "new": "    places = [home, *also]\n",
     "tests": [
       "tests/unit/evaluation/test_the_launch_check_names_what_a_measured_session_could_read.py"

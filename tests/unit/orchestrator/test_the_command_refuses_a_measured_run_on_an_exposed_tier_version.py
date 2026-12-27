@@ -151,22 +151,25 @@ def test_a_recorded_run_on_an_exposed_version_is_refused_before_any_session(
     made = _exposed(tmp_path)
     monkeypatch.setattr(cli, "harness_state", lambda _root: CLEAN_HARNESS)
     brief = issued_sha256(made.tasks["visible"][0])
+    # The run lies beneath the registered root: a root that is itself a run is refused.
+    root = tmp_path / "runs"
+    root.mkdir()
     events = _recorded(
-        tmp_path,
+        root,
         reportable=True,
         harness=CLEAN_HARNESS,
         os_layer=PRESENT,
         brief_sha256=brief,
         **_held(made),
     )
-    api(f"{EXPOSURE}.add_run_root")(made.store, "control", tmp_path / "run")
-    code, spawned = _through_the_command(tmp_path, monkeypatch, command, PRESENT)
+    api(f"{EXPOSURE}.add_run_root")(made.store, "control", root)
+    code, spawned = _through_the_command(root, monkeypatch, command, PRESENT)
     error = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert code == 2 and spawned == []
     assert error.get("error") == "the run may not continue"
     assert "(version_exposed)" in str(error.get("requirements")), error
-    assert (tmp_path / "run" / "events.jsonl").read_bytes() == events
-    assert not (tmp_path / "run" / "sessions").exists()
+    assert (root / "run" / "events.jsonl").read_bytes() == events
+    assert not (root / "run" / "sessions").exists()
 
 
 def _prepared_trial(

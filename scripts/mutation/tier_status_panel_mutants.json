@@ -52,8 +52,8 @@
  {
   "name": "an_unread_register_is_called_a_refused_version",
   "file": "src/physgate/evaluation/tiers/published.py",
-  "old": "        if any(reason in REGISTER_REFUSALS for reason in unread):\n",
-  "new": "        if False:\n",
+  "old": "        if any(reason not in REGISTER_REFUSALS for reason in unread):\n",
+  "new": "        if True:\n",
   "tests": [
    "tests/unit/evaluation/exposure/exposure_fixtures.py",
    "tests/unit/evaluation/baseline/baseline_fixtures.py",

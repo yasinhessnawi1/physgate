@@ -21,6 +21,7 @@ import errno
 import json
 import os
 import re
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -383,6 +384,54 @@ def test_a_version_its_manifest_does_not_hold_to_refuses_the_role(
     task = sorted((made.store / "control" / made.version / "visible").iterdir())[0]
     (task / "task.json").write_bytes((task / "task.json").read_bytes() + b" ")
     assert _refused_as(made, tmp_path, "changed")["refused"] == "version_refused"
+
+
+def test_a_changed_version_beside_a_sound_one_is_said_as_a_version_not_as_the_register(
+    tmp_path: Path, made: StandInStore
+) -> None:
+    # The whole role reads as unknown while one version of it is not what its manifest says; the
+    # register is whole, and the page is told where to look.
+    second_version(made)
+    provenance = made.store / "control" / made.version / "provenance.json"
+    provenance.write_bytes(provenance.read_bytes() + b" ")
+    assert _refused_as(made, tmp_path, "one-of-two")["refused"] == "version_refused"
+
+
+@pytest.mark.parametrize("state", ["fresh", "exposed", "two fresh ones", "a stale real one"])
+def test_a_practice_version_is_never_published_and_the_earlier_copy_stays(
+    tmp_path: Path, made: StandInStore, state: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _out(tmp_path)
+    before = _publish(made, out)
+    assert before["control"]["version"] == made.version
+    practice = stand_in_store(tmp_path / "practice", practice=True)
+    if state == "exposed":
+        mark = api(f"{EXPOSURE}.mark_exposed")
+        mark(practice.store, "control", practice.version, by="a person", reason="opened by hand")
+    elif state == "two fresh ones":
+        root = practice.store / "control"
+        made_again = stand_in_store(tmp_path / "again", practice=True, marked=True)
+        (made_again.store / "control" / made_again.version).rename(root / made_again.version)
+    elif state == "a stale real one":
+        mark = api(f"{EXPOSURE}.mark_exposed")
+        real = made.store / "control" / made.version
+        shutil.copytree(real, practice.store / "control" / made.version)
+        mark(practice.store, "control", made.version, by="a person", reason="opened by hand")
+    assert main(["tiers", "status", "--store", str(practice.store), "--publish", str(out)]) == 1
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert said.get("refused_because") == "practice_version", said
+    after = {role: json.loads((out / api(NAME)(role)).read_bytes()) for role in ROLES}
+    assert after == before, "a practice version replaced the copy a page shows"
+
+
+def test_the_status_says_which_version_is_a_practice_one_and_adds_no_word_to_a_real_one(
+    tmp_path: Path, made: StandInStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    practice = stand_in_store(tmp_path / "practice", practice=True)
+    for store, expected in ((practice.store, True), (made.store, None)):
+        main(["tiers", "status", "--store", str(store)])
+        (version,) = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["versions"]
+        assert version.get("practice") is expected and ("practice" in version) is bool(expected)
 
 
 def test_a_register_that_cannot_be_read_refuses_the_role_by_its_word(

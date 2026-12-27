@@ -34,14 +34,16 @@ measurement of the version, a line in the register keyed by the digest of what i
 counted before anything is returned; the count is in the result. It judges nothing: what counts
 as a tier that composes is for the experiment that measures it to fix.
 
-**What it refuses**, counting nothing: inside a harness session's environment (defence in
-depth; what holds a session off is that the probe is given the role's withheld root, which every
-run on the role withholds); anything but a role's withheld root; a role its way of answering is
-not for; a register that cannot be read whole; a version the role does not have, or that the
-register marks exposed as read now (also under the register's lock, when the measurement is
-counted); a held-out tier that is not, as read, the bytes its manifest names; a task that cannot
-be read; a task of another role; a task its way of answering cannot make a scenario of; a
-scenario that names fewer than two requirements; an outcome no scenario gives.
+**What it refuses**, counting nothing: inside a harness session's environment (defence in depth;
+what holds a session off is that the probe is given the role's withheld root, which every run on
+the role withholds); anything but a role's withheld root; a role its way of answering is not for; a
+register that cannot be read whole; a version the role does not have, or that the register marks
+exposed as read now (also under the register's lock, when the measurement is counted); a version
+with no blind check on record, or one whose record does not read (a check is made before any
+measurement, so a version probed first could never be checked, nor then measured); a held-out tier
+that is not, as read, the bytes its manifest names; a task that cannot be read; a task of another
+role; a task its way of answering cannot make a scenario of; a scenario that names fewer than two
+requirements; an outcome no scenario gives.
 
 **Whatever goes wrong, no held-out task is named.** Every refusal's words are fixed and name no
 task. An error the probe did not foresee, once the held-out tier is read (in reading a task,
@@ -322,11 +324,13 @@ def probe_version(
             measurement is counted, the version is marked exposed.
         ImportError: no method is given and this is not the evaluation environment.
     """
+    from physgate.evaluation.tiers.checks import CheckError, read_check
     from physgate.evaluation.tiers.exposure import (
         _refuse_inside_a_session,
         exposed_versions,
         record_measurement,
         register_lines,
+        results_refusal,
         versions,
     )
 
@@ -347,6 +351,23 @@ def probe_version(
     if version in exposed_versions(store, role):  # type: ignore[arg-type]
         msg = f"the version {version[:8]} is marked exposed as the register reads now"
         raise _refuse("version_exposed", msg)
+    try:
+        checked = read_check(store, role, version, manifest=known[version])  # type: ignore[arg-type]
+    except CheckError as exc:
+        reason = str(exc.context.get("refused_because", "check_record_unreadable"))
+        msg = f"the version {version[:8]}'s blind check record does not read as its own"
+        raise _refuse(reason, msg) from None
+    if checked is None:
+        # A version that already has a run or a measurement can be given no check any more, so
+        # the words do not send anyone to make one.
+        late = results_refusal(store, role, version)  # type: ignore[arg-type]
+        msg = f"the version {version[:8]} has no record of its blind check; " + (
+            "a probe is a measurement, and no check may be made after one, so the check is made "
+            "first"
+            if late is None
+            else f"and as the store reads now none may be made ({late[0]}): {late[1]}"
+        )
+        raise _refuse("held_out_unchecked", msg)
     tier = version_dir(store, role, version) / PROBED_TIER  # type: ignore[arg-type]
     try:
         files = snapshot(tier)
