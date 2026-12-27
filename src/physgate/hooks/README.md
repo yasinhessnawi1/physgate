@@ -190,7 +190,10 @@ without calling the Write tool. So the shell is covered twice.
      is refused, and nothing is put back;
    - `journal` (the graph store): the journal's existing bytes must be
      unchanged, and a rewritten or replaced one is never put back: the session
-     is refused to its end and the orchestrator halts the run as an incident;
+     is refused to its end and the orchestrator halts the run as an incident,
+     which no command lifts. A session already halted for another cause has its
+     journal compared at every later check too, and nothing else: its refusal
+     stays, and the change is logged once;
      appends are the orchestrator's, and the store's own staleness guard refuses
      one that was not; node files must hold what the journal says, and one that
      does not, or that is missing while the journal names it, is rebuilt from

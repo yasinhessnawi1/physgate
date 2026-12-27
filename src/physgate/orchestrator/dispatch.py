@@ -1023,10 +1023,10 @@ def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> st
     of the check's own (exit 2) that needs nothing more; a node file or a journal append it
     saw is read from the hook log as one seen during the session is (:meth:`_hook_log`). A
     withheld file it found wrong is looked for again before the commit
-    (:func:`withheld_before_commit`). A sentinel already halted during the session only refuses
-    again, which is no refusal here: a session that halted is no completed one
-    (:meth:`_halted_unjudged`). A check that could not compare or put back, or that left no
-    record of a refusal, is not a check.
+    (:func:`withheld_before_commit`). A sentinel already halted during the session refuses
+    again and compares the journal alone, whose change it logs once: the refusal is none here,
+    since a session that halted is no completed one (:meth:`_halted_unjudged`). A check that
+    could not compare or put back, or that left no record of a refusal, is not a check.
     """
     decisions = [str(r.get("decision")) for r in records]
     failed = [d for d in decisions if d in _FAILED_CHECKS]
@@ -1044,7 +1044,7 @@ def left_changed(log: bytes, session_id: str) -> str | None:
 
     ``log`` is the hook log as it was before the check after the stop. Where the way to a
     protected path changed and something behind it could not be put back, the sentinel halted
-    with both on record, and compares nothing any more: that check only refuses again, and what
+    with both on record, and compares only the journal any more: that check refuses again, and what
     was left changed is told by those two lines alone.
     """
     found: set[str] = set()
@@ -3052,11 +3052,17 @@ class ClaudeDispatcher:
         # The tripwire on the files no session reads, once more before the attempt is committed:
         # a second name, a changed file or one that cannot be checked refuses the attempt.
         withheld_problems = withheld_before_commit(Path(installed.config))
-        if end.outcome == "completed" and self._halted_unjudged(
-            sdir / "state", session_id, withheld_told=withheld_problems is not None
+        # Read once, for the commit and for the report: neither may say what the other does not.
+        rewritten = self._journal_rewritten(sdir / "state", session_id)
+        if end.outcome == "completed" and (
+            rewritten
+            or self._halted_unjudged(
+                sdir / "state", session_id, withheld_told=withheld_problems is not None
+            )
         ):
             # Its last check halted as it ended, too late for the watch to stop it: it ends as
-            # one the watch stops for the same line.
+            # one the watch stops for the same line. A rewritten journal may be on the log by its
+            # refusals alone, which name no halt.
             end = watched_end(LOCKOUT)
         # What the session left in its scratch folder or as bytecode is never part of the attempt:
         # removed after every session, ended for whatever cause, and recorded; the commit leaves
@@ -3118,7 +3124,7 @@ class ClaudeDispatcher:
             reading_verified=self._read_in_full(Path(installed.config), session_id),
             node_files_halted=halted,
             hook_journal_appends=appends,
-            journal_rewritten=self._journal_rewritten(sdir / "state", session_id),
+            journal_rewritten=rewritten,
             usage=usage,
             managed_drift=conditions.managed_drift,
             policy_limits_sha256=limits,
@@ -3962,9 +3968,9 @@ class ClaudeDispatcher:
     def _journal_rewritten(state: Path, session_id: str) -> bool:
         """Whether the session's sentinel found the graph journal rewritten or replaced.
 
-        From the line it logs when it finds it, or from any later refusal in the words it halted
-        with: it saves its halt before it logs the finding, so a check stopped between the two
-        leaves only the refusals after it.
+        From the line it logs when it finds it, whatever it halted for, or from any later refusal
+        in the words of that halt: where the line could not be written, or an older version was
+        stopped between its halt and the line, only the refusals after it are there.
         """
         return any(
             record.get("session") == session_id

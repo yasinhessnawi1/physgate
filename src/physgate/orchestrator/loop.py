@@ -808,7 +808,8 @@ class Loop:
         Raises:
             LimitNotResetError: the run waits for the account's usage limit and may not go on
                 yet; nothing is stopped, written or started.
-            RunStateError: the run halted for an incident, which a person resolves; or it halted
+            RunStateError: the run halted for an incident, which a person resolves where a
+                command does (none does a ``foreign_journal_line``); or it halted
                 with no attempt in progress to take over; or an item
                 to confirm has no held decision, or the run acts on no decision at all; or this
                 process recorded no OS layer, and the run acts on queue decisions or does not
@@ -823,12 +824,22 @@ class Loop:
             return self._drive()
         halted = self.state.halted
         if halted is not None and not self.state.halt_resumable():
-            msg = (
-                "the run halted for disk_full, and that halt is final: no command lifts it; free "
-                "the space and start a new run from the plan"
-                if halted.reason == "disk_full"
-                else f"the run halted for {halted.reason}; a person resolves that before any resume"
-            )
+            if halted.reason == "disk_full":
+                msg = (
+                    "the run halted for disk_full, and that halt is final: no command lifts it; "
+                    "free the space and start a new run from the plan"
+                )
+            elif any(one.cause == "foreign_journal_line" for one in self.state.open_incidents):
+                # Alone or beside another: the command that resolves an incident refuses both.
+                msg = (
+                    f"the run halted for {halted.reason}, and that halt is final: no command lifts "
+                    "a foreign_journal_line incident; read what it says of the graph journal and "
+                    "start a new run from the plan"
+                )
+            else:
+                msg = (
+                    f"the run halted for {halted.reason}; a person resolves that before any resume"
+                )
             raise RunStateError(msg, run_dir=str(self.run_dir), detail=halted.detail)
         self._require_confirmable(confirm, confirmed_by)
         self._confirm = (frozenset(confirm), confirmed_by)

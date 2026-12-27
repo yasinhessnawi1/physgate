@@ -14,6 +14,7 @@ that halted for anything else.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -44,11 +45,16 @@ from test_a_session_taken_up_after_its_end_finds_again_what_its_end_showed_besid
 )
 
 from physgate.hooks.sentinel import JOURNAL_CHANGED, NODE_MISMATCH
+from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator.dispatch import ClaudeDispatcher
 from physgate.orchestrator.events import read_events
 from physgate.orchestrator.exceptions import InvocationError, RunStateError
 from physgate.orchestrator.incident import record_resolution
 from physgate.orchestrator.replay import replay
+from physgate.orchestrator.session_watch import SessionWatch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
+from hook_helpers import make_store  # noqa: E402
 
 CAUSE = "foreign_journal_line"
 CANARY = "held-out canary"
@@ -68,11 +74,25 @@ def _held(rig: Rig) -> None:
     before = len(rig.dispatcher.requests)
     loop = rig.open()
     try:
-        with pytest.raises(RunStateError, match="halted for incident"):
+        with pytest.raises(RunStateError, match="halted for incident") as refused:
             loop.resume()
     finally:
         loop.close()
     assert len(rig.dispatcher.requests) == before
+    # The words say what is so for this incident, whatever stands beside it: nothing lifts it.
+    assert "that halt is final: no command lifts" in str(refused.value)
+    assert "start a new run from the plan" in str(refused.value)
+    assert "before any resume" not in str(refused.value)
+    _no_command_resolves(rig.run_dir)
+
+
+def _no_command_resolves(run_dir: Path) -> None:
+    before = (run_dir / "events.jsonl").read_bytes()
+    with pytest.raises(RunStateError, match="is resolved here"):
+        record_resolution(
+            run_dir, by="a", reason="b", confirm=lambda _q: "yes", notice=lambda _t: None
+        )
+    assert (run_dir / "events.jsonl").read_bytes() == before
 
 
 # --- the loop: an incident, never a retry --------------------------------------------------------
@@ -107,10 +127,7 @@ def test_the_sentence_a_person_reads_says_what_was_found_and_what_to_do_and_blam
     assert "start a new run from the plan" in said
     # It names no command, since none resolves this incident: the one there is refuses it.
     assert "incident resolve" not in said
-    with pytest.raises(RunStateError, match="is resolved here"):
-        record_resolution(
-            tmp_path, by="a", reason="b", confirm=lambda _q: "yes", notice=lambda _t: None
-        )
+    _no_command_resolves(tmp_path)
 
 
 def test_a_sentinel_that_halted_for_anything_else_is_retried_as_before(tmp_path: Path) -> None:
@@ -319,6 +336,50 @@ def test_a_session_whose_orchestrator_died_is_read_for_it_at_the_resume(
     assert _settle((session.flags / "session-end-ran").exists, 20.0)
     (left,) = _resumed(session, dispatcher).stop_leftovers()
     assert left.journal_rewritten is found
+
+
+def _halted_on_a_node(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> tuple[Session, ClaudeDispatcher]:
+    """A session whose own last check halts for a node file, and which no watch stops before."""
+    session = Session(tmp_path, mode, pause=0.0, wall_clock_s=60.0)
+    make_store(session.store_root)
+    monkeypatch.setattr(SessionWatch, "__call__", lambda _self: None)
+    return session, session.dispatcher(monkeypatch)
+
+
+def test_a_journal_rewritten_after_another_halt_is_never_committed_and_is_found_at_the_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop judges that other halt by itself, so its session would be taken as completed."""
+    session, dispatcher = _halted_on_a_node(tmp_path, monkeypatch, "node then journal")
+    with pytest.raises(InvocationError, match="no git call follows"):
+        dispatcher.run(session.request(), session.spawned)
+    assert session.at_first_git is None
+    (left,) = _resumed(session, dispatcher).stop_leftovers()
+    assert left.journal_rewritten
+
+
+def test_a_journal_that_grew_after_another_halt_is_judged_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, dispatcher = _halted_on_a_node(tmp_path, monkeypatch, "node then growth")
+    report = dispatcher.run(session.request(), session.spawned)
+    assert not report.journal_rewritten and report.node_files_halted
+    assert report.end.outcome == "completed" and report.attempt_commit is not None
+
+
+def test_a_session_refused_for_a_rewritten_journal_is_not_committed_where_only_that_is_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The finding's own line is missing, and the journal holds again what it held."""
+    session = _session(tmp_path, "refused for the journal")
+    report = session.dispatcher(monkeypatch).run(session.request(), session.spawned)
+    log = session.run.run_dir / "sessions" / report.session_id / "state" / LOG_NAME
+    assert "journal changed" not in log.read_text()
+    assert report.journal_rewritten
+    assert report.attempt_commit is None and session.at_first_git is None
+    assert (report.end.outcome, report.end.cause) == ("infrastructure", "sentinel_lockout")
 
 
 NAMED = {"hook": "sentinel", "session": "s-1", "decision": "journal changed"}

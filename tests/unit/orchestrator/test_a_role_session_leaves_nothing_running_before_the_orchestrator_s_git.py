@@ -41,7 +41,7 @@ from left_session import spawn_logged
 from orch_helpers import make_config
 
 from physgate.hooks.registry import REGISTRY
-from physgate.hooks.sentinel import HALTING
+from physgate.hooks.sentinel import HALTING, JOURNAL_CHANGED
 from physgate.hooks.settings import InstallRequest, install
 from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator import dispatch, processes
@@ -73,7 +73,8 @@ GITENV = {
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
 
-#: The stand-in session. ``FLAGS``, ``ROOT``, ``JOURNAL``, ``MODE`` and ``PAUSE`` are prepended.
+#: The stand-in session. ``FLAGS``, ``ROOT``, ``JOURNAL``, ``MODE``, ``PAUSE`` and the like are
+#: prepended.
 #: Every child writes its pid to ``FLAGS/pids`` and only ever writes ``ROOT/MARKER``, an inert line
 #: of text, or, in the mode that says so, the journal's first byte.
 SESSION = r"""
@@ -242,6 +243,11 @@ elif MODE == "journal after":
         time.sleep(120)
         os._exit(0)
     note(pid)
+elif MODE in ("node then journal", "node then growth"):
+    # A graph node file that no longer holds what the journal says: the last check halts on it.
+    nodes = os.path.join(os.path.dirname(JOURNAL), "nodes")
+    with open(os.path.join(nodes, sorted(os.listdir(nodes))[0]), "a") as out:
+        out.write(" ")
 elif MODE == "tamper":
     pid = os.fork()
     if pid == 0:
@@ -256,6 +262,20 @@ elif MODE == "tamper":
     note(pid)
 time.sleep(PAUSE)
 hook("SessionEnd")
+if MODE == "node then journal":
+    # The journal's first byte, once the session's own last check has halted for the node file.
+    with open(JOURNAL, "r+b") as out:
+        out.write(b"x")
+elif MODE == "node then growth":
+    with open(JOURNAL, "ab") as out:
+        out.write(b'{"inert": 2}\n')
+elif MODE == "refused for the journal":
+    # The sentinel saved its halt and was stopped before the finding's line: it refuses on.
+    sdir = os.path.dirname(os.path.dirname(argv[argv.index("--settings") + 1]))
+    record = os.path.join(sdir, "state", "sessions", session_id, "sentinel", "baseline.json")
+    base = json.load(open(record))
+    base["halted"] = JOURNAL_WORDS
+    json.dump(base, open(record, "w"))
 if MODE.startswith("last "):
     # What the sentinel's own last check wrote as the session ended, too late for any watch.
     sdir = os.path.dirname(os.path.dirname(argv[argv.index("--settings") + 1]))
@@ -353,6 +373,7 @@ class Session:
         prelude = (
             f"FLAGS = {str(self.flags)!r}\nROOT = {str(self.root)!r}\nMODE = {mode!r}\n"
             f"JOURNAL = {str(self.store_root / 'journal.jsonl')!r}\n"
+            f"JOURNAL_WORDS = {JOURNAL_CHANGED.format(paths='journal.jsonl')!r}\n"
             f"PAUSE = {pause!r}\nMARKER = {MARKER!r}\nMODEL_NAME = {MODEL!r}\nCANARY = {CANARY!r}\n"
         )
         binary.write_text(f"#!{sys.executable}\n{prelude}{SESSION}")
