@@ -2,8 +2,10 @@
 
 The writer is a convenience and the schema is the authority, so two validators exist. They
 are held together here: on every case below, generated and hand-written, the writer refuses
-exactly when the schema does, except for three questions the writer cannot ask without the
-unit registry, which are listed and asserted as the schema's alone.
+exactly when the schema does, except for the one question it cannot answer without the unit
+registry: whether a unit is known at all. That one is asserted as the schema's alone, and the
+writer's closed lists (the logarithmic units, and what the common units measure) are held to the
+registry name by name, so the writer never refuses a unit the schema takes.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import copy
 import json
 import math
 import random
+import re
 import struct
 from collections.abc import Callable
 from typing import Any
@@ -21,6 +24,7 @@ import pytest
 
 import physgate.series.writer as writer
 from physgate import unit_spelling
+from physgate.gate import units
 from physgate.series import record as schema
 from physgate.series.exceptions import RecordRefusedError
 from physgate.series.record import parse_record
@@ -143,6 +147,24 @@ CASES: dict[str, Callable[[Args], None]] = {
         inputs={f"i{n}": (n, "m") for n in range(schema.MAX_INPUTS + 1)}
     ),
     "no inputs": lambda a: a.update(inputs=None),
+    "a logarithmic trace": lambda a: a["traces"].__setitem__(0, ("gain", "dB", [0, 0, 0])),
+    "a logarithmic unit in a product": lambda a: a["traces"].__setitem__(
+        0, ("slope", "dB/decade", [0, 0, 0])
+    ),
+    "a logarithmic input": lambda a: a.update(inputs={"margin": (6.0, "decibels")}),
+    "a decibarn, which is no decibel": lambda a: a["traces"].__setitem__(0, ("p", "db", [0, 0, 0])),
+    "a time axis in a length": lambda a: a.update(x=("time", "m", [0.0, 0.01, 0.02])),
+    "a time axis in an angle": lambda a: a.update(x=("angle", "rad", [0.0, 0.01, 0.02])),
+    "a time axis in a frequency": lambda a: a.update(x=("time", "Hz", [0.0, 0.01, 0.02])),
+    "a time axis with no dimension": lambda a: a.update(x=("n", "dimensionless", [0, 1, 2])),
+    "a time axis in minutes": lambda a: a.update(x=("time", "minute", [0.0, 0.01, 0.02])),
+    "a time axis in one over hertz": lambda a: a.update(x=("time", "1/Hz", [0.0, 0.01, 0.02])),
+    "a time axis in V*s/V": lambda a: a.update(x=("time", "V*s/V", [0.0, 0.01, 0.02])),
+    "a time axis in a rare time": lambda a: a.update(x=("time", "fortnight", [0.0, 0.01, 0.02])),
+    "a frequency axis in a time": lambda a: a.update(axis="frequency", x=("w", "s", [1, 2, 3])),
+    "a frequency axis in an angle": lambda a: a.update(axis="frequency", x=("w", "deg", [1, 2, 3])),
+    "a frequency axis in rpm": lambda a: a.update(axis="frequency", x=("w", "rpm", [1, 2, 3])),
+    "a frequency axis in deg/s": lambda a: a.update(axis="frequency", x=("w", "deg/s", [1, 2, 3])),
 }
 
 #: What only the unit registry can answer, so only the schema asks it.
@@ -150,8 +172,12 @@ SCHEMA_ALONE: dict[str, Callable[[Args], None]] = {
     "a unit the registry does not know": lambda a: a["traces"].__setitem__(
         0, ("position", "furlong_bogus", [0, 0, 0])
     ),
-    "a logarithmic unit": lambda a: a["traces"].__setitem__(0, ("position", "dB", [0, 0, 0])),
-    "a time axis not in time": lambda a: a.update(x=("time", "m", [0.0, 0.01, 0.02])),
+    "raw sensor counts by a name the registry does not know": lambda a: a["traces"].__setitem__(
+        0, ("raw", "LSB", [0, 0, 0])
+    ),
+    "a time axis in a unit the registry does not know": lambda a: a.update(
+        x=("time", "ticks", [0.0, 0.01, 0.02])
+    ),
 }
 
 
@@ -169,6 +195,102 @@ def test_what_only_the_registry_can_answer_is_left_to_the_schema(case: str) -> N
     args = _with(SCHEMA_ALONE[case])
     assert _writer_says(args) is not None
     assert not _schema_says(args)
+
+
+def _refusal(**changes: Any) -> str:
+    args = copy.deepcopy(_base())
+    args.update(changes)
+    with pytest.raises(SeriesWriterError) as caught:
+        build(args.pop("record_id"), producer=PRODUCER, **args)
+    return str(caught.value)
+
+
+def test_a_decibel_and_a_wrong_axis_are_refused_in_words_that_say_what_to_write() -> None:
+    zeros = [0.0, 0.0, 0.0]
+    said = _refusal(traces=[("loop_magnitude", "dB", zeros)])
+    assert "'dB'" in said and "logarithmic" in said and "plain ratio (dimensionless)" in said
+    said = _refusal(x=("angle", "rad", [0.0, 1.0, 2.0]))
+    assert "a time axis is in a time (s, ms), and 'rad' is not" in said
+    said = _refusal(axis="frequency", x=("w", "ms", [1.0, 2.0, 3.0]))
+    assert "a frequency axis is in a reciprocal time (rad/s, Hz), and 'ms' is not" in said
+
+
+def _parses_as_logarithmic(unit: str) -> bool:
+    try:
+        units.parse(1, unit)
+    except units.UnitRefusedError as exc:
+        return "is logarithmic" in str(exc)
+    return False
+
+
+def test_the_writer_s_logarithmic_units_are_exactly_the_registry_s() -> None:
+    named = {
+        name
+        for name, definition in units.UREG._units.items()  # noqa: SLF001 - no public view
+        if definition.converter is not None and definition.converter.is_logarithmic
+    }
+    assert len(named) >= 10, "the registry's logarithmic units were not found"
+    # The registry reads a plural s on any name.
+    known = {n + s for n in named for s in ("", "s") if _parses_as_logarithmic(n + s)}
+    assert set(writer.LOGARITHMIC_UNITS) == known
+
+
+def test_two_names_of_one_logarithmic_unit_cancel_where_the_registry_cancels_them() -> None:
+    names = sorted(writer.LOGARITHMIC_UNITS)
+    seen: set[bool] = set()
+    for above in names:
+        for below in names:
+            for axis, unit in (
+                (None, f"{above}/{below}"),
+                (None, f"{above}**2/{below}"),
+                ("time", f"s*{above}/{below}"),
+                ("frequency", f"Hz*{above}/{below}"),
+            ):
+                args = copy.deepcopy(_base())
+                if axis is None:
+                    args["traces"][0] = ("ratio", unit, [0.0, 0.0, 0.0])
+                else:
+                    args.update(axis=axis, x=("x", unit, [1.0, 2.0, 3.0]))
+                writes, takes = _writer_says(args) is not None, _schema_says(args)
+                assert writes == takes, f"{unit!r}: writer {writes}, schema {takes}"
+                seen.add(takes)
+    assert seen == {True, False}
+
+
+def test_what_the_writer_says_a_common_unit_measures_is_what_the_registry_says() -> None:
+    base = ("[mass]", "[length]", "[time]", "[current]", "[temperature]")
+    assert len(writer.UNIT_DIMENSIONS) >= 60
+    for unit, powers in writer.UNIT_DIMENSIONS.items():
+        says = {name: power for name, power in zip(base, powers, strict=True) if power}
+        assert dict(units.parse(1, unit).dimensionality) == says, unit
+
+
+@pytest.mark.parametrize("axis", ["time", "frequency"])
+def test_the_writer_refuses_no_generated_unit_the_schema_takes_and_every_known_wrong_one(
+    axis: str,
+) -> None:
+    rng = random.Random(27122026)
+    common = sorted(writer.UNIT_DIMENSIONS)
+    others = ["LSB", "fortnight", "kilohertz", "degF", "dB", "Np", "db", "ticks", "inch"]
+    others += ["decibel", "dBs", "neper"]
+    seen: set[tuple[bool, bool]] = set()
+    for _ in range(1500):
+        # Mostly times and angles, or an axis that holds would be too rare to prove anything.
+        near = ["s", "ms", "Hz", "rad", "min", "rpm"]
+        pool = rng.choice([near, common, common + others * 4])
+        unit = rng.choice(["", "", "1/"]) + rng.choice(pool)
+        for _ in range(rng.randint(0, 2)):
+            unit += rng.choice(["*", "/", " / "]) + rng.choice(pool)
+            unit += rng.choice(["", "", "**2", "^-1", "**-2"])
+        args = copy.deepcopy(_base())
+        args.update(axis=axis, x=("x", unit, [1.0, 2.0, 3.0]))
+        writes, takes = _writer_says(args) is not None, _schema_says(args)
+        assert writes or not takes, f"the writer refuses {unit!r}, and the schema takes it"
+        named = set(re.findall(r"[A-Za-z_\u00b5\u03bc\u03a9]+", unit))
+        if named <= set(common):
+            assert writes == takes, f"{unit!r}: writer {writes}, schema {takes}"
+        seen.add((writes, takes))
+    assert seen == {(True, True), (False, False), (True, False)}
 
 
 def test_generated_records_are_written_and_read_back_exactly() -> None:

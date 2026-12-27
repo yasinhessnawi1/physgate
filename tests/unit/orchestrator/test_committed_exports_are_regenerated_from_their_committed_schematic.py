@@ -393,6 +393,25 @@ def test_exports_committed_without_their_schematic_are_refused(tmp_path: Path) -
     assert runs.calls == []
 
 
+@pytest.mark.parametrize("kind", [".CSV", ".Csv", ".NET", ".ERC.JSON"])
+@pytest.mark.parametrize("beside", ["alone", "beside an honest set"])
+def test_an_export_whose_suffix_is_in_another_case_and_has_no_source_is_refused_by_its_own_name(
+    tmp_path: Path, kind: str, beside: str
+) -> None:
+    """The kind of an export is read whatever its case, so such a file is an export of no source.
+
+    The refusal names the file as it is committed: the lower-case name a recipe would write is
+    not in the commit.
+    """
+    honest = made(SOUND)
+    data = honest[f"{MODULE}/exports/board{kind.lower()}"]
+    files = {**(honest if beside != "alone" else {}), f"{MODULE}/exports/bom{kind}": data}
+    found, runs = check_never_raising(tmp_path, files)
+    reason = refused(found, f"{MODULE}/exports/bom{kind}")
+    assert "has no source bom.kicad_sch in the module" in reason
+    assert runs.calls == []
+
+
 def test_exports_whose_schematic_is_removed_are_refused(tmp_path: Path) -> None:
     start = made(SOUND)
     found, _ = check(tmp_path, {f"{MODULE}/board.kicad_sch": b"<removed>"}, start=start)

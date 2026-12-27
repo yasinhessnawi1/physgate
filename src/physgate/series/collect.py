@@ -7,8 +7,11 @@ outbox is taken out of the worktree:
 - a valid record whose code the attempt will commit is **copied** into
   ``<run>/series/<subtask>/<attempt>/<session>/`` and sealed;
 - anything else is moved aside, refused with its reason or discarded, and listed;
-- the outbox is left empty, so git never carries a record: the review packet issues the diff
-  in parts of at most 20,000 bytes and refuses a longer line, which one columnar record is.
+- a directory in it, or the outbox itself, from which the permissions were taken is given its
+  owner's back and moved like the rest; what still cannot be moved is refused where it is;
+- the outbox is otherwise left empty, so git never carries a record: the review packet issues
+  the diff in parts of at most 20,000 bytes and refuses a longer line, which one columnar record
+  is.
 
 **What makes a record sealable**, beyond the record format itself:
 
@@ -68,6 +71,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 import physgate.series.writer as writer
 from physgate.orchestrator.trajectory import Seal, seal
@@ -263,15 +267,57 @@ def _free_name(directory: int, name: str) -> str:
         candidate = f"{name}.{n}"
 
 
-def _move_aside(fd: int, name: str, into: _Place) -> None:
+def _give_back_permissions(fd: int, name: str) -> None:
+    """Give the owner's permissions back to a directory ``name`` in ``fd``, never through a link.
+
+    The system does not move a directory its owner cannot write into, and one moved without them
+    could not be read where it is kept. Anything but such a directory is left as it is.
+    """
+    found = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    if not stat.S_ISDIR(found.st_mode) or found.st_mode & stat.S_IRWXU == stat.S_IRWXU:
+        return
+    mode = stat.S_IMODE(found.st_mode) | stat.S_IRWXU
+    if os.chmod in os.supports_follow_symlinks:
+        os.chmod(name, mode, dir_fd=fd, follow_symlinks=False)
+        return
+    # Linux's own call cannot leave a link alone; a path-only descriptor of the directory can.
+    held = os.open(name, getattr(os, "O_PATH", 0) | _DIRECTORY_FLAGS, dir_fd=fd)
+    try:
+        os.chmod(f"/proc/self/fd/{held}", mode)
+    finally:
+        os.close(held)
+
+
+def _move_aside(fd: int, name: str, into: _Place) -> str | None:
+    """Move ``name`` out of ``fd`` into ``into``; the system's words where it does not let it go.
+
+    A session can take the permissions from a directory it made: its owner's are given back
+    first. What cannot be moved even so stays where it is, for the caller to refuse.
+
+    Raises:
+        OSError: the fault is the run directory's own, not what a session left.
+    """
     destination = into.open()
     try:
-        os.rename(name, _free_name(destination, name), src_dir_fd=fd, dst_dir_fd=destination)
+        try:
+            _give_back_permissions(fd, name)
+            target = _free_name(destination, name)
+            os.rename(name, target, src_dir_fd=fd, dst_dir_fd=destination)
+        except PermissionError as exc:
+            if not os.access(".", os.W_OK | os.X_OK, dir_fd=destination):
+                raise
+            return exc.strerror or "permission denied"
+        return None
     finally:
         os.close(destination)
 
 
-def _move_outbox_aside(worktree: Path, into: _Place) -> str:
+#: What became of an outbox that could not be read: moved aside whole, still where it was, or
+#: never reached, so that nobody knows what it holds.
+_Fate = Literal["moved", "stayed", "not reached"]
+
+
+def _move_outbox_aside(worktree: Path, into: _Place) -> tuple[_Fate, str]:
     """Move the outbox itself, never followed, when it cannot be opened as a directory.
 
     Only from a parent that is a real directory of the worktree: when the parent is itself a
@@ -279,18 +325,47 @@ def _move_outbox_aside(worktree: Path, into: _Place) -> str:
     The link then stays, and the change check refuses an attempt whose commit holds a link.
 
     Returns:
-        What was done, for the reason the session's end records.
+        What became of it, and what was done in words, for the reason the session's end records.
     """
     base = Path(os.path.realpath(worktree))
     try:
         parent = _open_chain(base, OUTBOX.parent.parts)
-    except OSError:
-        return "nothing was collected or moved, since its directory is reached through a link"
+    except OSError as exc:
+        why = (
+            "is reached through a link"
+            if exc.errno in _NOT_A_DIRECTORY
+            else f"cannot be opened ({exc.strerror})"
+        )
+        return "not reached", f"nothing was collected or moved, since its directory {why}"
     try:
-        _move_aside(parent, OUTBOX.name, into)
+        kept = _move_aside(parent, OUTBOX.name, into)
     finally:
         os.close(parent)
-    return "it was moved aside, not followed"
+    if kept is not None:
+        return "stayed", f"it could not be moved aside ({kept}), so it stays where it is"
+    return "moved", "it was moved aside, not followed"
+
+
+#: What an entry an earlier session left is listed with, one that could not be moved, and an
+#: outbox that was never reached. By the last two :func:`collect` knows that the outbox may hold
+#: what is not this session's: a session can put what a link led to in the link's place.
+_LEFT_BEFORE = "left in the outbox before this session began"
+_LEFT_AND_STAYED = f"{_LEFT_BEFORE}, and it could not be moved"
+_NOT_LOOKED_INTO = "could not be looked into before this session began"
+
+
+def _entries(fd: int) -> list[str]:
+    """The names in the open outbox, if what is found there can be read and moved out.
+
+    Raises:
+        _RefusedError: the outbox holds something, and its owner's permission to write or to
+            look into it was taken away.
+    """
+    names = sorted(os.listdir(fd))
+    if names and os.fstat(fd).st_mode & stat.S_IRWXU != stat.S_IRWXU:
+        msg = "the permissions to write or look into the outbox were taken away"
+        raise _RefusedError(msg)
+    return names
 
 
 def empty_outbox(worktree: Path, run_dir: Path, session_id: str) -> tuple[SetAside, ...]:
@@ -302,20 +377,31 @@ def empty_outbox(worktree: Path, run_dir: Path, session_id: str) -> tuple[SetAsi
     record_path(run_dir, "s", 1, session_id, "x")  # the session id, held to its pattern
     into = _Place(Path(os.path.realpath(run_dir)), (SERIES_DIR, DISCARDED_DIR, session_id))
     listing = _Listing()
+    fd: int | None = None
     try:
         fd = _open_outbox(worktree)
+        if fd is None:
+            return ()
+        moved = [(name, _move_aside(fd, name, into)) for name in _entries(fd)]
     except _RefusedError as exc:
-        done = _move_outbox_aside(worktree, into)
-        listing.add(str(OUTBOX), f"{exc}; {done}")
+        fate, done = _move_outbox_aside(worktree, into)
+        said = {
+            "moved": "",
+            "stayed": f"{_LEFT_AND_STAYED}: ",
+            "not reached": f"{_NOT_LOOKED_INTO}: ",
+        }
+        listing.add(str(OUTBOX), f"{said[fate]}{exc}; {done}")
         return listing.done()
-    if fd is None:
-        return ()
-    try:
-        for name in sorted(os.listdir(fd)):
-            _move_aside(fd, name, into)
-            listing.add(name, "left in the outbox before this session began")
     finally:
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
+    # What stayed first: the list is bounded, and the session's end must see that something did.
+    for name, kept in moved:
+        if kept is not None:
+            listing.add(name, f"{_LEFT_AND_STAYED} ({kept}), so it stays in the outbox")
+    for name, kept in moved:
+        if kept is None:
+            listing.add(name, _LEFT_BEFORE)
     return listing.done()
 
 
@@ -668,7 +754,11 @@ def _provenance(
 
 
 def _read_entry(fd: int, name: str) -> bytes:
-    found = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    try:
+        found = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except PermissionError as exc:
+        msg = f"cannot be looked at ({exc.strerror})"
+        raise _RefusedError(msg) from None
     if not stat.S_ISREG(found.st_mode):
         msg = "not a regular file"
         raise _RefusedError(msg)
@@ -712,6 +802,25 @@ def _write_sealed(into: _Place, name: str, data: bytes) -> None:
         os.close(directory)
 
 
+def _take_out(fd: int, name: str, sealed_at: _Place) -> None:
+    """Remove a record just sealed from the outbox, or its sealed copy where it stays there.
+
+    Raises:
+        _RefusedError: the system does not let the record go, so it is not sealed.
+    """
+    try:
+        os.unlink(name, dir_fd=fd)
+    except PermissionError as exc:
+        directory = sealed_at.open()
+        try:
+            os.unlink(name, dir_fd=directory)
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+        msg = f"could not be taken out of the outbox ({exc.strerror}), so it is not sealed"
+        raise _RefusedError(msg) from None
+
+
 def collect(
     worktree: Path,
     *,
@@ -728,9 +837,11 @@ def collect(
     """Take every entry out of the outbox: seal what holds, set the rest aside, list both.
 
     ``discarded_before`` is what was moved aside before the session began; it heads the
-    discarded list, under the same bound. ``writable_roots`` are the places the session can
-    write besides its worktree (its home and temporary directories); by default the
-    machine's temporary directories. Code a record names from outside the worktree is
+    discarded list, under the same bound. Where something in it could not be moved, or the outbox
+    could not be looked into then, what the outbox holds may be an earlier session's, and none of
+    it is sealed. ``writable_roots`` are
+    the places the session can write besides its worktree (its home and temporary directories);
+    by default the machine's temporary directories. Code a record names from outside the worktree is
     admitted only from outside all of them.
 
     Raises:
@@ -753,23 +864,40 @@ def collect(
         discarded.add(earlier.name, earlier.reason)
     # A cache of the writer is not removed here: the session's end clearing records it by its
     # digest, as any other bytecode, and it marks every record of the session not vouched for.
-    try:
-        fd = _open_outbox(worktree)
-    except _RefusedError as exc:
-        done = _move_outbox_aside(worktree, refused_at)
-        refused.add(str(OUTBOX), f"{exc}; {done}")
-        return SessionSeries(refused=refused.done(), discarded=discarded.done())
-    if fd is None:
-        return SessionSeries(discarded=discarded.done())
+    not_its_own: str | None = None
+    if any(earlier.reason.startswith(_LEFT_AND_STAYED) for earlier in discarded_before):
+        not_its_own = "something an earlier session left could not be moved out of the outbox"
+    elif any(earlier.reason.startswith(_NOT_LOOKED_INTO) for earlier in discarded_before):
+        not_its_own = f"the outbox {_NOT_LOOKED_INTO}"
+
+    def set_aside(
+        fd: int, name: str, place: _Place, into: _Listing, reason: str, held: Seal | None = None
+    ) -> None:
+        kept = _move_aside(fd, name, place)
+        if kept is None:
+            into.add(name, reason, held)
+        else:
+            # What is still in the worktree is refused, whatever it would have been listed as.
+            refused.add(
+                name, f"{reason[:300]}; it cannot be moved ({kept}), so it stays in the outbox"
+            )
+
     records: list[SealedRecord] = []
     total = 0
+    fd: int | None = None
     try:
-        for name in sorted(os.listdir(fd)):
+        fd = _open_outbox(worktree)
+        if fd is None:
+            return SessionSeries(discarded=discarded.done())
+        for name in _entries(fd):
             if name.startswith(".") and name.endswith(".tmp"):
-                _move_aside(fd, name, discarded_at)
-                discarded.add(name, "a writer's temporary file, never renamed into place")
+                why = "a writer's temporary file, never renamed into place"
+                set_aside(fd, name, discarded_at, discarded, why)
                 continue
             try:
+                if not_its_own is not None:
+                    msg = f"{not_its_own}, so nothing in it is known to be this session's"
+                    raise _RefusedError(msg)
                 if not _RECORD_FILE.fullmatch(name):
                     msg = "not a record's name (<id>.json, the id in lower case)"
                     raise _RefusedError(msg)
@@ -790,16 +918,14 @@ def collect(
                     )
                     raise _RefusedError(msg)
                 found = _provenance(record, base, module, object_format, roots, tool_environment)
+                _write_sealed(sealed_at, name, data)
+                _take_out(fd, name, sealed_at)
             except _RefusedError as exc:
-                _move_aside(fd, name, refused_at)
-                refused.add(name, str(exc))
+                set_aside(fd, name, refused_at, refused, str(exc))
                 continue
             except _SupersededError as exc:
-                _move_aside(fd, name, discarded_at)
-                discarded.add(name, str(exc), seal(data))
+                set_aside(fd, name, discarded_at, discarded, str(exc), seal(data))
                 continue
-            _write_sealed(sealed_at, name, data)
-            os.unlink(name, dir_fd=fd)
             total += len(data)
             sealed = seal(data)
             records.append(
@@ -814,6 +940,11 @@ def collect(
                     environment=found.environment,
                 )
             )
+    except _RefusedError as exc:
+        # Raised before any entry was read: the outbox as a whole is not one to read.
+        _, done = _move_outbox_aside(worktree, refused_at)
+        refused.add(str(OUTBOX), f"{exc}; {done}")
     finally:
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
     return SessionSeries(records=tuple(records), refused=refused.done(), discarded=discarded.done())

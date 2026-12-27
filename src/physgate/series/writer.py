@@ -8,8 +8,11 @@ else, and a test holds it to that.
 **It is a convenience, not the authority.** When the session ends, the orchestrator reads
 every record from the session's outbox and validates it against the record schema; that
 check decides. This file only spares a role the refusal: it writes the format exactly, and
-refuses early what the schema would refuse, except that whether a unit is one the physics
-gate's registry knows is the schema's question alone.
+refuses early what the schema would refuse, with one exception. Whether a unit is one the
+physics gate's registry knows is the schema's question alone, and so is what an axis in a unit
+this file has no entry for measures. A record written here in a unit the registry does not know
+(``LSB``, ``ticks``) is refused when the session ends, and the attempt with it, and it cannot be
+taken back: write raw counts in ``count`` and a plain number in ``dimensionless``.
 
 **What it records about the code.** The record names the script that ran (the program's
 ``__main__``) and every file of code the process had loaded from outside the interpreter's
@@ -111,6 +114,51 @@ ENVIRONMENT_VARIABLE = "PHYSGATE_SERIES_ENVIRONMENT"
 _NAME = re.compile(NAME_PATTERN)
 _UNIT = re.compile(UNIT_GRAMMAR_PATTERN)
 
+#: Every name the registry reads as a logarithmic unit, plurals included, by the unit it names: a
+#: test holds the names equal to the registry's. The case counts: ``db`` is a decibarn there.
+LOGARITHMIC_UNITS = {
+    name + plural: names[0]
+    for names in (
+        ("dB", "decibel"),
+        ("dBm", "decibelmilliwatt"),
+        ("dBu", "decibelmicrowatt"),
+        ("dBW", "decibelwatt"),
+        ("Np", "neper"),
+        ("decade",),
+        ("oct", "octave"),
+    )
+    for name in names
+    for plural in ("", "s")
+}
+
+
+def _dimensions() -> dict[str, tuple[int, int, int, int, int]]:
+    table = {
+        (0, 0, 1, 0, 0): "s sec second seconds ms millisecond milliseconds us \u00b5s \u03bcs "
+        "microsecond microseconds ns nanosecond nanoseconds min minute minutes h hr hour hours "
+        "d day days",
+        (0, 0, -1, 0, 0): "Hz hertz mHz kHz MHz GHz rpm",
+        (0, 0, 0, 0, 0): "dimensionless rad radian radians mrad deg degree degrees revolution "
+        "revolutions turn turns cycle cycles count counts percent",
+        (0, 1, 0, 0, 0): "m meter meters metre metres mm millimeter millimeters cm km um "
+        "\u00b5m \u03bcm",
+        (1, 0, 0, 0, 0): "kg kilogram g gram grams",
+        (0, 0, 0, 1, 0): "A ampere amperes amp mA",
+        (0, 0, 0, 0, 1): "K kelvin degC",
+        (1, 1, -2, 0, 0): "N newton newtons",
+        (1, 2, -2, 0, 0): "J joule joules",
+        (1, 2, -3, 0, 0): "W watt watts",
+        (1, 2, -3, -1, 0): "V volt volts mV",
+        (1, 2, -3, -2, 0): "ohm \u03a9",
+        (1, -1, -2, 0, 0): "Pa",
+    }
+    return {name: powers for powers, names in table.items() for name in names.split(" ")}
+
+
+#: What the units a script commonly writes measure, as powers of mass, length, time, current and
+#: temperature: a test holds each to the registry. A unit that is not here is not judged here.
+UNIT_DIMENSIONS = _dimensions()
+
 
 # The spelling a refused unit has in the unit grammar: the end of ``physgate.unit_spelling``,
 # byte for byte (a test holds it), as this file imports nothing from physgate.
@@ -193,6 +241,10 @@ def _spelling_term(tokens: list[str], at: int) -> tuple[dict[str, int], int]:
     return powers, at
 
 
+#: One factor of an accepted spelling: whether it is divided by, its name and its power.
+_SPELT_FACTOR = re.compile(r"(/)?([A-Za-z_\u00b5\u03bc\u03a9]+)(?:\*\*([0-9]+))?")
+
+
 class SeriesWriterError(ValueError):
     """The record cannot be written as given; the message says why."""
 
@@ -230,7 +282,53 @@ def _unit(value: object, what: str) -> str:
             "characters" + ("" if spelling is None else f"; write it as {spelling}")
         )
         raise SeriesWriterError(msg)
+    logarithmic: dict[str, int] = {}
+    for name, power in _unit_powers(value):
+        if name in LOGARITHMIC_UNITS:
+            # Two names of one unit cancel, as they do in the registry.
+            unit = LOGARITHMIC_UNITS[name]
+            logarithmic[unit] = logarithmic.get(unit, 0) + power
+    if any(logarithmic.values()):
+        msg = (
+            f"{what} has the unit {value!r}, which is logarithmic, and no conversion of one is "
+            "right for both an amplitude and a power: write the magnitude as a plain ratio "
+            "(dimensionless)"
+        )
+        raise SeriesWriterError(msg)
     return value
+
+
+def _unit_powers(unit: str) -> list[tuple[str, int]]:
+    """Each unit named in ``unit`` with its power, one that cancels left out.
+
+    Empty for a unit whose accepted spelling is too long: the schema alone judges it.
+    """
+    found = _SPELT_FACTOR.findall(accepted_spelling(unit, 64) or "")
+    return [(name, int(power or 1) * (-1 if below else 1)) for below, name, power in found]
+
+
+def _require_axis_unit(axis: str, unit: str) -> None:
+    """Refuse an x unit known to measure something else than ``axis`` does.
+
+    Only where every unit it names is in :data:`UNIT_DIMENSIONS`; any other is the schema's to
+    judge, so no unit the schema would take is refused here.
+
+    Raises:
+        SeriesWriterError: the unit is no time on a time axis, or no reciprocal time on a
+            frequency axis.
+    """
+    powers = [0, 0, 0, 0, 0]
+    if accepted_spelling(unit, 64) is None:
+        return
+    for name, power in _unit_powers(unit):
+        if name not in UNIT_DIMENSIONS:
+            return
+        for n, dimension in enumerate(UNIT_DIMENSIONS[name]):
+            powers[n] += power * dimension
+    if powers != [0, 0, 1 if axis == "time" else -1, 0, 0]:
+        what = "a time (s, ms)" if axis == "time" else "a reciprocal time (rad/s, Hz)"
+        msg = f"a {axis} axis is in {what}, and {unit!r} is not"
+        raise SeriesWriterError(msg)
 
 
 def _number(value: object, what: str) -> float:
@@ -307,6 +405,7 @@ def build(
     if group is not None:
         _name(group, "the group")
     x_column = _column(x, "the x axis")
+    _require_axis_unit(axis, str(x_column["unit"]))
     x_values: list[float] = x_column["values"]  # type: ignore[assignment]
     for n in range(1, len(x_values)):
         if x_values[n] <= x_values[n - 1]:

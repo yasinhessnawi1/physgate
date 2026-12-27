@@ -542,7 +542,8 @@ def _paired(found: _Set, exports_dir: PurePosixPath) -> ExportRefusal | None:
         )
     wanted = [f"{exports_dir}/{found.stem}{kind}" for kind in derivation.products]
     if not found.sources:
-        first = next(path for path in wanted if path in found.products)
+        # A product's kind is read whatever its case, so none may be spelt as a recipe writes it.
+        first = next((path for path in wanted if path in found.products), found.products[0])
         return ExportRefusal(
             reason=(
                 f"{first} has no source {found.stem}{derivation.source} in the module; exports "

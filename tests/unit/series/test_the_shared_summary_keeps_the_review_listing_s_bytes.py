@@ -133,14 +133,72 @@ def _series(run_dir: Path) -> AttemptSeries:
 def test_the_listing_keeps_every_byte_it_had(tmp_path: Path) -> None:
     written = summary.listing(_series(tmp_path))
     assert written.count(b"\n## ") == len(_records()), "a listing of fewer records proves less"
-    # One paragraph is new since the golden was written: what a record claims about the code
-    # behind it, said once under the count of records. Every other byte is as it was.
+    # Two things are new since the golden was written: what a record claims about the code
+    # behind it, said once under the count of records, and a whole-number input in full where six
+    # figures rounded it. Every other byte is as it was.
     limits = getattr(summary, "LIMITS", None)
     assert limits is not None, "the listing says nowhere what a record claims"
     golden = GOLDEN.read_bytes()
     count = b"\nRecords sealed: 4.\n\n"
     assert golden.count(count) == 1
+    rounded, whole = b"- input seed: 9.22337e+18 ", f"- input seed: {2**63 - 1} ".encode()
+    assert golden.count(rounded) == 1
+    golden = golden.replace(rounded, whole)
     assert written == golden.replace(count, count + limits.encode() + b"\n")
+
+
+def _inputs_of(tmp_path: Path, given: dict[str, Any]) -> list[str]:
+    """The input lines of the listing of one sealed record that took the inputs ``given``."""
+    data = encode(record_dict(inputs=given))
+    sealed = SealedRecord(
+        record_id="step_nominal",
+        sha256=hashlib.sha256(data).hexdigest(),
+        length=len(data),
+        script="modules/control/sim.py",
+        script_sha256=DIGEST,
+        script_blob="0" * 40,
+    )
+    path = SealedEntry(SUBTASK, 1, SESSION, sealed).path(tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(data)
+    held = AttemptRecord(session_id=SESSION, record=sealed)
+    series = AttemptSeries(run_dir=str(tmp_path), subtask_id=SUBTASK, attempt=1, records=(held,))
+    lines = summary.listing(series).decode().splitlines()
+    return [line for line in lines if line.startswith("- input ")]
+
+
+def test_a_whole_number_input_is_never_rounded_and_any_other_is_listed_to_six_figures(
+    tmp_path: Path,
+) -> None:
+    """A seed is an identity: rounded, it is another seed than the script's."""
+    given = {
+        "below": {"value": -20261225, "unit": "dimensionless"},
+        "even": {"value": 1000000.0, "unit": "dimensionless"},
+        "gain": {"value": 1234567.5, "unit": "dimensionless"},
+        "huge": {"value": 1.2345678e300, "unit": "dimensionless"},
+        "limit": {"value": 2.0**53, "unit": "dimensionless"},
+        "n": {"value": 1000000, "unit": "dimensionless"},
+        "nearly": {"value": 2.0**53 - 1, "unit": "dimensionless"},
+        "none": {"value": -0.0, "unit": "dimensionless"},
+        "seed": {"value": 20261225, "unit": "dimensionless"},
+        "seed_as_float": {"value": -20261225.0, "unit": "dimensionless"},
+        "small": {"value": 7, "unit": "dimensionless"},
+        "third": {"value": 1 / 3, "unit": "s"},
+    }
+    assert _inputs_of(tmp_path, given) == [
+        "- input below: -20261225 dimensionless",
+        "- input even: 1e+06 dimensionless",
+        "- input gain: 1.23457e+06 dimensionless",
+        "- input huge: 1.23457e+300 dimensionless",
+        "- input limit: 9.0072e+15 dimensionless",
+        "- input n: 1000000 dimensionless",
+        "- input nearly: 9007199254740991 dimensionless",
+        "- input none: -0 dimensionless",
+        "- input seed: 20261225 dimensionless",
+        "- input seed_as_float: -20261225 dimensionless",
+        "- input small: 7 dimensionless",
+        "- input third: 0.333333 s",
+    ]
 
 
 def test_the_reader_names_its_identifier_patterns_publicly_and_unchanged() -> None:
