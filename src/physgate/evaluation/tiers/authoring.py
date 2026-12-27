@@ -208,9 +208,11 @@ CONTROL_METRIC_MEANINGS: dict[str, str] = {
     "max_real_pole": "the largest real part of a closed-loop pole; the loop is stable when "
     "it is below 0",
     "phase_margin": "the smallest phase margin over every gain crossover, any delay "
-    "included exactly; infinite with no gain crossover",
-    "settling_time": "of the unit step response, to within 2 % of its final value; a "
-    "response that does not settle fails every bound on it",
+    "included exactly; for a loop that is stable when closed, the smallest turn either way "
+    "round to -180 degrees, never below zero; infinite with no gain crossover",
+    "settling_time": "of the unit step response, to within 2 % of its final value, any delay "
+    "included exactly; a response that does not settle fails every bound on it, and so does "
+    "one whose delay is too short to follow (below about 1/5000 of the bound)",
     "steady_state_error": "of the unit step response, |1 - T(0)|",
     "gain_margin_ratio": "the smallest gain margin over every phase crossover, as a ratio",
     "gain_margin_db": "the same gain margin in dB",
