@@ -1,48 +1,54 @@
 """Which versions of a role's tiers have been seen, and whether a measured run may use one.
 
 **The register.** Each role's withheld root (``<store>/<role>/withheld/``) holds the role's one
-register, ``register.jsonl``, and the roots its runs are made under, ``run-roots.jsonl``. Every
-run that names anything under the role's root withholds that root from its sessions, so no
-session of such a run reads either file or writes it, by any tool. A top-level file of the
-store would be withheld by no run: a session's file tool could truncate it.
+register, ``register.jsonl``, and the roots its runs are made under, ``run-roots.jsonl``. Every run
+that names anything under the role's root withholds that root from its sessions, so no session of
+such a run reads either file or writes it, by any tool. A top-level file of the store would be
+withheld by no run: a session's file tool could truncate it.
 
 Both are logs that are only ever appended to, and nothing removes a line: no command unmarks a
-version. Each line carries its place (``n``) and the digest of the line before it (``prev``),
-and a head file beside the log (``<name>.head``) records how many lines the log held after the
-last append and the digest of the last of them. A reader holds the log to both: a line out of
-its place, a broken chain, fewer or more lines than the head records (more: a write cut off
-between the two), or a head with no log (or a log with no head) refuses, so a shortened register
-never reads as one with nothing exposed. Both logs are made empty, with their heads, as a
-version is written (:func:`start_logs`), so once a role holds a version, a log, a head or the
-withheld root that is gone refuses too (``register_missing``): it was removed. Readers take the
-writers' lock shared. **A stated limit:** whoever can write the withheld root can shorten a log
-and write its head again to match; the place is the hold against that. The same holds for the
-kept scans beside the register (``scans/``, below): a result written there under a stream's key
-makes that stream read as the result says, to the register, until a command on its directory
-scans the bytes itself (which never reads a kept result). They are not chained or digested as
-the logs are; the place alone holds them, the same place, which no session of a run on the role
-reads or writes.
+version. Each line carries its place (``n``) and the digest of the line before it (``prev``), and a
+head file beside the log (``<name>.head``) records how many lines the log held after the last
+append and the digest of the last of them. A reader holds the log to both: a line out of its place,
+a broken chain, fewer or more lines than the head records (more: a write cut off between the two),
+or a head with no log (or a log with no head) refuses, so a shortened register never reads as one
+with nothing exposed. Both logs are made empty, with their heads, as a version is written
+(:func:`start_logs`), so once a role holds a version, a log, a head or the withheld root that is
+gone refuses too (``register_missing``): it was removed. The next version is not cut over it either
+(:func:`require_logs`), since the empty logs made for that one would read as a role with nothing
+exposed. Readers take the writers' lock shared. **A stated limit:** whoever can write the withheld
+root can shorten a log and write its head again to match; the place is the hold against that. The
+same holds for the kept scans beside the register (``scans/``, below): a result written there under
+a stream's key makes that stream read as the result says, to the register, until a command on its
+directory scans the bytes itself (which never reads a kept result). They are not chained or
+digested as the logs are; the place alone holds them, the same place, which no session of a run on
+the role reads or writes.
 
 The register's lines name a version by its id and its protected tiers' digests, and a key that
 is a digest (of the incident's run and offset, or of the record's place): never a task id, a
 brief, a canary or an outcome. A hand mark, and a settle, carries the person who made it, why
 and when; a settle also says, for a person, the path of the directory it settles.
 
-- **exposure:** a ``held_out_read`` incident in the event log of a run under one of the role's
-  run roots; a raw-arm record, under the run roots or beneath the withheld root's baseline
-  records, whose ``held_out_seen`` is not false (``null``, nobody looked, on a validation or
-  held-out task found by its brief: an exposure of unknown extent, ``raw_record_unchecked``,
+- **exposure:** a ``held_out_read`` incident in the event log of a run under one of the role's run
+  roots, or that finding in the log's line of a session's findings, where the run stopped before
+  the incident; a stream such a run set aside unscanned (``stream_quarantined``), which marks the
+  versions the run names and no other: nobody looked, so its extent is unknown, and it is shown as
+  ``raw_record_unchecked`` is; a raw-arm record, under the run roots or beneath the withheld root's
+  baseline records, whose ``held_out_seen`` is not false (``null``, nobody looked, on a validation
+  or held-out task found by its brief: an exposure of unknown extent, ``raw_record_unchecked``,
   shown apart); a reviewed decomposition killed before its opening's incident was written, whose
   plan review showed held-out material (:func:`_decomposition_findings`); or a mark made by a
-  person at a terminal. Nothing inside a run directory is
-  entered or parsed (the harness holds no run inside a run); a directory there that looks like
-  a run, and a link to a directory anywhere, leave the root reported as not read whole. Nor is
-  a protected raw trial's session place, beneath the withheld root's baseline records, entered
-  (beside the harness's directory, where the trial's record lies, which is read): the session
-  shaped it, and its stream was scanned into that record. An
-  incident names no root, so the run's held-out digests name the versions it marks: every
-  version of the role whose validation or held-out tier the run recorded. A run or record that
-  names none marks every version of the role.
+  person at a terminal. A run that holds session directories and no line of an event log refuses:
+  what those sessions showed is not known, until a person settles the run. A run root with a run's
+  record at its own top refuses (``run_root_is_a_run``), since every run beneath it would be
+  missed. Nothing inside a run directory is entered or parsed (the harness holds no run inside a
+  run); a directory there that looks like a run, and a link to a directory anywhere, leave the root
+  reported as not read whole. Nor is a protected raw trial's session place, beneath the withheld
+  root's baseline records, entered (beside the harness's directory, where the trial's record lies,
+  which is read): the session shaped it, and its stream was scanned into that record. An incident
+  names no root, so the run's held-out digests name the versions it marks: every version of the
+  role whose validation or held-out tier the run recorded. A run or record that names none marks
+  every version of the role.
 - **a killed decomposition:** a directory beneath a run root (not the root itself) with no run
   configuration that holds a decomposition's parameters record, read and valid: the first thing
   a ``decompose`` writes, which names the target it was given. A parameters record that does not
@@ -121,7 +127,7 @@ from physgate.evaluation.tiers.store import (
     withheld_root,
 )
 from physgate.evaluation.tiers.task import Role, Sha256, Task, canonical_json, parse_task
-from physgate.orchestrator.events import Incident, read_events
+from physgate.orchestrator.events import FindingsRecorded, Incident, read_events
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 from physgate.oslayer.harness_temp import harness_temp_dir
 
@@ -135,6 +141,8 @@ BASELINE_RECORDS = "baseline"
 RAW_RECORD = "raw.json"
 RUN_RECORD = "run.json"
 EVENT_LOG = "events.jsonl"
+#: Where a run keeps one directory for each of its sessions, made after its log's first lines.
+SESSIONS = "sessions"
 #: Where a reviewed decomposition keeps its records beneath its run directory.
 DECOMPOSITION = "decomposition"
 #: The parameters record a ``decompose`` writes first in a run directory, before anything runs.
@@ -202,7 +210,8 @@ class Exposure(_Line):
     held_out: Sha256
     validation: Sha256
     #: ``raw_record_unchecked``: a raw session on a validation or held-out task looked for no
-    #: canary, so whether it showed one cannot be told: an exposure of unknown extent.
+    #: canary, or a run's stream was gone and set aside unscanned, so whether it showed one cannot
+    #: be told: an exposure of unknown extent.
     source: Literal["incident", "raw_record", "raw_record_unchecked", "hand"]
     key: Key
     by: Text | None = None
@@ -482,12 +491,27 @@ def _write_head(dir_fd: int, name: str, total: int, last: str) -> None:
     os.fsync(dir_fd)
 
 
+def require_logs(withheld: Path) -> None:
+    """Refuse where the role holds a version and one of its two logs is gone, or does not read.
+
+    Asked before a version is cut, and before the session that writes its tasks: the cut makes
+    the logs that are not there (:func:`start_logs`), and new ones in place of removed ones would
+    read as a role with nothing exposed and no run roots. A role with no version has lost none.
+
+    Raises:
+        ExposureError: ``register_missing``, or a log refuses as read (:func:`_read_log`).
+    """
+    for name in (REGISTER, RUN_ROOTS):
+        _read_log(withheld, name)
+
+
 def start_logs(withheld: Path) -> None:
     """Make the role's two logs, empty with their heads, where neither file of a pair is there.
 
     Called as a version is written, before it is there, so a role never holds a version without
     its logs, and a log removed later refuses every reader and writer (:func:`_read_log`). A
-    pair that is there is left as it is; one file of a pair alone refuses.
+    pair that is there is left as it is; one file of a pair alone refuses. Whether a pair that is
+    not there was removed is asked before this (:func:`require_logs`).
 
     Raises:
         ExposureError: ``withheld`` is missing or a link, or a pair refuses as read.
@@ -720,10 +744,12 @@ def _walk(root: Path, walk: _Walk, *, required: bool, trials: bool = False) -> N
     neither read nor ignored: its root is
     recorded as not read whole, with its position. A link to a directory is not followed, and
     its root is recorded so too. A ``required`` root that is not there is recorded as missing,
-    never read as empty.
+    never read as empty. A root that is itself a run's directory refuses: nothing beneath a run is
+    entered, so every run beneath that root would be passed over in silence.
 
     Raises:
-        ExposureError: the walk goes past its bounds, or a directory cannot be listed.
+        ExposureError: the walk goes past its bounds, a directory cannot be listed, or ``root``
+            holds a run's configuration at its top (``run_root_is_a_run``).
     """
     stack = [(root, 0)]
     places: list[str] = []
@@ -753,6 +779,13 @@ def _walk(root: Path, walk: _Walk, *, required: bool, trials: bool = False) -> N
             raise _refuse("register_unreadable", msg)
         names = {e.name: e for e in listed}
         is_run = _is_run_record(names.get(RUN_RECORD))
+        if is_run and here == root:
+            msg = (
+                f"the run root {root} holds a run's record at its own top ({RUN_RECORD}), so it "
+                "reads as one run and no run beneath it would be looked at: a person moves that "
+                "run, whole, into a folder of its own beneath the root"
+            )
+            raise _refuse("run_root_is_a_run", msg)
         if is_run:
             walk.runs.append(here)
         # A decomposition cut before its run's configuration (killed, or its start refused once
@@ -960,9 +993,37 @@ def _named_by(digests: Iterable[str], known: Mapping[str, TierSet]) -> frozenset
     return frozenset(found or known)
 
 
+def _has_sessions(run: Path) -> bool:
+    """Whether ``run`` holds a session's directory; a place that cannot be listed is taken to."""
+    try:
+        return bool(os.listdir(run / SESSIONS))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def _named_in(event: object, cause: str) -> bool:
+    """Whether ``event`` is an incident of ``cause``, or a line of findings that names it."""
+    if isinstance(event, Incident):
+        return event.cause == cause
+    return isinstance(event, FindingsRecorded) and any(f.cause == cause for f in event.findings)
+
+
 def _run_findings(
     run: Path, known: Mapping[str, TierSet], settled: frozenset[str]
 ) -> list[Finding]:
+    """The exposures a run's own records hold: its log's, or its round journal's where it has none.
+
+    A held-out read is an incident; or, in a run stopped between the line of a session's findings
+    and their incidents, that line, read only where no such incident is there, so that a run
+    resumed since is not counted twice. A stream set aside unscanned shows nothing either way: it
+    is a finding of unknown extent, only where no read is known, for the versions the run names.
+
+    Raises:
+        ExposureError: a record of the run cannot be read; or it holds session directories and no
+            line of an event log, and is not settled.
+    """
     try:
         config = load_run_config(run / RUN_RECORD)
         log = run / EVENT_LOG
@@ -970,14 +1031,20 @@ def _run_findings(
     except Exception as exc:  # noqa: BLE001 - a run that cannot be read cannot be ruled out
         msg = f"a run under the run roots cannot be read: {type(exc).__name__}"
         raise _refuse("register_unreadable", msg) from exc
+    if not events and _has_sessions(run) and _settle_key(run) not in settled:
+        # The log is there, with its first lines, before any session is: this one was lost.
+        raise _unreadable(
+            "a run under the run roots holds session directories and no line of an event log"
+        )
     marked = _named_by(config.held_out_sha256, known)
-    found = [
-        Finding(_digest(f"incident\0{run}\0{event.seq}".encode()), "incident", marked)
-        for event in events
-        if isinstance(event, Incident) and event.cause == "held_out_read"
-    ]
+
+    def incident(seq: int) -> str:
+        return _digest(f"incident\0{run}\0{seq}".encode())
+
+    read = [event for event in events if _named_in(event, "held_out_read")]
+    found = [event for event in read if isinstance(event, Incident)] or read
     if found:
-        return found
+        return [Finding(incident(event.seq), "incident", marked) for event in found]
     # Started, and killed before its opening's incident: the journal's end line holds it alone.
     try:
         sessions = _journal_exposures(run)
@@ -985,7 +1052,16 @@ def _run_findings(
         if _settle_key(run) not in settled:
             raise
         sessions = ()
-    return [Finding(_review_key(run, session), "incident", marked) for session in sessions]
+    if sessions:
+        return [Finding(_review_key(run, session), "incident", marked) for session in sessions]
+    # Nobody looked at a stream that was gone. The versions the run names and no other: one that
+    # names no protected tier of this role had none of its tasks to show.
+    named = _named_exactly(config.held_out_sha256, known)
+    unseen = [event for event in events if _named_in(event, "stream_quarantined")]
+    unseen = [event for event in unseen if isinstance(event, Incident)] or unseen
+    return [
+        Finding(incident(event.seq), "raw_record_unchecked", named) for event in unseen if named
+    ]
 
 
 def _review_key(directory: Path, session: str) -> str:
@@ -1394,7 +1470,8 @@ def found_exposures(store: Path, role: Role) -> list[Finding]:
 def exposure_sources(store: Path, role: Role) -> dict[str, frozenset[str]]:
     """Each version the register marks exposed, as freshly scanned, and by what; it writes nothing.
 
-    A source of ``raw_record_unchecked`` alone is an exposure of unknown extent: nobody looked.
+    A source of ``raw_record_unchecked`` alone is an exposure of unknown extent: nobody looked,
+    at a raw session's stream or at one a run set aside.
 
     Raises:
         ExposureError: the register, the run roots or what they hold cannot be read whole.
@@ -2029,8 +2106,9 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
             raise _refuse("register_unreadable", msg) from exc
         if _names_version(list(named), digests):
             return "version_has_runs", (
-                f"a run under the role's run roots names the version {said}: its check is made "
-                "before any run on it, never after"
+                f"a run under the role's run roots names the version {said}, whichever version it "
+                "is on: a run withholds every version it was made beside, so it was made after "
+                "this one was written, and a check is made before any such run, never after"
             )
     for path in sorted(set(walk.records)):
         fd = _dir_fd(path.parent)
@@ -2046,8 +2124,9 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
             raise _refuse("register_unreadable", "a raw record cannot be read") from exc
         if isinstance(record, dict) and _names_version(record.get("held_out_sha256"), digests):
             return "version_has_runs", (
-                f"a raw record names the version {said}: its check is made before any trial on "
-                "it, never after"
+                f"a raw record names the version {said}, whichever version it is on: a trial "
+                "withholds every version it was made beside, so it was made after this one was "
+                "written, and a check is made before any such trial, never after"
             )
     return None
 

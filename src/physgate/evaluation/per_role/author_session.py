@@ -106,6 +106,7 @@ from physgate.evaluation.tiers.checks import (
     stream_digest,
     write_check,
 )
+from physgate.evaluation.tiers.exposure import require_logs
 from physgate.evaluation.tiers.manifest import VERSION_NAME, TierSet, read_version
 from physgate.evaluation.tiers.store import (
     AUTHOR_EVIDENCE,
@@ -126,6 +127,7 @@ from physgate.evaluation.tiers.store import (
     spelling_refusal,
     version_dir,
     withheld_refusal,
+    withheld_root,
     work_root,
     write_version,
 )
@@ -911,6 +913,8 @@ def author(plan: AuthoringPlan, setup: RawSetup) -> dict[str, Any]:
             session's watch could not hold it to its cap, its stream showed a held-out
             canary, or the root's canaries grew while it ran or a list can no longer be taken
             whole or has gone (none of its tasks is pooled; ``refused_because`` says which).
+        ExposureError: the role holds a version and its register or run roots are gone
+            (``register_missing``) or do not read, so no version could be cut from the pool.
     """
     require_author_model(setup.model, plan.implementer_model)
     _require_apart(plan, setup)
@@ -921,6 +925,8 @@ def author(plan: AuthoringPlan, setup: RawSetup) -> dict[str, Any]:
     canaries = store_canaries(plan.store)
     _require_looking(canaries, setup)
     _require_clear(plan.store)
+    # The cut asks this again; asked here first, before a session is paid for.
+    require_logs(withheld_root(plan.store, plan.role))
     evidence = author_evidence(plan.store, plan.role)
     pool = pool_dir(plan.store, plan.role)
     record: dict[str, Any] | None = None

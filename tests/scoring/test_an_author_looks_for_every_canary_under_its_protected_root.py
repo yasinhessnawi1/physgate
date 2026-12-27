@@ -211,6 +211,21 @@ def test_a_canary_list_that_cannot_be_taken_whole_refuses_the_session(
     assert session.calls == [], "the session ran"
 
 
+def test_a_role_that_lost_its_register_is_given_no_session_to_pay_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The version cut from what the session wrote would be refused: its register is gone.
+    from physgate.evaluation.tiers.exposure import ExposureError
+
+    (_root(tmp_path) / ("a" * 64)).mkdir()
+    ran = _Ending(_tasks(2), "ended", seen=False)
+    ran.calls.clear()
+    with pytest.raises(ExposureError) as refused:
+        _author(tmp_path, monkeypatch)
+    assert refused.value.context.get("refused_because") == "register_missing"
+    assert ran.calls == [], "the session ran"
+
+
 def test_a_pipe_named_as_a_list_is_refused_without_waiting_for_a_writer(tmp_path: Path) -> None:
     # A pipe no one writes to holds an open that waits forever, here and not in a row of the
     # table above: a look that hangs must fail this row, not outlast the run.

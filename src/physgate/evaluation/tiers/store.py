@@ -887,14 +887,17 @@ def write_version(
             pool is left (``pool_left``), a record is larger than the reader takes
             (``record_too_large``), or what was written cannot be removed or renamed (loudly,
             naming what to remove by hand).
-        ExposureError: the role's register or run roots cannot be made, or refuse as read.
+        ExposureError: the role holds a version and its register or run roots are gone
+            (``register_missing``), or they cannot be made, or refuse as read.
     """
     # The exposure register reads this module; it is reached when a version is written.
-    from physgate.evaluation.tiers.exposure import start_logs
+    from physgate.evaluation.tiers.exposure import require_logs, start_logs
 
     # A version is never written again, so one its own reader would refuse could never be
     # read: refused before anything is written, with the pool left whole.
     _require_readable(PROVENANCE_NAME, provenance)
+    # Before anything is made: logs that were removed are not begun again as empty ones.
+    require_logs(root / WITHHELD)
     make_role_root(root)
     # Before the version is there: a role never holds a version without its two logs, so a log
     # removed later is told from one never written.
