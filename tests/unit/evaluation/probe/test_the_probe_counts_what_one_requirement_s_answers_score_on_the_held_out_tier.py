@@ -6,7 +6,8 @@ scenario every such answer fails is one whose pass needs its requirements togeth
 such answer passes turns on one requirement, whatever it declares. Neither found nor scored is
 counted apart, never as either. It prints counts, never an id, and every probe of a version is one
 measurement of it in the register. It refuses, counting nothing, inside a session, for a version
-the register marks exposed, for a version it does not know, for a register or a tier it cannot
+the register marks exposed, for a version with no blind check on record (which could never be
+checked after it), for a version it does not know, for a register or a tier it cannot
 read whole, for a tier that changed after the version was read, for a task it cannot read, and
 for a task of another role or one its way of answering makes no scenario of. Whatever goes wrong,
 even an error it did not foresee, the command prints one line, no traceback and nothing of a
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from probe_fixtures import FixtureMethod, StandInStore, api, stand_in_store
+from probe_fixtures import FixtureMethod, StandInStore, api, record_check, stand_in_store
 
 from physgate.cli import main
 from physgate.evaluation.tiers.store import withheld_root
@@ -252,6 +253,27 @@ def test_a_version_the_register_marks_exposed_is_not_probed(made: StandInStore) 
     )
     method = FixtureMethod()
     assert _refused(made, method) == "version_exposed"
+    assert method.built == []
+
+
+def test_a_version_with_no_blind_check_is_not_probed(tmp_path: Path) -> None:
+    # The probe is a measurement, and no check may be made once one is on the register: probed
+    # first, the version could never be checked, and so never measured.
+    made = stand_in_store(tmp_path / "unchecked", checked=False)
+    method = FixtureMethod()
+    assert _refused(made, method) == "held_out_unchecked"
+    assert method.built == [], "an answer was built for a version nobody checked"
+    results = api("physgate.evaluation.tiers.exposure.results_refusal")
+    assert results(made.store, "control", made.version) is None, "its check can no longer be made"
+    record_check(made.store, made.version, ())
+    assert _probe(made, method)["measurement"]["count"] == 1
+
+
+def test_a_version_whose_check_record_does_not_read_is_not_probed(made: StandInStore) -> None:
+    record = made.store / "control" / f"{made.version}.check.json"
+    record.write_bytes(record.read_bytes()[:-20])
+    method = FixtureMethod()
+    assert _refused(made, method).startswith("check_record_")
     assert method.built == []
 
 
