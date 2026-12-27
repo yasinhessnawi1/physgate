@@ -65,6 +65,7 @@ OPPOSITE = [
     ("Den overstiger 5 A", "Den skal ikke overstige 5 A"),
     ("Den er 5 kg eller mer", "Den er 5 kg eller mindre"),
     ("Den største strømmen er 5 A", "Den minste strømmen er 5 A"),
+    ("It draws 5 A or more", "It must not draw 5 A or more"),
 ]
 
 
@@ -113,6 +114,23 @@ TWO_WAYS = [
     "It draws more than - 5 A",
     "It draws more than minus 5 A",
     "It is more than 5 A below zero",
+    "More than 5 A isn't ok",
+    "It must not when it is cold draw more than 5 A",
+    "It must not, when it is cold draw more than 5 A",
+    "It mustn't even if it is cold draw more than 5 A",
+    "Den må ikke når den er kald trekke mer enn 5 A",
+    "Stop it drawing more than 5 A",
+    "Stop drawing more than 5 A",
+    "Keep the motor from drawing more than 5 A",
+    "It must refrain from drawing more than 5 A",
+    "It must not fail to draw more than 5 A",
+    "Stay away from more than 5 A",
+    "Keep away from about 5 A or more",
+    "It must not draw... more than 5 A",
+    "It must not draw... 5 A at most",
+    "Avoid a motor that hums or draws more than 5 A",
+    "Stopp den fra å trekke mer enn 5 A",
+    "La være å trekke mer enn 5 A",
 ]
 
 
@@ -122,6 +140,54 @@ def test_words_that_can_be_read_in_two_ways_hold_nothing_and_are_asked_about(mes
         problems = _against(criterion, message)
         assert len(problems) == 1, criterion
         assert "ask the person to say it again: its words around 5 can be read" in problems[0]
+
+
+@pytest.mark.parametrize("bound", ["or more", "or less", "at most", "max", "eller mer"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "It must not hum or draw 5 A {}",
+        "I do not want a motor that draws 5 A {}",
+        "It must not, when cold, draw 5 A {}",
+        "It must not when it is cold draw 5 A {}",
+        "No motor which draws 5 A {} is allowed here",
+        "Avoid drawing 5 A {}",
+        "Avoid a motor that hums or draws 5 A {}",
+    ],
+)
+def test_a_negation_reaches_a_bound_written_after_its_figure_as_one_before_it(
+    message: str, bound: str
+) -> None:
+    said = message.format(bound)
+    for criterion in (f"It draws 5 A {bound}", "It draws at most 5 A", "It draws 5 A"):
+        problems = _against(criterion, said)
+        assert len(problems) == 1, criterion
+        assert "ask the person to say it again: its words around 5 can be read" in problems[0]
+
+
+@pytest.mark.parametrize("figure", ["3 obstacles", "0.5 A"])
+@pytest.mark.parametrize("word", ["avoid", "prevent", "keep away from", "unngå"])
+def test_a_word_that_turns_a_figure_with_no_bound_is_part_of_its_words(
+    word: str, figure: str
+) -> None:
+    said = f"It shall {word} {figure}"
+
+    assert _against(said, said) == ()
+    assert len(_against(said, said.replace(figure[0], "7"))) == 1
+    assert len(_against(f"It shall have {figure}", said)) == 1
+    assert len(_against(said, f"It shall have {figure}")) == 1
+
+
+def test_a_word_that_turns_a_figure_is_one_in_each_of_its_forms() -> None:
+    assert _against("It shall avoid 3 obstacles", "It avoids 3 obstacles") == ()
+    assert _against("It shall avoid 3 obstacles", "Avoiding 3 obstacles is its task") == ()
+    assert len(_against("It shall avoid 3 obstacles", "It prevents 3 obstacles")) == 1
+
+
+def test_a_figure_with_no_bound_is_not_told_to_write_its_bound() -> None:
+    (problem,) = _against("5 A is not allowed", "5 A is not allowed")
+
+    assert "in more than one way: state the figure, in a statement of its own" in problem
 
 
 def test_a_criterion_whose_own_words_can_be_read_in_two_ways_is_refused_for_that() -> None:
@@ -152,6 +218,22 @@ SAME = [
     ("It is 10-20 mm long", "between 10 and 20 mm"),
     ("It carries 4 screws", "It carries 4 screws, M3"),
     ("The gain is at least 2 (6 dB)", "a gain of at least 2 (6 dB)"),
+    ("It is above 5 V", "It is over 5 V"),
+    ("It is > 5 V", "It is above 5 V"),
+    ("It draws at most 5 A", "It draws 5 A at most"),
+    ("It draws 5 A at least", "It draws at least 5 A"),
+    ("It draws 5 A or more", "It must not be loud, and it must draw 5 A or more"),
+    ("It draws at most 5 A", "It should not be noisy, 5 A at most"),
+    ("It draws at most 5 A", "No, it must draw at most 5 A"),
+    ("It must stop within 5 mm", "It must not hum, and it must stop within 5 mm"),
+    ("It stays at least 5 cm away from the wall", "Keep at least 5 cm away from the wall"),
+    ("It stays away from the wall by at least 5 cm", "Keep away from the wall by at least 5 cm"),
+    ("It draws at most 5 A", "It must not hum... It draws at most 5 A"),
+    ("It draws more than 5 A", "It must not hum... It draws more than 5 A"),
+    ("It must stop turning within 5 s", "It must stop turning within 5 s"),
+    ("It must not stall when the load is at most 2 kg",) * 2,
+    ("It shall avoid obstacles and weigh at most 2 kg",) * 2,
+    ("It runs on 7.4 V", "Like criterion 6, 7.4 V"),
 ]
 
 
@@ -201,6 +283,12 @@ def test_a_bound_or_a_unit_is_compared_by_its_words_and_never_translated(
         ("It holds 2 N", "It holds 2 N m"),
         ("It is at 30 degrees", "It is at 30 degrees C"),
         ("It is 5 V", "It is 5 V per cell"),
+        ("It draws 5 A", "It draws 5 A.."),
+        ("It draws 5 A", "It draws 5 A..."),
+        ("It draws 5 A", "It draws ..5 A"),
+        ("It draws 5 A", "It draws, well...5 A"),
+        ("It draws 5 A", "It draws max..5 A"),
+        ("It runs for 7 h", "It meets criteria 2 and 7h"),
     ],
 )
 def test_a_part_of_a_number_or_of_a_unit_is_not_the_person_s_figure(
@@ -319,6 +407,17 @@ def test_a_mark_that_closes_the_person_s_sentence_is_no_part_of_the_unit(said: s
 # ---------------------------------------------------------------------------- what must stand
 
 
+@pytest.mark.parametrize(
+    "words", ["spread over 4 wheels", "mounted under 4 standoffs", "kept inside 2 walls"]
+)
+def test_a_count_after_a_word_that_says_where_needs_no_unit(words: str) -> None:
+    assert brief_problems(_brief(f"The load is {words}", "lamp note, p. 2")) == ()
+    # A decimal still does, and so does a count whose bound is one of size.
+    for held in (words.replace(" 4", " 4.5").replace(" 2", " 2.5"), "at most 4", "4 or more"):
+        problems = brief_problems(_brief(f"The load is {held}", "lamp note, p. 2"))
+        assert len(problems) == 1 and "with no unit of its own" in problems[0], held
+
+
 def test_every_committed_brief_still_passes() -> None:
     found = sorted(BRIEFS.glob("*.md"))
 
@@ -339,6 +438,11 @@ def test_every_committed_brief_still_passes() -> None:
         "- " * 30_000 + "5 A",
         "(" * 30_000 + "5 A",
         "5 A and it is " * 5_000,
+        "5 " + "." * 30_000 + "x",
+        "5 A" + "?" * 30_000 + "x",
+        "5 A" + "." * 30_000 + "x",
+        "stop the " * 7_000 + "5 A",
+        "stop " + "a" * 60_000 + " 5 A",
     ],
 )
 def test_a_text_written_to_be_slow_is_read_at_a_cost_near_its_length(text: str) -> None:

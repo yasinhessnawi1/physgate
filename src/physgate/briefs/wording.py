@@ -11,21 +11,26 @@ thousands set apart by a space, an apostrophe or an underscore (``1 200``), a po
 (``1.1.2``) and a number with its size in words (``2 thousand``). :func:`refused_number` says how
 those that can be mistaken for another number are written instead.
 
-**The words around a figure** (:func:`wordings`). A bound is compared by its words and is never
-translated, so a wording this module does not know can only refuse. The words are plain English
-and plain Norwegian: before the figure (``not more than``, ``below``, ``maximum``, ``ikke mer
-enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and ``≥``), after it (``or
-less``, ``minimum``, ``eller mer``), and in the figure's clause (``the maximum current is``). A
-negation is part of the bound it reaches, however many words stand between: ``must not draw more
-than`` and ``not more than`` are one bound, and ``more than`` is another. The two ends of a range
-are marked as its ends. Where the words can be read in two ways the figure's wording is not clear
-(:attr:`Wording.clear`), and nothing is guessed: a negation in an earlier part of the sentence
-that may or may not reach the bound, two negations, ``rather than``, ``more than 5 A is not
-allowed``, a dash that may be a minus.
+**The words around a figure** (:func:`wordings`). A bound is compared by its words. A few
+spellings are read as one bound (:data:`_ONE_BOUND`): ``maximum``, ``max``, ``maks``, ``høyst``
+and ``≤``; ``minimum``, ``min``, ``minst`` and ``≥``; ``below``, ``under`` and ``<``; ``above``,
+``over`` and ``>``. No other is translated: ``høyst`` is not ``at most``. The words are plain
+English and plain Norwegian: before the figure (``not more than``, ``below``, ``maximum``,
+``ikke mer enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and ``≥``), after it
+(``or less``, ``minimum``, ``eller mer``), and in the figure's clause (``the maximum current
+is``). A negation is part of the bound it reaches, however many words stand between: ``must not
+draw more than`` and ``not more than`` are one bound, and ``more than`` is another. The two ends of
+a range are marked as its ends. Where the words can be read in two ways the figure's wording is
+not clear (:attr:`Wording.clear`), and nothing is guessed: a negation in an earlier part of the
+sentence that may or may not reach the bound, two negations, ``rather than``, ``more than 5 A is not
+allowed``, a dash that may be a minus. A bound after its figure is held to the same rules as one
+before it. A word such as ``avoid`` before a figure with no bound is part of its words, as
+``not`` is: ``avoid 3 obstacles`` is not ``3 obstacles``.
 
 **What it cannot see.** A wording outside these lists ("it tops out at 5 A") is read as no bound,
-and so is one in another sentence than its figure. A word that says the figure is only about
-right ("about", "roughly") is no bound.
+and so is one in another sentence than its figure. A plain figure with no bound is read with the
+negation of its own clause only: in "it must not hum or draw 5 A" it is 5 A. A word that says the
+figure is only about right ("about", "roughly") is no bound.
 """
 
 from __future__ import annotations
@@ -160,14 +165,26 @@ _NEGATION = re.compile(
     r"ikke|ikkje|aldri|uten|utan|ingen|inga|intet|verken|hverken)(?!\w)",
     re.I,
 )
+#: A bound that says a figure is passed.
+_PAST_A_FIGURE = r"(?:\w{1,24}\s+(?:than|enn)|over|above|below|under|beyond)"
 #: Words that turn what follows them in a way no rule here reads.
 _TURNS = re.compile(
     r"(?<!\w)(?:avoid\w*|prevent\w*|forbid\w*|forbidden|prohibit\w*|refus\w*|unless|except\w*|"
     r"instead\s+of|(?:rather|other|else|different)\s+than|hardly|barely|scarcely|unngå\w*|hindre\w*|"
     r"forby\w*|forbudt|unntatt|bortsett|istedenfor|i\s+stedet|(?:heller|annet|andre|"
-    r"annen|annerledes)\s+enn|neppe|knapt)(?!\w)",
+    r"annen|annerledes)\s+enn|neppe|knapt|"
+    # "It must stop within 5 mm" and "keep it from 5 V" are ordinary: only a thing kept from
+    # doing something, and a doing that is stopped above or below a figure, are turned.
+    r"refrain\w*|abstain\w*|disallow\w*|ban(?:s|ned|ning)?|fail(?:s|ed)?\s+to|"
+    r"(?:keep\w{0,3}|kept|stop\w{0,4})\s+(?:\w+\s+){1,4}from\s+(?:ever\s+)?\w+ing|"
+    r"stop\w{0,4}\s+(?:it|them|this|that)\s+(?:ever\s+)?\w+ing|"
+    rf"stop\w{{0,4}}\s+\w+ing\s+{_PAST_A_FIGURE}|"
+    rf"away\s+from\s+(?:\w+\s+){{0,2}}(?:{_PAST_A_FIGURE}|\Z)|"
+    r"la(?:r|tt)?\s+være|avstå\w*|unnlat\w*|nekt\w*|"
+    r"(?:stopp|stans|hold)\w{0,3}\s+(?:\w+\s+){1,4}fra\s+å)(?!\w)",
     re.I,
 )
+_ENDING = re.compile(r"(?:ing|ed|e?s|er?|r)\Z")
 _NOT_ALLOWED = re.compile(
     r"(?<!\w)(?:too\s+\w+|unacceptable|forbidden|prohibited|unsafe|for\s+(?:mye|lite|høyt?|lavt?|stor|"
     r"stort|tungt?)|forbudt|uakseptabelt?|farlig|"
@@ -195,15 +212,30 @@ _JOINS = r"and|but|when|if|while|because|so|og|men|når|hvis|mens|fordi|så"
 #: Joining words an earlier negation is carried over: ``not a lamp that draws more than``.
 _CARRIES = r"or|nor|that|which|where|eller|som|der"
 _PART = re.compile(
-    rf"(?P<soft>[,;:]|(?<!\w)(?:{_JOINS})(?!\w))|(?P<carries>(?<!\w)(?:{_CARRIES})(?!\w))", re.I
+    rf"(?P<soft>[,;:]|\.\.+|(?<!\w)(?:{_JOINS})(?!\w))|(?P<carries>(?<!\w)(?:{_CARRIES})(?!\w))",
+    re.I,
 )
+#: A negation whose verb is still to come where a clause of time or condition breaks in: ``must
+#: not when it is cold draw more than``.
+_UNFINISHED = re.compile(
+    r"(?<!\w)(?:not|never|cannot|\w{1,8}n['\u2019]t|ikke|ikkje|aldri)"
+    r"(?:\s+(?:even|ever|only|engang|selv))?[\s,(]*\Z",
+    re.I,
+)
+_BREAKS_IN = re.compile(r"when|if|while|because|når|hvis|mens|fordi", re.I)
 _CLAUSE_END = re.compile(rf",|\((?![^()]*\))|(?<!\w)(?:{_JOINS}|which|or|eller|som)(?!\w)", re.I)
-_SENTENCE_END = re.compile(r"[.;!?]+[\"\u201d\u00bb)]*(?=\s|\Z)")
+#: Looked for at the start of a run of marks only, so that a long run is read once. Points a small
+#: letter or a number follows are a pause: ``must not draw... more than``.
+_SENTENCE_END = re.compile(r"(?<![.;!?])(?!\.\.+\s+[^\sA-ZÆØÅ])[.;!?]+[\"\u201d\u00bb)]*(?=\s|\Z)")
 #: The point of a shortened word, which ends no sentence.
-_SHORTENED = re.compile(r"(?<!\w)(max|maks|min|ca|approx|appr|incl|inkl|nr|no)\.", re.I)
+_SHORTENED = re.compile(r"(?<!\w)(max|maks|min|ca|approx|appr|incl|inkl|nr|no)\.(?!\.)", re.I)
 _DASH = "-\u2212\u2010-\u2015"
 _PERHAPS_MINUS = re.compile(
     rf"(?:(?:\A|[\s(])[{_DASH}]\s?|(?<!\w)(?:minus|negative|negativt?)\s+)\(?\Z", re.I
+)
+#: Words that say where as often as how much: ``spread over 4 wheels``.
+_PLACE = re.compile(
+    r"above|below|beneath|under|over|beyond|inside|outside|innenfor|utenfor|innen", re.I
 )
 _RANGE = re.compile(
     rf"\s*(?!(?:up|down|opp|ned)\b)[^\s\d,;]{{0,12}}?\s*(?:[{_DASH}]|to|til|\.\.+|\u2026)\s*", re.I
@@ -232,8 +264,8 @@ class Wording(NamedTuple):
     """The words around one figure, read.
 
     ``bound`` is every word that bounds or turns it, in one form, and empty where there is none;
-    ``beside`` whether a bound stands right before or right after it; ``clear`` whether the words
-    can be read in one way only.
+    ``beside`` whether a bound stands right before or right after it, a word that may only say
+    where (``over 4 wheels``) left out; ``clear`` whether the words can be read in one way only.
     """
 
     bound: str
@@ -247,10 +279,9 @@ def _said(bound: str) -> str:
     return next((one for pattern, one in _ONE_BOUND if pattern.fullmatch(words)), words)
 
 
-def bound_before(said: str, start: int) -> str:
-    """The one of the first bounds that stands right before the figure at ``start``, or nothing."""
-    found = _FIRST_BESIDE.search(said, max(0, start - _ROOM), start)
-    return "" if found is None else _said(found["bound"])
+def _turned(word: str) -> str:
+    """A word that turns a figure, in one form: ``avoids`` and ``avoiding`` are ``avoid``."""
+    return _ENDING.sub("", " ".join(word.casefold().split()))
 
 
 def _loose(text: str) -> list[str]:
@@ -295,18 +326,27 @@ def _negated(said: str, start: int, at: int, clause: int, bound: str) -> tuple[b
 
     ``start`` is where the sentence begins, ``clause`` where the words since the last figure do.
     """
-    part, carries = max(start, clause), False
+    part, carries, unfinished = max(start, clause), False, False
     for match in _PART.finditer(said, part, at):
         part, carries = match.end(), match["carries"] is not None
+        unfinished = _BREAKS_IN.fullmatch(match.group()) is not None and (
+            _UNFINISHED.search(said, max(start, match.start() - _ROOM), match.start()) is not None
+        )
     here = [one for one in _NEGATION.finditer(said, part, at)]
     if here:
         return True, len(here) == 1
-    if _NEGATION.search(said, max(start, at - _REACH), part) is None:
+    earlier = max(start, at - _REACH)
+    if carries and _TURNS.search(said, earlier, part) is not None:
+        return False, False
+    if _NEGATION.search(said, earlier, part) is None:
         return False, True
+    if unfinished:
+        return False, False
     between = said[part:at]
     if carries:
         return False, False
-    if not between.strip(" (") and _STANDS_ALONE.match(bound):
+    paused = said[part - 1 : part] == "."
+    if not between.strip(" (") and not paused and _STANDS_ALONE.match(bound):
         return False, True
     return False, _NEW_STATEMENT.search(between) is not None
 
@@ -325,6 +365,7 @@ def _one(
     clause = start - len(before)
     first = _FIRST_BESIDE.search(said, max(clause, start - _ROOM), start)
     beside = first or _BESIDE.search(said, max(clause, start - _MORE_ROOM), start)
+    place = beside is not None and _PLACE.fullmatch(beside["bound"] or "") is not None
     if beside is not None:
         words = _said(beside["bound"] or beside["sign"])
         # "more than the usual" is not "more than": a word stands between it and the figure.
@@ -336,7 +377,8 @@ def _one(
         found = _IN_THE_CLAUSE.search(ahead)
         parts += _loose(ahead)
         at = start if found is None else start - len(ahead) + found.start()
-    if parts:
+    bounded = bool(parts)
+    if bounded:
         negated, clear = _negated(said, sentence, at, clause, parts[0])
         # A negation between a bound that stands loose and its figure turns it as well.
         if beside is None and _NEGATION.search(said, at, start):
@@ -352,30 +394,41 @@ def _one(
             last = before[match.end() :]
         if _NEGATION.search(last):
             parts.append("not")
-    turned = _of_the_figure(before)
-    clear = clear and _TURNS.search(turned) is None and _PERHAPS_MINUS.search(before) is None
+    turns = [_turned(one.group()) for one in _TURNS.finditer(_of_the_figure(before))]
+    clear = clear and _PERHAPS_MINUS.search(before) is None
+    # Points that join it to no figure before them: "..5 A" may be ".5 A".
+    near = said[max(0, start - _ROOM) : start]
+    clear = clear and not (near.endswith("..") and not near.rstrip(".")[-1:].isdigit())
     if _EITHER_SIDE.search(before):
         parts.append("±")
 
     taken = 0
+    later: list[str] = []
     behind = _BEHIND.match(after)
     if behind is not None and not (follows and not after[behind.end() :].strip(" :(")):
         ended = _ENDED.match(after, behind.end()) is not None
         if ended or "," not in behind["lead"]:
-            parts.append(_said(behind["bound"]))
-            beside = beside or behind
+            later.append(_said(behind["bound"]))
+            beside, place = beside or behind, False
             taken = behind.end() if ended else 0
     rest = after[taken:]
     if not follows or _CLAUSE_END.search(rest) or _BEGINS_WITH_A_VERB.match(rest):
         rest = _of_the_last(rest)
         if beside is None:
-            parts += _loose(rest)
+            later += _loose(rest)
         verb = _HAS_A_VERB.search(rest)
         # Said of the figure itself: "more than 5 A is not allowed", "5 A, that is too much".
         denied = verb is not None and _NEGATION.search(rest, verb.start()) is not None
         if denied or _NOT_ALLOWED.search(rest) or re.search(r"n['\u2019]t(?!\w)", rest):
             clear = False
-    return Wording(" ".join(parts), beside is not None, clear), taken
+    if later and not bounded:
+        # A "not" of the figure's own part is among its words already.
+        clear = _negated(said, sentence, start, clause, later[0])[1] and clear
+    if turns and (bounded or later):
+        clear = False
+    elif turns:
+        parts += turns
+    return Wording(" ".join(parts + later), beside is not None and not place, clear), taken
 
 
 def wordings(said: str, places: Sequence[tuple[int, int]]) -> tuple[Wording, ...]:
@@ -389,8 +442,10 @@ def wordings(said: str, places: Sequence[tuple[int, int]]) -> tuple[Wording, ...
     sentence, begun = 0, 0
     ranged: list[str] = [""] * (len(places) + 1)
     for at, (start, end) in enumerate(places):
-        for match in _SENTENCE_END.finditer(said, begun, start):
-            sentence = begun = match.end()
+        # Looked at with the figure's first character, which tells a pause from an end.
+        for match in _SENTENCE_END.finditer(said, begun, start + 1):
+            if match.end() <= start:
+                sentence = begun = match.end()
         follows = at + 1 < len(places)
         until = places[at + 1][0] if follows else len(said)
         ended = _SENTENCE_END.search(said, end, until)

@@ -162,7 +162,7 @@
   {
     "name": "a_bound_in_words_sets_no_figure",
     "file": "src/physgate/briefs/check.py",
-    "old": "        free = not words[at].beside and not first and not left and not right\n",
+    "old": "        free = not words[at].beside and not left and not right\n",
     "new": "        free = not left and not right\n",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py"
@@ -1768,7 +1768,7 @@
   {
     "name": "a_bound_after_the_figure_is_not_read",
     "file": "src/physgate/briefs/wording.py",
-    "old": "            parts.append(_said(behind[\"bound\"]))\n",
+    "old": "            later.append(_said(behind[\"bound\"]))\n",
     "new": "            pass\n",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
@@ -1794,7 +1794,7 @@
   {
     "name": "a_bound_elsewhere_in_the_clause_after_is_not_read",
     "file": "src/physgate/briefs/wording.py",
-    "old": "            parts += _loose(rest)\n",
+    "old": "            later += _loose(rest)\n",
     "new": "            pass\n",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
@@ -1833,8 +1833,8 @@
   {
     "name": "a_word_that_turns_a_figure_is_passed_over",
     "file": "src/physgate/briefs/wording.py",
-    "old": "clear and _TURNS.search(turned) is None and",
-    "new": "clear and",
+    "old": "    if turns and (bounded or later):\n        clear = False\n",
+    "new": "    if turns and (bounded or later):\n        pass\n",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],
@@ -1846,8 +1846,8 @@
   {
     "name": "a_dash_that_may_be_a_minus_is_passed_over",
     "file": "src/physgate/briefs/wording.py",
-    "old": "is None and _PERHAPS_MINUS.search(before) is None",
-    "new": "is None",
+    "old": "    clear = clear and _PERHAPS_MINUS.search(before) is None\n",
+    "new": "",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],
@@ -2041,8 +2041,8 @@
   {
     "name": "an_exclamation_mark_is_part_of_a_unit",
     "file": "src/physgate/briefs/check.py",
-    "old": "_CLOSED = re.compile(r\"[?!",
-    "new": "_CLOSED = re.compile(r\"[?",
+    "old": "_CLOSED = '?!",
+    "new": "_CLOSED = '?",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],
@@ -2132,8 +2132,8 @@
   {
     "name": "a_figure_after_a_reference_is_a_reference",
     "file": "src/physgate/briefs/check.py",
-    "old": "        if found[\"more\"] and after is not None and unit_word(after[1]):\n",
-    "new": "        if False:\n",
+    "old": "            found[\"more\"]\n            and (not",
+    "new": "            False\n            and (not",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],
@@ -2147,6 +2147,344 @@
     "file": "src/physgate/briefs/check.py",
     "old": "\"mNm\": \"mN*m\",",
     "new": "\"mNm\": \"N*m\",",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_negation_does_not_reach_a_bound_after_the_figure",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        clear = _negated(said, sentence, start, clause, later[0])[1] and clear\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "only_a_word_before_a_bound_after_the_figure_is_searched",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "later[0])[1] and clear",
+    "new": "\"at most\")[1] and clear",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_turning_word_carried_over_or_is_lost",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if carries and _TURNS.search(said, earlier, part) is not None:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_clause_that_breaks_in_ends_the_negation",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if unfinished:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "any_clause_after_a_negation_leaves_it_open",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "            _UNFINISHED.search(said, max(start, match.start() - _ROOM), match.start()) is not None\n",
+    "new": "            True\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_turning_word_before_a_plain_figure_is_lost",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        parts += turns\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_turning_word_before_a_plain_figure_makes_it_unread",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if turns and (bounded or later):\n",
+    "new": "    if turns:\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_turning_word_is_another_in_each_form",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    return _ENDING.sub(\"\", \" \".join(word.casefold().split()))\n",
+    "new": "    return \" \".join(word.casefold().split())\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "every_turning_word_is_one",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    return _ENDING.sub(\"\", \" \".join(word.casefold().split()))\n",
+    "new": "    return \"avoid\"\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "stopping_is_not_turning",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:it|them|this|that)\\s+(?:ever",
+    "new": "(?:xx)\\s+(?:ever",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "stop_within_is_turned",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "rf\"stop\\w{{0,4}}\\s+\\w+ing\\s+{_PAST_A_FIGURE}|\"",
+    "new": "r\"stop\\w{0,4}|\"",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "kept_from_is_not_turning",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "{1,4}from\\s+(?:ever",
+    "new": "{1,4}fromm\\s+(?:ever",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "away_from_anything_is_turned",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:\\w+\\s+){{0,2}}(?:{_PAST",
+    "new": "(?:\\w+\\s+){{0,9}}(?:{_PAST",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "above_and_over_are_two_bounds",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    (re.compile(r\"above|over|>\"), \"above\"),\n",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "is_not_said_as_isnt_is_lost",
+    "file": "src/physgate/briefs/wording.py",
+    "old": " or re.search(r\"n['\\u2019]t(?!\\w)\", rest):",
+    "new": ":",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "points_before_a_figure_are_passed_over",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    clear = clear and not (near.endswith(\"..\") and not near.rstrip(\".\")[-1:].isdigit())\n",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_shortened_word_takes_one_of_two_points",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "|nr|no)\\.(?!\\.)",
+    "new": "|nr|no)\\.",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_pause_ends_the_sentence",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?!\\.\\.+\\s+[^\\sA-ZÆØÅ])",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "every_run_of_points_is_a_pause",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?!\\.\\.+\\s+[^\\sA-ZÆØÅ])",
+    "new": "(?!\\.\\.+\\s)",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_after_a_pause_stands_alone",
+    "file": "src/physgate/briefs/wording.py",
+    "old": " and not paused and",
+    "new": " and",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_run_of_marks_is_read_from_each_of_them",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "r\"(?<![.;!?])(?!",
+    "new": "r\"(?!",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_count_after_a_word_of_place_needs_a_unit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "beside is not None and not place, clear)",
+    "new": "beside is not None, clear)",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_after_a_word_of_place_needs_no_unit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "            beside, place = beside or behind, False\n",
+    "new": "            beside, place = beside or behind, True\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "two_full_stops_are_no_part_of_a_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "word = closed.removesuffix(\".\") if closed != word else word\n",
+    "new": "word = closed.removesuffix(\".\")\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_last_of_two_criteria_is_the_person_s_figure",
+    "file": "src/physgate/briefs/check.py",
+    "old": "            and (not spoken or found[\"more\"].lstrip().startswith(\",\"))\n",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_figure_with_no_bound_is_asked_for_its_bound",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if any(f.bound for f in unread) else \"state\"",
+    "new": "if unread else \"state\"",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],

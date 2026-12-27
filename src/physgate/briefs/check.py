@@ -28,7 +28,8 @@ whether a brief is a good one: the checks are the ones a program can make.
   quantity it is a value of (``stated as a duty (dimensionless) ... a duty of 0.75``). A whole
   number with no bound beside it (a count of parts, a pin, a sheet) and a figure in round
   brackets that is no bound (a derivation, an aside) are not held. The committed briefs pass. A
-  bound is one in plain English or Norwegian, before the figure or after it (:mod:`.wording`).
+  bound is one in plain English or Norwegian, before the figure or after it (:mod:`.wording`);
+  a word that may only say where (``spread over 4 wheels``) does not hold a whole number.
 - **Each figure's number.** A minus, digits and a decimal point. A number written with a comma,
   with its thousands set apart, as a power or with nothing before its point is refused with the
   way to write it, because a part of it can be taken for the whole.
@@ -41,7 +42,8 @@ whether a brief is a good one: the checks are the ones a program can make.
   ``at least 0.5 A``; ``12 ± 0.5 mm`` is not held by "12 mm, in a 0.5 mm sleeve"). Where the
   words around a figure can be read in two ways, or the message writes a number that is not
   read, the refusal says what the person is asked to say again. Bounds are compared by their
-  words and never translated: ``høyst`` does not hold ``at most``.
+  words. A few spellings are one bound (``max``, ``maks`` and ``høyst``, listed in
+  :mod:`.wording`); no other is translated: ``høyst`` does not hold ``at most``.
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
 criterion says; whether a figure's unit is the right one; a criterion that states a bound in
@@ -66,7 +68,6 @@ from dataclasses import dataclass
 
 from physgate.briefs.wording import (
     NUMBER,
-    bound_before,
     number_text,
     plain_number,
     refused_number,
@@ -111,7 +112,7 @@ _WORD_AFTER = re.compile(r"\s?([^\s\d,;:()\[\]±]+)")
 #: A number, and the word written right after it: the figure's unit, if it is one.
 _FIGURE = re.compile(rf"(?P<number>{NUMBER})(?:\s?(?P<unit>[^\s\d,;:()\[\]±]+))?")
 #: What may close a question, a call or a quotation right after a unit in what a person wrote.
-_CLOSED = re.compile(r"[?!\"\u201c\u201d\u00bb]+\Z")
+_CLOSED = '?!"\u201c\u201d\u00bb'
 #: A unit of two words, or one the next word divides: ``N m``, ``degrees C``,
 #: ``degrees per second``.
 _UNIT_GOES_ON = re.compile(
@@ -209,7 +210,9 @@ def _unit(word: str, *, spoken: bool) -> str:
     """
     word = word.removesuffix(".")
     if spoken and not _is_unit(word):
-        word = _CLOSED.sub("", word).removesuffix(".")
+        # A second full stop is not taken off: ``5 A..`` may go on.
+        closed = word.rstrip(_CLOSED)
+        word = closed.removesuffix(".") if closed != word else word
     return word if _is_unit(word) else ""
 
 
@@ -244,15 +247,21 @@ class Figure:
         return self.number, self.unit, self.bound, self.pair
 
 
-def _blanked(text: str) -> str:
+def _blanked(text: str, *, spoken: bool) -> str:
     """``text`` with every reference to other criteria by number blanked, place for place.
 
-    The last number of several that has a unit right after it is a figure, not a criterion's.
+    The last number of several that has a unit right after it is a figure, not a criterion's. In
+    what a person typed it is one only after a comma: ``criteria 2 and 7h`` may name a part 7h.
     """
 
     def blank(found: re.Match[str]) -> str:
         words, after = found.group(), _WORD_AFTER.match(text, found.end())
-        if found["more"] and after is not None and unit_word(after[1]):
+        if (
+            found["more"]
+            and (not spoken or found["more"].lstrip().startswith(","))
+            and after is not None
+            and unit_word(after[1])
+        ):
             words = words.removesuffix(found["more"])
         return " " * len(words) + found.group()[len(words) :]
 
@@ -268,7 +277,7 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
     Each figure is judged from what stands between its neighbours, so the cost grows with the
     text's length and not with its square.
     """
-    said = _blanked(text)
+    said = _blanked(text, spoken=spoken)
     found = list(_FIGURE.finditer(said))
     units: list[str] = []
     places: list[tuple[int, int]] = []
@@ -303,9 +312,7 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
         number = number_text(match["number"])
         plain = plain_number(number)
         decimal = "." in number
-        # A bound right before the figure always holds it, whatever else stands around it.
-        first = bound_before(said, start)
-        free = not words[at].beside and not first and not left and not right
+        free = not words[at].beside and not left and not right
         held = not free or (decimal and depth <= 0)
         restated = _RESTATED.match(said, end)
         dimensionless = _DIMENSIONLESS_AFTER.match(said, tail) is not None or (
@@ -327,7 +334,7 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
                 words[at].bound.removesuffix("±").rstrip() if pair else words[at].bound,
                 held,
                 plain and (bool(unit) or dimensionless or restates),
-                words[at].clear and first in words[at].bound,
+                words[at].clear,
                 pair,
             )
         )
@@ -567,12 +574,14 @@ def intake_problems(
                 cited.append(turn)
         if not cited or len(one.stated) != len(one.sources) or len(cited) != len(one.stated):
             continue
-        unclear = [figure.shown for figure in one.figures if not figure.clear]
+        unread = [figure for figure in one.figures if not figure.clear]
+        unclear = [figure.shown for figure in unread]
         if unclear:
+            bound = "write the bound right before" if any(f.bound for f in unread) else "state"
             problems.append(
                 f"criterion {one.number} cites only the interview, and the words around "
-                f"{'; '.join(dict.fromkeys(unclear))} can be read in more than one way: write the "
-                "bound right before the figure, in a statement of its own"
+                f"{'; '.join(dict.fromkeys(unclear))} can be read in more than one way: {bound} "
+                "the figure, in a statement of its own"
             )
         spoken = [figure for turn in cited for figure in figures(messages[turn], spoken=True)]
         held = {figure.stated for figure in spoken if figure.clear}
