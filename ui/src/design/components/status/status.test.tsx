@@ -165,3 +165,18 @@ describe("the Settings screen's states are neutral, and an engine not offered ye
     expect(all).not.toMatch(/--color-(unchecked|pass|fail|warn)/);
   });
 });
+
+describe("the badge of where a run stands", () => {
+  const selectors = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => /white-space: normal/.test(m[2] ?? ""))
+    .map((m) => (m[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").trim())
+    .filter((s) => s.includes(".pg-phase"));
+
+  it("wraps only for a run that ended: the other words are short and stay on one line", () => {
+    expect(selectors).toEqual(['.pg-phase[data-phase="done"]']);
+  });
+
+  it("has room in the list of runs, so a long one is not squeezed to a word a line", () => {
+    expect(CSS).toMatch(/\.pg-runs-table \.pg-run-standing \{\s*min-width: 240px;/);
+  });
+});

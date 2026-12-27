@@ -39,7 +39,7 @@ import { runBase, runKey, runSource, useLabels, useRunList } from "../common/run
 import { phaseOf, standingOf } from "../../words/standing";
 import { NoRunsYet } from "./NoRunsYet";
 import { Overview } from "./Overview";
-import { type RunEnd, recordedEnd, runEnd, unsignedEnd, waitingFor } from "./runEnd";
+import { afterRunOpen, type RunEnd, recordedEnd, runEnd, unsignedEnd, waitingFor } from "./runEnd";
 import {
   activeRun,
   homeOrder,
@@ -162,13 +162,14 @@ export function statusWords(read: RunRead | undefined, stale?: Stale) {
   if (phase === "done") {
     // A log that could not be read cannot show a run complete: it is not claimed.
     if (!read.events.ok) return <span className="pg-status">Ended · its log was not read</span>;
-    const open = waitingFor(read.queue.ok ? read.queue.value.open : null, status.superseded);
+    const open = read.queue.ok ? read.queue.value.open : null;
     end = runEnd(
       read.events.value,
-      open,
+      waitingFor(open, status.superseded),
       status.completion,
       recordedEnd(status),
       unsignedEnd(status),
+      afterRunOpen(open, status.superseded),
     );
   }
   const standing = standingOf(status, end);
