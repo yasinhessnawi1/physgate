@@ -220,9 +220,12 @@ def test_a_role_that_lost_its_register_is_given_no_session_to_pay_for(
     (_root(tmp_path) / ("a" * 64)).mkdir()
     ran = _Ending(_tasks(2), "ended", seen=False)
     ran.calls.clear()
-    with pytest.raises(ExposureError) as refused:
+    why: object = None
+    try:
         _author(tmp_path, monkeypatch)
-    assert refused.value.context.get("refused_because") == "register_missing"
+    except ExposureError as exc:
+        why = exc.context.get("refused_because")
+    assert why == "register_missing", f"an author was started on a role with no register: {why}"
     assert ran.calls == [], "the session ran"
 
 

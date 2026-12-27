@@ -63,6 +63,13 @@ def _refused(call: Callable[[], object]) -> tuple[str, str]:
     return "", ""
 
 
+def _exposed(made: StandInStore) -> frozenset[str] | str:
+    """The versions the register marks exposed now, or the reason it refuses to say."""
+    found: list[frozenset[str]] = []
+    reason, _ = _refused(lambda: found.append(exposed_versions(made.store, "control")))
+    return found[0] if found else f"refused: {reason}"
+
+
 def _incident(run_dir: Path, cause: str) -> None:
     log = EventLog(run_dir / "events.jsonl", run_id="r", gate_mode="on")
     fields: dict[str, Any] = {"subtask_id": None, "cause": cause, "detail": "leftover session x"}
@@ -110,7 +117,7 @@ def test_a_role_s_first_version_and_the_next_are_cut_beside_a_whole_register(
 ) -> None:
     mark_exposed(made.store, "control", made.version, by="a person", reason="opened by hand")
     second = second_version(made)
-    assert exposed_versions(made.store, "control") == {made.version} != {second.version}
+    assert _exposed(made) == {made.version} != {second.version}
 
 
 # --------------------------------------------------------------------- a run root that is a run
@@ -140,7 +147,7 @@ def test_a_run_root_with_a_run_at_its_top_refuses_every_reader_by_name(
     for entry in list(runs.iterdir()):
         if entry.name not in ("moved", "round"):
             entry.rename(own / entry.name)
-    assert exposed_versions(made.store, "control") == {made.version}
+    assert _exposed(made) == {made.version}
 
 
 def test_a_folder_that_is_a_run_is_not_added_to_the_run_roots(
@@ -183,6 +190,7 @@ def test_a_stream_set_aside_unscanned_is_an_exposure_of_unknown_extent(
         _incident(run, "stream_quarantined")
     else:
         _findings(run, "stream_quarantined", "trajectory_tampered")
+    assert _exposed(made) == {made.version}
     found = exposure_sources(made.store, "control")
     assert found == {made.version: frozenset({"raw_record_unchecked"})}, found
     record_scan(made.store, "control")
@@ -199,7 +207,7 @@ def test_a_stream_set_aside_marks_only_the_versions_its_run_names(
     task = made.tasks["visible"][1]
     # The first version's tiers alone; then no tier at all, as a run made for development.
     _incident(harness_run(runs, task, made, ended=False), "stream_quarantined")
-    assert exposed_versions(made.store, "control") == {made.version}
+    assert _exposed(made) == {made.version}
     shutil.rmtree(runs)
     runs.mkdir()
     bare: dict[str, Any] = {
@@ -209,7 +217,7 @@ def test_a_stream_set_aside_marks_only_the_versions_its_run_names(
         "reportable": False,
     }
     _incident(harness_run(runs, task, made, ended=False, **bare), "stream_quarantined")
-    assert exposed_versions(made.store, "control") == frozenset()
+    assert _exposed(made) == frozenset()
 
 
 def test_a_confirmed_read_is_said_as_one_whatever_else_was_set_aside(
@@ -232,7 +240,7 @@ def test_a_held_out_read_among_a_session_s_findings_is_an_exposure_before_its_in
     runs = with_run_root(made, tmp_path / "runs")
     run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
     _findings(run, "trajectory_tampered", "review_material_read")
-    assert exposed_versions(made.store, "control") == frozenset(), "another finding marked it"
+    assert _exposed(made) == frozenset(), "another finding marked it"
     _findings(run, "review_material_read", "held_out_read")
     found = exposure_sources(made.store, "control")
     assert found == {made.version: frozenset({"incident"})}, found
@@ -255,8 +263,13 @@ def test_a_run_with_sessions_and_no_event_log_refuses_until_a_person_settles_it(
     reason, words = _refused(lambda: exposed_versions(made.store, "control"))
     assert reason == "register_unreadable", "a run that lost its log reads as one that showed none"
     assert "no line of an event log" in words and "tiers settle" in words, words
-    settle_directory(made.store, "control", run, by="a person", reason="its log was lost")
-    assert exposed_versions(made.store, "control") == frozenset()
+    settled = _refused(
+        lambda: settle_directory(
+            made.store, "control", run, by="a person", reason="its log was lost"
+        )
+    )
+    assert settled == ("", ""), f"a person cannot settle it: {settled}"
+    assert _exposed(made) == frozenset()
 
 
 @pytest.mark.parametrize("sessions", ["none", "an empty folder"])
@@ -269,7 +282,7 @@ def test_a_run_stopped_before_its_first_line_and_its_first_session_reads_as_it_d
     shutil.rmtree(run / "sessions")
     if sessions == "an empty folder":
         (run / "sessions").mkdir()
-    assert exposed_versions(made.store, "control") == frozenset()
+    assert _exposed(made) == frozenset()
 
 
 # ------------------------------------------------------------------- why a check comes too late
