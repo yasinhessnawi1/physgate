@@ -58,7 +58,9 @@ folder; and, once its folder's place is judged, in any interview's folder beside
 its calls' folders, and only while no command holds that interview.
 
 The exit status is 0 when the interview ended; 1 when it stopped on a canary; the waiting
-status a run halted on the account's usage limit ends with when a call stopped on that; and 2
+status a run halted on the account's usage limit ends with when a call stopped on that (at once,
+or, where a proposed brief waits to be confirmed, when the person ends it: no call is made in
+between); and 2
 when the command was refused before any call, the record could not be written, a call's
 credential files could not all be removed, or an error ended it (named by its kind alone). An
 interview's every end but an error writes the record's closing line
@@ -72,10 +74,12 @@ import contextlib
 import fcntl
 import hashlib
 import json
+import locale
 import os
 import re
 import signal
 import sys
+import termios
 import threading
 import unicodedata
 import uuid
@@ -146,7 +150,7 @@ BASE_URL_VARIABLE = "ANTHROPIC_BASE_URL"
 CALLS_DIR = "calls"
 PROPOSALS_DIR = "proposals"
 #: Everything an interview's folder holds at its top. A folder that holds anything else is not
-#: swept, and is no interview's.
+#: swept; a credential left in one is counted (:func:`remove_left_secrets`).
 OWN = frozenset({RECORD_NAME, CALLS_DIR, PROPOSALS_DIR, BRIEF_NAME})
 _INTAKE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _CALL = re.compile(r"^[0-9]{4}$")
@@ -164,6 +168,17 @@ DEFAULT_COLUMNS = 80
 #: What ends a line of the command's that was cut to fit the terminal.
 _CUT = "…"
 CONFIRM, START, END = "/confirm", "/start", "/end"
+#: Said where a person types at a terminal that is read in its ordinary mode.
+LONG_LINES = (
+    "[long lines] a line of about 1,000 characters or more may never arrive from this terminal: "
+    "write a long message as several"
+)
+LIMIT_REACHED = "the account's usage limit was reached"
+#: What a person can still do once it was, while a proposed brief waits.
+AFTER_THE_LIMIT = (
+    f"this interview makes no more calls; {CONFIRM} a proposal shown above, {START} a confirmed "
+    f"one, or {END}"
+)
 #: What a person does after an interview stopped on a canary.
 CANARY_SEEN = (
     "this interview was stopped because a canary showed: text marked as held-out material or "
@@ -357,7 +372,9 @@ def remove_left_secrets(folder: Path) -> int:
     folder's lock for itself alone without waiting (a command holding the interview holds it
     shared); and, for each call's folder that holds any such file, no process started with that
     call's settings file runs once any that did has been stopped. Returns how many calls'
-    folders could not be cleared.
+    folders could not be cleared. In a folder that holds a record, the calls' folder and anything
+    else besides, nothing is removed and no process is stopped, and each call's folder that holds
+    any such file is counted.
 
     Raises:
         OSError: the folder cannot be listed.
@@ -365,7 +382,7 @@ def remove_left_secrets(folder: Path) -> int:
     if folder.is_symlink() or not folder.is_dir():
         return 0
     held = set(os.listdir(folder))
-    if not {CALLS_DIR, RECORD_NAME} <= held or not held <= OWN:
+    if not {CALLS_DIR, RECORD_NAME} <= held:
         return 0
     try:
         lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -380,7 +397,7 @@ def remove_left_secrets(folder: Path) -> int:
         for one in _calls(folder):
             if not _left_in(one):
                 continue
-            if not _no_call_runs(one):
+            if not held <= OWN or not _no_call_runs(one):
                 failed += 1
                 continue
             try:
@@ -399,27 +416,38 @@ def sweep(root: Path) -> int:
     root that is not there holds nothing. Returns how many calls' folders could not be cleared.
 
     Raises:
-        OSError: the root, or a folder in it, cannot be listed.
+        OSError: the root, or a folder in it, cannot be listed. It names the first such folder
+            (``filename``), and is raised once every other folder has been swept.
     """
     try:
         with os.scandir(root) as entries:
             inside = sorted(e.path for e in entries if e.is_dir(follow_symlinks=False))
     except FileNotFoundError:
         return 0
-    return sum(remove_left_secrets(Path(one)) for one in inside)
+    failed = 0
+    closed: OSError | None = None
+    for one in inside:
+        try:
+            failed += remove_left_secrets(Path(one))
+        except OSError as exc:
+            closed = closed or exc
+    if closed is not None:
+        raise closed
+    return failed
 
 
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
 
 
 @contextlib.contextmanager
-def removing_on_stop(folder: Path) -> Iterator[None]:
+def removing_on_stop(folder: Path, also: Callable[[], None] | None = None) -> Iterator[None]:
     """Inside, a stop signal removes the interview's calls' credential files before anything else.
 
     Entered inside the harness's own handling of the same signals, which ends the process and
     never returns: so the removal here runs first, and then what the signal had before is
     called. Installed from the main thread only; a signal left ignored stays so; each is put
-    back on the way out.
+    back on the way out. ``also`` is what the caller has to put back before the process ends,
+    after the removal.
     """
     if threading.current_thread() is not threading.main_thread():
         yield
@@ -428,6 +456,9 @@ def removing_on_stop(folder: Path) -> Iterator[None]:
 
     def on_stop(signum: int, frame: FrameType | None) -> None:
         remove_own(folder)
+        if also is not None:
+            with contextlib.suppress(Exception):
+                also()
         was = before.get(signum)
         if callable(was):
             was(signum, frame)
@@ -544,6 +575,8 @@ class Interview:
     say: Say
     #: The status the interview ended with, once it has: ``None`` while it goes on.
     ended: int | None = None
+    #: Whether a call stopped on the account's usage limit: no call is made after it.
+    limited: bool = False
 
     @property
     def record(self) -> Path:
@@ -605,8 +638,17 @@ class Interview:
 
     def ended_by_its_input(self) -> None:
         """End the interview because the person's input ended: the harness's line, not theirs."""
-        self._by_the_harness("end", "carried_out", "the person's input ended")
-        self.ended = 0
+        self._end("the person's input ended")
+
+    def _end(self, reason: str = "") -> None:
+        """Write the closing line and set the status; after the usage limit both say so."""
+        self._by_the_harness("end", "carried_out", LIMIT_REACHED if self.limited else reason)
+        self.ended = EXIT_WAITING_FOR_LIMIT if self.limited else 0
+
+    def _a_proposal_waits(self) -> bool:
+        """Whether a proposed brief is there to be confirmed, and none has been."""
+        lines = read_record(self.record)
+        return frozen_sha256(self.folder) is None and bool(proposals_of(self.folder, lines))
 
     # ------------------------------------------------------------------ what the person types
 
@@ -623,8 +665,7 @@ class Interview:
         word, _, rest = text.strip().partition(" ")
         if word == END and not rest:
             self._by_the_person("end")
-            self._by_the_harness("end", "carried_out")
-            self.ended = 0
+            self._end()
         elif word in (CONFIRM, START):
             digest = rest.strip()
             if _SHA256.fullmatch(digest) is None:
@@ -637,6 +678,8 @@ class Interview:
                 self._start(digest)
         elif word.startswith("/"):
             self.say(f"[not recorded, not sent] the commands are {CONFIRM}, {START} and {END}")
+        elif self.limited:
+            self.say(f"[not recorded, not sent] {LIMIT_REACHED}; {AFTER_THE_LIMIT}")
         else:
             self._by_the_person("message", text=text, text_sha256=sha256_of(text))
             self._turn()
@@ -761,12 +804,17 @@ class Interview:
         if answered.cause is not None:
             recorded("no_answer", "failed", answered.cause)
             if answered.cause == "usage_limit":
-                self._by_the_harness("end", "carried_out", "the account's usage limit was reached")
+                self.limited = True
                 self.say(
-                    "[no answer] the account's usage limit was reached"
+                    f"[no answer] {LIMIT_REACHED}"
                     + (f"; it resets {answered.resets}" if answered.resets else "")
                 )
-                self.ended = EXIT_WAITING_FOR_LIMIT
+                # An interview is never taken up again, so a proposal the person has not
+                # confirmed would be lost with it: confirming one makes no call.
+                if self._a_proposal_waits():
+                    self.say(f"[no more calls] {AFTER_THE_LIMIT}")
+                else:
+                    self._end()
             else:
                 self.say(
                     f"[no answer] the call gave none ({answered.cause}); write again to ask again"
@@ -1013,15 +1061,19 @@ def intake(
     environ: Mapping[str, str],
     typed: Iterable[str],
     say: Say,
+    on_stop: Callable[[], None] | None = None,
 ) -> int:
     """Hold one interview: ``typed`` is what the person types, line by line; ``say`` shows them.
+
+    ``on_stop`` is called when a stop signal ends the interview: what the reader of ``typed`` has
+    to put back.
 
     An error this command does not name ends it with :data:`EXIT_REFUSED` and the error's kind
     alone, never with the status a canary ends it with, and never with the error's words, which
     may hold the model's.
     """
     try:
-        return _held(args, environ, typed, say)
+        return _held(args, environ, typed, say, on_stop)
     except Exception as exc:  # noqa: BLE001 - every error not named below ends the same way
         return _fail("the interview ended on an error", kind=type(exc).__name__)
 
@@ -1031,6 +1083,7 @@ def _held(
     environ: Mapping[str, str],
     typed: Iterable[str],
     say: Say,
+    on_stop: Callable[[], None] | None,
 ) -> int:
     refused = operator_refusal(args.operator)
     if refused is not None:
@@ -1074,8 +1127,10 @@ def _held(
         left = sweep(folder.parent)
     except OSError as exc:
         return _fail(
-            "the folders beside the interview's cannot be looked into for what a killed one left",
+            "a folder beside the interview's cannot be looked into for what a killed one left: "
+            "make it readable, or hold the interview in another place",
             reason=type(exc).__name__,
+            folder=str(exc.filename or folder.parent),
         )
     if left:
         return _fail(
@@ -1103,7 +1158,7 @@ def _held(
         # Each call puts the credential on disk while it runs. The folder's lock is held, so no
         # other command's sweep takes a file of this interview; a stop signal removes them, and
         # so does every other end of the command.
-        with driving(folder), on_stop_signals(), removing_on_stop(folder):
+        with driving(folder), on_stop_signals(), removing_on_stop(folder, on_stop):
             try:
                 append(
                     held.record,
@@ -1175,8 +1230,50 @@ def _held(
     return held.ended or 0
 
 
+def _lines_of_a_terminal() -> Iterator[str]:
+    """What a person types at a terminal, line by line, each line whole.
+
+    A terminal in its ordinary mode hands a program no more than its own buffer holds: on macOS
+    a line of 1,024 bytes or more never arrives, and nothing says so. The line editor ``input``
+    uses once :mod:`readline` is loaded reads the terminal key by key and has no such limit.
+    """
+    while True:
+        try:
+            yield input() + "\n"
+        except EOFError:
+            return
+
+
+def _line_editor() -> bool:
+    """Whether ``input`` can read this terminal with the line editor, every character whole.
+
+    Only where both ends are the terminal; and only where the locale writes UTF-8, since in any
+    other the editor drops a character such as the degree sign without a word.
+    """
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    if locale.nl_langinfo(locale.CODESET).upper().replace("-", "") != "UTF8":
+        return False
+    try:
+        import readline  # noqa: F401 - loaded for what it does to input()
+    except ImportError:
+        return False
+    return True
+
+
 def _intake(args: argparse.Namespace) -> int:
-    return intake(args, os.environ, sys.stdin, print)
+    if not _line_editor():
+        if sys.stdin.isatty():
+            print(LONG_LINES)
+        return intake(args, os.environ, sys.stdin, print)
+    terminal = sys.stdin.fileno()
+    before = termios.tcgetattr(terminal)
+
+    def as_it_was() -> None:
+        # The line editor turns the echo off while it reads; a stop signal ends the process there.
+        termios.tcsetattr(terminal, termios.TCSANOW, before)
+
+    return intake(args, os.environ, _lines_of_a_terminal(), print, as_it_was)
 
 
 def add_parser(subparsers: Any) -> None:  # noqa: ANN401 - argparse's private subparsers type
