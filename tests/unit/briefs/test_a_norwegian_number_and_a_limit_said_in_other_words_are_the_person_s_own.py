@@ -33,7 +33,7 @@ def _against(criterion: str, message: str) -> tuple[str, ...]:
 READ = [
     ("0,5 A", "0.5 A"),
     ("0,5A", "0.5 A"),
-    ("0,5 A?", "0.5 A"),
+    ("0,5 A!", "0.5 A"),
     ("12,25 mm", "12.25 mm"),
     ("1,2345 mm", "1.2345 mm"),
     ("1200,5 rpm", "1200.5 rpm"),
@@ -426,11 +426,13 @@ def test_a_word_of_the_same_limit_or_of_another_figure_turns_nothing(said: str) 
         assert _against(f"It draws {phrase} 5 A", said) == (), phrase
 
 
-#: Every word that may stand between a bound and its figure and says how near it is.
+#: Every word that may stand between a bound and its figure and says how near it is, and those
+#: that leave the limit what it is.
 SOFTENING = (
     "about around approximately approx roughly some exactly say only just circa ca omtrent rundt "
     "cirka"
 )
+EXACT = ("exactly", "only", "just")
 
 
 @pytest.mark.parametrize("word", SOFTENING.split())
@@ -438,8 +440,9 @@ def test_a_word_between_a_bound_and_its_figure_keeps_it_out_of_the_row(word: str
     for said in (f"It draws maximum {word} 5 A", f"The maximum current is {word} 5 A"):
         assert len(_against("It draws at most 5 A", said)) == 1, said
         assert len(_against(said, "It draws at most 5 A")) == 1, said
-        # As before: by its words it is the maximum.
-        assert _against("It draws max 5 A", said) == (), said
+        # By its words it is the maximum, but not where a person says it of about 5 A.
+        assert len(_against("It draws max 5 A", said)) == (word not in EXACT), said
+        assert _against(said, said) == (), said
     assert len(_against("It draws at least 5 A", f"Den trekker minst {word} 5 A")) == 1
 
 
@@ -494,8 +497,11 @@ def test_a_range_s_end_is_in_no_row() -> None:
 def test_what_its_own_words_held_before_they_still_hold() -> None:
     for said in (*IN_NO_ROW, *LOOSENED):
         assert _against(said, said) == (), said
-    # Left out of the row for the word between, and still one with it by its words.
-    assert _against("Den trekker ikke mer enn 5 A", "Den trekker ikke mer enn omtrent 5 A") == ()
+    # Left out of the row for the word between, and still one with it by its words, where that
+    # word does not say the figure is only about right.
+    assert _against("Den trekker ikke mer enn 5 A", "Den trekker ikke mer enn de 5 A") == ()
+    said = "Den trekker ikke mer enn omtrent 5 A"
+    assert len(_against("Den trekker ikke mer enn 5 A", said)) == 1
 
 
 def test_a_refusal_shows_the_limit_in_the_writer_s_words() -> None:

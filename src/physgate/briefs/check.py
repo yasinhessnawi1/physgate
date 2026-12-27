@@ -48,8 +48,11 @@ whether a brief is a good one: the checks are the ones a program can make.
   does not, nor does a phrase with another limit's word beside it. No other bound is translated.
   In the message, and only there, ``0,5 A`` is 0.5 A and ``1 200 rpm`` is 1200 rpm
   (:func:`~physgate.briefs.wording.spoken_number`), the unit at the end of ``12,5 ± 0,5 mm`` and
-  of ``between 1,5 and 2,5 A`` serves to read both numbers, and two limits before one figure
-  (``at least max 5 A``) are asked about.
+  of ``between 1,5 and 2,5 A`` serves both numbers, so that the second holds ``between 1.5 A and
+  2.5 A`` and no other figure, and two limits before one figure (``at least max 5 A``) are asked
+  about. So is a limit asked or said loosely (``at most 5 A?``, ``about 5 A at most``, ``at most
+  5 A on average``), unless the criterion says the same of it: the refusal says so, and what the
+  person is asked to say (:attr:`~physgate.briefs.wording.Wording.hedges`).
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
 criterion says; whether a figure's unit is the right one; a criterion that states a bound in
@@ -70,13 +73,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from physgate.briefs.wording import (
     NUMBER,
-    begins_a_range,
     limit,
     number_text,
+    one_unit_range,
     plain_number,
     refused_number,
     spoken_number,
@@ -238,7 +241,10 @@ class Figure:
     around it may set another limit (:attr:`~physgate.briefs.wording.Wording.whole`). ``pair`` is
     the other side of its ``±`` pair, and which side that is. ``held`` is whether the figure is one
     the unit rule holds, and ``said`` whether it carries a unit, says it is dimensionless or
-    restates itself in a unit.
+    restates itself in a unit. ``lent`` is the unit at the end of its range, where it is the first
+    end of a typed one and has none itself, and ``hedges`` why an older phrase of the same limits
+    does not set its limit plainly (:attr:`~physgate.briefs.wording.Wording.hedges`): both are for
+    :func:`intake_problems` and no rule of a brief's own reads them.
     """
 
     number: str
@@ -250,6 +256,8 @@ class Figure:
     pair: str = ""
     limit: str = ""
     written: str = ""
+    lent: str = ""
+    hedges: tuple[str, ...] = ()
 
     @property
     def shown(self) -> str:
@@ -324,14 +332,15 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
         for one, two in zip(found, found[1:], strict=False)
     ]
     # Whether a typed number has a unit to be read by: its own, or the one at the end of its pair
-    # or its range. That unit is lent for the reading of the number and for nothing else.
+    # or its range. The first number of a range is compared with that unit too.
     united = [bool(unit) for unit in units]
-    for at, (one, two) in enumerate(zip(found, found[1:], strict=False)):
+    lent = [""] * len(units)
+    for at, paired in enumerate(pairs if spoken else ()):
         if not units[at] and units[at + 1]:
+            by_the_range, carries = one_unit_range(said, places, units, at)
             # A word between a number and its ``±`` is neither its unit nor the pair's.
-            united[at] = (pairs[at] and one["unit"] is None) or begins_a_range(
-                said, one.start(), one.end("number"), two.start()
-            )
+            united[at] = (paired and found[at]["unit"] is None) or by_the_range
+            lent[at] = units[at + 1] if carries else ""
     numbers = [
         spoken_number(number, said, match.start()) if spoken and has else number
         for number, has, match in zip(written, united, found, strict=True)
@@ -375,6 +384,8 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
                 pair,
                 limit(bound) if words[at].whole else "",
                 written[at],
+                lent[at],
+                words[at].hedges,
             )
         )
     return tuple(shown)
@@ -572,6 +583,15 @@ def _to_ask(spoken: Sequence[Figure]) -> str:
     )
 
 
+def _ranges(spoken: Sequence[Figure]) -> set[tuple[tuple[str, ...], tuple[str, ...]]]:
+    """Both ends of every typed range with one unit, each with that unit, as they are stated."""
+    return {
+        (replace(one, unit=one.lent).stated, two.stated)
+        for one, two in zip(spoken, spoken[1:], strict=False)
+        if one.lent and one.clear and two.clear
+    }
+
+
 def intake_problems(
     markdown: str,
     *,
@@ -588,7 +608,9 @@ def intake_problems(
     Where a criterion cites nothing but the interview, each figure it states must be one a
     message it cites states (:attr:`Figure.stated`), or one with another phrase of the same limit
     (:attr:`Figure.limited`), and its words must be clear: the value is the person's, not the
-    writer's.
+    writer's. The first end of a typed range with one unit is held with that unit too, together
+    with the last end of the same range. A figure whose limit is said loosely in the message
+    (:attr:`Figure.hedges`) holds no figure that leaves the loosening out.
     """
     problems = []
     for one in criteria(markdown):
@@ -624,17 +646,39 @@ def intake_problems(
                 "the figure, in a statement of its own"
             )
         spoken = [figure for turn in cited for figure in figures(messages[turn], spoken=True)]
-        held = {figure.stated for figure in spoken if figure.clear}
-        limits = {figure.limited for figure in spoken if figure.clear} - {None}
-        missing = [
-            figure.shown
-            for figure in one.figures
-            if figure.clear and figure.stated not in held and figure.limited not in limits
-        ]
+        ranges = {one for turn in cited for one in _ranges(figures(messages[turn], spoken=True))}
+        held: dict[tuple[str, ...] | None, set[tuple[str, ...]]] = {}
+        limits: dict[tuple[str, ...] | None, set[tuple[str, ...]]] = {}
+        for figure in spoken:
+            if figure.clear:
+                held.setdefault(figure.stated, set()).add(figure.hedges)
+                if figure.limited is not None:
+                    limits.setdefault(figure.limited, set()).add(figure.hedges)
+        missing: list[str] = []
+        loose: dict[str, str] = {}
+        stated = one.figures
+        for at, figure in enumerate(stated):
+            said = held.get(figure.stated, set()) | limits.get(figure.limited, set())
+            if not figure.clear or any(set(hedges) <= set(figure.hedges) for hedges in said):
+                continue
+            if at + 1 < len(stated) and (figure.stated, stated[at + 1].stated) in ranges:
+                continue
+            if said:
+                loose[figure.shown] = ", ".join(min(said))
+            else:
+                missing.append(figure.shown)
         if missing:
             problems.append(
                 f"criterion {one.number} cites only the interview and states "
                 f"{'; '.join(dict.fromkeys(missing))}, which the cited message does not hold "
                 "with that unit and that bound" + _to_ask(spoken)
+            )
+        if loose:
+            problems.append(
+                f"criterion {one.number} cites only the interview and states {'; '.join(loose)}. "
+                "The cited message gives that figure, but not as a plain limit "
+                f"({'; '.join(dict.fromkeys(loose.values()))}): ask the person to say the limit "
+                "again in plain words, in a sentence of its own, and whatever loosens it in "
+                "another one"
             )
     return tuple(problems)
