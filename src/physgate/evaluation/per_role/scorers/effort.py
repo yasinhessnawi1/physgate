@@ -46,6 +46,8 @@ FULL = 10.0
 DECAY = 40.0
 #: In between the step widens by this factor each time the mode falls by the factor's square,
 #: which leaves the error of a straight line between two samples no larger than it was.
+#: None of the three is slack: with ``FULL`` at 1, ``DECAY`` at 10 or ``WIDER`` at 100 a kick
+#: through nine or fifteen equal poles is read low, and the reading on half the step agrees.
 WIDER = 4.0
 #: The fewest samples in one delay interval, at the first reading.
 SAMPLES_PER_INTERVAL = 32
@@ -53,7 +55,9 @@ SAMPLES_PER_INTERVAL = 32
 MAX_SAMPLES = 2**23
 MAX_INTERVAL_SAMPLES = 2**12
 #: With a delay, the loop is at rest once a whole interval lies this close to the final value,
-#: relative to the largest value seen.
+#: relative to the largest value seen, the output and every state alike: an output can stand still
+#: while the plant has yet to answer. Far below the tolerance, because a reading that stops early
+#: stops as early on half the step, and the two agree on the same wrong value.
 AT_REST = 1e-6
 _BLOCK = 2**12
 

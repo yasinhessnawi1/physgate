@@ -192,6 +192,42 @@ def test_a_horizon_that_ends_before_the_peak_ends_the_reading_with_a_delay() -> 
     assert peak == pytest.approx(0.6, rel=0.05) and peak <= 0.6 + 1e-9
 
 
+def test_an_output_that_stands_still_while_the_plant_moves_is_not_yet_at_rest() -> None:
+    # 0.8 on -s / (s + 1), 0.5 s late. The output stands at its end value, 0.8, until the plant
+    # has heard it. Then u = 0.8 (1 + u' - x), with u' the output one delay before and x what
+    # the plant's lag has made of it: 0.8 (1 + 0.8) at 0.5 s, and its top at 1 s, where
+    # x = 0.8 (1 - exp(-0.5)).
+    peak = effort.step_peak(ct.tf([0.8], [1]), ct.tf([-1, 0], [1, 1]), 0.5, 20.0)
+    top = 0.8 * (1 + 0.8 * (1 + 0.8) - 0.8 * (1 - math.exp(-0.5)))
+    assert peak == pytest.approx(top, rel=effort.TOLERANCE)
+
+
+def test_an_output_still_creeping_up_to_its_end_value_is_not_yet_at_rest() -> None:
+    # k d = 0.2, below 1 / e: the output rises to 1 and never passes it, so 1 is its peak. Taken
+    # for rest a hundredth short of it, the reading would be low, and equally low on half the step.
+    peak = effort.step_peak(ct.tf([0.2], [1, 0]), ct.tf([1], [1]), 1.0, 200.0)
+    assert peak == pytest.approx(1.0, rel=1e-5)
+
+
+def test_an_output_not_yet_at_its_end_value_is_not_at_rest_though_no_state_moves() -> None:
+    # 0.8 on a plant that is a gain of -0.5, 0.5 s late: neither holds a state. The output climbs
+    # in steps, u = 0.8 (1 + 0.5 u'), towards 0.8 / (1 - 0.4).
+    peak = effort.step_peak(ct.tf([0.8], [1]), ct.tf([-0.5], [1]), 0.5, 40.0)
+    assert peak == pytest.approx(0.8 / 0.6, rel=1e-5)
+
+
+@pytest.mark.parametrize("poles", [9, 15])
+def test_a_kick_that_tops_late_in_its_own_decay_is_read(poles: int) -> None:
+    # e s / (e s + 1)^n answers a step with (t / e)^(n-1) exp(-t / e) / (n-1)!, which tops at
+    # t = (n-1) e: its modes have fallen by exp(-(n-1)) there. Samples given up or spread out too
+    # soon miss the top, and two coarse readings can agree on the same wrong value.
+    e, top_at = 1e-3, poles - 1
+    lag = [math.comb(poles, i) * e ** (poles - i) for i in range(poles + 1)]
+    peak = effort.step_peak(ct.tf([e, 0.0], lag), ct.tf([1.0], [1.0, 1.0]), 0.3, 20.0)
+    top = top_at**top_at * math.exp(-top_at) / math.factorial(top_at)
+    assert peak == pytest.approx(top, rel=effort.TOLERANCE)
+
+
 def _ringing(w: float, damping: float) -> dict[str, Any]:
     """``1 + 0.5 w^2 / (s^2 + 2 z w s + w^2)``: rings near ``w`` and dies as ``exp(-z w t)``."""
     return controller([1.0, 2 * damping * w, 1.5 * w * w], [1.0, 2 * damping * w, w * w])
