@@ -945,7 +945,7 @@
   {
     "name": "a_set_is_made_in_or_beside_a_run_s_folder",
     "file": "src/physgate/concepts/cli.py",
-    "old": "    beside = run_refusal(str(folder), \"the set's folder\")\n",
+    "old": "    beside = run_refusal(str(folder), \"the set's folder\", name_it=True)\n",
     "new": "    beside = None\n",
     "tests": [
       "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
