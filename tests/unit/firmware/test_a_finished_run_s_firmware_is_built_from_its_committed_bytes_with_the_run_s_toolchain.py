@@ -302,6 +302,12 @@ def test_a_record_with_nothing_left_out_is_written_as_it_was_before_the_field(
     assert record.render(record.parse(data)) == data
 
 
+def test_a_record_with_nothing_left_out_tells_no_field_for_it_in_any_form() -> None:
+    held = _record_of({"platformio.ini": b"[env:uno]\n"})
+    for told in (held.model_dump(), json.loads(held.model_dump_json())):
+        assert "left_out" not in told
+
+
 @pytest.mark.parametrize("name", [".gitignore", "src/.gitkeep"])
 def test_a_link_and_a_submodule_named_like_a_file_for_git_are_refused(
     made: Run, found: Found, name: str
