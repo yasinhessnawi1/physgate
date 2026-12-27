@@ -11,7 +11,11 @@ module's merge commit, as the run's log names it, read through the harness's own
 against a clean object store: every file under the module directory, none a link or a
 submodule, each within a bound. The module as it lies in the merged work must be those bytes,
 file for file; where it is not, no image is built and the line says so, because the screen lists
-those files beside the image.
+those files beside the image. A file named exactly ``.gitignore`` or ``.gitkeep`` is there for git
+alone: it is held to all of this and counts toward the bounds, but the build is not given it (the
+folder it holds open is made), and the record and the line name it as left out. Any other name
+that is not plain is refused. PlatformIO reads neither file; a module whose ``platformio.ini``,
+source or script names one that was left out may need it, so it gets no image.
 
 **With the toolchain the run used.** The run's own record (``run.json``) names the tool
 environment its sessions built with: its roots, its interpreter, the distributions it can
@@ -73,7 +77,7 @@ import shutil
 import stat
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -82,6 +86,7 @@ from pydantic import ValidationError
 
 from physgate.build.firmware.record import (
     ELF_FILE,
+    FOR_GIT,
     HEX_FILE,
     IMAGES,
     PLAIN,
@@ -148,6 +153,12 @@ _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _ENVIRONMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 #: One entry of ``git ls-tree -r -l -z``: mode, type, object, size, then the path.
 _ENTRY = re.compile(r"([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40,64}) +(-|[0-9]+)\t(.+)", re.DOTALL)
+#: The endings of the files of a project that a build reads or runs: its configuration, its C and
+#: C++ sources and headers, a linker script, and the scripts its configuration may name.
+_READ_BY_A_BUILD = (
+    ".ini", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ino", ".S", ".s", ".ld",
+    ".py",
+)  # fmt: skip
 Change = Literal["built", "built again", "unchanged", "not built"]
 
 
@@ -186,6 +197,8 @@ class Line:
     reason: str | None
     image: str | None
     matches_simulated: bool | None
+    #: The files of the module the build was not given, by their place in it.
+    left_out: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -286,12 +299,29 @@ def driven(run_dir: Path) -> bool | None:
         os.close(descriptor)
 
 
-def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
-    """The module's files as its merge commit holds them, by their place in the module.
+@dataclass(frozen=True)
+class Committed:
+    """A module's files as its merge commit holds them, by their place in the module."""
+
+    #: What the build is given.
+    files: Mapping[str, bytes]
+    #: What it is not given: the files that are there for git alone.
+    left_out: Mapping[str, bytes]
+
+
+def _for_git(inside: str) -> bool:
+    """Whether ``inside`` is a file for git alone: exactly such a name, in plain folders."""
+    *folders, name = inside.split("/")
+    return name in FOR_GIT and all(re.fullmatch(PLAIN, part) for part in folders)
+
+
+def committed(run_dir: Path, one: Module) -> Committed:
+    """The module's files as its merge commit holds them: those to build, and those for git alone.
 
     Raises:
-        BuildError: git holds no file of the module at that commit, holds a link or a submodule
-            in it, a name that is not plain, or more files or bytes than the bounds.
+        BuildError: git holds no file to build of the module at that commit, holds a link or a
+            submodule in it, a name that is neither plain nor a file for git alone, or more files
+            or bytes than the bounds; or a file a build reads names one that is left out.
     """
     integration = run_dir.joinpath(*INTEGRATION)
     try:
@@ -315,6 +345,7 @@ def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
         msg = f"the module commits more than {MAX_FILES} files"
         raise BuildError(msg)
     files: dict[str, bytes] = {}
+    left_out: dict[str, bytes] = {}
     total = 0
     prefix = f"{one.module}/"
     for entry in entries:
@@ -332,7 +363,8 @@ def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
         if kind != "blob" or mode not in ("100644", "100755"):
             msg = f"the module commits {inside} as a link or a submodule: no image is built"
             raise BuildError(msg)
-        if any(re.fullmatch(PLAIN, part) is None for part in inside.split("/")):
+        for_git = _for_git(inside)
+        if not for_git and any(re.fullmatch(PLAIN, part) is None for part in inside.split("/")):
             msg = f"the module commits {inside!r}, whose name is not plain: no image is built"
             raise BuildError(msg)
         count = int(size)
@@ -344,14 +376,37 @@ def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
             )
             raise BuildError(msg)
         try:
-            files[inside] = git_blob(integration, f"{one.commit}:{path}")
+            data = git_blob(integration, f"{one.commit}:{path}")
         except (GitError, OSError) as exc:
             msg = f"git cannot read {inside} at the module's merge commit"
             raise BuildError(msg) from exc
+        (left_out if for_git else files)[inside] = data
     if not files:
-        msg = "the module's merge commit holds no file of the module"
+        msg = "the module's merge commit holds no file of the module" + (
+            f" but {', '.join(left_out)}, which a build is not given" if left_out else ""
+        )
         raise BuildError(msg)
-    return files
+    _not_named(files, left_out)
+    return Committed(files, left_out)
+
+
+def _not_named(files: Mapping[str, bytes], left_out: Mapping[str, bytes]) -> None:
+    """Hold that no file a build reads names one the build is not given.
+
+    Such a build would be of another project than the module committed: PlatformIO, for one,
+    passes over a configuration file it is told to read and does not find, and says nothing.
+
+    Raises:
+        BuildError: one does.
+    """
+    names = sorted({inside.rpartition("/")[2] for inside in left_out})
+    for inside, data in files.items():
+        if not inside.endswith(_READ_BY_A_BUILD):
+            continue
+        for name in names:
+            if name.encode() in data:
+                msg = f"{inside} names {name}, which a build is not given: no image is built"
+                raise BuildError(msg)
 
 
 def _as_it_lies(run_dir: Path, one: Module, inside: str) -> bytes | None:
@@ -659,10 +714,12 @@ def built(
     runner: Runner | None = None,
     *,
     unchanged: bool = False,
+    folders: Iterable[str] = (),
 ) -> tuple[str, bytes, bytes]:
     """Build ``files`` as the project ``name`` with PlatformIO, contained: env, ELF and HEX.
 
-    With ``unchanged`` the project is held to ``files`` again after the build.
+    With ``unchanged`` the project is held to ``files`` again after the build. ``folders`` are
+    folders of the project that are there though no file of ``files`` is in them.
 
     Raises:
         BuildError: the build cannot be contained here, passed a bound, ran out of time, ended
@@ -681,6 +738,8 @@ def built(
             target = project.joinpath(*inside.split("/"))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+        for inside in folders:
+            project.joinpath(*inside.split("/")).mkdir(parents=True, exist_ok=True)
         try:
             variables = wire(found.environment, bin_dir=work / "bin", temp=temp, taken=_TAKEN)
         except ToolEnvironmentError as exc:
@@ -821,16 +880,24 @@ def _imaged(
     found: Found,
     environment: str | None,
     runner: Runner | None,
-) -> tuple[Change, bool | None]:
-    """Build and place the image of ``one``; what changed, and whether it is the simulated one.
+) -> Line:
+    """Build and place the image of ``one``; what was done about it.
 
     Raises:
         BuildError, ImageError: no image was built or written; the sentence says why.
     """
-    files = committed(run_dir, one)
-    _held_to_commit(run_dir, one, files)
+    held = committed(run_dir, one)
+    files, left_out = held.files, held.left_out
+    _held_to_commit(run_dir, one, {**files, **left_out})
     simulated = simulated_of({name: data for name, data in files.items() if "/" not in name})
-    env, elf, hex_image = built(found, files, one.module.rpartition("/")[2], environment, runner)
+    env, elf, hex_image = built(
+        found,
+        files,
+        one.module.rpartition("/")[2],
+        environment,
+        runner,
+        folders=[inside.rpartition("/")[0] for inside in left_out if "/" in inside],
+    )
     record = record_of(
         module=one.module,
         commit=one.commit,
@@ -840,13 +907,21 @@ def _imaged(
         hex_image=hex_image,
         simulated=simulated,
         sources=files,
+        left_out=left_out,
     )
     try:
         change = _placed(_folder(out, one.module), elf, hex_image, render(record))
     except OSError as exc:
         msg = f"the image cannot be written: {exc.strerror or exc}"
         raise BuildError(msg) from exc
-    return change, record.matches_simulated
+    return Line(
+        one.module,
+        change,
+        None,
+        f"{one.module}/{ELF_FILE}",
+        record.matches_simulated,
+        tuple(sorted(left_out)),
+    )
 
 
 def build_run(
@@ -879,11 +954,9 @@ def build_run(
     lines: list[Line] = []
     for one in modules:
         try:
-            change, same = _imaged(run_dir, out, one, found, environment, runner)
+            lines.append(_imaged(run_dir, out, one, found, environment, runner))
         except (BuildError, ImageError) as exc:
             lines.append(Line(one.module, "not built", str(exc), None, None))
-        else:
-            lines.append(Line(one.module, change, None, f"{one.module}/{ELF_FILE}", same))
     return Outcome(tuple(lines), found.identity)
 
 
@@ -899,7 +972,9 @@ DESCRIPTION = (
     "Build the image of every firmware module a finished run merged. A firmware module is a "
     "module directory the run's log plans for a role of the firmware domain and then merges. "
     "Its files are taken from git at the module's merge commit, and the module in the run's "
-    "merged work must be those bytes. It is built with PlatformIO from the tool environment the "
+    "merged work must be those bytes. A file named exactly .gitignore or .gitkeep is not given to "
+    "the build, and the record and the output name it as left out; any other name that begins "
+    "with a dot is refused. It is built with PlatformIO from the tool environment the "
     "run recorded (avr-gcc and PlatformIO held to the versions the run recorded), contained as "
     "the harness contains a module's exports made again (the environment's roots and the system "
     "read, one folder written, no network; on macOS also /etc/paths read and /bin and Rosetta's "
@@ -973,6 +1048,7 @@ def main(argv: list[str]) -> int:
                     "reason": line.reason,
                     "image": line.image,
                     "matches_simulated": line.matches_simulated,
+                    "left_out": list(line.left_out),
                 }
                 for line in outcome.lines
             ],
@@ -986,6 +1062,8 @@ def main(argv: list[str]) -> int:
     print(f"written into: {out}")
     for line in outcome.lines:
         tail = f": {line.reason}" if line.reason else ""
+        if line.left_out:
+            tail = f"; left out of the build: {', '.join(line.left_out)}{tail}"
         print(f"{line.module}: {line.change}{_SAID_SIMULATED[line.matches_simulated]}{tail}")
     made = sum(1 for line in outcome.lines if line.change != "not built")
     print(f"{made} built, {len(outcome.lines) - made} not built.")

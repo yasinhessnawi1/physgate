@@ -135,7 +135,9 @@ def test_a_firmware_module_lists_its_committed_files_by_name_size_and_sha256_and
         assert (row["state"], row["recorded"], row["claims"]) == ("not_recorded", None, []), place
     assert shown["parts"] == [] and shown["circuits"] == []
     told = shown["firmware"]
-    assert told["scope"] == design_files.FIRMWARE_SCOPE
+    # With no image built, what the command would not give a build is said beside what it would.
+    assert told["scope"] == design_files.FIRMWARE_LISTED + design_files.BUILDS
+    assert "but one named .gitignore or .gitkeep" in told["scope"]
     # What platformio.ini names is listed, a name that leaves the module is not.
     assert {"scripts/version.py", "extra.py", "link/balboa.ld", "myboards/balboa.json"} <= set(rows)
     assert not [one for one in rows if "outside" in one]
@@ -483,6 +485,52 @@ def test_with_the_image_s_record_each_file_is_held_to_the_merge_commit_it_names(
     )
     # The image itself is still served: its own bytes are the ones its record names.
     assert _module(live, firmware)["firmware"]["image"]["state"] == "served"
+
+
+def _left_out(place: str) -> dict[str, Any]:
+    return {"file": place, "size": {"value": 5, "unit": "byte"}, "sha256": _sha256(b".pio\n")}
+
+
+def test_the_files_an_image_was_built_without_are_named_on_the_screen(
+    firmware: Planted, live: Live
+) -> None:
+    told = image_record(firmware)
+    told["left_out"] = [_left_out(".gitignore"), _left_out("include/.gitkeep")]
+    write_image(firmware, record=told)
+    shown = _module(live, firmware)
+    assert shown["firmware"]["image"]["state"] == "served"
+    assert shown["firmware"]["scope"] == (
+        design_files.FIRMWARE_LISTED
+        + "the image's command built every file the merge committed but .gitignore, "
+        "include/.gitkeep, which a build is not given, and the image's record names each"
+    )
+    # They are no source of the image and no file of the list.
+    assert not [row for row in shown["files"] if row["file"].endswith(("ignore", "keep"))]
+
+
+def test_an_image_whose_record_names_no_file_left_out_is_shown_as_before_the_field(
+    firmware: Planted, live: Live
+) -> None:
+    folder = write_image(firmware)
+    data = (folder / "firmware.image.json").read_bytes()
+    assert b"left_out" not in data
+    assert written.render(written.parse(data)) == data
+    shown = _module(live, firmware)["firmware"]
+    served = Path(__file__).resolve().parents[3] / "ui" / "src" / "api" / "served"
+    kept = json.loads((served / "design-files-firmware.json").read_text(encoding="utf-8"))
+    assert shown["scope"] == kept["firmware"]["scope"] == design_files.FIRMWARE_SCOPE
+    assert set(shown["image"]) == set(kept["firmware"]["image"])
+
+
+def test_a_record_of_another_commit_says_nothing_of_what_was_left_out(
+    firmware: Planted, live: Live
+) -> None:
+    told = image_record(firmware, commit="b" * 40)
+    told["left_out"] = [_left_out(".gitignore")]
+    write_image(firmware, record=told)
+    shown = _module(live, firmware)["firmware"]
+    assert shown["image"]["state"] == "refused"
+    assert shown["scope"] == design_files.FIRMWARE_LISTED + design_files.BUILDS
 
 
 def test_the_image_is_held_to_the_last_merge_of_any_firmware_subtask_of_its_folder(

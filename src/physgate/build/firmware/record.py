@@ -8,7 +8,10 @@ whether the ELF built has that sha256, and every file of the module the merge co
 its place in the module, size and sha256 (the build's input, so a file in the merged work that
 the commit does not hold can be said to be so). It holds no time and no path of the machine. It
 is closed: a field it does not name refuses it, and a ``matches_simulated`` that does not follow
-from the two sha256 it sits beside refuses it too.
+from the two sha256 it sits beside refuses it too. A file of the commit that the build was not
+given (:data:`FOR_GIT`: what a folder keeps for git alone) is no source and is named in
+``left_out``, so the list of sources never looks whole where it is not; where every file was
+given the field is not written, and a record without it is one of a build given every file.
 
 **Which modules are firmware, and which commit is a module's** (:func:`is_firmware`,
 :func:`firmware_merges`): one rule, here, that the command that builds an image and the screen
@@ -35,8 +38,10 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     StringConstraints,
     ValidationError,
+    model_serializer,
     model_validator,
 )
 
@@ -67,6 +72,12 @@ Said = Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"
 RecordName = Annotated[str, StringConstraints(pattern=rf"^{PLAIN}\.json$")]
 #: A file's place in its module: plain names, joined.
 Place = Annotated[str, StringConstraints(max_length=1024, pattern=rf"^{PLAIN}(/{PLAIN})*$")]
+#: The files a folder keeps for git alone, by their whole name: a build is not given them.
+FOR_GIT = (".gitignore", ".gitkeep")
+#: The place of one of :data:`FOR_GIT` in its module: plain folders, then exactly that name.
+LeftOutPlace = Annotated[
+    str, StringConstraints(max_length=1024, pattern=rf"^({PLAIN}/)*\.git(ignore|keep)$")
+]
 _COMMIT = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
 _MODULE_DIR = re.compile(rf"^{PLAIN}(/{PLAIN})*$")
 #: The roles whose modules are firmware: the registered domain roles of the firmware domain, by
@@ -161,6 +172,14 @@ class Source(_Closed):
     sha256: Sha256
 
 
+class LeftOut(_Closed):
+    """A file the merge commit holds and the build was not given: its place, size and sha256."""
+
+    file: LeftOutPlace
+    size: Bytes
+    sha256: Sha256
+
+
 class Simulated(_Closed):
     """The module's simulation records read, and the one ELF sha256 they name, if one."""
 
@@ -184,8 +203,19 @@ class ImageRecord(_Closed):
     simulated: Simulated
     #: Whether the ELF's sha256 is the one the simulation records name; ``None``: they name none.
     matches_simulated: bool | None
-    #: Every file of the module the merge commit holds, by its place in the module, sorted.
+    #: Every file of the module the build was given, by its place in the module, sorted: every
+    #: one the merge commit holds but those in ``left_out``.
     sources: tuple[Source, ...] = Field(min_length=1, max_length=MAX_SOURCES)
+    #: Every file of the module the merge commit holds and the build was not given, sorted. Empty
+    #: only where the record does not name the field: a build given every file is told one way.
+    left_out: tuple[LeftOut, ...] = Field(default=(), min_length=1, max_length=MAX_SOURCES)
+
+    @model_serializer(mode="wrap")
+    def _left_out_only_where_there_is_one(self, told: SerializerFunctionWrapHandler) -> object:
+        held = told(self)
+        if not self.left_out:
+            held.pop("left_out")
+        return held
 
     @model_validator(mode="after")
     def _matches_follows(self) -> ImageRecord:
@@ -196,6 +226,10 @@ class ImageRecord(_Closed):
         places = [one.file for one in self.sources]
         if places != sorted(set(places)):
             msg = "the sources are not each named once, in order"
+            raise ValueError(msg)
+        left = [one.file for one in self.left_out]
+        if left != sorted(set(left)):
+            msg = "the files left out are not each named once, in order"
             raise ValueError(msg)
         return self
 
@@ -256,6 +290,18 @@ def simulated_of(records: Mapping[str, bytes]) -> Simulated:
         raise ImageError(_first(exc)) from exc
 
 
+def _entries(files: Mapping[str, bytes]) -> tuple[dict[str, object], ...]:
+    """Each file by its place, size and sha256, in the order of the places."""
+    return tuple(
+        {
+            "file": place,
+            "size": {"value": len(data), "unit": "byte"},
+            "sha256": sha256_of(data),
+        }
+        for place, data in sorted(files.items())
+    )
+
+
 def record_of(  # noqa: PLR0913 - each is one fact of the record
     *,
     module: str,
@@ -266,8 +312,11 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
     hex_image: bytes,
     simulated: Simulated,
     sources: Mapping[str, bytes],
+    left_out: Mapping[str, bytes] | None = None,
 ) -> ImageRecord:
     """The record of the image ``elf`` and ``hex_image``, built from ``commit``'s module.
+
+    ``sources`` are the files the build was given and ``left_out`` those of the commit it was not.
 
     Raises:
         ImageError: a fact is not one a record can hold.
@@ -295,14 +344,8 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
                 },
                 "simulated": simulated,
                 "matches_simulated": None if named is None else named == elf_sha,
-                "sources": tuple(
-                    {
-                        "file": place,
-                        "size": {"value": len(data), "unit": "byte"},
-                        "sha256": sha256_of(data),
-                    }
-                    for place, data in sorted(sources.items())
-                ),
+                "sources": _entries(sources),
+                **({"left_out": _entries(left_out)} if left_out else {}),
             }
         )
     except ValidationError as exc:
@@ -311,6 +354,9 @@ def record_of(  # noqa: PLR0913 - each is one fact of the record
 
 def render(record: ImageRecord) -> bytes:
     """The record's bytes: sorted keys, one indent, a final newline.
+
+    ``left_out`` is written only where it names a file, so the record of a build given every file
+    is the same bytes as before the field.
 
     Raises:
         ImageError: they come to more than :data:`MAX_RECORD_BYTES`, the most the screen reads:
