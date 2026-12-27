@@ -339,6 +339,22 @@ def test_an_outbox_whose_folder_cannot_be_written_stays_and_is_refused(
     assert _outbox(base).exists()
 
 
+def test_an_outbox_that_stayed_whole_before_a_session_is_never_that_session_s(
+    base: Path, run_dir: Path
+) -> None:
+    _record(base)
+    _outbox(base).chmod(0o000)
+    (base / ".physgate").chmod(0o555)
+    left = _empty(base, run_dir)
+    assert [e.reason.startswith(f"{LEFT}, and it could not be moved") for e in left] == [True]
+    # The session gives the permissions back, and what the outbox holds is still not its own.
+    (base / ".physgate").chmod(0o755)
+    _outbox(base).chmod(0o755)
+    series = _collect(base, run_dir, left)
+    assert series.records == ()
+    assert [e.name for e in series.refused] == ["step_nominal.json"]
+
+
 @pytest.mark.parametrize("taken_by", [_collect, _empty])
 def test_permissions_are_given_back_to_the_entry_itself_never_through_a_link(
     base: Path,
