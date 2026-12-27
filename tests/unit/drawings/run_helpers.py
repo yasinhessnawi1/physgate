@@ -97,6 +97,12 @@ class FixtureRun:
         interpreter.chmod(interpreter.stat().st_mode | stat.S_IXUSR)
         self.plate()
 
+    def lists_components(self, *listed: tuple[str, str]) -> None:
+        """The plan's components, each its node and its domain, on the run's decomposition line."""
+        components = [{"node": node, "domain": domain} for node, domain in listed]
+        self.lines.insert(1, line(1, "decomposed", components=components))
+        self.write_log()
+
     @property
     def drawings(self) -> Path:
         return self.run / "drawings"

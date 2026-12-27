@@ -6,7 +6,8 @@ quantities and, where there is one, a folder of close-outs, copied as given. No 
 writes a close-out and the manual is assembled without them, so a bundle with none named lacks
 nothing for that: it says what the manual will print in their place, and makes none up. The
 price sheet has no stand-in, so a bundle without it is not a pass. A stale drawing is left out
-and said.
+and said, and so is every part that has no drawing at all; a plan that lists no components, and
+one with an electrical component and no netlist, are named too, since the manual refuses both.
 """
 
 from __future__ import annotations
@@ -15,19 +16,23 @@ import json
 from pathlib import Path
 
 import pytest
-from run_helpers import FixtureRun, tree_digests
+from run_helpers import FixtureRun, merged, planned, tree_digests
 
 from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED
 from physgate.build.manual import inputs as manual_inputs
 from physgate.cli import main
 
 NET = b"(export (version D) (nets))\n"
+#: Two components of a plan, each its node and its domain.
+PLATE = ("mechanical.chassis_plate", "mechanical")
+DRIVER = ("electrical.motor_driver", "electrical")
 
 
 @pytest.fixture
 def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> FixtureRun:
     """The fixture run with its plate drawn and a netlist among its module's exports."""
     made = FixtureRun(tmp_path)
+    made.lists_components(PLATE, DRIVER)
     (made.module / "exports" / "board.net").write_bytes(NET)
     assert main(made.argv()) == EXIT_PASSES
     capsys.readouterr()
@@ -194,3 +199,94 @@ def test_a_netlist_that_is_a_link_is_refused_and_not_followed(
     (run.module / "exports" / "other.net").symlink_to(secret)
     assert _bundle(run, run.root / "manual-inputs") == EXIT_REFUSED
     assert "a netlist is a link or no file" in json.loads(capsys.readouterr().err)["error"]
+
+
+def _missing(run: FixtureRun, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+    """The bundle's status with a price sheet given, and what it says is missing."""
+    sheet, _, _ = _given(run.root)
+    capsys.readouterr()
+    status = _bundle(run, run.root / "manual-inputs", "--sheet", str(sheet))
+    said = capsys.readouterr().out.splitlines()
+    return status, [one.removeprefix("missing: ") for one in said if one.startswith("missing: ")]
+
+
+def test_a_part_with_no_record_is_named_with_its_file_and_the_bundle_is_no_pass(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (run.module / "exports" / "motor_bracket.step").write_bytes(b"a part with a blend\n")
+    status, missing = _missing(run, capsys)
+    assert status == EXIT_FAILS
+    [only] = missing
+    assert only.startswith("drawings: no drawing of modules/chassis/exports/motor_bracket.step: ")
+    assert "no part's record names this STEP file" in only
+
+
+def test_a_part_whose_record_cannot_be_read_and_one_held_twice_are_each_named(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (run.module / "lever.result.json").write_text("{", encoding="utf-8")
+    second = run.integration / "modules" / "second"
+    run.part("plate", "sha256:" + "4" * 64, module=second)
+    run.lines += [planned(9, "s2", "mechanical", "modules/second"), merged(10, "s2")]
+    run.write_log()
+    status, missing = _missing(run, capsys)
+    assert status == EXIT_FAILS
+    assert (
+        "drawings: no drawing of modules/chassis/lever.result.json: the result file is not JSON"
+        in missing
+    )  # noqa: E501 - one line of the output
+    for module in ("modules/chassis", "modules/second"):
+        assert any(
+            one.startswith(f"drawings: no drawing of {module}/plate.result.json: two modules")
+            for one in missing
+        ), missing
+
+
+def test_an_electrical_component_and_no_netlist_is_named_and_the_bundle_is_no_pass(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (run.module / "exports" / "board.net").unlink()
+    status, missing = _missing(run, capsys)
+    assert (status, missing) == (
+        EXIT_FAILS,
+        [
+            "wiring: the plan has electrical components (electrical.motor_driver) and no merged "
+            "module exports a netlist"
+        ],
+    )
+
+
+def test_a_plan_with_no_electrical_component_needs_no_netlist(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    made = FixtureRun(tmp_path)
+    made.lists_components(PLATE)
+    assert main(made.argv()) == EXIT_PASSES
+    assert _missing(made, capsys) == (EXIT_PASSES, [])
+
+
+def test_a_run_that_lists_no_components_is_said_to_and_the_bundle_is_no_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    made = FixtureRun(tmp_path)
+    assert main(made.argv()) == EXIT_PASSES
+    status, missing = _missing(made, capsys)
+    assert status == EXIT_FAILS
+    [only] = missing
+    assert only.startswith("events.jsonl: the run lists no components")
+
+
+def test_two_netlists_of_one_name_are_refused_by_both_modules_before_anything_is_written(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    second = run.integration / "modules" / "second" / "exports"
+    second.mkdir(parents=True)
+    (second / "board.net").write_bytes(NET)
+    run.lines += [planned(9, "s2", "control", "modules/second"), merged(10, "s2")]
+    run.write_log()
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_REFUSED
+    said = json.loads(capsys.readouterr().err)["error"]
+    assert "two modules of the run export a netlist named board.net" in said
+    assert "modules/chassis and modules/second" in said
+    assert not out.exists()
