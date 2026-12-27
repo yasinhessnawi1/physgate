@@ -22,7 +22,12 @@ says:
   no session on any layer, so a change to it is found by its digest, nothing is
   put back, and every later call is refused. Inside the OS layer on Linux, the sandbox's own
   empty, read-only placeholder at a denied path that did not exist is left where it is while a
-  command may hold it, and moved aside at the session's end (:func:`sandbox_names`).
+  command may hold it, and moved aside at the session's end (:func:`sandbox_names`). A place
+  inside a root where writing is allowed counts for that root alone: another root that lies in
+  it is watched like any other. A folder above a root that was moved, with a link to it left in
+  its place, holds the very same files, so the link is looked for by itself
+  (:func:`_new_links`), and every later call is refused; a link that was there at the session's
+  first hook is not one.
 - ``journal``: the graph store's journal. The orchestrator appends to it while
   sessions run, so an append cannot be told from an agent's; the check is that
   the bytes already there are unchanged, and an append is left to the store's
@@ -64,6 +69,10 @@ and which is protected only by the layers that refuse writes before they
 happen. That is the same-user limit: anything a hook can write, a command run
 as the same user can write too.
 
+The record says in one field how it was made (:data:`MADE`). A record without the field is an
+older one and is read as it was made: every exception counts for every root, and no link is
+looked for. A record whose field is unknown or damaged refuses every call.
+
 The record names every protected entry by its path, and those beneath the roots no session
 reads (a held-out task's directory is its id) with their digests. Where the session's
 configuration names a place apart from its own directory (the run's, refused to every read and
@@ -101,7 +110,7 @@ import time
 from typing import TYPE_CHECKING
 
 from physgate.hooks import paths, withheld
-from physgate.hooks.exceptions import LabelKeyError, PlaceApartError
+from physgate.hooks.exceptions import LabelKeyError, PlaceApartError, RecordFormError
 from physgate.hooks.journal_view import Head, heads
 from physgate.hooks.reasons import (
     ANSWER_KEY_REASON,
@@ -112,7 +121,17 @@ from physgate.hooks.reasons import (
     WITHHELD_WHOLE_REASON,
 )
 from physgate.hooks.runtime import ALLOW, Decision, HookSpec, refuse
-from physgate.hooks.snapshot import BlobStore, Entry, file_digest, quarantine, record, signature
+from physgate.hooks.snapshot import (
+    BlobStore,
+    Entry,
+    Exclusions,
+    _excluded,
+    _exclusions,
+    file_digest,
+    quarantine,
+    record,
+    signature,
+)
 from physgate.hooks.snapshot import signatures as take_signatures
 from physgate.hooks.state import append_log, session_dir
 
@@ -146,6 +165,14 @@ JOURNAL_CHANGED = (
 )
 UNRESTORABLE = (
     "A protected path changed and could not be put back ({paths}); every call is refused."
+)
+MOVED_BEHIND_A_LINK = (
+    "The way to a protected path changed during this session: a link now stands above it that was "
+    "not there at the start, or led elsewhere then ({paths}). Every call is refused."
+)
+LINKS_UNREAD = (
+    "The links above the protected paths of this session could not be read, so the way to a "
+    "protected path may have changed. Every call is refused."
 )
 LINKED = (
     "A held-out or answer-key file has a second name, changed, or cannot be checked ({paths}); "
@@ -182,8 +209,8 @@ def _roots(config: ConfigView, watch: str) -> list[str]:
     return [root.path for root in config.protected_roots if root.watch == watch]
 
 
-def _exceptions(config: ConfigView, watch: str) -> list[str]:
-    """Every path a root of this ``watch`` kind excludes from its own protection.
+def _exceptions(config: ConfigView, watch: str) -> dict[str, list[str]]:
+    """What each root of this ``watch`` kind excludes from its own protection, by the root.
 
     Matches ``paths.py``'s ``protection()``, which already treats a root's own
     ``exceptions`` as not protected by that root: this is the same carve-out,
@@ -191,14 +218,14 @@ def _exceptions(config: ConfigView, watch: str) -> list[str]:
     refuses before a write. Without it, a legitimate write inside the
     exception (``knowledge/staging/`` inside ``knowledge/``) would succeed at
     the first layer and then be silently put back by this one, the very next
-    hook event.
+    hook event. It is the root's own there and here: another root that lies in
+    the exception is watched all the same.
     """
-    return [
-        exception
-        for root in config.protected_roots
-        if root.watch == watch
-        for exception in root.exceptions
-    ]
+    own: dict[str, list[str]] = {}
+    for root in config.protected_roots:
+        if root.watch == watch and root.exceptions:
+            own.setdefault(root.path, []).extend(root.exceptions)
+    return own
 
 
 def _frozen_experiment_paths(config: ConfigView) -> list[str]:
@@ -916,7 +943,7 @@ def _record_change(path: str, was: dict[str, Any] | None) -> dict[str, Any] | No
 
 def _baseline(config: ConfigView, state: _State) -> dict[str, Any]:
     revert_roots = sorted(set(_roots(config, "revert") + _frozen_experiment_paths(config)))
-    revert_exceptions = sorted(set(_exceptions(config, "revert")))
+    own_exceptions = _exceptions(config, "revert")
     shut: list[str] = []
 
     def sealed(path: str) -> bool:
@@ -927,14 +954,14 @@ def _baseline(config: ConfigView, state: _State) -> dict[str, Any]:
         return False
 
     with paths.resolve_roots_once():
-        entries = record(revert_roots, state.blobs, revert_exceptions, sealed)
+        entries = record(revert_roots, state.blobs, own_exceptions, sealed)
         # Kept apart where a place is named: every entry no tool of the session may read.
         hidden: list[str] | None = None
         if state.apart is not None:
             hidden = [p for p in entries if paths.read_refused(p, config)]
     base: dict[str, Any] = {
         "revert_roots": revert_roots,
-        "revert_exceptions": revert_exceptions,
+        "revert_exceptions": sorted({e for own in own_exceptions.values() for e in own}),
         "revert": {p: _entry_json(e) for p, e in entries.items()},
         "sealed": sorted(shut),
         "journal": {r: _journal_state(r, state.blobs) for r in _roots(config, "journal")},
@@ -948,7 +975,158 @@ def _baseline(config: ConfigView, state: _State) -> dict[str, Any]:
     if hidden is not None:
         base["hidden"] = sorted(hidden)
     base["anchors"] = _anchors(revert_roots, config.worktree)
+    folders = _folders_above(revert_roots)
+    base[MADE] = {
+        "form": FORM,
+        "folders": folders,
+        "links": sorted(_link_digest(*link) for link in _links_on_the_way(folders)),
+    }
     return base
+
+
+#: The record's one field that says how it was made. Without it, the record is one made before
+#: the field was written. Its parts: ``form``, always :data:`FORM`; ``folders``, for each revert
+#: root the nearest folder above it that was there; and ``links``, a digest of each link met on
+#: the way to one of those folders, by where it stands and what it names (a digest, since a link
+#: may name where the protected material really is).
+MADE = "made"
+#: The one way this code makes a record: a root's exceptions count for that root alone, and a
+#: new link above a root is reported.
+FORM = 1
+
+
+def _made(base: dict[str, Any]) -> dict[str, Any] | None:
+    """How the record says it was made; ``None`` for one from before records said it.
+
+    Raises:
+        RecordFormError: the field is there and is not one this code writes.
+    """
+    if MADE not in base:
+        return None
+    made = base[MADE]
+    if (
+        not isinstance(made, dict)
+        or set(made) != {"form", "folders", "links"}
+        or type(made["form"]) is not int
+        or made["form"] != FORM
+        or not all(
+            isinstance(made[part], list) and all(isinstance(one, str) for one in made[part])
+            for part in ("folders", "links")
+        )
+        or not all(_has_one_above(root, set(made["folders"])) for root in base["revert_roots"])
+    ):
+        msg = (
+            "the sentinel's record of this session does not say in a known way how it was made, "
+            "so nothing was compared with it or put back"
+        )
+        raise RecordFormError(msg)
+    return made
+
+
+def _has_one_above(path: str, folders: set[str]) -> bool:
+    here = os.path.dirname(path)
+    while here not in folders:
+        if here == os.path.dirname(here):
+            return False
+        here = os.path.dirname(here)
+    return True
+
+
+def _folders_above(roots: list[str]) -> list[str]:
+    """For each root, the nearest folder above it that is there, reached as the root is."""
+    found: set[str] = set()
+    for root in roots:
+        here = os.path.dirname(root)
+        while not os.path.isdir(here) and here != os.path.dirname(here):
+            here = os.path.dirname(here)
+        found.add(here)
+    return sorted(found)
+
+
+#: The most links one way is followed through: no system follows more (32 on macOS, 40 on
+#: Linux), so a folder behind more was not reached at the session's first hook either.
+_MOST_LINKS = 40
+
+
+def _links_on_the_way(folders: list[str]) -> list[tuple[str, str]]:
+    """Every link the system follows to reach ``folders``: where it stands, and what it names.
+
+    Each part is looked at once however many folders share it, since this runs at every hook. A
+    link's own way is followed too: a folder a link led to from the start can itself be moved.
+    What a link names is a session's to write, so its parts are taken one after the other and
+    never by a call within a call, which a long name could make fail.
+    """
+    links: dict[str, str] = {}
+    leads: dict[str, str] = {}
+    for folder in folders:
+        here, followed = "/", 0
+        # The parts still to come, the next one last. A link's own path, as a tuple, stands
+        # where the way through it ends.
+        ahead: list[str | tuple[str]] = [*reversed(folder.split("/"))]
+        while ahead:
+            part = ahead.pop()
+            if isinstance(part, tuple):
+                leads[part[0]] = here
+                continue
+            if part in ("", "."):
+                continue
+            if part == "..":
+                here = os.path.dirname(here)
+                continue
+            step = os.path.join(here, part)
+            if step not in leads:
+                # Set before the link is followed: each is followed once, so one that loops ends.
+                leads[step] = step
+                try:
+                    names = os.readlink(step)
+                except OSError:
+                    pass  # no link, or nothing there, or no way to it for the put-back either
+                else:
+                    links[step] = names
+                    followed += 1
+                    if followed > _MOST_LINKS:
+                        break
+                    ahead.append((step,))
+                    ahead.extend(reversed(names.split("/")))
+                    here = "/" if names.startswith("/") else here
+                    continue
+            here = leads[step]
+    return list(links.items())
+
+
+def _link_digest(where: str, names: str) -> str:
+    return hashlib.sha256(f"{where}\0{names}".encode(errors="surrogateescape")).hexdigest()
+
+
+def _new_links(made: dict[str, Any] | None) -> list[str]:
+    """The links above a revert root that were not there, or named another place, at the start.
+
+    A folder above a root that is moved, with a link to it left in its place, leaves every file
+    of the root as it was, so no comparison of the files sees it.
+    """
+    if made is None:
+        return []
+    was = set(made["links"])
+    return sorted(
+        where
+        for where, names in _links_on_the_way(made["folders"])
+        if _link_digest(where, names) not in was
+    )
+
+
+def _left_out(
+    base: dict[str, Any], made: dict[str, Any] | None, config: ConfigView
+) -> dict[str, list[str]]:
+    """What the walk of each revert root leaves out: its own exceptions.
+
+    An older record was made with every root's exceptions left out of every walk. It holds no
+    entry for a root that lies in one, so it is compared the same way: anything else would take
+    what it passed over for new, and move it aside.
+    """
+    if made is None:
+        everyone: list[str] = base.get("revert_exceptions", [])
+        return dict.fromkeys(base["revert_roots"], everyone)
+    return _exceptions(config, "revert")
 
 
 def _anchors(roots: list[str], worktree: str) -> dict[str, list[Any]]:
@@ -1060,17 +1238,20 @@ class _Here:
             return named
         return self.worktree + named[1:]
 
-    def signatures(self, roots: list[str], exclude: list[str]) -> dict[str, Any]:
+    def signatures(self, roots: list[str], exclude: dict[str, list[str]]) -> dict[str, Any]:
         """:func:`take_signatures` of ``roots``, named here, keyed by the recorded paths.
 
-        A root that lies beneath an exclusion is passed over whole, as a walk by its recorded path
-        passes over it: an exclusion above the directory held (the session's own work in a root
+        Each root is walked without what ``exclude`` names for it. A root that lies beneath one
+        of those is passed over whole, as a walk by its recorded path passes over it: an
+        exclusion above the directory held (in an older record, the session's own work in a root
         withheld whole, holding the session's home) is named as it is, and could not otherwise
         match a root named relative to that directory.
         """
-        bases = [e.rstrip("/") for e in exclude]
-        kept = [r for r in roots if not any(r == b or r.startswith(b + "/") for b in bases)]
-        taken = take_signatures([self(r) for r in kept], [self(e) for e in exclude])
+        taken: dict[str, Any] = {}
+        for root in roots:
+            own = exclude.get(root, [])
+            if not _beneath_any(root, own):
+                taken |= take_signatures([self(root)], [self(e) for e in own])
         return {self.back(p): sig for p, sig in taken.items()}
 
 
@@ -1214,7 +1395,7 @@ class _Directories:
         if mode & _OPEN_DIRECTORY != _OPEN_DIRECTORY:
             self.open(parent)
 
-    def walk(self, roots: list[str], exclude: list[str]) -> dict[str, Any]:
+    def walk(self, roots: list[str], exclude: dict[str, list[str]]) -> dict[str, Any]:
         """:meth:`_Here.signatures`, opening each directory that lists its names and no more."""
         while True:
             try:
@@ -1229,7 +1410,7 @@ class _Directories:
                     found[path] = (found[path][0], mode, *found[path][2:])
             return found
 
-    def walk_all(self, roots: list[str], exclude: list[str]) -> dict[str, Any]:
+    def walk_all(self, roots: list[str], exclude: dict[str, list[str]]) -> dict[str, Any]:
         """:meth:`walk`, with every directory opened that could be listed when recorded.
 
         One that could not be listed then is left shut: what lies in it was never recorded, and
@@ -1299,6 +1480,7 @@ def _revert_held(
     state: _State,
     config: ConfigView,
     held: int | None,
+    exclude: dict[str, list[str]],
     spare: frozenset[str] = frozenset(),
     left: set[str] | None = None,
 ) -> tuple[list[str], list[str], str | None, OSError | None]:
@@ -1325,7 +1507,7 @@ def _revert_held(
     if inside:
         groups.append((inside, _Here(config.worktree if held is not None else None), held))
     for root in apart:
-        recorded = any(_beneath_any(p, [root]) for p in base["revert"])
+        recorded = bool(_watched(base["revert"], [root], exclude))
         try:
             parent = _held_parent(root, anchors[root], make=recorded)
         except OSError:
@@ -1343,7 +1525,7 @@ def _revert_held(
         try:
             if fd is not None:
                 os.fchdir(fd)
-            done, missed = _revert(base, state, here, group, spare, left, met)
+            done, missed = _revert(base, state, exclude, here, group, spare, left, met)
             put_back += done
             failed += missed
         except OSError as exc:
@@ -1366,6 +1548,7 @@ def _revert_held(
 def _revert(
     base: dict[str, Any],
     state: _State,
+    exclude: dict[str, list[str]],
     here: _Here | None = None,
     roots: list[str] | None = None,
     spare: frozenset[str] = frozenset(),
@@ -1375,16 +1558,15 @@ def _revert(
     """Put the revert roots back. Returns (paths put back, paths that could not be).
 
     A path that fails stops no other. Its failure is added to ``errors`` if the path is not as
-    recorded at the end.
+    recorded at the end. ``exclude`` is what the walk of each root leaves out (:func:`_left_out`).
 
     Every path is opened as ``here`` names it (:class:`_Here`), and recorded by its own. A sandbox
     placeholder at a path of ``spare`` is left where it is, in either walk, and added to ``left``
     (:func:`sandbox_names`).
     """
     here = here or _Here(None)
-    exclude = base.get("revert_exceptions", [])
     roots = base["revert_roots"] if roots is None else roots
-    mine = {p: raw for p, raw in base["revert"].items() if _beneath_any(p, roots)}
+    mine = _watched(base["revert"], roots, exclude)
     found: dict[str, Any] | None
     try:
         found = here.signatures(roots, exclude)
@@ -1414,7 +1596,7 @@ def _revert(
             if errors is not None:
                 errors.append(exc)
             return [], list(roots)
-        alone = [_revert(base, state, here, [r], spare, left, errors) for r in roots]
+        alone = [_revert(base, state, exclude, here, [r], spare, left, errors) for r in roots]
         return (
             sorted({path for done, _ in alone for path in done}),
             sorted({path for _, missed in alone for path in missed}),
@@ -1536,6 +1718,29 @@ def _is_as_recorded(path: str, now: Any, entry: Entry) -> bool:
 
 def _beneath_any(path: str, roots: list[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+def _watched(
+    recorded: dict[str, Any], roots: list[str], exclude: dict[str, list[str]]
+) -> dict[str, Any]:
+    """The recorded entries the walks of ``roots`` come to: beneath one, and not left out of it.
+
+    An entry in one root's exception belongs to another root. Taken for the first root's, it
+    would be missing from that root's walk, and be put back where nothing was wrong.
+    """
+    named, bases = set(roots), tuple(r.rstrip("/") + "/" for r in roots)
+    beneath = {p: raw for p, raw in recorded.items() if p in named or p.startswith(bases)}
+    own: dict[str, Exclusions] = {r: _exclusions(exclude[r]) for r in roots if exclude.get(r)}
+    if not own:
+        return beneath  # most roots have none, and this runs for each at every hook
+    return {
+        path: raw
+        for path, raw in beneath.items()
+        if any(
+            _beneath_any(path, [root]) and not (root in own and _excluded(path, own[root]))
+            for root in roots
+        )
+    }
 
 
 def _placeholder_shaped(sig: Any) -> bool:
@@ -1916,6 +2121,18 @@ def _check_logged(base: dict[str, Any], config: ConfigView) -> list[str]:
     return changed
 
 
+def _check_withheld(
+    base: dict[str, Any], config: ConfigView, named: Callable[[str], str]
+) -> list[str]:
+    """What is wrong with the files no session reads, as they are and against the record."""
+    now, found = withheld.survey_found(_withheld_roots(config))
+    recorded = {p: (i[0], i[1]) for p, i in base.get("withheld", {}).items()}
+    return [
+        *named_problems(found, named),
+        *named_problems(withheld.changed_found(recorded, now), named),
+    ]
+
+
 def _event(
     config: ConfigView,
     hook_input: InputView,
@@ -1969,6 +2186,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             return ALLOW
         if base.get("halted"):
             return refuse(base["halted"])
+        made = _made(base)
         named = _namer(config, state.apart, base)
         #: Sandbox placeholders the put-back left where they are (:func:`sandbox_names`).
         left_alone: set[str] = set()
@@ -1990,7 +2208,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             spare = sandbox_names(config, hook_input.hook_event_name)
             try:
                 put_back, failed, refused, failure = _revert_held(
-                    base, state, config, held, spare, left_alone
+                    base, state, config, held, _left_out(base, made, config), spare, left_alone
                 )
             finally:
                 os.fchdir(back_to)
@@ -1998,19 +2216,34 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                     os.close(held)
         finally:
             os.close(back_to)
+        # After the put-back: a link inside another root is moved aside by it, and is gone.
+        links: list[str] = []
+        unread = False
+        try:
+            links = [named(p) for p in _new_links(made)]
+        except Exception:  # noqa: BLE001 - whatever failed, what was put back is told first
+            unread = True
+        #: Why the session ends here, whatever the checks below find.
+        ended: str | None = None
+        ways = links
         if refused is not None:
-            show = _namer(config, state.apart, base)
-            shown = show(refused)
-            base["halted"] = ANCHOR_NOT_HELD.format(path=shown)
-            state.save(base)
-            # What was put back elsewhere is on record before the halt.
+            ways = sorted({named(refused), *links})
+            ended = ANCHOR_NOT_HELD.format(path=named(refused))
+        elif links:
+            ended = MOVED_BEHIND_A_LINK.format(paths=", ".join(links))
+        elif unread:
+            ended = LINKS_UNREAD
+        if ended is not None:
+            # On record before anything else can fail. The refusal then holds to the session's
+            # end, so this is also the last time the checks below run.
             if put_back:
-                _event(config, hook_input, "put back", [show(p) for p in put_back])
-            if failed:
-                _event(config, hook_input, "unrestorable", [show(p) for p in failed])
-            _event(config, hook_input, "anchor not held", [shown])
-            return refuse(base["halted"])
-        if failure is not None:
+                _event(config, hook_input, "put back", [named(p) for p in put_back])
+            if failed or failure is not None:
+                # Named or not: a put-back that failed is on record (the check after the
+                # session's stop reads the two lines together).
+                _event(config, hook_input, "unrestorable", [named(p) for p in failed])
+            _event(config, hook_input, "anchor not held", ways)
+        elif failure is not None:
             # The record stays as it was, so the next call tries again and is refused as long as
             # the path is not back; what was put back, and what was not, is on record before this
             # call's refusal.
@@ -2020,22 +2253,36 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             if failed:
                 _event(config, hook_input, "unrestorable", [show(p) for p in failed])
             raise failure
-        journals_changed, appended = _check_journals(base, state)
-        records_changed = _check_records(base)
-        node_findings = _check_nodes(base)
+        #: What a check below raised in a session that ends here.
+        broken: list[Exception] = []
+
+        def taken[T](step: Callable[[], T], nothing: T) -> T:
+            """What ``step`` finds. In a session that ends here, one that fails stops no other."""
+            try:
+                return step()
+            except Exception as exc:
+                if ended is None:
+                    raise
+                broken.append(exc)
+                return nothing
+
+        none: tuple[list[str], list[tuple[str, int, int]]] = ([], [])
+        journals_changed, appended = taken(lambda: _check_journals(base, state), none)
+        # Node files are rebuilt from the journal: never from one that was itself rewritten, or
+        # that could not be read.
+        sound = not journals_changed and not broken
+        records_changed: list[dict[str, Any]] = taken(lambda: _check_records(base), [])
+        node_findings: list[NodeFinding] = taken(lambda: _check_nodes(base), [])
         mismatched = [path for path, _root, _node in node_findings]
-        # Node files are rebuilt from the journal: never from one that was itself rewritten.
-        rebuild = node_findings and not journals_changed
-        restored = _restore_nodes(base, node_findings) if rebuild else []
-        logged = _check_logged(base, config)
+        restored: list[str] = []
+        if node_findings and sound:
+            restored = taken(lambda: _restore_nodes(base, node_findings), [])
+        logged: list[str] = taken(lambda: _check_logged(base, config), [])
         # The withheld-file tripwire runs after everything above has been put back, so
         # finding something there never costs a put-back; it adds a halt of its own.
         unsure: list[str] = []
         if hook_input.hook_event_name in WITHHELD_EVENTS:
-            now, found = withheld.survey_found(_withheld_roots(config))
-            recorded = {p: (i[0], i[1]) for p, i in base.get("withheld", {}).items()}
-            unsure = named_problems(found, named)
-            unsure += named_problems(withheld.changed_found(recorded, now), named)
+            unsure = taken(lambda: _check_withheld(base, config, named), [])
         put_back, failed = [named(p) for p in put_back], [named(p) for p in failed]
         journals_changed = [named(p) for p in journals_changed]
         appended = [(named(journal), first, end) for journal, first, end in appended]
@@ -2043,7 +2290,12 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         mismatched, restored = [named(p) for p in mismatched], [named(p) for p in restored]
         logged = [named(p) for p in logged]
         sandboxed = sorted(named(p) for p in left_alone)
-        if failed:
+        if ended is not None:
+            # The withheld files' words first: a reader of the record knows that halt by how
+            # it begins.
+            told = [LINKED.format(paths=", ".join(unsure))] if unsure else []
+            base["halted"] = " ".join([*told, ended])
+        elif failed:
             base["halted"] = UNRESTORABLE.format(paths=", ".join(failed))
         elif journals_changed:
             # Named before the node files: a rewritten journal is why they no longer agree.
@@ -2066,14 +2318,20 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         _event(config, hook_input, "withheld", unsure)
     # Every action taken is on record before any refusal is chosen: a halt for one
     # fault may not hide another fault's put-back from the log.
-    if put_back:
+    if put_back and ended is None:
         _event(config, hook_input, "put back", put_back)
     if journals_changed:
         _event(config, hook_input, "journal changed", journals_changed)
     if records_changed:
         changed = [str(found["path"]) for found in records_changed]
         _event(config, hook_input, "record changed", changed, {"records": records_changed})
-    if failed:
+    if ended is not None:
+        if mismatched:
+            _event(config, hook_input, "node mismatch", mismatched, {"restored": restored})
+        if broken:
+            raise broken[0]
+        decision = refuse(base["halted"])
+    elif failed:
         _event(config, hook_input, "unrestorable", failed)
         decision = refuse(UNRESTORABLE.format(paths=", ".join(failed)))
     elif journals_changed:

@@ -45,7 +45,13 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from physgate.hooks import withheld
 from physgate.hooks.config import SessionConfig
 from physgate.hooks.reading import compactions, outstanding
-from physgate.hooks.sentinel import _frozen_experiment_paths, held_apart, labeller, named_problems
+from physgate.hooks.sentinel import (
+    HALTING,
+    _frozen_experiment_paths,
+    held_apart,
+    labeller,
+    named_problems,
+)
 from physgate.hooks.settings import CONFIG_NAME, SETTINGS_NAME
 from physgate.hooks.shell_startup import held_or_refused
 from physgate.hooks.snapshot import Signature, file_digest, signature
@@ -168,7 +174,7 @@ from physgate.orchestrator.session_files import (
     read_beneath,
     read_bounded,
 )
-from physgate.orchestrator.session_watch import SessionWatch, watched_end
+from physgate.orchestrator.session_watch import LOCKOUT, SessionWatch, watched_end
 from physgate.orchestrator.stop_signals import track
 from physgate.orchestrator.tool_environment import (
     changed_while_running,
@@ -987,9 +993,21 @@ def session_end_command(settings: Path) -> EndCheck:
 
 
 #: What a sentinel check records when it could not do its work: the code the hooks run from
-#: changed, a protected path could not be put back, the store's journal was rewritten (which
-#: is never put back), or the hook reached no decision.
-_FAILED_CHECKS = ("halt", "unrestorable", "journal changed", "error")
+#: changed, a protected path could not be put back, the way to one or to the worktree is no
+#: longer the one the session started with, the store's journal was rewritten (which is never put
+#: back), or the hook reached no decision.
+_FAILED_CHECKS = (
+    "halt",
+    "unrestorable",
+    "anchor not held",
+    "worktree not held",
+    "journal changed",
+    "error",
+)
+#: The halt of a sentinel the loop judges by itself where the session completed: it rebuilds the
+#: node files from the journal. A rewritten journal is not one: the loop reads what follows its
+#: last write, and takes an earlier line that still has a line's form as it stands.
+_HALTS_THE_LOOP_JUDGES = frozenset({"node mismatch"})
 
 
 def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> str | None:
@@ -997,9 +1015,12 @@ def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> st
 
     ``records`` are the hook log's lines that check wrote. A change it put back is a refusal
     of the check's own (exit 2) that needs nothing more; a node file or a journal append it
-    saw is read from the hook log as one seen during the session is (:meth:`_hook_log`), and
-    a sentinel already halted during the session refuses as it did then. A check that could
-    not compare or put back, or that left no record of a refusal, is not a check.
+    saw is read from the hook log as one seen during the session is (:meth:`_hook_log`). A
+    withheld file it found wrong is looked for again before the commit
+    (:func:`withheld_before_commit`). A sentinel already halted during the session only refuses
+    again, which is no refusal here: a session that halted is no completed one
+    (:meth:`_halted_unjudged`). A check that could not compare or put back, or that left no
+    record of a refusal, is not a check.
     """
     decisions = [str(r.get("decision")) for r in records]
     failed = [d for d in decisions if d in _FAILED_CHECKS]
@@ -1010,6 +1031,31 @@ def sentinel_refusal(exit_code: int | None, records: list[dict[str, Any]]) -> st
     if exit_code == 2 and decisions:
         return None
     return f"the check exited {exit_code} and recorded nothing"
+
+
+def left_changed(log: bytes, session_id: str) -> str | None:
+    """Why no check of a session's can say its protected paths are as they were, or ``None``.
+
+    ``log`` is the hook log as it was before the check after the stop. Where the way to a
+    protected path changed and something behind it could not be put back, the sentinel halted
+    with both on record, and compares nothing any more: that check only refuses again, and what
+    was left changed is told by those two lines alone.
+    """
+    found: set[str] = set()
+    for line in log.split(b"\n"):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(record, dict)
+            and record.get("hook") == "sentinel"
+            and record.get("session") == session_id
+        ):
+            found.add(str(record.get("decision")))
+    if {"unrestorable", "anchor not held"} <= found:
+        return "the session's sentinel halted with a protected path not put back"
+    return None
 
 
 def check_after_stop(
@@ -1029,9 +1075,10 @@ def check_after_stop(
     """
     log = state / LOG_NAME
     try:
-        offset = len(read_session_file(log))
+        before = read_session_file(log)
     except InvocationError:
-        offset = 0
+        before = b""
+    offset = len(before)
     event = {"session_id": session_id, "cwd": str(cwd), "hook_event_name": "SessionEnd"}
     try:
         done = subprocess.run(
@@ -1059,7 +1106,7 @@ def check_after_stop(
     except ValueError:
         records, exit_code = [{"decision": "error"}], None
     return {
-        "refused": sentinel_refusal(exit_code, records),
+        "refused": sentinel_refusal(exit_code, records) or left_changed(before, session_id),
         "exit": exit_code,
         "decisions": [r.get("decision") for r in records],
         "put_back": sorted(
@@ -2999,6 +3046,12 @@ class ClaudeDispatcher:
         # The tripwire on the files no session reads, once more before the attempt is committed:
         # a second name, a changed file or one that cannot be checked refuses the attempt.
         withheld_problems = withheld_before_commit(Path(installed.config))
+        if end.outcome == "completed" and self._halted_unjudged(
+            sdir / "state", session_id, withheld_told=withheld_problems is not None
+        ):
+            # Its last check halted as it ended, too late for the watch to stop it: it ends as
+            # one the watch stops for the same line.
+            end = watched_end(LOCKOUT)
         # What the session left in its scratch folder or as bytecode is never part of the attempt:
         # removed after every session, ended for whatever cause, and recorded; the commit leaves
         # out whatever a removal could not take. Bytecode is evidence of what may have run in
@@ -3881,6 +3934,21 @@ class ClaudeDispatcher:
             if record.get("session") == session_id and record.get("decision") == "reaper_unverified"
         ]
         return (*found, *((unread,) if unread is not None else ()))
+
+    @staticmethod
+    def _halted_unjudged(state: Path, session_id: str, *, withheld_told: bool) -> bool:
+        """Whether the session's sentinel halted on something nothing after its end judges.
+
+        ``withheld_told``: the check before the commit found a withheld file wrong too, which
+        stops the run as an incident of its own.
+        """
+        judged = _HALTS_THE_LOOP_JUDGES | ({"withheld"} if withheld_told else frozenset())
+        return any(
+            record.get("session") == session_id
+            and record.get("hook") == "sentinel"
+            and record["decision"] in HALTING - judged
+            for record in _hook_records(state)[0]
+        )
 
     @staticmethod
     def _hook_log(state: Path, session_id: str) -> tuple[bool, tuple[str, ...]]:

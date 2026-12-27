@@ -1140,8 +1140,8 @@ def test_a_root_that_cannot_even_be_walked_keeps_no_other_root_from_it(
     planted.write_text("x\n")
     signatures = sentinel._Here.signatures
 
-    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], list[str]], object]:
-        def walk(here: sentinel._Here, roots: list[str], exclude: list[str]) -> object:
+    def walked(lost: Path) -> Callable[[sentinel._Here, list[str], dict[str, list[str]]], object]:
+        def walk(here: sentinel._Here, roots: list[str], exclude: dict[str, list[str]]) -> object:
             if any(path.startswith(str(lost)) for path in roots):
                 raise OSError(5, "Input/output error")
             return signatures(here, roots, exclude)
@@ -1337,8 +1337,7 @@ def test_nothing_is_put_back_beneath_a_link_above_a_root_in_the_worktree(root: P
     above = (root / GATE).parent
     above.rename(root / "moved")
     above.symlink_to(elsewhere)
-    with pytest.raises(OSError, match="is a link"):
-        _check(root, config)
+    assert _check(root, config) == sentinel.MOVED_BEHIND_A_LINK.format(paths=above)
     assert (elsewhere / "gate" / "check.py").read_text() == "someone else's\n"
     assert (elsewhere / "gate" / "other.py").exists() and _quarantine(root) == []
     assert not (elsewhere / "gate" / "bounds" / "table.csv").exists()
@@ -1373,8 +1372,7 @@ def test_a_shut_folder_behind_a_link_above_a_root_ends_the_put_back(root: Path) 
     before = signal.signal(signal.SIGALRM, too_long)
     signal.alarm(20)
     try:
-        with pytest.raises(OSError, match="is a link"):
-            _check(root, config)
+        assert "a link now stands above it" in _check(root, config)
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, before)
@@ -1409,13 +1407,13 @@ def test_a_folder_that_cannot_be_opened_keeps_no_other_path_from_its_put_back(
 def test_the_same_bytes_behind_a_link_above_a_root_are_not_taken_for_the_root(root: Path) -> None:
     # What the link leads to can be changed later: it never becomes what is compared against.
     config = _held_with_a_link_above_the_gate(root, root / "elsewhere")
+    above = str((root / GATE).parent)
     for _ in range(2):
-        with pytest.raises(OSError, match="is a link"):
-            _check(root, config)
+        assert _check(root, config) == sentinel.MOVED_BEHIND_A_LINK.format(paths=above)
     gate = str(root / GATE)
-    whats, paths = zip(*_decisions(root), strict=True)
-    assert whats == ("unrestorable", "unrestorable")
-    assert all(gate in told and f"{gate}/check.py" in told for told in paths)
+    (first, left), second = _decisions(root)
+    assert first == "unrestorable" and second == ("anchor not held", [above])
+    assert isinstance(left, list) and {gate, f"{gate}/check.py"} <= set(left)
 
 
 def test_a_path_left_wrong_without_an_error_is_on_record_when_another_raises(
@@ -1541,15 +1539,13 @@ def test_a_root_behind_a_link_that_can_be_listed_and_not_entered_keeps_no_other_
     (elsewhere / "gate").chmod(0o600)
     try:
         for _ in range(2):
-            with pytest.raises(PermissionError):
-                _check(root, config)
+            assert "a link now stands above it" in _check(root, config)
         shut = (elsewhere / "gate").stat().st_mode & 0o777
     finally:
         (elsewhere / "gate").chmod(0o755)
     assert result.read_text() == kept and shut == 0o600
-    gate = [str(root / GATE)]
     assert _decisions(root) == [
         ("put back", [str(result)]),
-        ("unrestorable", gate),
-        ("unrestorable", gate),
+        ("unrestorable", [str(root / GATE)]),
+        ("anchor not held", [str((root / GATE).parent)]),
     ]
