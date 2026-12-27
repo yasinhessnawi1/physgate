@@ -12,7 +12,8 @@ Where there is one, it is ``closeouts/<node id>.json``:
 - ``drawings``: the drawings of the component's parts, by part name; each is the folder
   ``drawings/<part>/`` holding ``<part>.drawing.json`` and the SVG that record names;
 - ``netlists``: the wiring definitions the component's module made, by name; each is
-  ``wiring/<name>.net``, the netlist the circuit helper writes;
+  ``wiring/<name>.net``, the netlist the circuit helper writes. Where two modules export one
+  name, that is the module's name, ``--`` and the netlist's own, as the folder holds it;
 - ``steps``: the assembly steps the design states for the component, or ``null`` where it
   states none. A step's ``after`` names the steps it follows; that is the only order a step
   carries, and the list's own order says nothing;

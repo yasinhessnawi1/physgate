@@ -8,6 +8,8 @@ nothing for that: it says what the manual will print in their place, and makes n
 price sheet has no stand-in, so a bundle without it is not a pass. A stale drawing is left out
 and said, and so is every part that has no drawing at all; a plan that lists no components, and
 one with an electrical component and no netlist, are named too, since the manual refuses both.
+A netlist whose name another module's has too is written with its module's name in front, and
+said to be; one that has no name of its own then either is refused.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from physgate.build.manual import inputs as manual_inputs
 from physgate.cli import main
 
 NET = b"(export (version D) (nets))\n"
+OTHER_NET = b"(export (version D) (nets ))\n"
 #: Two components of a plan, each its node and its domain.
 PLATE = ("mechanical.chassis_plate", "mechanical")
 DRIVER = ("electrical.motor_driver", "electrical")
@@ -281,42 +284,165 @@ def test_a_run_that_lists_no_components_is_said_to_and_the_bundle_is_no_pass(
     )
 
 
-def test_two_netlists_of_one_name_are_refused_by_both_modules_before_anything_is_written(
-    run: FixtureRun, capsys: pytest.CaptureFixture[str]
-) -> None:
-    second = run.integration / "modules" / "second" / "exports"
-    second.mkdir(parents=True)
-    (second / "board.net").write_bytes(NET)
-    run.lines += [planned(9, "s2", "control", "modules/second"), merged(10, "s2")]
+def _module(run: FixtureRun, place: str, *names: str, data: bytes = NET) -> None:
+    """One more module of the run, merged, with netlists of these names among its exports."""
+    exports = run.integration.joinpath(*place.split("/")) / "exports"
+    exports.mkdir(parents=True)
+    for name in names:
+        (exports / name).write_bytes(data)
+    seq = len(run.lines) + 5
+    subtask = f"s{seq}"
+    run.lines += [planned(seq, subtask, "control", place), merged(seq + 1, subtask)]
     run.write_log()
-    out = run.root / "manual-inputs"
-    assert _bundle(run, out) == EXIT_REFUSED
-    said = json.loads(capsys.readouterr().err)["error"]
-    assert "two modules of the run export a netlist named board.net" in said
-    assert "modules/chassis and modules/second" in said
-    assert not out.exists()
 
 
 def _second_netlist(run: FixtureRun, name: str) -> None:
-    """A second module of the run, merged, with one netlist of this name among its exports."""
-    second = run.integration / "modules" / "second" / "exports"
-    second.mkdir(parents=True)
-    (second / name).write_bytes(NET)
-    run.lines += [planned(9, "s2", "control", "modules/second"), merged(10, "s2")]
-    run.write_log()
+    _module(run, "modules/second", name, data=OTHER_NET)
 
 
-def test_two_netlists_whose_names_differ_only_in_case_are_refused_whole_where_the_disk_reads_one(
+def _wiring(out: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in sorted((out / "wiring").iterdir())}
+
+
+def _renamed(said: str) -> list[str]:
+    return [one for one in said.splitlines() if one.startswith("renamed: ")]
+
+
+def test_two_netlists_of_one_name_are_each_written_with_their_module_s_name_in_front_and_said(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _second_netlist(run, "board.net")
+    (run.module / "exports" / "alone.net").write_bytes(NET)
+    sheet, _, _ = _given(run.root)
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out, "--sheet", str(sheet)) == EXIT_PASSES
+    # The one whose name is its alone keeps it.
+    assert _wiring(out) == {
+        "alone.net": NET,
+        "chassis--board.net": NET,
+        "second--board.net": OTHER_NET,
+    }
+    assert _renamed(capsys.readouterr().out) == [
+        "renamed: wiring/chassis--board.net: exports/board.net of the module modules/chassis",
+        "renamed: wiring/second--board.net: exports/board.net of the module modules/second",
+    ]
+
+
+def test_no_netlist_is_said_to_be_renamed_where_each_has_a_name_of_its_own(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _second_netlist(run, "other.net")
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    assert _wiring(out) == {"board.net": NET, "other.net": OTHER_NET}
+    assert _renamed(capsys.readouterr().out) == []
+
+
+def test_two_netlists_whose_names_differ_only_in_case_are_both_renamed_where_the_disk_reads_one(
     run: FixtureRun, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(run_module, "_ignores_case", lambda _out: True)
     _second_netlist(run, "Board.net")
     out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    assert _wiring(out) == {"chassis--board.net": NET, "second--Board.net": OTHER_NET}
+    assert _renamed(capsys.readouterr().out) == [
+        "renamed: wiring/chassis--board.net: exports/board.net of the module modules/chassis",
+        "renamed: wiring/second--Board.net: exports/Board.net of the module modules/second",
+    ]
+
+
+#: More modules, whether the disk reads two cases as one, and what the refusal says.
+STILL_ONE: dict[str, tuple[list[tuple[str, str]], bool, list[str]]] = {
+    "the modules' last names are one": (
+        [("modules/left/drive", "main.net"), ("modules/right/drive", "main.net")],
+        False,
+        [
+            "two modules of the run export a netlist named main.net: modules/left/drive and "
+            "modules/right/drive",
+            "drive--main.net",
+        ],
+    ),
+    "the modules' last names are one but for their case": (
+        [("modules/drive", "main.net"), ("modules/Drive2/DRIVE", "main.net")],
+        True,
+        ["main.net: modules/drive and modules/Drive2/DRIVE", "DRIVE--main.net"],
+    ),
+    "a third module's netlist has the new name already": (
+        [("modules/second", "board.net"), ("modules/third", "chassis--board.net")],
+        False,
+        ["board.net of modules/chassis and chassis--board.net of modules/third"],
+    ),
+    "the new name is longer than the manual reads": (
+        [("modules/one", "n" * 120 + ".net"), ("modules/a-long-name", "n" * 120 + ".net")],
+        False,
+        ["modules/one and modules/a-long-name", "no name the manual reads"],
+    ),
+    "the name holds what the manual reads no name with": (
+        [("modules/one", "main board.net"), ("modules/two", "main board.net")],
+        False,
+        ["modules/two and modules/one", "no name the manual reads"],
+    ),
+    "the name is the ending alone": (
+        [("modules/one", ".net"), ("modules/two", ".net")],
+        False,
+        ["modules/two and modules/one", "no name the manual reads"],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", STILL_ONE)
+def test_netlists_whose_new_names_still_clash_or_are_not_plain_are_refused_with_nothing_written(
+    case: str,
+    run: FixtureRun,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    more, one_case, says = STILL_ONE[case]
+    monkeypatch.setattr(run_module, "_ignores_case", lambda _out: one_case)
+    for place, name in more:
+        _module(run, place, name)
+    out = run.root / "manual-inputs"
     assert _bundle(run, out) == EXIT_REFUSED
     said = json.loads(capsys.readouterr().err)["error"]
-    assert "differ only in letter case" in said
-    assert "board.net of modules/chassis and Board.net of modules/second" in said
+    assert "nothing was laid out" in said
+    for one in says:
+        assert one in said
     assert not out.exists()
+
+
+def _closed_out(run: FixtureRun, *netlists: str) -> tuple[str, ...]:
+    """The arguments that name a price sheet and a close-out which names these netlists."""
+    sheet, _, closeouts = _given(run.root)
+    told = {"component": DRIVER[0], "drawings": [], "netlists": list(netlists)}
+    (closeouts / f"{DRIVER[0]}.json").write_text(json.dumps(told), encoding="utf-8")
+    return "--sheet", str(sheet), "--closeouts", str(closeouts)
+
+
+def test_a_close_out_that_gives_the_name_two_modules_share_is_named_and_the_bundle_is_no_pass(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _second_netlist(run, "board.net")
+    assert _bundle(run, run.root / "manual-inputs", *_closed_out(run, "board")) == EXIT_FAILS
+    said = capsys.readouterr().out.splitlines()
+    assert [one for one in said if one.startswith("missing: ")] == [
+        "missing: closeouts/electrical.motor_driver.json: names the netlist board, which more "
+        "than one module exports: name chassis--board or second--board"
+    ]
+
+
+@pytest.mark.parametrize("named", [("chassis--board",), ("chassis--board", "second--board"), ()])
+def test_a_close_out_that_gives_the_new_name_lacks_nothing(
+    named: tuple[str, ...], run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _second_netlist(run, "board.net")
+    assert _bundle(run, run.root / "manual-inputs", *_closed_out(run, *named)) == EXIT_PASSES
+    assert "missing: " not in capsys.readouterr().out
+
+
+def test_the_folder_s_names_are_split_and_held_by_the_rules_the_manual_reads_them_with() -> None:
+    assert run_module.OF_MODULE == manual_inputs.OF_MODULE
+    assert run_module._NET_NAME.pattern == manual_inputs._NET_NAME.pattern
 
 
 def test_two_netlists_whose_names_differ_only_in_case_are_both_kept_where_the_disk_holds_both(

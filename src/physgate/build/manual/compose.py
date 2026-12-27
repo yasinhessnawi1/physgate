@@ -266,6 +266,16 @@ def _netlist(netlist: Netlist) -> list[str]:
         f"From {text(netlist.file)}, sha256 {netlist.sha256}.",
         "",
     ]
+    if netlist.exported is not None:
+        out += [
+            (
+                f"By its name this is the netlist {text(netlist.exported.own)} of the module "
+                f"{' or '.join(text(one) for one in netlist.exported.modules)}: another module "
+                "exports one of that name too, so the folder holds each with its module's name in "
+                "front."
+            ),
+            "",
+        ]
     if netlist.component is None:
         out += [
             (
