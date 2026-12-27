@@ -45,9 +45,11 @@ whether a brief is a good one: the checks are the ones a program can make.
   words. A few spellings are one bound (``max``, ``maks`` and ``høyst``, listed in
   :mod:`.wording`), and a closed table says which phrases set the same limit
   (:data:`~physgate.briefs.wording.SAME_LIMIT`): ``høyst`` holds ``at most``, and ``less than``
-  does not, nor does a phrase with another limit's word beside it (``at least max 5 A``). No
-  other bound is translated. In the message, and only there, ``0,5 A`` is 0.5 A
-  and ``1 200 rpm`` is 1200 rpm (:func:`~physgate.briefs.wording.spoken_number`).
+  does not, nor does a phrase with another limit's word beside it. No other bound is translated.
+  In the message, and only there, ``0,5 A`` is 0.5 A and ``1 200 rpm`` is 1200 rpm
+  (:func:`~physgate.briefs.wording.spoken_number`), the unit at the end of ``12,5 ± 0,5 mm`` and
+  of ``between 1,5 and 2,5 A`` serves to read both numbers, and two limits before one figure
+  (``at least max 5 A``) are asked about.
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
 criterion says; whether a figure's unit is the right one; a criterion that states a bound in
@@ -72,6 +74,7 @@ from dataclasses import dataclass
 
 from physgate.briefs.wording import (
     NUMBER,
+    begins_a_range,
     limit,
     number_text,
     plain_number,
@@ -290,8 +293,10 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
 
     ``spoken`` is for what a person typed in an interview, not for a brief: there a question
     mark, an exclamation mark or a closing quote after a unit is no part of the unit, and a number
-    with a decimal comma or with spaces between its thousands is read where its own unit follows
-    (:func:`~physgate.briefs.wording.spoken_number`).
+    with a decimal comma or with spaces between its thousands is read where its own unit follows,
+    or the one at the end of its ``±`` pair or of its range after ``between``
+    (:func:`~physgate.briefs.wording.spoken_number`). Two limits before one figure are not clear
+    there.
 
     Each figure is judged from what stands between its neighbours, so the cost grows with the
     text's length and not with its square.
@@ -312,15 +317,24 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
         units.append(unit)
         places.append((match.start(), end))
     written = [number_text(match["number"]) for match in found]
-    numbers = [
-        spoken_number(number, said, match.start()) if spoken and unit else number
-        for number, unit, match in zip(written, units, found, strict=True)
-    ]
-    words = wordings(said, places)
+    words = wordings(said, places, typed=spoken)
     anywhere = _SAID_DIMENSIONLESS in said
     pairs = [
         _PLUS_MINUS.fullmatch(said, one.end(), two.start()) is not None
         for one, two in zip(found, found[1:], strict=False)
+    ]
+    # Whether a typed number has a unit to be read by: its own, or the one at the end of its pair
+    # or its range. That unit is lent for the reading of the number and for nothing else.
+    united = [bool(unit) for unit in units]
+    for at, (one, two) in enumerate(zip(found, found[1:], strict=False)):
+        if not units[at] and units[at + 1]:
+            # A word between a number and its ``±`` is neither its unit nor the pair's.
+            united[at] = (pairs[at] and one["unit"] is None) or begins_a_range(
+                said, one.start(), one.end("number"), two.start()
+            )
+    numbers = [
+        spoken_number(number, said, match.start()) if spoken and has else number
+        for number, has, match in zip(written, united, found, strict=True)
     ]
     shown: list[Figure] = []
     depth, counted = 0, 0

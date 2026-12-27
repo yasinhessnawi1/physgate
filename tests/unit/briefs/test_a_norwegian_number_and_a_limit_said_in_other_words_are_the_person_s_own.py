@@ -49,6 +49,10 @@ READ = [
     ("-1 200 rpm", "-1200 rpm"),
     ("1 200,5 rpm", "1200.5 rpm"),
     ("1 200,25 rpm", "1200.25 rpm"),
+    ("1 200.5 rpm", "1200.5 rpm"),
+    ("1\u00a0200.25 rpm", "1200.25 rpm"),
+    ("-1 200.5 rpm", "-1200.5 rpm"),
+    ("1 200 000.5 Pa", "1200000.5 Pa"),
 ]
 
 
@@ -81,7 +85,12 @@ ASKED = [
     ("1 200'300 rpm", "1200300 rpm", "with its digits set apart"),
     ("1,200.5 rpm", "1200.5 rpm", "with a comma"),
     ("1.200,5 rpm", "1200.5 rpm", "with a comma"),
-    ("1 200.5 rpm", "1200.5 rpm", "with its digits set apart"),
+    ("1 200.500 rpm", "1200.500 rpm", "with its digits set apart"),
+    ("1 200.5", "1200.5 (dimensionless)", "with its digits set apart"),
+    ("0 200.5 rpm", "200.5 rpm", "with its digits set apart"),
+    ("1'200.5 rpm", "1200.5 rpm", "with its digits set apart"),
+    ("1_200.5 rpm", "1200.5 rpm", "with its digits set apart"),
+    ("pin 1 200.5 mm", "1200.5 mm", "with its digits set apart"),
     ("1,2,3 mm", "1.23 mm", "with a comma"),
     (",5 A", "0.5 A", "with a comma"),
     ("0 200 rpm", "200 rpm", "with its digits set apart"),
@@ -89,7 +98,13 @@ ASKED = [
     ("012 200 rpm", "012200 rpm", "with its digits set apart"),
     ("0,5e3 g", "0.5 g", "with a comma"),
     ("0,5 × 10³ g", "500 g", "with a comma"),
-    ("12,5 ± 0.5 mm", "12.5 ± 0.5 mm", "with a comma"),
+    ("12,500 ± 0.5 mm", "12.500 ± 0.5 mm", "with a comma"),
+    ("12,5 ± 0,500 mm", "12.5 ± 0.500 mm", "with a comma"),
+    ("1'200 ± 50 mm", "1200 ± 50 mm", "with its digits set apart"),
+    ("0 200 ± 50 mm", "200 ± 50 mm", "with its digits set apart"),
+    ("pin 3 100 ± 5 mm", "3100 ± 5 mm", "with its digits set apart"),
+    ("12,5 or so ± 0.5 mm", "12.5 ± 0.5 mm", "with a comma"),
+    ("12,5 ± 0.5", "12.5 ± 0.5 (dimensionless)", "with a comma"),
 ]
 
 
@@ -218,6 +233,10 @@ AT_MOST = (
     "Den skal ikke trekke mer enn 5 A",
     "It draws 5 A at most",
     "The maximum current is 5 A",
+    "It draws 5 A or less",
+    "It draws 5 A, or less",
+    "Den trekker 5 A eller mindre",
+    "It must not exceed 5 A",
 )
 AT_LEAST = (
     "It draws at least 5 A",
@@ -235,6 +254,9 @@ AT_LEAST = (
     "Den skal ikke trekke mindre enn 5 A",
     "It draws 5 A at least",
     "The minimum current is 5 A",
+    "It draws 5 A or more",
+    "It draws 5 A, or more",
+    "Den trekker 5 A eller mer",
 )
 #: Limits near a row that are in neither.
 IN_NO_ROW = (
@@ -249,7 +271,10 @@ IN_NO_ROW = (
     "It draws > 5 A",
     "It draws up to 5 A",
     "It draws within 5 A",
-    "It must not exceed 5 A",
+    "It must never exceed 5 A",
+    "It must not normally exceed 5 A",
+    "It exceeds 5 A",
+    "It must exceed 5 A",
     "It draws not above 5 A",
     "It draws not below 5 A",
     "It draws not at most 5 A",
@@ -260,8 +285,13 @@ IN_NO_ROW = (
     "It draws not more than about 5 A",
     "It draws at most ±5 A",
     "It draws from at most 5 A to 7 A",
-    "It draws 5 A or less",
-    "It draws 5 A or more",
+    "It draws not 5 A or less",
+    "It must not draw 5 A or more",
+    "Den trekker ikke 5 A eller mindre",
+    "It draws less than 5 A or less",
+    "It draws more than 5 A or less",
+    "It draws more than 5 A or more",
+    "It draws 5 A or lower",
     "Den trekker mindre enn 5 A",
     "Den trekker mer enn 5 A",
     "Den trekker opptil 5 A",
@@ -435,8 +465,10 @@ def test_only_a_word_behind_the_last_negation_loosens_it() -> None:
 
 def test_the_table_is_two_closed_rows() -> None:
     assert SAME_LIMIT == (
-        ("at most", "no more than", "not more than", "maximum", "not mer enn"),
-        ("at least", "no less than", "not less than", "minimum", "not mindre enn"),
+        ("at most", "no more than", "not more than", "maximum", "not mer enn")
+        + ("or less", "eller mindre", "not exceed"),
+        ("at least", "no less than", "not less than", "minimum", "not mindre enn")
+        + ("or more", "eller mer"),
     )
 
 
