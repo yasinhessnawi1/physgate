@@ -14,7 +14,8 @@ not marked exposed. None fresh, more than one, or a version the reader refuses, 
 published as a refusal and no version is shown: which one is current cannot be told, and it is
 never guessed. Since an exposure makes a version stale, the version shown is ``fresh`` and its
 exposure ``none`` for as long as that is the rule; both are published all the same, so a page
-says them rather than leaves them to be inferred.
+says them rather than leaves them to be inferred. A practice version is no role's current one: a
+store that holds only such versions is refused, and the copies published before are left.
 
 **The record is closed.** One file per role, :func:`published_name`, holding exactly one of two
 shapes, each with an exact key set and every value of a fixed type:
@@ -186,7 +187,11 @@ def _stamp(when: datetime) -> str:
 #: isolation probe scores answers built for one requirement alone, and is no run.
 NOT_A_RUN = frozenset({"probe"})
 #: The words ``tiers status`` refuses a version with when the role's register is not read whole.
-REGISTER_REFUSALS = frozenset({"register_unreadable", "register_missing", "version_unknown"})
+#: ``version_unknown`` is every sound version's word where another one of the role is not what its
+#: manifest says; that other one is then refused by its manifest's own word, which is none of these.
+REGISTER_REFUSALS = frozenset(
+    {"register_unreadable", "register_missing", "run_root_is_a_run", "version_unknown"}
+)
 #: The gap trend's own publications, which a folder holding the tier status may not hold.
 GAP_TREND_NAMES = frozenset(gap_publication.published_name(role) for role in ROLES)
 
@@ -314,10 +319,11 @@ def _role_status(
 
     unread = [reason for v in mine if v["state"] == "refused" for reason in v["because"]]
     if unread:
-        # ``tiers status`` refuses every version of a role whose register it cannot read.
-        if any(reason in REGISTER_REFUSALS for reason in unread):
-            return refused("register_unreadable")
-        return refused("version_refused")
+        # A version refused by its own manifest's word is why the rest are; where there is none,
+        # it is the register, which refuses every version of its role.
+        if any(reason not in REGISTER_REFUSALS for reason in unread):
+            return refused("version_refused")
+        return refused("register_unreadable")
     fresh = [v for v in mine if v["state"] == "fresh"]
     if not fresh:
         return refused("no_fresh_version")
@@ -346,10 +352,23 @@ def _role_status(
     )
 
 
+def _of_practice(role: StatusRole, versions: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether what would be published of ``role`` is a practice version's state.
+
+    Its fresh versions where it has any, else every version it has: all practice ones.
+    """
+    mine = [v for v in versions if v["role"] == role]
+    shown = [v for v in mine if v["state"] == "fresh"] or mine
+    return bool(shown) and all(v.get("practice") is True for v in shown)
+
+
 def read_for_publication(store: Path, *, now: datetime | None = None) -> tuple[TierStatus, ...]:
     """Each role's status in ``store`` as ``tiers status`` reads it now, or why it is refused.
 
-    Never raises for what the store holds: any failure of the read is published as a refusal.
+    Raises:
+        TierStatusError: the store's versions of a role are practice ones (``practice_version``).
+            For anything else the store holds nothing is raised: any failure of the read is
+            published as a refusal.
     """
     read_at = _stamp(now or datetime.now(UTC))
     whole: Reason
@@ -362,6 +381,13 @@ def read_for_publication(store: Path, *, now: datetime | None = None) -> tuple[T
     except Exception:  # noqa: BLE001 - any failure is published, never its words
         whole = "publish_failed"
     else:
+        if any(_of_practice(role, versions) for role in ROLES):
+            msg = (
+                "the store holds a practice version, written for a shakedown, and the page would "
+                "show it as the role's current one: nothing is published, and what was published "
+                "before stays. Name the store the measured runs are on"
+            )
+            raise _refuse("practice_version", msg)
         found: list[TierStatus] = []
         for role in ROLES:
             reason: Reason
@@ -421,7 +447,8 @@ def publish_status(
     Raises:
         TierStatusError: asked for inside a harness session; ``out`` is not a folder of its own
             (judged as the gap trend's publication judges one), holds the gap trend, or lies
-            beneath a withheld root; or the files cannot be written, and every role's copy
+            beneath a withheld root; the store is a practice one (:func:`read_for_publication`),
+            and what was there stays; or the files cannot be written, and every role's copy
             before them is then removed.
     """
     _inside_a_session()
