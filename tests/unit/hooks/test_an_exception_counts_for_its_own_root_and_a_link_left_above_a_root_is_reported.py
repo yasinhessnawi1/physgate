@@ -313,6 +313,27 @@ def test_a_put_back_that_failed_without_a_name_is_on_record_beside_the_link(
     assert [d for d, _ in _decisions(config)] == ["unrestorable", "anchor not held"]
 
 
+@pytest.mark.parametrize("journal_too", [False, True])
+def test_the_link_is_named_where_a_file_was_not_put_back_and_nothing_raised(
+    root: Path, monkeypatch: pytest.MonkeyPatch, journal_too: bool
+) -> None:
+    config = _alone(root)
+    assert _check(root, config, "SessionStart") == "allow"
+    above = root / WORKTREE / "src" / "physgate"
+    _moved_behind_a_link(above, root / "moved")
+    if journal_too:
+        _everything_else_changed(root)
+
+    def leaves(*_: object) -> tuple[list[str], list[str], None, None]:
+        return [], [str(root / GATE)], None, None
+
+    monkeypatch.setattr(sentinel, "_revert_held", leaves)
+    told = _after_a_check(root, config)
+    assert "a link now stands above it" in told and str(above) in told
+    assert json.loads(_record(root, config).read_text())["halted"] == told
+    assert _decisions(config)[0] == ("unrestorable", [str(root / GATE)])
+
+
 @pytest.mark.parametrize("how", ENDS)
 def test_a_node_file_is_built_again_from_its_journal_though_the_session_ends(
     root: Path, how: str
