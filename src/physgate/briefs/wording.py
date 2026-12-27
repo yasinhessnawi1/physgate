@@ -409,6 +409,8 @@ _FOR_A_TIME = re.compile(
     r"(?:more|mer)\s+(?:often\s+)?(?:than|enn)\s+(?:once|twice|\w{1,24}\s+(?:times?|ganger)))(?!\w)",
     re.I,
 )
+#: How far before and behind a limit such a time is looked for, in characters.
+_TIME_ROOM = 160
 #: And words behind the figure of ``not exceed`` that say by how much or how often it may be.
 _BY_HOW_MUCH = re.compile(
     rf"[\s,(]*(?:(?:by|for\s+long|too|so|very|regularly)(?!\w)|{_LOOSENED.pattern})|"
@@ -756,9 +758,10 @@ def _for_a_time(sentence: str, at: int, end: int) -> bool:
     The time stands in the clause of the limit, before or behind it, or begins the sentence. A
     figure between them parts nothing: ``not exceed 5 A at 12 V for more than 2 s``.
     """
-    if _FOR_A_TIME.match(sentence, 0, at) or _FOR_A_TIME.search(_of_the_figure(sentence[:at])):
+    before = _of_the_figure(sentence[max(0, at - _TIME_ROOM) : at])
+    if _FOR_A_TIME.match(sentence, 0, at) or _FOR_A_TIME.search(before):
         return True
-    behind = sentence[end:].lstrip(" ,(")
+    behind = sentence[end : end + _TIME_ROOM].lstrip(" ,(")
     # With the joining word itself, which is the end of "for a while".
     closes = _CLAUSE_END.search(behind)
     return _FOR_A_TIME.search(behind if closes is None else behind[: closes.end()]) is not None

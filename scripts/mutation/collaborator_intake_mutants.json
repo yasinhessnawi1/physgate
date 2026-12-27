@@ -4167,8 +4167,8 @@
   {
     "name": "for_2_h_before_a_limit_is_passed_over",
     "file": "src/physgate/briefs/wording.py",
-    "old": " or _FOR_A_TIME.search(_of_the_figure(sentence[:at]))",
-    "new": "",
+    "old": " or _FOR_A_TIME.search(before):",
+    "new": ":",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
@@ -4181,8 +4181,8 @@
   {
     "name": "a_time_of_another_clause_before_a_limit_is_its_own",
     "file": "src/physgate/briefs/wording.py",
-    "old": "_FOR_A_TIME.search(_of_the_figure(sentence[:at]))",
-    "new": "_FOR_A_TIME.search(sentence[:at])",
+    "old": "before = _of_the_figure(sentence[max(0, at - _TIME_ROOM) : at])",
+    "new": "before = sentence[max(0, at - _TIME_ROOM) : at]",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
@@ -4223,8 +4223,8 @@
   {
     "name": "a_comma_before_a_time_parts_it_from_its_limit",
     "file": "src/physgate/briefs/wording.py",
-    "old": "sentence[end:].lstrip(\" ,(\")",
-    "new": "sentence[end:]",
+    "old": "sentence[end : end + _TIME_ROOM].lstrip(\" ,(\")",
+    "new": "sentence[end : end + _TIME_ROOM]",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
