@@ -43,7 +43,11 @@ whether a brief is a good one: the checks are the ones a program can make.
   words around a figure can be read in two ways, or the message writes a number that is not
   read, the refusal says what the person is asked to say again. Bounds are compared by their
   words. A few spellings are one bound (``max``, ``maks`` and ``høyst``, listed in
-  :mod:`.wording`); no other is translated: ``høyst`` does not hold ``at most``.
+  :mod:`.wording`), and a closed table says which phrases set the same limit
+  (:data:`~physgate.briefs.wording.SAME_LIMIT`): ``høyst`` holds ``at most``, and ``less than``
+  does not, nor does a phrase with another limit's word beside it (``at least max 5 A``). No
+  other bound is translated. In the message, and only there, ``0,5 A`` is 0.5 A
+  and ``1 200 rpm`` is 1200 rpm (:func:`~physgate.briefs.wording.spoken_number`).
 
 **What it cannot see.** Whether a source that is not the interview exists or says what the
 criterion says; whether a figure's unit is the right one; a criterion that states a bound in
@@ -68,9 +72,11 @@ from dataclasses import dataclass
 
 from physgate.briefs.wording import (
     NUMBER,
+    limit,
     number_text,
     plain_number,
     refused_number,
+    spoken_number,
     wordings,
 )
 from physgate.gate.units import UREG
@@ -220,12 +226,16 @@ def _unit(word: str, *, spoken: bool) -> str:
 class Figure:
     """One figure of a text: its number, the unit it carries, and the words that bound it.
 
-    ``number`` is the whole number as written, a minus with it (:mod:`.wording`). ``unit`` is the
-    figure's own unit, or the unit written after its ``±`` pair; empty where it carries none.
-    ``bound`` is every word around the figure that bounds or turns it, and ``clear`` whether they
-    can be read in one way only. ``pair`` is the other side of its ``±`` pair, and which side that
-    is. ``held`` is whether the figure is one the unit rule holds, and ``said`` whether it carries
-    a unit, says it is dimensionless or restates itself in a unit.
+    ``number`` is the whole number, a minus with it (:mod:`.wording`), and ``written`` the number
+    as the text writes it: they differ only for a decimal comma and for thousands set apart by a
+    space, in what a person typed. ``unit`` is the figure's own unit, or the unit written after its
+    ``±`` pair; empty where it carries none. ``bound`` is every word around the figure that bounds
+    or turns it, and ``clear`` whether they can be read in one way only; ``limit`` is the first
+    phrase of the row of the same limits its bound is in, empty where it is in none or where a word
+    around it may set another limit (:attr:`~physgate.briefs.wording.Wording.whole`). ``pair`` is
+    the other side of its ``±`` pair, and which side that is. ``held`` is whether the figure is one
+    the unit rule holds, and ``said`` whether it carries a unit, says it is dimensionless or
+    restates itself in a unit.
     """
 
     number: str
@@ -235,6 +245,8 @@ class Figure:
     said: bool
     clear: bool = True
     pair: str = ""
+    limit: str = ""
+    written: str = ""
 
     @property
     def shown(self) -> str:
@@ -245,6 +257,11 @@ class Figure:
     def stated(self) -> tuple[str, str, str, str]:
         """What two writings of one figure share: number, unit, bound and ``±`` pair."""
         return self.number, self.unit, self.bound, self.pair
+
+    @property
+    def limited(self) -> tuple[str, str, str, str] | None:
+        """What two writings of one limit share in place of the bound's own words, or ``None``."""
+        return (self.number, self.unit, self.limit, self.pair) if self.limit else None
 
 
 def _blanked(text: str, *, spoken: bool) -> str:
@@ -272,7 +289,9 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
     """Every figure of ``text``, in order, with the unit and bound each carries.
 
     ``spoken`` is for what a person typed in an interview, not for a brief: there a question
-    mark, an exclamation mark or a closing quote after a unit is no part of the unit.
+    mark, an exclamation mark or a closing quote after a unit is no part of the unit, and a number
+    with a decimal comma or with spaces between its thousands is read where its own unit follows
+    (:func:`~physgate.briefs.wording.spoken_number`).
 
     Each figure is judged from what stands between its neighbours, so the cost grows with the
     text's length and not with its square.
@@ -292,6 +311,11 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
                 end = goes_on.end()
         units.append(unit)
         places.append((match.start(), end))
+    written = [number_text(match["number"]) for match in found]
+    numbers = [
+        spoken_number(number, said, match.start()) if spoken and unit else number
+        for number, unit, match in zip(written, units, found, strict=True)
+    ]
     words = wordings(said, places)
     anywhere = _SAID_DIMENSIONLESS in said
     pairs = [
@@ -309,7 +333,7 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
         right = at > 0 and pairs[at - 1]
         unit = units[at] or (units[at + 1] if left else "")
         tail = found[at + 1].end() if left else end
-        number = number_text(match["number"])
+        number = numbers[at]
         plain = plain_number(number)
         decimal = "." in number
         free = not words[at].beside and not left and not right
@@ -321,21 +345,22 @@ def figures(text: str, *, spoken: bool = False) -> tuple[Figure, ...]:
         restates = restated is not None and unit_word(restated["unit"])
         pair = ""
         if left:
-            other = number_text(found[at + 1]["number"])
-            pair = f"± {other} {units[at + 1]}".rstrip()
+            pair = f"± {numbers[at + 1]} {units[at + 1]}".rstrip()
         elif right:
-            other = number_text(found[at - 1]["number"])
-            pair = f"as the ± of {other} {units[at - 1] or units[at]}".rstrip()
+            pair = f"as the ± of {numbers[at - 1]} {units[at - 1] or units[at]}".rstrip()
+        # A sign between the two sides of a pair is said by the pair.
+        bound = words[at].bound.removesuffix("±").rstrip() if pair else words[at].bound
         shown.append(
             Figure(
                 number,
                 unit,
-                # A sign between the two sides of a pair is said by the pair.
-                words[at].bound.removesuffix("±").rstrip() if pair else words[at].bound,
+                bound,
                 held,
                 plain and (bool(unit) or dimensionless or restates),
                 words[at].clear,
                 pair,
+                limit(bound) if words[at].whole else "",
+                written[at],
             )
         )
     return tuple(shown)
@@ -525,7 +550,7 @@ def _to_ask(spoken: Sequence[Figure]) -> str:
         if how is not None:
             asked.append(f"it writes {figure.number} {how}")
         elif not figure.clear:
-            asked.append(f"its words around {figure.number} can be read in more than one way")
+            asked.append(f"its words around {figure.written} can be read in more than one way")
     if not asked:
         return ""
     return "; ask the person to say it again: " + "; ".join(
@@ -547,8 +572,9 @@ def intake_problems(
     and ``quoted`` the numbers of those a quote of this brief was checked against. A source in
     :data:`STATED_FORM` must name ``operator`` and ``intake_id`` and a message that is in both.
     Where a criterion cites nothing but the interview, each figure it states must be one a
-    message it cites states (:attr:`Figure.stated`), and its words must be clear: the value is
-    the person's, not the writer's.
+    message it cites states (:attr:`Figure.stated`), or one with another phrase of the same limit
+    (:attr:`Figure.limited`), and its words must be clear: the value is the person's, not the
+    writer's.
     """
     problems = []
     for one in criteria(markdown):
@@ -585,8 +611,11 @@ def intake_problems(
             )
         spoken = [figure for turn in cited for figure in figures(messages[turn], spoken=True)]
         held = {figure.stated for figure in spoken if figure.clear}
+        limits = {figure.limited for figure in spoken if figure.clear} - {None}
         missing = [
-            figure.shown for figure in one.figures if figure.clear and figure.stated not in held
+            figure.shown
+            for figure in one.figures
+            if figure.clear and figure.stated not in held and figure.limited not in limits
         ]
         if missing:
             problems.append(

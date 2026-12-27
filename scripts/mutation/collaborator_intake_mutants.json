@@ -17,7 +17,8 @@
       "tests/unit/collaborator/test_an_interview_ends_in_a_brief_the_person_confirmed_by_its_digest.py",
       "tests/unit/collaborator/test_the_collaborator_reads_nothing_of_a_run_a_tier_or_a_review.py",
       "tests/unit/collaborator/test_a_long_line_typed_at_a_terminal_reaches_the_interview_whole.py",
-      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py",
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
     ],
     "data": [
       "tests/unit/collaborator/collaborator_rig.py",
@@ -236,7 +237,7 @@
   {
     "name": "a_number_the_person_never_gave_is_taken",
     "file": "src/physgate/briefs/check.py",
-    "old": "if figure.clear and figure.stated not in held\n",
+    "old": "if figure.clear and figure.stated not in held and figure.limited not in limits\n",
     "new": "if False\n",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
@@ -2015,7 +2016,7 @@
   {
     "name": "a_pair_is_held_by_any_other_pair",
     "file": "src/physgate/briefs/check.py",
-    "old": "pair = f\"± {other} {units[at + 1]}\".rstrip()",
+    "old": "pair = f\"± {numbers[at + 1]} {units[at + 1]}\".rstrip()",
     "new": "pair = \"±\"",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
@@ -2431,8 +2432,8 @@
   {
     "name": "a_count_after_a_word_of_place_needs_a_unit",
     "file": "src/physgate/briefs/wording.py",
-    "old": "beside is not None and not place, clear)",
-    "new": "beside is not None, clear)",
+    "old": "beside is not None and not place, clear, whole)",
+    "new": "beside is not None, clear, whole)",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
     ],
@@ -2591,6 +2592,774 @@
     "new": "(?:kept|stop",
     "tests": [
       "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_number_is_read_with_no_unit_behind_it",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if spoken and unit else number",
+    "new": "if spoken else number",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_brief_s_number_is_read_the_norwegian_way",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if spoken and unit else number",
+    "new": "if unit else number",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_comma_with_three_digits_is_a_decimal",
+    "file": "src/physgate/briefs/wording.py",
+    "old": ",(?!\\d{3}\\Z)\\d+",
+    "new": ",\\d+",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_comma_with_two_digits_is_asked_about",
+    "file": "src/physgate/briefs/wording.py",
+    "old": ",(?!\\d{3}\\Z)\\d+",
+    "new": ",(?!\\d{2,3}\\Z)\\d+",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_group_that_begins_with_a_nought_is_one",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "[1-9]\\d{{0,2}}(?:[{_SPACES}]",
+    "new": "\\d{{1,3}}(?:[{_SPACES}]",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_apostrophe_is_a_space",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_SPACES = \" \\u00a0",
+    "new": "_SPACES = \" '\\u00a0",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_narrow_space_is_no_space",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_SPACES = \" \\u00a0\\u2009\\u202f\"",
+    "new": "_SPACES = \" \\u00a0\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_group_with_a_point_is_read",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\\d{{3}})+(?:{_COMMA})?)",
+    "new": "\\d{{3}})+(?:{_COMMA}|\\.\\d+)?)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_typed_minus_is_not_read",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "rf\"-?(?:\\d+{_COMMA}",
+    "new": "rf\"(?:\\d+{_COMMA}",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_named_thing_s_number_joins_the_next",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_IN_GROUPS.search(number) and _NAMED",
+    "new": "_SIZED.search(number) and _NAMED",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_decimal_behind_a_named_thing_is_asked_about",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_IN_GROUPS.search(number) and _NAMED",
+    "new": "_NAMED",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "only_the_last_of_several_named_things_is_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\\s{0,2}){0,8}\\Z",
+    "new": "\\s{0,2}){0}\\Z",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_compound_name_is_not_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\\w{0,20}(?:pinne",
+    "new": "(?:pinne",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_pair_s_other_side_is_left_as_typed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "± {numbers[at + 1]}",
+    "new": "± {written[at + 1]}",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_pair_s_first_side_is_left_as_typed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "as the ± of {numbers[at - 1]}",
+    "new": "as the ± of {written[at - 1]}",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_question_shows_another_number_than_was_typed",
+    "file": "src/physgate/briefs/check.py",
+    "old": "its words around {figure.written}",
+    "new": "its words around {figure.number}",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "less_than_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(\"at most\", \"no more than\", ",
+    "new": "(\"at most\", \"less than\", \"no more than\", ",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "more_than_is_at_least",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(\"at least\", \"no less than\", ",
+    "new": "(\"at least\", \"more than\", \"no less than\", ",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "maximum_is_in_the_row_of_the_minimum",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\"minimum\", \"not mindre enn\"",
+    "new": "\"minimum\", \"maximum\", \"not mindre enn\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "no_less_than_is_in_the_row_of_the_maximum",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(\"at most\", \"no more than\", ",
+    "new": "(\"at most\", \"no less than\", \"no more than\", ",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "ikke_mer_enn_is_in_no_row",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\"maximum\", \"not mer enn\"",
+    "new": "\"maximum\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "ikke_mindre_enn_is_in_no_row",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\"minimum\", \"not mindre enn\"",
+    "new": "\"minimum\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_that_holds_a_phrase_is_the_phrase",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if bound in row)",
+    "new": "if any(one in bound for one in row))",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_that_begins_with_a_phrase_is_the_phrase",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if bound in row)",
+    "new": "if bound.startswith(row))",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_comparison_that_stands_loose_is_a_phrase",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "whole = whole or _COMPARISON.search(bound) is None",
+    "new": "whole = True",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_between_a_comparison_and_its_figure_is_not_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if re.search(r\"\\w\", between):",
+    "new": "if re.search(r\"\\d\", between):",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_that_loosens_a_negation_is_not_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "return not turned or _LOOSENED",
+    "new": "return True or _LOOSENED",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "not_much_more_than_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\\w{1,20}ly|much|",
+    "new": "\\w{1,20}ly|",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "one_limit_with_another_number",
+    "file": "src/physgate/briefs/check.py",
+    "old": "return (self.number, self.unit, self.limit",
+    "new": "return (self.unit, self.unit, self.limit",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "one_limit_with_another_unit",
+    "file": "src/physgate/briefs/check.py",
+    "old": "return (self.number, self.unit, self.limit",
+    "new": "return (self.number, self.number, self.limit",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "one_limit_with_another_tolerance",
+    "file": "src/physgate/briefs/check.py",
+    "old": "self.limit, self.pair)",
+    "new": "self.limit, self.limit)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_limit_that_can_be_read_in_two_ways_is_held",
+    "file": "src/physgate/briefs/check.py",
+    "old": "limits = {figure.limited for figure in spoken if figure.clear}",
+    "new": "limits = {figure.limited for figure in spoken}",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_limit_left_out_of_a_row_holds_no_more_its_own_words",
+    "file": "src/physgate/briefs/check.py",
+    "old": "and figure.stated not in held and figure.limited",
+    "new": "and figure.limited",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_refusal_shows_the_table_s_words",
+    "file": "src/physgate/briefs/check.py",
+    "old": "for part in (self.bound, self.number",
+    "new": "for part in (self.limit or self.bound, self.number",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_another_limit_around_a_bound_is_not_looked_for",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if whole and row:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_sign_or_a_word_of_place_before_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if _MAY_TURN.search(ahead) or _GOES_ON",
+    "new": "if _GOES_ON",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "upwards_from_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_GOES_ON.search(behind) or ",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "or_more_behind_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": " or _BEHIND.match(behind):",
+    "new": ":",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_limit_s_word_before_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "((ahead, True), (behind, False))",
+    "new": "((behind, False),)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_limit_s_word_behind_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "((ahead, True), (behind, False))",
+    "new": "((ahead, True),)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_the_same_limit_turns_a_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": " or limit(word) == row:",
+    "new": ":",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_the_other_row_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "limit(word) == row:",
+    "new": "limit(word):",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_place_behind_a_figure_turns_its_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if place_counts or not _PLACE.fullmatch(word):",
+    "new": "if True:",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "above_before_a_bound_turns_nothing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if place_counts or not _PLACE.fullmatch(word):",
+    "new": "if not _PLACE.fullmatch(word):",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_that_names_a_limit_turns_a_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if _NAMES_A_LIMIT.fullmatch(word) or limit",
+    "new": "if limit",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_before_the_figure_before_is_not_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        if clause > sentence and _CLAUSE_END.search(before) is None:",
+    "new": "        if False:",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_of_the_figure_before_turns_the_next",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        if clause > sentence and _CLAUSE_END.search(before) is None:",
+    "new": "        if clause > sentence:",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_of_the_sentence_before_turns_a_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "said[max(sentence, start - _REACH) : clause] + ahead",
+    "new": "said[max(0, start - _REACH) : clause] + ahead",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_bound_of_the_next_figure_turns_the_one_before",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        if follows and _CLAUSE_END.search(rest) is None:\n            rest = \"\"",
+    "new": "        if False:\n            rest = \"\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "another_clause_behind_a_figure_turns_its_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_BEHIND.match(rest) else _of_the_last(rest))",
+    "new": "_BEHIND.match(rest) else rest)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "what_stands_before_a_loose_bound_is_not_seen",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "ahead = before if beside is None",
+    "new": "ahead = \"\" if beside is None",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "maximum_about_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "whole = whole and _SOFTENED.search(said, at, start) is None",
+    "new": "whole = whole and True",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_maximum_that_is_about_a_figure_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "whole and _SOFTENED.search(said, at, start) is None",
+    "new": "whole and (beside is None or not _SOFTENED.search(said, at, start))",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_gpio_is_no_numbered_thing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:pin|gpio|channel|",
+    "new": "(?:pin|channel|",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_board_is_no_numbered_thing",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "item|board|module",
+    "new": "item|module",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_first_negation_is_the_one_a_comparison_has",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "_LOOSENED.search(said, turned[-1],",
+    "new": "_LOOSENED.search(said, turned[0],",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "ikke_sjelden_mer_enn_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "seldom|rarely|sjeldent?)",
+    "new": "seldom|rarely)",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "not_seldom_more_than_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "past|forbi|seldom|rarely",
+    "new": "past|forbi|rarely",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "ikke_vesentlig_mer_enn_is_at_most",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "særlig|vesentlig|betydelig|litt",
+    "new": "særlig|betydelig|litt",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
     ],
     "data": [],
     "paths": [

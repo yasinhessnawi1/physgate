@@ -137,6 +137,9 @@ def test_a_stop_signal_gives_the_terminal_back_as_it_was() -> None:
     with _typed(STOPS, b"half a li", until="half a li", locale=_utf8()) as at:
         assert "half a li" in at.said
         assert not termios.tcgetattr(at.its)[3] & termios.ICANON, "the line editor reads"
+        # The letters are shown before the editor waits for the next key. A signal in between is
+        # acted on only at that key, and here none comes.
+        time.sleep(0.5)
         at.command.send_signal(signal.SIGTERM)
         try:
             at.command.wait(WAIT_S)

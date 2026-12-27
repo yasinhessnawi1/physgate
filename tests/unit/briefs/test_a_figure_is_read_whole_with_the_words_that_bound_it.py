@@ -246,15 +246,15 @@ def test_the_person_s_own_figure_and_bound_are_taken(criterion: str, message: st
 @pytest.mark.parametrize(
     ("criterion", "message"),
     [
-        ("It draws at most 5 A", "Den trekker høyst 5 A"),
-        ("It draws at most 5 A", "It draws no more than 5 A"),
+        ("It draws at most 5 A", "It draws less than 5 A"),
+        ("It draws at most 5 A", "It draws up to 5 A"),
         ("It draws at most 5 A", "It draws at most about 5 A"),
         ("It draws more than 5 A", "It draws more than the 5 A"),
         ("It shall not exceed 5 A", "It shall never exceed 5 A"),
         ("It is at least 30°", "It is at least 30 degrees"),
     ],
 )
-def test_a_bound_or_a_unit_is_compared_by_its_words_and_never_translated(
+def test_a_bound_in_no_row_and_a_unit_are_compared_by_their_words(
     criterion: str, message: str
 ) -> None:
     assert len(_against(criterion, message)) == 1
@@ -321,7 +321,9 @@ def test_a_number_that_can_be_taken_for_another_is_refused_with_how_to_write_it(
         assert len(problems) == 1 and f"writes a number ({written})" in problems[0]
         assert how in problems[0]
     # In the person's message it holds no figure, and the refusal says what to ask for.
-    asked = _against("It draws 5 A", f"It draws {written} A")
+    # With a unit right behind, "0,5 A" and "1 200 A" are read there, and are still not 5 A.
+    assert len(_against("It draws 5 A", f"It draws {written} A")) == 1
+    asked = _against("It draws 5 A", f"It draws {written} of them")
     assert len(asked) == 1 and f"ask the person to say it again: it writes {written} " in asked[0]
 
 
