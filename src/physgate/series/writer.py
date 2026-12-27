@@ -114,16 +114,22 @@ ENVIRONMENT_VARIABLE = "PHYSGATE_SERIES_ENVIRONMENT"
 _NAME = re.compile(NAME_PATTERN)
 _UNIT = re.compile(UNIT_GRAMMAR_PATTERN)
 
-#: Every name the registry reads as a logarithmic unit, plurals included: a test holds the set
-#: equal to the registry's. The case counts: ``db`` is a decibarn there.
-LOGARITHMIC_UNITS = frozenset(
-    name + plural
-    for name in (
-        "dB", "decibel", "dBm", "decibelmilliwatt", "dBu", "decibelmicrowatt", "dBW",
-        "decibelwatt", "Np", "neper", "decade", "oct", "octave",
+#: Every name the registry reads as a logarithmic unit, plurals included, by the unit it names: a
+#: test holds the names equal to the registry's. The case counts: ``db`` is a decibarn there.
+LOGARITHMIC_UNITS = {
+    name + plural: names[0]
+    for names in (
+        ("dB", "decibel"),
+        ("dBm", "decibelmilliwatt"),
+        ("dBu", "decibelmicrowatt"),
+        ("dBW", "decibelwatt"),
+        ("Np", "neper"),
+        ("decade",),
+        ("oct", "octave"),
     )
+    for name in names
     for plural in ("", "s")
-)  # fmt: skip
+}
 
 
 def _dimensions() -> dict[str, tuple[int, int, int, int, int]]:
@@ -276,7 +282,13 @@ def _unit(value: object, what: str) -> str:
             "characters" + ("" if spelling is None else f"; write it as {spelling}")
         )
         raise SeriesWriterError(msg)
-    if any(name in LOGARITHMIC_UNITS for name, _ in _unit_powers(value)):
+    logarithmic: dict[str, int] = {}
+    for name, power in _unit_powers(value):
+        if name in LOGARITHMIC_UNITS:
+            # Two names of one unit cancel, as they do in the registry.
+            unit = LOGARITHMIC_UNITS[name]
+            logarithmic[unit] = logarithmic.get(unit, 0) + power
+    if any(logarithmic.values()):
         msg = (
             f"{what} has the unit {value!r}, which is logarithmic, and no conversion of one is "
             "right for both an amplitude and a power: write the magnitude as a plain ratio "

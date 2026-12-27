@@ -235,6 +235,28 @@ def test_the_writer_s_logarithmic_units_are_exactly_the_registry_s() -> None:
     assert set(writer.LOGARITHMIC_UNITS) == known
 
 
+def test_two_names_of_one_logarithmic_unit_cancel_where_the_registry_cancels_them() -> None:
+    names = sorted(writer.LOGARITHMIC_UNITS)
+    seen: set[bool] = set()
+    for above in names:
+        for below in names:
+            for axis, unit in (
+                (None, f"{above}/{below}"),
+                (None, f"{above}**2/{below}"),
+                ("time", f"s*{above}/{below}"),
+                ("frequency", f"Hz*{above}/{below}"),
+            ):
+                args = copy.deepcopy(_base())
+                if axis is None:
+                    args["traces"][0] = ("ratio", unit, [0.0, 0.0, 0.0])
+                else:
+                    args.update(axis=axis, x=("x", unit, [1.0, 2.0, 3.0]))
+                writes, takes = _writer_says(args) is not None, _schema_says(args)
+                assert writes == takes, f"{unit!r}: writer {writes}, schema {takes}"
+                seen.add(takes)
+    assert seen == {True, False}
+
+
 def test_what_the_writer_says_a_common_unit_measures_is_what_the_registry_says() -> None:
     base = ("[mass]", "[length]", "[time]", "[current]", "[temperature]")
     assert len(writer.UNIT_DIMENSIONS) >= 60
@@ -250,6 +272,7 @@ def test_the_writer_refuses_no_generated_unit_the_schema_takes_and_every_known_w
     rng = random.Random(27122026)
     common = sorted(writer.UNIT_DIMENSIONS)
     others = ["LSB", "fortnight", "kilohertz", "degF", "dB", "Np", "db", "ticks", "inch"]
+    others += ["decibel", "dBs", "neper"]
     seen: set[tuple[bool, bool]] = set()
     for _ in range(1500):
         # Mostly times and angles, or an axis that holds would be too rare to prove anything.
