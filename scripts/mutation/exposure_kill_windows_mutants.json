@@ -867,7 +867,7 @@
  {
   "name": "a_started_run_s_journal_is_read_beside_its_incident",
   "file": "src/physgate/evaluation/tiers/exposure.py",
-  "old": "    if found:\n        return found\n    # Started, and killed before its opening's incident",
+  "old": "    if found:\n        return [Finding(incident(event.seq), \"incident\", marked) for event in found]\n    # Started, and killed before its opening's incident",
   "new": "    # Started, and killed before its opening's incident",
   "tests": [
    "tests/unit/orchestrator/test_a_decompose_killed_in_its_plan_review_records_the_exposure_on_its_tier_version.py",
