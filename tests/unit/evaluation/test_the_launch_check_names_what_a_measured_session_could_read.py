@@ -153,6 +153,100 @@ def test_a_run_beneath_the_run_roots_that_does_not_withhold_them_is_named(
     assert [(f.kind, f.place) for f in found] == [("run_not_withholding", str(run))]
 
 
+def _not_withholding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every run's configuration read as one that withholds nothing."""
+    monkeypatch.setattr(
+        "physgate.orchestrator.run_config.load_run_config",
+        lambda path: SimpleNamespace(withheld_whole=[]),
+    )
+
+
+@pytest.mark.parametrize("name", ["params_source.json", "raw.json", "round.json", "baseline.json"])
+def test_a_run_beneath_a_folder_that_holds_another_record_is_still_found(
+    s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    from physgate.evaluation import launch_check
+
+    run = s.runs / "batch" / "run-a"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text("{}\n")
+    (s.runs / "batch" / name).write_text(json.dumps({"params": "/p.json"}))
+    _not_withholding(monkeypatch)
+    found = launch_check.withholding_findings([s.runs], {os.path.realpath(s.runs)})
+    assert [(f.kind, f.place) for f in found] == [("run_not_withholding", str(run))]
+
+
+def test_what_a_stopped_decomposition_was_given_is_not_read_as_a_run(
+    s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.evaluation import launch_check
+
+    stopped = s.runs / "stopped"
+    # Its target's clone, and its own places: a file named as a run's deeper in one is no run.
+    for place in ("clone", "decomposition", "worktrees"):
+        (stopped / place / "tests" / "data").mkdir(parents=True)
+        (stopped / place / "tests" / "data" / "run.json").write_text("not a run\n")
+    record = {"params": "/p.json", "target": str(stopped / "clone")}
+    (stopped / "params_source.json").write_text(json.dumps(record))
+    assert launch_check.withholding_findings([s.runs], {os.path.realpath(s.runs)}) == []
+    # A folder beside them is no part of what it was given, and a run there is judged.
+    beside = stopped / "later" / "run-b"
+    beside.mkdir(parents=True)
+    (beside / "run.json").write_text("{}\n")
+    _not_withholding(monkeypatch)
+    found = launch_check.withholding_findings([s.runs], {os.path.realpath(s.runs)})
+    assert [(f.kind, f.place) for f in found] == [("run_not_withholding", str(beside))]
+
+
+def test_a_run_root_that_is_itself_a_run_is_named_since_nothing_beneath_it_is_looked_at(
+    s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.evaluation import launch_check
+
+    (s.runs / "run.json").write_text("{}\n")
+    monkeypatch.setattr(
+        "physgate.orchestrator.run_config.load_run_config",
+        lambda path: SimpleNamespace(withheld_whole=[str(s.runs)]),
+    )
+    found = launch_check.withholding_findings([s.runs], {os.path.realpath(s.runs)})
+    assert [(f.kind, f.place) for f in found] == [("run_root_is_a_run", str(s.runs))]
+
+
+@pytest.mark.parametrize("which", ["--home", "--also", "--also a file", "--store", "a run root"])
+def test_a_place_it_is_told_to_look_at_that_is_not_there_is_named(
+    s: SimpleNamespace, capsys: pytest.CaptureFixture[str], which: str
+) -> None:
+    gone = s.home.parent / "gone"
+    argv = {"--store": str(s.store), "--source": str(s.source), "--home": str(s.home)}
+    extra: list[str] = []
+    if which == "a run root":
+        gone = s.runs
+        s.runs.rmdir()
+    elif which.startswith("--also"):
+        extra = ["--also", str(gone)]
+        if which == "--also a file":
+            gone.write_text("no folder\n")
+    elif which == "--store":
+        gone = s.home / "no-store"  # beneath the home, which is walked itself
+        argv["--store"] = str(gone)
+    else:
+        argv[which] = str(gone)
+    code = main(["tiers", "launch-check", *[x for pair in argv.items() for x in pair], *extra])
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 1, lines
+    named = [line for line in lines if line.startswith(f"finding: not_established: {gone}: ")]
+    assert len(named) == 1, lines
+
+
+def test_a_machine_with_no_such_place_of_its_own_is_not_a_finding(
+    s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    absent = (s.home.parent / "no-such-place",)
+    monkeypatch.setattr("physgate.evaluation.launch_check.MACHINE_PLACES", absent)
+    code, lines = _check(s)
+    assert code == 0, lines
+
+
 def test_every_finding_is_one_line_and_the_last_line_counts_them(s: SimpleNamespace) -> None:
     (s.home / "left" / "x").mkdir(parents=True)
     (s.home / "left" / "x" / "round.json").write_text(json.dumps({}))
