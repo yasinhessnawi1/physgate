@@ -265,7 +265,9 @@ def test_what_an_earlier_session_left_and_could_not_be_moved_is_never_the_next_o
     series = _collect(base, run_dir, left)
     assert series.records == ()
     assert [e.name for e in series.refused] == ["second.json", "step_nominal.json"]
-    assert all("an earlier session left" in e.reason for e in series.refused)
+    assert all(
+        "something an earlier session left could not be moved" in e.reason for e in series.refused
+    )
     assert list(_outbox(base).iterdir()) == []
 
 
@@ -291,8 +293,39 @@ def test_a_physgate_directory_that_cannot_be_opened_is_not_called_a_link(
     (stayed,) = left
     assert "nothing was collected or moved" in stayed.reason
     assert "cannot be opened" in stayed.reason and "link" not in stayed.reason
+    assert not stayed.reason.startswith(LEFT), "nothing was seen, so nothing is said to be left"
     # The folder opens again in the session, and the earlier record in it is still not its own.
-    assert _collect(base, run_dir, left).records == ()
+    series = _collect(base, run_dir, left)
+    assert series.records == ()
+    assert ["could not be looked into" in e.reason for e in series.refused] == [True]
+
+
+def test_an_outbox_behind_a_link_before_a_session_is_said_not_to_have_been_looked_into(
+    base: Path, run_dir: Path, tmp_path: Path
+) -> None:
+    """The session can put what the link led to in its place, with an earlier record in it."""
+    _record(base)
+    elsewhere = tmp_path / "elsewhere"
+    (base / ".physgate").rename(elsewhere)
+    (base / ".physgate").symlink_to(elsewhere, target_is_directory=True)
+    left = _empty(base, run_dir)
+    (unseen,) = left
+    assert unseen.name == ".physgate/series"
+    assert unseen.reason.startswith("could not be looked into before this session began")
+    assert "is reached through a link" in unseen.reason
+    assert (elsewhere / "series" / "step_nominal.json").exists(), "nothing is moved through it"
+    (base / ".physgate").unlink()
+    elsewhere.rename(base / ".physgate")
+    series = _collect(base, run_dir, left)
+    assert series.records == ()
+    (refused,) = series.refused
+    assert refused.name == "step_nominal.json"
+    assert refused.reason == (
+        "the outbox could not be looked into before this session began, so nothing in it is "
+        "known to be this session's"
+    )
+    # Every entry was taken out, so the next session starts from an empty outbox.
+    assert _empty(base, run_dir, "session-2") == ()
 
 
 def test_an_outbox_whose_folder_cannot_be_written_stays_and_is_refused(

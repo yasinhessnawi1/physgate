@@ -71,6 +71,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 import physgate.series.writer as writer
 from physgate.orchestrator.trajectory import Seal, seal
@@ -311,7 +312,12 @@ def _move_aside(fd: int, name: str, into: _Place) -> str | None:
         os.close(destination)
 
 
-def _move_outbox_aside(worktree: Path, into: _Place) -> tuple[bool, str]:
+#: What became of an outbox that could not be read: moved aside whole, still where it was, or
+#: never reached, so that nobody knows what it holds.
+_Fate = Literal["moved", "stayed", "not reached"]
+
+
+def _move_outbox_aside(worktree: Path, into: _Place) -> tuple[_Fate, str]:
     """Move the outbox itself, never followed, when it cannot be opened as a directory.
 
     Only from a parent that is a real directory of the worktree: when the parent is itself a
@@ -319,7 +325,7 @@ def _move_outbox_aside(worktree: Path, into: _Place) -> tuple[bool, str]:
     The link then stays, and the change check refuses an attempt whose commit holds a link.
 
     Returns:
-        Whether it was moved, and what was done, for the reason the session's end records.
+        What became of it, and what was done in words, for the reason the session's end records.
     """
     base = Path(os.path.realpath(worktree))
     try:
@@ -330,20 +336,22 @@ def _move_outbox_aside(worktree: Path, into: _Place) -> tuple[bool, str]:
             if exc.errno in _NOT_A_DIRECTORY
             else f"cannot be opened ({exc.strerror})"
         )
-        return False, f"nothing was collected or moved, since its directory {why}"
+        return "not reached", f"nothing was collected or moved, since its directory {why}"
     try:
         kept = _move_aside(parent, OUTBOX.name, into)
     finally:
         os.close(parent)
     if kept is not None:
-        return False, f"it could not be moved aside ({kept}), so it stays where it is"
-    return True, "it was moved aside, not followed"
+        return "stayed", f"it could not be moved aside ({kept}), so it stays where it is"
+    return "moved", "it was moved aside, not followed"
 
 
-#: What an entry an earlier session left is listed with, and one that could not be moved. The
-#: second is how :func:`collect` knows that the outbox may hold what is not this session's.
+#: What an entry an earlier session left is listed with, one that could not be moved, and an
+#: outbox that was never reached. By the last two :func:`collect` knows that the outbox may hold
+#: what is not this session's: a session can put what a link led to in the link's place.
 _LEFT_BEFORE = "left in the outbox before this session began"
 _LEFT_AND_STAYED = f"{_LEFT_BEFORE}, and it could not be moved"
+_NOT_LOOKED_INTO = "could not be looked into before this session began"
 
 
 def _entries(fd: int) -> list[str]:
@@ -376,10 +384,13 @@ def empty_outbox(worktree: Path, run_dir: Path, session_id: str) -> tuple[SetAsi
             return ()
         moved = [(name, _move_aside(fd, name, into)) for name in _entries(fd)]
     except _RefusedError as exc:
-        whole, done = _move_outbox_aside(worktree, into)
-        listing.add(
-            str(OUTBOX), f"{exc}; {done}" if whole else f"{_LEFT_AND_STAYED}: {exc}; {done}"
-        )
+        fate, done = _move_outbox_aside(worktree, into)
+        said = {
+            "moved": "",
+            "stayed": f"{_LEFT_AND_STAYED}: ",
+            "not reached": f"{_NOT_LOOKED_INTO}: ",
+        }
+        listing.add(str(OUTBOX), f"{said[fate]}{exc}; {done}")
         return listing.done()
     finally:
         if fd is not None:
@@ -826,8 +837,9 @@ def collect(
     """Take every entry out of the outbox: seal what holds, set the rest aside, list both.
 
     ``discarded_before`` is what was moved aside before the session began; it heads the
-    discarded list, under the same bound. Where something in it could not be moved, what the
-    outbox holds may be the earlier session's, and none of it is sealed. ``writable_roots`` are
+    discarded list, under the same bound. Where something in it could not be moved, or the outbox
+    could not be looked into then, what the outbox holds may be an earlier session's, and none of
+    it is sealed. ``writable_roots`` are
     the places the session can write besides its worktree (its home and temporary directories);
     by default the machine's temporary directories. Code a record names from outside the worktree is
     admitted only from outside all of them.
@@ -852,7 +864,11 @@ def collect(
         discarded.add(earlier.name, earlier.reason)
     # A cache of the writer is not removed here: the session's end clearing records it by its
     # digest, as any other bytecode, and it marks every record of the session not vouched for.
-    stayed = any(earlier.reason.startswith(_LEFT_AND_STAYED) for earlier in discarded_before)
+    not_its_own: str | None = None
+    if any(earlier.reason.startswith(_LEFT_AND_STAYED) for earlier in discarded_before):
+        not_its_own = "something an earlier session left could not be moved out of the outbox"
+    elif any(earlier.reason.startswith(_NOT_LOOKED_INTO) for earlier in discarded_before):
+        not_its_own = f"the outbox {_NOT_LOOKED_INTO}"
 
     def set_aside(
         fd: int, name: str, place: _Place, into: _Listing, reason: str, held: Seal | None = None
@@ -879,11 +895,8 @@ def collect(
                 set_aside(fd, name, discarded_at, discarded, why)
                 continue
             try:
-                if stayed:
-                    msg = (
-                        "the outbox held what an earlier session left and could not be moved, so "
-                        "nothing in it is known to be this session's"
-                    )
+                if not_its_own is not None:
+                    msg = f"{not_its_own}, so nothing in it is known to be this session's"
                     raise _RefusedError(msg)
                 if not _RECORD_FILE.fullmatch(name):
                     msg = "not a record's name (<id>.json, the id in lower case)"
