@@ -34,8 +34,6 @@ NEAR_ONE = 0.9
 AROUND = np.concatenate([[0.0], np.geomspace(0.1, 1e3, 33)])
 #: How far the count may lie from a whole number.
 WHOLE = 0.05
-#: ``p`` this small beside its two terms is lost in rounding: a pole on the imaginary axis.
-VANISHES = 1e-9
 #: A pole whose real part is this small beside its size lies on the imaginary axis as far as
 #: rounding can tell: an undamped mode that the controller cancels comes out on either side of it.
 UNDAMPED = 1e-6
@@ -73,7 +71,7 @@ def unstable_poles(num: Floats, den: Floats, delay: float, frequencies: Floats) 
         s = 1j * w
         return np.polyval(den, s), np.polyval(num, s) * np.exp(-s * delay)
 
-    with np.errstate(over="ignore", invalid="ignore"):
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
         d, n = terms(frequencies)
         near_one = max(NEAR_ONE, (1.0 + through) / 2.0)
         above = np.nonzero(~(np.abs(n) < near_one * np.abs(d)))[0]
@@ -86,8 +84,9 @@ def unstable_poles(num: Floats, den: Floats, delay: float, frequencies: Floats) 
         while True:
             d, n = terms(w)
             p = d + n
-            if not np.all(np.isfinite(p)) or np.any(np.abs(p) <= VANISHES * (abs(d) + abs(n))):
+            if not np.all(np.isfinite(p)):
                 return None
+            # A pole on the axis turns ``p`` by half a turn at once, however close the frequencies.
             turned = np.angle(p[1:] / p[:-1])
             wide = np.nonzero(np.abs(turned) > MAX_TURN)[0]
             if not wide.size:

@@ -11,15 +11,23 @@ found in one are impossible here:
   on a frequency grid that follows the loop's own poles and zeros, so a crossover above
   any fixed grid is still found.
 
-Closed loop: unity negative feedback, ``T = L / (1 + L)`` with ``L = C·G``. In the time
-domain a delay enters through a Padé approximation of order :data:`PADE_ORDER`, cross-
-checked at :data:`PADE_CHECK_ORDER`; measured against an exact delay-buffer simulation the
-two agree within 0.2 % at every phase margin the public tasks ask for.
+Closed loop: unity negative feedback, ``T = L / (1 + L)`` with ``L = C·G``. The largest real
+part of a closed-loop pole is read with the delay as a Padé approximation, of order
+:data:`PADE_ORDER` and again of order :data:`PADE_CHECK_ORDER`, and the larger is taken.
 
 Two versions are held. A task is judged by the version it names, and its score says which:
-a task written for 1.1.0 keeps the verdict 1.1.0 gives it. They differ in one reading, the
-controller's peak output: 1.1.0 looks at even samples of the horizon and misses a kick
-between two of them; from 1.2.0 the loop's fastest modes set the steps (:mod:`.effort`).
+a task written for 1.1.0 keeps the verdict 1.1.0 gives it. They differ in three readings:
+
+- the controller's peak output: 1.1.0 looks at even samples of the horizon and misses a kick
+  between two of them; from 1.2.0 the loop's fastest modes set the steps (:mod:`.effort`);
+- the settling time and the overshoot of a loop with a delay: 1.1.0 simulates the Padé
+  approximation, which breaks down once the delay is short beside the horizon and then reads
+  far too early or never; from 1.2.0 the delay is followed exactly (:mod:`.effort`), and an
+  answer that cannot be followed fails with its reason. Without a delay nothing differs;
+- the phase margin of a loop shown stable when closed: 1.1.0 gives each crossover a sign and
+  takes the smallest, so a stable loop whose phase is above zero at one reads far below zero;
+  from 1.2.0 it is the smallest distance to -180 degrees, either way round. A loop not shown
+  stable keeps the sign (:mod:`.stability`).
 
 The score is canonical JSON, so the same answer scored twice gives the same bytes on the
 same machine and library versions, which the score records.
@@ -50,7 +58,13 @@ from physgate.evaluation.per_role.plant import (
     read_plant,
     reference_step,
 )
-from physgate.evaluation.per_role.scorers.effort import UnresolvedPeakError, step_peak
+from physgate.evaluation.per_role.scorers.effort import (
+    UnresolvedPeakError,
+    UnresolvedSettlingError,
+    delayed_settling,
+    step_peak,
+)
+from physgate.evaluation.per_role.scorers.stability import poles_are_damped, unstable_poles
 from physgate.evaluation.tiers.task import LoadedTask, Spec, Task, canonical_json
 
 #: A real or complex numpy array. Spelt as ``Any``: the types are checked in the harness's
@@ -59,8 +73,9 @@ type Floats = Any
 
 #: The scorer's version: part of every score, so a changed rule is a changed version.
 SCORER_VERSION = CONTROL_SCORER_VERSION
-#: The version before, which reads the controller's peak output on even samples alone. Kept
-#: for the tasks that name it, so a score taken again is the score it was.
+#: The version before, which reads the controller's peak output on even samples alone, the
+#: settling time with a delay through Padé, and every phase margin with its sign. Kept for the
+#: tasks that name it, so a score taken again is the score it was.
 EVEN_SAMPLES_VERSION = "1.1.0"
 #: Every version a task may name.
 HELD_VERSIONS = (EVEN_SAMPLES_VERSION, SCORER_VERSION)
@@ -80,7 +95,12 @@ UNRESOLVED_PEAK = (
     "the controller's peak output cannot be read: it moves too fast, for too long, to be "
     "followed in the samples a score allows"
 )
-#: Settling times at the two Padé orders further apart than this are flagged.
+#: Why an answer fails whose settling time cannot be read.
+UNRESOLVED_SETTLING = (
+    "the settling time and the overshoot cannot be read: the delay is too short, or the loop "
+    "moves too fast, for the answer to be followed to the end in the samples a score allows"
+)
+#: Settling times at the two Padé orders further apart than this are flagged, in version 1.1.0.
 PADE_TOLERANCE = 0.005
 
 #: The metric each spec may name, and the unit its bound must be written in; and
@@ -169,8 +189,13 @@ def _wrap(degrees: float) -> float:
     return (degrees + 180.0) % 360.0 - 180.0
 
 
-def phase_margin(c: Any, g: Any, delay: float) -> tuple[float, bool]:
+def phase_margin(c: Any, g: Any, delay: float, *, stable: bool = False) -> tuple[float, bool]:
     """The smallest phase margin over every gain crossover, in degrees, exactly.
+
+    For a loop known to be ``stable`` when closed it is the least turn, either way round, that
+    puts a crossover on the critical point. For any other the turn keeps its sign, below zero
+    where the phase is past -180 degrees: without the sign an unstable loop would read as one
+    with a margin.
 
     Returns ``(margin, crossed)``. With no gain crossover the margin is infinite, as
     python-control reports it, and ``crossed`` is False so the score can flag it.
@@ -185,7 +210,8 @@ def phase_margin(c: Any, g: Any, delay: float) -> tuple[float, bool]:
     for i in crossings:
         wc = _bisect(lambda x: float(abs(at(np.array([x]))[0]) - 1.0), w[i], w[i + 1])
         angle = math.degrees(float(np.angle(at(np.array([wc]))[0])))
-        margins.append(_wrap(angle + 180.0))
+        margin = _wrap(angle + 180.0)
+        margins.append(abs(margin) if stable else margin)
     return min(margins), True
 
 
@@ -237,6 +263,13 @@ def _settling(t_loop: Any, horizon: float, points: int = HORIZON_POINTS) -> tupl
     return float(info["SettlingTime"]), float(info["Overshoot"])
 
 
+def _unstable_poles(c: Any, g: Any, delay: float) -> float | None:
+    """How many closed-loop poles are unstable, the delay taken exactly; ``None`` if not known."""
+    num = np.polymul(c.num[0][0], g.num[0][0])
+    den = np.polymul(c.den[0][0], g.den[0][0])
+    return unstable_poles(num, den, delay, _grid(c, g, _loop_response(c, g, delay)))
+
+
 def _horizon(task: Task) -> float:
     for spec in task.specs:
         if spec.metric == "settling_time":
@@ -253,16 +286,26 @@ def measure(
     """Every metric of ``answer``'s closed loop with ``task``'s plant, and the flags.
 
     A metric that cannot be measured (the loop is unstable, or its response never settles)
-    is ``None``, which fails any bound; so is a peak output that cannot be followed. ``points``
-    and ``secondary`` are for the reference search, which screens many candidates coarsely, the
-    peak output on those points alone; a score always uses the defaults.
+    is ``None``, which fails any bound; so is an output that cannot be followed. ``points``
+    and ``secondary`` are for the reference search, which screens many candidates coarsely, every
+    simulated reading on those points alone; a score always uses the defaults.
     """
+    renewed = task.scorer.version != EVEN_SAMPLES_VERSION
     plant = Plant(task)
     c, g = _controller_tf(answer), plant.tf()
     t_loop = _closed_loop(c, g, plant.delay, PADE_ORDER)
-    max_pole = float(np.max(np.real(ct.poles(t_loop))))
-    check_pole = float(np.max(np.real(ct.poles(_closed_loop(c, g, plant.delay, PADE_CHECK_ORDER)))))
-    pm, crossed = phase_margin(c, g, plant.delay)
+    poles = ct.poles(t_loop)
+    max_pole = float(np.max(np.real(poles)))
+    check_poles = ct.poles(_closed_loop(c, g, plant.delay, PADE_CHECK_ORDER))
+    check_pole = float(np.max(np.real(check_poles)))
+    # Padé alone calls some unstable loops stable, so a delay asks for the exact count too.
+    unstable: float | None = 0.0
+    if renewed and plant.delay > 0 and max(max_pole, check_pole) < 0:
+        unstable = _unstable_poles(c, g, plant.delay)
+    shown_stable = (
+        renewed and unstable == 0 and poles_are_damped(poles) and poles_are_damped(check_poles)
+    )
+    pm, crossed = phase_margin(c, g, plant.delay, stable=shown_stable)
     gm = gain_margin(c, g, plant.delay) if secondary else math.inf
     values: dict[str, float | None] = {
         ACTUATOR_PEAK: None,
@@ -277,19 +320,27 @@ def measure(
     flags = {"no_gain_crossover": not crossed, "did_not_settle": False, "pade_unconverged": False}
     if values["max_real_pole"] is not None and values["max_real_pole"] < 0:
         horizon = _horizon(task)
-        settling, overshoot = _settling(t_loop, horizon, points)
-        if math.isnan(settling):
-            flags["did_not_settle"] = True
-        else:
-            values["settling_time"] = settling
-            values["overshoot"] = overshoot
-            if plant.delay > 0:
-                check, _ = _settling(
-                    _closed_loop(c, g, plant.delay, PADE_CHECK_ORDER), horizon, points
-                )
-                flags["pade_unconverged"] = math.isnan(check) or (
-                    abs(check - settling) > PADE_TOLERANCE * settling
-                )
+        exact = renewed and plant.delay > 0 and points >= HORIZON_POINTS
+        try:
+            if unstable:  # an unstable loop does not settle, however slowly it grows
+                settling, overshoot = math.nan, math.nan
+            elif exact:
+                settling, overshoot = delayed_settling(c, g, plant.delay, horizon)
+            else:
+                settling, overshoot = _settling(t_loop, horizon, points)
+            flags["did_not_settle"] = math.isnan(settling)
+            if not math.isnan(settling):
+                values["settling_time"] = settling
+                values["overshoot"] = overshoot
+                if plant.delay > 0 and not exact:
+                    check, _ = _settling(
+                        _closed_loop(c, g, plant.delay, PADE_CHECK_ORDER), horizon, points
+                    )
+                    flags["pade_unconverged"] = math.isnan(check) or (
+                        abs(check - settling) > PADE_TOLERANCE * settling
+                    )
+        except UnresolvedSettlingError:
+            pass  # neither value is given and no flag is set: the score says why
         values["steady_state_error"] = abs(1.0 - float(ct.dcgain(t_loop)))
         if bounds_actuator_peak(task):
             even = actuator_peak(task, c, g, plant.delay, horizon, points)
@@ -481,8 +532,13 @@ def score(task: Task, answer_path: Path) -> dict[str, Any]:
     passed = all(row["passed"] for row in rows if row["counts"] == "headline")
     record.update(answer_valid=True, specs=rows, flags=flags, passed=passed)
     stable = values["max_real_pole"] is not None and values["max_real_pole"] < 0
+    unread = []
+    if stable and values["settling_time"] is None and not flags["did_not_settle"]:
+        unread.append(UNRESOLVED_SETTLING)
     if stable and bounds_actuator_peak(task) and values[ACTUATOR_PEAK] is None:
-        record["reason"] = UNRESOLVED_PEAK
+        unread.append(UNRESOLVED_PEAK)
+    if unread:
+        record["reason"] = "; ".join(unread)
     return record
 
 
