@@ -27,6 +27,8 @@ import whole_run_rig as whole
 from scripted_session import SETTINGS, Clock, Say, ScriptedSession
 
 from physgate import cli as command
+from physgate.build.drawings import run as drawings
+from physgate.build.firmware import run as firmware
 from physgate.build.guide.folder import GUIDE_FILE, guide_of
 from physgate.build.guide.progress import GONE, STATUS_FILE, Progress, as_seen, read_progress
 from physgate.build.guide.writer import after_run, cli
@@ -34,15 +36,21 @@ from physgate.build.guide.writer import status as status_module
 from physgate.build.guide.writer.call import CALLS_DIR, TIME_S
 from physgate.build.guide.writer.folder_in import now_utc, tell
 from physgate.build.guide.writer.status import Ended
+from physgate.build.models3d import convert
+from physgate.build.schematics import run as schematics
 from physgate.collaborator import call as one_turn
 from physgate.orchestrator import cli as orchestrator_cli
+from physgate.orchestrator import queue, stop_signals
 from physgate.orchestrator.autopilot import STOPS_FILE
 from physgate.orchestrator.events import read_events
+from physgate.orchestrator.exceptions import QueueError
 from physgate.orchestrator.processes import started_at
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import load_run_config, write_run_config
+from physgate.orchestrator.stop_signals import RunDrivenError
 
 DUMMY = "sk-ant-oat-dummy-not-a-credential"
+_NO_TOKENS = '{"schema_version": 1, "kind": "build_guide_choice", "wanted": true, "tokens": 0}'
 RECORDED = Path(__file__).parents[1] / "orchestrator" / "recorded"
 
 
@@ -130,6 +138,9 @@ def test_a_complete_run_gets_its_guide_and_the_page_is_told_at_once(
     # The run's own result is read from the output: nothing is added there.
     assert said.out == ""
     assert json.loads(said.err)["pid"] == 1
+    # And what is refused meanwhile, which a person may want to do next.
+    for words in ("resume", "drawings", "queue"):
+        assert words in json.loads(said.err).get("until_it_ends", "")
     assert _bytes(run_dir) == before
 
 
@@ -222,13 +233,17 @@ def test_a_no_holds_for_this_command_and_for_later_ones(tmp_path: Path) -> None:
     assert len(_after(run_dir, "resume").given) == 1
 
 
-@pytest.mark.parametrize("held", ["", "{}", '{"wanted": true}', "link"])
+@pytest.mark.parametrize("held", ["", "{}", '{"wanted": true}', _NO_TOKENS, "large", "link"])
 def test_a_choice_that_cannot_be_read_is_a_no(tmp_path: Path, held: str) -> None:
     run_dir = _run(tmp_path)
     if held == "link":
         after_run.choose(run_dir, wanted=True)
         (run_dir / after_run.CHOICE).rename(tmp_path / "elsewhere")
         (run_dir / after_run.CHOICE).symlink_to(tmp_path / "elsewhere")
+    elif held == "large":
+        after_run.choose(run_dir, wanted=True)
+        with (run_dir / after_run.CHOICE).open("a") as out:
+            out.write(" " * after_run.MAX_CHOICE_BYTES)
     else:
         (run_dir / after_run.CHOICE).write_text(held)
     assert _after(run_dir).given == []
@@ -245,7 +260,7 @@ def test_a_choice_is_never_written_into_a_run_that_another_command_drives(tmp_pa
     finally:
         os.close(fd)
     after_run.choose(run_dir, wanted=False)
-    assert after_run.chosen(run_dir) is False
+    assert after_run.kept(run_dir).wanted is False
 
 
 def test_a_choice_is_never_written_into_a_measured_run(tmp_path: Path) -> None:
@@ -253,6 +268,63 @@ def test_a_choice_is_never_written_into_a_measured_run(tmp_path: Path) -> None:
     before = _bytes(run_dir)
     after_run.choose(run_dir, wanted=False)
     assert _bytes(run_dir) == before
+
+
+def test_the_most_tokens_a_person_gave_hold_when_a_later_command_names_none(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=None, tokens=5000)
+    # The run stopped for the usage limit, and is taken up again without the number.
+    assert _after(run_dir, code=75, tokens=5000).given == []
+    after_run.choose(run_dir, wanted=None)
+    assert [tokens for _, _, tokens in _after(run_dir, "resume").given] == [5000]
+
+
+def test_the_most_tokens_named_last_are_the_ones_that_hold(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=None, tokens=5000)
+    after_run.choose(run_dir, wanted=None, tokens=7000)
+    assert after_run.kept(run_dir).tokens == 7000
+    # Where the number of this command could not be kept, it still holds for this command.
+    ((_, _, tokens),) = _after(run_dir, tokens=9000).given
+    assert tokens == 9000
+
+
+def test_the_yes_or_no_and_the_most_tokens_are_kept_beside_each_other(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=False)
+    after_run.choose(run_dir, wanted=None, tokens=5000)
+    assert after_run.kept(run_dir).wanted is False
+    after_run.choose(run_dir, wanted=True)
+    assert (after_run.kept(run_dir).wanted, after_run.kept(run_dir).tokens) == (True, 5000)
+
+
+def test_a_number_added_to_a_choice_that_cannot_be_read_leaves_it_a_no(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    (run_dir / after_run.CHOICE).write_text("{}")
+    after_run.choose(run_dir, wanted=None, tokens=5000)
+    assert after_run.kept(run_dir).wanted is False
+
+
+def test_an_autopilot_that_was_killed_outright_leaves_its_no(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=None, command="autopilot")
+    # Killed before it could say that it stopped; a person then takes the run up by hand.
+    assert not (run_dir / STOPS_FILE).exists()
+    assert _after(run_dir, "resume").given == []
+
+
+def test_an_autopilot_leaves_a_yes_that_was_given_before(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=True)
+    after_run.choose(run_dir, wanted=None, command="autopilot")
+    assert after_run.kept(run_dir).wanted is True
+
+
+@pytest.mark.parametrize("name", ["run", "resume"])
+def test_an_ordinary_command_without_a_choice_keeps_nothing(tmp_path: Path, name: str) -> None:
+    run_dir = _run(tmp_path)
+    after_run.choose(run_dir, wanted=None, command=name)
+    assert not (run_dir / after_run.CHOICE).exists()
 
 
 # -- one for each run ----------------------------------------------------------------------------
@@ -351,12 +423,40 @@ def test_a_run_taken_up_again_says_so_on_the_page(tmp_path: Path) -> None:
     run_dir = _run(tmp_path)
     (given,) = _after(run_dir).given
 
-    def driven(*_: object, refused: Callable[[Exception], None], **__: object) -> int:
-        refused(cli.DrivenError("a command is driving the run now"))
-        return cli.EXIT_REFUSED
-
-    assert after_run.write(*given, writer=driven, environ={}) == cli.EXIT_REFUSED
+    session = _good(Clock())
+    fd = os.open(run_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        writer = _scripted(session, Clock())
+        assert after_run.write(*given, writer=writer, environ={}) == cli.EXIT_REFUSED
+    finally:
+        os.close(fd)
+    assert session.prompts == []
     assert _status(run_dir).failed[0].why == (after_run.WHY["driven"],)
+
+
+def test_a_command_refused_while_the_guide_is_written_says_that_it_may_be_the_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _run(tmp_path)
+    monkeypatch.setattr(stop_signals, "DRIVER_WAIT_S", 0.0)
+    review_root = tmp_path / "reviews"
+    review_root.mkdir()
+    with cli.nobody_drives(run_dir):
+        for makes in (drawings, schematics, firmware, convert):
+            assert makes.driven(run_dir) is True
+        said = "or writing its build guide, so nothing is listed"
+        with (
+            pytest.raises(QueueError, match=said),
+            queue._undriven(run_dir, "nothing is listed"),
+        ):
+            pass
+        said = "that writes the run's build guide"
+        with (
+            pytest.raises(RunDrivenError, match=said),
+            stop_signals.driving_alone(run_dir, review_root),
+        ):
+            pass
 
 
 def test_a_process_that_cannot_be_started_is_said_and_is_none_of_the_run_s(
@@ -375,6 +475,70 @@ def test_a_process_that_cannot_be_started_is_said_and_is_none_of_the_run_s(
     assert not reached, "the run's command was reached by what went wrong"
     assert _status(run_dir).failed[0].why == (after_run.WHY["not_started"],)
     assert "no process can be made" in json.loads(capsys.readouterr().err)["why"]
+
+
+def _broken(*_: object, **__: object) -> int:
+    raise OSError("it cannot be read")
+
+
+def test_work_that_cannot_be_read_is_said_on_the_page(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    (run_dir / "events.jsonl").rename(tmp_path / "events.jsonl")
+    assert _after(run_dir).given == []
+    assert _status(run_dir).failed[0].why == (after_run.WHY["unread"],)
+
+
+def test_nothing_is_said_of_a_run_that_cannot_be_told_from_a_measured_one(tmp_path: Path) -> None:
+    run_dir = _run(tmp_path)
+    (run_dir / "run.json").write_text("{}")
+    assert _after(run_dir).given == []
+    assert not (run_dir / "build_guide").exists()
+
+
+def test_what_a_killed_writer_left_and_cannot_be_looked_through_is_said_on_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _run(tmp_path)
+    monkeypatch.setattr(after_run, "sweep", _broken)
+    assert _after(run_dir).given == []
+    assert _status(run_dir).failed[0].why == (after_run.WHY["not_started"],)
+
+
+def test_a_try_the_page_could_not_be_told_of_is_not_used_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _run(tmp_path)
+    with monkeypatch.context() as full:
+        full.setattr(after_run, "tell", _broken)
+        assert _after(run_dir).given == []
+    assert not (run_dir / "build_guide").exists()
+    assert len(_after(run_dir, "resume").given) == 1
+
+
+def test_the_writer_is_started_apart_and_its_files_are_the_person_s_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = _run(tmp_path)
+    ((_, folder, _),) = _after(run_dir).given
+    started: list[tuple[list[str], dict[str, Any]]] = []
+
+    class Popen:
+        pid = 41
+
+        def __init__(self, argv: list[str], **how: Any) -> None:  # noqa: ANN401
+            started.append((argv, how))
+
+    monkeypatch.setattr(subprocess, "Popen", Popen)
+    assert after_run.start(run_dir, folder, 5000) == 41
+    ((argv, how),) = started
+    # ``-P``: a module that lies in the folder the command was given in is not taken.
+    assert argv[:4] == [sys.executable, "-P", "-m", after_run.__name__]
+    assert argv[4:] == [str(run_dir), str(folder), "5000"]
+    assert how["start_new_session"] is True
+    assert how["stdin"] == subprocess.DEVNULL
+    log = folder.with_name(folder.name + ".log")
+    modes = [one.stat().st_mode & 0o777 for one in (folder.parent, folder, log)]
+    assert modes == [0o700, 0o700, 0o600]
 
 
 def test_where_no_work_folder_will_do_the_page_says_so(tmp_path: Path) -> None:
@@ -453,17 +617,17 @@ def test_the_choice_is_kept_before_the_run_is_driven(
     tmp_path: Path, asked: list[tuple[Any, ...]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir = _run(tmp_path)
-    seen: list[bool | None] = []
+    seen: list[tuple[bool | None, int | None]] = []
 
     def drive(*_a: object, **_k: object) -> int:
-        seen.append(after_run.chosen(run_dir))
+        seen.append((after_run.kept(run_dir).wanted, after_run.kept(run_dir).tokens))
         return 0
 
     monkeypatch.setattr(orchestrator_cli, "_drive", drive)
     words = _given(run_dir, "--no-build-guide", "--build-guide-tokens", "9")
     monkeypatch.setattr(sys, "argv", ["physgate", *words])
     assert command.main() == 0
-    assert seen == [False]
+    assert seen == [(False, 9)]
     assert asked == [(run_dir, "run", 0, False, 9)]
 
 
@@ -477,6 +641,29 @@ def test_a_choice_that_cannot_be_kept_does_not_stop_the_run(
 
     monkeypatch.setattr(after_run, "write_whole", full)
     assert command.main(_given(run_dir, "--no-build-guide")) == 7
+    assert asked == []
+
+
+@pytest.mark.parametrize("name", ["run", "resume", "autopilot"])
+@pytest.mark.parametrize("tokens", ["0", "-1"])
+def test_a_limit_of_no_tokens_is_refused_before_the_run_is_driven(
+    tmp_path: Path, asked: list[tuple[Any, ...]], name: str, tokens: str
+) -> None:
+    ended: object = None
+    try:
+        command.main(_given(tmp_path, f"--build-guide-tokens={tokens}", name=name))
+    except SystemExit as exc:
+        ended = exc.code
+    assert ended == 2
+    assert asked == []
+
+
+def test_an_autopilot_s_no_is_kept_by_the_command_before_it_drives(
+    tmp_path: Path, asked: list[tuple[Any, ...]]
+) -> None:
+    run_dir = _run(tmp_path)
+    assert command.main(_given(run_dir, name="autopilot")) == 7
+    assert after_run.kept(run_dir).wanted is False
     assert asked == []
 
 
@@ -509,6 +696,7 @@ def test_a_recorded_log_is_left_as_it_is_and_replays_to_the_same_state(
     before, state = _bytes(run_dir), _state(log)
     # The work there is not the work that log merged, so nothing says that it is whole.
     assert _after(run_dir).given == []
+    assert not (run_dir / "build_guide").exists()
     assert _bytes(run_dir) == before
     assert _state(log) == state
 

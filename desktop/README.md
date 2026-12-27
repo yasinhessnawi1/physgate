@@ -126,8 +126,10 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   it names a terminal command, only that command is left out of what is shown.
 - **A build guide may follow.** When the run ends complete, the harness writes its build guide
   with a process of its own, on the same account; one real guide took 4 calls and 2.98 USD.
-  **Run → Stop** does not reach that process. To have none, start or resume the run once from
-  Terminal with `--no-build-guide`, which the run keeps.
+  **Run → Stop** does not reach that process. Until it ends, some minutes later, a resume of
+  that run is refused, and so is making its drawings, pictures, firmware images or 3D models.
+  To have none, start or resume the run once from
+  Terminal with `--no-build-guide`; `--build-guide-tokens N` sets its most tokens. The run keeps both.
 - **Run → Stop <run>** asks a run started since the app was opened to stop, the way `kill`
   in a terminal would (after a dialog naming the run). The harness then ends its sessions
   and removes their credentials. A run started in an earlier launch, or from a terminal,

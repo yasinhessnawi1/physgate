@@ -267,8 +267,8 @@ def _add_build_guide(command: argparse.ArgumentParser, usual: str) -> None:
         "--build-guide-tokens",
         type=_more_than_none,
         metavar="N",
-        help="no further call is made for that guide once its calls have used N tokens "
-        "(default: 1000000)",
+        help="no further call is made for that guide once its calls have used N tokens, kept for "
+        "later commands as the choice is (default: 1000000)",
     )
 
 

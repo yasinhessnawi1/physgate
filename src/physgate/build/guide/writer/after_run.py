@@ -22,8 +22,13 @@ crash never writes a second guide. A person can always write one by hand.
 written, and where the writer is refused it says why (:data:`WHY`), in sentences written here. A
 writer that was killed is believed until its time is up, and then shown as one that stopped.
 
-A person's yes or no (``--build-guide``, ``--no-build-guide``) is kept in :data:`CHOICE`, a file of
-its own in the run's folder, so that it holds when the run is resumed without it.
+A person's yes or no (``--build-guide``, ``--no-build-guide``) and the most tokens they gave are
+kept in :data:`CHOICE`, a file of its own in the run's folder, so that both hold when the run is
+resumed without them.
+
+**While it works.** The writer holds the run's folder as one who reads it, for the run must not go
+on under it. So a command that would change the run, or that asks for a run nobody works on, is
+refused until the writer ends (:data:`REFUSED_MEANWHILE`).
 """
 
 from __future__ import annotations
@@ -37,9 +42,9 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from physgate.build.guide.folder import GUIDE_DIR, MERGED_WORK
 from physgate.build.guide.progress import Failed, Progress, TimeLimit, stamp
@@ -51,7 +56,7 @@ from physgate.collaborator.record import write_whole
 from physgate.concepts.brief import run_refusal
 from physgate.concepts.cli import sweep
 from physgate.orchestrator.autopilot import STOPS_FILE
-from physgate.orchestrator.exceptions import InvocationError
+from physgate.orchestrator.exceptions import GitError, InvocationError
 from physgate.orchestrator.git import git
 from physgate.orchestrator.run_config import RunConfig, load_run_config
 
@@ -67,9 +72,16 @@ WORK = "physgate-guides"
 CHOICE = "build_guide_choice.json"
 MAX_CHOICE_BYTES = 4096
 
+#: What a person may want to do next with a run, and cannot while its guide is written.
+REFUSED_MEANWHILE = (
+    "refused for this run: resume, autopilot, a restart or re-plan of a module, making its "
+    "drawings, schematic pictures, firmware images or 3D models, and listing drawings to release "
+    "or failing parts list lines in its queue"
+)
+
 #: What the page says where no guide could be begun: never the error's own words, which may name
 #: a folder or a variable.
-Why = Literal["login", "driven", "no_place", "not_started", "refused"]
+Why = Literal["login", "driven", "no_place", "unread", "not_started", "refused"]
 WHY: Mapping[Why, str] = {
     "login": "The writer found no login for the AI account, or not the program that asks the AI.",
     "driven": "The run was taken up again before the writer could begin.",
@@ -77,49 +89,76 @@ WHY: Mapping[Why, str] = {
         "The writer found no folder to work in. It needs one on the same disk as the run, and "
         "outside the folder the runs are in."
     ),
+    "unread": (
+        "The run's log or its merged work could not be read, so nothing says that its design is "
+        "whole."
+    ),
     "not_started": "The writer could not be started.",
     "refused": "The writer could not begin. Its log, kept beside its work folder, says why.",
 }
 
 
-class _Choice(BaseModel):
+class Choice(BaseModel):
+    """What a person said of the guide of a run; ``None`` where nothing was said."""
+
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     schema_version: Literal[1]
     kind: Literal["build_guide_choice"]
-    wanted: bool
+    wanted: bool | None
+    #: The most tokens the calls may use.
+    tokens: Annotated[int, Field(ge=1)] | None
 
 
-def choose(run_dir: Path, wanted: bool | None) -> None:  # noqa: FBT001 - the option's own value
-    """Keep the person's yes or no in the run's folder, where one was given and there is a run.
+def _choice(wanted: bool | None, tokens: int | None = None) -> Choice:  # noqa: FBT001 - as given
+    return Choice(schema_version=1, kind="build_guide_choice", wanted=wanted, tokens=tokens)
+
+
+def choose(
+    run_dir: Path,
+    wanted: bool | None,  # noqa: FBT001 - the option's own value
+    tokens: int | None = None,
+    command: str = "run",
+) -> None:
+    """Keep what the person said in the run's folder, where something was said and there is a run.
+
+    What is not said now stays as it was kept. An autopilot that is told nothing keeps a no where
+    neither was kept: it may be killed before it can leave its own word that it drove the run.
 
     Nothing is written into a run that another command drives, which refuses this one, nor into
     one that is measured, which gets no guide whatever is said. Never raises: the run goes on where
     the choice cannot be kept, which is said on the error stream.
     """
     try:
-        config = run_dir / cli.CONFIG
-        if wanted is None or not config.is_file() or measured(load_run_config(config)):
+        if wanted is None and tokens is None and command != AUTOPILOT:
             return
-        choice = _Choice(schema_version=1, kind="build_guide_choice", wanted=wanted)
+        config = run_dir / cli.CONFIG
+        if not config.is_file() or measured(load_run_config(config)):
+            return
         with cli.nobody_drives(run_dir):
-            write_whole(run_dir / CHOICE, (choice.model_dump_json() + "\n").encode("utf-8"))
+            before = kept(run_dir)
+            said = before.wanted if wanted is None else wanted
+            if said is None and command == AUTOPILOT:
+                said = False
+            choice = _choice(said, before.tokens if tokens is None else tokens)
+            if choice != before:
+                write_whole(run_dir / CHOICE, (choice.model_dump_json() + "\n").encode("utf-8"))
     except Exception as exc:  # noqa: BLE001 - none of it is the run's
-        said = {"build_guide": "the choice holds for this command alone", "why": str(exc)}
-        print(json.dumps(said, sort_keys=True), file=sys.stderr)
+        line = {"build_guide": "the choice holds for this command alone", "why": str(exc)}
+        print(json.dumps(line, sort_keys=True), file=sys.stderr)
 
 
-def chosen(run_dir: Path) -> bool | None:
-    """The person's yes or no; ``None`` where none was given. One that cannot be read is a no."""
+def kept(run_dir: Path) -> Choice:
+    """What a person said of the run's guide before. What cannot be read is a no."""
     path = run_dir / CHOICE
     if not os.path.lexists(path):
-        return None
+        return _choice(wanted=None)
     try:
         if path.is_symlink() or path.stat().st_size > MAX_CHOICE_BYTES:
-            return False
-        return _Choice.model_validate_json(path.read_bytes()).wanted
+            return _choice(wanted=False)
+        return Choice.model_validate_json(path.read_bytes())
     except (OSError, ValidationError):
-        return False
+        return _choice(wanted=False)
 
 
 def measured(config: RunConfig) -> bool:
@@ -143,7 +182,7 @@ def wants(run_dir: Path, command: str, wanted: bool | None) -> bool:  # noqa: FB
 
     ``wanted`` is what the command itself was given.
     """
-    said = chosen(run_dir) if wanted is None else wanted
+    said = kept(run_dir).wanted if wanted is None else wanted
     if said is not None:
         return said
     return command != AUTOPILOT and not os.path.lexists(run_dir / STOPS_FILE)
@@ -216,29 +255,44 @@ def start(run_dir: Path, folder: Path, tokens: int) -> int:
 def _after(run_dir: Path, tokens: int, begin: Start, home: Path) -> None:
     if measured(load_run_config(run_dir / cli.CONFIG)):
         return
-    if os.path.lexists(run_dir / GUIDE_DIR) or not complete(run_dir):
+    if os.path.lexists(run_dir / GUIDE_DIR):
         return
     claim = _claim()
+    try:
+        if not complete(run_dir):
+            return
+    except (OSError, GitError):
+        tell(run_dir, _failed(claim, "unread"))
+        raise
     folder = work_folder(run_dir, home)
     if folder is None:
         tell(run_dir, _failed(claim, "no_place"))
         return
-    # What a killed writer of another run left of its login goes now, not when one is next asked.
-    sweep(folder.parent, cli.OWN, CALLS_DIR)
     try:
         folder.mkdir(mode=0o700)
     except FileExistsError:
         return
-    tell(run_dir, claim)
+    begun = False
     try:
+        # What a killed writer of another run left of its login goes now, not at the next guide.
+        sweep(folder.parent, cli.OWN, CALLS_DIR)
+        tell(run_dir, claim)
+        begun = True
         pid = begin(run_dir, folder, tokens)
     except BaseException:
-        tell(run_dir, _failed(claim, "not_started"))
+        try:
+            tell(run_dir, _failed(claim, "not_started"))
+        except Exception:
+            # Nobody could be told, and no writer was asked for: the run keeps its one try.
+            if not begun:
+                folder.rmdir()
+            raise
         raise
     said = {
         "build_guide": "being written by a process of its own, on the run's AI account",
         "pid": pid,
         "work": str(folder),
+        "until_it_ends": REFUSED_MEANWHILE,
     }
     print(json.dumps(said, sort_keys=True), file=sys.stderr)
 
@@ -263,7 +317,8 @@ def after(
         real = Path(os.path.realpath(run_dir))
         if wants(real, command, wanted):
             at_home = Path(os.path.realpath(home or Path.home()))
-            _after(real, TOKENS if tokens is None else tokens, begin, at_home)
+            most = tokens or kept(real).tokens or TOKENS
+            _after(real, most, begin, at_home)
     except (Exception, KeyboardInterrupt) as exc:
         with contextlib.suppress(Exception):
             said = {"build_guide": "not started", "why": f"{type(exc).__name__}: {exc}"}

@@ -106,7 +106,7 @@ def main(
     args = parser.parse_args(argv)
     ends_a_run = args.command in after_run.COMMANDS
     if ends_a_run:
-        after_run.choose(args.run_dir, args.build_guide)
+        after_run.choose(args.run_dir, args.build_guide, args.build_guide_tokens, args.command)
     result: int = args.func(args)
     if ends_a_run and argv is None:
         after_run.after(

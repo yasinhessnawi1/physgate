@@ -424,7 +424,8 @@ def picture_run(run_dir: Path, out: Path, kicad: Kicad, runner: Runner | None = 
     driving = driven(run_dir)
     if driving is True:
         msg = (
-            "a command is driving this run now (it holds the run directory's lock): its "
+            "a command is driving this run now, or writing its build guide (it holds the run "
+            "directory's lock): its "
             "pictures are made after it is over"
         )
         raise RunError(msg)
