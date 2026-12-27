@@ -9,6 +9,7 @@ export const GUIDE_COPY = {
   writing: {
     writing: "The build guide is being written",
     failed: "The build guide is not whole",
+    notMade: "No build guide was made",
     kept: "The new build guide was not put in place",
     waiting: "The build guide waits for the usage limit",
   },
