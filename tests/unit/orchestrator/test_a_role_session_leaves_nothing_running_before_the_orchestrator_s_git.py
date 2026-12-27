@@ -41,7 +41,9 @@ from left_session import spawn_logged
 from orch_helpers import make_config
 
 from physgate.hooks.registry import REGISTRY
+from physgate.hooks.sentinel import HALTING
 from physgate.hooks.settings import InstallRequest, install
+from physgate.hooks.state import LOG_NAME
 from physgate.orchestrator import dispatch, processes
 from physgate.orchestrator.credentials import Credential
 from physgate.orchestrator.dispatch import ClaudeDispatcher, Installed
@@ -234,6 +236,12 @@ elif MODE == "tamper":
     note(pid)
 time.sleep(PAUSE)
 hook("SessionEnd")
+if MODE.startswith("last "):
+    # What the sentinel's own last check wrote as the session ended, too late for any watch.
+    sdir = os.path.dirname(os.path.dirname(argv[argv.index("--settings") + 1]))
+    line = {"hook": "sentinel", "session": session_id, "decision": MODE[5:], "paths": []}
+    with open(os.path.join(sdir, "state", "hooks.log.jsonl"), "a") as out:
+        out.write(json.dumps(line) + "\n")
 if MODE.startswith("log-"):
     # A line no hook writes, in the hook layer's log: cut short, not an object, or a field of the
     # wrong type. What the log says of the session's reaping can then not be read.
@@ -575,6 +583,44 @@ def test_a_session_every_call_of_which_is_refused_is_stopped_at_once(
     )
     assert not ended["timed_out"]
     assert session.at_first_git is None
+
+
+#: The halts the loop judges by itself once a session completed.
+LOOP_JUDGES = {"journal changed", "node mismatch"}
+
+
+@pytest.mark.parametrize("decision", sorted(HALTING - LOOP_JUDGES))
+def test_a_session_whose_last_check_halted_is_never_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str
+) -> None:
+    """The check after the stop only refuses again then: the halt is read where it was written.
+
+    The session ends as one the watch stops for the same line does.
+    """
+    session = Session(tmp_path, f"last {decision}", pause=0.0, wall_clock_s=60.0)
+    report = session.dispatcher(monkeypatch).run(session.request(), session.spawned)
+    assert (report.end.outcome, report.end.cause) == ("infrastructure", "sentinel_lockout")
+    assert report.attempt_commit is None and session.at_first_git is None
+
+
+@pytest.mark.parametrize("decision", ["put back", *sorted(LOOP_JUDGES)])
+def test_a_last_check_whose_finding_the_loop_judges_or_that_halted_nothing_is_no_lockout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str
+) -> None:
+    session = Session(tmp_path, f"last {decision}", pause=0.0, wall_clock_s=60.0)
+    report = session.dispatcher(monkeypatch).run(session.request(), session.spawned)
+    assert report.end.outcome == "completed" and report.attempt_commit is not None
+    assert report.node_files_halted == (decision == "node mismatch")
+
+
+def test_a_withheld_file_still_wrong_at_the_commit_is_the_incident_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = Session(tmp_path, "last withheld", pause=0.0, wall_clock_s=60.0)
+    monkeypatch.setattr(dispatch, "withheld_before_commit", lambda _config: "a second name")
+    report = session.dispatcher(monkeypatch).run(session.request(), session.spawned)
+    assert report.withheld_problems == "a second name"
+    assert report.end.outcome == "completed" and report.attempt_commit is not None
 
 
 def test_a_session_stopped_at_its_clock_leaves_no_setsid_grandchild(
@@ -1133,6 +1179,9 @@ def test_a_root_that_cannot_be_read_after_the_stop_refuses_the_attempt(
         (2, ["refuse"], False),
         (2, ["halt", "refuse"], True),
         (2, ["unrestorable", "refuse"], True),
+        (2, ["anchor not held", "refuse"], True),
+        (2, ["worktree not held", "refuse"], True),
+        (2, ["withheld", "refuse"], False),
         (2, ["error"], True),
         (2, [], True),
         (1, [], True),
@@ -1144,6 +1193,31 @@ def test_what_the_check_after_the_stop_refuses(
     """Put back, or left to the readers that already handle it; else the attempt goes no further."""
     records = [{"decision": d} for d in decisions]
     assert (dispatch.sentinel_refusal(exit_code, records) is not None) is refused
+
+
+@pytest.mark.parametrize(
+    ("said", "session", "refused"),
+    [
+        (["put back", "unrestorable", "anchor not held", "refuse"], "s-1", True),
+        (["anchor not held", "refuse"], "s-1", False),
+        (["unrestorable", "refuse"], "s-1", False),
+        (["unrestorable", "anchor not held"], "s-2", False),
+        ([], "s-1", False),
+    ],
+)
+def test_what_a_halted_sentinel_left_changed_behind_a_changed_way_refuses_after_the_stop(
+    tmp_path: Path, said: list[str], session: str, refused: bool
+) -> None:
+    """The check after the stop only refuses again there: it compares nothing any more."""
+    log = tmp_path / LOG_NAME
+    lines = [{"hook": "sentinel", "session": session, "decision": d} for d in said]
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines) + "no record\n")
+    again = json.dumps({"hook": "sentinel", "session": "s-1", "decision": "refuse"})
+    script = f"open({str(log)!r}, 'a').write({again!r} + chr(10)); raise SystemExit(2)"
+    check = dispatch.EndCheck(argv=(sys.executable, "-c", script), timeout_s=30.0)
+    done = dispatch.check_after_stop(check, "s-1", tmp_path, {}, tmp_path)
+    assert (done["exit"], done["decisions"]) == (2, ["refuse"])
+    assert (done["refused"] is not None) is refused
 
 
 def test_the_loop_records_each_spawn_in_its_event_log_as_the_dispatcher_reports_it(
