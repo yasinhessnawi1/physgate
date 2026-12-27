@@ -211,6 +211,15 @@ def holds_a_run(folder: str) -> bool | None:
     return False if told else None
 
 
+def _not_looked_into(folder: str) -> str:
+    """The first folder directly in ``folder`` that cannot be looked into, or ``folder`` itself."""
+    try:
+        inside = sorted(entry.path for entry in os.scandir(folder) if entry.is_dir())
+    except OSError:
+        return folder
+    return next((one for one in inside if _holds_a_record(Path(one)) is None), folder)
+
+
 def run_refusal(path: str, what: str) -> str | None:
     """Why ``path`` lies in or beside a run, as far as the disk tells; ``what`` names it."""
     inside = in_a_run(path)
@@ -227,7 +236,8 @@ def run_refusal(path: str, what: str) -> str | None:
     if beside is None:
         return (
             f"{what} lies in a folder that cannot be listed, or beside one that cannot be "
-            "looked into, so a run beside it cannot be ruled out: give it a folder of its own"
+            f"looked into ({_not_looked_into(os.path.dirname(path))}), so a run beside it cannot "
+            "be ruled out: give it a folder of its own"
         )
     return None
 

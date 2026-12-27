@@ -8,7 +8,8 @@ each signal a run is stopped by, so a file written after a call's own removal go
 A kill runs nothing. So every command first sweeps the set folders beside the one it is given,
 whichever folder that is, and its own. The sweep takes nothing of a folder that holds anything a
 set does not write (a run's, a decomposition's, a raw trial's), nothing through a link, nothing
-of a set another command is making, and nothing of a call a process still runs as.
+of a set another command is making, and nothing of a call a process still runs as. A credential it
+leaves in a folder with something else in it is counted, and the command refused: a person looks.
 """
 
 from __future__ import annotations
@@ -92,13 +93,49 @@ def test_the_sweep_takes_nothing_of_a_folder_that_holds_what_a_set_does_not_writ
     before = {path: path.read_bytes() for path in other.rglob("*") if path.is_file()}
     from physgate.concepts.cli import remove_left_secrets, sweep
 
-    assert remove_left_secrets(other) == 0 and sweep(other.parent) == 0
+    # Left whole, and counted: a credential that stays on the disk is never passed over in silence.
+    assert remove_left_secrets(other) == 1 and sweep(other.parent) == 1
     assert {path: path.read_bytes() for path in other.rglob("*") if path.is_file()} == before
     assert all(path.exists() for path in left)
     # And a command is never made beside a run's folder at all.
     ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=other.parent / "a-set")
     assert all(path.exists() for path in left)
-    assert ran.code == (2 if beside.endswith(".json") else 0)
+    assert ran.code == 2 and ran.binary.spawns == []
+    if not beside.endswith(".json"):
+        assert ran.error["calls_not_cleared"] == "1"
+
+
+def test_a_file_the_desktop_left_beside_the_calls_hides_no_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "sets"
+    clean, looked_at = _killed(root / "killed"), _killed(root / "looked-at")
+    (root / "looked-at" / ".DS_Store").write_bytes(b"")
+    ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=root / "a-new-set")
+    assert ran.code == 2 and ran.binary.spawns == []
+    assert ran.error["calls_not_cleared"] == "1" and "a person looks" in ran.error["error"]
+    assert not [path for path in clean if path.exists()]
+    assert all(path.exists() for path in looked_at)
+    # Once the person has removed the credential, the extra file alone is nothing to refuse for.
+    for path in looked_at:
+        path.unlink()
+    again = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=root / "a-new-set")
+    assert again.code == 0, again.err
+
+
+def test_a_set_being_made_in_a_folder_with_an_extra_file_is_not_counted(tmp_path: Path) -> None:
+    from physgate.concepts.cli import sweep
+
+    live = tmp_path / "being-made"
+    left = _killed(live)
+    (live / ".DS_Store").write_bytes(b"")
+    held = os.open(live, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_SH)
+        assert sweep(tmp_path) == 0
+    finally:
+        os.close(held)
+    assert all(path.exists() for path in left) and sweep(tmp_path) == 1
 
 
 def test_the_sweep_follows_no_link(
