@@ -182,7 +182,9 @@ def _record(
             lines.append(f"  - {_quoted(code.path)}, sha256 {code.sha256}{installed}\n")
     for name in sorted(record.inputs):
         given = record.inputs[name]
-        lines.append(f"- input {name}: {_number(given.value)} {given.unit}\n")
+        # A whole number in full: a seed or a count rounded to six figures is another one.
+        shown = str(given.value) if isinstance(given.value, int) else _number(given.value)
+        lines.append(f"- input {name}: {shown} {given.unit}\n")
     lines += [
         "\n| column | unit | samples | first | last | min | max |\n",
         "|---|---|---|---|---|---|---|\n",
