@@ -2246,8 +2246,12 @@ def _halt_kept(
         changed, appended = _check_journals(base, state)
     except Exception:  # noqa: BLE001 - what failed may be the copy kept of an append
         changed = _journals_not_held(base, config)
-    state.save(base)
-    _tell_journals_changed(config, hook_input, [named(p) for p in changed])
+    told = [named(p) for p in changed]
+    try:
+        state.save(base)
+    finally:
+        # A record that cannot be saved, on a full disk for example, may not cost the finding.
+        _tell_journals_changed(config, hook_input, told)
     for journal, first, end in appended:
         _event(config, hook_input, "journal append", [named(journal)], {"bytes": [first, end]})
 
@@ -2401,10 +2405,13 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             base["halted"] = NODE_MISMATCH.format(paths=", ".join(mismatched))
         elif unsure:
             base["halted"] = LINKED.format(paths=", ".join(unsure))
-        state.save(base)
-        # The halt's words may name another cause, so the change is told by this line. A check
-        # stopped before it leaves a record no journal matches, and the next check tells it.
-        _tell_journals_changed(config, hook_input, journals_changed)
+        try:
+            state.save(base)
+        finally:
+            # The halt's words may name another cause, so the change is told by this line, also
+            # where the record cannot be saved. A check stopped before it leaves a record no
+            # journal matches, and the next check tells it.
+            _tell_journals_changed(config, hook_input, journals_changed)
     finally:
         _unlock(fd)
     for journal, first, end in appended:

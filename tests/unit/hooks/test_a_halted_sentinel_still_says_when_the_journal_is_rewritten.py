@@ -358,6 +358,33 @@ def test_a_failed_comparison_whose_finding_was_not_logged_is_told_by_the_next_ch
     assert _decided(root).count(FOUND) == 1
 
 
+@pytest.mark.parametrize("cause", ["none", *sorted(HALTS)])
+def test_a_finding_is_on_the_log_where_the_record_cannot_be_saved(
+    root: Path,  # noqa: F811
+    config: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+    cause: str,
+) -> None:
+    """The next check compares with the old record: it finds nothing once the bytes are back."""
+    if cause == "none":
+        assert _check(root, config, name="SessionStart") == "allow"
+    else:
+        _halted(root, config, HALTS[cause])
+    before = _journal(root).read_bytes()
+    _rewrite(root)
+
+    def full(self: object, base: dict[str, Any]) -> None:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sentinel._State, "save", full)
+        with pytest.raises(OSError, match="No space left"):
+            _check(root, config)
+    with _journal(root).open("r+b") as out:
+        out.write(before)
+    assert _decided(root).count(FOUND) == 1, "the finding went with the record"
+
+
 def test_a_halt_is_kept_where_the_finding_cannot_be_logged(
     root: Path,  # noqa: F811
     config: Any,  # noqa: ANN401
