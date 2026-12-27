@@ -275,6 +275,7 @@ LOOSENED = (
     "It does not only draw more than 5 A",
     "It does not necessarily draw less than 5 A",
     "Den trekker ikke mer enn omtrent 5 A",
+    "Den tåler ikke mer enn en 5 A sikring",
     "Den trekker ikke bare mer enn 5 A",
     "Den trekker ikke mye mindre enn 5 A",
     "Mer enn vanlig er ikke 5 A",
