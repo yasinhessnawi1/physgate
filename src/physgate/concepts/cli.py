@@ -21,7 +21,9 @@ when it ends. This command removes it again, with every debug log a call's folde
 it ends by any way it can catch: its end, an error, and each signal a run is stopped by. A kill
 is not caught, so every command first removes what a killed one left in any set's folder beside
 the one it is given (:func:`sweep`): only in a folder that holds what a set writes and nothing
-else, only in its calls' folders, and only while no command is making that set.
+else, only in its calls' folders, and only while no command is making that set. A folder that
+holds anything else and still a credential in a call's folder is left as it is and counted as one
+a person must look at, so the command is refused and says so.
 
 A set is never made in or beside a run's folder: the exposure register walks every folder
 beneath a run root and would walk the set's.
@@ -118,7 +120,8 @@ SENTENCE_SEEN = (
     "version is exposed. " + BY_A_PERSON
 )
 #: Everything a set's folder holds at its top: the record, the record while it is written, and
-#: the calls' folders. A folder that holds anything else is not swept.
+#: the calls' folders. A folder that holds anything else is not swept; a credential left in one is
+#: counted (:func:`remove_left_secrets`).
 OWN = frozenset({RECORD_NAME, f".{RECORD_NAME}.part", ALTERNATIVES_DIR})
 #: How a call's folder is named beneath the calls' folder.
 _CALL = re.compile(r"^[0-9]{2}$")
@@ -245,7 +248,11 @@ def remove_own(folder: Path, calls_dir: str = ALTERNATIVES_DIR) -> int:
 
 
 def remove_left_secrets(
-    folder: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR
+    folder: Path,
+    own: frozenset[str] = OWN,
+    calls_dir: str = ALTERNATIVES_DIR,
+    *,
+    count_others: bool = True,
 ) -> int:
     """Remove what a set killed outright left of its calls' credential in ``folder``.
 
@@ -265,7 +272,10 @@ def remove_left_secrets(
       settings file runs, once any that did has been stopped.
 
     Only a call's ``state`` and ``config`` folders' credential files and its debug logs are
-    removed. Returns how many calls' folders could not be cleared.
+    removed. Returns how many calls' folders could not be cleared. In a folder that holds the
+    calls' folder and anything else besides (a file the desktop put there), nothing is removed
+    and no process is stopped, and each call's folder that holds any such file is counted;
+    without ``count_others`` it is passed over, as the guide writer passes it over.
 
     Raises:
         OSError: the folder cannot be listed.
@@ -273,7 +283,7 @@ def remove_left_secrets(
     if folder.is_symlink() or not folder.is_dir():
         return 0
     held = set(os.listdir(folder))
-    if calls_dir not in held or not held <= own:
+    if calls_dir not in held or not (count_others or held <= own):
         return 0
     try:
         lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -288,7 +298,7 @@ def remove_left_secrets(
         for call in _calls(folder, calls_dir):
             if not _left_in(call):
                 continue
-            if not _no_call_runs(call):
+            if not held <= own or not _no_call_runs(call):
                 failed += 1
                 continue
             try:
@@ -300,7 +310,13 @@ def remove_left_secrets(
         os.close(lock)
 
 
-def sweep(root: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR) -> int:
+def sweep(
+    root: Path,
+    own: frozenset[str] = OWN,
+    calls_dir: str = ALTERNATIVES_DIR,
+    *,
+    count_others: bool = True,
+) -> int:
     """Remove what killed sets left of the credential in every set's folder directly in ``root``.
 
     Each folder is judged on its own (:func:`remove_left_secrets`); a link is not followed. A
@@ -314,7 +330,9 @@ def sweep(root: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_D
             inside = sorted(e.path for e in entries if e.is_dir(follow_symlinks=False))
     except FileNotFoundError:
         return 0
-    return sum(remove_left_secrets(Path(one), own, calls_dir) for one in inside)
+    return sum(
+        remove_left_secrets(Path(one), own, calls_dir, count_others=count_others) for one in inside
+    )
 
 
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None
@@ -385,7 +403,7 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         return _fail("the set's folder is named as a run is: letters, digits, _ and -, 64 at most")
     # A link above the folder is followed by the disk itself when its ancestors are asked, and
     # a link at the folder's own name is refused when the folder is opened.
-    beside = run_refusal(str(folder), "the set's folder")
+    beside = run_refusal(str(folder), "the set's folder", name_it=True)
     if beside is not None:
         return _fail(beside + "; a set is made in a folder of its own, under no run root")
     try:
@@ -476,7 +494,9 @@ def _propose(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
                 made = propose(request, bound)
             finally:
                 uncleared = remove_own(folder)
-    except (OrchestratorError, LibraryError) as exc:
+    except (OrchestratorError, LibraryError, OSError) as exc:
+        # A file error too: left to end the process by itself it would end it with the status
+        # that says a canary was seen.
         if uncleared:
             return _fail(str(exc), **getattr(exc, "context", {}), calls_not_cleared=str(uncleared))
         return _fail(str(exc), **getattr(exc, "context", {}))

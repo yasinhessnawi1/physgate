@@ -21,6 +21,7 @@ import pytest
 from concepts_command_rig import ENVIRON, measured_here, params_of, run_command
 from concepts_rig import FIRST, FIRST_INTEGRATED, INTEGRATED_ROLES, SECOND, SECRET, SEED, stream
 
+import physgate.concepts.cli as concepts_cli
 import physgate.orchestrator.cli as run_command_line
 import physgate.orchestrator.decompose as decompose
 from physgate.concepts.record import RECORD_NAME, read_set
@@ -361,6 +362,37 @@ def test_what_a_killed_set_left_of_its_credential_is_removed_before_the_refusal(
     assert "written once" in _refused(ran)
     assert not left.exists(), "the credential a killed call left is still on disk"
     assert left.parent.is_dir()
+
+
+def test_a_file_error_ends_the_command_as_refused_and_never_with_the_status_of_a_canary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    closed.chmod(0o500)
+    try:
+        ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=closed / "a-set")
+    except OSError as error:
+        pytest.fail(f"the file error ended the command by itself: {error}")
+    finally:
+        closed.chmod(0o700)
+    assert "Permission denied" in _refused(ran)
+
+
+def test_a_disk_that_fails_after_the_calls_ends_as_refused_and_says_what_was_not_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def full(*_: object, **__: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(concepts_cli, "propose", full)
+    monkeypatch.setattr(concepts_cli, "remove_own", lambda folder: 1)
+    try:
+        ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST))
+    except OSError as error:
+        pytest.fail(f"the file error ended the command by itself: {error}")
+    assert "No space left" in _refused(ran)
+    assert ran.error["calls_not_cleared"] == "1"
 
 
 def test_a_canary_in_a_stream_ends_the_command_with_one(

@@ -275,7 +275,7 @@ def _after(run_dir: Path, tokens: int, begin: Start, home: Path) -> None:
     begun = False
     try:
         # What a killed writer of another run left of its login goes now, not at the next guide.
-        sweep(folder.parent, cli.OWN, CALLS_DIR)
+        sweep(folder.parent, cli.OWN, CALLS_DIR, count_others=False)
         tell(run_dir, claim)
         begun = True
         pid = begin(run_dir, folder, tokens)

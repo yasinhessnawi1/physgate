@@ -8,10 +8,12 @@ and the check reads the record from its file each time.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
+from physgate.collaborator import record
 from physgate.collaborator.record import (
     RECORD_NAME,
     Quantity,
@@ -159,6 +161,95 @@ def test_a_number_cut_out_of_a_longer_number_is_no_quote_of_it(tmp_path: Path) -
     assert check_quotes(path, [Quote(turn=2, sha256=sha256_of(text), text="is 15")]) is not None
     assert check_quotes(path, [Quote(turn=2, sha256=sha256_of(text), text="never 15")]) is None
     assert check_quotes(path, [Quote(turn=2, sha256=sha256_of(text), text="150 mA")]) is None
+
+
+def _said(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / RECORD_NAME
+    append(
+        path,
+        at=AT,
+        actor="deterministic",
+        action="open",
+        outcome="carried_out",
+        arguments={"operator": "Ada", "intake_id": "i-1"},
+    )
+    append(
+        path,
+        at=AT,
+        actor="human",
+        action="message",
+        outcome="recorded",
+        operator="Ada",
+        arguments={"text": text, "text_sha256": sha256_of(text)},
+    )
+    return path
+
+
+CUT = [
+    ("The wheel turns at 1 200 rpm.", "200 rpm", "1 200 rpm"),
+    ("The wheel turns at 1\u00a0200 rpm.", "200 rpm", "1\u00a0200 rpm"),
+    ("The wheel turns at 1'200 rpm.", "200 rpm", "1'200 rpm"),
+    ("It weighs 1/2 kg.", "2 kg", "1/2 kg"),
+    ("It works at -20 °C.", "20 °C", "-20 °C"),
+    ("It holds 5 × 10³ Pa.", "10³ Pa", "5 × 10³ Pa"),
+    ("It draws .9 A.", "9 A", ".9 A"),
+]
+
+
+@pytest.mark.parametrize(("message", "cut", "whole"), CUT)
+def test_no_part_of_a_number_is_a_quote_however_the_number_is_written(
+    tmp_path: Path, message: str, cut: str, whole: str
+) -> None:
+    path = _said(tmp_path, message)
+
+    refused = check_quotes(path, [Quote(turn=2, sha256=sha256_of(message), text=cut)])
+    assert refused is not None and "as whole words" in refused
+    assert check_quotes(path, [Quote(turn=2, sha256=sha256_of(message), text=whole)]) is None
+
+
+def _drafted(path: Path, quote: Quote) -> None:
+    append(
+        path,
+        at=AT,
+        actor="collaborator",
+        action="draft",
+        outcome="accepted",
+        arguments={"section": "context", "text": "It turns."},
+        quotes=(quote,),
+        model="claude-opus-5-5",
+        session_id="s-1",
+        claude_version="2.1.322",
+        prompt_sha256="a" * 64,
+        stream=StreamRef(
+            path="calls/0001/stdout.jsonl", sha256="b" * 64, length=Quantity(value=1, unit="byte")
+        ),
+    )
+
+
+def test_a_record_an_earlier_version_wrote_with_such_a_quote_is_still_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    message, cut, _ = CUT[0]
+    path = _said(tmp_path, message)
+    quote = Quote(turn=2, sha256=sha256_of(message), text=cut)
+    # This version writes no such line.
+    with pytest.raises(RecordError, match="as whole words"):
+        _drafted(path, quote)
+    assert len(read_record(path)) == 2
+    # An earlier one did: its check knew only digits joined by a point or a comma.
+    with monkeypatch.context() as earlier:
+        earlier.setattr(record, "_NUMBER", re.compile(r"\d+(?:[.,]\d+)*"))
+        _drafted(path, quote)
+
+    try:
+        read = read_record(path)
+    except RecordError as refused:
+        pytest.fail(f"the older record is no longer read: {refused}")
+    assert read[-1].quotes == (quote,)
+    # What the earlier version refused is refused in a record too.
+    path.write_bytes(path.read_bytes().replace(b'"text": "200 rpm"', b'"text": "00 rpm"'))
+    with pytest.raises(RecordError, match="as whole words"):
+        read_record(path)
 
 
 def test_one_false_quote_among_true_ones_refuses_and_is_named_by_its_place(tmp_path: Path) -> None:

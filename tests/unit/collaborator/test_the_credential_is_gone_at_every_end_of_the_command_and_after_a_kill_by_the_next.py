@@ -204,14 +204,51 @@ def test_the_next_command_removes_what_a_killed_interview_left_beside_it(
 def test_a_folder_that_holds_anything_an_interview_does_not_write_is_not_swept(
     tmp_path: Path,
 ) -> None:
-    for name, extra in (("a-run", "run.json"), ("a-set", "concepts.json"), ("other", "notes.txt")):
+    # Left whole, and counted: a credential that stays on the disk is never passed over in silence.
+    extras = (("a-run", "run.json"), ("a-set", "concepts.json"), ("other", ".DS_Store"))
+    for at, (name, extra) in enumerate(extras, start=1):
         left = _killed(tmp_path / name)
         (tmp_path / name / extra).write_text("{}")
-        assert sweep(tmp_path) == 0
+        assert sweep(tmp_path) == at
         assert all(path.exists() for path in left), name
     bare = _killed(tmp_path / "no-record")
     (tmp_path / "no-record" / RECORD_NAME).unlink()
-    assert sweep(tmp_path) == 0 and all(path.exists() for path in bare)
+    assert sweep(tmp_path) == len(extras) and all(path.exists() for path in bare)
+
+
+def test_a_folder_that_cannot_be_listed_is_named_once_every_other_was_swept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    beside = tmp_path / "interviews"
+    closed = beside / "a-closed-folder"
+    closed.mkdir(parents=True)
+    left = _killed(beside / "killed")
+    # It may be entered and not listed, so it is known to be no run's and the sweep still stops.
+    closed.chmod(0o100)
+    try:
+        held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
+    finally:
+        closed.chmod(0o700)
+
+    assert held.code == 2 and held.binary.spawns == []
+    assert held.error["folder"] == str(closed) and held.error["reason"] == "PermissionError"
+    assert not [path for path in left if path.exists()]
+
+
+def test_a_folder_beside_the_interview_that_cannot_be_entered_is_named_in_the_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = tmp_path / "interviews" / "b-closed"
+    closed.mkdir(parents=True)
+    (tmp_path / "interviews" / "a-open").mkdir()
+    closed.chmod(0o000)
+    try:
+        held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
+    finally:
+        closed.chmod(0o700)
+
+    assert held.code == 2 and held.binary.spawns == []
+    assert f"cannot be looked into ({closed})" in held.error["error"]
 
 
 def test_an_interview_another_command_holds_is_never_swept(tmp_path: Path) -> None:
@@ -416,7 +453,7 @@ def test_a_killed_interview_the_list_names_is_cleared_at_another_s_end_too(
     assert not [path for path in left if os.path.lexists(path)]
 
 
-def test_a_listed_folder_that_is_gone_or_no_interview_s_is_left_as_it_is(
+def test_a_listed_folder_that_is_gone_is_passed_over_and_one_with_more_in_it_left_and_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     listed = own_list(monkeypatch, tmp_path)
@@ -429,8 +466,12 @@ def test_a_listed_folder_that_is_gone_or_no_interview_s_is_left_as_it_is(
 
     held = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
 
-    assert held.code == 0
+    assert held.code == 2 and held.error["calls_not_cleared"] == "1"
     assert all(path.exists() for path in kept)
+    for path in kept:
+        path.unlink()
+    again = hold(tmp_path, monkeypatch, capsys, [FIRST_MESSAGE], stream(ask()))
+    assert again.code == 0
 
 
 def test_an_error_the_command_does_not_name_ends_it_with_its_own_status_and_its_kind_alone(

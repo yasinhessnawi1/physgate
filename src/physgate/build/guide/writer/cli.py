@@ -254,7 +254,7 @@ def _ready_to_write(
         raise _RefusedError(msg)
     # First of all: the credential a killed writer left must not wait until its time is up. This
     # one holds the writer's lock, and the sweep leaves a folder whose own writer still runs.
-    left = sweep(folder.parent, OWN, CALLS_DIR)
+    left = sweep(folder.parent, OWN, CALLS_DIR, count_others=False)
     if left:
         msg = (
             "what a killed writer left of its credential, in a folder beside the work folder, "

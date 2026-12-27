@@ -18,8 +18,9 @@ again, so there is no half-written line to forgive.
 **The quote check** (:func:`quote_refusal`). An answer of the model that quotes the person names,
 for each quote, the number of the person's message and that message's sha256, and gives the
 words. The words must be in that message exactly as written, character for character, and must
-not begin or end inside a word or a number (``5 A`` is no quote of ``0.5 A``). The check reads
-the record from the file each time
+not begin or end inside a word or a number (``5 A`` is no quote of ``0.5 A``, nor ``200 rpm`` of
+``1 200 rpm``). A record of an earlier version may hold a quote that cut a number of the second
+kind, and is still read. The check reads the record from the file each time
 (:func:`check_quotes`), never from what the process remembers. Its refusal names the quote by
 its place and never repeats the model's words.
 
@@ -61,6 +62,7 @@ from pydantic import (
 )
 
 from physgate.briefs.check import refused_character
+from physgate.briefs.wording import NUMBER
 from physgate.orchestrator.common import Timestamp
 
 RECORD_NAME = "conversation.jsonl"
@@ -218,21 +220,32 @@ def messages(lines: Sequence[Line]) -> dict[int, str]:
 
 #: A word of a message: a number with its decimals, or a run of letters and digits.
 _WORD = re.compile(r"\d+(?:[.,]\d+)*|\w+")
+#: A number of a message, whole: its minus, its thousands set apart, its power, its fraction.
+_NUMBER = re.compile(NUMBER)
 
 
-def _inside_a_word(message: str, start: int, end: int) -> bool:
+def _inside_a_word(message: str, start: int, end: int, *, whole_numbers: bool) -> bool:
     """Whether ``message[start:end]`` begins or ends inside a word or a number of ``message``."""
+    patterns = (_WORD, _NUMBER) if whole_numbers else (_WORD,)
     return any(
         word.start() < start < word.end() or word.start() < end < word.end()
-        for word in _WORD.finditer(message)
+        for pattern in patterns
+        for word in pattern.finditer(message)
     )
 
 
-def quote_refusal(lines: Sequence[Line], quotes: Sequence[Quote]) -> str | None:
+def quote_refusal(
+    lines: Sequence[Line], quotes: Sequence[Quote], *, whole_numbers: bool = True
+) -> str | None:
     """Why a quote is not the person's words as ``lines`` record them, or ``None``.
 
     Each quote names a message of the person's by its number and its sha256, and its words are
     in that message exactly, as whole words. The refusal names the quote by its place.
+
+    A quote may cut no number, however the number is written: ``200 rpm`` is no quote of
+    ``1 200 rpm``, nor ``20 °C`` of ``-20 °C``. Only a reader of a record leaves that out
+    (``whole_numbers=False``): earlier versions took such a quote, and a record that holds one is
+    still a record they wrote.
     """
     said = messages(lines)
     for at, quote in enumerate(quotes, start=1):
@@ -246,7 +259,8 @@ def quote_refusal(lines: Sequence[Line], quotes: Sequence[Quote]) -> str | None:
         start = message.find(quote.text)
         whole = False
         while start != -1 and not whole:
-            whole = not _inside_a_word(message, start, start + len(quote.text))
+            end = start + len(quote.text)
+            whole = not _inside_a_word(message, start, end, whole_numbers=whole_numbers)
             start = message.find(quote.text, start + 1)
         if not whole:
             return (
@@ -278,7 +292,7 @@ def _follows(line: Line, before: Sequence[Line]) -> str | None:
     if line.actor == "human" and line.operator != before[0].arguments.get("operator"):
         return "a person's line names another person than the interview was opened for"
     if line.quotes:
-        return quote_refusal(before, line.quotes)
+        return quote_refusal(before, line.quotes, whole_numbers=False)
     return None
 
 
@@ -391,7 +405,7 @@ def append(
         if refused is not None:
             msg = f"a line whose {name} holds a refused character was not written"
             raise RecordError(msg, action=action)
-    why = _follows(line, before)
+    why = _follows(line, before) or quote_refusal(before, line.quotes)
     if why is not None:
         msg = f"a line that does not follow the record was not written: {why}"
         raise RecordError(msg, action=action)

@@ -20,12 +20,16 @@ from typing import Any
 import pytest
 from collaborator_rig import (
     BINARY,
+    BRIEF,
+    BRIEF_SHA256,
     FIRST_MESSAGE,
     KEY,
     MODEL,
+    SECOND_MESSAGE,
     VERSION,
     ask,
     hold,
+    propose,
     stand_in_binary,
     stream,
 )
@@ -242,6 +246,56 @@ def test_the_account_s_usage_limit_ends_the_interview_with_the_waiting_status(
     # An end the account's limit makes is written as the record's closing line.
     last = read_ended_record(held.folder / RECORD_NAME)[-1]
     assert (last.action, last.reason) == ("end", "the account's usage limit was reached")
+
+
+LIMITED = stream(
+    None,
+    is_error=True,
+    terminal_reason="api_error",
+    api_error_status=429,
+    result="You've hit your limit · resets 1:20pm (Europe/Oslo)",
+)
+
+
+@pytest.mark.parametrize("ends", ["/end", None])
+def test_a_proposal_that_waits_can_still_be_confirmed_after_the_usage_limit_with_no_more_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ends: str | None,
+) -> None:
+    typed = [
+        FIRST_MESSAGE,
+        SECOND_MESSAGE,
+        "Is that all?",
+        "And this?",
+        f"/confirm {BRIEF_SHA256}",
+        f"/start {BRIEF_SHA256}",
+        *([ends] if ends else []),
+    ]
+    held = hold(tmp_path, monkeypatch, capsys, typed, stream(ask()), stream(propose()), LIMITED)
+
+    # The limit is met by the third message; the fourth is neither recorded nor sent.
+    assert len(held.binary.spawns) == 3 and held.code == 75
+    assert "[not recorded, not sent] the account's usage limit was reached" in held.shown
+    assert "And this?" not in (held.folder / RECORD_NAME).read_text()
+    assert (held.folder / "brief.md").read_text() == BRIEF
+    done = [(line.actor, line.action, line.outcome) for line in held.lines]
+    assert ("deterministic", "freeze", "carried_out") in done
+    # One closing line, and it says why the interview ended with the waiting status.
+    closing = [line for line in held.lines if line.action == "end" and line.actor != "human"]
+    assert [line.reason for line in closing] == ["the account's usage limit was reached"]
+    assert read_ended_record(held.folder / RECORD_NAME)[-1] == closing[0]
+
+
+def test_a_brief_already_confirmed_keeps_no_interview_open_after_the_usage_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typed = [FIRST_MESSAGE, SECOND_MESSAGE, f"/confirm {BRIEF_SHA256}", "More.", "never read"]
+    held = hold(tmp_path, monkeypatch, capsys, typed, stream(ask()), stream(propose()), LIMITED)
+
+    assert held.code == 75 and held.lines[-1].action == "end"
+    assert "no more calls" not in held.shown
 
 
 def test_a_refused_answer_is_shown_to_the_model_by_its_reason_and_never_by_its_content(
