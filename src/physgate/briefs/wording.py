@@ -160,9 +160,9 @@ _RANGE_ROOM = 16
 
 
 def spoken_number(number: str, said: str, at: int) -> str:
-    """``number``, typed by a person with a unit of its own, as a brief writes it.
+    """``number``, typed by a person, as a brief writes it.
 
-    A comma is its decimal point and the spaces between its groups of three are left out, where it
+    A unit stands right behind it, or at the end of its pair or its range. A comma is its decimal point and the spaces between its groups of three are left out, where it
     can be read in one way only; else it is returned as it is, and :func:`refused_number` says
     what to ask. It stands at ``at`` in ``said``: a group behind a word that names a numbered
     thing may be that thing's number and another one.
@@ -478,7 +478,8 @@ class Wording(NamedTuple):
     where (``over 4 wheels``) left out; ``clear`` whether the words can be read in one way only.
     ``whole`` is whether they may be looked up in :data:`SAME_LIMIT`: a comparison among them
     stands right before the figure, no word stands in the bound or between it and the figure that
-    leaves another limit, and no word of another limit stands around it (:func:`_alone`).
+    leaves another limit, no word of another limit stands around it (:func:`_alone`), and one of
+    the phrases :func:`_says_the_limit` holds to more is said plainly.
     """
 
     bound: str
