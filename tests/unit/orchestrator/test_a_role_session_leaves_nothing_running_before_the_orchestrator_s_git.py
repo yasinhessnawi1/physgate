@@ -73,8 +73,9 @@ GITENV = {
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
 
-#: The stand-in session. ``FLAGS``, ``ROOT``, ``JOURNAL``, ``MODE`` and ``PAUSE`` are prepended. Every child
-#: writes its pid to ``FLAGS/pids`` and only ever writes ``ROOT/MARKER``, an inert line of text.
+#: The stand-in session. ``FLAGS``, ``ROOT``, ``JOURNAL``, ``MODE`` and ``PAUSE`` are prepended.
+#: Every child writes its pid to ``FLAGS/pids`` and only ever writes ``ROOT/MARKER``, an inert line
+#: of text, or, in the mode that says so, the journal's first byte.
 SESSION = r"""
 import json, os, shlex, signal, subprocess, sys, time
 
