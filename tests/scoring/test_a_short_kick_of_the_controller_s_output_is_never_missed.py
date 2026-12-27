@@ -220,12 +220,22 @@ def test_an_output_not_yet_at_its_end_value_is_not_at_rest_though_no_state_moves
 def test_a_kick_that_tops_late_in_its_own_decay_is_read(poles: int) -> None:
     # e s / (e s + 1)^n answers a step with (t / e)^(n-1) exp(-t / e) / (n-1)!, which tops at
     # t = (n-1) e: its modes have fallen by exp(-(n-1)) there. Samples given up or spread out too
-    # soon miss the top, and two coarse readings can agree on the same wrong value.
+    # soon miss the top, and two coarse readings can agree on the same wrong value. Fifteen
+    # poles are more than an answer may have: they hold the margin.
     e, top_at = 1e-3, poles - 1
     lag = [math.comb(poles, i) * e ** (poles - i) for i in range(poles + 1)]
     peak = effort.step_peak(ct.tf([e, 0.0], lag), ct.tf([1.0], [1.0, 1.0]), 0.3, 20.0)
     top = top_at**top_at * math.exp(-top_at) / math.factorial(top_at)
     assert peak == pytest.approx(top, rel=effort.TOLERANCE)
+
+
+@pytest.mark.parametrize("readings", [(2.0, 2.001), (2.001, 2.0)])
+def test_of_two_readings_that_agree_the_larger_is_given(
+    monkeypatch: pytest.MonkeyPatch, readings: tuple[float, float]
+) -> None:
+    given = iter(readings)
+    monkeypatch.setattr(effort, "_direct_peak", lambda *_a: next(given))
+    assert effort.step_peak(ct.tf([1.0], [1.0]), ct.tf([1.0], [1.0, 1.0]), 0.0, 1.0) == 2.001
 
 
 def _ringing(w: float, damping: float) -> dict[str, Any]:

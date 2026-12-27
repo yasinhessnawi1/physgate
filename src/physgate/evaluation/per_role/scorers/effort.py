@@ -46,8 +46,9 @@ FULL = 10.0
 DECAY = 40.0
 #: In between the step widens by this factor each time the mode falls by the factor's square,
 #: which leaves the error of a straight line between two samples no larger than it was.
-#: None of the three is slack: with ``FULL`` at 1, ``DECAY`` at 10 or ``WIDER`` at 100 a kick
-#: through nine or fifteen equal poles is read low, and the reading on half the step agrees.
+#: The reading on half the step does not make up for these three: with ``FULL`` at 1 a kick through
+#: nine equal poles is read low and the two readings agree. ``DECAY`` and ``WIDER`` carry a margin:
+#: at 10 and at 100 they were seen to misread only kicks of more poles than an answer may have.
 WIDER = 4.0
 #: The fewest samples in one delay interval, at the first reading.
 SAMPLES_PER_INTERVAL = 32
