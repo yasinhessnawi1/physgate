@@ -518,6 +518,14 @@
   color: var(--color-warn);
 }
 
+/* Calmer than a warning: a thin line beside it, and no ground and no icon of its own. */
+.pg-guide-tip {
+  max-width: 72ch;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--color-border);
+  color: var(--color-text-2);
+}
+
 .pg-guide-safety {
   display: grid;
   gap: var(--space-3);

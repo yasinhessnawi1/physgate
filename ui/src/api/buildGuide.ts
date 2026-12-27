@@ -257,6 +257,8 @@ export interface AssemblyStep extends Sourced {
   readonly text: readonly string[];
   /** What to know beside it, and nothing to do. */
   readonly remarks: readonly string[];
+  /** What makes the work easier; null in a guide of an earlier wording and where none fits. */
+  readonly tip: (Sourced & { readonly text: string }) | null;
   readonly unshown: readonly UnshownNote[];
   readonly tools: readonly string[];
   readonly rightWhen: string;
@@ -722,6 +724,12 @@ function move(raw: unknown): GuideMove {
   };
 }
 
+function tipOf(raw: unknown): AssemblyStep["tip"] {
+  if (raw === null || raw === undefined) return null;
+  const held = object(raw, "a step's tip");
+  return { text: text(held.text, "a step's tip"), source: source(held.source) };
+}
+
 function assembly(raw: unknown): AssemblyStep {
   const held = object(raw, "an assembly step");
   const camera = object(held.camera, "a step's camera");
@@ -733,6 +741,7 @@ function assembly(raw: unknown): AssemblyStep {
     ),
     text: list(held.text, "a step's text").map((v) => text(v, "a step's text")),
     remarks: list(held.remarks, "a step's remarks").map((v) => text(v, "a step's remark")),
+    tip: tipOf(held.tip),
     unshown: list(held.unshown, "a step's notes that are not shown").map((raw_) => {
       const note = object(raw_, "a note that is not shown");
       return {

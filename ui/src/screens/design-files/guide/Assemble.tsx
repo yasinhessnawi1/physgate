@@ -17,6 +17,7 @@ import {
   Safety,
   Sources,
   Tick,
+  Tip,
   useWorld,
   Warning,
   windowHeight,
@@ -234,6 +235,7 @@ export function Assemble({ index }: { readonly index: number }) {
             ))}
           </section>
         )}
+        {step.tip !== null && !step.stops && <Tip>{step.tip.text}</Tip>}
         <ol className="pg-guide-do">
           {step.text.map((line, at) => (
             <li key={at}>{line}</li>
@@ -300,6 +302,7 @@ export function Assemble({ index }: { readonly index: number }) {
         <Sources
           of={[
             step.source,
+            ...(step.tip === null ? [] : [step.tip.source]),
             ...found.map((one) => one.source),
             ...arrangedIn(guide, step),
             ...missing.map((one) => one.source),
