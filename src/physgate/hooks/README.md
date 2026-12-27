@@ -189,14 +189,18 @@ without calling the Write tool. So the shell is covered twice.
      every root, and no link is looked for. One whose field is unknown or damaged
      is refused, and nothing is put back;
    - `journal` (the graph store): the journal's existing bytes must be
-     unchanged; appends are the orchestrator's, and the store's own staleness
-     guard refuses one that was not; node files must hold what the journal
-     says, and one that does not, or that is missing while the journal names
-     it, is rebuilt from the journal with the store's
-     own write, and the session halts; a node's name becomes a path only
-     through the store's own name rule, and a node directory replaced by a
-     link, or a journal line naming a node no store could serve, halts with
-     nothing rebuilt;
+     unchanged, and a rewritten or replaced one is never put back: the session
+     is refused to its end and the orchestrator halts the run as an incident,
+     which no command lifts. A session already halted for another cause has its
+     journal compared at every later check too, and nothing else: its refusal
+     stays, and the change is logged once;
+     appends are the orchestrator's, and the store's own staleness guard refuses
+     one that was not; node files must hold what the journal says, and one that
+     does not, or that is missing while the journal names it, is rebuilt from
+     the journal with the store's own write, and the session halts; a node's
+     name becomes a path only through the store's own name rule, and a node
+     directory replaced by a link, or a journal line naming a node no store
+     could serve, halts with nothing rebuilt;
    - `halt` (the hook code): every later call is refused;
    - `log`: recorded, because other processes write it legitimately;
    - `none`: the hooks' own state and the session's Claude Code directory,

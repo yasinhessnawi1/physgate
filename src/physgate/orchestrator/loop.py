@@ -447,6 +447,7 @@ LEFTOVER_HALTS: tuple[IncidentCause, ...] = (
     "reaper_unverified",
     "run_records_changed",
     "start_unrecorded",
+    "foreign_journal_line",
 )
 
 
@@ -454,6 +455,22 @@ def _unjudged(report: SessionReport) -> str | None:
     """Why a session's missing policy limits are recorded and not judged, if they are."""
     return policy_limits_unjudged(
         report.end, answered=report.model_answered, now=report.policy_limits_sha256
+    )
+
+
+def _rewritten_journal(who: str) -> str:
+    """The detail of a rewritten journal: what the sentinel of ``who`` found, and what to do.
+
+    The sentinel compares the journal with what it held at the check before: its bytes, its file
+    and its one name. It cannot tell what changed them, and the words say so.
+    """
+    return (
+        f"{who}: a check of the graph journal (journal.jsonl in the run's store) found that it no "
+        "longer holds what it held earlier in the session: its earlier lines were changed or "
+        "cut, or its file was replaced, given a second name or could not be read. The check does "
+        "not say what made the change. The journal was not put back, and nothing of the session "
+        "is taken. No command releases the run from this: compare the journal with a copy from "
+        "before the session, if there is one, and start a new run from the plan"
     )
 
 
@@ -791,7 +808,8 @@ class Loop:
         Raises:
             LimitNotResetError: the run waits for the account's usage limit and may not go on
                 yet; nothing is stopped, written or started.
-            RunStateError: the run halted for an incident, which a person resolves; or it halted
+            RunStateError: the run halted for an incident, which a person resolves where a
+                command does (none does a ``foreign_journal_line``); or it halted
                 with no attempt in progress to take over; or an item
                 to confirm has no held decision, or the run acts on no decision at all; or this
                 process recorded no OS layer, and the run acts on queue decisions or does not
@@ -806,12 +824,22 @@ class Loop:
             return self._drive()
         halted = self.state.halted
         if halted is not None and not self.state.halt_resumable():
-            msg = (
-                "the run halted for disk_full, and that halt is final: no command lifts it; free "
-                "the space and start a new run from the plan"
-                if halted.reason == "disk_full"
-                else f"the run halted for {halted.reason}; a person resolves that before any resume"
-            )
+            if halted.reason == "disk_full":
+                msg = (
+                    "the run halted for disk_full, and that halt is final: no command lifts it; "
+                    "free the space and start a new run from the plan"
+                )
+            elif any(one.cause == "foreign_journal_line" for one in self.state.open_incidents):
+                # Alone or beside another: the command that resolves an incident refuses both.
+                msg = (
+                    f"the run halted for {halted.reason}, and that halt is final: no command lifts "
+                    "a foreign_journal_line incident; read what it says of the graph journal and "
+                    "start a new run from the plan"
+                )
+            else:
+                msg = (
+                    f"the run halted for {halted.reason}; a person resolves that before any resume"
+                )
             raise RunStateError(msg, run_dir=str(self.run_dir), detail=halted.detail)
         self._require_confirmable(confirm, confirmed_by)
         self._confirm = (frozenset(confirm), confirmed_by)
@@ -1235,9 +1263,9 @@ class Loop:
         run's first only there: for a session left running nothing was read, and no digest is no
         finding of its own. So are the catalog and flags, as its own end kept them; a change of the
         limits is one a person may accept only where that record is there and was read of a log.
-        Two are found for a session its run never ended, too: a placeholder
-        the resume's sweep refused, and a protected path its run found changed and refused the
-        attempt for, which is on no other record.
+        Three are found for a session its run never ended, too: a placeholder
+        the resume's sweep refused, a protected path its run found changed and refused the
+        attempt for, which is on no other record, and a graph journal its sentinel found rewritten.
         """
         sid = left.session_id
         found: list[tuple[IncidentCause, str]] = []
@@ -1275,6 +1303,8 @@ class Loop:
             found.append(("os_layer_aborted", _possible_abort(sid, left.os_layer_aborted)))
         if left.reaper_unverified:
             found.append(("reaper_unverified", _unverified_reaping(sid, left.reaper_unverified)))
+        if left.journal_rewritten:
+            found.append(("foreign_journal_line", _rewritten_journal(f"leftover session {sid}")))
         return found
 
     def _clean_up_worktrees(self) -> None:
@@ -2392,7 +2422,8 @@ class Loop:
         """Every incident a session's end shows, in the order written, and the halt's cause.
 
         An exposure first, so no other incident can leave it unlogged; then any other incident,
-        which names the halt; then the possible abort beside it, and the unverified reaping.
+        which names the halt; then the possible abort beside it, the unverified reaping, and the
+        graph journal the session's sentinel found rewritten.
         ``bwrap:`` in a result is the session's own output, which any command can print: no
         harness-side signal tells a real abort from a printed one, so it is recorded alongside,
         never in place of, anything else the end shows. ``None`` when it shows none.
@@ -2432,6 +2463,12 @@ class Loop:
                     _unverified_reaping(report.session_id, report.reaper_unverified),
                 )
             )
+        if report.journal_rewritten:
+            # The store's earlier lines are not known to be the run's any more: no session starts
+            # on them, whatever this one's end was, and a person looks first. Last, so it takes
+            # no other finding's place as the halt's cause.
+            found.append(("foreign_journal_line", _rewritten_journal(
+                f"session {report.session_id}")))  # fmt: skip
         if not found:
             return None
         # The halt: the other incident's cause, else the exposure's, else the first found.

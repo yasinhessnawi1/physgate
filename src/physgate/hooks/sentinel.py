@@ -38,7 +38,10 @@ says:
   that is another file now, is never put back: the store holds it open, and a
   put-back by replacing would leave the store appending to a file no path
   names. The journal is read without following a link, and a link in its place, or a second
-  name for its file, is a change too. The change is recorded and every later call is refused.
+  name for its file, is a change too. The change is recorded and every later call is refused;
+  the orchestrator reads that record and halts the run on it as an incident. A session halted
+  for another cause has its journal compared at every later check all the same, since "not
+  compared" says nothing of the journal: the refusal stays, and the change is recorded once.
   The node files beside it are
   derived from the journal: one that no longer holds what the journal says, or
   that is missing while the journal names it, is rebuilt from the journal's
@@ -133,7 +136,7 @@ from physgate.hooks.snapshot import (
     signature,
 )
 from physgate.hooks.snapshot import signatures as take_signatures
-from physgate.hooks.state import append_log, session_dir
+from physgate.hooks.state import LOG_NAME, append_log, session_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -843,7 +846,7 @@ def _journal_state(root: str, blobs: BlobStore) -> dict[str, Any] | None:
         read = _read_journal(journal)
     except OSError:
         # A link or no file in the journal's place: no state matches it, so every check halts.
-        return {"size": -1, "digest": "", "blob": None, "identity": [-1, -1]}
+        return _never_held()
     if read is None:
         return None
     data, held = read
@@ -1797,12 +1800,49 @@ def _left_to_the_sandbox(
     }
 
 
+def _journal_holds(journal: str, was: dict[str, Any]) -> int | None:
+    """The journal's size now, or ``None`` where it no longer holds what the record ``was`` says.
+
+    It holds where it is the same file, under its one name, and begins with the recorded bytes:
+    what follows them was appended. One that cannot be read as a file holds nothing.
+    """
+    identity: list[int] | None = None
+    links = 1
+    try:
+        read = _read_journal(journal)
+    except OSError:
+        return None
+    if read is None:
+        data = b""
+    else:
+        data, held = read
+        identity, links = [held.st_dev, held.st_ino], held.st_nlink
+    head = data[: was["size"]]
+    same_file = was.get("identity") is None or identity == was["identity"]
+    if (
+        same_file
+        and links == 1
+        and was["size"] >= 0
+        and len(data) >= was["size"]
+        and hashlib.sha256(head).hexdigest() == was["digest"]
+    ):
+        return len(data)
+    return None
+
+
+def _never_held() -> dict[str, Any]:
+    """The recorded state no journal matches (:func:`_journal_holds`): every later check halts."""
+    return {"size": -1, "digest": "", "blob": None, "identity": [-1, -1]}
+
+
 def _check_journals(
     base: dict[str, Any], state: _State
 ) -> tuple[list[str], list[tuple[str, int, int]]]:
     """Journals changed, and appends seen: (journal, first byte, end), end exclusive.
 
-    A changed journal is never put back: the store holds it open (the module's account).
+    A changed journal is never put back: the store holds it open (the module's account). Its
+    recorded state becomes one nothing matches, so that it is found again at every later check,
+    whatever it holds by then: a check stopped before it logs the finding loses nothing.
     """
     changed = []
     appended: list[tuple[str, int, int]] = []
@@ -1811,38 +1851,59 @@ def _check_journals(
         if was is None:
             base["journal"][root] = _journal_state(root, state.blobs)
             continue
-        identity: list[int] | None = None
-        links = 1
-        try:
-            read = _read_journal(journal)
-        except OSError:
+        now = _journal_holds(journal, was)
+        if now is None:
             changed.append(journal)
-            continue
-        if read is None:
-            data = b""
-        else:
-            data, held = read
-            identity, links = [held.st_dev, held.st_ino], held.st_nlink
-        head = data[: was["size"]]
-        same_file = was.get("identity") is None or identity == was["identity"]
-        if (
-            same_file
-            and links == 1
-            and was["size"] >= 0
-            and len(data) >= was["size"]
-            and hashlib.sha256(head).hexdigest() == was["digest"]
-        ):
-            if len(data) > was["size"]:
-                # Appended to: the orchestrator does that, and so could anything
-                # that got past the first layer. The two cannot be told apart
-                # here, so the append is recorded with the call it was seen after
-                # and its byte range, for the orchestrator to match against its
-                # own writes; its stale-handle guard is the second layer.
-                appended.append((journal, was["size"], len(data)))
-                base["journal"][root] = _journal_state(root, state.blobs)
-            continue
-        changed.append(journal)
+            base["journal"][root] = _never_held()
+        elif now > was["size"]:
+            # Appended to: the orchestrator does that, and so could anything
+            # that got past the first layer. The two cannot be told apart
+            # here, so the append is recorded with the call it was seen after
+            # and its byte range, for the orchestrator to match against its
+            # own writes; its stale-handle guard is the second layer.
+            appended.append((journal, was["size"], now))
+            base["journal"][root] = _journal_state(root, state.blobs)
     return changed, appended
+
+
+def _journals_not_held(base: dict[str, Any], config: ConfigView) -> list[str]:
+    """The journals that changed, where the comparison failed: one not compared is one. No raise."""
+    changed = []
+    after: dict[str, Any] = {}
+    for root in _roots(config, "journal"):
+        journal = os.path.join(root, "journal.jsonl")
+        try:
+            was = after[root] = base["journal"][root]
+            held = was is None or _journal_holds(journal, was) is not None
+        except Exception:  # noqa: BLE001 - "not compared" is never read as "not changed"
+            held = False
+        if not held:
+            changed.append(journal)
+            after[root] = _never_held()
+    base["journal"] = after
+    return changed
+
+
+def _journal_change_told(config: ConfigView, session_id: str) -> bool:
+    """Whether the hook log holds the session's own finding of a changed journal already."""
+    try:
+        with open(os.path.join(config.state_dir, LOG_NAME), "rb") as handle:
+            lines = handle.read().split(b"\n")
+    except OSError:
+        return False
+    for line in lines:
+        try:
+            told = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(told, dict)
+            and told.get("hook") == "sentinel"
+            and told.get("session") == session_id
+            and told.get("decision") == "journal changed"
+        ):
+            return True
+    return False
 
 
 def _check_records(base: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2159,6 +2220,42 @@ def _event(
     )
 
 
+def _tell_journals_changed(config: ConfigView, hook_input: InputView, changed: list[str]) -> None:
+    """Log a changed journal, once for the session.
+
+    What is once on the log is read from the log, never from the record: the record's halt may
+    name another cause, and a check may have been stopped before it wrote the line. A second line
+    would be read, in the check after the session's stop, as a finding of that check's own.
+    """
+    if changed and not _journal_change_told(config, hook_input.session_id):
+        _event(config, hook_input, "journal changed", changed)
+
+
+def _halt_kept(
+    base: dict[str, Any], state: _State, config: ConfigView, hook_input: InputView
+) -> None:
+    """Compare the journals in a session halted for whatever cause, then save its record.
+
+    Nothing else is compared in such a session, and nothing is put back or rebuilt. A journal
+    rewritten after the halt would otherwise be on no record, and its session's end be taken, or
+    tried again, on it. An append is recorded as in any other check.
+    """
+    named = Namer(config, state.apart, base, total=True)
+    appended: list[tuple[str, int, int]] = []
+    try:
+        changed, appended = _check_journals(base, state)
+    except Exception:  # noqa: BLE001 - what failed may be the copy kept of an append
+        changed = _journals_not_held(base, config)
+    told = [named(p) for p in changed]
+    try:
+        state.save(base)
+    finally:
+        # A record that cannot be saved, on a full disk for example, may not cost the finding.
+        _tell_journals_changed(config, hook_input, told)
+    for journal, first, end in appended:
+        _event(config, hook_input, "journal append", [named(journal)], {"bytes": [first, end]})
+
+
 def check(hook_input: InputView, config: ConfigView) -> Decision:
     """Compare the protected paths with the session's record, and act on any change.
 
@@ -2185,6 +2282,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                 return _keyed(refuse(base["halted"]), named)
             return ALLOW
         if base.get("halted"):
+            _halt_kept(base, state, config, hook_input)
             return refuse(base["halted"])
         made = _made(base)
         named = _namer(config, state.apart, base)
@@ -2193,7 +2291,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
         halted = [named(p) for p in _check_halt(base, config)]
         if halted:
             base["halted"] = HALTED.format(paths=", ".join(halted))
-            state.save(base)
+            _halt_kept(base, state, config, hook_input)
             _event(config, hook_input, "halt", halted)
             return _keyed(refuse(base["halted"]), named)
         back_to = _cwd()
@@ -2202,7 +2300,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
                 held = _hold_worktree(config)
             except OSError:
                 base["halted"] = WORKTREE_NOT_HELD
-                state.save(base)
+                _halt_kept(base, state, config, hook_input)
                 _event(config, hook_input, "worktree not held", [])
                 return refuse(WORKTREE_NOT_HELD)
             spare = sandbox_names(config, hook_input.hook_event_name)
@@ -2235,7 +2333,7 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             ended = LINKS_UNREAD
         if ended is not None:
             # On record before anything else can fail. The refusal then holds to the session's
-            # end, so this is also the last time the checks below run.
+            # end, so this is also the last time the checks below run, but for the journals'.
             if put_back:
                 _event(config, hook_input, "put back", [named(p) for p in put_back])
             if failed or failure is not None:
@@ -2268,6 +2366,9 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
 
         none: tuple[list[str], list[tuple[str, int, int]]] = ([], [])
         journals_changed, appended = taken(lambda: _check_journals(base, state), none)
+        if broken:
+            # "Not compared" is never read as "not changed".
+            journals_changed = _journals_not_held(base, config)
         # Node files are rebuilt from the journal: never from one that was itself rewritten, or
         # that could not be read.
         sound = not journals_changed and not broken
@@ -2304,7 +2405,13 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
             base["halted"] = NODE_MISMATCH.format(paths=", ".join(mismatched))
         elif unsure:
             base["halted"] = LINKED.format(paths=", ".join(unsure))
-        state.save(base)
+        try:
+            state.save(base)
+        finally:
+            # The halt's words may name another cause, so the change is told by this line, also
+            # where the record cannot be saved. A check stopped before it leaves a record no
+            # journal matches, and the next check tells it.
+            _tell_journals_changed(config, hook_input, journals_changed)
     finally:
         _unlock(fd)
     for journal, first, end in appended:
@@ -2320,8 +2427,6 @@ def check(hook_input: InputView, config: ConfigView) -> Decision:
     # fault may not hide another fault's put-back from the log.
     if put_back and ended is None:
         _event(config, hook_input, "put back", put_back)
-    if journals_changed:
-        _event(config, hook_input, "journal changed", journals_changed)
     if records_changed:
         changed = [str(found["path"]) for found in records_changed]
         _event(config, hook_input, "record changed", changed, {"records": records_changed})

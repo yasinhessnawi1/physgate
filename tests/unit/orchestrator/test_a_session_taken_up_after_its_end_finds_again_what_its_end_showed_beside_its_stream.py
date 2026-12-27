@@ -59,6 +59,8 @@ ABORTED = {
 }
 #: The hook layer's line for a command whose survivor reaper was not heard from.
 UNHEARD = {"decision": "reaper_unverified", "tool_input": {"command": "make all"}}
+#: The sentinel's line for a graph journal it found rewritten or replaced.
+REWRITTEN = {"hook": "sentinel", "decision": "journal changed", "paths": ["journal.jsonl"]}
 REFUSED = [["modules/s1/.claude", "a link stands where the sandbox's placeholder was"]]
 LIMITS = b'{"restrictions": {"allow_remote_sessions": false}}'
 
@@ -79,6 +81,9 @@ def _left_on_disk(sdir: Path, shown: set[str], *, exposed: bool = False) -> None
     if "reaping" in shown:
         with (sdir / "state" / "hooks.log.jsonl").open("a") as log:
             log.write(json.dumps({"session": sdir.name, **UNHEARD}) + "\n")
+    if "rewritten" in shown:
+        with (sdir / "state" / "hooks.log.jsonl").open("a") as log:
+            log.write(json.dumps({"session": sdir.name, **REWRITTEN}) + "\n")
     if "placeholder" in shown:
         (sdir / "sandbox_placeholders.json").write_text(
             json.dumps({"removed": [], "refused": REFUSED})
@@ -111,10 +116,11 @@ class LeftOnDisk(EndedBySession):
 
 
 #: What each shape's session showed, as its own end reports it to the loop.
-REPORTED: dict[str, dict[str, dict[int, Any]]] = {
+REPORTED: dict[str, dict[str, Any]] = {
     "abort": {"aborted": {1: ("toolu_a",)}},
     "reaping": {"unverified": {1: (json.dumps(UNHEARD["tool_input"]),)}},
     "placeholder": {"placeholders": {1: f"{REFUSED[0][0]}: {REFUSED[0][1]}"}},
+    "rewritten": {"infra": {1: "sentinel_lockout"}, "rewritten": {1}},
     "limits": {"policy": {1: hashlib.sha256(LIMITS).hexdigest()}},
 }
 
