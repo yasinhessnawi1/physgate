@@ -241,7 +241,11 @@ def test_a_record_an_earlier_version_wrote_with_such_a_quote_is_still_read(
         earlier.setattr(record, "_NUMBER", re.compile(r"\d+(?:[.,]\d+)*"))
         _drafted(path, quote)
 
-    assert read_record(path)[-1].quotes == (quote,)
+    try:
+        read = read_record(path)
+    except RecordError as refused:
+        pytest.fail(f"the older record is no longer read: {refused}")
+    assert read[-1].quotes == (quote,)
     # What the earlier version refused is refused in a record too.
     path.write_bytes(path.read_bytes().replace(b'"text": "200 rpm"', b'"text": "00 rpm"'))
     with pytest.raises(RecordError, match="as whole words"):

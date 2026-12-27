@@ -14,9 +14,13 @@ import os
 import pty
 import select
 import signal
+import subprocess
 import sys
 import termios
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import NamedTuple
 
 import pytest
 
@@ -67,41 +71,62 @@ def _utf8() -> str:
     return "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8"
 
 
-def _typed(program: str, data: bytes, *, until: str, locale: str) -> tuple[int, int, str]:
-    """Type ``data`` into ``program`` once it is ready; its process, its terminal, what it said."""
-    pid, terminal = pty.fork()
-    if pid == 0:  # pragma: no cover - the other process
-        os.execve(sys.executable, [sys.executable, "-c", program], _environment(locale))
-    said, left = b"", b""
-    ready = False
-    deadline = time.monotonic() + WAIT_S
-    while time.monotonic() < deadline and until not in said.decode(errors="replace"):
-        readable, writable, _ = select.select([terminal], [terminal] if left else [], [], 0.1)
-        if readable:
-            try:
-                said += os.read(terminal, 65_536)
-            except OSError:
+class _Terminal(NamedTuple):
+    """A command at a pseudo-terminal: ``ours`` types and reads, ``its`` is the command's end.
+
+    The command's end is held open here too: the system gives a terminal that nothing has open
+    its first settings again, which would hide what the command left.
+    """
+
+    command: subprocess.Popen[bytes]
+    ours: int
+    its: int
+    said: str
+
+
+@contextmanager
+def _typed(program: str, data: bytes, *, until: str, locale: str) -> Iterator[_Terminal]:
+    """``program`` with ``data`` typed into it once it is ready; what it said up to ``until``."""
+    ours, its = pty.openpty()
+    command = subprocess.Popen(
+        [sys.executable, "-c", program],
+        stdin=its,
+        stdout=its,
+        stderr=its,
+        env=_environment(locale),
+        # A group of its own, as a shell gives a command: macOS's line editor passes a stop
+        # signal on to its whole group.
+        start_new_session=True,
+    )
+    try:
+        said, left = b"", b""
+        ready = False
+        deadline = time.monotonic() + WAIT_S
+        while time.monotonic() < deadline and until not in said.decode(errors="replace"):
+            readable, writable, _ = select.select([ours], [ours] if left else [], [], 0.1)
+            if readable:
+                said += os.read(ours, 65_536)
+            elif command.poll() is not None:
                 break
-        if not ready and b"READY" in said:
-            ready = True
-            time.sleep(0.5)
-            left = data
-        elif writable:
-            left = left[os.write(terminal, left[:256]) :]
-    return pid, terminal, said.decode(errors="replace")
-
-
-def _ended(pid: int, terminal: int) -> None:
-    os.kill(pid, signal.SIGKILL)
-    os.waitpid(pid, 0)
-    os.close(terminal)
+            if not ready and b"READY" in said:
+                ready = True
+                time.sleep(0.5)
+                left = data
+            elif writable:
+                left = left[os.write(ours, left[:256]) :]
+        yield _Terminal(command, ours, its, said.decode(errors="replace"))
+    finally:
+        command.kill()
+        command.wait()
+        os.close(its)
+        os.close(ours)
 
 
 @pytest.mark.parametrize("length", [7, 1_500, MAX_MESSAGE])
 def test_a_line_as_long_as_the_interview_takes_arrives_whole_from_a_terminal(length: int) -> None:
     line = "å" * (length - 6) + " 0.5 A"
-    pid, terminal, said = _typed(READS, line.encode() + b"\r\x04", until="OVER", locale=_utf8())
-    _ended(pid, terminal)
+    with _typed(READS, line.encode() + b"\r\x04", until="OVER", locale=_utf8()) as at:
+        said = at.said
 
     assert f"GOT {length} {length - 6} ' 0.5 A'" in said
     # The end of the input still ends the reading.
@@ -109,28 +134,52 @@ def test_a_line_as_long_as_the_interview_takes_arrives_whole_from_a_terminal(len
 
 
 def test_a_stop_signal_gives_the_terminal_back_as_it_was() -> None:
-    pid, terminal, said = _typed(STOPS, b"half a li", until="half a li", locale=_utf8())
+    with _typed(STOPS, b"half a li", until="half a li", locale=_utf8()) as at:
+        assert "half a li" in at.said
+        assert not termios.tcgetattr(at.its)[3] & termios.ICANON, "the line editor reads"
+        at.command.send_signal(signal.SIGTERM)
+        try:
+            at.command.wait(WAIT_S)
+        except subprocess.TimeoutExpired:
+            pytest.fail("the stop signal did not end the command")
+        after = termios.tcgetattr(at.its)[3]
+
+    assert after & termios.ICANON and after & termios.ECHO
+
+
+def test_what_is_done_on_a_stop_signal_puts_back_the_echo_whatever_the_line_editor_does(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # macOS's line editor puts the terminal back itself; the one on Linux leaves it to the command.
+    ours, its = pty.openpty()
+
+    def stopped(*given: object) -> int:
+        changed = termios.tcgetattr(its)
+        changed[3] &= ~(termios.ECHO | termios.ICANON)
+        termios.tcsetattr(its, termios.TCSANOW, changed)
+        for on_stop in given[4:]:
+            assert callable(on_stop)
+            on_stop()
+        return 0
+
+    monkeypatch.setattr(cli, "_line_editor", lambda: True)
+    monkeypatch.setattr(cli, "intake", stopped)
     try:
-        assert "half a li" in said
-        deadline = time.monotonic() + WAIT_S
-        while termios.tcgetattr(terminal)[3] & termios.ICANON and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not termios.tcgetattr(terminal)[3] & termios.ICANON, "the line editor reads"
-        os.kill(pid, signal.SIGTERM)
-        while os.waitpid(pid, os.WNOHANG) == (0, 0):
-            assert time.monotonic() < deadline, "the stop signal did not end it"
-            select.select([terminal], [], [], 0.05)
-        after = termios.tcgetattr(terminal)[3]
+        with os.fdopen(os.dup(its)) as stdin:
+            monkeypatch.setattr(sys, "stdin", stdin)
+            assert cli._intake(None) == 0  # type: ignore[arg-type]
+        after = termios.tcgetattr(its)[3]
     finally:
-        os.close(terminal)
+        os.close(its)
+        os.close(ours)
 
     assert after & termios.ICANON and after & termios.ECHO
 
 
 def test_a_terminal_the_line_editor_would_misread_is_read_as_it_is_and_the_limit_said() -> None:
-    # In a locale that does not write UTF-8 the editor drops the degree sign without a word.
-    pid, terminal, said = _typed(READS, "at least 30 å\n".encode(), until="GOT", locale="C")
-    _ended(pid, terminal)
+    # In a locale that does not write UTF-8 the editor drops such a letter without a word.
+    with _typed(READS, "at least 30 å\n".encode(), until="GOT 13 1 ", locale="C") as at:
+        said = at.said
 
     assert "GOT 13 1 " in said and cli.LONG_LINES in said.replace("\r\n", "")
 
