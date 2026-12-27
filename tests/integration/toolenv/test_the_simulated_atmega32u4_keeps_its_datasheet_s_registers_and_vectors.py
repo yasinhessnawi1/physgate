@@ -1489,6 +1489,14 @@ NOT_SHOWN = [
     "it must run several seeds",
     "an edge on INT0 to INT3 or INT6 while its mask bit is clear does not set its flag here, as "
     "in avr8js; the datasheet does not settle whether the part sets it",
+    "an edge on a pin of PCMSK0 while PCIE0 is clear sets PCIF0 here, so its interrupt waits and "
+    "is taken once PCIE0 is set; the datasheet does not settle whether the part sets it",
+    "USART1 has no transmit buffer behind its shift register here: UDRE1 comes back a whole "
+    "character after a write, where the part frees UDR1 once the byte has moved on, so a firmware "
+    "that waits for it is shown waiting up to one character time too long",
+    "a byte written to UDR1 with the transmitter off (TXEN1 clear) is not sent and not counted; "
+    "UDRE1 and TXC1 still come back after its character time here, and the datasheet does not say "
+    "what they do",
 ]
 
 
@@ -2291,6 +2299,7 @@ def test_a_feature_changes_only_what_it_is_listed_to_change() -> None:
     # changes when and not what; a digital input disabled reads as the part would not.
     expected = {
         "adc_clock": (True, False),
+        "i2c_clock": (True, False),
         "digital_input_disable": (True, False),
         "bootloader_session": (False, True),
         "pll_configuration": (False, False),

@@ -153,7 +153,7 @@ describe("a decision is offered on an open item in every run state", () => {
     );
     expect(html).not.toContain("pg-queue-pending");
     expect(html).not.toContain(RESUMED);
-    expect(html).toContain("The run is over: a decision here is recorded and changes nothing");
+    expect(html).toContain("The run is over and nothing in it changes");
   });
 
   it("a going run shows the buttons and no line", () => {

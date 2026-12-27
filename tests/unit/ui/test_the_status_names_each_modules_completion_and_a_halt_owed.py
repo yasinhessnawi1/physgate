@@ -260,3 +260,43 @@ def test_the_status_serves_whether_an_escalated_end_is_for_the_sign_offs_alone(
     assert found["next_step"]["kind"] == "escalated"
     assert "ends_on_sign_offs_alone" in found, sorted(found)
     assert found["ends_on_sign_offs_alone"] is ENDED_ESCALATED[recorded]
+
+
+@pytest.mark.parametrize(
+    ("recorded", "ended"),
+    [
+        # The whole design failed the gate, and every sign-off was decided: nothing left can act,
+        # with the failure's own item still open, since a decision on that is recorded only.
+        ("acts_rejected_and_integration_escalated", True),
+        # Ended for the sign-offs, the gate passed.
+        ("acts_rejected_a_sign_off_owed", False),
+        # Not ended: a person's decision is what the run waits for.
+        ("acts_waiting_on_a_sign_off", False),
+        ("records_a_sign_off_owed", False),
+        # Under observe a failed gate ends nothing.
+        ("records_a_sign_off_owed_and_a_call_failed_under_observe", False),
+    ],
+)
+def test_a_run_ended_by_a_failed_whole_design_gate_says_so(recorded: str, ended: bool) -> None:
+    from physgate.ui.readers import ended_on_failed_gate
+
+    state = replay(read_events(_RECORDED / f"{recorded}.jsonl"))
+    assert ended_on_failed_gate(state) is ended
+
+
+def test_a_failed_gate_ends_no_run_while_a_decision_in_it_can_still_act() -> None:
+    from physgate.ui.readers import ended_on_failed_gate
+
+    log = _RECORDED / "acts_rejected_and_integration_escalated.jsonl"
+    signs = replay(read_events(log))
+    signs.taken.pop("run-1-SIGNOFF-c1-r2")
+    assert ended_on_failed_gate(signs) is False
+    contract = replay(read_events(log))
+    contract.contract_items["run-1-contract-1"] = next(iter(contract.contract_items.values()), None)  # type: ignore[assignment]
+    assert ended_on_failed_gate(contract) is False
+
+
+def test_the_status_serves_whether_a_failed_gate_ended_the_run(live: Live) -> None:
+    for recorded, alone in ENDED_ESCALATED.items():
+        assert served(live, recorded)["ended_on_failed_gate"] is not alone
+    assert served(live, "complete")["ended_on_failed_gate"] is False

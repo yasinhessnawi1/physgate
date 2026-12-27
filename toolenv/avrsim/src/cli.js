@@ -29,7 +29,7 @@ import { MAX_SCENARIO_BYTES, ScenarioError, readScenario } from './scenario.js';
 // and a scenario's check read no more than they need.
 let RigError = class extends Error {};
 
-export const RIG_VERSION = '0.5.0';
+export const RIG_VERSION = '0.6.0';
 /** The longest line of a step's inputs. */
 const MAX_STEP_LINE = 1 << 14;
 const MAX_ELF_BYTES = 4 << 20;

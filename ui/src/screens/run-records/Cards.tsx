@@ -14,7 +14,7 @@ import { type Source, sourceAttribute } from "../../design/components/data/sourc
 import { Term } from "../../design/components/help/Term";
 import { countOf } from "../../words/count";
 import { modelName } from "../../words/humanise";
-import { CostCaveat, CUT_OFF } from "../common/cost";
+import { CostCaveat, CUT_COUNTED, CUT_OFF } from "../common/cost";
 
 function tok(value: number) {
   return <Quantity value={value} unit="tok" />;
@@ -224,6 +224,9 @@ export function TokensCard({
           </table>
         </div>
       </details>
+      {cost === null && Object.keys(tokens.cutCounted ?? {}).length > 0 && (
+        <p className="pg-panel-note">{CUT_COUNTED}</p>
+      )}
       {Object.keys(tokens.cutShort).length > 0 && (
         <>
           <p className="pg-panel-note">

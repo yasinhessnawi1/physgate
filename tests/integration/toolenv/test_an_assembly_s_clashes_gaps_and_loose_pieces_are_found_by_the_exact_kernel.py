@@ -133,7 +133,36 @@ def _arm(wanted: float) -> dict[str, Any]:
     )
 
 
+def _lid_on_base(*lost: str) -> dict[str, Any]:
+    """A lid screwed into its base, and a foot said to be crushed by it, less files ``lost``."""
+    hole = {"diameter": 3.4, "length": 60, "at": [0, 0, 0]}
+    solids = {
+        "lid": {"size": [40, 20, 3], "at": [0, 0, 1.5], "holes": [hole]},
+        "base": {"size": [40, 20, 10], "at": [0, 0, -5], "holes": [hole | {"diameter": 2.5}]},
+        "foot": {"size": [40, 20, 2], "at": [0, 0, -11]},
+    }
+    given = record(
+        pieces=[piece(name, exact(name)) for name in solids],
+        fasteners=[screw("sw_1", "M3", 8, "base", through=["lid"], seat=mm([0, 0, 3]))],
+        relations=[
+            {"kind": "thread", "a": "sw_1", "b": "base", "engagement": mm(5)},
+            {
+                "kind": "crush",
+                "a": "foot",
+                "b": "lid",
+                "depth": mm(0.1),
+                "direction": [0, 0, 1],
+                "reason": "a soft foot",
+            },
+        ],
+    )
+    return case(given, {name: solid for name, solid in solids.items() if name not in lost})
+
+
 CASES: dict[str, Any] = {
+    "lid_on_base": _lid_on_base(),
+    "base_lost": _lid_on_base("base"),
+    "foot_lost": _lid_on_base("foot"),
     "shims": _shims(0),
     "shims_clear": _shims(SHIM_DEPTH + CLEAR),
     "switch": _switch(2.0, 0.3),
@@ -422,6 +451,21 @@ def test_a_file_that_changed_is_named_once_and_a_missing_or_spoilt_one_for_its_p
     found = findings(told["stale"], "freshness")
     assert [one["about"][0] for one in found].count("exports/cube.step") == 1
     assert {one["about"][0] for one in found} == {"exports/cube.step", "gone", "spoilt"}
+
+
+def test_a_relation_with_a_piece_that_was_not_read_is_not_said_to_be_unneeded(
+    told: dict[str, dict[str, Any]],
+) -> None:
+    def unneeded(name: str) -> list[set[str]]:
+        return [set(one["about"]) for one in findings(told[name]) if "not needed" in one["text"]]
+
+    # The foot touches the base and is far from the lid: that crush is needed in no pose.
+    assert unneeded("lid_on_base") == [{"foot", "lid"}]
+    # Without the base's file nothing was measured of its thread, and the file is the finding.
+    assert unneeded("base_lost") == [{"foot", "lid"}]
+    assert lone(findings(told["base_lost"], "freshness"))["about"][0] == "base"
+    assert unneeded("foot_lost") == []
+    assert lone(findings(told["foot_lost"], "freshness"))["about"][0] == "foot"
 
 
 def test_the_report_names_each_file_it_read_by_its_digest(

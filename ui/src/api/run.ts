@@ -227,6 +227,19 @@ export interface RunStatus {
     readonly why: string;
     readonly ranWithout: readonly string[];
   }[];
+  /**
+   * Whether the run ended because its whole design failed the gate, with nothing open that can act:
+   * a decision on that failure is recorded only. Absent where the server did not say.
+   */
+  readonly endedOnFailedGate?: boolean;
+  /**
+   * Each module that is not in the design of a run that ended without its whole-design call, where
+   * the run allows restarts, and whether it may be started again.
+   */
+  readonly completeExcept?: readonly {
+    readonly subtask: string;
+    readonly restartable: boolean;
+  }[];
 }
 
 function moduleCompletion(value: unknown): ModuleCompletion {
@@ -334,6 +347,20 @@ export function runStatus(value: unknown): RunStatus {
             };
           }),
         }),
+    ...(s.ended_on_failed_gate === undefined
+      ? {}
+      : { endedOnFailedGate: flag(s.ended_on_failed_gate, "whether the failed gate ended it") }),
+    ...(s.complete_except === undefined
+      ? {}
+      : {
+          completeExcept: list(s.complete_except, "the modules left out").map((raw) => {
+            const m = object(raw, "a module left out");
+            return {
+              subtask: text(m.subtask, "a subtask id"),
+              restartable: flag(m.restartable, "whether a module may be started again"),
+            };
+          }),
+        }),
     ...(s.ends_on_sign_offs_alone === undefined
       ? {}
       : {
@@ -351,6 +378,11 @@ export interface Tokens {
    * above and none of the binary's totals, and whether they were billed is unknown.
    */
   readonly cutShort: Readonly<Record<string, Usage>>;
+  /**
+   * Per attribution, what responses cut off had started with and the figures above count: what
+   * each had written when it was cut is in none.
+   */
+  readonly cutCounted?: Readonly<Record<string, Usage>>;
 }
 
 export function tokens(value: unknown): Tokens {
@@ -362,6 +394,9 @@ export function tokens(value: unknown): Tokens {
     byKind: each(t.by_kind, "tokens by kind"),
     total: usage(t.total),
     cutShort: each(t.not_in_binary_totals_billing_unknown, "the cut-off responses' tokens"),
+    ...(t.cut_short_in_binary_totals === undefined
+      ? {}
+      : { cutCounted: each(t.cut_short_in_binary_totals, "the counted cut-off tokens") }),
   };
 }
 

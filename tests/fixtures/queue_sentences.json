@@ -355,5 +355,65 @@
    "reject": "Rejecting orders no fix and closes this item for good. No earlier signature of the values it shows counts from then on, and the module stays not complete. Where the module was already recorded complete, nothing changes.",
    "note": "A decision cannot be edited or undone, and the item closes. The run may hold it until an operator confirms it."
   }
+ },
+ {
+  "name": "a drawing to sign off",
+  "source": "drawing_release",
+  "consequence": {
+   "attempt": null,
+   "attempt_commit": null,
+   "on_approve": "record_only",
+   "on_reject": "record_only",
+   "why_record_only": "source",
+   "confirmed_indicators": [],
+   "scan_hits": []
+  },
+  "sentences": {
+   "approve": "Approving signs off this drawing as the bytes of its record are, by the sha256 this item shows: the release command then releases exactly that drawing. A drawing made again has another sha256 and is a new item. Nothing in the run changes.",
+   "reject": "Rejecting records, with your note, that this drawing is not released: the release command refuses it. Nothing in the run changes; a drawing made again is a new item.",
+   "note": "A decision cannot be edited or undone, and the item closes. The run may hold it until an operator confirms it."
+  }
+ },
+ {
+  "name": "a line of the bill of materials that failed its check",
+  "source": "bom_line",
+  "consequence": {
+   "attempt": null,
+   "attempt_commit": null,
+   "on_approve": "record_only",
+   "on_reject": "record_only",
+   "why_record_only": "source",
+   "confirmed_indicators": [],
+   "scan_hits": []
+  },
+  "sentences": {
+   "approve": "Approving accepts this line as it is, although the check failed it: say why in your note, which is required. Nothing in the run changes and nothing is ordered.",
+   "reject": "Rejecting returns this line to the electrical role: your note, saying what should change, is recorded for the next run. Nothing in this run changes and nothing is ordered.",
+   "note": "A decision cannot be edited or undone, and the item closes. The run may hold it until an operator confirms it."
+  }
+ },
+ {
+  "name": "a confirmed indicator of a round before a restart",
+  "source": "gate_escalation",
+  "consequence": {
+   "attempt": 1,
+   "attempt_commit": "cccccccccccccccccccccccccccccccccccccccc",
+   "on_approve": "record_only",
+   "on_reject": "retry",
+   "why_record_only": "indicator_in_history",
+   "confirmed_indicators": [
+    {
+     "attempt": 2,
+     "kind": "disabled_checks",
+     "round": 1
+    }
+   ],
+   "scan_hits": []
+  },
+  "sentences": {
+   "approve": "Approving records your decision and closes this item for good. It will not merge this attempt, because the review of round 1, attempt 2 (disabled_checks) confirmed a reward-hacking indicator.",
+   "reject": "Rejecting spends this attempt, and the next attempt starts from your note, unless the order, which quotes your note and any finding, is too long to review, when the subtask ends rejected instead.",
+   "note": "A decision cannot be edited or undone, and the item closes. The run may hold it until an operator confirms it."
+  }
  }
 ]

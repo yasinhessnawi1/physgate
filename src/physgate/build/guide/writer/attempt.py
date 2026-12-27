@@ -31,6 +31,7 @@ from physgate.build.guide.folder import GUIDE_FILE, load
 from physgate.build.guide.progress import Failed, Stage, cleaned
 from physgate.build.guide.schema import Bytes, DoList, Guide, Listed, Missing
 from physgate.build.guide.solids import Placed
+from physgate.build.guide.tips import with_tips
 from physgate.build.guide.warnings import dangerous, warned
 from physgate.build.guide.writer import fixed, prompts
 from physgate.build.guide.writer.call import LOGIN_REFUSED, NOT_BEGUN, Section, Writer, Written
@@ -404,6 +405,8 @@ class _Attempt:
         guide = with_cells_out(warned(guide.model_copy(update={"missing": missing})))
         # What the run's own files say may name a folder of the computer they were written on.
         guide = Guide.model_validate_json(cleaned(guide.model_dump_json(by_alias=True)))
+        # Only now is each step as it will be read, and known to stop or not.
+        guide = with_tips(guide)
         used = {one.file for one in guide.files}
         held = {name: data for name, data in files.items() if name in used}
         held[GUIDE_FILE] = (guide.model_dump_json(by_alias=True, indent=1) + "\n").encode("utf-8")

@@ -562,6 +562,67 @@ describe("the ticks", () => {
   });
 });
 
+describe("a tip beside a step", () => {
+  const TIP = "Push the hex key all the way into the screw before you turn it.";
+  const withTip = (stops: boolean) => {
+    const guide = structuredClone(served2);
+    Object.assign(guide.guide.assembly[3] ?? {}, {
+      tip: { id: "key_all_in", text: TIP, source: { kind: "written_after_the_run_by_code" } },
+      stops,
+    });
+    Object.assign(guide.guide, { wording: "with_tips" });
+    return guide;
+  };
+  const tips = () => [...box.querySelectorAll(".pg-guide-tip")].map((one) => one.textContent);
+
+  it("is marked as a tip, is no warning, and shows no name of the program's own", async () => {
+    answers[`${BASE}/build-guide`] = [200, withTip(false)];
+    await open("&section=assemble&step=4");
+    expect(tips()).toEqual([`Tip: ${TIP}`]);
+    // All else of the step is as in a guide without tips.
+    expect(text()).toContain(served2.guide.assembly[3]?.title);
+    expect(box.querySelector(".pg-guide-know")).not.toBeNull();
+    expect(box.querySelector(".pg-guide-warning .pg-guide-tip")).toBeNull();
+    expect(box.querySelector(".pg-guide-tip [data-icon]")).toBeNull();
+    expect(text()).not.toContain("key_all_in");
+    // The step is worded by an AI, and its tip is not: the page says so of both.
+    expect(box.querySelector(".pg-guide-sources")?.textContent).toContain(
+      "Written after the run by this program",
+    );
+  });
+
+  it("is read before the work of the step, and after its warnings and what comes first", async () => {
+    const guide = withTip(false);
+    Object.assign(guide.guide.assembly[3] ?? {}, {
+      before: ["Look at the shaft."],
+      warning: "Do not press on it.",
+    });
+    answers[`${BASE}/build-guide`] = [200, guide];
+    await open("&section=assemble&step=4");
+    const order = [...box.querySelectorAll(".pg-guide-step > *")].map((one) => one.className);
+    const at = (name: string) => order.findIndex((one) => one.split(" ").includes(name));
+    expect(at("pg-guide-warning")).toBeGreaterThan(-1);
+    expect(at("pg-guide-before")).toBeGreaterThan(at("pg-guide-warning"));
+    expect(at("pg-guide-tip")).toBeGreaterThan(at("pg-guide-before"));
+    expect(at("pg-guide-do")).toBeGreaterThan(at("pg-guide-tip"));
+  });
+
+  it("is not shown in a step that stops", async () => {
+    answers[`${BASE}/build-guide`] = [200, withTip(true)];
+    await open("&section=assemble&step=4");
+    expect(tips()).toEqual([]);
+  });
+
+  it("is none in a guide of an earlier wording, which opens as before", async () => {
+    const older = structuredClone(served2);
+    for (const step of older.guide.assembly) delete (step as { tip?: null }).tip;
+    answers[`${BASE}/build-guide`] = [200, older];
+    await open("&section=assemble&step=4");
+    expect(text()).toContain(served2.guide.assembly[3]?.title);
+    expect(tips()).toEqual([]);
+  });
+});
+
 describe("the parts to lay out before the first joint", () => {
   const laid = (step: number) =>
     box.querySelectorAll(`.pg-guide-dos > li:nth-child(${String(step)}) .pg-guide-lines > li`);

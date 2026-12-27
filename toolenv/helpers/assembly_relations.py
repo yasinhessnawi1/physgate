@@ -53,7 +53,7 @@ from __future__ import annotations
 import math
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -767,10 +767,16 @@ class Relations:
                     about = (relation.a, relation.b)
                     self.notes.append(Finding(NOTE, about, text, poses, given, "teeth"))
 
-    def unneeded(self) -> None:
-        """A finding for each relation that no pair, in any pose, needed."""
+    def unneeded(self, built: Container[str]) -> None:
+        """A finding for each relation that no pair, in any pose, needed.
+
+        ``built`` holds the pieces and fasteners whose every body was built and placed. Any other
+        was not measured whole, which is a finding of its own, so nothing is said of its relations.
+        """
         for relation in self.record.relations:
             if relation.kind == "clearance" or id(relation) in self._needed:
+                continue
+            if relation.a not in built or relation.b not in built:
                 continue
             text = (
                 f"The {name_of(relation)} is not needed: in no pose do they share the space, or "

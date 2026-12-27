@@ -4,7 +4,9 @@ A model comes from a file under the root the server was started with (the sessio
 or from an XML string. A path that leads outside the root, by ``..`` or through a link, is
 refused before anything is read; what the model file itself names in turn (an included file, a
 mesh) is held by the sandbox the server runs in, not by this check. The server never opens a
-window or renders. Every quantity it answers is a value with its unit, joint by joint. It is a
+window or renders. A run the library warned of, an unstable one first of all, is refused and the
+model put back at its start: the library itself goes on from there and says so in a log alone.
+Every quantity it answers is a value with its unit, joint by joint. It is a
 working aid: nothing it answers stands behind a reported number.
 
 Run on the tool environment's interpreter: ``python -I mujoco_server.py --root <worktree>``.
@@ -35,6 +37,9 @@ MAX_XML = 1 << 19
 MAX_ASSETS = 64 << 20
 #: The elements whose ``file`` the server reads for MuJoCo, from under the root only.
 _ASSET_ELEMENTS = {"mesh", "hfield", "texture", "skin"}
+#: Those the library names after their file, without its folder and its last extension, where the
+#: model gives them no name.
+_NAMED_AFTER_THEIR_FILE = {"mesh", "hfield", "texture"}
 #: Elements that name further models, files or native code the server does not vet.
 _REFUSED_ELEMENTS = {"include", "model", "plugin", "extension", "instance"}
 #: Attributes that move where MuJoCo looks for every file the model names.
@@ -145,6 +150,9 @@ class Simulation:
                         assets[renamed[value]] = self._read(value, base, MAX_ASSETS)
                         if sum(map(len, assets.values())) > MAX_ASSETS:
                             raise RefusedError(f"a model's assets hold at most {MAX_ASSETS} bytes")
+                    if tag in _NAMED_AFTER_THEIR_FILE and not element.get("name"):
+                        # Before the file is renamed, or the model's own references miss it.
+                        element.set("name", os.path.splitext(os.path.basename(value))[0])
                     element.set("file", renamed[value])
                 elif name.startswith("file") or name in _DIRECTORIES:
                     raise RefusedError(f"a model may not name files through <{tag} {name}>")
@@ -223,6 +231,9 @@ class Simulation:
         text, assets = self._vetted(text, base)
         import mujoco
 
+        # Read after every step instead: left to itself the library writes each warning to a log
+        # in the folder it runs in, which is the session's.
+        mujoco.set_mju_user_warning(lambda _text: None)
         # From an empty directory: a name MuJoCo looked up outside the assets handed to it
         # would find no file there either.
         here = os.getcwd()
@@ -238,7 +249,11 @@ class Simulation:
         return self._info()
 
     def step(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Advance the loaded model, with the controls given held for every step."""
+        """Advance the loaded model, with the controls given held for every step.
+
+        Refused at the first step the library warns of. A state it finds unstable it resets, so
+        what it answered then would be a robot at rest.
+        """
         self._need()
         import mujoco
 
@@ -247,8 +262,23 @@ class Simulation:
             if len(controls) != self.model.nu:
                 raise RefusedError(f"the model has {self.model.nu} actuators")
             self.data.ctrl[:] = controls
-        for _ in range(arguments["steps"]):
+        counts = self.data.warning.number
+        for taken in range(arguments["steps"]):
+            before = float(self.data.time)
             mujoco.mj_step(self.model, self.data)
+            # Counted from the last reset, and every warning ends in one: any count is new.
+            if counts.any():
+                warned = [
+                    mujoco.mjtWarning(kind).name.removeprefix("mjWARN_")
+                    for kind, count in enumerate(counts)
+                    if count
+                ]
+                mujoco.mj_resetData(self.model, self.data)
+                raise RefusedError(
+                    f"MuJoCo warned of {', '.join(warned)} at step {taken + 1} of this call, at "
+                    f"{before:g} s: the run is unstable or its state is not to be trusted. The "
+                    "model is back at its start"
+                )
         return self._state()
 
     def state(self, arguments: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG002 - takes none
@@ -300,7 +330,8 @@ def tools(simulation: Simulation) -> dict[str, Any]:
     return {
         "load_model": ("Load an MJCF model from a worktree path or from text.", model,
                        simulation.load_model),
-        "step": ("Advance the loaded model a number of timesteps; joint states by unit.", step,
+        "step": ("Advance the loaded model a number of timesteps; joint states by unit. Refused, "
+                 "and the model reset, where the simulation becomes unstable.", step,
                  simulation.step),
         "state": ("The loaded model's time and joint states.", none, simulation.state),
         "reset": ("Reset the loaded model to its initial state.", none, simulation.reset),

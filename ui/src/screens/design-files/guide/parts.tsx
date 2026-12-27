@@ -180,6 +180,15 @@ export function Warning({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** What makes the work easier. It is no warning, and looks like none. */
+export function Tip({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="pg-guide-tip">
+      <strong>{COPY.tip}:</strong> {children}
+    </p>
+  );
+}
+
 /** Why a section is empty: nothing written for it passed, or the design has nothing for it. */
 export function Nothing({
   of,

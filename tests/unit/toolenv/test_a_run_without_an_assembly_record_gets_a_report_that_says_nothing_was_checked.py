@@ -76,6 +76,20 @@ def test_a_record_that_cannot_be_read_is_refused_with_its_reason_and_reads_not_r
     assert report["state"] == "not recorded" and "piece plate position" in report["reason"]
 
 
+def test_a_report_that_cannot_be_written_to_its_file_is_printed_whole_and_the_command_says_so(
+    fit: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert fit.main([str(tmp_path)]) == 0
+    whole = capsys.readouterr().out
+    assert "Nothing was checked" in whole
+    # A folder that is not there, and a folder in the file's place.
+    for out in (tmp_path / "reports" / "fit.json", tmp_path):
+        assert fit.main([str(tmp_path), "--out", str(out)]) == 1
+        told = capsys.readouterr()
+        assert told.out == whole
+        assert "not written" in told.err and str(out) in told.err, told.err
+
+
 def test_a_check_that_breaks_down_still_writes_a_report_that_says_so(
     fit: ModuleType,
     tmp_path: Path,

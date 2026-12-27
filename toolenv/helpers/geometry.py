@@ -257,7 +257,9 @@ def measure(shape: Any) -> dict[str, Any]:  # noqa: ANN401 - a shape of the kern
     centre = shape.center(CenterOf.MASS)
     box = shape.bounding_box()
     return {
-        "volume": float(shape.volume),
+        # Over every solid, however deep it lies: the kernel library's own sum over an assembly
+        # leaves out the solids of an assembly it holds.
+        "volume": sum((float(solid.volume) for solid in _every_solid(shape)), 0.0),
         "area": float(shape.area),
         "centre": [float(centre.X), float(centre.Y), float(centre.Z)],
         "box": [box.min.X, box.min.Y, box.min.Z, box.max.X, box.max.Y, box.max.Z],
@@ -268,6 +270,15 @@ def measure(shape: Any) -> dict[str, Any]:  # noqa: ANN401 - a shape of the kern
         "edges": [(edge.geom_type.name, edge.length) for edge in shape.edges()],
         "vertices": [(vertex.X, vertex.Y, vertex.Z) for vertex in shape.vertices()],
     }
+
+
+def _every_solid(shape: Any) -> list[Any]:  # noqa: ANN401 - shapes of the kernel's
+    """Every solid ``shape`` holds, one put in twice counted twice, as its inertia counts it."""
+    from build123d import Compound
+
+    if isinstance(shape, Compound):
+        return [solid for held in shape for solid in _every_solid(held)]
+    return list(shape.solids())
 
 
 def _xyz(vector: Any) -> tuple[float, float, float]:  # noqa: ANN401 - a vector of the kernel's
@@ -291,12 +302,19 @@ def mass_properties(shape: Any, *, density: Any, density_source: str) -> dict[st
     made: a printed part's infill and walls are the script's to account for in the number it
     states. ``density_source`` says where the number comes from.
 
+    An assembly's volume is the sum of its solids', however deep they lie in it.
+
     Raises:
-        HelperRefusedError: the density or its source is refused.
+        HelperRefusedError: the density or its source is refused, or the shape holds no solid
+            or none with a volume above zero.
     """
     # Judged before the kernel is asked anything: a refusal needs no shape.
     density_in_si(density)
     found = measure(shape)
+    if not found["volume"] > 0:
+        raise HelperRefusedError(
+            "the shape holds no solid with a volume above zero, so it has no mass"
+        )
     inertia = shape.matrix_of_inertia
     rows = [[float(inertia[i][j]) for j in range(AXES)] for i in range(AXES)]
     return properties_from(
@@ -313,8 +331,25 @@ def interference(first: Any, second: Any) -> dict[str, Any]:  # noqa: ANN401 - t
 
 
 def clearance(first: Any, second: Any) -> dict[str, Any]:  # noqa: ANN401 - two shapes of the kernel's
-    """The shortest distance between the two shapes as they are placed, in m."""
-    return {"clearance": quantity(float(first.distance_to(second)) * _MM, "m")}
+    """The shortest distance between the two shapes as they are placed, in m.
+
+    Zero where they share material, also where one lies wholly inside the other's.
+    """
+    least = float(first.distance_to(second))
+    if least > 0:
+        # Between two groups of solids the kernel measures from surface to surface, so a part
+        # buried in another's material would read as clear of it. Between two solids it knows
+        # inside from outside: each pair whose boxes meet, which alone can be so, is asked again.
+        ones, others = (
+            [(solid, solid.bounding_box()) for solid in shape.solids()] for shape in (first, second)
+        )
+        for one, a in ones:
+            for other, b in others:
+                low = [max(pair) for pair in zip(_xyz(a.min), _xyz(b.min), strict=True)]
+                high = [min(pair) for pair in zip(_xyz(a.max), _xyz(b.max), strict=True)]
+                if all(start <= end for start, end in zip(low, high, strict=True)):
+                    least = min(least, float(one.distance_to(other)))
+    return {"clearance": quantity(least * _MM, "m")}
 
 
 def export(shape: Any, module: str | os.PathLike[str], name: str) -> list[dict[str, Any]]:  # noqa: ANN401 - a shape of the kernel's

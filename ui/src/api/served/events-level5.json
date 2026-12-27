@@ -1,0 +1,1364 @@
+[
+  {
+    "seq": 0,
+    "ts": "2026-09-26T12:00:00.000000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "run_started",
+    "config_sha256": "451f6f3e543e103b8d734a7acf0353e9c46411bb4ad625dfd31b878f2c74c46d",
+    "escalation_backend": "rules",
+    "queue_decisions": "act",
+    "producer_wait": "hold",
+    "closing_wait": "hold",
+    "wait_cycle": "release_2",
+    "sign_offs": "0abd1fb61f4788d3464251a50527f766ade76a2df8e42889b4bef216efdef2ef",
+    "repair_budget": 5,
+    "restarts": 2,
+    "autonomy": "level5"
+  },
+  {
+    "seq": 1,
+    "ts": "2026-09-26T12:00:00.001000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_planned",
+    "subtask_id": "s1",
+    "spec_path": "specs/s1.md",
+    "assigned_role": "electrical",
+    "module_dir": "modules/s1"
+  },
+  {
+    "seq": 2,
+    "ts": "2026-09-26T12:00:00.002000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_planned",
+    "subtask_id": "s2",
+    "spec_path": "specs/s2.md",
+    "assigned_role": "electrical",
+    "module_dir": "modules/s2"
+  },
+  {
+    "seq": 3,
+    "ts": "2026-09-26T12:00:00.003000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_planned",
+    "subtask_id": "s3",
+    "spec_path": "specs/s3.md",
+    "assigned_role": "electrical",
+    "module_dir": "modules/s3"
+  },
+  {
+    "seq": 19,
+    "ts": "2026-09-26T12:00:00.019000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s1",
+    "attempt": 1,
+    "result": {
+      "verdict": "pass",
+      "finding": "the change is sound",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-1",
+      "usage": [
+        {
+          "message_id": "r1",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 21,
+    "ts": "2026-09-26T12:00:00.021000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "merged",
+    "subtask_id": "s1",
+    "attempt": 1,
+    "attempt_commit": "c2d2af9b808193352a8e7d6b812fe5707ac37843",
+    "merge_commit": "bf582a900b2e41a7459c20ec719fb1e145e61c18"
+  },
+  {
+    "seq": 38,
+    "ts": "2026-09-26T12:00:00.038000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2",
+    "attempt": 1,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-2",
+      "usage": [
+        {
+          "message_id": "r2",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 40,
+    "ts": "2026-09-26T12:00:00.040000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2",
+    "attempt": 1,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": false
+  },
+  {
+    "seq": 56,
+    "ts": "2026-09-26T12:00:00.056000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2",
+    "attempt": 2,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-3",
+      "usage": [
+        {
+          "message_id": "r3",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 58,
+    "ts": "2026-09-26T12:00:00.058000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2",
+    "attempt": 2,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 74,
+    "ts": "2026-09-26T12:00:00.074000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2",
+    "attempt": 3,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-4",
+      "usage": [
+        {
+          "message_id": "r4",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 76,
+    "ts": "2026-09-26T12:00:00.076000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2",
+    "attempt": 3,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 92,
+    "ts": "2026-09-26T12:00:00.092000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2",
+    "attempt": 4,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-5",
+      "usage": [
+        {
+          "message_id": "r5",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 94,
+    "ts": "2026-09-26T12:00:00.094000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2",
+    "attempt": 4,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 110,
+    "ts": "2026-09-26T12:00:00.110000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2",
+    "attempt": 5,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-6",
+      "usage": [
+        {
+          "message_id": "r6",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 112,
+    "ts": "2026-09-26T12:00:00.112000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2",
+    "attempt": 5,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 114,
+    "ts": "2026-09-26T12:00:00.114000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "escalated",
+    "subtask_id": "s2",
+    "item_id": "run-1-s2"
+  },
+  {
+    "seq": 129,
+    "ts": "2026-09-26T12:00:00.129000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s3",
+    "attempt": 1,
+    "result": {
+      "verdict": "pass",
+      "finding": "the change is sound",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-7",
+      "usage": [
+        {
+          "message_id": "r7",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 131,
+    "ts": "2026-09-26T12:00:00.131000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "merged",
+    "subtask_id": "s3",
+    "attempt": 1,
+    "attempt_commit": "d164ad66d559983970ea371bd87cec0dc5597793",
+    "merge_commit": "96ed89811530125ff02ecb55233c9d19445de4b0"
+  },
+  {
+    "seq": 134,
+    "ts": "2026-09-26T12:00:00.134000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_skipped",
+    "reason": "not_all_merged",
+    "subtasks": ["s2"]
+  },
+  {
+    "seq": 137,
+    "ts": "2026-09-26T12:00:00.137000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "rule_applied",
+    "rule": "ended_to_restart",
+    "subtask_id": "s2",
+    "item_id": "run-1-s2",
+    "verb": "reject",
+    "position": null,
+    "detail": "repair_budget_exhausted: reject"
+  },
+  {
+    "seq": 139,
+    "ts": "2026-09-26T12:00:00.001000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "decision_taken",
+    "subtask_id": "s2",
+    "item_id": "run-1-s2",
+    "verb": "reject",
+    "note": "level 5 rule: ended_to_restart",
+    "resolved_by": "no person signed (level 5)",
+    "decided_ts": "2026-12-26T17:22:18.685321Z",
+    "decision_offset": 0,
+    "shown_sha256": "d5744f66d6e94ac56da5a294d17d79d052162bfb28171fc473eae1c5039d5859",
+    "attempt": 5,
+    "attempt_commit": "e6eda8965b5fcbf1481d0c74737e503b44df3949",
+    "effect": "end_subtask",
+    "acts": true,
+    "why_not": null,
+    "confirmed_by": null,
+    "order_too_long": false
+  },
+  {
+    "seq": 140,
+    "ts": "2026-09-26T12:00:00.002000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_rejected",
+    "subtask_id": "s2",
+    "attempt": 5,
+    "by": "person",
+    "item_id": "run-1-s2"
+  },
+  {
+    "seq": 141,
+    "ts": "2026-09-26T12:00:00.003000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_skipped",
+    "reason": "not_all_merged",
+    "subtasks": ["s2"]
+  },
+  {
+    "seq": 143,
+    "ts": "2026-12-26T17:22:18.899682Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_restarted",
+    "subtask_id": "s2",
+    "successor": "s2-eaab70",
+    "spec_path": "specs/s2-eaab70.md",
+    "spec_sha256": "f8ac2b67978604b513f5883ce73a0975d0acb83b36b93ce2779d15ccc3a782eb",
+    "number": 1,
+    "by": "a person",
+    "os_user": "person",
+    "note": "Use a 10 kOhm pull-up on the reset line; the brief's value was a typo.",
+    "note_sha256": "409cfa891ce41b49cdb0948a0015598afb150445b654a0fbd330a94e76f99af2",
+    "parent": "96ed89811530125ff02ecb55233c9d19445de4b0",
+    "commit": "0a01c5ea6c436231dd061b97686ec96d8c46f444",
+    "superseded": [],
+    "holds_closed": [],
+    "integration_reset": true,
+    "proposal_sha256": "b2ad4652f20704e35558210ff3c42683c7a56057be170e18559043b4776af60f"
+  },
+  {
+    "seq": 159,
+    "ts": "2026-09-26T12:00:00.015000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-eaab70",
+    "attempt": 1,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-8",
+      "usage": [
+        {
+          "message_id": "r8",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 161,
+    "ts": "2026-09-26T12:00:00.017000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 1,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": false
+  },
+  {
+    "seq": 177,
+    "ts": "2026-09-26T12:00:00.033000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-eaab70",
+    "attempt": 2,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-9",
+      "usage": [
+        {
+          "message_id": "r9",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 179,
+    "ts": "2026-09-26T12:00:00.035000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 2,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 195,
+    "ts": "2026-09-26T12:00:00.051000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-eaab70",
+    "attempt": 3,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-10",
+      "usage": [
+        {
+          "message_id": "r10",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 197,
+    "ts": "2026-09-26T12:00:00.053000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 3,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 213,
+    "ts": "2026-09-26T12:00:00.069000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-eaab70",
+    "attempt": 4,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-11",
+      "usage": [
+        {
+          "message_id": "r11",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 215,
+    "ts": "2026-09-26T12:00:00.071000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 4,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 231,
+    "ts": "2026-09-26T12:00:00.087000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-eaab70",
+    "attempt": 5,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-12",
+      "usage": [
+        {
+          "message_id": "r12",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 233,
+    "ts": "2026-09-26T12:00:00.089000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 5,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 235,
+    "ts": "2026-09-26T12:00:00.091000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "escalated",
+    "subtask_id": "s2-eaab70",
+    "item_id": "run-1-s2-eaab70"
+  },
+  {
+    "seq": 236,
+    "ts": "2026-09-26T12:00:00.092000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_skipped",
+    "reason": "not_all_merged",
+    "subtasks": ["s2-eaab70"]
+  },
+  {
+    "seq": 237,
+    "ts": "2026-09-26T12:00:00.000000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "rule_applied",
+    "rule": "ended_to_restart",
+    "subtask_id": "s2-eaab70",
+    "item_id": "run-1-s2-eaab70",
+    "verb": "reject",
+    "position": null,
+    "detail": "repair_budget_exhausted: reject"
+  },
+  {
+    "seq": 239,
+    "ts": "2026-09-26T12:00:00.001000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "decision_taken",
+    "subtask_id": "s2-eaab70",
+    "item_id": "run-1-s2-eaab70",
+    "verb": "reject",
+    "note": "level 5 rule: ended_to_restart",
+    "resolved_by": "no person signed (level 5)",
+    "decided_ts": "2026-12-26T17:22:19.702813Z",
+    "decision_offset": 311,
+    "shown_sha256": "2fa42f5afb9a6b7b031d785aa54c74fb23888f930786fdc9c8aa46f5a4ee7e4c",
+    "attempt": 5,
+    "attempt_commit": "8cd33bf7c6002d4d9baa58ea9475a879d91e3302",
+    "effect": "end_subtask",
+    "acts": true,
+    "why_not": null,
+    "confirmed_by": null,
+    "order_too_long": false
+  },
+  {
+    "seq": 240,
+    "ts": "2026-09-26T12:00:00.002000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_rejected",
+    "subtask_id": "s2-eaab70",
+    "attempt": 5,
+    "by": "person",
+    "item_id": "run-1-s2-eaab70"
+  },
+  {
+    "seq": 241,
+    "ts": "2026-09-26T12:00:00.003000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_skipped",
+    "reason": "not_all_merged",
+    "subtasks": ["s2-eaab70"]
+  },
+  {
+    "seq": 243,
+    "ts": "2026-12-26T17:22:20.302698Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "subtask_restarted",
+    "subtask_id": "s2-eaab70",
+    "successor": "s2-b812bb",
+    "spec_path": "specs/s2-b812bb.md",
+    "spec_sha256": "8725bd7a1f04ec3a35eb1bbf8e6d98f6e749d06c85339af98e8318073639522b",
+    "number": 2,
+    "by": "a person",
+    "os_user": "person",
+    "note": "Use a 10 kOhm pull-up on the reset line; the brief's value was a typo.",
+    "note_sha256": "409cfa891ce41b49cdb0948a0015598afb150445b654a0fbd330a94e76f99af2",
+    "parent": "0a01c5ea6c436231dd061b97686ec96d8c46f444",
+    "commit": "38d78e7ec74c284471ca2f8fee4d62d7145da504",
+    "superseded": [],
+    "holds_closed": [],
+    "integration_reset": true,
+    "proposal_sha256": "0660f03cf458e152861fa9f7d2f17b6a38d9f2957edbd68ad49ea7e6fa88027d"
+  },
+  {
+    "seq": 259,
+    "ts": "2026-09-26T12:00:00.015000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-b812bb",
+    "attempt": 1,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-13",
+      "usage": [
+        {
+          "message_id": "r13",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 261,
+    "ts": "2026-09-26T12:00:00.017000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-b812bb",
+    "attempt": 1,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": false
+  },
+  {
+    "seq": 277,
+    "ts": "2026-09-26T12:00:00.033000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-b812bb",
+    "attempt": 2,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-14",
+      "usage": [
+        {
+          "message_id": "r14",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 279,
+    "ts": "2026-09-26T12:00:00.035000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-b812bb",
+    "attempt": 2,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 295,
+    "ts": "2026-09-26T12:00:00.051000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-b812bb",
+    "attempt": 3,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-15",
+      "usage": [
+        {
+          "message_id": "r15",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 297,
+    "ts": "2026-09-26T12:00:00.053000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-b812bb",
+    "attempt": 3,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 313,
+    "ts": "2026-09-26T12:00:00.069000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-b812bb",
+    "attempt": 4,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-16",
+      "usage": [
+        {
+          "message_id": "r16",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 315,
+    "ts": "2026-09-26T12:00:00.071000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-b812bb",
+    "attempt": 4,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 331,
+    "ts": "2026-09-26T12:00:00.087000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "review_ran",
+    "subtask_id": "s2-b812bb",
+    "attempt": 5,
+    "result": {
+      "verdict": "fail",
+      "finding": "the gain changed silently",
+      "reviewer_model": "claude-opus-5-5",
+      "session_id": "rev-17",
+      "usage": [
+        {
+          "message_id": "r17",
+          "usage": {
+            "input_tokens": 7,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ],
+      "failing_item": null,
+      "subject": null,
+      "numeric_output": null,
+      "items": [],
+      "criteria": [],
+      "indicators": [],
+      "spec_defects": [],
+      "rubric_sha256": null,
+      "rubric_kind": null,
+      "packet_sha256": null,
+      "reading_verified": null,
+      "peak_context_tokens": null,
+      "schema_refusals": null,
+      "max_output_tokens": null,
+      "context_window": null,
+      "repair_resumes": null
+    }
+  },
+  {
+    "seq": 333,
+    "ts": "2026-09-26T12:00:00.089000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "attempt_rejected",
+    "subtask_id": "s2-b812bb",
+    "attempt": 5,
+    "finding": {
+      "source": "review",
+      "text": "the gain changed silently",
+      "subject": null,
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": []
+    },
+    "finding_key": "review|-|-",
+    "repeats_previous": true
+  },
+  {
+    "seq": 335,
+    "ts": "2026-09-26T12:00:00.091000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "escalated",
+    "subtask_id": "s2-b812bb",
+    "item_id": "run-1-s2-b812bb"
+  },
+  {
+    "seq": 336,
+    "ts": "2026-09-26T12:00:00.092000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_skipped",
+    "reason": "not_all_merged",
+    "subtasks": ["s2-b812bb"]
+  },
+  {
+    "seq": 337,
+    "ts": "2026-09-26T12:00:00.000000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "rule_applied",
+    "rule": "merge_unapproved",
+    "subtask_id": "s2-b812bb",
+    "item_id": "run-1-s2-b812bb",
+    "verb": "approve",
+    "position": null,
+    "detail": "repair_budget_exhausted: approve"
+  },
+  {
+    "seq": 339,
+    "ts": "2026-09-26T12:00:00.001000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "decision_taken",
+    "subtask_id": "s2-b812bb",
+    "item_id": "run-1-s2-b812bb",
+    "verb": "approve",
+    "note": null,
+    "resolved_by": "no person signed (level 5)",
+    "decided_ts": "2026-12-26T17:22:21.704201Z",
+    "decision_offset": 629,
+    "shown_sha256": "76769024ee063ef3de5d48446b662dce29dc90a0d845fa317b4dc75332c63c9f",
+    "attempt": 5,
+    "attempt_commit": "9f77ccfd1705617cbb5d777f517391602c9a6e7c",
+    "effect": "merge",
+    "acts": true,
+    "why_not": null,
+    "confirmed_by": null,
+    "order_too_long": false
+  },
+  {
+    "seq": 340,
+    "ts": "2026-09-26T12:00:00.002000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "merged",
+    "subtask_id": "s2-b812bb",
+    "attempt": 5,
+    "attempt_commit": "9f77ccfd1705617cbb5d777f517391602c9a6e7c",
+    "merge_commit": "011ef1e4eedede9431a5f07a5c4d083910458444"
+  },
+  {
+    "seq": 343,
+    "ts": "2026-09-26T12:00:00.005000Z",
+    "run_id": "run-1",
+    "gate_mode": "on",
+    "kind": "integration_gate_ran",
+    "result": {
+      "verdict": "pass",
+      "mode": "on",
+      "finding": "every check passed",
+      "failing_check": null,
+      "numeric_output": null,
+      "quantities": [],
+      "checks": [
+        {
+          "check": 1,
+          "name": "units",
+          "scope": "subtask",
+          "outcome": "pass",
+          "blocking": true,
+          "node": null,
+          "module": null,
+          "value": null,
+          "expected": null,
+          "tool": "test",
+          "message": "every unit is consistent",
+          "gate_mode": "on",
+          "reviewer_had_passed": null,
+          "details": {
+            "form": "pass",
+            "evaluated": 1
+          }
+        }
+      ],
+      "catalogue_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  }
+]

@@ -103,6 +103,13 @@ export function eventActor(
     case "builder_released":
     case "parts_released":
     case "parts_raised_again":
+    case "rule_applied":
+    case "decision_taken":
+    case "subtask_restarted":
+    case "halted":
+    case "resumed":
+    case "incident":
+    case "design_review_ran":
       return ORCHESTRATOR;
     case "decomposed":
       return {
