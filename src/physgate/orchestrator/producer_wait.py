@@ -140,6 +140,23 @@ def waiting_item(state: RunState, producer: str) -> str | None:
     return sub.queue_item if state.undecided(sub.queue_item) else None
 
 
+def ended_unmerged(state: RunState, subtask_id: str) -> bool:
+    """Whether ``subtask_id`` has ended without a merge, in a run that acts on decisions.
+
+    Ended as rejected, or taken out of the plan; or its item was decided and the decision was
+    recorded without taking effect, so nobody is asked anything more and nothing of it runs again.
+    An item still open, or decided and held until an operator confirms it, has not ended it. The
+    waits of readers and builders, a restart, and what a run's end says of a module all read this,
+    so they cannot tell of the same module that it ended and that it waits. The steps that older
+    logs fix read the status alone still: a failed contract's item, a module that waits for
+    sizing's closing pass, and the end owed after a rejected first pass.
+    """
+    status = state.subtasks[subtask_id].status
+    if status in ("rejected", "removed"):
+        return True
+    return status == "escalated" and waiting_item(state, subtask_id) is None
+
+
 def root_item(state: RunState, producer: str, seen: frozenset[str] = frozenset()) -> str | None:
     """The undecided item ``producer`` waits on, directly or through a chain; ``None`` if none.
 
@@ -175,13 +192,9 @@ def released_how(state: RunState, producer: str) -> ReleasedHow | None:
     sub = state.subtasks[producer]
     if sub.status == "done":
         return "merged"
-    if sub.status in ("rejected", "removed"):
+    if ended_unmerged(state, producer):
         return "ended_unmerged"
-    if sub.status == "waiting":
-        return "waits_for_closing_pass"
-    if sub.status == "escalated" and waiting_item(state, producer) is None:
-        return "ended_unmerged"  # a decision taken on its item that acted on nothing
-    return None
+    return "waits_for_closing_pass" if sub.status == "waiting" else None
 
 
 def _owed(state: RunState, subtask_id: str) -> _Owed | Literal["held"] | None:

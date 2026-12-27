@@ -1,0 +1,313 @@
+{
+ "unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1-r2)"
+   },
+   1
+  ],
+  "statuses": {
+   "z0": "done",
+   "c1": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "dc713efb24340a59b0206ea805a97cd3ff350899dc4a9fce7cd33c3f5371d416"
+ },
+ "unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1-r2)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "s2": "done",
+   "integ": "planned"
+  },
+  "ledger_sha256": "97169014beca733d2ed66155ac02b2cd44e58d36fd762ff9d7386f6af17d17ad"
+ },
+ "unit/evaluation/whole/recorded_runs/acts_signed.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "z0": "done",
+   "c1": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "f1d7bd3f5b614fbd414d04a83d5cb7529e19266a8d3be92edd704866df0f504b"
+ },
+ "unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl": {
+  "step": "wait",
+  "printed": [
+   {
+    "step": "wait"
+   },
+   1
+  ],
+  "statuses": {
+   "z0": "done",
+   "c1": "done",
+   "s2": "done",
+   "integ": "planned"
+  },
+  "ledger_sha256": "aafa90bc45817427e37488c66007a0bb6c09608bc97a23d7c783bf19ceb51f89"
+ },
+ "unit/evaluation/whole/recorded_runs/finished.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "e89321139e10cd001138ed3930834bbd0e658a6fc4e098469136675645b8d0d0"
+ },
+ "unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1)"
+   },
+   1
+  ],
+  "statuses": {
+   "z0": "done",
+   "c1": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "68e0039ae1cdc3dbfe3d21912d5ac42d87f56bafeff78fcf920d8987a66bc512"
+ },
+ "unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "e826a2109d02ce3e3fcc0f0b6d8b277d131f5410ec69885a29652ef1b449e207"
+ },
+ "unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "e826a2109d02ce3e3fcc0f0b6d8b277d131f5410ec69885a29652ef1b449e207"
+ },
+ "unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "integ": "planned"
+  },
+  "ledger_sha256": "e152851091fb0026c02f709bcf5408ca089f19bf87ee9342110a2152bd8385a4"
+ },
+ "unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "integ": "escalated"
+  },
+  "ledger_sha256": "63699476830556c16a808b1c85db834c10e76f7d615fa3d3d93d8085d0bde33b"
+ },
+ "unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl": {
+  "step": "escalated",
+  "printed": [
+   {
+    "step": "escalated",
+    "sign_offs_owed": "c1 (item run-1-SIGNOFF-c1), c3 (item run-1-SIGNOFF-c3)"
+   },
+   1
+  ],
+  "statuses": {
+   "c1": "done",
+   "c3": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "7be9d253e9b6196761c91a4bf261900e4ee8bb744686b26fc251b4ea43eb7769"
+ },
+ "unit/evaluation/whole/recorded_runs/unfinished.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done",
+   "s2": "done",
+   "integ": "done"
+  },
+  "ledger_sha256": "e89321139e10cd001138ed3930834bbd0e658a6fc4e098469136675645b8d0d0"
+ },
+ "unit/manual/assembly_fixture/events.jsonl": {
+  "step": "attempt",
+  "printed": [
+   {
+    "step": "attempt"
+   },
+   1
+  ],
+  "statuses": {
+   "s1": "planned",
+   "s2": "planned"
+  },
+  "ledger_sha256": "6386be38d85b38be5ed25766f3b016bbdc3ea9c9763367c83bc4f3337b850028"
+ },
+ "unit/orchestrator/assumptions_off_golden/blocked/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "escalated"
+  },
+  "ledger_sha256": "1d315ba4a34572a1f661d9a764aa2ae37862954e1b62d715b9c8dcc90d707f3a"
+ },
+ "unit/orchestrator/assumptions_off_golden/merged/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done"
+  },
+  "ledger_sha256": "02cdfdd4b88eebe51628949487e2acd8db5504042d4933d442059e4cf5481d4f"
+ },
+ "unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done"
+  },
+  "ledger_sha256": "f28ff1ac1e859a63418862f306f70b83a21f48ad5e820881dbbd6cb6940c2116"
+ },
+ "unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done"
+  },
+  "ledger_sha256": "83f6ec9386d4a295591af6bf91712f37abba0194cdac70da001771d298ca2619"
+ },
+ "unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "done"
+   },
+   0
+  ],
+  "statuses": {
+   "s1": "done",
+   "s2": "rejected",
+   "s3": "done"
+  },
+  "ledger_sha256": "80e9536621e877b22fd0ec0d7fde62cbadc3df35ca3f64a67ce533636d916bd8"
+ },
+ "unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl": {
+  "step": "done",
+  "printed": [
+   {
+    "step": "incomplete",
+    "complete_except": [
+     {
+      "subtask": "budget-6a7b8c",
+      "role": "sizing",
+      "why": "rejected by a person, attempt 5",
+      "restartable": false,
+      "why_not": "sizing's passes are never restarted: every module depends on them"
+     }
+    ]
+   },
+   1
+  ],
+  "statuses": {
+   "budget-6a7b8c": "rejected",
+   "drive-0a1b2c": "done",
+   "fw-3d4e5f": "done",
+   "budget-c-9d0e1f": "done",
+   "integ": "planned"
+  },
+  "ledger_sha256": "988b3d5c450f0d7c447500214e4730856d3add11dedeaed5073ada44787272a1"
+ },
+ "unit/orchestrator/records_of_a_reopen_the_loop_could_not_carry_out/run_ended_at_a_reopen_it_could_not_carry_out.jsonl": {
+  "step": "integrate",
+  "printed": [
+   {
+    "step": "integrate"
+   },
+   1
+  ],
+  "statuses": {
+   "drive-0a1b2c": "done",
+   "fw-3d4e5f": "done",
+   "integ": "planned"
+  },
+  "ledger_sha256": "43eda12af917255a5ab9205eda0923f511e41aff9c5c5919df4e14202e54894e"
+ }
+}

@@ -36,7 +36,12 @@ from physgate.orchestrator.events import (
     DispatchHeld,
     DispatchReleased,
 )
-from physgate.orchestrator.producer_wait import Gated, dispatch_due, waiting_item
+from physgate.orchestrator.producer_wait import (
+    Gated,
+    dispatch_due,
+    ended_unmerged,
+    waiting_item,
+)
 
 if TYPE_CHECKING:
     from physgate.orchestrator.design_pairs import DesignPair
@@ -80,12 +85,11 @@ def standing(state: RunState, designer: str) -> Standing | None:
     sub = state.subtasks[designer]
     if sub.status == "done":
         return None
-    if sub.status in ("rejected", "removed"):
+    if ended_unmerged(state, designer):
         return ("ended_unmerged", None, None)
-    if sub.status == "escalated":
-        item = waiting_item(state, designer)
-        # A decision taken on its item that acted on nothing ends it there.
-        return ("escalated", item, None) if item is not None else ("ended_unmerged", None, None)
+    item = waiting_item(state, designer)
+    if item is not None:
+        return ("escalated", item, None)
     beyond = _held_for_good_by(state, designer)
     if beyond is not None:
         return ("designer_held", None, (designer, *beyond))
