@@ -78,6 +78,7 @@ def test_the_first_number_of_a_pair_is_read_by_the_unit_at_its_end(
         ("between about 1,5 and 2,5 A", ["1,5", "2.5"]),
         ("in between: 1,5 and 2,5 A", ["1,5", "2.5"]),
         ("betweenness 1,5 and 2,5 A", ["1,5", "2.5"]),
+        ("imellom 1,5 og 2,5 A", ["1,5", "2.5"]),
         ("between 1,5 and 2,5", ["1,5", "2,5"]),
         ("between 1,5, 2 and 3 A", ["1,5", "2", "3"]),
         ("between 1,5 or 2,5 A", ["1,5", "2.5"]),
@@ -142,10 +143,54 @@ NO_LIMIT = (
     ("It must not normally exceed 5 A", "not exceed …"),
     ("It must never exceed 5 A", "not exceed …"),
     ("It does not need to exceed 5 A", "not exceed …"),
+    ("It is preferably 5 A or less", "or less"),
+)
+#: A limit that holds for a time only, mostly, or but for something: in words that stand anywhere
+#: in the figure's sentence.
+NOT_ALWAYS = (
+    ("It must not exceed 5 A for more than 2 s", "not exceed"),
+    ("It must not exceed 5 A, for more than 2 s", "not exceed"),
+    ("It must not exceed 5 A for longer than 2 s", "not exceed"),
+    ("It should not exceed 5 A for over 2 s", "not exceed"),
+    ("It must not exceed 5 A for 2 s", "not exceed"),
+    ("It must not exceed 5 A for more than two seconds", "not exceed"),
+    ("It must not exceed 5 A at 12 V for more than 2 s", "not exceed"),
+    ("It must not exceed 5 A for very long", "not exceed"),
+    ("It must not exceed 5 A for a while", "not exceed"),
+    ("It must not exceed 5 A more than 3 times", "not exceed"),
+    ("It must not exceed 5 A more than once", "not exceed"),
+    ("It must not exceed 5 A longer than 2 s", "not exceed"),
+    ("For more than 2 s, it must not exceed 5 A", "not exceed"),
+    ("When warm for 2 h it must not exceed 5 A", "not exceed"),
+    ("It must not exceed 5 A except briefly", "not exceed"),
+    ("It must not exceed 5 A, except at the start", "not exceed"),
+    ("It must not exceed 5 A apart from at the start", "not exceed"),
+    ("It must not exceed 5 A, but briefly it may", "not exceed"),
+    ("It must not exceed 5 A but for brief peaks", "not exceed"),
+    ("It must not exceed 5 A most of the time", "not exceed"),
+    ("It must not exceed 5 A on average", "not exceed"),
+    ("It must not exceed 5 A in general", "not exceed"),
+    ("It must not exceed 5 A as a rule", "not exceed"),
+    ("It must not exceed 5 A in most cases", "not exceed"),
+    ("It must not exceed 5 A at 12 V on average", "not exceed"),
+    ("It must not exceed 5 A at 12 V by much", "not exceed"),
+    ("On average it must not exceed 5 A", "not exceed"),
+    ("Usually at 12 V it must not exceed 5 A", "not exceed"),
+    ("It draws 5 A or less for most of the time", "or less"),
+    ("It draws 5 A or less, usually", "or less"),
+    ("It draws 5 A or less for more than 2 s", "or less"),
+    ("As a rule it draws 5 A or less", "or less"),
+    ("In most cases it gives 5 A or more", "or more"),
+    ("It gives 5 A or more on average", "or more"),
+    ("Den trekker 5 A eller mindre i snitt", "eller mindre"),
+    ("Den trekker 5 A eller mindre i mer enn 2 s", "eller mindre"),
+    ("Den trekker 5 A eller mindre, bortsett fra ved start", "eller mindre"),
+    ("Stort sett trekker den 5 A eller mindre", "eller mindre"),
+    ("Den gir 5 A eller mer i de fleste tilfeller", "eller mer"),
 )
 
 
-@pytest.mark.parametrize(("said", "read"), NO_LIMIT)
+@pytest.mark.parametrize(("said", "read"), NO_LIMIT + NOT_ALWAYS)
 def test_a_new_phrase_that_is_loosened_or_asked_is_in_no_row(said: str, read: str) -> None:
     figure = next(one for one in figures(said, spoken=True) if one.unit == "A")
     assert (figure.bound, figure.limit, figure.clear) == (read, "", True)
@@ -164,6 +209,14 @@ def test_a_new_phrase_that_is_loosened_or_asked_is_in_no_row(said: str, read: st
         "Keep it quiet, and 5 A or less.",
         "It needs 5 A or less",
         "It could be only one motor. 5 A or less",
+        "It is usually off. It must not exceed 5 A. It runs for 2 h on average.",
+        "It must not exceed 5 A and must run for 2 h",
+        "It runs for 2 h, and it must not exceed 5 A",
+        "It must draw 5 A or less, and run for more than 2 h",
+        "It must not exceed 5 A for the motor at 12 V",
+        "It must not exceed 5 A for the motor while it turns",
+        "It must not exceed 5 A at more than 12 V",
+        "Write in the brief that it must not exceed 5 A",
     ],
 )
 def test_a_new_phrase_said_plainly_is_at_most(said: str) -> None:
@@ -172,7 +225,13 @@ def test_a_new_phrase_said_plainly_is_at_most(said: str) -> None:
 
 
 def test_the_older_phrases_are_not_held_to_the_newer_guards() -> None:
-    for said in ("At most 5 A?", "about 5 A at most", "It is usually at most 5 A"):
+    for said in (
+        "At most 5 A?",
+        "about 5 A at most",
+        "It is usually at most 5 A",
+        "It draws at most 5 A for more than 2 s",
+        "On average it draws at most 5 A",
+    ):
         assert _against("It draws no more than 5 A", said) == (), said
 
 
@@ -230,6 +289,12 @@ TWO_LIMITS = (
     "< min 5 A",
     "It needs 3 V, above the maximum of 5 A",
     "It needs 3 V, and at least max 5 A",
+    "above max 5 A",
+    "at or above the maximum of 5 A",
+    "equal to or more than the maximum of 5 A",
+    "at or below the minimum of 5 A",
+    "at least at or below the maximum of 5 A",
+    "It is below the maximum of 5 A",
 )
 ONE_LIMIT = (
     ("under load it draws max 5 A", "maximum"),
@@ -271,6 +336,22 @@ ONE_LIMIT = (
     ("It must never exceed the maximum of 5 A", "not maximum"),
     ("at least over 5 A", "above"),
     ("at least max 3 V and max 5 A", "maximum"),
+    ("It is under a maximum of 5 A", "maximum"),
+    # At a limit or on its near side is that limit, said twice.
+    ("at or below the maximum of 5 A", "maximum"),
+    ("It must be at or below the max 5 A", "maximum"),
+    ("It must be at or below a maximum of 5 A", "maximum"),
+    ("equal to or less than the maximum of 5 A", "maximum"),
+    ("lik eller mindre enn maks 5 A", "maximum"),
+    ("at or above the minimum of 5 A", "minimum"),
+    ("equal to or more than the minimum of 5 A", "minimum"),
+    # A comparison that names no side, and minutes.
+    ("sooner than max 5 A", "maximum"),
+    ("It is better than max 5 A", "maximum"),
+    ("It is easier than the max 5 A", "maximum"),
+    ("It must be at least better than 5 A", "better than"),
+    ("It runs for some min max 5 A", "maximum"),
+    ("Den går i noen min maks 5 A", "maximum"),
 )
 
 
@@ -312,6 +393,10 @@ def test_a_brief_s_own_two_limits_are_held_by_what_held_them() -> None:
         "must not exceed 5 A" + " " * 60_000 + "x",
         "maximum " + "of " * 30_000 + "5 A",
         "need" + " " * 60_000 + "not exceed 5 A",
+        "must not exceed 5 A for " * 5_000,
+        "must not exceed 5 A " + "for " * 30_000,
+        "for " * 30_000 + "must not exceed 5 A",
+        "at or below the " * 8_000 + "max 5 A",
     ],
 )
 def test_a_text_written_to_be_slow_is_read_at_a_cost_near_its_length(text: str) -> None:

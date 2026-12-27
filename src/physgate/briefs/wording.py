@@ -16,19 +16,20 @@ with one, two, or four or more digits after it (``0,5 A``), and thousands set ap
 ``±`` pair, or of a range right after ``between`` or ``mellom`` (:func:`begins_a_range`), serves
 its first number too: ``12,5 ± 0,5 mm``, ``mellom 1,5 og 2,5 A``.
 
-**The words around a figure** (:func:`wordings`). A bound is compared by its words. A few
-spellings are read as one bound (:data:`_ONE_BOUND`): ``maximum``, ``max``, ``maks``, ``høyst``
-and ``≤``; ``minimum``, ``min``, ``minst`` and ``≥``; ``below``, ``under`` and ``<``; ``above``,
-``over`` and ``>``. And a closed table of two rows (:data:`SAME_LIMIT`) says which phrases set the
-same limit: ``at most``, ``no more than``, ``not more than``, ``maximum``, ``ikke mer enn``, ``or
-less``, ``eller mindre`` and ``not exceed``; and the same for ``at least``, but for a phrase like
-``not exceed``. A bound is in a row only where the words read are a whole phrase of it
-(:func:`limit`), no word such as ``about`` or ``only`` stands between it and the figure, and no
-word of another limit stands around it: ``at least max 5 A``, ``above the maximum of 5 A`` and
-``5 A maximum or more`` are in no row (:attr:`Wording.whole`). ``or less``, ``or more``, their
-Norwegian forms and ``not exceed`` are held to a little more (:func:`_says_the_limit`): not where
-the figure is only about right, where they are asked, or where they are loosened (``not exceed 5 A
-by much``). A bound in no row is still compared by the words read. No other bound is translated:
+**The words around a figure** (:func:`wordings`). A bound is compared by its words. A few spellings
+are read as one bound (:data:`_ONE_BOUND`): ``maximum``, ``max``, ``maks``, ``høyst`` and ``≤``;
+``minimum``, ``min``, ``minst`` and ``≥``; ``below``, ``under`` and ``<``; ``above``, ``over`` and
+``>``. And a closed table of two rows (:data:`SAME_LIMIT`) says which phrases set the same limit:
+``at most``, ``no more than``, ``not more than``, ``maximum``, ``ikke mer enn``, ``or less``,
+``eller mindre`` and ``not exceed``; and the same for ``at least``, but for a phrase like ``not
+exceed``. A bound is in a row only where the words read are a whole phrase of it (:func:`limit`), no
+word such as ``about`` or ``only`` stands between it and the figure, and no word of another limit
+stands around it: ``at least max 5 A``, ``above the maximum of 5 A`` and ``5 A maximum or more`` are
+in no row (:attr:`Wording.whole`). ``or less``, ``or more``, their Norwegian forms and ``not
+exceed`` are held to a little more (:func:`_says_the_limit`): not where the figure is only about
+right, where they are asked, or where they are loosened (``not exceed 5 A by much``) or do not
+always hold (``not exceed 5 A for more than 2 s``, ``5 A or less on average``, ``except at the
+start``). A bound in no row is still compared by the words read. No other bound is translated:
 ``less than``, ``below`` and ``up to`` are not ``at most``, and neither is ``never exceed``.
 
 The words are plain English and plain Norwegian: before the figure (``not more than``, ``below``,
@@ -43,20 +44,25 @@ than``, ``more than 5 A is not allowed``, a dash that may be a minus. A bound af
 held to the same rules as one before it. A word such as ``avoid`` before a figure with no bound is
 part of its words, as ``not`` is: ``avoid 3 obstacles`` is not ``3 obstacles``.
 
-**Two limits before one figure** (:func:`_two_limits`). Of two bounds before a figure the nearest
-is read. In what a person typed the wording is then not clear, where the two are not the same limit
-and nothing but an article or a word like ``rated`` parts them: ``at least max 5 A``, ``no less
-than the maximum of 5 A``. In a brief it is read as before, as ``maximum``.
+**Two limits before one figure** (:func:`_two_limits`). Of two bounds before a figure the nearest is
+read. In what a person typed the wording is then not clear, where the two are not the same limit and
+nothing but an article or a word like ``rated`` parts them: ``at least max 5 A``, ``no less than the
+maximum of 5 A``. ``At or below the maximum of 5 A`` says one limit twice and is ``maximum``, and so
+is a figure behind a comparison that names no side (``sooner than max 5 A``). In a brief two limits
+are read as before, as ``maximum``.
 
 **What it cannot see.** A wording outside these lists ("it tops out at 5 A") is read as no bound,
 and so is one in another sentence than its figure. A plain figure with no bound is read with the
 negation of its own clause only: in "it must not hum or draw 5 A" it is 5 A. A word that says the
-figure is only about right ("about", "roughly") is no bound. Two numbers side by side that look
-like one in groups ("2 100 mm rods", two of 100 mm) are read as one, but behind a word that names a
+figure is only about right ("about", "roughly") is no bound. Two numbers side by side that look like
+one in groups ("2 100 mm rods", two of 100 mm) are read as one, but behind a word that names a
 numbered thing. Two limits before one figure with any other word between them ("above what is the
 maximum of 5 A"), or where the first may only say where or when ("the lamp above max 5 W", "under
 max 5 A"), are read as the nearest one. The words that keep a bound out of a row are lists too, and
-wide ones: "under load it draws max 5 A" is in no row, and is held by ``maximum`` alone.
+wide ones: "under load it draws max 5 A" is in no row, and is held by ``maximum`` alone. The words
+for a limit that does not always hold are looked for around the newer phrases only: "at most 5 A for
+more than 2 s" is ``at most``. A comparison with ``or equal to`` behind it is no limit before
+another one: "greater than or equal to max 5 A" is ``maximum``.
 """
 
 from __future__ import annotations
@@ -376,11 +382,31 @@ _ABOUT_IT = re.compile(
     rf"(?:(?<!\w)(?:{_SOFTENS}|almost|nearly|nesten|om\s+lag|omlag)(?!\w)|[~\u2248])[\s:=(]*{_FILL}\Z",
     re.I,
 )
-#: Words before a phrase that make it no limit: a question why, or how it mostly is.
-_NO_LIMIT = re.compile(
+#: Words right before a phrase that make it no limit.
+_NO_NEED = re.compile(r"(?<!\w)(?:need|might|may\s+or\s+may)\s+\Z", re.I)
+#: Words anywhere in the sentence of such a phrase that make it no limit, or one that does not
+#: always hold: a question why, how it mostly is, and what is left out of it.
+_NOT_ALWAYS = re.compile(
     r"(?<!\w)(?:why|hvorfor|normally|usually|generally|typically|mostly|often|rarely|ideally|"
     r"preferably|hopefully|probably|possibly|perhaps|maybe|sometimes|normalt|vanligvis|ofte|"
-    r"helst|kanskje|trolig)(?!\w)|(?<!\w)(?:need|might|may\s+or\s+may)\s+\Z",
+    r"helst|kanskje|trolig|"
+    r"except\w*|unless|(?:apart|aside)\s+from|other\s+than|briefly|brief\s+(?:peak|spike|burst|moment|period|time)s?|momentarily|occasionally|"
+    r"now\s+and\s+then|from\s+time\s+to\s+time|most\s+of|mainly|largely|averaged?|in\s+general|"
+    r"as\s+a\s+rule|in\s+(?:most|many|some)\s+\w+|by\s+and\s+large|on\s+the\s+whole|"
+    r"unntatt|unntak\w*|bortsett|kortvarig\w*|av\s+og\s+til|til\s+vanlig|snitt|gjennomsnitt\w*|"
+    r"generelt|som\s+regel|stort\s+sett|for\s+det\s+meste|det\s+meste\s+av|mesteparten|"
+    r"i\s+hovedsak|i\s+(?:de\s+)?(?:fleste|mange|noen)\s+\w+)(?!\w)",
+    re.I,
+)
+#: A time a limit holds for, or a time or a count it may be passed for: ``for more than 2 s``,
+#: ``for very long``, ``more than 3 times``.
+_FOR_A_TIME = re.compile(
+    r"(?<!\w)(?:for|over|during|i)\s+(?:[^\s,;]{1,24}\s+){0,6}?(?:"
+    r"\d[\d.,]*\s?(?:ms|s|min|h|t)|(?:\d[\d.,]*\s?)?(?:long|longer|(?<=a\s)while|moments?|instant|times?|"
+    r"periods?|(?:milli)?seconds?|secs?|minutes?|mins?|hours?|days?|lenge|lenger|tid|stund|"
+    r"øyeblikk|periode[rn]?|(?:milli)?sekund(?:er)?|minutt(?:er)?|timer?|dag(?:er)?))(?!\w)|"
+    r"(?<!\w)(?:longer\s+than|(?:lenger|lengre)\s+enn|"
+    r"(?:more|mer)\s+(?:often\s+)?(?:than|enn)\s+(?:once|twice|\w{1,24}\s+(?:times?|ganger)))(?!\w)",
     re.I,
 )
 #: And words behind the figure of ``not exceed`` that say by how much or how often it may be.
@@ -432,6 +458,12 @@ _ITS_OWN_NOT = re.compile(r"(?<!\w)(?:not|never|ikke|aldri)\s+\Z", re.I)
 #: ``its maximum less than 5 A`` speaks of a maximum and bounds it once.
 _A_NOUN = re.compile(r"(?<!\w)(?:the|an?|its|en|et|sin|sitt)\s+(?:\w{1,24}\s+)?\Z", re.I)
 _A_MAXIMUM = re.compile(r"m(?:ax|aks|in(?!st))\w*", re.I)
+#: Before a limit it makes ``at or below``: what is at the next limit is not past it.
+_AT_IT_OR = re.compile(
+    r"(?<!\w)(?:at|on|på|equal(?:\s+to)?|lik|likt|like)\s+(?:or|eller)\s+\Z", re.I
+)
+#: ``min`` for minutes: ``for some min max 5 A``.
+_MINUTES = re.compile(r"(?<!\w)(?:some|few|several|many|noen|få|flere|mange|par)\s+\Z", re.I)
 #: Words after which ``above`` and ``under`` say how much and not where or when.
 _IS = r"is|are|be|was|were|er|var|være"
 _KEEPS = r"stay(?:s|ing)?|keep(?:s|ing)?|kept|remain(?:s|ing)?|hold(?:e[rs]?)?|ligge[r]?"
@@ -659,7 +691,9 @@ def _two_limits(
     ``beside`` is the bound right before the figure, and the one before that is looked at only
     where nothing parts the two: no comma, no other word, no figure. ``clause`` is where the words
     since the last figure begin, and ``behind`` whether there is such a figure: a bound right
-    behind it is its own (``3 A minimum max 5 A``, ``3 V, at least max 5 A``).
+    behind it is its own (``3 A minimum max 5 A``, ``3 V, at least max 5 A``). A comparison that
+    keeps a figure neither up nor down (``sooner than``) is no second limit, and ``at or below the
+    maximum`` is the maximum.
     """
     inner = beside or _OF_A_THING.search(said, max(clause, start - _MORE_ROOM), start)
     if inner is None:
@@ -691,6 +725,8 @@ def _two_limits(
             return False
         if _A_MAXIMUM.fullmatch(words) and _A_NOUN.search(ahead):
             return False
+        if words.casefold() == "min" and _MINUTES.search(ahead):
+            return False
         for match in _PART.finditer(ahead):
             first = outer.start() - len(ahead) + match.end()
         turned = _NEGATION.search(said, first, outer.start()) is not None
@@ -698,47 +734,88 @@ def _two_limits(
         same = limit(f"not {words}" if turned else words)
         if not (same and same == row):
             other = _side(words, turned)
-            if other and side and other != side:
+            if not other or not side:
+                return False
+            if other != side:
                 return True
-            # "Not above the maximum" and "at most up to" say one thing twice.
+            # "At or below the maximum", "not above the maximum" and "at most up to" say one thing
+            # twice.
+            at_it = _AT_IT_OR.search(ahead)
+            if at_it is not None:
+                at = outer.start() - len(ahead) + at_it.start()
+                continue
             if not turned and _NO_ROW_BUT_THE_SAME_WAY.fullmatch(bound) is None:
                 return True
         at = outer.start()
     return False
 
 
-def _says_the_limit(said: str, clause: int, at: int, start: int, bound: str, after: str) -> bool:
+def _for_a_time(sentence: str, at: int, end: int) -> bool:
+    """Whether the limit from ``at`` to ``end`` of its ``sentence`` is said of a time only.
+
+    The time stands in the clause of the limit, before or behind it, or begins the sentence. A
+    figure between them parts nothing: ``not exceed 5 A at 12 V for more than 2 s``.
+    """
+    if _FOR_A_TIME.match(sentence, 0, at) or _FOR_A_TIME.search(_of_the_figure(sentence[:at])):
+        return True
+    behind = sentence[end:].lstrip(" ,(")
+    # With the joining word itself, which is the end of "for a while".
+    closes = _CLAUSE_END.search(behind)
+    return _FOR_A_TIME.search(behind if closes is None else behind[: closes.end()]) is not None
+
+
+def _says_the_limit(
+    said: str, sentence: int, places: tuple[int, int, int, int], bound: str, after: str
+) -> bool:
     """Whether a phrase that stands behind its figure, or ``not exceed``, sets just that limit.
 
-    ``at`` is where the words that bound the figure at ``start`` begin and ``after`` the text
-    behind the figure and its bound. ``about 5 A or less``, ``need not exceed 5 A``, ``not exceed
-    5 A by much`` and a question do not. The other phrases of the table are not held to this, and
-    are read as they were.
+    ``places`` is where the words since the last figure begin, where those that bound the figure
+    do, where the figure does, and where the figure and its bound end; ``sentence`` is where their
+    sentence begins and ``after`` the text behind them. ``about 5 A or less``, ``need not exceed
+    5 A``, ``not exceed 5 A by much``, ``not exceed 5 A for more than 2 s``, ``5 A or less on
+    average`` and a question do not. The other phrases of the table are not held to this, and are
+    read as they were.
     """
+    clause, at, start, end = places
     behind = bound in _BEHIND_ITS_FIGURE
     if not behind and bound != "not exceed":
         return True
     ahead = said[clause:at]
-    if _NO_LIMIT.search(ahead):
+    if _NO_NEED.search(ahead):
         return False
     if behind and _ABOUT_IT.search(ahead[-_MORE_ROOM:]):
         return False
-    if not behind and _BY_HOW_MUCH.match(_of_the_last(after)):
-        return False
     closes = _SENTENCE_END.search(said, start, start + _REACH)
-    return closes is None or "?" not in closes.group()
+    if closes is not None and "?" in closes.group():
+        return False
+    # Across the other figures of the sentence: "not exceed 5 A at 12 V by much".
+    until = start + _REACH if closes is None else closes.start()
+    if not behind and (
+        _BY_HOW_MUCH.match(_of_the_last(after)) or _BY_HOW_MUCH.match(_of_the_last(said[end:until]))
+    ):
+        return False
+    begins = max(sentence, at - _REACH)
+    whole = said[begins:until]
+    return _NOT_ALWAYS.search(whole) is None and not _for_a_time(whole, at - begins, end - begins)
 
 
 def _one(
-    said: str, sentence: int, start: int, before: str, after: str, follows: bool, typed: bool
+    said: str,
+    sentence: int,
+    place_of_it: tuple[int, int],
+    before: str,
+    after: str,
+    follows: bool,
+    typed: bool,
 ) -> tuple[Wording, int]:
-    """The wording of the figure at ``start``, and how many characters after it are its bound.
+    """The wording of the figure at a place, and how many characters after it are its bound.
 
-    ``before`` is the text since the last figure or the sentence's start and ends at ``start``;
+    ``before`` is the text since the last figure or the sentence's start and ends at the figure;
     ``after`` the text to the next figure or the sentence's end, and ``follows`` whether a figure
     is what ends it. ``typed`` is whether a person typed the text: two limits before one figure
     are not clear there, and are read as the nearest in a brief.
     """
+    start, end = place_of_it
     parts: list[str] = []
     clear = True
     clause = start - len(before)
@@ -815,7 +892,8 @@ def _one(
     bound = " ".join(parts + later)
     whole = whole or _COMPARISON.search(bound) is None
     whole = whole and _SOFTENED.search(said, at, start) is None
-    whole = whole and _says_the_limit(said, clause, at, start, bound, after[taken:])
+    places = (clause, at, start, end + taken)
+    whole = whole and _says_the_limit(said, sentence, places, bound, after[taken:])
     row = limit(bound.removesuffix("±").rstrip())
     if whole and row:
         if clause > sentence and _CLAUSE_END.search(before) is None:
@@ -854,7 +932,7 @@ def wordings(
             follows, until = False, ended.start()
         after = said[end:until]
         before = said[begun:start]
-        wording, taken = _one(said, sentence, start, before, after, follows, typed)
+        wording, taken = _one(said, sentence, (start, end), before, after, follows, typed)
         if follows:
             both = (
                 _BETWEEN.search(before[-_REACH:]) is not None and _AND.fullmatch(after) is not None
