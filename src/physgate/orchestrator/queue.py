@@ -2996,7 +2996,10 @@ def _undriven(run_dir: Path, so: str) -> Iterator[None]:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            msg = f"a command is driving the run, so {so}: ask again once that command has ended"
+            msg = (
+                f"a command is driving the run, or writing its build guide, so {so}: ask again "
+                "once that command has ended"
+            )
             raise QueueError(msg) from None
         except OSError:
             pass

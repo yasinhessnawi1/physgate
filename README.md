@@ -234,6 +234,25 @@ uv run physgate run --run-dir <run folder> --target <repository> \
 
 `physgate resume` takes up a run that stopped, and `physgate queue list` shows the decisions waiting for a person.
 
+When `run` or `resume` ends with the whole design merged and passed, a process of its own writes the run's build guide. It changes nothing of the run.
+
+- **What it costs.** It uses the same AI account as the run. One real guide took 4 calls and 2.98 USD. No further call is made once its calls have used 1,000,000 tokens; `--build-guide-tokens N` sets another number, which the run keeps for later commands.
+- **How to switch it off.** Give `--no-build-guide` to `run` or `resume`. The run keeps that choice for later commands.
+- **When none is made.** `physgate autopilot` makes one only with `--build-guide`, and without it the run keeps a no for later commands. A run whose record says it is reportable, an ablation, held to held-out material or run without a blocking gate gets none. An experiment that is started with plain `run` or `resume` commands looks like any other run, so give it `--no-build-guide`.
+- **What waits meanwhile.** The writer takes some minutes, an hour at most. Until it ends, these are refused for that run: `resume`, `autopilot`, a restart or a re-plan of a module, making its drawings, schematic pictures, firmware images or 3D models, and listing drawings to release or failing parts list lines in its queue. Ask again when it has ended.
+- **Where it works.** In a folder of its own in `physgate-guides`, beside the folder the runs are in, with its log next to it. To stop it, end the process whose id the command printed.
+
+### Make a build guide by hand
+
+One guide is tried by itself for each run, once. To write one yourself, or to try again:
+
+```sh
+uv run physgate build-guide write --run-dir <run folder> --work-dir <new folder> \
+  --tokens 1000000 --seed 1
+```
+
+The work folder must be new, on the same disk as the run, and outside the folder the runs are in. `--fit-report` and `--simulation-report` add what those separate checks found.
+
 ### Open the operator interface
 
 ```sh

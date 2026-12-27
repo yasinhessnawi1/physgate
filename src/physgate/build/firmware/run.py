@@ -865,7 +865,8 @@ def build_run(
     driving = driven(run_dir)
     if driving is not False:
         msg = (
-            "a command is driving this run now (it holds the run directory's lock): its "
+            "a command is driving this run now, or writing its build guide (it holds the run "
+            "directory's lock): its "
             "images are built after it is over"
             if driving
             else "this filesystem cannot say whether a command is driving the run (its lock "

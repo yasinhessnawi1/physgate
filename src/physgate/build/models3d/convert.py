@@ -486,7 +486,8 @@ def convert_run(
     driving = driven(run_dir)
     if driving is True:
         msg = (
-            "a command is driving this run now (it holds the run directory's lock): its "
+            "a command is driving this run now, or writing its build guide (it holds the run "
+            "directory's lock): its "
             "models are made after it is over"
         )
         raise RefusedError(msg)

@@ -124,9 +124,7 @@ export default function DesignScreen({
               allShown={chosen.allShown}
               showAll={chosen.showAll}
             />
-            {found.ok && progress !== null && (
-              <Standing of={progress} shown={found.value.state === "shown"} />
-            )}
+            {found.ok && progress !== null && <Standing of={progress} found={found.value.state} />}
             {!found.ok ? (
               <ErrorState
                 title={COPY.errorTitle}

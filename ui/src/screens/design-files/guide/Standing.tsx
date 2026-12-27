@@ -7,11 +7,20 @@ import { GUIDE_COPY as COPY } from "./words";
  * What the writer's own record says, over the guide that is there, if one is. A guide that is
  * ready and shown needs no word of it.
  */
-export function Standing({ of, shown }: { readonly of: GuideProgress; readonly shown: boolean }) {
+export function Standing({
+  of,
+  found,
+}: {
+  readonly of: GuideProgress;
+  /** Whether the run has a guide: none, one that is not shown for what is wrong in it, or one shown. */
+  readonly found: "none" | "refused" | "shown";
+}) {
   if (of.state === "ready") return null;
+  const shown = found === "shown";
   // What failed may stand over the guide from before: then nothing below is of this attempt.
   const old = shown && of.kept;
-  const title = COPY.writing[of.state === "failed" && old ? "kept" : of.state];
+  const failed = old ? "kept" : found === "none" ? "notMade" : "failed";
+  const title = COPY.writing[of.state === "failed" ? failed : of.state];
   return (
     <section
       className="pg-card pg-panel pg-guide-standing"

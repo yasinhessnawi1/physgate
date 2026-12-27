@@ -184,7 +184,9 @@ describe("which tab opens", () => {
     answers[`${BASE}/build-guide`] = [200, { state: "none", progress: null }];
     await open();
     expect(text()).toContain("No guide yet.");
-    expect(text()).toContain("a person starts the writer at the terminal");
+    expect(text()).toContain("One is written by itself after an ordinary run has ended complete");
+    expect(text()).toContain("one real guide took 4 calls and 2.98 USD");
+    expect(text()).toContain("the README says how, under “Make a build guide by hand”");
     expect(box.querySelector('[role="tablist"]')).toBeNull();
     expect(text()).toContain("No design files in this run");
   });
@@ -265,9 +267,11 @@ describe("how the writing stands", () => {
       },
     ];
     await open("&section=get");
+    expect(standing()).toContain("The build guide is not whole");
     expect(standing()).toContain("Assembly steps");
     expect(standing()).toContain("step 2 brings nut, which is brought already");
-    expect(standing()).toContain("a person starts the writer again at the terminal");
+    expect(standing()).toContain("It is not tried again by itself.");
+    expect(standing()).toContain("the README says how, under “Make a build guide by hand”");
     expect(standing()).toContain("What did pass the checks is shown below.");
     expect(box.querySelectorAll(".pg-guide-item").length).toBeGreaterThan(0);
   });
@@ -298,6 +302,32 @@ describe("how the writing stands", () => {
     answers[`${BASE}/build-guide`] = [200, { state: "none", progress: progress({ state }) }];
     await open();
     expect(box.querySelector(".pg-guide-standing")?.getAttribute("role")).toBe(role);
+  });
+
+  it("says that none was made where nothing of a guide is there", async () => {
+    const failed = progress({
+      state: "failed",
+      failed: [{ section: "guide", why: ["The writer could not be started."] }],
+    });
+    answers[`${BASE}/build-guide`] = [200, { state: "none", progress: failed }];
+    await open();
+    expect(standing()).toContain("No build guide was made");
+    expect(standing()).not.toContain("The build guide is not whole");
+    expect(standing()).toContain("The writer could not be started.");
+  });
+
+  it("does not say that none was made where one is there and is not shown", async () => {
+    const failed = progress({
+      state: "failed",
+      failed: [{ section: "guide", why: ["The writer was stopped."] }],
+    });
+    answers[`${BASE}/build-guide`] = [
+      200,
+      { state: "refused", reasons: ["step 2 has no part"], progress: failed },
+    ];
+    await open();
+    expect(standing()).toContain("The build guide is not whole");
+    expect(standing()).not.toContain("No build guide was made");
   });
 
   it("says when a guide that waits for the usage limit can go on", async () => {

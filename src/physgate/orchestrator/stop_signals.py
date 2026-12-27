@@ -464,7 +464,8 @@ def driving_alone(run_dir: Path, review_root: Path | None = None) -> Iterator[bo
                     msg = (
                         f"another command is driving this run{named}, and a run has one driver "
                         "at a time; nothing was removed, stopped or written: wait for that "
-                        "command to end, or stop it, then ask again"
+                        "command to end, or stop it, then ask again. The command may be the one "
+                        "that writes the run's build guide, which can take an hour"
                     )
                 context = {"run_dir": str(run_dir)}
                 if holder is not None:
