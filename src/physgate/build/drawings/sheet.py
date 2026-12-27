@@ -507,6 +507,8 @@ NO_MATERIAL_AT = 46.0
 #: The version whose sheets carry other words in the hole table and none on the material: a
 #: record it wrote is drawn with them, byte for byte, so its drawing and its release still hold.
 OLDER_WORDS = "1"
+#: The versions whose words are known here. A record of any other has no sheet to be held to.
+KNOWN_WORDS = (OLDER_WORDS, GENERATOR_VERSION_V2)
 #: How much less than the part's box a through hole's depth is before the row gives the depth.
 WHOLE_DEPTH_MM = 0.01
 #: What the help says of the stamp.
@@ -1234,6 +1236,12 @@ def drawn(record: DrawingRecordV2, projection: Projection) -> str:
     Raises:
         RecordError: the record has no datum, or it is not a record this version draws.
     """
+    if record.generator.version not in KNOWN_WORDS:
+        msg = (
+            f"the record was written by version {record.generator.version} of the generator, and "
+            f"the words of versions {' and '.join(KNOWN_WORDS)} alone are known here"
+        )
+        raise RecordError(msg)
     if record.datum is None:
         msg = "the record has no datum, and a sheet of layout 2 is drawn from one"
         raise RecordError(msg)

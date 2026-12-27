@@ -13,6 +13,7 @@ so it passes every check it passed then and a release of its record stands.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -262,6 +263,31 @@ def test_a_sheet_in_one_version_s_words_does_not_pass_beside_the_other_s_record(
     assert exit_status(findings) == EXIT_FAILS
     [file] = [f for f in findings if f.check == "file"]
     assert "is not the sheet this version draws from the record" in file.message
+
+
+@pytest.mark.parametrize("older", [False, True])
+def test_a_record_of_a_version_whose_words_are_not_known_here_does_not_pass(
+    older: bool,  # noqa: FBT001 - a case of the table
+    tmp_path: Path,
+) -> None:
+    # Everything but the version is whole: the title block and the digest name it as well.
+    folder = _older_folder("plate", tmp_path)
+    if not older:
+        for name in ("plate.svg", "plate.drawing.json"):
+            shutil.copyfile(HERE / FOLDERS["plate"] / name, folder / name)
+    path, svg = folder / "plate.drawing.json", folder / "plate.svg"
+    told = json.loads(path.read_text(encoding="utf-8"))
+    was = told["title_block"]["generator"]
+    data = svg.read_text(encoding="utf-8").replace(was, "physgate drawing 3").encode("utf-8")
+    svg.write_bytes(data)
+    told["generator"]["version"] = "3"
+    told["title_block"]["generator"] = "physgate drawing 3"
+    told["files"]["svg"]["sha256"] = hashlib.sha256(data).hexdigest()
+    path.write_text(json.dumps(told), encoding="utf-8")
+    findings = check_drawing(path, folder / "plate.result.json")
+    assert exit_status(findings) == EXIT_FAILS
+    [file] = [f for f in findings if f.verdict != "passes"]
+    assert "version 3 of the generator" in file.message
 
 
 @pytest.mark.parametrize("part", FOLDERS)
