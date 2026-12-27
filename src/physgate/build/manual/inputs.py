@@ -198,8 +198,8 @@ def _run(reader: _Reader) -> tuple[str, tuple[Component, ...], dict[str, str], t
         state = replay(log)
         if state.components is None:
             msg = (
-                "the run lists no components (it did not ask which parts a person has); the "
-                "manual is assembled per component"
+                "the run's log lists no components (the run did not ask which parts a person "
+                "has, or has no decomposition yet); the manual is assembled per component"
             )
             raise ManualError(msg)
         choices: dict[str, str] = {node: held.choice for node, held in parts_choices(state).items()}

@@ -492,27 +492,49 @@ def _bundle_drawings(
     return written, missing
 
 
-def _netlists(run_dir: Path, modules: tuple[str, ...]) -> dict[str, Path]:
+def _ignores_case(out: Path) -> bool:
+    """Whether the disk ``out`` goes to reads names that differ only in letter case as one.
+
+    Asked of the nearest folder there with a letter in its name, by its name in the other case;
+    nothing is written. Where no name can be asked, the answer is yes.
+    """
+    real = out.resolve()
+    for place in (real, *real.parents):
+        other = place.name.swapcase()
+        if other != place.name and place.exists():
+            named = place.parent / other
+            return named.exists() and named.samefile(place)
+    return True
+
+
+def _netlists(run_dir: Path, modules: tuple[str, ...], out: Path) -> dict[str, Path]:
     """Each netlist among the merged modules' exports, by its name; nothing is written yet.
 
     Raises:
-        RunError: two modules export a netlist of one name, and the folder holds one of a name.
+        RunError: two netlists have one name, or names the disk ``out`` goes to reads as one,
+            and the folder holds one of a name.
     """
     integration = run_dir.joinpath(*stale.INTEGRATION)
+    one_case = _ignores_case(out)
     found: dict[str, Path] = {}
-    holder: dict[str, str] = {}
+    holder: dict[str, tuple[str, str]] = {}
     for module in modules:
         exports = integration.joinpath(*module.split("/")) / stale.EXPORTS
         if exports.is_symlink() or not exports.is_dir():
             continue
         for name in sorted(e.name for e in os.scandir(exports) if e.name.endswith(_NET)):
-            if name in found:
-                msg = (
-                    f"two modules of the run export a netlist named {name}: {holder[name]} and "
-                    f"{module}; the folder holds one of a name, and nothing was laid out"
+            key = name.casefold() if one_case else name
+            if key in holder:
+                other, there = holder[key]
+                why = (
+                    f"two modules of the run export a netlist named {name}: {there} and {module}"
+                    if other == name
+                    else "two netlists of the run have names that differ only in letter case, and "
+                    f"the disk reads them as one: {other} of {there} and {name} of {module}"
                 )
+                msg = f"{why}; the folder holds one of a name, and nothing was laid out"
                 raise RunError(msg)
-            found[name], holder[name] = exports / name, module
+            found[name], holder[key] = exports / name, (name, module)
     return found
 
 
@@ -520,8 +542,8 @@ def _without_wiring(log: stale.Log, netlists: dict[str, Path]) -> list[str]:
     """What of the plan's components and their wiring the manual would refuse the folder for."""
     if log.components is None:
         return [
-            f"{EVENTS}: the run lists no components (it did not ask which parts a person has), "
-            "and the manual is assembled per component"
+            f"{EVENTS}: the run's log lists no components (the run did not ask which parts a "
+            "person has, or has no decomposition yet), and the manual is assembled per component"
         ]
     electrical = [node for node, domain in log.components if domain == "electrical"]
     if electrical and not netlists:
@@ -557,7 +579,7 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
     if refusal is not None:
         raise RunError(refusal)
     held = read_run(run_dir)
-    netlists = _netlists(run_dir, held.log.modules)
+    netlists = _netlists(run_dir, held.log.modules, out)
     missing: list[str] = []
     if held.log.torn:
         missing.append(f"{EVENTS}: its last line is cut mid-write, which the manual refuses")

@@ -172,7 +172,11 @@ CASES: dict[str, tuple[Callable[[Path], None], str]] = {
         _cut("events.jsonl", -5),
         "the event log's last line is cut mid-write",
     ),
-    "a run that lists no components": (_no_components, "the run lists no components"),
+    "a run that lists no components": (
+        _no_components,
+        "the run's log lists no components (the run did not ask which parts a person has, or has "
+        "no decomposition yet)",
+    ),
     "a close-out that is a link": (
         _linked,
         "the input closeouts/electrical.battery_pack.json (close-out) is a link",
