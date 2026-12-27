@@ -1120,7 +1120,7 @@ def _held(
         return _fail("the interview's folder is refused as a brief's place is: " + placed)
     # A link above the folder is followed by the disk itself when its ancestors are asked, and
     # a link at the folder's own name is refused when the folder is opened.
-    beside = run_refusal(str(folder), "the interview's folder")
+    beside = run_refusal(str(folder), "the interview's folder", name_it=True)
     if beside is not None:
         return _fail(beside + "; an interview is held in a folder of its own, under no run root")
     try:

@@ -214,14 +214,19 @@ def holds_a_run(folder: str) -> bool | None:
 def _not_looked_into(folder: str) -> str:
     """The first folder directly in ``folder`` that cannot be looked into, or ``folder`` itself."""
     try:
-        inside = sorted(entry.path for entry in os.scandir(folder) if entry.is_dir())
+        with os.scandir(folder) as entries:
+            inside = sorted(one.path for one in entries if one.is_dir(follow_symlinks=False))
     except OSError:
         return folder
     return next((one for one in inside if _holds_a_record(Path(one)) is None), folder)
 
 
-def run_refusal(path: str, what: str) -> str | None:
-    """Why ``path`` lies in or beside a run, as far as the disk tells; ``what`` names it."""
+def run_refusal(path: str, what: str, *, name_it: bool = False) -> str | None:
+    """Why ``path`` lies in or beside a run, as far as the disk tells; ``what`` names it.
+
+    With ``name_it`` a folder that cannot be looked into is named by its path: for a refusal a
+    person reads at the terminal, and not for one that is kept in a record.
+    """
     inside = in_a_run(path)
     if inside:
         return f"{what} lies inside a run's, a raw trial's or a decomposition's folder"
@@ -234,10 +239,11 @@ def run_refusal(path: str, what: str) -> str | None:
     if beside:
         return f"{what} lies in a folder that runs are made in: a folder beside it is a run's"
     if beside is None:
+        named = f" ({_not_looked_into(os.path.dirname(path))})" if name_it else ""
         return (
             f"{what} lies in a folder that cannot be listed, or beside one that cannot be "
-            f"looked into ({_not_looked_into(os.path.dirname(path))}), so a run beside it cannot "
-            "be ruled out: give it a folder of its own"
+            f"looked into{named}, so a run beside it cannot be ruled out: give it a folder of "
+            "its own"
         )
     return None
 

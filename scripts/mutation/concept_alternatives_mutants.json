@@ -1060,5 +1060,22 @@
     "paths": [
       "knowledge"
     ]
+  },
+  {
+    "name": "a_file_error_is_told_and_still_ends_with_that_status",
+    "file": "src/physgate/concepts/cli.py",
+    "old": "        return _fail(str(exc), **getattr(exc, \"context\", {}))\n    print(json.dumps(_said(",
+    "new": "        _fail(str(exc), **getattr(exc, \"context\", {}))\n        return 1\n    print(json.dumps(_said(",
+    "tests": [
+      "tests/unit/concepts/test_the_command_makes_one_set_from_a_run_s_parameters_and_writes_only_its_folder.py"
+    ],
+    "data": [
+      "tests/unit/concepts/concepts_command_rig.py",
+      "tests/unit/concepts/concepts_rig.py",
+      "tests/unit/orchestrator/orch_helpers.py"
+    ],
+    "paths": [
+      "knowledge"
+    ]
   }
 ]
