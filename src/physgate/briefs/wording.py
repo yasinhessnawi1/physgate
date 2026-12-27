@@ -391,7 +391,9 @@ _NOT_ALWAYS = re.compile(
     r"preferably|hopefully|probably|possibly|perhaps|maybe|sometimes|normalt|vanligvis|ofte|"
     r"helst|kanskje|trolig|"
     r"except\w*|unless|(?:apart|aside)\s+from|other\s+than|briefly|brief\s+(?:peak|spike|burst|moment|period|time)s?|momentarily|occasionally|"
-    r"now\s+and\s+then|from\s+time\s+to\s+time|most\s+of|mainly|largely|averaged?|in\s+general|"
+    r"now\s+and\s+then|from\s+time\s+to\s+time|most\s+of|mainly|largely|averaged|on\s+average|in\s+general|"
+    # "The average current must not exceed 5 A" bounds an average, and does it always.
+    r"average(?=\s*(?:\Z|[,;:)]|(?:at|on|over|in|for|of|and|or|but|when|while|if)\b))|"
     r"as\s+a\s+rule|in\s+(?:most|many|some)\s+\w+|by\s+and\s+large|on\s+the\s+whole|"
     r"unntatt|unntak\w*|bortsett|kortvarig\w*|av\s+og\s+til|til\s+vanlig|snitt|gjennomsnitt\w*|"
     r"generelt|som\s+regel|stort\s+sett|for\s+det\s+meste|det\s+meste\s+av|mesteparten|"

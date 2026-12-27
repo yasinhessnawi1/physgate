@@ -4263,6 +4263,34 @@
     ]
   },
   {
+    "name": "five_amperes_average_is_a_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "r\"average(?=\\s*(?:\\Z|[,;:)]|(?:at|on|over|in|for|of|and|or|but|when|while|if)\\b))|\"",
+    "new": "\"\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
+      "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_average_current_is_loosened",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "r\"average(?=\\s*(?:\\Z|[,;:)]|(?:at|on|over|in|for|of|and|or|but|when|while|if)\\b))|\"",
+    "new": "r\"average|\"",
+    "tests": [
+      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
+      "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
     "name": "preferably_is_no_hedge",
     "file": "src/physgate/briefs/wording.py",
     "old": "r\"preferably|hopefully|",

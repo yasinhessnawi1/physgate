@@ -170,6 +170,9 @@ NOT_ALWAYS = (
     ("It must not exceed 5 A but for brief peaks", "not exceed"),
     ("It must not exceed 5 A most of the time", "not exceed"),
     ("It must not exceed 5 A on average", "not exceed"),
+    ("It must not exceed 5 A average", "not exceed"),
+    ("It must not exceed 5 A average at 12 V", "not exceed"),
+    ("It must not exceed 5 A averaged over the day", "not exceed"),
     ("It must not exceed 5 A in general", "not exceed"),
     ("It must not exceed 5 A as a rule", "not exceed"),
     ("It must not exceed 5 A in most cases", "not exceed"),
@@ -218,6 +221,8 @@ def test_a_new_phrase_that_is_loosened_or_asked_is_in_no_row(said: str, read: st
         "It must not exceed 5 A for the motor while it turns",
         "It must not exceed 5 A at more than 12 V",
         "Write in the brief that it must not exceed 5 A",
+        "The average current must not exceed 5 A",
+        "It must draw 5 A or less, the largest average supply current",
     ],
 )
 def test_a_new_phrase_said_plainly_is_at_most(said: str) -> None:
