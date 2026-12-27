@@ -542,6 +542,9 @@ class RunState:
         #: decomposition's head, then each recorded write. Anything after it that no
         #: pending intent names is a foreign write.
         self.journal_head = 0
+        #: The last fingerprint of the journal a landed write recorded, with its revision. Kept
+        #: past a later write that records none: that line is no proof of the journal.
+        self.journal_print: tuple[int, str] | None = None
         #: The decomposition's journal head, and each node's latest recorded write: what a ruling's
         #: held revision is held to; and each recorded write by the revision it put.
         self.base_revision = 0
@@ -1187,6 +1190,7 @@ class RunState:
             now.applied[event.node_id] = event.revision
             self.written[event.node_id] = self.by_revision[event.revision] = event
             self.journal_head = event.revision
+            self._fingerprinted(event)
             now.pending = None
         elif isinstance(event, NodeFilesRepaired):
             done = now.session is not None and now.session.outcome == "completed"
@@ -1464,6 +1468,11 @@ class RunState:
             (node, name) for node, names in self.parts_declared.items() for name in names
         )
 
+    def _fingerprinted(self, event: WriteDone | PartsWriteDone) -> None:
+        """Keep the fingerprint a landed write recorded, if it recorded one; read no journal."""
+        if event.journal_sha256 is not None:
+            self.journal_print = (event.revision, event.journal_sha256)
+
     def _parts_line(
         self,
         event: PartsWriteIntended
@@ -1491,6 +1500,7 @@ class RunState:
             self.parts_landed.append((event.node_id, pending.payload_sha256, event.revision))
             self.parts_places.append(self._parts_place)
             self.journal_head = event.revision
+            self._fingerprinted(event)
             self.parts_pending = None
             quantities = (self._parts_payload or {}).get("quantities") or {}
             self.parts_declared[event.node_id] = frozenset(quantities)

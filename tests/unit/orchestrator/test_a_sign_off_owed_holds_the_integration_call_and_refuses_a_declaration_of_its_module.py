@@ -32,6 +32,7 @@ from sign_off_rig import (
     layer,
     node,
     plant,
+    rewrite_behind_the_fingerprint,
 )
 from test_a_queue_decision_acts_at_a_boundary import _layer, decide
 from test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one import (
@@ -290,9 +291,7 @@ def test_values_moved_after_the_signature_halt_the_run_before_the_module_s_compl
         # Once integration's merge was diffed: the control loop's line rewritten in place, after
         # the person signed the values it held.
         line = next(ln for ln in graph.journal if (ln.node_id, ln.rev) == (LOOP, 3))
-        payload = json.loads(json.dumps(line.payload))
-        payload["quantities"]["phase_margin"]["value"] = 0.2
-        graph.journal[graph.journal.index(line)] = line.model_copy(update={"payload": payload})
+        rewrite_behind_the_fingerprint(graph, line, 0.2)
         complete(self, step)
 
     monkeypatch.setattr(Loop, "_complete", tampered)

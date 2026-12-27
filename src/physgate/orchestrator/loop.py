@@ -338,11 +338,16 @@ from physgate.series.seal import (
     AttemptSeries,
     SeriesCheck,
 )
-from physgate.state.exceptions import DesignStateError, StoreStaleError
+from physgate.state.exceptions import DesignStateError, JournalChangedError, StoreStaleError
 from physgate.state.held_file import HeldFile
 from physgate.state.protocol import REJECT_CROSS_ROLE
 from physgate.state.schema import REJECT_DECLARED_FIXED, REJECT_DECLARED_FORGED, Node, validate_node
-from physgate.state.store import JournalLine, payload_digest
+from physgate.state.store import (
+    JournalLine,
+    journal_fingerprint,
+    payload_digest,
+    require_fingerprint,
+)
 
 UNREAD = (
     "The session ended without completing its required reading, so nothing it "
@@ -471,6 +476,16 @@ def _rewritten_journal(who: str) -> str:
         "not say what made the change. The journal was not put back, and nothing of the session "
         "is taken. No command releases the run from this: compare the journal with a copy from "
         "before the session, if there is one, and start a new run from the plan"
+    )
+
+
+def _changed_journal(found: str) -> str:
+    """The detail of a journal the run's own fingerprint does not fit: ``found``, and what to do."""
+    return (
+        f"{found}. The run holds it (journal.jsonl in the run's store) to what it recorded of it "
+        "earlier. This does not say when or how that came about. The journal was not put back. "
+        "No command releases the run from this: compare the journal with a "
+        "copy, if there is one, and start a new run from the plan"
     )
 
 
@@ -671,6 +686,8 @@ class Loop:
         self._limits: dict[str, LimitsSeen] = {}
         self._clock = clock
         self._appends: tuple[str, ...] = ()
+        #: The journal's fingerprint as this process last accounted for it, with its revision.
+        self._settled: tuple[int, str] | None = None
         #: The items the operator confirms on this resume, and who; none on a plain run.
         self._confirm: tuple[frozenset[str], str | None] = (frozenset(), None)
         #: Whether this process has recorded the environment its sessions run in.
@@ -863,8 +880,12 @@ class Loop:
             sub = None
         if sub is not None and self._merge_begun(sub):
             now = sub.attempts[-1]
-            if self._merge_attempt(sub.plan.subtask_id, now.number):
-                self._diff(sub.plan.subtask_id, now.number)
+            try:
+                if self._merge_attempt(sub.plan.subtask_id, now.number):
+                    self._diff(sub.plan.subtask_id, now.number)
+            except JournalChangedError as exc:
+                self._incident(sub.plan.subtask_id, "foreign_journal_line", str(exc))
+                return self.state.next_step()
         elif sub is not None:
             now = sub.attempts[-1]
             self._emit(
@@ -1380,6 +1401,17 @@ class Loop:
             self._remove_worktree(subtask_id, "done")
 
     def _drive(self) -> Step:
+        """Take the run's steps to its end, or to the halt of a journal found changed.
+
+        After that incident the run is halted, and its last step is any halted run's.
+        """
+        try:
+            return self._steps()
+        except JournalChangedError as exc:
+            self._incident(self._active()[0], "foreign_journal_line", str(exc))
+        return self._steps()
+
+    def _steps(self) -> Step:
         # The environment is recorded for a step that spawns a session; the integration
         # call, a contract result, a completion line, an owed halt and a finished run spawn none.
         # A process whose first step is one of those may still spawn one, after a decision it
@@ -1409,6 +1441,8 @@ class Loop:
             self._record_environment()
         while True:
             step = self.state.next_step()
+            if step.kind not in ("halted", "halt"):
+                self._held_journal()  # whatever the last step waited for, before the next
             if (
                 step.kind == "attempt"
                 and not self._follow_ups_checked
@@ -2235,6 +2269,7 @@ class Loop:
                     length=held.length,
                 )
             )
+        self._held_journal()  # last before the spawn: the checks above may have taken minutes
         # The decisions file's length now and when the session ends: the window a
         # decision written meanwhile falls in, which the queue listing marks.
         self._emit(
@@ -2774,8 +2809,70 @@ class Loop:
         found = pending or self.state.working() or (active[0] if active else None)
         return (found.plan.subtask_id, found.attempts[-1]) if found is not None else (None, None)
 
+    def _held_journal(self) -> bytes:
+        """The journal's bytes, held to the newest fingerprint this process knows.
+
+        Every read of the journal by the loop is this one. The fingerprint is the last landed
+        write's on the record, or, where the journal was accounted for past that, the one this
+        process took then: a run that has written nothing yet, or whose log is older than the
+        field, is so held from this process's start on.
+
+        Raises:
+            JournalChangedError: the bytes are others, end before that revision, or cannot be
+                read; the message is the incident's detail.
+        """
+        try:
+            data = self._graph.journal_bytes()
+            known = [one for one in (self.state.journal_print, self._settled) if one is not None]
+            if known:
+                require_fingerprint(data, *max(known, key=lambda one: one[0]))
+        except OSError as exc:
+            msg = f"the graph journal could not be read ({exc.strerror or type(exc).__name__})"
+            raise JournalChangedError(_changed_journal(msg)) from exc
+        except JournalChangedError as exc:
+            raise JournalChangedError(_changed_journal(str(exc))) from exc
+        return data
+
+    def _journal_lines(self) -> list[JournalLine]:
+        """Every journal record, from bytes held to the fingerprint.
+
+        Raises:
+            JournalChangedError: as :meth:`_held_journal`.
+            CorruptRecordError: a line is not one the store could have written.
+        """
+        return self._graph.records_in(self._held_journal(), 0)
+
+    def _landed(
+        self, subtask_id: str | None, node_id: str, payload_sha256: str, revision: int
+    ) -> str | None:
+        """The fingerprint of the journal with the write just made; ``None`` if the run halted.
+
+        From one read: the bytes before the write are held to the fingerprint before it, the line
+        at ``revision`` to the write that was intended, and those bytes are what is recorded.
+        """
+        try:
+            data = self._held_journal()
+            lines = self._graph.records_in(data, revision - 1)
+        except DesignStateError as exc:
+            self._incident(subtask_id, "foreign_journal_line", str(exc))
+            return None
+        taken = journal_fingerprint(data, revision)
+        if (
+            taken is not None
+            and lines
+            and (lines[0].rev, lines[0].node_id) == (revision, node_id)
+            and payload_digest(lines[0].payload) == payload_sha256
+        ):
+            return taken
+        detail = f"journal revision {revision} is not the write of {node_id} the run just made"
+        self._incident(subtask_id, "foreign_journal_line", detail)
+        return None
+
     def _journal_clean(self) -> bool:
         """Account for every canonical journal line after the recorded head.
+
+        First the lines before it are held to the fingerprint. A write recorded here was read in
+        the same bytes, so its own fingerprint is of bytes that were held to the one before it.
 
         A line that is the pending intended write is the orchestrator's own and is
         recorded as done. Any other line is foreign: the run halts as an incident,
@@ -2784,14 +2881,22 @@ class Loop:
         """
         subtask_id, now = self._active()
         try:
-            tail = self._graph.records_after(self.state.journal_head)
+            data = self._held_journal()
+            tail = self._graph.records_in(data, self.state.journal_head)
         except DesignStateError as exc:
             self._incident(subtask_id, "foreign_journal_line", str(exc))
             return False
         for line in tail:
             owed = self.state.parts_pending
             if now is None and owed is not None and self._own_parts_line(line, owed):
-                self._emit(PartsWriteDone(**self._env(), node_id=line.node_id, revision=line.rev))
+                self._emit(
+                    PartsWriteDone(
+                        **self._env(),
+                        node_id=line.node_id,
+                        revision=line.rev,
+                        journal_sha256=journal_fingerprint(data, line.rev),
+                    )
+                )
                 continue
             pending = now.pending if now is not None else None
             own = (
@@ -2808,6 +2913,7 @@ class Loop:
                         attempt=pending.attempt,
                         node_id=line.node_id,
                         revision=line.rev,
+                        journal_sha256=journal_fingerprint(data, line.rev),
                     )
                 )
                 continue
@@ -2819,6 +2925,16 @@ class Loop:
                 detail += "; the hook log recorded: " + " | ".join(self._appends)
             self._incident(subtask_id, "foreign_journal_line", detail)
             return False
+        head = self.state.journal_head
+        settled = journal_fingerprint(data, head)
+        if settled is None:
+            detail = _changed_journal(
+                f"the graph journal is missing or ends before revision {head}, which the run "
+                "recorded"
+            )
+            self._incident(subtask_id, "foreign_journal_line", detail)
+            return False
+        self._settled = (head, settled)
         self._graph.hold()
         return self._declared_hold(subtask_id)
 
@@ -2834,7 +2950,7 @@ class Loop:
         Nothing is recorded when it holds.
         """
         try:
-            lines = self._graph.records_after(0)
+            lines = self._journal_lines()
         except DesignStateError as exc:
             self._incident(subtask_id, "foreign_journal_line", str(exc))
             return False
@@ -2902,6 +3018,7 @@ class Loop:
         for write in owed:
             if latest.get(write.node_id) == write.payload_sha256:
                 continue
+            self._held_journal()
             expected = state.journal_head + 1
             self._emit(
                 PartsWriteIntended(
@@ -2933,7 +3050,17 @@ class Loop:
             if revision != expected:
                 self._incident(None, "foreign_journal_line", f"revision {revision}, not {expected}")
                 return
-            self._emit(PartsWriteDone(**self._env(), node_id=write.node_id, revision=revision))
+            taken_print = self._landed(None, write.node_id, write.payload_sha256, revision)
+            if taken_print is None:
+                return
+            self._emit(
+                PartsWriteDone(
+                    **self._env(),
+                    node_id=write.node_id,
+                    revision=revision,
+                    journal_sha256=taken_print,
+                )
+            )
         if not self._declared_hold(None):
             return
         if not self._release_gated():
@@ -2996,6 +3123,7 @@ class Loop:
                     run_dir=self.run_dir,
                     commit=decomposed.spec_commit,
                 )
+                self._held_journal()  # the gate reads the store itself
                 result = require_mode(self._gate.check(artefact, mode=mode), mode)
             self._emit(PartsGateRan(**self._env(), base_revision=base, result=result))
             ran = self.state.parts_gate
@@ -3032,7 +3160,7 @@ class Loop:
         """Each part an interface a domain produced contradicts, or ``None`` if the run halted."""
         state = self.state
         try:
-            lines = self._graph.records_after(0)
+            lines = self._journal_lines()
         except DesignStateError as exc:
             self._incident(None, "foreign_journal_line", str(exc))
             return None
@@ -3052,6 +3180,7 @@ class Loop:
 
     def _apply(self, subtask_id: str, attempt: int, commit: str, role: str) -> bool:
         """Write the attempt's proposals into the canonical store, each behind an intent."""
+        self._held_journal()  # the review or the person before this may have taken long
         now = self.state.subtasks[subtask_id].attempts[-1]
         try:
             proposals = self._graph.proposals(subtask_id, commit, role)
@@ -3081,6 +3210,9 @@ class Loop:
                     subtask_id, "foreign_journal_line", f"revision {revision}, not {expected}"
                 )
                 return False
+            landed = self._landed(subtask_id, node_id, payload_digest(payload), revision)
+            if landed is None:
+                return False
             self._emit(
                 WriteDone(
                     **self._env(),
@@ -3088,6 +3220,7 @@ class Loop:
                     attempt=attempt,
                     node_id=node_id,
                     revision=revision,
+                    journal_sha256=landed,
                 )
             )
         followed = now.changes.followed if now.changes is not None else ()
@@ -3109,6 +3242,7 @@ class Loop:
         The same write is then made under that intent, never a second one. An intent of any other
         write is no cover for this one: the writer refuses the new line.
         """
+        self._held_journal()
         expected = self.state.journal_head + 1
         left = now.pending
         if left is not None and (
@@ -3167,6 +3301,9 @@ class Loop:
                     subtask_id, "foreign_journal_line", f"revision {revision}, not {expected}"
                 )
                 return False
+            landed = self._landed(subtask_id, entry.interface, entry.payload_sha256, revision)
+            if landed is None:
+                return False
             self._emit(
                 WriteDone(
                     **self._env(),
@@ -3174,6 +3311,7 @@ class Loop:
                     attempt=attempt,
                     node_id=entry.interface,
                     revision=revision,
+                    journal_sha256=landed,
                 )
             )
         return True
@@ -3324,6 +3462,7 @@ class Loop:
             if self._gate is None:
                 msg = f"the gate stage cannot pass: gate mode is {mode!r} and no gate is registered"
                 raise GateNotRegisteredError(msg, gate_mode=mode)
+            self._held_journal()  # the gate reads the store itself
             result = require_mode(self._gate.check(artefact, mode=mode), mode)
             self._emit(
                 GateRan(**self._env(), subtask_id=subtask_id, attempt=attempt, result=result)
@@ -3564,7 +3703,7 @@ class Loop:
             DesignStateError: the journal cannot be read, or ends before ``head``.
             ValueError: the node's line is no node.
         """
-        lines = [ln for ln in self._graph.records_after(0) if ln.rev <= head]
+        lines = [ln for ln in self._journal_lines() if ln.rev <= head]
         if not lines or lines[-1].rev != head:
             msg = "the canonical journal ends before the revision the run records"
             raise StoreStaleError(msg, revision=str(head))
@@ -3720,6 +3859,7 @@ class Loop:
         subtask_id, attempt = artefact.subtask_id, artefact.attempt
         retried = False
         while True:
+            self._held_journal()
             try:
                 review = reviewer.review(artefact)
             except HeldOutExposedError as exc:
@@ -4261,6 +4401,7 @@ class Loop:
                 baseline_revision=baseline,
                 change_sets=change_sets,
             )
+            self._held_journal()  # the gate reads the store itself
             result = require_mode(self._gate.check_integration(artefact, mode=mode), mode)
             self._emit(IntegrationGateRan(**self._env(), result=result))
             if result.verdict == "pass" or result.mode == "observe":
@@ -4414,7 +4555,7 @@ class Loop:
         """Each node's last journal line at the run's recorded head: its revision and payload."""
         head = self.state.journal_head
         latest: dict[str, tuple[int, dict[str, Any]]] = {}
-        for line in self._graph.records_after(0):
+        for line in self._journal_lines():
             if line.rev <= head:
                 latest[line.node_id] = (line.rev, dict(line.payload))
         return latest
@@ -4563,7 +4704,7 @@ class Loop:
             proposals = self._graph.proposals(subtask_id, commit, role)
         except ProposalRefusedError:
             return check, ()  # the merge reads them again, and halts on the refusal
-        lines = self._graph.records_after(0)
+        lines = self._journal_lines()
         base = _graph_at(lines, self.state.base_revision)
         head = _graph_at(lines, self.state.journal_head)
         refused = assumed.refusals(
@@ -4856,7 +4997,7 @@ class Loop:
         wanted = {(value.node_id, value.revision) for value in held[1].bound}
         found = {
             (one.node_id, one.rev): dict(one.payload)
-            for one in self._graph.records_after(0)
+            for one in self._journal_lines()
             if (one.node_id, one.rev) in wanted
         }
         if set(found) != wanted:
@@ -5077,7 +5218,7 @@ class Loop:
             passes = {closing}
         _, change_sets = change_history(events)
         head = max((r for c in change_sets for r in c.revisions), default=0)
-        lines = [line for line in self._graph.records_after(0) if line.rev <= head]
+        lines = [line for line in self._journal_lines() if line.rev <= head]
         found = owed(lines, change_sets, passes, candidates, dropped_before=dropped_before)
         if every:
             return found
@@ -5134,7 +5275,7 @@ class Loop:
         _, change_sets = change_history(self.log.events[: followed.seq])
         closing = self.state.closing_pass()
         passes = {s.plan.subtask_id for s in chain(self.state, closing)} if closing else set()
-        lines = self._graph.records_after(0)
+        lines = self._journal_lines()
         edges = followed.owed or ()
         return follow_up_order(lines, change_sets, passes, edges, followed.attempt - 1)
 
@@ -5301,6 +5442,7 @@ class Loop:
                 baseline_revision=baseline,
                 change_sets=change_sets,
             )
+            self._held_journal()
             try:
                 again = self._gate.check_integration(artefact, mode=mode)
             except (GateError, DesignStateError):
@@ -5324,6 +5466,7 @@ class Loop:
         holds: the run halts, and no completion is written over it. Integration's issued state
         quotes the same results, so they are taken again before it is built, too.
         """
+        self._held_journal()
         for line in self.state.contracts:
             pair = line.result.pair
             try:
@@ -5347,6 +5490,7 @@ class Loop:
         # it, so the stage is never entered twice and the check never left out.
         if self.state.subtasks[subtask_id].attempts[-1].cursor != "diff":
             self._stage(subtask_id, attempt, "diff")
+        self._held_journal()
         now = self.state.subtasks[subtask_id].attempts[-1]
         # A check on the record here named divergences, since a clean one makes the subtask done:
         # a process was killed before the incident it owed, which is written now, and nothing

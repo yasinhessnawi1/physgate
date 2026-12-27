@@ -130,7 +130,18 @@ def the_cause(
         journal = rig.diff.root / JOURNAL_NAME
         whole = journal.read_bytes()
         short = b"".join(whole.splitlines(keepends=True)[:-1])  # fw's node, the last line, gone
-        return (lambda: journal.write_bytes(short)), (lambda: journal.write_bytes(whole))
+        contract = Loop._contract  # noqa: SLF001 - the contract step, wrapped
+
+        def cut_at_the_step(self: Loop) -> None:
+            # Past the run's own comparison of the journal, which would find it before the step.
+            journal.write_bytes(short)
+            contract(self)
+
+        def restored() -> None:
+            journal.write_bytes(whole)
+            monkeypatch.setattr(Loop, "_contract", contract)
+
+        return (lambda: monkeypatch.setattr(Loop, "_contract", cut_at_the_step)), restored
     return (
         lambda: monkeypatch.setitem(roles.ROLES, CLOSER.name, CLOSER),
         lambda: monkeypatch.delitem(roles.ROLES, CLOSER.name),

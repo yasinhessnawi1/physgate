@@ -122,6 +122,12 @@ class Journal:
     def records_after(self, revision: int) -> list[Any]:
         return [line for line in self.journal if line.rev > revision]
 
+    def journal_bytes(self) -> bytes:
+        return "".join(f"{line.model_dump_json()}\n" for line in self.journal).encode()
+
+    def records_in(self, data: bytes, revision: int) -> list[Any]:
+        return self.records_after(revision)
+
     def hold(self) -> None:
         return None
 

@@ -428,6 +428,18 @@ class FakeGraph:
     def records_after(self, revision: int) -> list[Any]:
         return [one for one in self._ledgered() if one.rev > revision]
 
+    def journal_bytes(self) -> bytes:
+        """What a journal of these records would hold: line n is revision n, blank where none."""
+        held = {
+            one.rev: json.dumps([one.op, one.node_id, one.payload], sort_keys=True)
+            for one in self.records_after(0)
+        }
+        last = max([self.head, *held])
+        return "".join(held.get(rev, "") + "\n" for rev in range(1, last + 1)).encode()
+
+    def records_in(self, data: bytes, revision: int) -> list[Any]:
+        return self.records_after(revision)
+
     def _ledgered(self) -> list[Any]:
         """The nodes declared, as a journal would hold them: by earlier processes too, if kept.
 

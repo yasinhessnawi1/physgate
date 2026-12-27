@@ -2523,6 +2523,9 @@ class WriteDone(_Event):
     attempt: Attempt
     node_id: NonEmptyStr
     revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including this revision's line, taken of bytes held
+    #: to the fingerprint before it. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StatedValue(BaseModel):
@@ -2572,6 +2575,9 @@ class PartsWriteDone(_Event):
     kind: Literal["parts_write_done"] = "parts_write_done"
     node_id: NonEmptyStr
     revision: Annotated[int, Field(ge=1)]
+    #: sha256 of the journal's bytes up to and including this revision's line, taken of bytes held
+    #: to the fingerprint before it. Left out of a line written before it was recorded.
+    journal_sha256: Sha256 | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReleasedPart(BaseModel):

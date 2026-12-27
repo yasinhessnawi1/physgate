@@ -36,6 +36,7 @@ from sign_off_rig import (
     journal_start,
     layer,
     node,
+    rewrite_behind_the_fingerprint,
 )
 from test_a_queue_decision_acts_at_a_boundary import decide
 from test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one import (
@@ -224,9 +225,7 @@ def test_values_rewritten_at_the_revisions_the_latest_item_bound_still_halt_the_
         # The control loop's line rewritten in place after the person signed what it held: the
         # same node at the same revision, other values. No merge wrote that; nothing is raised.
         line = next(ln for ln in graph.journal if (ln.node_id, ln.rev) == (LOOP, 3))
-        payload = json.loads(json.dumps(line.payload))
-        payload["quantities"]["phase_margin"]["value"] = 0.2
-        graph.journal[graph.journal.index(line)] = line.model_copy(update={"payload": payload})
+        rewrite_behind_the_fingerprint(graph, line, 0.2)
         complete(self, step)
 
     monkeypatch.setattr(Loop, "_complete", tampered)
