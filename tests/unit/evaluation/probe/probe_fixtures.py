@@ -21,7 +21,14 @@ EXPOSURE_TESTS = Path(__file__).resolve().parents[1] / "exposure"
 if str(EXPOSURE_TESTS) not in sys.path:
     sys.path.insert(0, str(EXPOSURE_TESTS))
 
-from exposure_fixtures import StandInStore, api, record_check, stand_in_store  # noqa: E402
+from exposure_fixtures import (  # noqa: E402
+    StandInStore,
+    api,
+    harness_run,
+    record_check,
+    stand_in_store,
+    with_run_root,
+)
 
 from physgate.evaluation.tiers.task import Task  # noqa: E402
 
@@ -29,9 +36,11 @@ __all__ = [
     "FixtureMethod",
     "StandInStore",
     "api",
+    "harness_run",
     "record_check",
     "requirements_of",
     "stand_in_store",
+    "with_run_root",
 ]
 
 #: What decides a fixture scenario's pass, given its requirements.

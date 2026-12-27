@@ -27,8 +27,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from exposure_fixtures import harness_run, with_run_root
-from probe_fixtures import FixtureMethod, StandInStore, api, record_check, stand_in_store
+from probe_fixtures import (
+    FixtureMethod,
+    StandInStore,
+    api,
+    harness_run,
+    record_check,
+    stand_in_store,
+    with_run_root,
+)
 
 from physgate.cli import main
 from physgate.evaluation.tiers.store import withheld_root

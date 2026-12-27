@@ -61,6 +61,8 @@ def test_the_file_the_finder_leaves_is_named_where_it_lies(made: StandInStore, w
     refused = leftover_refusal(made.store)
     assert refused is not None and refused[0] == "work_left", "a stray file no longer refuses"
     assert (f"beneath {said}" if where == "a task" else str(said / FINDER)) in refused[1]
+    assert ("lie here: beneath" in refused[1]) is (where == "a task"), refused[1]
+    assert refused[1].count(str(said)) == 1, "one file is said twice"
     (place / FINDER).unlink()
     assert leftover_refusal(made.store) is None
 
