@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from physgate.build.bom.check import NOT_COMPARED
 from physgate.build.manual.order import NOT_RECORDED, NOT_STATED
 from physgate.build.manual.record import RECORD_FILE, STATEMENT
 from physgate.build.manual.release_state import NOT_RELEASED
@@ -41,6 +42,11 @@ NOT_CHECKED = "not checked: only a part to buy is checked against the price shee
 #: What is printed for a component the folder holds no close-out for.
 NO_NOTES = "no notes recorded for this component"
 NO_CLOSEOUT = "the folder holds no close-out for it"
+#: Said over the connection tables: what the netlists hold that the tables do not give.
+NO_VALUES = (
+    "A part is given by its reference alone: its value and its footprint are not shown here, and "
+    "are in the netlist file named with each table, where the design states them."
+)
 #: Markdown's punctuation that a record's text must not use as markup.
 _MARKUP = re.compile(r"([\\`*_{}\[\]<>()#+!|~&])")
 #: A line break, a separator or another control character: none may reach the document from a
@@ -104,6 +110,41 @@ def _verdict(result: LineResult | None, choice: str) -> str:
     return result.verdict
 
 
+def _quantities(inputs: Inputs) -> str:
+    """Whose quantities the lines are judged with, taken from the lines themselves."""
+    stated = None if inputs.quantities_by is None else text(inputs.quantities_by)
+    planned = any(one.quantity_by == "plan" for one in inputs.results)
+    if not planned:
+        return (
+            "Quantities needed: none stated, so no minimum order is judged and no line can pass."
+            if stated is None
+            else f"Quantities needed: as stated by {stated}."
+        )
+    if all(one.quantity_by == "plan" for one in inputs.results):
+        return "Quantities needed: as the run's plan counts them."
+    others = (
+        "a line the plan does not count has none, so its minimum order is not judged and it "
+        "cannot pass"
+        if stated is None
+        else f"for a line the plan does not count, as stated by {stated}"
+    )
+    return f"Quantities needed: as the run's plan counts them; {others}."
+
+
+def _plan_s_part(result: LineResult) -> list[str]:
+    """The part number the plan chose for a line, and that it was not compared where it was not.
+
+    Nothing for a line of a run whose plan gives neither a count nor a part number.
+    """
+    if result.part_number is None:
+        return []
+    number = result.line.part_number
+    out = [f"- the plan's part number: {'not chosen' if number is None else text(number)}"]
+    if result.part_number == "sheet names none":
+        out.append(f"- part number: not compared: {NOT_COMPARED}")
+    return out
+
+
 def _parts(inputs: Inputs) -> list[str]:
     header = inputs.sheet
     out = [
@@ -114,11 +155,7 @@ def _parts(inputs: Inputs) -> list[str]:
             f"on {header.written_on.isoformat()}: {text(header.statement)}"
         ),
         "",
-        (
-            "Quantities needed: none stated, so no minimum order is judged and no line can pass."
-            if inputs.quantities_by is None
-            else f"Quantities needed: as stated by {text(inputs.quantities_by)}."
-        ),
+        _quantities(inputs),
         "",
     ]
     by_node = {one.line.node: one for one in inputs.results}
@@ -144,7 +181,7 @@ def _parts(inputs: Inputs) -> list[str]:
     ]
     out += _table(("Component", "Label", "Domain", "Decision", "Check", "Drawings"), rows)
     for result in inputs.results:
-        out += ["", f"Check of {text(result.line.node)}: {result.verdict}."]
+        out += ["", f"Check of {text(result.line.node)}: {result.verdict}.", *_plan_s_part(result)]
         if result.entry is None:
             out.append("- not found in the price sheet")
         else:
@@ -261,7 +298,7 @@ def _wiring(inputs: Inputs) -> list[str]:
                 "folder holds none."
             ),
         ]
-    out += ["", "Each net of each netlist, with every pin it connects."]
+    out += ["", f"Each net of each netlist, with every pin it connects. {NO_VALUES}"]
     for netlist in inputs.netlists:
         out += _netlist(netlist)
     return out

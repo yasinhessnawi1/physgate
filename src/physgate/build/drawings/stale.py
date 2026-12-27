@@ -239,6 +239,8 @@ class Log:
     entry: FileEntry
     #: Whether a last line cut mid-write was left out.
     torn: bool
+    #: The plan's components, each its node and its domain; None where the plan lists none.
+    components: tuple[tuple[str, str], ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -263,6 +265,13 @@ class NotDrawn:
     file: str | None
     part: str | None
     reason: str
+
+    @property
+    def place(self) -> str:
+        """What it is, by its path in the run's merged tree."""
+        if self.file is None or self.file.startswith(f"{self.module}/"):
+            return self.file or self.module
+        return f"{self.module}/{self.file}"
 
 
 @dataclass(frozen=True)
@@ -323,6 +332,19 @@ def _restarted_as(held: dict[str, object]) -> list[tuple[str, str]]:
     return [(old, new) for old, new in pairs if isinstance(old, str) and isinstance(new, str)]
 
 
+def _components_of(held: dict[str, object]) -> tuple[tuple[str, str], ...] | None:
+    """The components a decomposition's line lists, each its node and domain; None for none.
+
+    Read here from the raw line, for the same reason as :func:`_restarted_as`; a test holds it
+    equal to what the orchestrator's replay gives.
+    """
+    listed = held.get("components") if held.get("kind") == "decomposed" else None
+    if not isinstance(listed, list):
+        return None
+    pairs = [(one.get("node"), one.get("domain")) for one in listed if isinstance(one, dict)]
+    return tuple((n, d) for n, d in pairs if isinstance(n, str) and isinstance(d, str))
+
+
 def read_log(run_dir: Path) -> Log:
     """The run's event log, read for the module directories of the subtasks it merged.
 
@@ -335,6 +357,7 @@ def read_log(run_dir: Path) -> Log:
     planned: dict[str, str] = {}
     merged: set[str] = set()
     run_id: str | None = None
+    components: tuple[tuple[str, str], ...] | None = None
     for number, line in enumerate(whole.splitlines(), start=1):
         try:
             held = json.loads(line)
@@ -351,6 +374,8 @@ def read_log(run_dir: Path) -> Log:
                 msg = "the event log's first line does not start a run"
                 raise RunError(msg)
             run_id = named
+        if kind == "decomposed":
+            components = _components_of(held)
         for old, new in _restarted_as(held):  # a successor, in its predecessor's directory
             if old in planned:
                 planned[new] = planned[old]
@@ -365,7 +390,8 @@ def read_log(run_dir: Path) -> Log:
         msg = "the run's event log holds no whole line: it is not a run"
         raise RunError(msg)
     modules = tuple(dict.fromkeys(m for subtask, m in planned.items() if subtask in merged))
-    return Log(run_id, modules, entry_of(whole, EVENTS), torn=len(whole) != len(raw))
+    entry = entry_of(whole, EVENTS)
+    return Log(run_id, modules, entry, torn=len(whole) != len(raw), components=components)
 
 
 def _fits_of(folder: Path, module: str, part: str) -> TreeFile | None:
@@ -557,7 +583,21 @@ class Scan:
     superseded: int
 
 
-def _row(out: Path, name: str, part: Part | None, *, folder: bool) -> Row:
+def _why_no_part(name: str, left: tuple[NotDrawn, ...]) -> str:
+    """Why the run has no part ``name`` to hold its drawing to: none is there, or it is refused."""
+    refused: dict[str, list[str]] = {}
+    for one in left:
+        if one.part == name:
+            refused.setdefault(one.reason, []).append(one.place)
+    if not refused:
+        return "no merged module of the run holds a part of this name now"
+    said = "; ".join(f"{', '.join(places)}: {why}" for why, places in refused.items())
+    return f"a part of this name is held and cannot be drawn now: {said}"
+
+
+def _row(
+    out: Path, name: str, part: Part | None, left: tuple[NotDrawn, ...] = (), *, folder: bool
+) -> Row:
     if not folder:
         assert part is not None
         why = "the run holds this part and no drawing of it: make it (physgate drawing run)"
@@ -572,10 +612,7 @@ def _row(out: Path, name: str, part: Part | None, *, folder: bool) -> Row:
         return Row(name, "unreadable", str(exc), None, None, digest, release, ())
     drawn = record.geometry_hash
     if part is None:
-        why = (
-            f"the drawing was made from {drawn}, and no merged module of the run holds a part "
-            "of this name now"
-        )
+        why = f"the drawing was made from {drawn}, and {_why_no_part(name, left)}"
         return Row(name, "no part", why, drawn, None, digest, release, ())
     try:
         findings = check_drawing(path, part.record)
@@ -617,7 +654,7 @@ def scan(run_dir: Path, out: Path | None = None) -> Scan:
     index = load_index(where / INDEX)
     parts = {part.name: part for part in held.parts}
     rows = tuple(
-        _row(where, name, parts.get(name), folder=name in folders)
+        _row(where, name, parts.get(name), held.not_drawn, folder=name in folders)
         for name in sorted({*parts, *folders})
     )
     superseded = where / SUPERSEDED

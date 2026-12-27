@@ -475,7 +475,9 @@ def _bundle_drawings(
     written: list[str] = []
     missing: list[str] = []
     where = stale.drawings_folder(run_dir, drawings)
-    for row in stale.scan(run_dir, drawings).rows:
+    found = stale.scan(run_dir, drawings)
+    missing += [f"{DRAWINGS}: no drawing of {one.place}: {one.reason}" for one in found.not_drawn]
+    for row in found.rows:
         if row.state != "current":
             missing.append(f"{DRAWINGS}/{row.part}: left out, its drawing is {row.state}")
             continue
@@ -488,6 +490,68 @@ def _bundle_drawings(
             _copy(path.parent / name, out / DRAWINGS / row.part / name, "a drawing's file")
             written.append(f"{DRAWINGS}/{row.part}/{name}")
     return written, missing
+
+
+def _ignores_case(out: Path) -> bool:
+    """Whether the disk ``out`` goes to reads names that differ only in letter case as one.
+
+    Asked of the nearest folder there with a letter in its name, by its name in the other case;
+    nothing is written. Where no name can be asked, the answer is yes.
+    """
+    real = out.resolve()
+    for place in (real, *real.parents):
+        other = place.name.swapcase()
+        if other != place.name and place.exists():
+            named = place.parent / other
+            return named.exists() and named.samefile(place)
+    return True
+
+
+def _netlists(run_dir: Path, modules: tuple[str, ...], out: Path) -> dict[str, Path]:
+    """Each netlist among the merged modules' exports, by its name; nothing is written yet.
+
+    Raises:
+        RunError: two netlists have one name, or names the disk ``out`` goes to reads as one,
+            and the folder holds one of a name.
+    """
+    integration = run_dir.joinpath(*stale.INTEGRATION)
+    one_case = _ignores_case(out)
+    found: dict[str, Path] = {}
+    holder: dict[str, tuple[str, str]] = {}
+    for module in modules:
+        exports = integration.joinpath(*module.split("/")) / stale.EXPORTS
+        if exports.is_symlink() or not exports.is_dir():
+            continue
+        for name in sorted(e.name for e in os.scandir(exports) if e.name.endswith(_NET)):
+            key = name.casefold() if one_case else name
+            if key in holder:
+                other, there = holder[key]
+                why = (
+                    f"two modules of the run export a netlist named {name}: {there} and {module}"
+                    if other == name
+                    else "two netlists of the run have names that differ only in letter case, and "
+                    f"the disk reads them as one: {other} of {there} and {name} of {module}"
+                )
+                msg = f"{why}; the folder holds one of a name, and nothing was laid out"
+                raise RunError(msg)
+            found[name], holder[key] = exports / name, (name, module)
+    return found
+
+
+def _without_wiring(log: stale.Log, netlists: dict[str, Path]) -> list[str]:
+    """What of the plan's components and their wiring the manual would refuse the folder for."""
+    if log.components is None:
+        return [
+            f"{EVENTS}: the run's log lists no components (the run did not ask which parts a "
+            "person has, or has no decomposition yet), and the manual is assembled per component"
+        ]
+    electrical = [node for node, domain in log.components if domain == "electrical"]
+    if electrical and not netlists:
+        return [
+            f"wiring: the plan has electrical components ({', '.join(electrical)}) and no merged "
+            "module exports a netlist"
+        ]
+    return []
 
 
 def bundle(  # noqa: PLR0913 - each is one named input of the folder
@@ -515,6 +579,7 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
     if refusal is not None:
         raise RunError(refusal)
     held = read_run(run_dir)
+    netlists = _netlists(run_dir, held.log.modules, out)
     missing: list[str] = []
     if held.log.torn:
         missing.append(f"{EVENTS}: its last line is cut mid-write, which the manual refuses")
@@ -523,18 +588,10 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
     drawn, left = _bundle_drawings(run_dir, drawings, out)
     written += drawn
     missing += left
-    integration = run_dir.joinpath(*stale.INTEGRATION)
-    for module in held.log.modules:
-        exports = integration.joinpath(*module.split("/")) / stale.EXPORTS
-        if exports.is_symlink() or not exports.is_dir():
-            continue
-        for name in sorted(e.name for e in os.scandir(exports) if e.name.endswith(_NET)):
-            target = out / "wiring" / name
-            if target.exists():
-                msg = f"two modules of the run export a netlist named {name}"
-                raise RunError(msg)
-            _copy(exports / name, target, "a netlist")
-            written.append(f"wiring/{name}")
+    for name, source in netlists.items():
+        _copy(source, out / "wiring" / name, "a netlist")
+        written.append(f"wiring/{name}")
+    missing += _without_wiring(held.log, netlists)
     for given, name, why in (
         (sheet, "price_sheet.json", "name the price sheet with --sheet"),
         (quantities, "quantities.json", None),
@@ -586,12 +643,14 @@ BUNDLE_DESCRIPTION = (
     "Lay out, in a new folder, what an assembly manual is assembled from: the run's event log, "
     "each current drawing's record, SVG and release file, and every netlist among the run's "
     "merged modules' exports; and, as a person gives them, the price sheet, the quantities and "
-    "the folder of close-outs if there is one. Only reads the run. A stale or unreadable "
-    "drawing is left out and said. No step of a run writes a close-out, and the manual is "
-    "assembled without them: with no --closeouts the folder is still one the manual accepts, "
-    "and the output notes what the manual prints in their place. A release file is copied as "
-    "it is; it releases nothing, the manual asks the run's approval queue. Exit status: 0 "
-    "nothing the manual needs is missing, 1 something is and is named, 2 refused."
+    "the folder of close-outs if there is one. Only reads the run. A stale or unreadable drawing "
+    "is left out and said, and so is each part with no drawing, a plan that lists no components, "
+    "and wiring no module exports for a plan with an electrical one. No step of a run writes a "
+    "close-out, and the manual is assembled without them: with no --closeouts the folder is "
+    "still one the manual accepts, and the output notes what the manual prints in their place. A "
+    "release file is copied as it is; it releases nothing, the manual asks the run's approval "
+    "queue. Exit status: 0 nothing the manual needs is missing, 1 something is and is named, 2 "
+    "refused."
 )
 
 

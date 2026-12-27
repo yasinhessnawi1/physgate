@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from ui_models_rig import PLATE_MODEL, PLATE_STEP, STEP, glb_bytes, stand_in
 
+from physgate.build.drawings.kernel import KernelError
 from physgate.build.models3d import convert
 from physgate.build.models3d.convert import convert_run, convert_step, exit_status, main
 from physgate.build.models3d.glb import GlbError, read_glb
@@ -278,3 +279,34 @@ def test_the_kernel_is_held_to_a_sized_ladder_five_minutes_and_a_memory_limit(
     # The script sizes each rung to the shapes' diagonal and sets the limit where it holds.
     assert "max(float(rung), round(diagonal * relative, 6))" in convert.SCRIPT
     assert "resource.setrlimit(resource.RLIMIT_AS, (memory, memory))" in convert.SCRIPT
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Micro Motor 50-1.step", "motor(1).step", "-motor.step", "m\u00f8tor.step", "motor\n.step"],
+)
+def test_a_step_file_whose_name_the_record_cannot_hold_is_refused_before_the_kernel_runs(
+    tmp_path: Path, name: str
+) -> None:
+    folder = Path(os.path.realpath(tmp_path)) / "kit"
+    folder.mkdir()
+    (folder / name).write_bytes(STEP)
+    calls: list[object] = []
+
+    def kernel(*arguments: object, timeout_s: float) -> object:
+        calls.append((arguments, timeout_s))
+        raise KernelError("the kernel ran")
+
+    line = convert_step(TREE, folder / name, runner=kernel)
+    assert (line.change, line.glb, calls) == ("not made", None, [])
+    assert "is not a plain name" in (line.reason or "")
+    assert "\n" not in (line.reason or "")
+    assert [one.name for one in folder.iterdir()] == [name]
+
+
+def test_a_published_model_with_a_plain_name_is_made_as_it_was(tmp_path: Path) -> None:
+    folder = Path(os.path.realpath(tmp_path)) / "kit"
+    folder.mkdir()
+    (folder / "Micro_Motor.50-1.STEP").write_bytes(STEP)
+    line = convert_step(TREE, folder / "Micro_Motor.50-1.STEP", runner=stand_in())
+    assert (line.change, line.glb) == ("made", "Micro_Motor.50-1.glb")

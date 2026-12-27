@@ -160,7 +160,7 @@
 <text class="cell" data-hole="h1" data-column="v" x="91.000" y="227.000">8</text>
 <text class="cell" data-hole="h1" data-column="depth" x="109.000" y="227.000">through</text>
 <text class="cell" data-hole="h1" data-column="fit" x="177.000" y="227.000">H13 +180/0 um; no mating part</text>
-<text class="cell" data-hole="h1" data-column="position" x="273.000" y="227.000">dia 0.2 cylindrical zone to A; computed, T = H - F</text>
+<text class="cell" data-hole="h1" data-column="position" x="273.000" y="227.000">dia 0.2 cylindrical zone to A; computed, T = H - F, F = 3.8 mm</text>
 <rect class="basic" data-control-frame="h1" x="272.000" y="224.200" width="137.000" height="3.600"/>
 <rect class="basic" data-basic="h1-u" x="72.000" y="224.200" width="5.000" height="3.600"/>
 <rect class="basic" data-basic="h1-v" x="90.000" y="224.200" width="3.500" height="3.600"/>
@@ -170,12 +170,12 @@
 <text class="cell" data-hole="h2" data-column="v" x="91.000" y="231.000">38</text>
 <text class="cell" data-hole="h2" data-column="depth" x="109.000" y="231.000">blind 5 deep from the side opposite A</text>
 <text class="cell" data-hole="h2" data-column="fit" x="177.000" y="231.000">H13 +180/0 um; no mating part</text>
-<text class="cell" data-hole="h2" data-column="position" x="273.000" y="231.000">dia 0.2 cylindrical zone to A; computed, T = H - F</text>
+<text class="cell" data-hole="h2" data-column="position" x="273.000" y="231.000">dia 0.2 cylindrical zone to A; computed, T = H - F, F = 4.8 mm</text>
 <rect class="basic" data-control-frame="h2" x="272.000" y="228.200" width="137.000" height="3.600"/>
 <rect class="basic" data-basic="h2-u" x="72.000" y="228.200" width="5.000" height="3.600"/>
 <rect class="basic" data-basic="h2-v" x="90.000" y="228.200" width="5.000" height="3.600"/>
 <text class="cell" data-hole="h3" data-column="hole" x="17.000" y="235.000">h3</text>
-<text class="cell" data-hole="h3" data-column="diameter" x="27.000" y="235.000">dia 3 measured, none declared</text>
+<text class="cell" data-hole="h3" data-column="diameter" x="27.000" y="235.000">dia 3 (none declared)</text>
 <text class="cell" data-hole="h3" data-column="u" x="73.000" y="235.000">60</text>
 <text class="cell" data-hole="h3" data-column="v" x="91.000" y="235.000">40</text>
 <text class="cell" data-hole="h3" data-column="depth" x="109.000" y="235.000">blind 3 deep from A's side</text>
@@ -187,7 +187,7 @@
 <text class="cell" data-hole="h4" data-column="v" x="91.000" y="239.000">12</text>
 <text class="cell" data-hole="h4" data-column="depth" x="109.000" y="239.000">through</text>
 <text class="cell" data-hole="h4" data-column="fit" x="177.000" y="239.000">H13 +220/0 um; no mating part</text>
-<text class="cell" data-hole="h4" data-column="position" x="273.000" y="239.000">dia 0.2 cylindrical zone to A; computed, T = H - F</text>
+<text class="cell" data-hole="h4" data-column="position" x="273.000" y="239.000">dia 0.2 cylindrical zone to A; computed, T = H - F, F = 6.3 mm</text>
 <rect class="basic" data-control-frame="h4" x="272.000" y="236.200" width="137.000" height="3.600"/>
 <rect class="basic" data-basic="h4-u" x="72.000" y="236.200" width="5.000" height="3.600"/>
 <rect class="basic" data-basic="h4-v" x="90.000" y="236.200" width="5.000" height="3.600"/>
@@ -223,8 +223,9 @@
 <text class="label" x="232.000" y="269.400">projection</text>
 <text class="field" data-field="projection" x="260.000" y="269.400">first angle</text>
 <text class="label" x="232.000" y="273.800">generator</text>
-<text class="field" data-field="generator" x="260.000" y="273.800">physgate drawing 1</text>
+<text class="field" data-field="generator" x="260.000" y="273.800">physgate drawing 2</text>
 <text class="stamp" data-stamp="release" x="232.000" y="278.400">NOT FOR MANUFACTURE</text>
+<text class="note" data-stamp-beside="material" x="276.000" y="278.400">Neither the part's material nor the process it is made by is named on this sheet.</text>
 <text class="note" data-stamp-line="0" x="232.000" y="281.600">Every sheet says so: a sheet cannot know its own release. Released is an approve of this record's bytes in the run's approval</text>
 <text class="note" data-stamp-line="1" x="232.000" y="284.400">queue; the operator's page and the assembly manual show that state beside the sheet. Shown, not measured: no part was made from it.</text>
 </g>

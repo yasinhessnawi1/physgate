@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from drawing_helpers import PLATE_HASH
-from run_helpers import LONGER_HASH, MODULE, FixtureRun, merged, tree_digests
+from run_helpers import LONGER_HASH, MODULE, FixtureRun, merged, planned, tree_digests
 
 from physgate.build.drawings import run as run_module
 from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED, EXIT_STALE
@@ -359,3 +359,28 @@ def test_the_scan_s_help_says_which_hash_is_the_part_s_and_that_a_release_does_n
         "a graph node's geometry_hash is not read",
     ):
         assert words in said, words
+
+
+def test_a_drawing_of_a_name_two_modules_hold_is_said_to_be_of_both_and_not_of_none(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.part("plate", "sha256:" + "4" * 64, module=run.integration / "modules" / "second")
+    run.lines += [planned(9, "s2", "mechanical", "modules/second"), merged(10, "s2")]
+    run.write_log()
+    status, told = _scan(run, capsys)
+    assert status == EXIT_FAILS
+    [row] = [row for row in told["parts"] if row["part"] == "plate"]
+    assert row["state"] == "no part"
+    assert "no merged module" not in row["message"]
+    assert "modules/chassis/plate.result.json, modules/second/plate.result.json" in row["message"]
+    assert "two modules of the run hold a part of this name" in row["message"]
+
+
+def test_a_drawing_whose_part_is_gone_is_still_said_to_be_of_no_module(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (run.module / "plate.result.json").unlink()
+    _, told = _scan(run, capsys)
+    [row] = [row for row in told["parts"] if row["part"] == "plate"]
+    assert row["state"] == "no part"
+    assert "no merged module of the run holds a part of this name now" in row["message"]

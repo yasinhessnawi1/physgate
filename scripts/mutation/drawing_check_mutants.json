@@ -1733,8 +1733,8 @@
   {
     "name": "the_stamp_is_left_off_the_sheet",
     "file": "src/physgate/build/drawings/sheet.py",
-    "old": "    body += _title_block({**fields, \"scale\": layout.shown_as}, stamp=(STAMP, NOTE_V2))\n",
-    "new": "    body += _title_block({**fields, \"scale\": layout.shown_as}, NOTE)\n",
+    "old": "        stamp=(STAMP, NOTE_V2),\n",
+    "new": "        stamp=None,\n",
     "tests": [
       "tests/unit/drawings/test_a_sheet_of_layout_2_shows_the_datum_and_each_hole_from_its_corner_with_its_fit_and_tolerance.py"
     ],

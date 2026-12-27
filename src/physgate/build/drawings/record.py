@@ -56,6 +56,9 @@ DATUM_RULE = "largest planar face"
 #: The generator's name and version, written into every record and every title block.
 GENERATOR = "physgate drawing"
 GENERATOR_VERSION = "1"
+#: The version a drawing of layout 2 is made by now. Version 1 wrote other words on the sheet; a
+#: record it wrote is still drawn, and so checked, with those (:mod:`.sheet`).
+GENERATOR_VERSION_V2 = "2"
 ViewName = Literal["front", "top", "side", "isometric"]
 OverallName = Literal["length_x", "width_y", "height_z"]
 #: The views every drawing holds, in the order they are listed.

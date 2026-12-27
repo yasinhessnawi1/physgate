@@ -208,6 +208,20 @@ def test_a_module_that_commits_a_link_is_not_built(made: Run, found: Found) -> N
     assert "as a link or a submodule" in (line.reason or "")
 
 
+@pytest.mark.parametrize("name", [".gitignore", "src/my file.h", "src/two\nlines.h"])
+def test_a_module_that_commits_a_name_that_is_not_plain_is_refused_by_that_name(
+    made: Run, found: Found, name: str
+) -> None:
+    (made.module / name).write_bytes(b".pio\n")
+    made.commit_all("a name merged")
+    made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": made.commit})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert f"the module commits {name!r}, whose name is not plain" in (line.reason or "")
+    assert "\n" not in (line.reason or "")
+
+
 def test_a_module_merged_again_is_built_from_the_later_commit(made: Run, found: Found) -> None:
     _build(made, found, StandIn())
     earlier = made.commit

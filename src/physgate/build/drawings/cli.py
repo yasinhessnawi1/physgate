@@ -424,7 +424,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
     if left:
         print(f"this part has features this version does not dimension: {'; '.join(left)}")
     for hole in holes:
-        row = hole_row(hole, table, datum)
+        row = hole_row(hole, table, datum, projection.box_mm)
         print("  " + "; ".join(row[column] for column, _head, _at in COLUMNS))
     if holes and not declared:
         print(

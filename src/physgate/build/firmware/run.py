@@ -333,7 +333,7 @@ def committed(run_dir: Path, one: Module) -> dict[str, bytes]:
             msg = f"the module commits {inside} as a link or a submodule: no image is built"
             raise BuildError(msg)
         if any(re.fullmatch(PLAIN, part) is None for part in inside.split("/")):
-            msg = "the module commits a file whose name is not plain: no image is built"
+            msg = f"the module commits {inside!r}, whose name is not plain: no image is built"
             raise BuildError(msg)
         count = int(size)
         total += count

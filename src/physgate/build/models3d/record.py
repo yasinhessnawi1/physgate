@@ -35,7 +35,8 @@ SHOWN = (
 )
 
 #: A file in the same folder: a plain name that starts with a letter, a digit or ``_``.
-PlainName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,255}$")]
+PLAIN_NAME = r"[A-Za-z0-9_][A-Za-z0-9._-]{0,255}"
+PlainName = Annotated[str, StringConstraints(pattern=rf"^{PLAIN_NAME}$")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]
 

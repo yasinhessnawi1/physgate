@@ -402,6 +402,17 @@ def check_line(line: Line, sheet: Sheet, quantity: Count | None) -> LineResult:
     return LineResult(line, entry, missing, found, needed, verdict, border, quantity_by, compared)
 
 
+def counted_by_the_plan(lines: Iterable[Line], quantities: Mapping[str, Count]) -> tuple[str, ...]:
+    """The nodes ``quantities`` names whose quantity the run's plan already states, sorted.
+
+    The plan's count is the run's own record; a person's beside it would be one of two answers,
+    and the check would have to pick. A caller refuses such a statement.
+    """
+    return tuple(
+        sorted(line.node for line in lines if line.quantity is not None and line.node in quantities)
+    )
+
+
 def check_lines(
     lines: Iterable[Line], sheet: Sheet, quantities: Mapping[str, Count]
 ) -> tuple[LineResult, ...]:

@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import sys
 from collections.abc import Callable
@@ -58,6 +59,7 @@ from physgate.build.models3d.record import (
     GLB_SUFFIX,
     KIND,
     MAX_STEP_BYTES,
+    PLAIN_NAME,
     RECORD_SUFFIX,
     SCHEMA,
     SHOWN,
@@ -239,8 +241,8 @@ def fenced(step: Path, within: Path | None = None) -> tuple[Path, str, str]:
 
     Raises:
         ModelError: the file or its folder is a link, it is not a regular file, its folder is
-            not its own real path or not directly in ``within``, or a name to be written is a
-            link or not a file.
+            not its own real path or not directly in ``within``, a name is not one the record
+            can hold, or a name to be written is a link or not a file.
     """
     step = step.absolute()
     folder = step.parent
@@ -257,6 +259,14 @@ def fenced(step: Path, within: Path | None = None) -> tuple[Path, str, str]:
         msg = f"{step.name} is not a file"
         raise ModelError(msg)
     glb, record = _names(step)
+    for name in (step.name, glb, record):
+        if re.fullmatch(PLAIN_NAME, name) is None:
+            msg = (
+                f"{name!r} is not a plain name (letters, digits, '.', '_' and '-', at most 256, "
+                "the first a letter, a digit or '_'), and the model's record holds no other: "
+                "give the STEP file a plain name"
+            )
+            raise ModelError(msg)
     for name in (glb, record):
         target = folder / name
         if os.path.islink(target) or (target.exists() and not target.is_file()):
