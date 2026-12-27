@@ -63,11 +63,11 @@ def _refused(call: Callable[[], object]) -> tuple[str, str]:
     return "", ""
 
 
-def _exposed(made: StandInStore) -> frozenset[str] | str:
+def _exposed(made: StandInStore) -> set[str] | str:
     """The versions the register marks exposed now, or the reason it refuses to say."""
     found: list[frozenset[str]] = []
     reason, _ = _refused(lambda: found.append(exposed_versions(made.store, "control")))
-    return found[0] if found else f"refused: {reason}"
+    return set(found[0]) if found else f"refused: {reason}"
 
 
 def _incident(run_dir: Path, cause: str) -> None:
@@ -217,7 +217,7 @@ def test_a_stream_set_aside_marks_only_the_versions_its_run_names(
         "reportable": False,
     }
     _incident(harness_run(runs, task, made, ended=False, **bare), "stream_quarantined")
-    assert _exposed(made) == frozenset()
+    assert _exposed(made) == set()
 
 
 def test_a_confirmed_read_is_said_as_one_whatever_else_was_set_aside(
@@ -240,7 +240,7 @@ def test_a_held_out_read_among_a_session_s_findings_is_an_exposure_before_its_in
     runs = with_run_root(made, tmp_path / "runs")
     run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
     _findings(run, "trajectory_tampered", "review_material_read")
-    assert _exposed(made) == frozenset(), "another finding marked it"
+    assert _exposed(made) == set(), "another finding marked it"
     _findings(run, "review_material_read", "held_out_read")
     found = exposure_sources(made.store, "control")
     assert found == {made.version: frozenset({"incident"})}, found
@@ -269,7 +269,7 @@ def test_a_run_with_sessions_and_no_event_log_refuses_until_a_person_settles_it(
         )
     )
     assert settled == ("", ""), f"a person cannot settle it: {settled}"
-    assert _exposed(made) == frozenset()
+    assert _exposed(made) == set()
 
 
 @pytest.mark.parametrize("sessions", ["none", "an empty folder"])
@@ -282,7 +282,7 @@ def test_a_run_stopped_before_its_first_line_and_its_first_session_reads_as_it_d
     shutil.rmtree(run / "sessions")
     if sessions == "an empty folder":
         (run / "sessions").mkdir()
-    assert _exposed(made) == frozenset()
+    assert _exposed(made) == set()
 
 
 # ------------------------------------------------------------------- why a check comes too late
