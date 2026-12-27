@@ -366,10 +366,10 @@ def journal_records_after(root: Path, revision: Revision) -> list[JournalLine]:
         CorruptRecordError: a complete line is not one this package could have
             written, given the lines before it.
     """
-    return journal_lines_in(read_journal(root), revision, str(Path(root) / JOURNAL_NAME))
+    return journal_lines_in(read_graph_journal(root), revision, str(Path(root) / JOURNAL_NAME))
 
 
-def read_journal(root: Path) -> bytes:
+def read_graph_journal(root: Path) -> bytes:
     """The journal's bytes as they stand, in one read; empty where there is no journal.
 
     Opened for reading and nothing else, as :func:`journal_records_after` reads it. A caller that

@@ -144,7 +144,7 @@ from physgate.state.store import (
     Store,
     journal_lines_in,
     journal_records_after,
-    read_journal,
+    read_graph_journal,
 )
 from physgate.state.vocabulary import nearest_quantity_names
 from physgate.toolenv.record import ToolEnvironment
@@ -1160,7 +1160,7 @@ class StoreKeeper:
 
     def journal_bytes(self) -> bytes:
         """The canonical journal's bytes, in one read; never opens the store."""
-        return read_journal(self._root)
+        return read_graph_journal(self._root)
 
     def records_in(self, data: bytes, revision: int) -> list[JournalLine]:
         """Every record after ``revision`` in the journal bytes ``data``."""

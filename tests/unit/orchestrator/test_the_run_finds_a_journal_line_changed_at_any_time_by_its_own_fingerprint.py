@@ -53,7 +53,7 @@ from physgate.state.store import (
     Store,
     journal_fingerprint,
     journal_lines_in,
-    read_journal,
+    read_graph_journal,
     require_fingerprint,
 )
 
@@ -68,7 +68,7 @@ class Kept(StoreGraph):
     """The graph port over the real journal's own bytes, as the run's is."""
 
     def journal_bytes(self) -> bytes:
-        return read_journal(self.root)
+        return read_graph_journal(self.root)
 
     def records_in(self, data: bytes, revision: int) -> list[JournalLine]:
         return journal_lines_in(data, revision, str(self.root / JOURNAL_NAME))
