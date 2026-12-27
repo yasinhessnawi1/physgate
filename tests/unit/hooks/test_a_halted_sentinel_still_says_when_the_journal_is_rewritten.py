@@ -29,7 +29,7 @@ from test_the_sentinel_puts_back_what_moved import (
 
 from physgate.hooks import sentinel
 from physgate.hooks.settings import worktree_identity
-from physgate.hooks.state import LOG_NAME
+from physgate.hooks.state import LOG_NAME, append_log
 
 FOUND = "journal changed"
 GREW = "journal append"
@@ -293,7 +293,7 @@ def test_a_check_stopped_as_it_logs_the_finding_has_its_halt_saved(
         HALTS[cause][0](root)
     kept = _journal(root).read_bytes()
     _rewrite(root)
-    write = sentinel.append_log
+    write = append_log
 
     def stopped(config: Any, record: dict[str, Any]) -> None:  # noqa: ANN401
         write(config, record)
