@@ -248,7 +248,11 @@ def remove_own(folder: Path, calls_dir: str = ALTERNATIVES_DIR) -> int:
 
 
 def remove_left_secrets(
-    folder: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR
+    folder: Path,
+    own: frozenset[str] = OWN,
+    calls_dir: str = ALTERNATIVES_DIR,
+    *,
+    count_others: bool = True,
 ) -> int:
     """Remove what a set killed outright left of its calls' credential in ``folder``.
 
@@ -270,7 +274,8 @@ def remove_left_secrets(
     Only a call's ``state`` and ``config`` folders' credential files and its debug logs are
     removed. Returns how many calls' folders could not be cleared. In a folder that holds the
     calls' folder and anything else besides (a file the desktop put there), nothing is removed
-    and no process is stopped, and each call's folder that holds any such file is counted.
+    and no process is stopped, and each call's folder that holds any such file is counted;
+    without ``count_others`` it is passed over, as the guide writer passes it over.
 
     Raises:
         OSError: the folder cannot be listed.
@@ -278,7 +283,7 @@ def remove_left_secrets(
     if folder.is_symlink() or not folder.is_dir():
         return 0
     held = set(os.listdir(folder))
-    if calls_dir not in held:
+    if calls_dir not in held or not (count_others or held <= own):
         return 0
     try:
         lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -305,7 +310,13 @@ def remove_left_secrets(
         os.close(lock)
 
 
-def sweep(root: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_DIR) -> int:
+def sweep(
+    root: Path,
+    own: frozenset[str] = OWN,
+    calls_dir: str = ALTERNATIVES_DIR,
+    *,
+    count_others: bool = True,
+) -> int:
     """Remove what killed sets left of the credential in every set's folder directly in ``root``.
 
     Each folder is judged on its own (:func:`remove_left_secrets`); a link is not followed. A
@@ -319,7 +330,9 @@ def sweep(root: Path, own: frozenset[str] = OWN, calls_dir: str = ALTERNATIVES_D
             inside = sorted(e.path for e in entries if e.is_dir(follow_symlinks=False))
     except FileNotFoundError:
         return 0
-    return sum(remove_left_secrets(Path(one), own, calls_dir) for one in inside)
+    return sum(
+        remove_left_secrets(Path(one), own, calls_dir, count_others=count_others) for one in inside
+    )
 
 
 _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers | None

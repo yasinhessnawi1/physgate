@@ -372,6 +372,8 @@ def test_a_file_error_ends_the_command_as_refused_and_never_with_the_status_of_a
     closed.chmod(0o500)
     try:
         ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST), out=closed / "a-set")
+    except OSError as error:
+        pytest.fail(f"the file error ended the command by itself: {error}")
     finally:
         closed.chmod(0o700)
     assert "Permission denied" in _refused(ran)
@@ -385,7 +387,10 @@ def test_a_disk_that_fails_after_the_calls_ends_as_refused_and_says_what_was_not
 
     monkeypatch.setattr(concepts_cli, "propose", full)
     monkeypatch.setattr(concepts_cli, "remove_own", lambda folder: 1)
-    ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST))
+    try:
+        ran = run_command(tmp_path, monkeypatch, capsys, stream(FIRST))
+    except OSError as error:
+        pytest.fail(f"the file error ended the command by itself: {error}")
     assert "No space left" in _refused(ran)
     assert ran.error["calls_not_cleared"] == "1"
 

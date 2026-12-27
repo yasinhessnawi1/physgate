@@ -1030,8 +1030,8 @@
   {
     "name": "a_credential_in_a_folder_with_more_in_it_is_passed_over",
     "file": "src/physgate/concepts/cli.py",
-    "old": "    if calls_dir not in held:\n",
-    "new": "    if calls_dir not in held or not held <= own:\n",
+    "old": "not (count_others or held <= own)",
+    "new": "not held <= own",
     "tests": [
       "tests/unit/concepts/test_a_set_s_credential_files_are_removed_at_every_end_of_the_command_and_after_a_kill_by_the_next.py"
     ],
