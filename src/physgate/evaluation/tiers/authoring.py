@@ -212,7 +212,9 @@ CONTROL_METRIC_MEANINGS: dict[str, str] = {
     "round to -180 degrees, never below zero; infinite with no gain crossover",
     "settling_time": "of the unit step response, to within 2 % of its final value, any delay "
     "included exactly; a response that does not settle fails every bound on it, and so does "
-    "one whose delay is too short to follow (below about 1/5000 of the bound)",
+    "one whose delay is too short to follow: below about 1/5000 of the bound, and already "
+    "below about 1/1000 when the controller or the plant has a pole far faster than the delay "
+    "(1/400 when it has several). A loop with a delay that cannot be shown stable fails it too",
     "steady_state_error": "of the unit step response, |1 - T(0)|",
     "gain_margin_ratio": "the smallest gain margin over every phase crossover, as a ratio",
     "gain_margin_db": "the same gain margin in dB",
