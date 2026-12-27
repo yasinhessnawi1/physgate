@@ -705,15 +705,13 @@ def _two_limits(
     return False
 
 
-def _says_the_limit(
-    said: str, clause: int, at: int, start: int, bound: str, ended: bool, after: str
-) -> bool:
+def _says_the_limit(said: str, clause: int, at: int, start: int, bound: str, after: str) -> bool:
     """Whether a phrase that stands behind its figure, or ``not exceed``, sets just that limit.
 
     ``at`` is where the words that bound the figure at ``start`` begin and ``after`` the text
-    behind the figure and its bound. ``about 5 A or less``, ``5 A or less often``, ``need not
-    exceed 5 A``, ``not exceed 5 A by much`` and a question do not. The other phrases of the table
-    are not held to this, and are read as they were.
+    behind the figure and its bound. ``about 5 A or less``, ``need not exceed 5 A``, ``not exceed
+    5 A by much`` and a question do not. The other phrases of the table are not held to this, and
+    are read as they were.
     """
     behind = bound in _BEHIND_ITS_FIGURE
     if not behind and bound != "not exceed":
@@ -721,7 +719,7 @@ def _says_the_limit(
     ahead = said[clause:at]
     if _NO_LIMIT.search(ahead):
         return False
-    if behind and (not ended or _ABOUT_IT.search(ahead[-_MORE_ROOM:])):
+    if behind and _ABOUT_IT.search(ahead[-_MORE_ROOM:]):
         return False
     if not behind and _BY_HOW_MUCH.match(_of_the_last(after)):
         return False
@@ -786,7 +784,7 @@ def _one(
     if typed and _two_limits(said, clause, start, after, beside, clause > sentence):
         clear = False
 
-    taken, ended = 0, False
+    taken = 0
     later: list[str] = []
     behind = _BEHIND.match(after)
     if behind is not None and not (follows and not after[behind.end() :].strip(" :(")):
@@ -815,7 +813,7 @@ def _one(
     bound = " ".join(parts + later)
     whole = whole or _COMPARISON.search(bound) is None
     whole = whole and _SOFTENED.search(said, at, start) is None
-    whole = whole and _says_the_limit(said, clause, at, start, bound, ended, after[taken:])
+    whole = whole and _says_the_limit(said, clause, at, start, bound, after[taken:])
     row = limit(bound.removesuffix("±").rstrip())
     if whole and row:
         if clause > sentence and _CLAUSE_END.search(before) is None:

@@ -104,6 +104,7 @@ ASKED = [
     ("0 200 ± 50 mm", "200 ± 50 mm", "with its digits set apart"),
     ("pin 3 100 ± 5 mm", "3100 ± 5 mm", "with its digits set apart"),
     ("12,5 or so ± 0.5 mm", "12.5 ± 0.5 mm", "with a comma"),
+    ("12,5 omtrent ± 0.5 mm", "12.5 ± 0.5 mm", "with a comma"),
     ("12,5 ± 0.5", "12.5 ± 0.5 (dimensionless)", "with a comma"),
 ]
 

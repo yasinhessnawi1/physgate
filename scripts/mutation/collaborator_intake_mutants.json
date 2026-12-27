@@ -3677,22 +3677,8 @@
   {
     "name": "about_before_a_figure_with_or_less_is_passed_over",
     "file": "src/physgate/briefs/wording.py",
-    "old": "(not ended or _ABOUT_IT.search(ahead[-_MORE_ROOM:]))",
-    "new": "not ended",
-    "tests": [
-      "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
-      "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
-    ],
-    "data": [],
-    "paths": [
-      "briefs"
-    ]
-  },
-  {
-    "name": "or_less_often_is_a_limit",
-    "file": "src/physgate/briefs/wording.py",
-    "old": "(not ended or _ABOUT_IT.search(ahead[-_MORE_ROOM:]))",
-    "new": "_ABOUT_IT.search(ahead[-_MORE_ROOM:])",
+    "old": "    if behind and _ABOUT_IT.search(ahead[-_MORE_ROOM:]):",
+    "new": "    if behind and not ahead and _ABOUT_IT.search(ahead):",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
