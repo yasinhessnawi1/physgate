@@ -1016,9 +1016,12 @@ def _run_findings(
     """The exposures a run's own records hold: its log's, or its round journal's where it has none.
 
     A held-out read is an incident; or, in a run stopped between the line of a session's findings
-    and their incidents, that line, read only where no such incident is there, so that a run
-    resumed since is not counted twice. A stream set aside unscanned shows nothing either way: it
-    is a finding of unknown extent, only where no read is known, for the versions the run names.
+    and their incidents, that line, read only where neither such an incident nor the journal says
+    so. One reading gives one finding for the two; a register that was written in between, before
+    the run was resumed, holds a line for each, both on the same versions. The journal is read
+    before that line is trusted: one that cannot be read refuses, whatever the line names. A
+    stream set aside unscanned shows nothing either way: it is a finding of unknown extent, only
+    where no read is known, for the versions the run names.
 
     Raises:
         ExposureError: a record of the run cannot be read; or it holds session directories and no
@@ -1044,7 +1047,7 @@ def _run_findings(
         return _digest(f"incident\0{run}\0{seq}".encode())
 
     read = [event for event in events if _named_in(event, "held_out_read")]
-    found = [event for event in read if isinstance(event, Incident)] or read
+    found = [event for event in read if isinstance(event, Incident)]
     if found:
         return [Finding(incident(event.seq), "incident", marked) for event in found]
     # Started, and killed before its opening's incident: the journal's end line holds it alone.
@@ -1056,6 +1059,9 @@ def _run_findings(
         sessions = ()
     if sessions:
         return [Finding(_review_key(run, session), "incident", marked) for session in sessions]
+    # Stopped before its incidents: only the line of the session's findings says so.
+    if read:
+        return [Finding(incident(event.seq), "incident", marked) for event in read]
     # Nobody looked at a stream that was gone. The versions the run names and no other: one that
     # names no protected tier of this role had none of its tasks to show.
     named = _named_exactly(config.held_out_sha256, known)

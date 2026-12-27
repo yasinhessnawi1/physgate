@@ -40,6 +40,7 @@ from physgate.evaluation.tiers.exposure import (
     ExposureError,
     exposed_versions,
     exposure_sources,
+    found_exposures,
     mark_exposed,
     record_scan,
     register_lines,
@@ -246,6 +247,36 @@ def test_a_held_out_read_among_a_session_s_findings_is_an_exposure_before_its_in
     assert found == {made.version: frozenset({"incident"})}, found
 
 
+def test_a_run_whose_journal_does_not_read_refuses_though_its_findings_name_a_read(
+    tmp_path: Path, made: StandInStore
+) -> None:
+    # The journal may hold a review's exposure too, so what cannot be read of it is never passed
+    # over for a finding that is there; settled by a person, the finding still marks the version.
+    runs = with_run_root(made, tmp_path / "runs")
+    run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
+    _findings(run, "held_out_read", "trajectory_tampered")
+    (run / "decomposition").mkdir(exist_ok=True)
+    (run / "decomposition" / "rounds.jsonl").write_text("not a line of the journal\n")
+    assert _exposed(made) == "refused: register_unreadable"
+    settle_directory(made.store, "control", run, by="a person", reason="its journal was cut")
+    assert _exposed(made) == {made.version}
+
+
+@pytest.mark.parametrize(
+    ("cause", "source"),
+    [("held_out_read", "incident"), ("stream_quarantined", "raw_record_unchecked")],
+)
+def test_a_finding_whose_incident_was_written_since_is_one_exposure(
+    tmp_path: Path, made: StandInStore, cause: str, source: str
+) -> None:
+    runs = with_run_root(made, tmp_path / "runs")
+    run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
+    _findings(run, cause, "trajectory_tampered")
+    _incident(run, cause)
+    found = found_exposures(made.store, "control")
+    assert [(f.source, f.versions) for f in found] == [(source, frozenset({made.version}))], found
+
+
 # ------------------------------------------------------------------ sessions and no event log
 
 
@@ -270,6 +301,17 @@ def test_a_run_with_sessions_and_no_event_log_refuses_until_a_person_settles_it(
     )
     assert settled == ("", ""), f"a person cannot settle it: {settled}"
     assert _exposed(made) == set()
+
+
+def test_a_sessions_place_that_cannot_be_listed_is_taken_to_hold_a_session(
+    tmp_path: Path, made: StandInStore
+) -> None:
+    runs = with_run_root(made, tmp_path / "runs")
+    run = harness_run(runs, made.tasks["visible"][1], made, ended=False)
+    (run / "events.jsonl").unlink()
+    shutil.rmtree(run / "sessions")
+    (run / "sessions").write_text("no directory\n")
+    assert _exposed(made) == "refused: register_unreadable"
 
 
 @pytest.mark.parametrize("sessions", ["none", "an empty folder"])
