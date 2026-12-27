@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from physgate.evaluation.per_role.answer import power_unit
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.tiers.task import Task, parse_task
 
 
@@ -96,7 +97,7 @@ def control_task(
         "inputs": inputs,
         "answer": {"path": "answer.json", "form": "lti_tf"},
         "specs": specs,
-        "scorer": {"id": "control", "version": "1.1.0"},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION},
     }
     return parse_task(json.dumps(task).encode())
 

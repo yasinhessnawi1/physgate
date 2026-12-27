@@ -15,6 +15,7 @@ import pytest
 from scripted_endpoint import DUMMY_KEY, Script, serving, text, tool
 
 from physgate.evaluation.per_role.arms.raw import RawSetup, run_raw
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.tiers.task import parse_task
 from physgate.hooks.settings import CONFIG_NAME, PROFILE_TOOLS
 from physgate.orchestrator.credentials import Credential
@@ -67,7 +68,7 @@ def _task() -> object:
                 "composes": ["y"],
             },
         ],
-        "scorer": {"id": "control", "version": "1.1.0"},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION},
     }
     return parse_task(json.dumps(task).encode())
 

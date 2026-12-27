@@ -27,6 +27,7 @@ import numpy as np
 import pytest
 
 from physgate.cli import main
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.per_role.scorers.control import score
 from physgate.evaluation.tiers.manifest import practice_refusal, read_version
 from physgate.evaluation.tiers.practice import SEED, build_practice_store, write_practice_task
@@ -45,7 +46,8 @@ NUMBER = re.compile(r"(?<![A-Za-z_^\d.])[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\
 LINEAR = {"settling_time", "overshoot", "steady_state_error", "phase_margin", "max_real_pole"}
 LINEAR_WITH_EFFORT = LINEAR | {"actuator_peak"}
 #: Digests of the bare kind's six tasks and of its provenance, taken on the code before the shaped
-#: kind was added.
+#: kind was added, when a task named version 1.1.0 of the scorer: the one thing in them that has
+#: changed since, so it is put back before they are compared.
 BARE_TASKS_SHA256 = "da202553d9bd71b79e62bdc958c90baa81908d90ac4b0c5eb04588ed6b6ce5eb"
 BARE_PROVENANCE_SHA256 = "197852de38aa8a3dcb5e17310a65e59e16fed1faf7b7b4a1edee7f507e1524b7"
 
@@ -247,7 +249,12 @@ def test_the_bare_kind_is_the_default_and_writes_the_bytes_it_wrote_before(
     for n in range(6):
         directory = write_practice_task(pool, n)
         for f in sorted(p for p in directory.rglob("*") if p.is_file()):
-            digest.update(str(f.relative_to(pool)).encode() + b"\0" + f.read_bytes() + b"\0")
+            raw = f.read_bytes()
+            if f.name == "task.json":
+                named = f'"version":"{CONTROL_SCORER_VERSION}"'.encode()
+                assert raw.count(named) == 1
+                raw = raw.replace(named, b'"version":"1.1.0"')
+            digest.update(str(f.relative_to(pool)).encode() + b"\0" + raw + b"\0")
     assert digest.hexdigest() == BARE_TASKS_SHA256
     manifest = build_practice_store(tmp_path / "store", implementer_model="m")
     assert manifest.provenance_sha256 == BARE_PROVENANCE_SHA256

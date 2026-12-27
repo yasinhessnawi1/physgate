@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
+
 
 def own_task(**changes: Any) -> dict[str, Any]:
     """A valid visible own control task composing two requirements."""
@@ -40,7 +42,7 @@ def own_task(**changes: Any) -> dict[str, Any]:
                 "composes": ["recover_tilt", "respect_actuator"],
             },
         ],
-        "scorer": {"id": "control", "version": "1.1.0", "params": []},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION, "params": []},
     }
     task.update(copy.deepcopy(changes))
     return task

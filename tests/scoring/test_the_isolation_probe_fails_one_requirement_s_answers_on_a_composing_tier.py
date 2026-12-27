@@ -27,6 +27,7 @@ from control_fixtures import controller, poly
 
 from physgate.cli import main
 from physgate.evaluation.per_role import synthesise
+from physgate.evaluation.per_role.metrics import CONTROL_SCORER_VERSION
 from physgate.evaluation.per_role.scorers.control import score
 from physgate.evaluation.tiers.store import withheld_root, write_version
 from physgate.evaluation.tiers.task import Task, canonical_json, parse_task
@@ -64,7 +65,7 @@ def _composing(i: int) -> dict[str, Any]:
                 "composes": ["respect_actuator"],
             },
         ],
-        "scorer": {"id": "control", "version": "1.1.0"},
+        "scorer": {"id": "control", "version": CONTROL_SCORER_VERSION},
     }
 
 

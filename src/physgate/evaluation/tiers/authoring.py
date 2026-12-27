@@ -145,7 +145,9 @@ The loop is unity negative feedback around C(s) * G(s), driven by a unit step re
 The metrics the scorer computes on it, each with the unit every bound on it is written in:
 {metrics}
   - actuator_peak, in the unit of actuator_limit: the largest magnitude of the controller's
-    output while the loop answers the reference step, over the settling_time horizon;
+    output while the loop answers the reference step, over the settling_time horizon. The
+    scorer follows the loop's fastest poles, so a kick that even time samples step over
+    still counts, and an output too fast to follow fails;
 Every task bounds settling_time: the scorer simulates for twenty times its upper bound.
 
 The answer, a controller C(s) = K * N(s) / D(s), is the file {answer}:
@@ -206,9 +208,13 @@ CONTROL_METRIC_MEANINGS: dict[str, str] = {
     "max_real_pole": "the largest real part of a closed-loop pole; the loop is stable when "
     "it is below 0",
     "phase_margin": "the smallest phase margin over every gain crossover, any delay "
-    "included exactly; infinite with no gain crossover",
-    "settling_time": "of the unit step response, to within 2 % of its final value; a "
-    "response that does not settle fails every bound on it",
+    "included exactly; for a loop that is stable when closed, the smallest turn either way "
+    "round to -180 degrees, never below zero; infinite with no gain crossover",
+    "settling_time": "of the unit step response, to within 2 % of its final value, any delay "
+    "included exactly; a response that does not settle fails every bound on it, and so does "
+    "one whose delay is too short to follow: below about 1/5000 of the bound, and already "
+    "below about 1/1000 when the controller or the plant has a pole far faster than the delay "
+    "(1/400 when it has several). A loop with a delay that cannot be shown stable fails it too",
     "steady_state_error": "of the unit step response, |1 - T(0)|",
     "gain_margin_ratio": "the smallest gain margin over every phase crossover, as a ratio",
     "gain_margin_db": "the same gain margin in dB",
@@ -226,12 +232,16 @@ def entry_refusal(task: Task) -> str | None:
     The split and the pool hold every task to this one check, so nothing enters the pool
     that would stop a later split: a task is written as a visible one (``tier_not_visible``;
     the schema makes a visible task one of our own), and carries no canary, which is given at
-    the split and only there (``carries_canary``).
+    the split and only there (``carries_canary``). A control task names the scorer's version of
+    today (``scorer_version_not_current``): the version before is still held for the tasks written
+    for it, and what it misses is no way into a new tier.
     """
     if task.tier != "visible":
         return "tier_not_visible"
     if task.canary is not None:
         return "carries_canary"
+    if task.scorer.id == "control" and task.scorer.version != CONTROL_SCORER_VERSION:
+        return "scorer_version_not_current"
     return None
 
 
