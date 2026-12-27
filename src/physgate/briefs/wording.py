@@ -1,0 +1,416 @@
+"""How a figure is written: the whole of its number, and the words that bound or turn it.
+
+:mod:`physgate.briefs.check` holds a figure of a brief to a figure of the person's. That is only
+as good as the reading of both, so both are read here, by one set of rules.
+
+**A number is read whole or not at all** (:data:`NUMBER`). A sign, a decimal point and digits are
+a plain number (:func:`plain_number`). Every other way to write one is found whole too, so that no
+part of it is taken for a number of its own, and is no plain number: a comma (``0,5``, ``1,500``),
+thousands set apart by a space, an apostrophe or an underscore (``1 200``), a power of ten
+(``5e3``, ``5 × 10³``), a leading point (``.9``), a fraction (``1/2``, ``½``), several points
+(``1.1.2``) and a number with its size in words (``2 thousand``). :func:`refused_number` says how
+those that can be mistaken for another number are written instead.
+
+**The words around a figure** (:func:`wordings`). A bound is compared by its words and is never
+translated, so a wording this module does not know can only refuse. The words are plain English
+and plain Norwegian: before the figure (``not more than``, ``below``, ``maximum``, ``ikke mer
+enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and ``≥``), after it (``or
+less``, ``minimum``, ``eller mer``), and in the figure's clause (``the maximum current is``). A
+negation is part of the bound it reaches, however many words stand between: ``must not draw more
+than`` and ``not more than`` are one bound, and ``more than`` is another. The two ends of a range
+are marked as its ends. Where the words can be read in two ways the figure's wording is not clear
+(:attr:`Wording.clear`), and nothing is guessed: a negation in an earlier part of the sentence
+that may or may not reach the bound, two negations, ``rather than``, ``more than 5 A is not
+allowed``, a dash that may be a minus.
+
+**What it cannot see.** A wording outside these lists ("it tops out at 5 A") is read as no bound,
+and so is one in another sentence than its figure. A word that says the figure is only about
+right ("about", "roughly") is no bound.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from typing import NamedTuple
+
+# --------------------------------------------------------------------------------- the number
+
+#: What may stand between groups of three digits: a space of any width, an apostrophe, ``_``.
+_APART = "[ \u00a0\u2009\u202f'\u2019_]"
+_POINTS = r"\d+(?:[.,]\d+)*"
+_GROUPS = rf"\d{{1,3}}(?:{_APART}\d{{3}})+(?!\d)(?:[.,]\d+)?"
+_SUPERSCRIPT = "[\u207a\u207b]?[\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+"
+_TO_A_POWER = rf"(?:\s?(?:\^|\*\*)\s?\(?[+\u2212-]?\d+\)?|{_SUPERSCRIPT})"
+_VULGAR = "[\u00bc-\u00be\u2150-\u215e]"
+_SIZES = (
+    r"hundreds?|thousands?|millions?|billions?|dozens?|"
+    r"hundre|tusen|million(?:er)?|milliard(?:er)?|dusin"
+)
+#: A minus is the number's own only where nothing it could join to the number stands before it:
+#: not in ``10-20``, ``5 V-12 V``, ``LM-35`` or ``+/-5``.
+_SIGN = "(?<![\\w.\u00b0%)\\]\u00b2\u00b3/+\u2212-])[+\u2212-]"
+#: A number as written, whole. It begins where no letter, digit or point stands before it.
+NUMBER = (
+    rf"(?:{_SIGN})?(?:(?<![\w.])|(?<=\.\.)|(?<=[+\u2212-]))(?:"
+    # The power of a unit (``m**2``) is no number with a power of its own.
+    r"(?<=[*^])\d+(?:\.\d+)?"
+    rf"|(?:\d+\s)?\d+(?:[.,]\d+)?(?:/\d+(?:[.,]\d+)?)+"
+    rf"|(?:\d+\s?)?{_VULGAR}"
+    rf"|(?:{_GROUPS}|{_POINTS}|(?<!\d)\.\d+|(?<!\S),\d+)"
+    rf"(?:[eE][+\u2212-]?\d+(?!\w)|\s?[x\u00d7*\u00b7\u22c5]\s?10{_TO_A_POWER}|{_TO_A_POWER})?"
+    rf")(?:\s(?:{_SIZES})\b)?"
+)
+_PLAIN = re.compile(r"-?\d+(?:\.\d+)?")
+_WITH_A_COMMA = re.compile(r"\d,\d|(?<!\d),\d")
+_IN_GROUPS = re.compile(rf"\d{_APART}\d")
+_WITH_A_POWER = re.compile(rf"\d[eE][+\u2212-]?\d|{_TO_A_POWER}")
+_SIZED = re.compile(rf"\s(?:{_SIZES})")
+
+
+def number_text(written: str) -> str:
+    """``written``, a match of :data:`NUMBER`, with a plus left out and one sign for a minus."""
+    return written.removeprefix("+").replace("\u2212", "-")
+
+
+def plain_number(number: str) -> bool:
+    """Whether ``number`` is a sign, digits and at most one decimal point, and nothing else."""
+    return _PLAIN.fullmatch(number) is not None
+
+
+def refused_number(number: str) -> str | None:
+    """How ``number`` is written instead, where it can be mistaken for another; else ``None``.
+
+    A fraction, a version of several points and a number with its size in words are not refused:
+    each is found whole and compared whole, and none is taken for a figure with a unit.
+    """
+    if plain_number(number) or "/" in number or re.search(_VULGAR, number) or _SIZED.search(number):
+        return None
+    if _WITH_A_COMMA.search(number):
+        return "with a comma: write a decimal as 0.5 and a thousand as 1500"
+    if _IN_GROUPS.search(number):
+        return "with its digits set apart: write 1200"
+    if _WITH_A_POWER.search(number):
+        return "as a power: write the digits out, as 5000"
+    if number.lstrip("-").startswith("."):
+        return "with nothing before its point: write 0.9"
+    return None
+
+
+# ------------------------------------------------------------------- the words around a figure
+
+#: The bounds that stood alone before a figure from the first version of the check: compared
+#: with each other exactly as they were, so that none is taken for another.
+_FIRST = (
+    r"at least|at most|not exceed|no more than|no less than|more than|less than|greater than|"
+    r"within|up to"
+)
+_FIRST_BESIDE = re.compile(rf"\b(?P<bound>{_FIRST})\s+\(?\s*[±+−-]?\Z", re.I)
+#: How far before a figure such a bound is looked for: the longest one and room, in characters.
+_ROOM = 32
+#: And how far one is with the words that may stand between it and the figure.
+_MORE_ROOM = 120
+#: Words that may stand between a bound and its figure and change neither.
+_FILL = (
+    r"(?:(?:about|around|approximately|approx|roughly|some|exactly|say|only|just|circa|ca|"
+    r"omtrent|rundt|cirka|the|a|an|en|et|of|på)\b[\s:=(]*){0,3}"
+)
+_COMPARED = r"\w{1,24}\s+(?:than|enn)"
+_BESIDE = re.compile(
+    rf"(?:(?<!\w)(?P<bound>{_COMPARED}|max(?:imum|imal|imally)?|maks(?:imum|imalt|imal)?|"
+    r"min(?:imum|imalt|imal)?|minst|høyst|tops|above|below|beneath|under|over|beyond|inside|"
+    r"outside|innenfor|utenfor|innen|inntil|opptil|opp\s+til|ned\s+til|down\s+to|"
+    r"exceed(?:s|ing)?|surpass(?:es|ing)?|overstige[rs]?|overskride[rs]?)(?!\w)|"
+    rf"(?P<sign><=|=<|>=|=>|[≤≥<>]))[\s:=(]*{_FILL}[±+−-]?\Z",
+    re.I,
+)
+#: Words of a figure's clause that say which end it is, wherever in the clause they stand.
+_IN_THE_CLAUSE = re.compile(
+    rf"(?<!\w)(?:(?P<first>{_FIRST})|"
+    rf"(?P<word>{_COMPARED}|(?:upper|lower|øvre|nedre)\s+\w{{0,20}}(?:limit|bound|grense)\w{{0,8}}|"
+    r"at\s+the\s+(?:very\s+)?(?:most|least)|at\s+very\s+(?:most|least)|the\s+(?:most|least)|"
+    r"max|maximum|maximal\w{0,4}|maxes|maks\w{0,20}|minim\w{0,8}|minst\w{0,12}|høyst|"
+    r"høyeste?|laveste?|største?|highest|lowest|largest|smallest|biggest|greatest|"
+    r"limit\w{0,4}|\w{0,16}grense\w{0,4}|begrens\w{0,6}|caps?|capped|ceiling|threshold|"
+    r"terskel\w{0,6}|tops|exceed\w{0,4}|surpass\w{0,4}|overstig\w{0,3}|overskrid\w{0,3}|"
+    r"overskred\w{0,3}|opptil|inntil|above|below|beneath|beyond))(?!\w)",
+    re.I,
+)
+#: A bound written after its figure, unless it is the bound of the next one.
+_BEHIND = re.compile(
+    r"(?P<lead>[\s,(]*)(?P<bound>(?:or|and|eller|og|and/or|og/eller)\s+(?:more|less|fewer|above|"
+    r"below|over|under|up|upwards?|down|downwards?|higher|lower|greater|larger|smaller|longer|"
+    r"shorter|beyond|mer|mindre|flere|færre|høyere|lavere|større|lenger|lengre|kortere|oppover|"
+    r"nedover|opp|ned)|at\s+(?:the\s+)?(?:very\s+)?(?:most|least)|max(?:imum|imal)?|"
+    r"maks(?:imum|imalt|imal)?|min(?:imum|imalt|imal)?|minst|høyst|tops|"
+    r"(?:(?:and|but|og|men)\s+)?(?:no|not|never|ikke|aldri)\s+(?:any\s+)?(?:more|less|mer|"
+    r"mindre|over|under|above|below|higher|lower|høyere|lavere)|\+)(?!\w)"
+    r"(?!\s+(?:than|enn|to|til)\b)\.?",
+    re.I,
+)
+#: What follows a bound that belongs to the figure before it and to no thing named after it.
+_ENDED = re.compile(
+    r"\s*(?:\Z|[.,;:!?)\]\"\u201d\u00bb-]|(?:from|at|on|in|for|when|if|while|with|to|by|of|and|or|"
+    r"but|fra|ved|på|i|når|hvis|mens|med|til|av|og|eller|men)\b)",
+    re.I,
+)
+_NEGATION = re.compile(
+    r"(?<!\w)(?:not|never|cannot|without|neither|nor|none|nothing|nobody|\w{1,8}n['\u2019]t|"
+    r"dont|doesnt|didnt|mustnt|shouldnt|cant|wont|isnt|arent|no(?!\s+(?:more|less)\s+than\b)|"
+    r"ikke|ikkje|aldri|uten|utan|ingen|inga|intet|verken|hverken)(?!\w)",
+    re.I,
+)
+#: Words that turn what follows them in a way no rule here reads.
+_TURNS = re.compile(
+    r"(?<!\w)(?:avoid\w*|prevent\w*|forbid\w*|forbidden|prohibit\w*|refus\w*|unless|except\w*|"
+    r"instead\s+of|(?:rather|other|else|different)\s+than|hardly|barely|scarcely|unngå\w*|hindre\w*|"
+    r"forby\w*|forbudt|unntatt|bortsett|istedenfor|i\s+stedet|(?:heller|annet|andre|"
+    r"annen|annerledes)\s+enn|neppe|knapt)(?!\w)",
+    re.I,
+)
+_NOT_ALLOWED = re.compile(
+    r"(?<!\w)(?:too\s+\w+|unacceptable|forbidden|prohibited|unsafe|for\s+(?:mye|lite|høyt?|lavt?|stor|"
+    r"stort|tungt?)|forbudt|uakseptabelt?|farlig|"
+    r"below\s+(?:zero|freezing)|under\s+(?:zero|null)|kuldegrader|minusgrader)(?!\w)",
+    re.I,
+)
+_VERB = (
+    r"is|are|was|were|be|must|shall|should|will|would|can|may|has|have|does|do|"
+    r"er|var|må|skal|bør|kan|vil|har|være|blir"
+)
+_BEGINS_WITH_A_VERB = re.compile(rf"\s*(?:{_VERB}|as|som)\b", re.I)
+_HAS_A_VERB = re.compile(rf"(?<!\w)(?:{_VERB})(?!\w)", re.I)
+_SPEAKS_OF_IT = re.compile(
+    r"[\s,(]*(?:(?:and|but|og|men)\s+)?(?:that|this|which|it|det|dette|den|som)"
+    r"(?:['\u2019]s|\s+(?:is|er|must\s+be|would\s+be|må\s+være|blir))\b",
+    re.I,
+)
+#: A subject or a verb of its own, which begins a statement an earlier negation is not part of.
+_NEW_STATEMENT = re.compile(
+    r"(?<!\w)(?:it|its|he|she|they|we|i|you|the|this|must|shall|should|will|can|may|has|have|is|"
+    r"are|den|det|de|vi|jeg|må|skal|bør|kan|vil|har|er)(?!\w)",
+    re.I,
+)
+_JOINS = r"and|but|when|if|while|because|so|og|men|når|hvis|mens|fordi|så"
+#: Joining words an earlier negation is carried over: ``not a lamp that draws more than``.
+_CARRIES = r"or|nor|that|which|where|eller|som|der"
+_PART = re.compile(
+    rf"(?P<soft>[,;:]|(?<!\w)(?:{_JOINS})(?!\w))|(?P<carries>(?<!\w)(?:{_CARRIES})(?!\w))", re.I
+)
+_CLAUSE_END = re.compile(rf",|\((?![^()]*\))|(?<!\w)(?:{_JOINS}|which|or|eller|som)(?!\w)", re.I)
+_SENTENCE_END = re.compile(r"[.;!?]+[\"\u201d\u00bb)]*(?=\s|\Z)")
+#: The point of a shortened word, which ends no sentence.
+_SHORTENED = re.compile(r"(?<!\w)(max|maks|min|ca|approx|appr|incl|inkl|nr|no)\.", re.I)
+_DASH = "-\u2212\u2010-\u2015"
+_PERHAPS_MINUS = re.compile(
+    rf"(?:(?:\A|[\s(])[{_DASH}]\s?|(?<!\w)(?:minus|negative|negativt?)\s+)\(?\Z", re.I
+)
+_RANGE = re.compile(
+    rf"\s*(?!(?:up|down|opp|ned)\b)[^\s\d,;]{{0,12}}?\s*(?:[{_DASH}]|to|til|\.\.+|\u2026)\s*", re.I
+)
+_BETWEEN = re.compile(r"(?<!\w)(?:between|mellom)(?!\w)[^,;]*\Z", re.I)
+_AND = re.compile(r"\s*(?:and|og)\s*", re.I)
+_EITHER_SIDE = re.compile(r"(?:±|\+/[-\u2212]|\+[-\u2212]|(?<!\w)pluss?[\s/-]minus)\s*\(?\Z", re.I)
+#: Bounds that begin a statement of their own right after a comma: ``not loud, at most 5 W``. Any
+#: other there may go on with what was negated: ``must not draw, when cold, more than 5 A``.
+_STANDS_ALONE = re.compile(r"at (?:most|least)|no (?:more|less) than|within|up to|m(?:ax|in)imum")
+#: How far back a negation is looked for, in characters: more than any one statement is long, and
+#: a bound on the work a long line makes.
+_REACH = 400
+#: Bounds this module reads that are one bound in two spellings or two languages.
+_ONE_BOUND = (
+    (re.compile(r"max(?:imum|imal|imally|es)?|maks(?:imum|imal[te]?)?|høyst|<=|=<|≤"), "maximum"),
+    (re.compile(r"min(?:imum|imalt?|imale)?|minst|>=|=>|≥"), "minimum"),
+    (re.compile(r"below|under|<"), "below"),
+    (re.compile(r"above|over|>"), "above"),
+    # Marked, so that "never exceed" is not taken for "not exceed", one of the first bounds.
+    (re.compile(r"exceed(?:s|ing|ed)?"), "exceed …"),
+)  # fmt: skip
+
+
+class Wording(NamedTuple):
+    """The words around one figure, read.
+
+    ``bound`` is every word that bounds or turns it, in one form, and empty where there is none;
+    ``beside`` whether a bound stands right before or right after it; ``clear`` whether the words
+    can be read in one way only.
+    """
+
+    bound: str
+    beside: bool
+    clear: bool
+
+
+def _said(bound: str) -> str:
+    """A bound's words in small letters, one space between them, in the spelling compared."""
+    words = " ".join(bound.casefold().split())
+    return next((one for pattern, one in _ONE_BOUND if pattern.fullmatch(words)), words)
+
+
+def bound_before(said: str, start: int) -> str:
+    """The one of the first bounds that stands right before the figure at ``start``, or nothing."""
+    found = _FIRST_BESIDE.search(said, max(0, start - _ROOM), start)
+    return "" if found is None else _said(found["bound"])
+
+
+def _loose(text: str) -> list[str]:
+    """The words of ``text`` that say which end a figure is, but stand not right beside it.
+
+    One of the first bounds is marked with an ellipsis: ``at most about`` is not ``at most``.
+    """
+    found = []
+    for match in _IN_THE_CLAUSE.finditer(text):
+        first = match["first"]
+        found.append(" ".join(first.casefold().split()) + " …" if first else _said(match["word"]))
+    return found
+
+
+def _of_the_figure(before: str) -> str:
+    """The end of ``before``, the words since the last figure, that speaks of the next figure.
+
+    What stands before the last comma or joining word is left out, unless what follows it only
+    goes on with it: ``the maximum current, measured cold, is``, ``the maximum is, say,``.
+    """
+    ends = list(_CLAUSE_END.finditer(before))
+    if not ends:
+        return before
+    last = ends[-1]
+    rest = before[last.end() :]
+    alone = re.fullmatch(rf"[\s:=(]*{_FILL}", rest, re.I) is not None
+    if last.group() in ",(" and (alone or _BEGINS_WITH_A_VERB.match(rest)):
+        return before
+    return rest
+
+
+def _of_the_last(after: str) -> str:
+    """The start of ``after`` that still speaks of the figure before it."""
+    ended = _CLAUSE_END.search(after)
+    if ended is None or _SPEAKS_OF_IT.match(after, ended.start()):
+        return after
+    return after[: ended.start()]
+
+
+def _negated(said: str, start: int, at: int, clause: int, bound: str) -> tuple[bool, bool]:
+    """Whether a negation reaches the bound at ``at``, and whether that can be told.
+
+    ``start`` is where the sentence begins, ``clause`` where the words since the last figure do.
+    """
+    part, carries = max(start, clause), False
+    for match in _PART.finditer(said, part, at):
+        part, carries = match.end(), match["carries"] is not None
+    here = [one for one in _NEGATION.finditer(said, part, at)]
+    if here:
+        return True, len(here) == 1
+    if _NEGATION.search(said, max(start, at - _REACH), part) is None:
+        return False, True
+    between = said[part:at]
+    if carries:
+        return False, False
+    if not between.strip(" (") and _STANDS_ALONE.match(bound):
+        return False, True
+    return False, _NEW_STATEMENT.search(between) is not None
+
+
+def _one(
+    said: str, sentence: int, start: int, before: str, after: str, follows: bool
+) -> tuple[Wording, int]:
+    """The wording of the figure at ``start``, and how many characters after it are its bound.
+
+    ``before`` is the text since the last figure or the sentence's start and ends at ``start``;
+    ``after`` the text to the next figure or the sentence's end, and ``follows`` whether a figure
+    is what ends it.
+    """
+    parts: list[str] = []
+    clear = True
+    clause = start - len(before)
+    first = _FIRST_BESIDE.search(said, max(clause, start - _ROOM), start)
+    beside = first or _BESIDE.search(said, max(clause, start - _MORE_ROOM), start)
+    if beside is not None:
+        words = _said(beside["bound"] or beside["sign"])
+        # "more than the usual" is not "more than": a word stands between it and the figure.
+        apart = first is None and re.fullmatch(_FIRST, words) is not None
+        parts.append(words + " …" if apart else words)
+        at = beside.start()
+    else:
+        ahead = _of_the_figure(before)
+        found = _IN_THE_CLAUSE.search(ahead)
+        parts += _loose(ahead)
+        at = start if found is None else start - len(ahead) + found.start()
+    if parts:
+        negated, clear = _negated(said, sentence, at, clause, parts[0])
+        # A negation between a bound that stands loose and its figure turns it as well.
+        if beside is None and _NEGATION.search(said, at, start):
+            negated = True
+        # "no more than" and "not exceed" are negated already: a second negation is not read.
+        if first is not None and parts[0].startswith("no"):
+            clear, negated = clear and not negated, False
+        if negated:
+            parts.insert(0, "not")
+    else:
+        last = before
+        for match in _PART.finditer(before):
+            last = before[match.end() :]
+        if _NEGATION.search(last):
+            parts.append("not")
+    turned = _of_the_figure(before)
+    clear = clear and _TURNS.search(turned) is None and _PERHAPS_MINUS.search(before) is None
+    if _EITHER_SIDE.search(before):
+        parts.append("±")
+
+    taken = 0
+    behind = _BEHIND.match(after)
+    if behind is not None and not (follows and not after[behind.end() :].strip(" :(")):
+        ended = _ENDED.match(after, behind.end()) is not None
+        if ended or "," not in behind["lead"]:
+            parts.append(_said(behind["bound"]))
+            beside = beside or behind
+            taken = behind.end() if ended else 0
+    rest = after[taken:]
+    if not follows or _CLAUSE_END.search(rest) or _BEGINS_WITH_A_VERB.match(rest):
+        rest = _of_the_last(rest)
+        if beside is None:
+            parts += _loose(rest)
+        verb = _HAS_A_VERB.search(rest)
+        # Said of the figure itself: "more than 5 A is not allowed", "5 A, that is too much".
+        denied = verb is not None and _NEGATION.search(rest, verb.start()) is not None
+        if denied or _NOT_ALLOWED.search(rest) or re.search(r"n['\u2019]t(?!\w)", rest):
+            clear = False
+    return Wording(" ".join(parts), beside is not None, clear), taken
+
+
+def wordings(said: str, places: Sequence[tuple[int, int]]) -> tuple[Wording, ...]:
+    """The words around each figure of ``said``; ``places`` is where each stands, unit and all.
+
+    Each figure is read from the text between its neighbours, and a negation from a bounded
+    stretch before it, so the cost grows with the text's length and not with its square.
+    """
+    said = _SHORTENED.sub(lambda found: found[1] + " ", said)
+    found: list[Wording] = []
+    sentence, begun = 0, 0
+    ranged: list[str] = [""] * (len(places) + 1)
+    for at, (start, end) in enumerate(places):
+        for match in _SENTENCE_END.finditer(said, begun, start):
+            sentence = begun = match.end()
+        follows = at + 1 < len(places)
+        until = places[at + 1][0] if follows else len(said)
+        ended = _SENTENCE_END.search(said, end, until)
+        if ended is not None:
+            follows, until = False, ended.start()
+        after = said[end:until]
+        before = said[begun:start]
+        wording, taken = _one(said, sentence, start, before, after, follows)
+        if follows:
+            both = (
+                _BETWEEN.search(before[-_REACH:]) is not None and _AND.fullmatch(after) is not None
+            )
+            if both or _RANGE.fullmatch(after):
+                ranged[at] = "from"
+                ranged[at + 1] = "to"
+                taken = len(after)
+            elif _EITHER_SIDE.search(after) and _EITHER_SIDE.sub("", after).strip() == "":
+                wording = wording._replace(bound=f"{wording.bound} ±".strip())
+        if ranged[at]:
+            wording = wording._replace(bound=f"{wording.bound} {ranged[at]}".strip())
+        found.append(wording)
+        begun = end + taken
+    return tuple(found)

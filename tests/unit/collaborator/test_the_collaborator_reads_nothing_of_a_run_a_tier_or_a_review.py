@@ -28,6 +28,7 @@ OWN = sorted([*(PACKAGE / "collaborator").glob("*.py"), *(PACKAGE / "briefs").gl
 #: reader of a run, a tier or a review.
 ALLOWED = {
     "physgate.briefs.check": "the brief's form",
+    "physgate.briefs.wording": "how a figure is written: text in, text out",
     "physgate.collaborator": "itself",
     "physgate.collaborator.actions": "itself",
     "physgate.collaborator.call": "itself",
