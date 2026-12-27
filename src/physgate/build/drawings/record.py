@@ -56,9 +56,14 @@ DATUM_RULE = "largest planar face"
 #: The generator's name and version, written into every record and every title block.
 GENERATOR = "physgate drawing"
 GENERATOR_VERSION = "1"
-#: The version a drawing of layout 2 is made by now. Version 1 wrote other words on the sheet; a
-#: record it wrote is still drawn, and so checked, with those (:mod:`.sheet`).
+#: The version a drawing of layout 2 is made by, but for the one below. Version 1 wrote other
+#: words on the sheet; a record it wrote is still drawn, and so checked, with those
+#: (:mod:`.sheet`).
 GENERATOR_VERSION_V2 = "2"
+#: The version a drawing of layout 2 is made by where a screw's clearance hole, with no screw
+#: declared, is of a size that versions 1 and 2 took a seldom used thread from (:mod:`.position`).
+#: Such a hole then has no position tolerance; a drawing with no such hole is version 2's.
+GENERATOR_VERSION_UNDECLARED = "3"
 ViewName = Literal["front", "top", "side", "isometric"]
 OverallName = Literal["length_x", "width_y", "height_z"]
 #: The views every drawing holds, in the order they are listed.

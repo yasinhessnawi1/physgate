@@ -856,6 +856,7 @@ def _tolerance_problems(context: Context) -> list[str]:
             fit,
             None if said is None else said.fastener,
             None if said is None else said.position_tolerance,
+            version=context.record.generator.version,
         )
         held = hole.position_tolerance
         if held is None:

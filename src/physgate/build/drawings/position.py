@@ -22,6 +22,10 @@ gives it depends on the hole's functional tag, which the role declares in ``<par
   M3 to M12 as transcribed in :data:`ISO_273`), and the case is taken as floating. A size that is
   the clearance hole of no thread there, or of two, gets no default and no position tolerance,
   and the sheet says "fastener not declared, no position tolerance"; a default is never guessed.
+  Nor is one taken for M3.5, M4.5 and M7 (:data:`NEVER_TAKEN`), which are seldom used: a hole of
+  their size is as likely another screw's, and a tolerance for the wrong screw does not line the
+  parts up. Versions 1 and 2 of the generator took those too, and a drawing they made is held to
+  what they gave (``version``).
   A thread's nominal diameter as the screw's largest is the rule's choice, not a sourced bound.
   The relation
   gives a "no interference, no clearance" fit at the maximum material limits (B.1): the value
@@ -57,7 +61,13 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from physgate.build.drawings.record import Hole, Millimetres, PositionTolerance, Positive
+from physgate.build.drawings.record import (
+    GENERATOR_VERSION_UNDECLARED,
+    Hole,
+    Millimetres,
+    PositionTolerance,
+    Positive,
+)
 
 if TYPE_CHECKING:
     from physgate.build.drawings.fits import Fit
@@ -103,6 +113,10 @@ ISO_273_SOURCE = (
     "12 mm; as adopted, identical, in IS 1821:1987, Bureau of Indian Standards, "
     "https://law.resource.org/pub/in/bis/S01/is.1821.1987.pdf, accessed 2026-11-30"
 )
+#: The threads that are never taken from a hole's size, by their nominal diameter in millimetres.
+NEVER_TAKEN: tuple[float, ...] = (3.5, 4.5, 7)
+#: The versions of the generator that took them: a drawing one of them made is held to that.
+TOOK_EVERY_THREAD: tuple[str, ...] = ("1", "2")
 #: What this rule claims, and what it does not.
 LIMIT = (
     "Each hole's position tolerance refers to datum A alone, with a cylindrical zone and no "
@@ -114,7 +128,10 @@ LIMIT = (
     "B.3, from the hole's smallest size in the fit table and the screw's largest diameter: the "
     "role's declared fastener, or, where it declares none, the nominal diameter of the thread "
     "whose ISO 273 clearance hole (fine, medium or coarse series, threads M3 to M12) the hole's "
-    "nominal size is, with the screw taken to pass through clearance holes in every part. The "
+    "nominal size is, with the screw taken to pass through clearance holes in every part. M3.5, "
+    "M4.5 and M7 are never taken so: they are seldom used, and a hole of their size with no "
+    "fastener declared gets no position tolerance and says so (a drawing made by version 1 or 2 "
+    "took them, and is held to that). The "
     "standard's rows for M2 and M2.5 are left out: a hole of 3 mm or under is outside this "
     "version's fit table, so no drawing is made of a part that declares one a screw's hole. "
     "Every screw's clearance hole is given the class H13, which ISO 273 names for its medium "
@@ -210,6 +227,11 @@ ISO_273: tuple[ClearanceRow, ...] = (
 )
 
 
+def never_taken(row: ClearanceRow) -> bool:
+    """Whether the thread of ``row`` is one that is not taken from a hole's size."""
+    return row.thread.value in NEVER_TAKEN
+
+
 def thread_name(row: ClearanceRow) -> str:
     """The thread as a drawing names it: ``M3``, ``M2.5``."""
     return f"M{row.thread.value:g}"
@@ -267,11 +289,25 @@ def iso273_matches(nominal: Positive | Millimetres) -> list[tuple[ClearanceRow, 
     ]
 
 
+def left_open(tag: str, nominal: Positive | Millimetres, fastener: Fastener | None) -> bool:
+    """Whether a hole is one versions 1 and 2 guessed a seldom used screw for, and none is now.
+
+    A screw's clearance hole with no screw declared, whose size is the clearance hole of exactly
+    one thread and that one of :data:`NEVER_TAKEN`.
+    """
+    if tag not in COMPUTED_TAGS or fastener is not None:
+        return False
+    found = iso273_matches(nominal)
+    return len(found) == 1 and never_taken(found[0][0])
+
+
 def _not_declared(fit: Fit, note: str) -> Given:
     return Given(tag=fit.tag, basis="not_declared", tolerance=None, note=note)
 
 
-def _computed(fit: Fit, fastener: Fastener | None, declared: Positive | None) -> Given:
+def _computed(
+    fit: Fit, fastener: Fastener | None, declared: Positive | None, version: str
+) -> Given:
     if declared is not None:
         msg = (
             f"a {fit.tag} hole's position tolerance is computed by {RELATION}, and the role "
@@ -292,6 +328,12 @@ def _computed(fit: Fit, fastener: Fastener | None, declared: Positive | None) ->
             named = " and ".join(f"{thread_name(row)} {series}" for row, series in found)
             return _not_declared(fit, f"{size} is the ISO 273 clearance hole of both {named}")
         row, series = found[0]
+        if never_taken(row) and version not in TOOK_EVERY_THREAD:
+            return _not_declared(
+                fit,
+                f"{size} is the ISO 273 {series} clearance hole of {thread_name(row)}, a thread "
+                "that is not taken from a hole's size",
+            )
         screw = _micrometres(row.thread.value, "the thread's nominal diameter")
         return Given(
             tag=fit.tag,
@@ -341,7 +383,11 @@ def _declared(fit: Fit, fastener: Fastener | None, declared: Positive | None) ->
 
 
 def given_for(
-    fit: Fit | None, fastener: Fastener | None = None, declared: Positive | None = None
+    fit: Fit | None,
+    fastener: Fastener | None = None,
+    declared: Positive | None = None,
+    *,
+    version: str = GENERATOR_VERSION_UNDECLARED,
 ) -> Given:
     """The position tolerance of a hole with ``fit``, from what the role declared beside its tag.
 
@@ -349,6 +395,8 @@ def given_for(
     (:func:`.fits.lookup`), or None for a hole no declaration names. ``fastener`` and
     ``declared`` are the declaration's ``fastener`` and ``position_tolerance``, each optional.
     A value that is not declared and has no default is no error: the hole gets none, said so.
+    ``version`` is the generator's whose rule is asked for: the present one where none is named,
+    and a drawing's own where one is checked.
 
     Raises:
         PositionToleranceError: the declaration cannot give a value: a fixed fastener, a screw
@@ -362,7 +410,7 @@ def given_for(
             raise PositionToleranceError(msg)
         return Given(tag=None, basis="none", tolerance=None)
     if fit.tag in COMPUTED_TAGS:
-        return _computed(fit, fastener, declared)
+        return _computed(fit, fastener, declared, version)
     if fit.tag in DECLARED_TAGS:
         return _declared(fit, fastener, declared)
     msg = f"the tag {fit.tag!r} has no rule for its position tolerance"
@@ -405,14 +453,17 @@ def judge(
     fit: Fit | None,
     fastener: Fastener | None = None,
     declared: Positive | None = None,
+    *,
+    version: str = GENERATOR_VERSION_UNDECLARED,
 ) -> list[str]:
     """The problems with ``hole``'s recorded position tolerance against the rule's; none if equal.
 
     Never raises for a bad drawing or declaration: each problem is said in words. A hole the rule
-    gives no value (no tag, or nothing declared and no default) passes when it carries none.
+    gives no value (no tag, or nothing declared and no default) passes when it carries none. The
+    rule is the one of the generator's ``version`` that made the drawing.
     """
     try:
-        given = given_for(fit, fastener, declared)
+        given = given_for(fit, fastener, declared, version=version)
     except PositionToleranceError as exc:
         return [f"hole {hole.id}'s position tolerance: {exc}"]
     wanted = recorded(given)

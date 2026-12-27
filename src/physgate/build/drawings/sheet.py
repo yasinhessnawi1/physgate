@@ -40,6 +40,7 @@ from physgate.build.drawings import fits, position
 from physgate.build.drawings.record import (
     GENERATOR,
     GENERATOR_VERSION,
+    GENERATOR_VERSION_UNDECLARED,
     GENERATOR_VERSION_V2,
     OVERALL,
     SCHEMA,
@@ -508,7 +509,7 @@ NO_MATERIAL_AT = 46.0
 #: record it wrote is drawn with them, byte for byte, so its drawing and its release still hold.
 OLDER_WORDS = "1"
 #: The versions whose words are known here. A record of any other has no sheet to be held to.
-KNOWN_WORDS = (OLDER_WORDS, GENERATOR_VERSION_V2)
+KNOWN_WORDS = (OLDER_WORDS, GENERATOR_VERSION_V2, GENERATOR_VERSION_UNDECLARED)
 #: How much less than the part's box a through hole's depth is before the row gives the depth.
 WHOLE_DEPTH_MM = 0.01
 #: What the help says of the stamp.
@@ -972,14 +973,21 @@ def notes(
     table: FitTable | None,
     pmi: Pmi | None,
     not_dimensioned: tuple[str, ...] = (),
+    version: str = GENERATOR_VERSION_V2,
 ) -> tuple[tuple[str, str], ...]:
     """The sheet's notes, each with the name it is marked by.
 
     What the part has that is given no dimension (first, where there is any), the datum's
     rule, where hole positions are from and whether that origin is a point of the part, how
-    each position tolerance's value came about and what it does not hold, the fit table's
-    source with its limit, and the STEP file with PMI.
+    each position tolerance's value came about and what it does not hold (and, on a sheet of the
+    version that leaves such a hole open, which threads are never taken from a hole's size), the
+    fit table's source with its limit, and the STEP file with PMI.
     """
+    never = (
+        ", but never as M3.5, M4.5 or M7: such a hole with no screw declared has no tolerance"
+        if version == GENERATOR_VERSION_UNDECLARED
+        else ""
+    )
     face = datum.face
     said: list[tuple[str, str]] = []
     if not_dimensioned:
@@ -1026,8 +1034,8 @@ def notes(
                 f"computed, {position.RELATION} (ASME Y14.5-2009, Nonmandatory Appendix B, B.3, "
                 "floating fastener), from the hole's smallest size and the screw's largest "
                 "diameter, as declared or as the thread whose ISO 273 clearance hole the size "
-                f"is; a fitted hole's is {position.DECLARED}, or not declared; a hole with no "
-                "declared function has none.",
+                f"is{never}; a fitted hole's is {position.DECLARED}, or not declared; a hole with "
+                "no declared function has none.",
             )
         )
     if table is None:
@@ -1121,7 +1129,7 @@ def _svg_v2(  # noqa: PLR0913 - each is one thing the record holds
     body += _datum_mark(datum, _frame(edge_on, projection.box_mm, layout), views[edge_on])
     body += _holes_drawn(datum, holes, _frame(face_on, projection.box_mm, layout))
     body += _hole_table(holes, table, datum, projection.box_mm, version)
-    body += _notes(notes(datum, holes, table, pmi, not_dimensioned))
+    body += _notes(notes(datum, holes, table, pmi, not_dimensioned, version))
     body += _title_block(
         {**fields, "scale": layout.shown_as},
         stamp=(STAMP, NOTE_V2),
@@ -1151,6 +1159,7 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
     fit_table: FitTable | None,
     pmi: Pmi | None,
     not_dimensioned: tuple[str, ...] = (),
+    version: str = GENERATOR_VERSION_V2,
 ) -> ComposedV2:
     """The drawing of ``part`` in layout 2: the views, the datum, the holes and what each carries.
 
@@ -1158,7 +1167,8 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
     are as the record will hold them, each hole with its tag, fit and position tolerance already
     given or left null; ``fit_table`` and ``pmi`` are the record's entries, or None;
     ``not_dimensioned`` is what the part's faces have that the drawing gives no dimension
-    (:func:`~physgate.build.drawings.check_features.not_dimensioned`). The sheet
+    (:func:`~physgate.build.drawings.check_features.not_dimensioned`); ``version`` is the
+    generator's the part's declaration asks for (:func:`.fits.generator_version`). The sheet
     is drawn from those and the projection alone (:func:`drawn` draws the same bytes from the
     written record), and a hidden line lying on a visible one is left out of both the sheet and
     the projection written beside it (:func:`without_covered_hidden`).
@@ -1178,11 +1188,11 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
         "geometry_hash": part.geometry_hash,
         "drawn_from": drawn_from.file,
         "projection": PROJECTION_METHOD,
-        "generator": f"{GENERATOR} {GENERATOR_VERSION_V2}",
+        "generator": f"{GENERATOR} {version}",
     }
     svg, layout = _svg_v2(
         projection, part=part.part, shown=shown, fields=fields, datum=datum, holes=holes,
-        table=fit_table, pmi=pmi, not_dimensioned=not_dimensioned, version=GENERATOR_VERSION_V2,
+        table=fit_table, pmi=pmi, not_dimensioned=not_dimensioned, version=version,
     )  # fmt: skip
     fields["scale"] = layout.shown_as
     projection_text = compact(projection)
@@ -1215,7 +1225,7 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
             "rounding": ROUNDING,
             "agreement_within": Millimetres(value=AGREEMENT_MM, unit="mm"),
             "title_block": fields,
-            "generator": Generator(name=GENERATOR, version=GENERATOR_VERSION_V2),
+            "generator": Generator(name=GENERATOR, version=version),
             "libraries": dict(projection.libraries),
             "datum": datum,
             "holes": holes,
@@ -1231,7 +1241,7 @@ def drawn(record: DrawingRecordV2, projection: Projection) -> str:
     """The sheet of a layout 2 drawing, from its record and the projection beside it alone.
 
     The same bytes :func:`compose_v2` wrote: nothing on the sheet comes from anywhere else. A
-    record version 1 wrote is drawn in version 1's words (:data:`OLDER_WORDS`).
+    record is drawn in the words of the version that wrote it (:data:`KNOWN_WORDS`).
 
     Raises:
         RecordError: the record has no datum, or it is not a record this version draws.
@@ -1239,7 +1249,8 @@ def drawn(record: DrawingRecordV2, projection: Projection) -> str:
     if record.generator.version not in KNOWN_WORDS:
         msg = (
             f"the record was written by version {record.generator.version} of the generator, and "
-            f"the words of versions {' and '.join(KNOWN_WORDS)} alone are known here"
+            f"the words of versions {', '.join(KNOWN_WORDS[:-1])} and {KNOWN_WORDS[-1]} alone are "
+            "known here"
         )
         raise RecordError(msg)
     if record.datum is None:

@@ -191,11 +191,16 @@ def test_the_iso_273_table_holds_the_threads_m3_to_m12_as_transcribed_in_millime
 
 
 def _unique_sizes() -> list[tuple[float, str, str]]:
+    """Each size of one thread, but M3.5, M4.5 and M7, which are never taken from a size."""
     sizes: dict[float, list[tuple[str, str]]] = {}
     for thread, *holes in HELD:
         for series, size in zip(("fine", "medium", "coarse"), holes, strict=True):
             sizes.setdefault(size, []).append((f"M{thread:g}", series))
-    return [(size, *found[0]) for size, found in sizes.items() if len(found) == 1]
+    return [
+        (size, *found[0])
+        for size, found in sizes.items()
+        if len(found) == 1 and found[0][0] not in ("M3.5", "M4.5", "M7")
+    ]
 
 
 @pytest.mark.parametrize(("size", "thread", "series"), _unique_sizes())
