@@ -482,7 +482,7 @@ def _rewritten_journal(who: str) -> str:
 def _changed_journal(found: str) -> str:
     """The detail of a journal the run's own fingerprint does not fit: ``found``, and what to do."""
     return (
-        f"{found}. The run holds it (journal.jsonl in the run's store) to what it recorded of it "
+        f"{found}. The run holds it (journal.jsonl in the run's store) to what it held "
         "earlier. This does not say when or how that came about. The journal was not put back. "
         "No command releases the run from this: compare the journal with a "
         "copy, if there is one, and start a new run from the plan"
@@ -2812,10 +2812,12 @@ class Loop:
     def _held_journal(self) -> bytes:
         """The journal's bytes, held to the newest fingerprint this process knows.
 
-        Every read of the journal by the loop is this one. The fingerprint is the last landed
-        write's on the record, or, where the journal was accounted for past that, the one this
-        process took then: a run that has written nothing yet, or whose log is older than the
-        field, is so held from this process's start on.
+        Every line the loop itself judges comes from this read. The gate, the contract step and
+        the check of the recorded results open the journal again right after a comparison, so what
+        they read is held to it only at the next one. The fingerprint is the last on the record,
+        the decomposition's or a landed write's, or, where the journal was accounted for past
+        that, the one this process took then: a run whose log is older than the field, or was
+        given its plan with no decomposition, is so held from this process's start on.
 
         Raises:
             JournalChangedError: the bytes are others, end before that revision, or cannot be
