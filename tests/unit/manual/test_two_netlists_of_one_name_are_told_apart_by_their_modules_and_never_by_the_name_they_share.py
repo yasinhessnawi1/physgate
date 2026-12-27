@@ -101,6 +101,20 @@ def test_a_close_out_that_gives_the_name_they_share_is_refused_with_the_names_to
     assert not (tmp_path / "out").exists()
 
 
+def test_a_close_out_may_name_a_netlist_whose_own_name_it_is_beside_two_that_share_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _two(tmp_path, "s1--Board", "s2--Board")
+    (folder / "wiring/board.net").write_bytes(BOARD)
+    _names(folder, "board")
+    for path in (folder / "closeouts").iterdir():
+        if path.name != Path(DRIVER).name:
+            path.unlink()
+    edit_json(folder / DRIVER, lambda told: told.update(steps=[STEP], drawings=[]))
+    shown = _of(manual_of(folder, tmp_path / "out", capsys), "board, of electrical")
+    assert "From wiring/board.net" in shown and SAID not in shown
+
+
 @pytest.mark.parametrize(
     "names",
     [

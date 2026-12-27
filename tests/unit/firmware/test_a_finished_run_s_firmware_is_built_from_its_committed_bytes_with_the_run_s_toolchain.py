@@ -338,9 +338,13 @@ def test_a_left_out_file_counts_toward_the_limits(
     monkeypatch.setattr(run, "MAX_MODULE_BYTES", size + 99)
     ((line),) = _build(made, found, StandIn()).lines
     assert line.change == "not built" and "in all" in (line.reason or "")
-    monkeypatch.setattr(run, "MAX_MODULE_BYTES", size + 100)
-    monkeypatch.setattr(run, "MAX_FILE_BYTES", max(len(data) for data in FILES.values()))
-    _merges(made, {".gitignore": b"#" * (run.MAX_FILE_BYTES + 1)})
+    # The bound on one file alone: the module as a whole is far below its own.
+    most = max(len(data) for data in FILES.values())
+    monkeypatch.setattr(run, "MAX_MODULE_BYTES", 100 * size)
+    monkeypatch.setattr(run, "MAX_FILE_BYTES", most)
+    _merges(made, {".gitignore": b"#" * most})
+    assert _build(made, found, StandIn()).lines[0].change == "built again"
+    _merges(made, {".gitignore": b"#" * (most + 1)})
     ((line),) = _build(made, found, StandIn()).lines
     assert line.change == "not built" and "bytes in a file" in (line.reason or "")
 

@@ -440,6 +440,39 @@ def test_a_close_out_that_gives_the_new_name_lacks_nothing(
     assert "missing: " not in capsys.readouterr().out
 
 
+def test_a_close_out_may_name_the_one_netlist_that_has_the_shared_name_in_another_case_alone(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # On a disk that tells cases apart, board.net is one module's alone beside two Board.net.
+    monkeypatch.setattr(run_module, "_ignores_case", lambda _out: False)
+    _module(run, "modules/second", "Board.net")
+    _module(run, "modules/third", "Board.net")
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out, *_closed_out(run, "board")) == EXIT_PASSES
+    assert "missing: " not in capsys.readouterr().out
+    assert sorted(_wiring(out)) == ["board.net", "second--Board.net", "third--Board.net"]
+
+
+def test_the_manual_maps_each_new_name_back_to_the_module_the_folder_s_command_took_it_from(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _module(run, "modules/second", "board.net")
+    _module(run, "modules/deep/third-one", "board.net")
+    out = run.root / "manual-inputs"
+    assert _bundle(run, out) == EXIT_FAILS
+    said = {
+        one.split("/")[1].split(".net:")[0]: one.rpartition(" ")[2]
+        for one in _renamed(capsys.readouterr().out)
+    }
+    directories = ("modules/chassis", "modules/second", "modules/deep/third-one")
+    read = manual_inputs._exported(list(_wiring(out)), directories)
+    assert {name: one.modules for name, one in read.items()} == {
+        name: (module,) for name, module in said.items()
+    }
+    assert sorted(said.values()) == sorted(directories)
+    assert {one.own for one in read.values()} == {"board"}
+
+
 def test_the_folder_s_names_are_split_and_held_by_the_rules_the_manual_reads_them_with() -> None:
     assert run_module.OF_MODULE == manual_inputs.OF_MODULE
     assert run_module._NET_NAME.pattern == manual_inputs._NET_NAME.pattern
