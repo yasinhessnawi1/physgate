@@ -119,6 +119,7 @@ POINTS: dict[str, Callable[[Path, pytest.MonkeyPatch], Rig]] = {
     "a completion": before_a_completion,
     "a dispatch": before_a_dispatch,
     "a contract step": before_a_contract_step,
+    "the journal's own comparison": before_a_contract_step,
 }
 
 
@@ -126,10 +127,12 @@ def the_cause(
     point: str, rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[Callable[[], Any], Callable[[], Any]]:
     """What makes the next step halt: put in place, and taken away again."""
-    if point == "a contract step":
+    if point in ("a contract step", "the journal's own comparison"):
         journal = rig.diff.root / JOURNAL_NAME
         whole = journal.read_bytes()
         short = b"".join(whole.splitlines(keepends=True)[:-1])  # fw's node, the last line, gone
+        if point == "the journal's own comparison":
+            return (lambda: journal.write_bytes(short)), (lambda: journal.write_bytes(whole))
         contract = Loop._contract  # noqa: SLF001 - the contract step, wrapped
 
         def cut_at_the_step(self: Loop) -> None:
@@ -198,7 +201,13 @@ def test_a_kill_between_an_incident_and_its_halt_resumes_to_the_halt_alone(
     later = events[len(cut) :]
     assert isinstance(later[0], Halted)
     assert all(isinstance(e, WorktreeRemoved) for e in later[1:])
-    assert comparable(events) == comparable(read_events(reference.run_dir / "events.jsonl"))
+    expected = read_events(reference.run_dir / "events.jsonl")
+    if point == "the journal's own comparison":
+        # Found as the process starts, before any step: that process halts and removes nothing,
+        # and the one that took over does.
+        assert not any(isinstance(e, WorktreeRemoved) for e in expected[len(cut) :])
+        events = events[: len(cut) + 1]
+    assert comparable(events) == comparable(expected)
     assert (owed, replay(events).next_step().kind) == ("halt", "halted")
 
 

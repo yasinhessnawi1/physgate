@@ -130,6 +130,8 @@ def _run(loop: Loop, call: Callable[[], Any]) -> str:
         return str(call().kind)
     except KilledError:
         return "killed"
+    except JournalChangedError as exc:
+        return f"raised {exc}"
     finally:
         loop.close()
 
@@ -233,6 +235,46 @@ def test_a_journal_changed_during_a_review_merges_nothing(tmp_path: Path, damage
     assert [m["subtask_id"] for m in _of(rig, "merged")] == [BUDGET]
     assert [w["expected_revision"] for w in _of(rig, "write_intended")] == [3]
     _halted_for_the_journal(rig, says)
+
+
+@pytest.mark.parametrize("restored", [False, True], ids=["still changed", "changed back"])
+@pytest.mark.parametrize("killed", [False, True], ids=["halted", "killed before its halt"])
+def test_the_finding_is_one_incident_and_one_halt_that_ends_as_any_halt_does(
+    tmp_path: Path, killed: bool, restored: bool
+) -> None:
+    rig = _rig(tmp_path)
+    kept: list[bytes] = []
+    assert rig.gate is not None
+    check = rig.gate.check
+
+    def judging(artefact: Any, *, mode: Any) -> Any:  # noqa: ANN401 - the port's own
+        if artefact.subtask_id == DRIVE:
+            kept.append(_journal(rig).read_bytes())
+            _change(_journal(rig), 3)
+        return check(artefact, mode=mode)
+
+    rig.gate.check = judging  # type: ignore[method-assign]
+    loop = rig.open()
+    start(loop, sizing=True)
+    if killed:
+        emit = loop._emit  # noqa: SLF001 - the one door every line of the loop goes through
+
+        def dying(event: Any) -> None:  # noqa: ANN401 - any line
+            if event.kind == "halted":
+                raise KilledError
+            emit(event)
+
+        loop._emit = dying  # type: ignore[method-assign]  # noqa: SLF001
+    assert _run(loop, loop.run) == ("killed" if killed else "halted")
+    if restored:
+        _journal(rig).write_bytes(kept[0])
+    if killed:
+        assert _rows(rig)[-1]["kind"] == "incident"
+        loop = rig.open()
+        assert _run(loop, loop.resume) == "halted"
+    _halted_for_the_journal(rig, "up to revision 3")
+    # The merged module's worktree is removed as at any halt, once.
+    assert [row["subtask_id"] for row in _of(rig, "worktree_removed")] == [BUDGET]
 
 
 def test_a_journal_changed_while_the_gate_judges_reaches_no_reviewer(tmp_path: Path) -> None:
