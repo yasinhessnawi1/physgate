@@ -53,6 +53,7 @@ from pydantic import (
 from physgate.state.exceptions import (
     CorruptRecordError,
     DesignStateError,
+    JournalChangedError,
     MalformedNodeIdError,
     MissingUnitError,
     StoreStaleError,
@@ -365,12 +366,68 @@ def journal_records_after(root: Path, revision: Revision) -> list[JournalLine]:
         CorruptRecordError: a complete line is not one this package could have
             written, given the lines before it.
     """
+    return journal_lines_in(read_journal(root), revision, str(Path(root) / JOURNAL_NAME))
+
+
+def read_journal(root: Path) -> bytes:
+    """The journal's bytes as they stand, in one read; empty where there is no journal.
+
+    Opened for reading and nothing else, as :func:`journal_records_after` reads it. A caller that
+    judges the lines and takes a fingerprint does both from one call's bytes.
+
+    Raises:
+        OSError: the journal is there and could not be read.
+    """
     try:
         fd = os.open(Path(root) / JOURNAL_NAME, os.O_RDONLY)
     except FileNotFoundError:
-        return []
+        return b""
     with os.fdopen(fd, "rb") as handle:
-        raw_lines = handle.read().split(b"\n")[:-1]
+        return handle.read()
+
+
+def journal_fingerprint(data: bytes, revision: Revision) -> str | None:
+    """The sha256 of the journal bytes ``data`` up to and including the line of ``revision``.
+
+    A journal's line n is its revision n, so the revision alone says where the bytes end.
+    ``None`` where ``data`` holds fewer complete lines. The one place the fingerprint is computed.
+    """
+    end = 0
+    for _ in range(revision):
+        end = data.find(b"\n", end) + 1
+        if end == 0:
+            return None
+    return hashlib.sha256(memoryview(data)[:end]).hexdigest()
+
+
+def require_fingerprint(data: bytes, revision: Revision, fingerprint: str) -> None:
+    """Hold the journal bytes ``data`` to the fingerprint taken at ``revision``.
+
+    The one place a fingerprint is compared. It says nothing of any line after ``revision``.
+
+    Raises:
+        JournalChangedError: the bytes differ, or end before that revision.
+    """
+    now = journal_fingerprint(data, revision)
+    if now == fingerprint:
+        return
+    if now is None:
+        msg = f"the graph journal is missing or ends before revision {revision}"
+    else:
+        msg = f"the graph journal no longer holds the bytes it held up to revision {revision}"
+    raise JournalChangedError(msg, revision=str(revision))
+
+
+def journal_lines_in(data: bytes, revision: Revision, journal: str) -> list[JournalLine]:
+    """The records after ``revision`` in the journal bytes ``data``, under recovery's rules.
+
+    What :func:`journal_records_after` returns, for a caller that has read the bytes already;
+    ``journal`` names their file in a refusal.
+
+    Raises:
+        CorruptRecordError: as :func:`journal_records_after`.
+    """
+    raw_lines = data.split(b"\n")[:-1]
     found: list[JournalLine] = []
     version_of: dict[str, int] = {}
     payloads_of: dict[str, set[str]] = {}
@@ -388,9 +445,7 @@ def journal_records_after(root: Path, revision: Revision) -> list[JournalLine]:
                 reason = _op_agrees_with_what_came_before(line, version_of, payloads_of)
         if reason is not None:
             msg = "the journal holds a record this package could not have written"
-            raise CorruptRecordError(
-                msg, journal=str(Path(root) / JOURNAL_NAME), offset=str(offset), reason=reason
-            )
+            raise CorruptRecordError(msg, journal=journal, offset=str(offset), reason=reason)
         version_of[line.node_id] = line.version
         payloads_of.setdefault(line.node_id, set()).add(payload_digest(line.payload))
         if line.rev > revision:
