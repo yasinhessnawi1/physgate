@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from ui_models_rig import PLATE_MODEL, PLATE_STEP, STEP, glb_bytes, stand_in
 
+from physgate.build.drawings.kernel import KernelError
 from physgate.build.models3d import convert
 from physgate.build.models3d.convert import convert_run, convert_step, exit_status, main
 from physgate.build.models3d.glb import GlbError, read_glb
@@ -290,8 +291,13 @@ def test_a_step_file_whose_name_the_record_cannot_hold_is_refused_before_the_ker
     folder = Path(os.path.realpath(tmp_path)) / "kit"
     folder.mkdir()
     (folder / name).write_bytes(STEP)
-    calls: list[tuple[str, ...]] = []
-    line = convert_step(TREE, folder / name, runner=stand_in(calls=calls))
+    calls: list[object] = []
+
+    def kernel(*arguments: object, timeout_s: float) -> object:
+        calls.append((arguments, timeout_s))
+        raise KernelError("the kernel ran")
+
+    line = convert_step(TREE, folder / name, runner=kernel)
     assert (line.change, line.glb, calls) == ("not made", None, [])
     assert "is not a plain name" in (line.reason or "")
     assert "\n" not in (line.reason or "")

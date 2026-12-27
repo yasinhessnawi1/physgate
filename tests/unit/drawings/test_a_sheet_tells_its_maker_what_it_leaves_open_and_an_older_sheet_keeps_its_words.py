@@ -236,6 +236,14 @@ def test_a_drawing_version_1_made_is_drawn_in_its_own_words_and_passes_as_it_did
     assert exit_status(findings) == EXIT_PASSES, [f for f in findings if f.verdict != "passes"]
 
 
+def test_a_hole_through_one_wall_in_a_drawing_version_1_made_keeps_its_word() -> None:
+    record, projection = _held("offset_plate", older=True)
+    through = next(i for i, hole in enumerate(record.holes) if hole.kind == "through")
+    one_wall = _changed(record, through, depth={"value": 3.0, "unit": "mm"})
+    cells = _cells(sheet.drawn(one_wall, projection), record.holes[through].id)
+    assert cells["depth"] == "through"
+
+
 @pytest.mark.parametrize("part", ["plate", "offset_plate"])
 def test_a_sheet_in_one_version_s_words_does_not_pass_beside_the_other_s_record(
     part: str, tmp_path: Path
