@@ -203,22 +203,6 @@ def test_the_escalation_decision_s_latency_is_dropped_and_is_needed(
     assert parted.field == "decision.latency_ms"
 
 
-def test_a_run_recorded_before_the_journal_s_fingerprint_is_reproduced_by_its_rerun(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The fingerprint says nothing the comparison leaves out: the journal is compared whole."""
-    repo = target_repo(tmp_path)
-    a, b = recorded(tmp_path, repo, "run-a"), recorded(tmp_path, repo, "run-b")
-    log = a / "events.jsonl"
-    raw = [json.loads(x) for x in log.read_text().splitlines()]
-    assert [e["kind"] for e in raw if e.pop("journal_sha256", None)][:1] == ["decomposed"]
-    log.write_text("".join(json.dumps(e, separators=(",", ":")) + "\n" for e in raw))
-    assert compare_runs(a, b).reproduced
-    monkeypatch.setitem(sequence.DROPPED, "decomposed", frozenset({"flag_cache"}))
-    parted = compare_runs(a, b).exact["events"]
-    assert parted is not None and parted.field == "journal_sha256"
-
-
 def test_the_timestamp_is_dropped_on_every_line_and_is_needed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

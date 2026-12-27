@@ -71,11 +71,7 @@ DROPPED: dict[str, frozenset[str]] = {
     # The flag cache a session's binary held: the provider's side changes it between sessions
     # minutes apart (measured), so it is recorded and counted, and compared nowhere.
     "session_ended": frozenset({"trajectory_seal", "flag_cache"}),
-    # The fingerprint of the graph journal: a run recorded before it was has none, and its rerun
-    # has one. The journal itself is compared, line by line, as a record of its own.
-    "decomposed": frozenset({"flag_cache", "journal_sha256"}),
-    "write_done": frozenset({"journal_sha256"}),
-    "parts_write_done": frozenset({"journal_sha256"}),
+    "decomposed": frozenset({"flag_cache"}),
     "leftover_read": frozenset({"trajectory_seal"}),
     # The restart allowance is written by code from the configuration, as its digest is: a run
     # recorded before the allowance existed and its rerun today differ there and nowhere else.
