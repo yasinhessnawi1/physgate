@@ -3330,8 +3330,8 @@
   {
     "name": "ikke_sjelden_mer_enn_is_at_most",
     "file": "src/physgate/briefs/wording.py",
-    "old": "sjeldent?|uvanlig|nevneverdig",
-    "new": "uvanlig|nevneverdig",
+    "old": "seldom|rarely|sjeldent?)",
+    "new": "seldom|rarely)",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
     ],
@@ -3343,8 +3343,8 @@
   {
     "name": "not_seldom_more_than_is_at_most",
     "file": "src/physgate/briefs/wording.py",
-    "old": "    r\"seldom|way|",
-    "new": "    r\"way|",
+    "old": "past|forbi|seldom|rarely",
+    "new": "past|forbi|rarely",
     "tests": [
       "tests/unit/briefs/test_a_norwegian_number_and_a_limit_said_in_other_words_are_the_person_s_own.py"
     ],

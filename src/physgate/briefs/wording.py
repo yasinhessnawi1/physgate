@@ -325,9 +325,9 @@ _COMPARISON = re.compile(rf"(?<!\w){_COMPARED}(?!\w)")
 #: ``not only more than``, ``not necessarily less than``.
 _LOOSENED = re.compile(
     r"(?<!\w)(?:\w{1,20}ly|much|far|lot|many|bit|little|just|always|often|"
-    r"seldom|way|deal|uncommon|unusual|rare|"
+    r"way|deal|uncommon|unusual|rare|"
     r"mye|langt|stort|særlig|vesentlig|betydelig|litt|noe|bare|kun|alltid|ofte|nødvendigvis|"
-    r"sjeldent?|uvanlig|nevneverdig|normalt|vanligvis)(?!\w)",
+    r"uvanlig|nevneverdig|normalt|vanligvis)(?!\w)",
     re.I,
 )
 _SOFTENED = re.compile(rf"(?<!\w)(?:{_SOFTENS})(?!\w)", re.I)

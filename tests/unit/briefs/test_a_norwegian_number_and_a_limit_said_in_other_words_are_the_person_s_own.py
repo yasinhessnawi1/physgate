@@ -391,7 +391,8 @@ def test_a_bound_with_another_limit_s_word_outside_it_is_in_no_row(said: str, re
     ],
 )
 def test_a_word_of_the_same_limit_or_of_another_figure_turns_nothing(said: str) -> None:
-    assert _against("It draws at most 5 A", said) == ()
+    for phrase in ("at most", "no more than", "maximum"):
+        assert _against(f"It draws {phrase} 5 A", said) == (), phrase
 
 
 #: Every word that may stand between a bound and its figure and says how near it is.
