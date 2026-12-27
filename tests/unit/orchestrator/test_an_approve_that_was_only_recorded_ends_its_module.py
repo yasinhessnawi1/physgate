@@ -31,7 +31,7 @@ from test_a_person_restarts_a_module_that_ended_without_a_merge import (
     _state,
     _store,
 )
-from test_a_queue_decision_acts_at_a_boundary import _confirmed, decide
+from test_a_queue_decision_acts_at_a_boundary import NO_VERDICT, _confirmed, decide
 from test_a_reader_is_held_only_on_a_producer_that_is_with_a_person import HELD_FOR_GOOD
 from test_a_reader_is_let_go_by_a_producer_that_waits_for_it import item_of
 from test_a_restarted_designer_supersedes_the_passes_and_lets_its_builder_run import (
@@ -43,6 +43,7 @@ from test_a_restarted_designer_supersedes_the_passes_and_lets_its_builder_run im
 from wait_cycle_rig import (
     CLOSING,
     CONTROL,
+    CONTROL2,
     ELECTRICAL,
     FIRMWARE,
     SIZING,
@@ -55,6 +56,7 @@ from wait_cycle_rig import (
 from physgate import roles
 from physgate.orchestrator import autonomy
 from physgate.orchestrator.decisions import confirmed_indicators
+from physgate.orchestrator.design_pairs import DesignPair
 from physgate.orchestrator.events import (
     BuilderHeld,
     DecisionTaken,
@@ -66,7 +68,12 @@ from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.producer_wait import ended_unmerged
 from physgate.orchestrator.queue import read_queue
 from physgate.orchestrator.replay import RunState, replay
-from physgate.orchestrator.restart_rules import complete_except, refusal, why_unmerged
+from physgate.orchestrator.restart_rules import (
+    _resume_after,
+    complete_except,
+    refusal,
+    why_unmerged,
+)
 from physgate.orchestrator.waiting import printed_step
 
 TESTS = Path(__file__).resolve().parents[2]
@@ -181,7 +188,21 @@ def test_a_held_decision_has_not_ended_the_module() -> None:
     taken = state.taken["run-1-s2"]
     state.taken["run-1-s2"] = taken.model_copy(update={"why_not": "held_os_layer_off"})
     assert not ended_unmerged(state, "s2")
-    assert refusal(state, "s2") == OPEN
+    # Its item is decided and cannot be decided again: what is missing is the confirmation.
+    assert refusal(state, "s2") == (
+        "the decision on its item is held until the operator confirms it: "
+        "resume the run with --confirm run-1-s2"
+    )
+    assert why_unmerged(state, "s2") == (
+        "waits for the operator to confirm the held decision on run-1-s2, attempt 5"
+    )
+
+
+def test_a_module_taken_out_of_the_plan_has_ended_and_is_refused_as_taken_out() -> None:
+    state = _recorded()
+    state.subtasks["s2"].status = "removed"
+    assert ended_unmerged(state, "s2")
+    assert refusal(state, "s2") == "it was taken out of the plan"
 
 
 @pytest.mark.parametrize(
@@ -240,7 +261,7 @@ def test_a_module_a_reader_is_held_for_is_refused_until_the_reader_is_let_go(
     state = _state(rig)
     assert ended_unmerged(state, CONTROL)
     said = refusal(state, CONTROL)
-    assert said is not None and f"still holds {FIRMWARE} for it" in said
+    assert said is not None and f"still holds {FIRMWARE} for it: resume the run first" in said
     resumed(rig, monkeypatch, shape)
     state = _state(rig)
     assert state.subtasks[FIRMWARE].status == "done"
@@ -280,9 +301,102 @@ def test_a_designer_is_refused_while_its_builder_s_hold_still_names_the_item(
     held = state.design_waits.open.get((FIRMWARE, CONTROL))
     assert held is not None and held.why == "escalated"
     said = refusal(state, CONTROL)
-    assert said is not None and f"still holds {FIRMWARE} for it" in said
+    assert said is not None and f"still holds {FIRMWARE} for it: resume the run first" in said
     resumed(rig, monkeypatch, shape)
     assert refusal(_state(rig), CONTROL) is None
+
+
+@pytest.mark.usefixtures("_older_rules")
+def test_a_builder_that_also_reads_from_a_module_with_a_person_names_that_module_s_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The builder's line is written once its reader's wait is over: a resume alone is no help."""
+    shape = Shape(
+        order=(CONTROL, FIRMWARE, ELECTRICAL),
+        reads=((ELECTRICAL, FIRMWARE),),
+        design=((CONTROL, FIRMWARE),),
+    )
+    rig = shape.rig(tmp_path, verdicts=("fail",) * 6)
+    rig.reviewer.results[1] = _confirmed(1)
+    assert first_run(rig, monkeypatch, shape) == "wait"
+    control, electrical = (item_of(_log(rig), s) for s in (CONTROL, ELECTRICAL))
+    decide(rig.run_dir, "approve", item_id=control)
+    assert resumed(rig, monkeypatch, shape) == "wait"
+    said = refusal(_state(rig), CONTROL)
+    assert resumed(rig, monkeypatch, shape) == "wait"
+    state = _state(rig)
+    held = state.design_waits.open[(FIRMWARE, CONTROL)]
+    assert (ended_unmerged(state, CONTROL), held.why) == (True, "escalated")
+    assert refusal(state, CONTROL) == said
+    begins = (
+        f"a person's approve of its item was only recorded, and the record still holds {FIRMWARE}"
+    )
+    assert said == f"{begins} for it: decide {electrical}, then resume the run"
+    # Decided, and held for the operator: the same item, and another thing to do.
+    decided = state.taken[control].model_copy(
+        update={"item_id": electrical, "why_not": "held_os_layer_off"}
+    )
+    state.taken[electrical] = decided
+    assert refusal(state, CONTROL) == (
+        f"{begins} for it: resume the run with --confirm {electrical}"
+    )
+    decide(rig.run_dir, "reject", "no", item_id=electrical)
+    resumed(rig, monkeypatch, shape)
+    assert refusal(_state(rig), CONTROL) is None
+
+
+@pytest.mark.usefixtures("_older_rules")
+def test_a_module_sent_back_to_work_and_held_itself_leaves_the_item_it_waits_on_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Firmware reads electrical, whose ordered retry waits for a third module with a person."""
+    shape = Shape(
+        order=(CONTROL, FIRMWARE, ELECTRICAL, CONTROL2),
+        reads=((ELECTRICAL, FIRMWARE), (CONTROL2, ELECTRICAL)),
+        design=((CONTROL, FIRMWARE),),
+    )
+    rig = shape.rig(tmp_path, verdicts=("fail",) * 9)
+    rig.reviewer.results[1] = _confirmed(1)
+    rig.reviewer.unavailable[4] = NO_VERDICT  # electrical's first: it goes up with attempts left
+    assert first_run(rig, monkeypatch, shape) == "wait"
+    items = {s: item_of(_log(rig), s) for s in (CONTROL, ELECTRICAL, CONTROL2)}
+    decide(rig.run_dir, "approve", item_id=items[CONTROL])
+    decide(rig.run_dir, "reject", "wrong value", item_id=items[ELECTRICAL])
+    assert resumed(rig, monkeypatch, shape) == "wait"
+    state = _state(rig)
+    assert state.subtasks[ELECTRICAL].status == "active"
+    assert set(state.producer_waits.open) == {(FIRMWARE, ELECTRICAL), (ELECTRICAL, CONTROL2)}
+    asked = f"holds {FIRMWARE} for it: decide {items[CONTROL2]}, then resume the run"
+    said = refusal(state, CONTROL)
+    assert said is not None and said.endswith(asked)
+    # The same where electrical builds what the third module designs, and that one was reopened.
+    del state.producer_waits.open[(ELECTRICAL, CONTROL2)]
+    builds = state.design_waits.open[(FIRMWARE, CONTROL)]
+    state.design_waits.open[(ELECTRICAL, CONTROL2)] = builds.model_copy(
+        update={"subtask_id": ELECTRICAL, "designer": CONTROL2, "item_id": items[CONTROL2]}
+    )
+    assert refusal(state, CONTROL) == said
+    # Where electrical waits for firmware itself, a resume lets firmware's hold go: no item needed.
+    pairs = state.design_pairs
+    back = DesignPair(designer=FIRMWARE, builder=ELECTRICAL, nodes=("firmware.main",))
+    state.design_pairs = (*(pairs or ()), back)
+    let_go = refusal(state, CONTROL)
+    assert let_go is not None and let_go.endswith("for it: resume the run first")
+    state.design_pairs = pairs
+    # Once the third module is at work too, only the run can go on: no item is in the way.
+    state.subtasks[CONTROL2].status = "active"
+    said = refusal(state, CONTROL)
+    assert said is not None and said.endswith("for it: resume the run first")
+
+
+def test_an_item_to_decide_and_one_to_confirm_are_both_said() -> None:
+    state = _recorded()
+    state.taken["run-1-s2"] = state.taken["run-1-s2"].model_copy(
+        update={"why_not": "held_os_layer_off"}
+    )
+    assert _resume_after(state, ["run-1-s1", "run-1-s2", "run-1-s3"]) == (
+        "decide run-1-s1 and run-1-s3, then resume the run with --confirm run-1-s2"
+    )
 
 
 @pytest.mark.usefixtures("_older_rules")
@@ -327,6 +441,12 @@ def test_a_closing_pass_decided_without_effect_still_refuses_and_is_not_said_to_
     said = refusal(state, ELECTRICAL)
     assert said is not None and said.startswith("sizing's closing pass did not merge")
     assert "waits" not in said
+    held = state.taken[state.subtasks[CLOSING].queue_item or ""]
+    state.taken[held.item_id] = held.model_copy(update={"why_not": "held_os_layer_off"})
+    assert refusal(state, ELECTRICAL) == (
+        "the decision on the item of sizing's closing pass is held until the operator confirms "
+        f"it: resume the run with --confirm {held.item_id}"
+    )
 
 
 # -- older logs -----------------------------------------------------------------------------------

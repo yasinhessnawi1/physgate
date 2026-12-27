@@ -50,7 +50,7 @@ from physgate.orchestrator.events import (
     IntegrationGateRan,
     IntegrationGateSkipped,
 )
-from physgate.orchestrator.producer_wait import ended_unmerged
+from physgate.orchestrator.producer_wait import ended_unmerged, gated, waiting_item
 
 if TYPE_CHECKING:
     from physgate.orchestrator.protocols import StatedAssumption
@@ -256,7 +256,8 @@ def waited_for_by(state: RunState, subtask_id: str) -> list[str]:
 
     A reader whose hold on it is not let go, and a builder whose hold does not yet say that its
     designer ended without a merge. The run writes either line where it next goes on. A builder
-    whose hold says so is held for good and waits for nothing: a restart closes that hold.
+    whose hold says so is held for good and waits for nothing: a restart closes that hold. The
+    builder's line waits for the end of its reader's wait (:func:`_items_in_the_way`).
     """
     readers = {r for r, producer in state.producer_waits.open if producer == subtask_id}
     builders = {
@@ -267,6 +268,52 @@ def waited_for_by(state: RunState, subtask_id: str) -> list[str]:
     return sorted(readers | builders)
 
 
+def _held_to_confirm(state: RunState, item_id: str | None) -> bool:
+    """Whether ``item_id``, still undecided, waits for the operator's confirmation, not a decision.
+
+    An undecided item with a decision on the record has it held until the operator confirms it.
+    """
+    return item_id in state.taken
+
+
+def _items_in_the_way(state: RunState, waiting: list[str]) -> list[str]:
+    """The items a person must still act on before a resume ends the wait of ``waiting``; sorted.
+
+    A builder's line that its designer ended is written only once no reader's hold keeps the
+    builder back. Where one does, a resume alone writes nothing: the item is that of the module
+    it reads from, or, where that one is at work again and held itself, of the module that holds
+    it, link by link.
+    """
+    found: set[str] = set()
+    seen: set[str] = set()
+    todo = [one for one in waiting if gated(state, one) == "held"]
+    while todo:
+        one = todo.pop()
+        if one in seen:
+            continue
+        seen.add(one)
+        on = [producer for reader, producer in state.producer_waits.open if reader == one]
+        if one not in waiting:
+            on += [designer for builder, designer in state.design_waits.open if builder == one]
+        for other in on:
+            item = waiting_item(state, other)
+            if item is None:
+                todo.append(other)
+            else:
+                found.add(item)
+    return sorted(found)
+
+
+def _resume_after(state: RunState, items: list[str]) -> str:
+    """What a person does so that a resume helps: decide or confirm each of ``items``, resume."""
+    decide = [item for item in items if not _held_to_confirm(state, item)]
+    confirm = "".join(f" --confirm {item}" for item in items if item not in decide)
+    if not items:
+        return "resume the run first"
+    first = f"decide {' and '.join(decide)}, then " if decide else ""
+    return f"{first}resume the run{f' with{confirm}' if confirm else ''}"
+
+
 def _why_not_ended(state: RunState, subtask_id: str) -> str | None:
     """Why ``subtask_id`` has not ended so that it may be restarted; ``None`` where it has."""
     sub = state.subtasks[subtask_id]
@@ -274,6 +321,11 @@ def _why_not_ended(state: RunState, subtask_id: str) -> str | None:
         return None
     taken = _recorded_only(state, subtask_id)
     if taken is None:
+        if sub.status == "escalated" and _held_to_confirm(state, sub.queue_item):
+            return (
+                "the decision on its item is held until the operator confirms it: "
+                f"resume the run with --confirm {sub.queue_item}"
+            )
         return _NOT_ENDED.get(sub.status, f"it is {sub.status}")
     if not _persons_approve(taken):
         return (
@@ -284,7 +336,8 @@ def _why_not_ended(state: RunState, subtask_id: str) -> str | None:
     if waiting:
         return (
             "a person's approve of its item was only recorded, and the record still holds "
-            f"{', '.join(waiting)} for it: resume the run first"
+            f"{', '.join(waiting)} for it: "
+            f"{_resume_after(state, _items_in_the_way(state, waiting))}"
         )
     return None
 
@@ -335,6 +388,12 @@ def refusal(state: RunState, subtask_id: str) -> str | None:
                     "sizing's closing pass did not merge: the decision on its item was recorded "
                     "and took no effect, and no module is restarted after that"
                 )
+            item = state.subtasks[closing].queue_item
+            if _held_to_confirm(state, item):
+                return (
+                    "the decision on the item of sizing's closing pass is held until the operator "
+                    f"confirms it: resume the run with --confirm {item}"
+                )
             return "sizing's closing pass waits on a person's decision: decide it first"
     done = taken(state, subtask_id)
     if done >= state.restarts:
@@ -357,6 +416,10 @@ def _why_unmerged(state: RunState, sub: SubtaskState) -> str:
         whose = "a person's approve of" if _persons_approve(taken) else "the decision on"
         return f"{whose} {sub.queue_item} was only recorded, so nothing merged{attempt}"
     if sub.status == "escalated":
+        if _held_to_confirm(state, sub.queue_item):
+            return (
+                f"waits for the operator to confirm the held decision on {sub.queue_item}{attempt}"
+            )
         return f"waits on a person's decision on {sub.queue_item}{attempt}"
     if sub.status == "removed":
         return "taken out of the plan"
