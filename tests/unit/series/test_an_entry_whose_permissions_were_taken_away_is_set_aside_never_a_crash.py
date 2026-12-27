@@ -323,6 +323,20 @@ def test_permissions_are_given_back_to_the_entry_itself_never_through_a_link(
     assert stat.S_IMODE(elsewhere.stat().st_mode) == 0o555
 
 
+@pytest.mark.parametrize("taken_by", [_collect, _empty])
+def test_a_file_with_a_second_name_outside_keeps_its_permissions(
+    base: Path, run_dir: Path, tmp_path: Path, taken_by: Callable[[Path, Path], Any]
+) -> None:
+    """Permissions are given back to a directory only: a file's mode is every name's of it."""
+    outside = tmp_path / "read_only.json"
+    outside.write_text("{}")
+    outside.chmod(0o400)
+    os.link(outside, _outbox(base) / "read_only.json")
+    taken_by(base, run_dir)
+    assert list(_outbox(base).iterdir()) == [], "it is moved aside all the same"
+    assert stat.S_IMODE(outside.stat().st_mode) == 0o400
+
+
 def test_a_run_folder_that_cannot_be_written_is_the_harness_s_fault_and_still_raises(
     base: Path, run_dir: Path
 ) -> None:
