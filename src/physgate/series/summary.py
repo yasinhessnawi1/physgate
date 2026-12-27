@@ -86,6 +86,24 @@ def _number(value: float | int) -> str:
     return format(value, ".6g")
 
 
+#: Below this a float holds every whole number exactly.
+_WHOLE_BELOW = 2**53
+
+
+def _input(value: float | int) -> str:
+    """An input's value, a whole number never rounded: a seed cut to six figures is another seed.
+
+    A script may give a whole number as a float, so one that six figures would change is in full
+    too, as far as a float tells one whole number from the next.
+    """
+    shown = _number(value)
+    if isinstance(value, int):
+        return str(value)
+    if value.is_integer() and abs(value) < _WHOLE_BELOW and float(shown) != value:
+        return str(int(value))
+    return shown
+
+
 #: Text that may stand in a table cell as it is; anything else is quoted.
 _PLAIN = re.compile(r"[A-Za-z0-9_.*/^ -]{1,256}")
 
@@ -182,9 +200,7 @@ def _record(
             lines.append(f"  - {_quoted(code.path)}, sha256 {code.sha256}{installed}\n")
     for name in sorted(record.inputs):
         given = record.inputs[name]
-        # A whole number in full: a seed or a count rounded to six figures is another one.
-        shown = str(given.value) if isinstance(given.value, int) else _number(given.value)
-        lines.append(f"- input {name}: {shown} {given.unit}\n")
+        lines.append(f"- input {name}: {_input(given.value)} {given.unit}\n")
     lines += [
         "\n| column | unit | samples | first | last | min | max |\n",
         "|---|---|---|---|---|---|---|\n",

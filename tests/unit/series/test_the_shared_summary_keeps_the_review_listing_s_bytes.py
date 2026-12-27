@@ -167,23 +167,35 @@ def _inputs_of(tmp_path: Path, given: dict[str, Any]) -> list[str]:
     return [line for line in lines if line.startswith("- input ")]
 
 
-def test_a_whole_number_input_is_listed_in_full_and_a_measured_one_to_six_figures(
+def test_a_whole_number_input_is_never_rounded_and_any_other_is_listed_to_six_figures(
     tmp_path: Path,
 ) -> None:
     """A seed is an identity: rounded, it is another seed than the script's."""
     given = {
         "below": {"value": -20261225, "unit": "dimensionless"},
-        "gain": {"value": 1234567.0, "unit": "dimensionless"},
+        "even": {"value": 1000000.0, "unit": "dimensionless"},
+        "gain": {"value": 1234567.5, "unit": "dimensionless"},
+        "huge": {"value": 1.2345678e300, "unit": "dimensionless"},
+        "limit": {"value": 2.0**53, "unit": "dimensionless"},
         "n": {"value": 1000000, "unit": "dimensionless"},
+        "nearly": {"value": 2.0**53 - 1, "unit": "dimensionless"},
+        "none": {"value": -0.0, "unit": "dimensionless"},
         "seed": {"value": 20261225, "unit": "dimensionless"},
+        "seed_as_float": {"value": -20261225.0, "unit": "dimensionless"},
         "small": {"value": 7, "unit": "dimensionless"},
         "third": {"value": 1 / 3, "unit": "s"},
     }
     assert _inputs_of(tmp_path, given) == [
         "- input below: -20261225 dimensionless",
+        "- input even: 1e+06 dimensionless",
         "- input gain: 1.23457e+06 dimensionless",
+        "- input huge: 1.23457e+300 dimensionless",
+        "- input limit: 9.0072e+15 dimensionless",
         "- input n: 1000000 dimensionless",
+        "- input nearly: 9007199254740991 dimensionless",
+        "- input none: -0 dimensionless",
         "- input seed: 20261225 dimensionless",
+        "- input seed_as_float: -20261225 dimensionless",
         "- input small: 7 dimensionless",
         "- input third: 0.333333 s",
     ]
