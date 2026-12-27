@@ -25,6 +25,7 @@ from physgate.build.bom.check import (
     NOT_FOUND,
     LineResult,
     check_lines,
+    counted_by_the_plan,
     exit_status,
     is_another_part,
     lines_of,
@@ -171,12 +172,8 @@ def _check(args: argparse.Namespace) -> int:
         return _refuse(
             "the quantities name a node that is no line of this run", nodes=", ".join(strays)
         )
-    counted = sorted(
-        line.node for line in lines if line.quantity is not None and line.node in quantities
-    )
+    counted = counted_by_the_plan(lines, quantities)
     if counted:
-        # The plan's count is the run's own record; a person's beside it would be one of two
-        # answers, and the check would have to pick.
         return _refuse(
             "the quantities name a line the run's plan already counts", nodes=", ".join(counted)
         )

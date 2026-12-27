@@ -46,7 +46,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from physgate.build.bom.check import Line, LineResult, check_lines, lines_of
+from physgate.build.bom.check import (
+    Line,
+    LineResult,
+    check_lines,
+    counted_by_the_plan,
+    lines_of,
+)
 from physgate.build.bom.sheet import Header, Quantities, Sheet
 from physgate.build.drawings.record import RecordError, load_drawing
 from physgate.build.manual.closeout import MAX_CLOSEOUT_BYTES, CloseOut, parse_closeout
@@ -224,6 +230,10 @@ def _bom(
         strays = sorted(set(given.quantities) - {line.node for line in lines})
         if strays:
             msg = f"{QUANTITIES} names a part that is no line of the run: {', '.join(strays)}"
+            raise ManualError(msg)
+        counted = counted_by_the_plan(lines, given.quantities)
+        if counted:
+            msg = f"{QUANTITIES} names a line the run's plan already counts: {', '.join(counted)}"
             raise ManualError(msg)
     quantities = {} if given is None else dict(given.quantities)
     results = check_lines(lines, sheet, quantities)
