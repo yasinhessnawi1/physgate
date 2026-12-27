@@ -40,6 +40,7 @@ from physgate.build.drawings import fits, position
 from physgate.build.drawings.record import (
     GENERATOR,
     GENERATOR_VERSION,
+    GENERATOR_VERSION_V2,
     OVERALL,
     SCHEMA,
     SCHEMA_V2,
@@ -201,6 +202,24 @@ def _layout(extents: dict[str, _Extent], reserved: float = 0.0) -> _Layout:
     raise RecordError(msg)
 
 
+def _layout_v2(extents: dict[str, _Extent], holes: int) -> _Layout:
+    """The layout with room kept for the table of ``holes`` holes.
+
+    Raises:
+        RecordError: nothing fits; where the views alone would, the table is named as the cause.
+    """
+    reserved = _table_height(holes)
+    try:
+        return _layout(extents, reserved)
+    except RecordError:
+        _layout(extents)
+    msg = (
+        f"the table of the part's {holes} holes leaves no room for the views on one A3 sheet at "
+        "1:10, the smallest scale here; the views alone would fit it"
+    )
+    raise RecordError(msg)
+
+
 def _path(points: tuple[tuple[float, float], ...], at: tuple[float, float], extent: _Extent,
           scale: float, kind: str) -> str:  # fmt: skip
     x0, y0 = at
@@ -290,12 +309,17 @@ def _dimensions(layout: _Layout, extents: dict[str, _Extent],
 
 
 def _title_block(
-    fields: dict[str, str], note: str = NOTE, *, stamp: tuple[str, tuple[str, ...]] | None = None
+    fields: dict[str, str],
+    note: str = NOTE,
+    *,
+    stamp: tuple[str, tuple[str, ...]] | None = None,
+    beside: str | None = None,
 ) -> list[str]:
     """The title block: one field a line, then the note.
 
     With ``stamp`` (layout 2) the fields are set closer, and below them stand the stamp's
-    words in larger letters and its lines of explanation, in place of the one note.
+    words in larger letters, with ``beside`` right of them where given, and its lines of
+    explanation, in place of the one note.
     """
     x0, y0 = SHEET_W - BORDER - TITLE_W, SHEET_H - BORDER - TITLE_H
     step = 5.0 if stamp is None else FIELD_STEP_V2
@@ -326,6 +350,11 @@ def _title_block(
             f'<text class="stamp" data-stamp="release" x="{number(x0 + 2.0)}" '
             f'y="{number(below)}">{escape(words)}</text>'
         )
+        if beside is not None:
+            out.append(
+                f'<text class="note" data-stamp-beside="material" '
+                f'x="{number(x0 + NO_MATERIAL_AT)}" y="{number(below)}">{escape(beside)}</text>'
+            )
         out += [
             f'<text class="note" data-stamp-line="{i}" x="{number(x0 + 2.0)}" '
             f'y="{number(below + 3.2 + i * 2.8)}">{escape(line)}</text>'
@@ -453,14 +482,14 @@ SHOWN_V2 = (
 )
 LEFT_OUT_V2 = (
     "not in this drawing: any dimension but the part's overall box and its holes (a step, a "
-    "pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); "
-    "a stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); "
-    "any tolerance but the holes' fits and position tolerances, so nothing that holds the "
-    "holes' pattern to the part's edges; any datum "
-    "but A, a general tolerance, surface texture, the manufacturing information drawn on the "
-    "model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the "
-    "drawing is released is the approval queue's to say: every sheet says NOT FOR MANUFACTURE, "
-    "released or not; nothing here claims the drawing is fit to manufacture from"
+    "pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); a "
+    "stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); any "
+    "tolerance but the holes' fits and position tolerances, so nothing that holds the holes' "
+    "pattern to the part's edges; any datum but A, a general tolerance, surface texture, the "
+    "manufacturing information drawn on the model, the part's material and the process it is "
+    "made by, a PDF; a person's sign-off is in neither the drawing nor its record, and whether "
+    "the drawing is released is the approval queue's to say: every sheet says NOT FOR "
+    "MANUFACTURE, released or not; nothing here claims the drawing is fit to manufacture from"
 )
 #: What every sheet of layout 2 says in its title block, whatever the approval queue holds.
 STAMP = "NOT FOR MANUFACTURE"
@@ -471,6 +500,15 @@ NOTE_V2: tuple[str, ...] = (
     "queue; the operator's page and the assembly manual show that state beside the sheet. "
     "Shown, not measured: no part was made from it.",
 )
+#: Said beside the stamp: a part cannot be made without either, and the sheet gives neither.
+NO_MATERIAL = "Neither the part's material nor the process it is made by is named on this sheet."
+#: Where that stands: right of the stamp's words, from the title block's left edge.
+NO_MATERIAL_AT = 46.0
+#: The version whose sheets carry other words in the hole table and none on the material: a
+#: record it wrote is drawn with them, byte for byte, so its drawing and its release still hold.
+OLDER_WORDS = "1"
+#: How much less than the part's box a through hole's depth is before the row gives the depth.
+WHOLE_DEPTH_MM = 0.01
 #: What the help says of the stamp.
 RELEASE_WORDS = (
     f"Every sheet carries the words {STAMP} in its title block, released or not: the drawing's "
@@ -691,7 +729,20 @@ def fit_text(hole: Hole, table: FitTable | None) -> str:
     return f"{said}; mate {found.mate.tolerance_class}, {play}"
 
 
-def position_text(hole: Hole) -> str:
+def _screw_text(hole: Hole) -> str:
+    """The screw's diameter a computed value was taken with: F = H - T, from the record's own H, T.
+
+    The record holds no thread, so the row gives the size: a reader with a larger screw in hand
+    then sees that the tolerance is not for it.
+    """
+    held = hole.position_tolerance
+    if held is None or hole.nominal is None or hole.fit is None:
+        return ""
+    smallest = hole.nominal.value + hole.fit.lower.value / 1000
+    return f", F = {length(smallest - held.tolerance.value)} mm"
+
+
+def position_text(hole: Hole, version: str = GENERATOR_VERSION_V2) -> str:
     """What a hole's row says of its position tolerance: the zone, the datum, and whose value it is.
 
     The value is computed for a screw's clearance hole and the designer's stated one for a
@@ -706,7 +757,8 @@ def position_text(hole: Hole) -> str:
         return position.NO_FASTENER if hole.tag in position.COMPUTED_TAGS else position.NOT_DECLARED
     said = f"dia {length(held.tolerance.value)} {held.zone} zone to {' '.join(held.datums)}"
     if hole.tag in position.COMPUTED_TAGS:
-        return f"{said}; computed, {position.RELATION}"
+        screw = "" if version == OLDER_WORDS else _screw_text(hole)
+        return f"{said}; computed, {position.RELATION}{screw}"
     return f"{said}; {position.DECLARED}"
 
 
@@ -720,29 +772,51 @@ def entered_from(hole: Hole, datum: Datum) -> str:
     return f"{datum.letter}'s side" if against else f"the side opposite {datum.letter}"
 
 
-def diameter_text(hole: Hole) -> str:
+def diameter_text(hole: Hole, version: str = GENERATOR_VERSION_V2) -> str:
     """A hole's diameter: as the role declared it, with the measured one beside it."""
     measured = length(hole.diameter.value)
     if hole.nominal is None:
-        return f"dia {measured} measured, none declared"
+        if version == OLDER_WORDS:
+            return f"dia {measured} measured, none declared"
+        return f"dia {measured} (none declared)"
     return f"dia {length(hole.nominal.value)} (measured {measured})"
 
 
-def hole_row(hole: Hole, table: FitTable | None, datum: Datum) -> dict[str, str]:
-    """One hole's row of the hole table, by column."""
-    depth = (
-        "through"
-        if hole.kind == "through"
-        else f"blind {length(hole.depth.value)} deep from {entered_from(hole, datum)}"
-    )
+def depth_text(
+    hole: Hole, datum: Datum, box_mm: tuple[float, ...], version: str = GENERATOR_VERSION_V2
+) -> str:
+    """How deep a hole goes: ``through`` alone only where it crosses the part's whole box.
+
+    A hole through one wall of a channel or a hollow part goes less far than the box, and
+    ``through`` alone would have the far wall drilled as well. The row then gives both lengths;
+    which wall it is the record does not hold, so the row sends the reader to the views.
+    """
+    depth = hole.depth.value
+    if hole.kind == "blind":
+        return f"blind {length(depth)} deep from {entered_from(hole, datum)}"
+    along = _axis_of(datum.face.normal.value, "the datum's face")
+    whole = box_mm[along + 3] - box_mm[along]
+    if version == OLDER_WORDS or whole - depth <= WHOLE_DEPTH_MM:
+        return "through"
+    return f"through {length(depth)} of {length(whole)} only; see views"
+
+
+def hole_row(
+    hole: Hole,
+    table: FitTable | None,
+    datum: Datum,
+    box_mm: tuple[float, ...],
+    version: str = GENERATOR_VERSION_V2,
+) -> dict[str, str]:
+    """One hole's row of the hole table, by column, in the words of the drawing's ``version``."""
     return {
         "hole": hole.id,
-        "diameter": diameter_text(hole),
+        "diameter": diameter_text(hole, version),
         "u": length(hole.position.u.value),
         "v": length(hole.position.v.value),
-        "depth": depth,
+        "depth": depth_text(hole, datum, box_mm, version),
         "fit": fit_text(hole, table),
-        "position": position_text(hole),
+        "position": position_text(hole, version),
     }
 
 
@@ -750,7 +824,13 @@ def _table_height(holes: int) -> float:
     return 0.0 if holes == 0 else (holes + 1) * ROW + 4.0
 
 
-def _hole_table(holes: tuple[Hole, ...], table: FitTable | None, datum: Datum) -> list[str]:
+def _hole_table(
+    holes: tuple[Hole, ...],
+    table: FitTable | None,
+    datum: Datum,
+    box_mm: tuple[float, ...],
+    version: str,
+) -> list[str]:
     if not holes:
         return []
     height = _table_height(len(holes)) - 2.0
@@ -766,7 +846,7 @@ def _hole_table(holes: tuple[Hole, ...], table: FitTable | None, datum: Datum) -
         for _, head, at in COLUMNS
     ]
     for index, hole in enumerate(holes):
-        row = hole_row(hole, table, datum)
+        row = hole_row(hole, table, datum, box_mm, version)
         y = y0 + ROW * (index + 2)
         out += [
             f'<text class="cell" data-hole={quoteattr(hole.id)} data-column={quoteattr(name)} '
@@ -1017,9 +1097,10 @@ def _svg_v2(  # noqa: PLR0913 - each is one thing the record holds
     table: FitTable | None,
     pmi: Pmi | None,
     not_dimensioned: tuple[str, ...],
+    version: str,
 ) -> tuple[str, _Layout]:
     views: dict[str, _Extent] = {name: _extent(projection.views[name]) for name in VIEWS}
-    layout = _layout(views, _table_height(len(holes)))
+    layout = _layout_v2(views, len(holes))
     normal_axis = _axis_of(datum.face.normal.value, "the datum's face")
     face_on, edge_on = FACE_ON[normal_axis], EDGE_ON[normal_axis]
     body = [
@@ -1037,9 +1118,13 @@ def _svg_v2(  # noqa: PLR0913 - each is one thing the record holds
     body += _dimensions(layout, views, shown)
     body += _datum_mark(datum, _frame(edge_on, projection.box_mm, layout), views[edge_on])
     body += _holes_drawn(datum, holes, _frame(face_on, projection.box_mm, layout))
-    body += _hole_table(holes, table, datum)
+    body += _hole_table(holes, table, datum, projection.box_mm, version)
     body += _notes(notes(datum, holes, table, pmi, not_dimensioned))
-    body += _title_block({**fields, "scale": layout.shown_as}, stamp=(STAMP, NOTE_V2))
+    body += _title_block(
+        {**fields, "scale": layout.shown_as},
+        stamp=(STAMP, NOTE_V2),
+        beside=None if version == OLDER_WORDS else NO_MATERIAL,
+    )
     body.append("</svg>")
     return "\n".join(body) + "\n", layout
 
@@ -1091,11 +1176,11 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
         "geometry_hash": part.geometry_hash,
         "drawn_from": drawn_from.file,
         "projection": PROJECTION_METHOD,
-        "generator": f"{GENERATOR} {GENERATOR_VERSION}",
+        "generator": f"{GENERATOR} {GENERATOR_VERSION_V2}",
     }
     svg, layout = _svg_v2(
         projection, part=part.part, shown=shown, fields=fields, datum=datum, holes=holes,
-        table=fit_table, pmi=pmi, not_dimensioned=not_dimensioned,
+        table=fit_table, pmi=pmi, not_dimensioned=not_dimensioned, version=GENERATOR_VERSION_V2,
     )  # fmt: skip
     fields["scale"] = layout.shown_as
     projection_text = compact(projection)
@@ -1128,7 +1213,7 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
             "rounding": ROUNDING,
             "agreement_within": Millimetres(value=AGREEMENT_MM, unit="mm"),
             "title_block": fields,
-            "generator": Generator(name=GENERATOR, version=GENERATOR_VERSION),
+            "generator": Generator(name=GENERATOR, version=GENERATOR_VERSION_V2),
             "libraries": dict(projection.libraries),
             "datum": datum,
             "holes": holes,
@@ -1143,7 +1228,8 @@ def compose_v2(  # noqa: PLR0913 - each is one thing the record holds
 def drawn(record: DrawingRecordV2, projection: Projection) -> str:
     """The sheet of a layout 2 drawing, from its record and the projection beside it alone.
 
-    The same bytes :func:`compose_v2` wrote: nothing on the sheet comes from anywhere else.
+    The same bytes :func:`compose_v2` wrote: nothing on the sheet comes from anywhere else. A
+    record version 1 wrote is drawn in version 1's words (:data:`OLDER_WORDS`).
 
     Raises:
         RecordError: the record has no datum, or it is not a record this version draws.
@@ -1155,7 +1241,7 @@ def drawn(record: DrawingRecordV2, projection: Projection) -> str:
     svg, layout = _svg_v2(
         projection, part=record.part, shown=shown, fields=dict(record.title_block),
         datum=record.datum, holes=record.holes, table=record.fit_table, pmi=record.pmi,
-        not_dimensioned=record.not_dimensioned,
+        not_dimensioned=record.not_dimensioned, version=record.generator.version,
     )  # fmt: skip
     if layout.shown_as != record.scale.shown_as:
         msg = (

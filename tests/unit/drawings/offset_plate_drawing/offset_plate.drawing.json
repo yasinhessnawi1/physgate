@@ -81,10 +81,10 @@
     },
     "svg": {
       "file": "offset_plate.svg",
-      "sha256": "2ba6a7aff19234cde0efa860bd95ef22071c3ef289a9f2d9b5d4e5553f5add30",
+      "sha256": "1474268404c1241e3418ff82c38b748a7e0bc7c792798ef6602c407877f0ebae",
       "size": {
         "unit": "byte",
-        "value": 48103
+        "value": 48292
       }
     }
   },
@@ -95,7 +95,7 @@
   },
   "generator": {
     "name": "physgate drawing",
-    "version": "1"
+    "version": "2"
   },
   "geometry_hash": "sha256:dfbd9292652d3613e07fe04ab7b557e467e6eec8cd491abc49df530192101365",
   "holes": [
@@ -309,7 +309,7 @@
     }
   ],
   "kind": "drawing",
-  "left_out": "not in this drawing: any dimension but the part's overall box and its holes (a step, a pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); a stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); any tolerance but the holes' fits and position tolerances, so nothing that holds the holes' pattern to the part's edges; any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say: every sheet says NOT FOR MANUFACTURE, released or not; nothing here claims the drawing is fit to manufacture from",
+  "left_out": "not in this drawing: any dimension but the part's overall box and its holes (a step, a pocket, a notch or a boss is drawn in the views and named in a note, with no dimension); a stepped hole (a counterbore, a countersink or a spotface: its part is refused whole); any tolerance but the holes' fits and position tolerances, so nothing that holds the holes' pattern to the part's edges; any datum but A, a general tolerance, surface texture, the manufacturing information drawn on the model, the part's material and the process it is made by, a PDF; a person's sign-off is in neither the drawing nor its record, and whether the drawing is released is the approval queue's to say: every sheet says NOT FOR MANUFACTURE, released or not; nothing here claims the drawing is fit to manufacture from",
   "libraries": {
     "build123d": "0.13.0",
     "cadquery-ocp-novtk": "8.0.1.1.0"
@@ -441,7 +441,7 @@
   },
   "title_block": {
     "drawn_from": "exports/offset_plate.step",
-    "generator": "physgate drawing 1",
+    "generator": "physgate drawing 2",
     "geometry_hash": "sha256:dfbd9292652d3613e07fe04ab7b557e467e6eec8cd491abc49df530192101365",
     "part": "offset_plate",
     "projection": "first angle",

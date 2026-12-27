@@ -153,7 +153,7 @@ def test_each_hole_has_one_row_with_its_diameter_position_and_depth_as_the_recor
         assert row["hole"] == hole.id
         measured = sheet.length(hole.diameter.value)
         if hole.nominal is None:
-            assert row["diameter"] == f"dia {measured} measured, none declared"
+            assert row["diameter"] == f"dia {measured} (none declared)"
         else:
             assert (
                 row["diameter"] == f"dia {sheet.length(hole.nominal.value)} (measured {measured})"
@@ -224,7 +224,7 @@ def test_the_bracket_s_rows_say_each_hole_s_fit_its_mate_and_play_and_whose_tole
 ):
     rows = Made("bracket").cells()
     screw = "H13 +180/0 um; no mating part"
-    computed = "dia 0.4 cylindrical zone to A; computed, T = H - F"
+    computed = "dia 0.4 cylindrical zone to A; computed, T = H - F, F = 3 mm"
     assert [(r["diameter"], r["u"], r["v"]) for r in rows.values()] == [
         ("dia 3.4 (measured 3.4)", "4.5", "16.5"),
         ("dia 3.4 (measured 3.4)", "15.5", "5.5"),
