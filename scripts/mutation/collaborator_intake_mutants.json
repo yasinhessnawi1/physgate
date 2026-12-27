@@ -2494,6 +2494,110 @@
     ]
   },
   {
+    "name": "every_full_stop_after_a_unit_is_taken_off",
+    "file": "src/physgate/briefs/check.py",
+    "old": "    word = word.removesuffix(\".\")\n",
+    "new": "    word = word.rstrip(\".\")\n",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_criterion_s_number_after_and_is_a_figure",
+    "file": "src/physgate/briefs/check.py",
+    "old": ".startswith(\",\"))",
+    "new": ".startswith((\",\", \"and\")))",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "only_a_long_run_of_points_is_doubted",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "near.endswith(\"..\")",
+    "new": "near.endswith(\"....\")",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_turning_word_reaches_over_every_joining_word",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if carries and _TURNS.search(",
+    "new": "    if _TURNS.search(",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "isnt_is_read_with_one_apostrophe_only",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "re.search(r\"n['\\u2019]t",
+    "new": "re.search(r\"n[\\u2019]t",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "away_from_is_read_only_right_before_a_bound",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:\\w+\\s+){{0,2}}(?:{_PAST",
+    "new": "(?:{_PAST",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_sign_above_is_another_bound_than_the_word",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "r\"above|over|>\"",
+    "new": "r\"above|over\"",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "keep_from_is_not_turning",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:keep\\w{0,3}|kept|stop",
+    "new": "(?:kept|stop",
+    "tests": [
+      "tests/unit/briefs/test_a_figure_is_read_whole_with_the_words_that_bound_it.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
     "name": "a_new_quote_may_cut_a_number_in_groups",
     "file": "src/physgate/collaborator/record.py",
     "old": "    patterns = (_WORD, _NUMBER) if whole_numbers else (_WORD,)\n",
