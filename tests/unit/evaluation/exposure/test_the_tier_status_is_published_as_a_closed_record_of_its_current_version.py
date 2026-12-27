@@ -21,6 +21,7 @@ import errno
 import json
 import os
 import re
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -396,7 +397,7 @@ def test_a_changed_version_beside_a_sound_one_is_said_as_a_version_not_as_the_re
     assert _refused_as(made, tmp_path, "one-of-two")["refused"] == "version_refused"
 
 
-@pytest.mark.parametrize("state", ["fresh", "exposed", "two fresh ones"])
+@pytest.mark.parametrize("state", ["fresh", "exposed", "two fresh ones", "a stale real one"])
 def test_a_practice_version_is_never_published_and_the_earlier_copy_stays(
     tmp_path: Path, made: StandInStore, state: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -411,6 +412,11 @@ def test_a_practice_version_is_never_published_and_the_earlier_copy_stays(
         root = practice.store / "control"
         made_again = stand_in_store(tmp_path / "again", practice=True, marked=True)
         (made_again.store / "control" / made_again.version).rename(root / made_again.version)
+    elif state == "a stale real one":
+        mark = api(f"{EXPOSURE}.mark_exposed")
+        real = made.store / "control" / made.version
+        shutil.copytree(real, practice.store / "control" / made.version)
+        mark(practice.store, "control", made.version, by="a person", reason="opened by hand")
     assert main(["tiers", "status", "--store", str(practice.store), "--publish", str(out)]) == 1
     said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert said.get("refused_because") == "practice_version", said

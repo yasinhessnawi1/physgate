@@ -198,6 +198,24 @@ def test_what_a_stopped_decomposition_was_given_is_not_read_as_a_run(
     assert [(f.kind, f.place) for f in found] == [("run_not_withholding", str(beside))]
 
 
+@pytest.mark.parametrize("place", ["stopped/decomposition", "worktrees/run-a"])
+def test_a_run_at_a_stopped_decomposition_s_place_or_beneath_a_marked_root_is_judged(
+    s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, place: str
+) -> None:
+    from physgate.evaluation import launch_check
+
+    # A run's own record at the top of such a place makes it a run, as the register reads it; and
+    # a run root is never a decomposition's directory, whatever record lies at its top.
+    run = s.runs / place
+    run.mkdir(parents=True)
+    (run / "run.json").write_text("{}\n")
+    marked = s.runs / "stopped" if place.startswith("stopped") else s.runs
+    (marked / "params_source.json").write_text(json.dumps({"params": "/p.json"}))
+    _not_withholding(monkeypatch)
+    found = launch_check.withholding_findings([s.runs], {os.path.realpath(s.runs)})
+    assert [(f.kind, f.place) for f in found] == [("run_not_withholding", str(run))]
+
+
 def test_a_run_root_that_is_itself_a_run_is_named_since_nothing_beneath_it_is_looked_at(
     s: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
