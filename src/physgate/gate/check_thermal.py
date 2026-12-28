@@ -4,7 +4,10 @@
   the ambient temperature plus thermal resistance times the heat it dissipates,
   and the margin is its maximum temperature minus that, in kelvin.
 - **A module** that gives the heat it can reject: the margin is that capacity
-  minus the heat its members dissipate, in watts.
+  minus the heat its members dissipate, in watts. Heat the node declares of itself is
+  held to the same capacity on its own, and never added to its members': it may be
+  their total. A capacity with no heat declared beside it, of the node or of a member,
+  is unchecked.
 
 Arithmetic on the graph, exact, with absolute temperatures converted to kelvin
 first. A negative margin is a finding with the margin (ARCH-080). Whether it
@@ -82,6 +85,13 @@ def _judge(view: GraphView, instance: Instance) -> Observation | None:
             instance,
             f"cannot be computed: it is {shown.value} {unit} without the heat of members that "
             f"take in power and declare no heat_dissipation: {instance.loads_unsummed()}",
+            ("heat_dissipation",),
+        )
+    if margin >= 0 and not instance.left:
+        return _unchecked(
+            view,
+            instance,
+            "cannot be computed: neither it nor a member of it declares heat_dissipation",
             ("heat_dissipation",),
         )
     if margin >= 0:

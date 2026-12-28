@@ -492,16 +492,35 @@ def instances(view: GraphView) -> list[Instance]:
                 )
             )
         if "heat_rejection_capacity" in q:
-            found.append(
-                Instance(
-                    relation=RELATIONS["heat_budget"],
-                    subject=node_id,
-                    left=_members(view, node_id, "heat_dissipation"),
-                    op="<=",
-                    right=(TermRef(node_id, "heat_rejection_capacity"),),
-                    unsummed=_unsummed(view, node_id, "heat_dissipation"),
+            capacity = (TermRef(node_id, "heat_rejection_capacity"),)
+            heating = _members(view, node_id, "heat_dissipation")
+            unstated = _unsummed(view, node_id, "heat_dissipation")
+            stated = "heat_dissipation" in q
+            if heating or unstated or not stated:
+                # With no heat stated at all the left side is empty: nothing to hold the capacity
+                # to, which the check records and never passes.
+                found.append(
+                    Instance(
+                        relation=RELATIONS["heat_budget"],
+                        subject=node_id,
+                        left=heating,
+                        op="<=",
+                        right=capacity,
+                        unsummed=unstated,
+                    )
                 )
-            )
+            if stated:
+                # The node's own heat is held to its own capacity, and never added to its
+                # members': it may be their total.
+                found.append(
+                    Instance(
+                        relation=RELATIONS["heat_budget"],
+                        subject=node_id,
+                        left=(TermRef(node_id, "heat_dissipation"),),
+                        op="<=",
+                        right=capacity,
+                    )
+                )
         junction = (
             "ambient_temperature",
             "thermal_resistance",
