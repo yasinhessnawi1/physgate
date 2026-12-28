@@ -10,7 +10,7 @@ import { namesACommand } from "../../rules/commands";
 import { EngineWords } from "../common/engine";
 import { haltOwedWords, inProgress } from "../common/runs";
 import type { RunRead } from "./data";
-import { CostSoFar, StripLegend, statusWords } from "./Home";
+import { CostSoFar, NeedsYou, StripLegend, statusWords } from "./Home";
 import { runEnd, runEndWords, waitingFor } from "./runEnd";
 import { NoRunsYet } from "./NoRunsYet";
 import { STRIP_STATES, STRIP_WORDS, strip, stripCounts } from "./strip";
@@ -409,5 +409,46 @@ describe("a run halted on the account's usage limit", () => {
     expect(said(halted("usage_limit"))).toContain("Waiting for the usage limit to reset");
     expect(said(halted("usage_limit"))).not.toContain("usage_limit");
     expect(said(halted("infrastructure_exhausted"))).toContain("every retry was used");
+  });
+});
+
+describe("Home's list of what needs a person", () => {
+  const waits = (id: string, source: string) => ({ itemId: id, source }) as unknown as QueueItem;
+  const drawn = (open: readonly QueueItem[], told: Partial<RunStatus> | null) => {
+    const read = {
+      run: { root: 0, name: "bench" },
+      queue: { ok: true, value: { open, decided: [] } },
+      status:
+        told === null
+          ? { ok: false, refusal: { status: 500, error: "no", context: {} } }
+          : { ok: true, value: { ...NOT_DECLARING, kind: "done", halted: null, ...told } },
+    } as unknown as RunRead;
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(<NeedsYou reads={[read]} labels={new Map()} />);
+    return {
+      items: [...host.querySelectorAll(".pg-need-link")].map((a) =>
+        new URLSearchParams(a.getAttribute("href")?.split("?")[1]).get("item"),
+      ),
+      text: host.textContent,
+    };
+  };
+  const both = [waits("review", "review_unavailable"), waits("drawing", "drawing_release")];
+
+  it("leaves out an item another decision superseded", () => {
+    expect(drawn(both, { superseded: { review: "x" } }).items).toEqual(["drawing"]);
+  });
+
+  it("leaves out a run's own items once it ended where decisions are only recorded", () => {
+    const { items, text } = drawn(both, { acts: false });
+    expect(items).toEqual(["drawing"]);
+    expect(text).toMatch(/^Needs youView: 1 queue item.* waiting/s);
+    expect(drawn(both.slice(0, 1), { acts: false }).text).toContain(
+      "No queue item is waiting in the runs read.",
+    );
+  });
+
+  it("keeps every item where the status was not read or does not say", () => {
+    expect(drawn(both, null).items).toEqual(["review", "drawing"]);
+    expect(drawn(both, {}).items).toEqual(["review", "drawing"]);
   });
 });
