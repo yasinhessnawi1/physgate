@@ -255,11 +255,15 @@ def _write_recorded(
     nothing changed. Its line is written once the new bytes are on disk and before the rename,
     the one step left, which needs no more room; where a step fails, the line is taken back. A
     process killed between the line and the rename leaves the line, the old file and the staged
-    candidate: the same promotion made again then finishes it.
+    candidate: the same promotion made again then finishes it. Until then a role's rubric is
+    refused, because the file is not the one its last line names. The kill also leaves the new
+    text beside the destination, in a hidden file that ends in ``.promoting``: nothing removes
+    it, so a person does. One killed while its line was being written can leave a part of that
+    line, and no promotion is made until a person has taken it out.
 
     Raises:
         PromotionError: a directory between the library and the destination is a link; the
-            record is a link, no regular file or cannot be written; or a step failed.
+            record is refused (:func:`_open_record`); or a step failed.
     """
     root = Path(knowledge_root)
     dir_fd = _open_dir(root, destination.parent.relative_to(root).parts)
@@ -322,10 +326,12 @@ def _open_record(promotions_path: Path) -> tuple[int, bool]:
     """A descriptor that appends to the promotion record, and whether this made the file.
 
     Raises:
-        PromotionError: the record is a link, is no regular file, or cannot be opened to write.
+        PromotionError: the record is a link, is no regular file, cannot be opened to read and
+            write, or ends in a line with no line end: the new line would be joined to that one,
+            and no reader could read the record any more.
     """
     # Not blocking, so that a pipe in the record's place refuses instead of waiting for a reader.
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK | _NO_FOLLOW
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK | _NO_FOLLOW
     try:
         promotions_path.parent.mkdir(parents=True, exist_ok=True)
         made = not promotions_path.exists()
@@ -335,10 +341,22 @@ def _open_record(promotions_path: Path) -> tuple[int, bool]:
             raise _link_refused(promotions_path) from None
         msg = f"the promotion record cannot be written, so nothing was changed: {exc.strerror}"
         raise PromotionError(msg, path=str(promotions_path)) from None
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
+    refused: str | None = None
+    try:
+        held = os.fstat(fd)
+        if not stat.S_ISREG(held.st_mode):
+            refused = "the promotion record is not a regular file, so nothing was changed"
+        elif held.st_size and os.pread(fd, 1, held.st_size - 1) != b"\n":
+            refused = (
+                "the last line of the promotion record does not end, so nothing was changed: a "
+                "person looks at it, takes it out if it is a part of a line, and ends it if it "
+                "is whole"
+            )
+    except OSError as exc:
+        refused = f"the promotion record cannot be read, so nothing was changed: {exc.strerror}"
+    if refused is not None:
         os.close(fd)
-        msg = "the promotion record is not a regular file, so nothing was changed"
-        raise PromotionError(msg, path=str(promotions_path))
+        raise PromotionError(refused, path=str(promotions_path))
     return fd, made
 
 

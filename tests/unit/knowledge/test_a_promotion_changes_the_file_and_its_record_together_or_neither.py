@@ -6,8 +6,8 @@ So a promotion that cannot write its line leaves the file as it was, a promotion
 write the file leaves no line, and a person told ``refused`` is told the truth.
 
 Each case works in a library of its own under a temporary directory, through the write that
-follows the terminal check: a skill added to one that is there, a standards file made new, a law
-card, and a law's move to ``block``.
+follows the terminal check: a skill added to one that is there, a standards file made new, a
+role's rubric replaced, a law card, and a law's move to ``block``.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import datetime
 import errno
 import json
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,10 @@ from physgate.gate.laws import load_laws
 from physgate.knowledge import law_promotion, staging
 from physgate.knowledge import promote as promotion
 from physgate.knowledge.promote import PromotionError
+from physgate.reviewers.rubric import RubricError, load_rubric
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reviewers"))
+from rubric_fixture import PLACEHOLDER  # noqa: E402
 
 ON = datetime.date(2026, 11, 6)
 EARLIER = '{"candidate_id": "earlier", "kind": "skill"}\n'
@@ -62,18 +67,23 @@ def _where(found: Library) -> dict[str, Any]:
 
 
 def _text(found: Library, kind: staging.Kind, domain: str) -> Case:
-    staged = staging.append(kind, "A lesson.\n", "e-1", domain=domain, staging_root=found.staging)
-    name = "standards.md" if kind == "standards" else "skill.md"
+    rubrics = found.knowledge / "reviewers" / "staging"
+    folder, name = found.knowledge / domain, "standards.md" if kind == "standards" else "skill.md"
+    text, root = "A lesson.\n", found.staging
+    if kind == "rubric":
+        folder, name = found.knowledge / "reviewers" / domain, "rubric.md"
+        text, root = PLACEHOLDER, rubrics
+    staged = staging.append(kind, text, "e-1", domain=domain, staging_root=root)
 
     def call() -> Path:
         return promotion._apply(
             staged.stem,
             by="a person",
-            rubric_staging_root=found.knowledge / "reviewers" / "staging",
+            rubric_staging_root=rubrics,
             **_where(found),
         )
 
-    return Case(found, found.knowledge / domain / name, staged, call)
+    return Case(found, folder / name, staged, call)
 
 
 def _law(found: Library, candidate_id: str = FIRST, law_id: str = "electrical_power") -> Case:
@@ -83,6 +93,11 @@ def _law(found: Library, candidate_id: str = FIRST, law_id: str = "electrical_po
         return law_promotion._apply_law(candidate_id, by="a person", on=ON, **_where(found))
 
     return Case(found, found.table, staged, call)
+
+
+def _rubric(found: Library) -> Case:
+    _text(found, "rubric", "control").promote()
+    return _text(found, "rubric", "control")
 
 
 def _block(found: Library) -> Case:
@@ -95,7 +110,7 @@ def _block(found: Library) -> Case:
     return Case(found, found.table, staged, call)
 
 
-KINDS = ("skill", "standards", "law", "block")
+KINDS = ("skill", "standards", "rubric", "law", "block")
 
 
 def _case(tmp_path: Path, kind: str) -> Case:
@@ -107,6 +122,8 @@ def _case(tmp_path: Path, kind: str) -> Case:
         return _text(found, "skill", "control")
     if kind == "standards":
         return _text(found, "standards", "control")
+    if kind == "rubric":
+        return _rubric(found)
     return _law(found) if kind == "law" else _block(found)
 
 
@@ -190,6 +207,81 @@ def test_a_record_that_cannot_be_written_refuses_with_nothing_changed(
     assert case.staged.exists() and case.left_over() == []
     if record == "a link":
         assert elsewhere.read_bytes() == held, "the line was written through the link"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize(
+    "end", ['{"candidate_id": "ha', '{"candidate_id": "whole"}'], ids=["part", "whole"]
+)
+def test_a_record_whose_last_line_does_not_end_is_never_written_on(
+    tmp_path: Path, kind: str, end: str
+) -> None:
+    case = _case(tmp_path, kind)
+    with case.found.promotions.open("a") as log:
+        log.write(end)
+    before = case.held()
+    raised = _attempt(case)
+    assert case.held() == before, "a line was joined to the one before it, so neither reads"
+    assert isinstance(raised, PromotionError), raised
+    if kind in ("law", "block"):  # the table is loaded with the new line first, and does not load
+        assert "a promotion line is not JSON" in str(raised)
+    else:
+        assert "nothing was changed" in str(raised) and "does not end" in str(raised)
+    assert case.staged.exists() and case.left_over() == []
+
+
+def test_a_record_whose_end_cannot_be_read_refuses_with_nothing_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = _case(tmp_path, "skill")
+    before = case.held()
+
+    def pread(*_args: object) -> bytes:
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(os, "pread", pread)
+    raised = _attempt(case)
+    assert case.held() == before
+    assert isinstance(raised, PromotionError) and "nothing was changed" in str(raised), raised
+    assert case.staged.exists() and case.left_over() == []
+
+
+def test_a_record_that_is_there_and_empty_is_written_on(tmp_path: Path) -> None:
+    case = _case(tmp_path, "skill")
+    case.found.promotions.write_bytes(b"")
+    assert _attempt(case) is None
+    assert len(case.found.lines()) == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_new_bytes_are_on_disk_before_the_line_and_the_line_before_the_file_is_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    case = _case(tmp_path, kind)
+    steps: list[str] = []
+    write, fsync, replace = os.write, os.fsync, os.replace
+
+    def named(fd: int) -> str:
+        return "record" if _is(fd, case.found.promotions) else "new file"
+
+    def writing(fd: int, data: Any) -> int:  # noqa: ANN401
+        steps.append(f"write {named(fd)}")
+        return write(fd, data)
+
+    def syncing(fd: int) -> None:
+        steps.append(f"sync {named(fd)}")
+        fsync(fd)
+
+    def replacing(*args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+        steps.append("rename")
+        replace(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "write", writing)
+        patch.setattr(os, "fsync", syncing)
+        patch.setattr(os, "replace", replacing)
+        case.promote()
+    assert steps == ["write new file", "sync new file", "write record", "sync record", "rename"]
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -341,12 +433,21 @@ def test_a_promotion_killed_between_the_line_and_the_file_is_finished_by_making_
     file, after = case.held()
     assert file == before and case.staged.exists()
     assert after is not None and len(after.splitlines()) == len(record.splitlines()) + 1
+    # The new text stays beside the file under a hidden name: nothing removes it, a person does.
+    (left,) = case.left_over()
+    assert left.startswith(f".{case.destination.name}.")
+    if kind == "rubric":
+        with pytest.raises(RubricError, match="not the version its last promotion recorded"):
+            load_rubric(case.found.knowledge, "control")
     case.promote()
+    assert case.left_over() == [left]
     file, after = case.held()
     assert file is not None and after is not None
     assert len(after.splitlines()) == len(record.splitlines()) + 2
     if kind == "skill":
         assert file.count(b"A lesson.") == 1
+    if kind == "rubric":
+        assert load_rubric(case.found.knowledge, "control").text.encode() == file
     if kind in ("law", "block"):
         law = load_laws(case.found.table, case.found.promotions).laws["electrical_power"]
         assert law.status == ("warn" if kind == "law" else "block")
