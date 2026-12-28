@@ -63,10 +63,10 @@ def test_a_row_only_the_mutant_makes_is_held_to_its_test_s_other_rows(tmp_path: 
     assert done.returncode == 0, done.stdout
 
 
-def test_a_row_only_the_mutant_makes_kills_nothing_beside_a_row_that_was_red(
-    tmp_path: Path,
+@pytest.mark.parametrize("rows", ["test_cases_one_red.py", "test_cases_none.py"])
+def test_a_row_only_the_mutant_makes_kills_nothing_without_a_green_row_beside_it(
+    tmp_path: Path, rows: str
 ) -> None:
-    rows = "test_cases_one_red.py"
     entry = mutant("one_more_case", rows, "CASES = [1, 7]\n", "CASES = [1]\n")
     done = drive(tiny(tmp_path), "run_mutants.py", [entry])
     said = _verdict(done.stdout, "one_more_case")

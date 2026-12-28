@@ -58,6 +58,11 @@ FILES = {
         "import pytest\nfrom physgate.core import CASES\n\n\n"
         '@pytest.mark.parametrize("case", [*CASES, 9])\ndef test_case(case):\n    assert case < 5\n'
     ),
+    # The same over every case but the first: none, as the module stands.
+    "tests/unit/test_cases_none.py": (
+        "import pytest\nfrom physgate.core import CASES\n\n\n"
+        '@pytest.mark.parametrize("case", CASES[1:])\ndef test_case(case):\n    assert case < 5\n'
+    ),
     # Green as it stands; red whatever the module holds beside the file, or with the argument.
     "tests/unit/more.txt": "1\n",
     "tests/unit/test_beside.py": (
