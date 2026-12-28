@@ -1831,12 +1831,13 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
     order: list[str] = []
     placed: set[str] = set()
     for first in planned:
-        one: str | None = first
-        while one is not None and one in planned and one not in placed:
-            placed.add(one)
-            if one in merges or successors.get(one) not in planned:
-                order.append(one)
-            one = successors.get(one)
+        here: str | None = first
+        while here is not None and here in planned and here not in placed:
+            placed.add(here)
+            following = successors.get(here)
+            if here in merges or following is None or following not in planned:
+                order.append(here)
+            here = following
     return [
         _Planned(
             subtask,
