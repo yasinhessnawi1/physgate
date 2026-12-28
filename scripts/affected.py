@@ -207,14 +207,13 @@ def _reached(rel: str, tests: list[str]) -> set[str]:
     top = rel.split("/")[0]
     if "/" in rel:
         picked.update(test for test in tests if _mentions(test, top))
-    # Whatever names the file may read it: a test, a helper of the test tree, or a module that
-    # lies in the file's own tree. A test that imports one of them is reached too. A document is
+    # Whatever names the file may read it: a test, a helper of the test tree, a module of the
+    # package or a script. A test that imports one of them is reached too. A document is
     # held to the tests that name it themselves: half the suite imports something that names a
     # README.
     if rel.endswith(DOCUMENTS):
         return picked | {test for test in tests if Path(rel).name in _text(test)}
-    trees = ("tests/", f"{top}/")
-    naming = {py for py in graph if py.startswith(trees) and Path(rel).name in _text(py)}
+    naming = {py for py in graph if Path(rel).name in _text(py)}
     picked.update(test for test in tests if not naming.isdisjoint(_closure(test)))
     return picked
 
@@ -256,9 +255,10 @@ def tests_for(changed: list[str]) -> list[str] | None:
     A test is selected when it is changed itself, when its import closure holds a changed
     Python file, or when a changed file is not Python (a fixture file, the knowledge library,
     the frozen experiments) and the test names its top-level directory, or it or something it
-    imports names the file. A changed file that no test at all is found for selects the whole
-    suite, unless it is a document. A test that runs in
-    an environment of its own (:data:`OWN_ENVIRONMENT`) is never selected: see
+    imports, in any of the covered trees, holds the file's name. A file whose name is put
+    together as the program runs is not seen that way. A changed file that no test at all is
+    found for selects the whole suite, unless it is a document. A test that runs in an
+    environment of its own (:data:`OWN_ENVIRONMENT`) is never selected: see
     :func:`left_to_the_full_check`.
     """
     if _reaches_everything(changed) or not all(_placed(rel) for rel in changed):

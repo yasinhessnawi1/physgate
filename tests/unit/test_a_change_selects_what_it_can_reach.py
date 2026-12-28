@@ -91,6 +91,22 @@ def test_a_file_a_helper_names_selects_the_tests_that_import_the_helper(
     assert affected.tests_for(["src/pkg/table.csv"]) == ["tests/unit/a/test_by_module.py"]
 
 
+def test_a_file_a_module_of_another_tree_names_selects_the_tests_that_import_the_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    # The module in between names nothing, and no test names the file or its folder.
+    assert affected.tests_for(["library/a/limits.toml"]) == ["tests/unit/a/test_by_reader.py"]
+    assert affected.tests_for(["library/a/tool.toml"]) == ["tests/unit/a/test_by_script.py"]
+
+
+def test_a_changed_bounds_table_selects_the_gate_tests_that_load_it() -> None:
+    picked = affected.tests_for(["knowledge/electrical/bounds.toml"])
+    assert picked is not None
+    assert "tests/unit/gate/test_check_1_judges_an_uncatalogued_name_by_its_suffix.py" in picked
+    assert HOOK_TEST not in picked
+
+
 def test_a_file_no_test_names_selects_everything_unless_it_is_a_document(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -114,10 +130,15 @@ def _tree(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     files = {
         "src/pkg/__init__.py": "",
         "src/pkg/table.py": 'TABLE = "table.csv"\n',
+        "src/pkg/limits.py": 'LIMITS = "limits.toml"\n',
+        "src/pkg/reader.py": "import pkg.limits\n",
+        "scripts/tool.py": 'SETTINGS = "tool.toml"\n',
         "tests/conftest.py": "",
         "tests/unit/a/rows_helper.py": 'ROWS, GUIDE = "rows.csv", "GUIDE.md"\n',
         "tests/unit/a/test_by_helper.py": "import rows_helper\n",
         "tests/unit/a/test_by_module.py": "import pkg.table\n",
+        "tests/unit/a/test_by_reader.py": "import pkg.reader\n",
+        "tests/unit/a/test_by_script.py": "import tool\n",
         "tests/unit/a/test_other.py": 'GUIDE = "GUIDE.md"\n',
         "tests/scoring/test_curve.py": 'CURVE = "curve.csv"\n',
     }
