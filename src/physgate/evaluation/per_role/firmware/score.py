@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.per_role.firmware.loop import ACT_LINE, Trace
+from physgate.evaluation.per_role.firmware.plant import require_rates
 from physgate.evaluation.per_role.firmware.spec import PROBE_UNITS, FirmwareSpec, Probe
 from physgate.evaluation.tiers.task import Spec, Task
 
@@ -140,7 +141,8 @@ def require_known_probes(task: Task) -> FirmwareSpec:
 
     Raises:
         TaskFormatError: no firmware section, a spec naming no probe, a bound in another
-            unit, or a plant whose sensors are not the protocol's.
+            unit, a plant whose sensors are not the protocol's, or a rate the plant would not
+            give to an actuator state of the protocol.
     """
     if task.firmware is None:
         msg = f"the task {task.id!r} has no firmware section"
@@ -162,6 +164,7 @@ def require_known_probes(task: Task) -> FirmwareSpec:
         if sensors != sorted(spec.protocol.sensors):
             msg = f"the scenario {scenario.name!r}'s plant does not send the protocol's sensors"
             raise TaskFormatError(msg, task=task.id)
+        require_rates(scenario, spec.protocol)
     return spec
 
 
