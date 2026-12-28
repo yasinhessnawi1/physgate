@@ -557,6 +557,13 @@ describe("the Design files screen", () => {
     expect(text(rules)).toContain("0 of the report's 1001 findings and exclusions are listed here");
   });
 
+  it("never says that a report lists no warning beside a count of warnings", async () => {
+    serve({ wiring: changed("rules_check", { total: 1001, errors: 0, warnings: 1 }) });
+    const rules = section(await mount(onWiring), "Rules check");
+    expect(text(rules)).toContain("Warnings1");
+    expect(text(rules)).not.toContain("The report lists no error and no warning.");
+  });
+
   it("says how many pin connections of a long netlist are shown, and names a net with none", async () => {
     const nets = [
       {

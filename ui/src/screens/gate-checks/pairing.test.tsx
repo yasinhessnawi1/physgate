@@ -67,6 +67,12 @@ describe("two runs of one brief and seed are told apart by what they record", ()
     expect(words).not.toContain("is the same.");
   });
 
+  it("names the state of the harness's checkout where one was changed and the other was not", () => {
+    const changed = other({ harness: { ...RECORDED.harness, clean: false } });
+    expect(differences(read(), changed)).toEqual(["The state of the harness's checkout"]);
+    expect(drawn(read(), changed)).not.toContain("is the same.");
+  });
+
   it("counts a setting only one of the two recorded as a difference", () => {
     expect(differences(read(), other({ skills: "on" }))).toHaveLength(1);
     expect(differences(read({ skills: "on" }), other())).toHaveLength(1);

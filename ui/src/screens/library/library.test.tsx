@@ -804,6 +804,21 @@ describe("data-sheet ratings", () => {
     expect(new Set(flags)).toEqual(new Set(["never-promoted"]));
   });
 
+  it("says nothing of an approval where the listing could not read the table's file", async () => {
+    const documents = LISTING.documents.map((d) =>
+      d.path === "knowledge/electrical/bounds.toml"
+        ? { kind: d.kind, role: d.role, path: d.path, error: "the file changed while it was read" }
+        : d,
+    );
+    serve({ "/api/library": [200, { ...LISTING, documents }] });
+    const host = await mount("tab=ratings");
+    const flags = (name: string) =>
+      host.querySelectorAll(`section[aria-label="${name}"] h2 :is(.pg-status, .pg-lib-changed)`)
+        .length;
+    expect(flags("Electrical bounds")).toBe(0);
+    expect(flags("Cross-domain bounds")).toBe(1);
+  });
+
   it("reads the ratings, each value a quantity as recorded, never rounded", async () => {
     const host = await mount("tab=ratings");
     expect(asked).toEqual(["/api/library", "/api/library/ratings"]);

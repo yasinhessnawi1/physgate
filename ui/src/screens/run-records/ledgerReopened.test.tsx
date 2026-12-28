@@ -127,6 +127,20 @@ describe("a module accepted once and put back to work", () => {
     expect(host.textContent).not.toContain("not run");
   });
 
+  it("keeps the accepted try's results while the run is on the next one and it has not begun", () => {
+    const row = only(waits, events, { status: working("s1") });
+    expect(row.state).toMatchObject({ kind: "in-progress", attempt: 2 });
+    expect(row.gate).toEqual({ kind: "recorded", result: "pass" });
+    expect(row.review).toEqual({ kind: "recorded", result: "pass" });
+    expect(row.resultsOf).toBe(1);
+  });
+
+  it("names nothing that ordered it where its line does not say what did", () => {
+    const row = only([...ACCEPTED, ledger("s1", 1)], events, { status: working("s2") });
+    expect(row.state).toMatchObject({ kind: "reopened", why: "unsaid" });
+    expect(stateWords(row.state)).toBe("Accepted at try 1; to be done again");
+  });
+
   it("is in progress once the run is on its follow-up, with nothing of the accepted try", () => {
     const row = only([...waits, ledger("s1", 2, { reopened_by: "follow_up" })], events, {
       status: working("s1"),
@@ -388,6 +402,15 @@ describe("a try the usage limit stopped", () => {
     const row = only([ledger("s1", 1, { gate_result: "pass" })], ended(cut), { status: halted });
     expect(row.review).toEqual({ kind: "not-yet" });
     expect(row.gate).toEqual({ kind: "recorded", result: "pass" });
+  });
+
+  it("is the try before the halt, whatever the log holds after it", () => {
+    const after = [
+      ...ended(session),
+      ...log({ ...session, subtask_id: "s2" }).map((e) => ({ ...e, seq: 9 })),
+    ];
+    const row = only([ledger("s1", 1)], after, { status: halted });
+    expect(stateWords(row.state)).toBe("Try 1 waits for the usage limit to reset");
   });
 
   it("only the module it stopped on waits, and only for the limit", () => {
