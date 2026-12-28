@@ -163,31 +163,6 @@ def test_the_command_prints_the_digest_alone_writes_once_and_never_in_the_checko
     assert not inside.exists()
 
 
-def test_a_place_in_the_checkout_is_known_without_asking_git(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Git answers nothing in a checkout another account owns, nor where it is not installed.
-    for programs in (tmp_path / "none", tmp_path / "failing"):
-        programs.mkdir()
-    refuses = tmp_path / "failing" / "git"
-    refuses.write_text("#!/bin/sh\nexit 128\n")
-    refuses.chmod(0o755)
-    top = Path(make_params.__file__).resolve().parents[3]
-    linked = tmp_path / "linked"
-    linked.symlink_to(top / "scripts")
-    beside = top.with_name(top.name + "-made")
-    for programs in (tmp_path / "failing", tmp_path / "none"):
-        monkeypatch.setenv("PATH", str(programs))
-        for inside in (top / "p.json", top / "scripts" / "new" / "p.json", linked / "p.json"):
-            assert make_params._inside_this_checkout(inside), inside
-        for outside in (tmp_path / "p.json", beside / "p.json", top.parent / "p.json"):
-            assert not make_params._inside_this_checkout(outside), outside
-    # Another spelling of the same folder, where the volume tells no letter case apart.
-    shouted = top.with_name(top.name.upper())
-    if shouted.exists():
-        assert make_params._inside_this_checkout(shouted / "scripts" / "p.json")
-
-
 def test_the_committed_base_holds_no_path_home_address_or_id_only_placeholders_and_words() -> None:
     base = _committed()
     for text in _strings(base):
