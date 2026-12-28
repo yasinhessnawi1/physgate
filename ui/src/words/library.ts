@@ -93,7 +93,7 @@ export const EFFECT_WORDS: Readonly<Record<Effect, string>> = {
 };
 
 export const LIBRARY_COPY = {
-  lede: "The rules and guides the next design run reads. A person approves each one first.",
+  lede: "The rules and guides the next design run reads. A person approves each one first, but for the data-sheet ratings: those tables are set by hand, and each one no person approved says so.",
   promotionBlock:
     "Only a person approves a change, and not on this page: no AI agent can change what later runs read. This page shows the proposed change but cannot approve or discard it.",
   candidate: "Candidate",

@@ -343,6 +343,9 @@ function Explorer({
             recordHref={(writer, series) =>
               recordAddress(run, writer.subtask, writer.attempt, series.record)
             }
+            itemHref={(item) =>
+              hrefFor("collaboration", "approval-queue", new URLSearchParams({ run, item }))
+            }
           />
         </InspectorPortal>
       )}

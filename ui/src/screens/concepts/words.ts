@@ -17,10 +17,10 @@ export const CONCEPTS_COPY = {
   technical: "Technical details",
   lede: "Concept alternatives: several candidate ways to divide one brief into modules, recorded side by side.",
   reading: "the concept alternatives",
-  noFolderTitle: "No alternative concepts were generated for this run",
+  noFolderTitle: "No folder of concept alternatives was given",
   noFolder:
     "This app was started without a folder of concept alternatives, so there is none to show.",
-  noSetsTitle: "No alternative concepts were generated for this run",
+  noSetsTitle: "The folder of concept alternatives is empty",
   noSets: "The folder of concept alternatives holds no set.",
   listError: "The sets could not be listed",
   setError: "This set could not be shown",

@@ -128,7 +128,7 @@ describe("the states, the effects and the sentences", () => {
 
   it("says what the next run reads, and that only some files enter by promotion", () => {
     expect(LIBRARY_COPY.lede).toBe(
-      "The rules and guides the next design run reads. A person approves each one first.",
+      "The rules and guides the next design run reads. A person approves each one first, but for the data-sheet ratings: those tables are set by hand, and each one no person approved says so.",
     );
     const all = Object.values(LIBRARY_COPY).join(" ");
     expect(all).not.toMatch(/every run reads/i);

@@ -7,6 +7,7 @@
  * paths and digests are in each section's technical details.
  */
 import type {
+  LibraryDocument,
   BoundsTable,
   GateDigest as GateDigestRecord,
   Rating,
@@ -22,7 +23,7 @@ import { EmptyState } from "../../design/components/status/States";
 import { quantityLabel } from "../../words/humanise";
 import { documentLabel, LIBRARY_COPY, lawsCount } from "../../words/library";
 import type { Open } from "./model";
-import { Technical } from "./parts";
+import { StateFlag, Technical } from "./parts";
 
 /** A store class's name, as the catalogue writes it, in sentence case. */
 export function storeLabel(name: string): string {
@@ -155,9 +156,12 @@ function RatingsTable({
 
 export function RatingsSection({
   ratings,
+  documents,
   hrefOpen,
 }: {
   readonly ratings: RatingsRecord;
+  /** The tables' files as the library lists them, each with its state against its approval. */
+  readonly documents: readonly LibraryDocument[];
   readonly hrefOpen: (open: Open) => string;
 }) {
   return (
@@ -167,6 +171,7 @@ export function RatingsSection({
       ) : (
         ratings.tables.map((table, t) => {
           const name = documentLabel("bounds", tableRole(table));
+          const file = documents.find((d) => d.path === table.path);
           return (
             <section
               key={table.path}
@@ -174,7 +179,9 @@ export function RatingsSection({
               aria-label={name}
               data-source={sourceAttribute({ id: table.path, commit: null })}
             >
-              <h2 className="pg-panel-title">{name}</h2>
+              <h2 className="pg-panel-title">
+                {name} {file?.error === null && <StateFlag state={file.state} />}
+              </h2>
               <h3 className="pg-section-label">Ranges</h3>
               {table.ranges.length === 0 ? (
                 <p className="pg-muted">{LIBRARY_COPY.noRange}</p>

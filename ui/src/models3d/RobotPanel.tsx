@@ -6,7 +6,7 @@
  * part is mounted, so a placement here would be one nobody made. Each view says whose it is:
  * "Kit, as Pololu models it" over the maker's model, "Designed by this run" over the run's part.
  * When the server was started with no kit model, the panel shows the run's parts alone and says
- * so. One part is drawn at a time, chosen from the run's parts, so the page holds two drawings at
+ * so. A view the server did not serve is listed with its reason. One part is drawn at a time, chosen from the run's parts, so the page holds two drawings at
  * most.
  */
 import "./models3d.css";
@@ -92,6 +92,27 @@ function Designed({
       />
     );
   const served = listing.result.value.filter((row): row is ServedModel => row.kind === "served");
+  const notServed = listing.result.value.filter((row) => row.kind !== "served");
+  const refused = notServed.length > 0 && (
+    <div role="note">
+      <p className="pg-panel-note">{MODEL_COPY.refusedSome(notServed.length)}</p>
+      <ul className="pg-list">
+        {notServed.map((row, i) => (
+          <li key={String(i)}>
+            {row.kind === "refused"
+              ? `${partWords(row.part)}: ${row.reason}`
+              : `${MODEL_COPY.unreadRow}: ${row.error}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  if (served.length === 0 && refused !== false)
+    return (
+      <div className="pg-robot-side" data-side="designed">
+        {refused}
+      </div>
+    );
   if (served.length === 0)
     return (
       <EmptyState title={MODEL_COPY.noPartsTitle} icon="box">
@@ -130,6 +151,7 @@ function Designed({
         facts={shown.facts}
         {...(engine === undefined ? {} : { engine })}
       />
+      {refused}
     </div>
   );
 }

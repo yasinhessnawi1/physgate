@@ -795,6 +795,15 @@ describe("one proposed change, in the inspector", () => {
 });
 
 describe("data-sheet ratings", () => {
+  it("each table says by its file's state that no person approved it", async () => {
+    const host = await mount("tab=ratings");
+    const flags = [...host.querySelectorAll("section.pg-card h2 [data-state]")].map((e) =>
+      e.getAttribute("data-state"),
+    );
+    expect(flags.length).toBeGreaterThan(0);
+    expect(new Set(flags)).toEqual(new Set(["never-promoted"]));
+  });
+
   it("reads the ratings, each value a quantity as recorded, never rounded", async () => {
     const host = await mount("tab=ratings");
     expect(asked).toEqual(["/api/library", "/api/library/ratings"]);

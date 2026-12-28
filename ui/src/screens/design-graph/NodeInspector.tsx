@@ -106,6 +106,7 @@ export function NodeInspector({
   diffHref,
   nodeHref,
   recordHref,
+  itemHref,
 }: {
   readonly node: NodeRecord;
   readonly nodes: readonly NodeRecord[];
@@ -123,6 +124,8 @@ export function NodeInspector({
     writer: { readonly subtask: string; readonly attempt: number },
     series: SeriesRef,
   ) => string;
+  /** Where the queue item a person stated a value on is shown. */
+  readonly itemHref?: (itemId: string) => string;
 }) {
   const edges = edgesOf(node.id, nodes);
   const found = config.gateMode === "off" ? undefined : nodeVerdicts(checks).get(node.id);
@@ -171,17 +174,35 @@ export function NodeInspector({
                     </span>
                     <details className="pg-details pg-why">
                       <summary>Why this value?</summary>
-                      <span className="pg-set-by">
-                        Set by{" "}
-                        {by === null ? (
-                          <span>no writer recorded</span>
-                        ) : (
-                          <ActorTag actor={by} size="sm" />
-                        )}
-                        {recorded?.source !== null && recorded?.source !== undefined && (
-                          <span className="pg-panel-note"> · from {recorded.source}</span>
-                        )}
-                      </span>
+                      {recorded?.declared === undefined ? (
+                        <span className="pg-set-by">
+                          Set by{" "}
+                          {by === null ? (
+                            <span>no writer recorded</span>
+                          ) : (
+                            <ActorTag actor={by} size="sm" />
+                          )}
+                          {recorded?.source !== null && recorded?.source !== undefined && (
+                            <span className="pg-panel-note"> · from {recorded.source}</span>
+                          )}
+                        </span>
+                      ) : recorded.declared === "unread" ? (
+                        <span className="pg-set-by">
+                          Set by a person, whose name could not be read from the record
+                        </span>
+                      ) : (
+                        <span className="pg-set-by">
+                          Stated by {recorded.declared.operator}
+                          {itemHref !== undefined && (
+                            <>
+                              {" · "}
+                              <a className="pg-hit" href={itemHref(recorded.declared.itemId)}>
+                                Open the queue item
+                              </a>
+                            </>
+                          )}
+                        </span>
+                      )}
                       <span className="pg-why-ids">
                         <Id value={name} copy={false} />
                         <SourceChip {...source} compact />
