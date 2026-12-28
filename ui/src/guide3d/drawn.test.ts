@@ -230,6 +230,30 @@ describe("the two halves of an XT60 pair", () => {
     expect(between?.far).toBeCloseTo(32, 0);
   });
 
+  it("has the battery's red wire on its flat side, where the plastic says plus", () => {
+    const pieces = draw("lipo_2s_xt60", SIZES.lipo_2s_xt60 ?? {});
+    const spread = (finish: FinishName, far: (z: number, y: number) => boolean) => {
+      const at: number[] = [];
+      for (const { geometry, finish: one } of pieces) {
+        const points = geometry.getAttribute("position");
+        for (let i = 0; one === finish && i < points.count; i += 1)
+          if (far(points.getZ(i), points.getY(i))) at.push(points.getX(i));
+      }
+      return [Math.min(...at), Math.max(...at)] as const;
+    };
+    // The plug's own top edge: the side it reaches all the way out to is the flat one.
+    const [low, high] = spread("xt60", (z) => z > 27 + 3.95 && z < 27 + 4.1);
+    expect(low).toBeLessThan(-7.5);
+    expect(high).toBeLessThan(6);
+    // The thick wires where they meet the plug, 7 mm behind its middle and level with it.
+    const atPlug = (z: number, y: number) => Math.abs(y - 55) < 1 && z > 24;
+    const red = spread("wireRed", atPlug);
+    const black = spread("wireBlack", atPlug);
+    expect(red[0]).toBeLessThan(red[1]);
+    expect(red[1]).toBeLessThan(0);
+    expect(black[0]).toBeGreaterThan(0);
+  });
+
   it.each([
     ["xt60_holes", new Vector3(), 1, "hole"],
     ["xt60_socket", new Vector3(), 1, "pin"],
