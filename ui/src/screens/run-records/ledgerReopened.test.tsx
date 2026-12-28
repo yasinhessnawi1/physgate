@@ -291,6 +291,7 @@ describe("a try past the tries a module gets", () => {
       [ledger("s1", 3), ledger("s1", 4)],
       log(
         planned("s1"),
+        { kind: "stage_entered", subtask_id: "s1", attempt: 3, stage: "spawn" },
         { kind: "escalated", subtask_id: "s1", item_id: ITEM },
         {
           kind: "decision_taken",
@@ -303,6 +304,50 @@ describe("a try past the tries a module gets", () => {
       ),
     );
     expect(attemptsWords(row)).toBe("3 of 3, then the one fix a person ordered");
+  });
+
+  it("does not credit a person with a try begun before the decision", () => {
+    const enters = (attempt: number) => ({
+      kind: "stage_entered",
+      subtask_id: "s1",
+      attempt,
+      stage: "spawn",
+    });
+    const ended = {
+      kind: "decision_taken",
+      subtask_id: "s1",
+      item_id: ITEM,
+      verb: "reject",
+      resolved_by: "kari",
+      acts: true,
+    };
+    const row = only(
+      [ledger("s1", 4), ledger("s1", 5)],
+      log(planned("s1"), enters(3), enters(4), enters(5), ended),
+    );
+    expect(attemptsWords(row)).toBe("3 of 3, then 2 more");
+  });
+
+  it("credits a decision with the try after it alone", () => {
+    const enters = (attempt: number) => ({
+      kind: "stage_entered",
+      subtask_id: "s1",
+      attempt,
+      stage: "spawn",
+    });
+    const ordered = {
+      kind: "decision_taken",
+      subtask_id: "s1",
+      item_id: ITEM,
+      verb: "reject",
+      resolved_by: "kari",
+      acts: true,
+    };
+    const row = only(
+      [ledger("s1", 4), ledger("s1", 5)],
+      log(planned("s1"), enters(3), ordered, enters(4), enters(5)),
+    );
+    expect(attemptsWords(row)).toBe("3 of 3, then the one fix a person ordered, then 1 more");
   });
 
   it("says no more than that there was one more where the log does not say who ordered it", () => {

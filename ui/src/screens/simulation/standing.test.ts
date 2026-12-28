@@ -110,6 +110,9 @@ describe("a try's tag says where it stands", () => {
     expect(waitOf("other", log(tried, escalated), status({}))).toBeNull();
     const records = status({ kind: "escalated", acts: false });
     expect(waitOf("s", log(tried, escalated), records)).toBeNull();
+    // Nor while such a run still goes on, nor in one that has ended.
+    expect(waitOf("s", log(tried, escalated), status({ acts: false }))).toBeNull();
+    expect(waitOf("s", log(tried, escalated), status({ kind: "done" }))).toBeNull();
   });
 
   it("only the latest try waits: an earlier one is over", () => {

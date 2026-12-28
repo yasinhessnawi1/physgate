@@ -76,6 +76,8 @@ describe("the bell lists what waits for a person, and nothing else", () => {
     expect(await listed([REVIEW], [200, status({ acts: true })])).toEqual(["review"]);
     const going = status({ acts: false, next_step: { kind: "attempt", subtask_id: "s2" } });
     expect(await listed([REVIEW], [200, going])).toEqual(["review"]);
+    const ended = status({ acts: true, next_step: { kind: "done", subtask_id: null } });
+    expect(await listed([REVIEW], [200, ended])).toEqual(["review"]);
   });
 
   it("hides nothing where it cannot tell: a status not read, or one of an older server", async () => {

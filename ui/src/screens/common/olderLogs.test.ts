@@ -2,11 +2,13 @@
  * Every run log recorded in the harness's own tests is read, none refused, and a run in which no
  * fixed rule decided says nothing of a rule and holds no unapproved module.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { runEvent } from "../../api/events";
+import { ledgerLine } from "../../api/records";
+import { foldLedger, stateWords } from "../run-records/ledgerRows";
 import { runEnd } from "../home/runEnd";
 import { rowsOf } from "./rows";
 
@@ -39,5 +41,34 @@ describe("the run logs recorded before", () => {
     if (lines.some((l) => l.kind === "rule_applied")) return;
     for (const row of rows) expect(`${row.sentence} ${row.meta}`).not.toContain("fixed rule");
     expect(runEnd(events, 0, { owner: false, modules: [] }).unapproved).toBeUndefined();
+  });
+});
+
+/** Each recorded run that kept its task ledger beside its log. */
+const LEDGERS = LOGS.flatMap(({ name, lines }) => {
+  const path = resolve(TESTS, name.replace(/events\.jsonl$/, "ledger.jsonl"));
+  if (!name.endsWith("events.jsonl") || !existsSync(path)) return [];
+  const ledger = readFileSync(path, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => ledgerLine(JSON.parse(line)));
+  return [{ name, events: lines.map(runEvent), ledger }];
+});
+
+describe("the task ledgers recorded before", () => {
+  it("are found", () => {
+    expect(LEDGERS.length).toBeGreaterThan(3);
+  });
+
+  it.each(LEDGERS.map((l) => [l.name, l] as const))("%s", (_name, { events, ledger }) => {
+    const rows = foldLedger(ledger, { events, status: null, queue: null, budget: null });
+    // Every line is in one row's history, and a line without the newer fields claims none of them.
+    expect(rows.flatMap((r) => r.history).length).toBe(ledger.length);
+    for (const row of rows) {
+      expect(row.history.every((h) => h.line.reopenedBy === null)).toBe(true);
+      expect(row.refused).toBeNull();
+      expect(row.restarts).toBe(0);
+      expect(stateWords(row.state)).not.toMatch(/done again|which stands|usage limit/);
+    }
   });
 });

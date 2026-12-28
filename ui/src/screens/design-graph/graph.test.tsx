@@ -290,7 +290,10 @@ describe("a value a person stated for a part", () => {
   it("reads as the role's own where the record names no person", () => {
     expect(inspected(undefined)).toContain("Electrical agent");
     // One it cannot read claims neither a person nor an agent it is sure of.
-    expect(inspected({ operator: 7 })).not.toContain("Stated by");
+    const unread = inspected({ item_id: "run-part-1", operator: 7 });
+    expect(unread).toContain("whose name could not be read");
+    expect(unread).not.toContain("Stated by");
+    expect(unread).not.toContain("Electrical agent");
   });
 });
 

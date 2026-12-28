@@ -324,6 +324,11 @@ function pastBudget(
   if (budget === null || attempts <= budget) return null;
   const said: string[] = [];
   let unsaid = 0;
+  const begun = (n: number): number =>
+    events.find((e) => {
+      const at = attemptOf(e);
+      return at?.subtask === id && at.attempt === n;
+    })?.seq ?? Infinity;
   for (let n = budget + 1; n <= attempts; n += 1) {
     const reopened = events.findLast(
       (e) => e.kind === "subtask_reopened" && e.subtask === id && e.attempt === n,
@@ -339,8 +344,15 @@ function pastBudget(
       );
       continue;
     }
+    // The decision that ordered a try stands between the try before it and its own first line.
     const fix = events.findLast(
-      (e) => e.kind === "decision_taken" && e.subtask === id && e.verb === "reject" && e.acts,
+      (e) =>
+        e.kind === "decision_taken" &&
+        e.subtask === id &&
+        e.verb === "reject" &&
+        e.acts &&
+        e.seq < begun(n) &&
+        e.seq > begun(n - 1),
     );
     if (fix?.kind === "decision_taken")
       said.push(

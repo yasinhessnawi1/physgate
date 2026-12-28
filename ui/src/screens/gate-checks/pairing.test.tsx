@@ -79,6 +79,9 @@ describe("two runs of one brief and seed are told apart by what they record", ()
       decomposition: "model-x",
     };
     expect(differences(read(), other({ models: turned }))).toEqual([]);
+    const one = { bounds: { session_max_turns: 20, session_wall_clock_s: 60 } };
+    const same = { bounds: { session_wall_clock_s: 60, session_max_turns: 20 } };
+    expect(differences(read(one), other(same))).toEqual([]);
   });
 
   it("carries nothing of what was withheld, and says that it is not compared", () => {
