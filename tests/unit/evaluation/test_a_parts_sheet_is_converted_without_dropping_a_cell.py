@@ -1100,6 +1100,86 @@ def test_a_kept_number_in_a_spelling_that_reads_one_way_is_kept(
     assert row["R1.01"]["value"] == kept and row["R1.01"]["given"] == f"{cell} {unit}"
 
 
+@pytest.mark.parametrize(
+    ("cell", "unit", "kept", "kept_unit", "said"),
+    [
+        ("25 \u00b0C", "\u2014", 25, "K", "unit"),
+        ("25\u00b0C", "\u2014", 25, "degF", "unit"),
+        ("25 \u2103", "\u2014", 25, "K", "unit"),
+        ("77 \u00b0F", "\u2014", 77, "degC", "unit"),
+        ("90\u00b0", "\u2014", 90, "rad", "unit"),
+        ("250 \u00b0/s", "\u2014", 250, "rad/s", "unit"),
+        ("50 %", "\u2014", 50, "1", "unit"),
+        ("5 %", "V", 5, "V", "unit"),
+        ("5 \u2030", "\u2014", 5, "percent", "unit"),
+        ("1'000", "rpm", 1, "rpm", "thousands"),
+        ("1\u2019000", "rpm", 1, "rpm", "thousands"),
+        ("12'500", "rpm", 500, "rpm", "thousands"),
+    ],
+    ids=[
+        "degrees-celsius-kept-in-kelvin",
+        "degrees-celsius-kept-in-fahrenheit",
+        "one-character-degrees-celsius-kept-in-kelvin",
+        "degrees-fahrenheit-kept-in-celsius",
+        "degrees-kept-in-radians",
+        "degrees-a-second-kept-in-radians-a-second",
+        "percent-kept-as-a-plain-number",
+        "percent-of-a-voltage-kept-in-volts",
+        "per-mille-kept-in-percent",
+        "an-apostrophe-thousands-left",
+        "a-curly-apostrophe-thousands-left",
+        "an-apostrophe-thousands-right",
+    ],
+)
+def test_a_kept_number_in_a_unit_that_starts_with_a_sign_or_in_an_apostrophe_group_is_refused(
+    cell: str, unit: str, kept: float, kept_unit: str, said: str
+) -> None:
+    with pytest.raises(converter.SheetRefusedError, match=rf"R1\.01.*{said}"):
+        converter.convert(_one(cell, unit), keep=_one_old(kept, kept_unit))
+
+
+@pytest.mark.parametrize(
+    ("cell", "unit", "kept", "kept_unit"),
+    [
+        ("25 \u00b0C", "\u2014", 25, "degC"),
+        ("25 \u2103", "\u2014", 25, "degC"),
+        ("-40 to 85 \u00b0C", "\u2014", 85, "degC"),
+        ("20\u00b0\u201380\u00b0C", "\u2014", 20, "degC"),
+        ("90\u00b0", "\u2014", 90, "deg"),
+        ("90\u00b0", "\u2014", 90, "degree"),
+        ("250 \u00b0/s", "\u2014", 250, "deg/s"),
+        ("50 %", "\u2014", 50, "percent"),
+        ("50 %", "%", 50, "1"),
+        ("50 %RH", "%RH", 50, "%RH"),
+        ("45 % typ", "\u2014", 45, "percent"),
+        ("2 A at 25 \u00b0C", "\u2014", 2, "A"),
+        ("3.3 V \u00b1 5 %", "\u2014", 3.3, "V"),
+        ("5' long", "\u2014", 5, "ft"),
+    ],
+    ids=[
+        "degrees-celsius",
+        "one-character-degrees-celsius",
+        "the-end-of-a-range",
+        "a-bare-degree-sign-before-a-range",
+        "degrees-of-an-angle",
+        "degrees-spelt-out",
+        "degrees-a-second",
+        "percent",
+        "the-unit-cell-s-own-sign",
+        "a-sign-and-letters-the-row-is-kept-in",
+        "percent-and-a-word",
+        "a-condition-after-it",
+        "a-tolerance-after-it",
+        "an-apostrophe-that-groups-nothing",
+    ],
+)
+def test_a_kept_number_in_the_same_unit_written_with_a_sign_is_kept(
+    cell: str, unit: str, kept: float, kept_unit: str
+) -> None:
+    row = json.loads(converter.convert(_one(cell, unit), keep=_one_old(kept, kept_unit)))["rows"]
+    assert (row["R1.01"]["value"], row["R1.01"]["unit"]) == (kept, kept_unit)
+
+
 def test_a_cell_of_characters_that_print_as_nothing_is_empty() -> None:
     assert "note" not in _rows(_row(SHEET, "R1.02", 6, "\u200b\ufeff |"))["R1.02"]
     with pytest.raises(converter.SheetRefusedError, match="no value"):

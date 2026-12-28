@@ -63,16 +63,16 @@ every field of it byte for byte, its label included, and adds only what it lacke
 - a row it left without a number gains ``given`` and the note;
 - carried prose becomes the sheet's ``remarks``.
 
-It refuses, naming the row, when the two disagree: another set or order of rows, another
-quantity or address; a kept number that the table's value cell does not write, or writes in
-a way that reads more than one way (inside a thousands separator, a plain space's included;
-with a prefix or a word on it, or a prefix, a multiplying word or a unit of another scale set
-apart from it; in a power of ten, a product, a ratio, a fraction or a hyphenated range; or with
-the other sign), a whole cell that is a ratio to one, ``30:1``, being read as its first number;
-a unit cell the gate reads as another dimension or scale than the kept unit (a unit it cannot
-read passes, and is given); an earlier sheet that already gives values, notes or remarks; or
-one that writes any key twice, which plain JSON reading would settle silently by keeping the
-last.
+It refuses, naming the row, when the two disagree: another set or order of rows, another quantity
+or address; a kept number that the table's value cell does not write, or writes in a way that reads
+more than one way (inside a thousands separator, a plain space's and an apostrophe's included;
+with a prefix or a word on it, or a prefix, a multiplying word or a unit of another scale set apart
+from it; with a unit that starts with a sign, ``°C`` or ``%``, and is not the kept unit or the unit
+cell's own; in a power of ten, a product, a ratio, a fraction or a hyphenated range; or with the
+other sign), a whole cell that is a ratio to one, ``30:1``, being read as its first number; a unit
+cell the gate reads as another dimension or scale than the kept unit (a unit it cannot read passes,
+and is given); an earlier sheet that already gives values, notes or remarks; or one that writes any
+key twice, which plain JSON reading would settle silently by keeping the last.
 
 A table whose columns are not those seven, a table line that is not a header, separator or
 row, a row with another number of cells, an empty value or quantity, a row id given twice or
@@ -146,9 +146,24 @@ _POWER = re.compile(r"[×^⁰¹²³⁴⁵⁶⁷⁸⁹⁻]|[0-9]\s*[x*·]\s*10\b|
 _MINUS = "-−"
 #: An en or em dash: between two numbers, a range; before one, perhaps a minus.
 _DASH = "–—"
-#: A comma, a point or a narrow space between digits: a thousands separator.
-_GROUPING = ",.   "
+#: A comma, a point, a narrow space or an apostrophe between digits: a thousands separator.
+_GROUPING = ",.   '\u2019"
 _LETTERS = re.compile(r"[^\W\d_]+")
+#: A unit that starts with a sign and not with a letter: ``°``, ``°C``, ``°F``, ``%``, ``‰`` or a
+#: one-character degree Celsius or Fahrenheit, with what it is divided by (``°/s``).
+_SIGN_UNIT = re.compile(
+    r"(?P<sign>\u00b0\s?[CFK](?![^\W\d_])|[\u00b0%\u2030\u2103\u2109])(?P<per>(?:/[^\W\d_]+)*)"
+)
+#: What the gate calls each of them. A bare degree sign is an angle's or a temperature's.
+_SIGN_NAMES = {
+    "\u00b0": ("deg", "degC", "degF"),
+    "\u00b0C": ("degC",),
+    "\u2103": ("degC",),
+    "\u00b0F": ("degF",),
+    "\u2109": ("degF",),
+    "\u00b0K": ("K",),
+    "%": ("percent",),
+}
 _HYPHEN_AFTER = re.compile(r"\s*[-−]\s*[0-9.]")
 #: What may stand between a row id's two numbers, besides a comma: a point, an underscore, a
 #: middle dot or another dot, an Arabic decimal separator, a hyphen, a dash or a minus.
@@ -425,6 +440,29 @@ def read_table(markdown: str) -> Table:
     return Table(rows=rows, cells=cells_of, prose=tuple(prose), references=references)
 
 
+def _another_sign_unit(after: str, units: tuple[str, ...]) -> bool:
+    """Whether a unit that starts with a sign follows the number and is not the row's.
+
+    The row's are its unit cell's and the kept one, as written, and any spelling the gate reads
+    as the same scale. The gate reads no sign, so each is looked up by the name it has there; one
+    with no name there cannot be shown to be the same.
+    """
+    found = _SIGN_UNIT.match(after)
+    if found is None or any(unit not in DASHES and after.startswith(unit) for unit in units):
+        return False
+    names = _SIGN_NAMES.get("".join(found["sign"].split()), ())
+    return not any(_same_unit(name + found["per"], unit) for name in names for unit in units)
+
+
+def _same_unit(one: str, other: str) -> bool:
+    """Whether the gate reads both units, as one dimension at one scale."""
+    try:
+        parse(1, one), parse(1, other)
+    except UnitRefusedError:
+        return False
+    return not _other_quantity(one, other)
+
+
 def _reading(
     cell: str, start: int, end: int, units: tuple[str, ...]
 ) -> tuple[tuple[int, ...], str]:
@@ -456,6 +494,8 @@ def _reading(
         # another number; a word of another dimension (2 min, for a minimum) only qualifies it.
         if any(_other_quantity(word, unit) == "of another scale" for unit in units):
             return (), "written with a unit of another scale set apart from it"
+    if _another_sign_unit(after.lstrip(), units):
+        return (), "written with a unit that is not the kept unit"
     if _TIMES_BEFORE.search(before) or _TIMES_AFTER.match(after):
         return (), "written in a product, so it may be another number"
     if _RATIO_BEFORE.search(before) or _RATIO_AFTER.match(after):
