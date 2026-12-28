@@ -765,6 +765,13 @@ def _interface_statements(
     return out
 
 
+def _of_how_many(stated: list[tuple[str, float, str]], which: str) -> str:
+    """For a refusal: that the number named is one of several nodes', or ``""`` if it is alone."""
+    if len(stated) < 2:
+        return ""
+    return f" (the {which} of {len(stated)} interface nodes that state one)"
+
+
 def _writers(nodes: Mapping[str, dict[str, Any]], name: str, ids: tuple[str, ...]) -> list[str]:
     return sorted(
         {
@@ -873,14 +880,21 @@ def _timing(
                 node, rate, _ = min(rates, key=lambda s: s[1])
                 held = {"name": SENSOR_FLOOR_NAME, "node": node, "value": 1 / rate}
                 if value < held["value"] * (1 - FLOOR_SLACK):
-                    refusal = f"is {value:g} s, below the interface's 1/{SENSOR_FLOOR_NAME}"
+                    refusal = (
+                        f"is {value:g} s, below the interface's 1/{SENSOR_FLOOR_NAME}, "
+                        f"{1 / rate:g} s from {rate:g} Hz in the node {node!r}"
+                        + _of_how_many(rates, "slowest")
+                    )
         elif key == "command_limit":
             limits = [s for s in _interface_statements(nodes, LIMIT_FLOOR_NAME) if s[2] == "1"]
             if limits:
                 node, limit, _ = min(limits, key=lambda s: s[1])
                 held = {"name": LIMIT_FLOOR_NAME, "node": node, "value": limit}
                 if value > limit * (1 + FLOOR_SLACK):
-                    refusal = f"is {value:g}, above the interface's {LIMIT_FLOOR_NAME}"
+                    refusal = (
+                        f"is {value:g}, above the interface's {LIMIT_FLOOR_NAME}, {limit:g} in "
+                        f"the node {node!r}" + _of_how_many(limits, "smallest")
+                    )
         elif key == "compute_delay":
             stated = [_interface_statements(nodes, n) for n in names]
             if all(any(u == "s" for _, _, u in s) for s in stated):
@@ -904,11 +918,11 @@ def _timing(
                     "value": 1 / rates[0][1],
                 }
                 code = "period_is_not_the_interface_s"
-                for _, rate, _ in rates:
+                for node, rate, _ in rates:
                     if abs(value - 1 / rate) > PERIOD_SLACK * (1 / rate):
                         refusal = (
                             f"is {value:g} s, not the interface's 1/{PERIOD_REFERENCE_NAME} "
-                            f"({1 / rate:g} s)"
+                            f"({1 / rate:g} s from {rate:g} Hz in the node {node!r})"
                         )
                         break
         if refusal:

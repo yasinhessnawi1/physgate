@@ -187,6 +187,71 @@ def test_a_period_is_flagged_where_the_interface_states_no_update_rate(tmp_path:
     assert "period" in json.loads(out.read_bytes())["controller"]["no_interface_statement"]
 
 
+# ── a refusal names the node that stated the number ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("node", "stated", "said"),
+    [
+        (
+            {"lamp.status": {"duty_cycle": (0.1, "1")}},
+            {"my_limit": (0.75, "1")},
+            "is 0.75, above the interface's duty_cycle, 0.1 in the node 'lamp.status' "
+            "(the smallest of 2 interface nodes that state one)",
+        ),
+        (
+            {},
+            {"my_delay": (0.001, "s")},
+            "is 0.001 s, below the interface's 1/output_data_rate, 0.00480769 s from 208 Hz in "
+            "the node 'firmware.timing'; a law",
+        ),
+        (
+            {"gyro.second": {"output_data_rate": (208, "Hz")}},
+            {"my_delay": (0.001, "s")},
+            "the node 'firmware.timing' (the slowest of 2 interface nodes that state one); a law",
+        ),
+        (
+            {},
+            {"my_period": (0.02, "s")},
+            "is 0.02 s, not the interface's 1/update_rate (0.01 s from 100 Hz in the node "
+            "'firmware.timing'); a law",
+        ),
+        (
+            {},
+            {"my_limit": (0.96, "1")},
+            "is 0.96, above the interface's duty_cycle, 0.9425 in the node 'drive.train'; a law",
+        ),
+    ],
+)
+def test_a_timing_refusal_names_the_interface_node_it_is_held_to_and_its_value(
+    tmp_path: Path, node: dict[str, Any], stated: dict[str, Any], said: str
+) -> None:
+    """The number held against may be of another part than the reader has in mind.
+
+    A second interface node can state a duty of its own (a lamp's). The law is refused as before,
+    and the refusal says which node to look at.
+    """
+    own_period = {"my_period": (0.01, "s")}
+    graph = {**_stateless_graph(), **own_period, **stated}
+    # Control states nothing under the interface's names here, so each is the interface's alone.
+    for name in ("duty_cycle", "output_data_rate", "update_rate"):
+        del graph[name]
+    document = _stateless_law({"quantity": "my_period"})
+    document["command_limit"] = {"quantity": "my_limit" if "my_limit" in stated else "limit"}
+    document["sensor_delay"] = {"quantity": "my_delay" if "my_delay" in stated else "delay"}
+    graph.setdefault("limit", (0.05, "1"))
+    graph.setdefault("delay", (0.06, "s"))
+    record, out, _, _ = helpers._export(
+        tmp_path,
+        helpers._bytes(document),
+        coefficients=graph,
+        interface={**INTERFACE, **node},
+    )
+    assert record.status == "law_unverified", (record.status, record.law_reason)
+    assert said in record.law_detail, record.law_detail
+    helpers._nothing_written(out)
+
+
 # ── the compute delay, by its own flags ─────────────────────────────────────────────────────
 
 
