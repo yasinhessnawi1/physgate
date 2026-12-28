@@ -54,6 +54,12 @@ scorer then leaves the same-coefficients criterion unjudged. No ``files``: the a
 none. No simulation record: where the graph read a quantity off a sealed record, the
 quantity's value is what is exported, its record staying beside the run.
 
+**Where the law file is.** Beside a control module's design note, and a plan may hold several
+control modules. The folder of each one of the design is looked in, at the last merge: a module a
+restart replaced, or that was taken out of the plan, is none of them. One file is the law; none is
+``law_missing``; two are ``ambiguous``, whatever they hold, since nothing says which module's law
+the firmware runs, and both are named (:data:`TWO_LAW_FILES`).
+
 **The record beside the answer.** The scorer reads the answer alone, and the answer of a run
 that ended owing a sign-off is byte for byte the answer of a signed one. So an exported answer
 has its record beside it, at :func:`record_path` (the answer's name with ``.record.json``
@@ -103,7 +109,7 @@ from physgate.evaluation.whole.answer import (
 )
 from physgate.evaluation.whole.exact_size import hold_exact_size
 from physgate.orchestrator.completion import open_preconditions
-from physgate.orchestrator.events import Merged, parse_events, planned_subtasks
+from physgate.orchestrator.events import Merged, parse_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.replay import RunState, replay
 from physgate.state.exceptions import CorruptRecordError
@@ -116,8 +122,9 @@ EVENTS_NAME = "events.jsonl"
 #: How the export ended. ``unfinished``: the run did not record every module complete, nor end
 #: one for want of a person's sign-off alone in a run that records decisions.
 #: ``contract_lost``: the graph holds no structure whole, or lacks a setting. ``ambiguous``:
-#: two nodes disagree on a name that matters, or the graph holds two structures whole.
-#: ``law_missing``: asked to look for the control module's law file, the export found none and no
+#: two nodes disagree on a name that matters, the graph holds two structures whole, or two
+#: control modules hold a law file (then said in :attr:`Export.law_detail`).
+#: ``law_missing``: asked to look for a control module's law file, the export found none and no
 #: named structure whole. ``law_unverified``: the file exists and is refused, by name (see
 #: :attr:`Export.law_reason`); it never reaches the scorer.
 Status = Literal[
@@ -232,6 +239,8 @@ LAW_FILE = "law.json"
 LAW_STRUCTURE = "sampled_law"
 #: The control module's role, as a plan names it.
 CONTROL_ROLE = "control"
+#: Why a run is ambiguous where two of its control modules hold a law file.
+TWO_LAW_FILES = "two_law_files"
 #: Every name of the answer's form the export reads from the graph.
 CONTRACT_NAMES: frozenset[str] = frozenset(PARAMETERS).union(PARAMETERS_V3, *STRUCTURES.values())
 _FORM = _literal(WholeRun, "form")
@@ -313,19 +322,26 @@ def _event_bytes(run_dir: Path) -> bytes:
         raise ExportError(msg, run=str(run_dir)) from exc
 
 
-def _finished(run_dir: Path) -> tuple[bool, tuple[str, ...]]:
+def _recorded(run_dir: Path) -> tuple[RunState, str | None]:
+    """The run's state as its event log replays to it, and the last merge the log records."""
+    path = run_dir / EVENTS_NAME
+    data = _event_bytes(run_dir)
+    try:
+        events = parse_events(data, log=str(path))
+        state = replay(events)
+    except OrchestratorError as exc:
+        msg = "the run's event log holds a line no run could have written"
+        raise ExportError(msg, run=str(run_dir), reason=str(exc)) from exc
+    merges = [e.merge_commit for e in events if isinstance(e, Merged)]
+    return state, merges[-1] if merges else None
+
+
+def _finished(state: RunState) -> tuple[bool, tuple[str, ...]]:
     """Whether the run's event log records every module of its plan ended; those owing a sign-off.
 
     A module has ended with its completion line, or, in a run that records decisions and has
     ended (escalated), with its sign-off the one precondition of its completion open.
     """
-    path = run_dir / EVENTS_NAME
-    data = _event_bytes(run_dir)
-    try:
-        state = replay(parse_events(data, log=str(path)))
-    except OrchestratorError as exc:
-        msg = "the run's event log holds a line no run could have written"
-        raise ExportError(msg, run=str(run_dir), reason=str(exc)) from exc
     modules = state.modules()
     owed = _sign_offs_owed(state, modules)
     return bool(modules) and all(m in state.completed or m in owed for m in modules), owed
@@ -361,22 +377,20 @@ class _LawSource:
     path: str
 
 
-def _law_location(run_dir: Path) -> tuple[str, str] | None:
-    """Where the control module's law file is, in the run's last merged commit, or ``None``.
+def _control_directories(state: RunState) -> tuple[str, ...]:
+    """The directory of every control module of the run's design, in plan order, each once.
 
-    The path is the control module's directory (as the plan named it) and the file's name; the
-    commit is the last merge the event log records.
+    The state's order holds a restarted module's successor in its predecessor's place, so a
+    replaced one is not in it; one taken out of the plan is, and is left out here.
     """
-    path = run_dir / EVENTS_NAME
-    events = parse_events(_event_bytes(run_dir), log=str(path))
-    directory = next(
-        (e.module_dir for e in planned_subtasks(events) if e.assigned_role == CONTROL_ROLE),
-        None,
+    planned = (state.subtasks[name] for name in state.order)
+    return tuple(
+        dict.fromkeys(
+            one.plan.module_dir
+            for one in planned
+            if one.plan.assigned_role == CONTROL_ROLE and one.status != "removed"
+        )
     )
-    merges = [e.merge_commit for e in events if isinstance(e, Merged)]
-    if directory is None or not merges:
-        return None
-    return f"{directory}/{LAW_FILE}", merges[-1]
 
 
 def _git(repository: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
@@ -395,26 +409,37 @@ def _git(repository: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         raise ExportError(msg, repository=str(repository)) from exc
 
 
-def _law_source(run_dir: Path, repository: Path) -> _LawSource | None:
-    """The law file at the run's last merged commit, parsed; ``None`` where there is none.
+def _law_source(state: RunState, commit: str | None, repository: Path) -> _LawSource | None:
+    """The law file at the run's last merged ``commit``, parsed; ``None`` where there is none.
+
+    It is looked for in the directory of every control module of the design.
 
     The file is read from the commit, never from a working copy, so what is read is what was
     merged; nothing is written to the repository.
 
     Raises:
         ExportError: the repository, or the commit in it, cannot be read.
-        law_module.LawRefused: the file is too large, or is not a law.
+        law_module.LawRefused: the file is too large, or is not a law; or two control modules
+            hold one (:data:`TWO_LAW_FILES`).
     """
-    location = _law_location(run_dir)
-    if location is None:
+    paths = [f"{directory}/{LAW_FILE}" for directory in _control_directories(state)]
+    if commit is None or not paths:
         return None
-    path, commit = location
     if _git(repository, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
         msg = "the run's last merged commit is not in the repository given"
         raise ExportError(msg, repository=str(repository), commit=commit)
-    kind = _git(repository, "cat-file", "-t", f"{commit}:{path}")
-    if kind.returncode != 0:
+    kinds = {path: _git(repository, "cat-file", "-t", f"{commit}:{path}") for path in paths}
+    there = [path for path, kind in kinds.items() if kind.returncode == 0]
+    if not there:
         return None
+    if len(there) > 1:
+        msg = (
+            f"{len(there)} control modules hold a law file, {' and '.join(there)}; nothing says "
+            "which one the firmware runs"
+        )
+        raise law_module.LawRefused(TWO_LAW_FILES, msg)
+    path = there[0]
+    kind = kinds[path]
     if kind.stdout.strip() != b"blob":
         msg = f"the law's path holds a {kind.stdout.strip().decode()}, not a file"
         raise law_module.LawRefused("malformed", msg)
@@ -530,13 +555,13 @@ def export_whole_run(
     Nothing is written unless the export is ``exported``, and nothing in ``run_dir`` ever.
 
     **The control module's law.** Given the run's ``repository``, the export also looks for the
-    control module's law file (:data:`LAW_FILE`, in its module directory) at the last merge the
-    event log records, reading it from that commit and nothing else. A file that is there is the
-    design's own statement of its law, and it is exported as the answer's controller, the
-    coefficients taken from the graph as it holds them, only if its units balance and the law
-    reproduces every test vector in the file with the graph's own numbers; a file that is refused
-    is ``law_unverified``, by name, and never falls back to another structure. No file and no
-    named structure whole is ``law_missing``. A file beside a named structure whole is
+    control module's law file (:data:`LAW_FILE`, in the directory of every control module of the
+    design) at the last merge the event log records, reading it from that commit and nothing else. A
+    file that is there is the design's own statement of its law, and it is exported as the answer's
+    controller, the coefficients taken from the graph as it holds them, only if its units balance
+    and the law reproduces every test vector in the file with the graph's own numbers; a file that
+    is refused is ``law_unverified``, by name, and never falls back to another structure. No file
+    and no named structure whole is ``law_missing``. A file beside a named structure whole is
     ``ambiguous``, as two named structures are. Without ``repository`` the answer is a named
     structure's, the same bytes as with it.
 
@@ -552,14 +577,15 @@ def export_whole_run(
         msg = "the answer is never written inside the run it is exported from"
         raise ExportError(msg, run=str(run_dir), out=str(out))
     revision, nodes = _graph(run_dir)
-    finished, owed = _finished(run_dir)
+    state, merge = _recorded(run_dir)
+    finished, owed = _finished(state)
     if not finished:
         return Export(status="unfinished", revision=revision)
     source: _LawSource | None = None
     refusal: law_module.LawRefused | None = None
     if repository is not None:
         try:
-            source = _law_source(run_dir, repository)
+            source = _law_source(state, merge, repository)
         except law_module.LawRefused as exc:
             refusal = exc
     found, conflicts = _found(nodes)
@@ -567,7 +593,7 @@ def export_whole_run(
     complete = tuple(sorted(name for name, names in lacking.items() if not names))
     if refusal is not None:
         return Export(
-            status="law_unverified",
+            status="ambiguous" if refusal.code == TWO_LAW_FILES else "law_unverified",
             revision=revision,
             complete=complete,
             conflicts=conflicts,

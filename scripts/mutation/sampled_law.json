@@ -1451,8 +1451,8 @@
   {
     "name": "the_first_merge_is_read",
     "file": "src/physgate/evaluation/whole/export.py",
-    "old": "    return f\"{directory}/{LAW_FILE}\", merges[-1]\n",
-    "new": "    return f\"{directory}/{LAW_FILE}\", merges[0]\n",
+    "old": "    return state, merges[-1] if merges else None\n",
+    "new": "    return state, merges[0] if merges else None\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",
@@ -1488,8 +1488,8 @@
   {
     "name": "any_module_s_law_is_read",
     "file": "src/physgate/evaluation/whole/export.py",
-    "old": "e.assigned_role == CONTROL_ROLE",
-    "new": "e.assigned_role != CONTROL_ROLE",
+    "old": "one.plan.assigned_role == CONTROL_ROLE",
+    "new": "one.plan.assigned_role != CONTROL_ROLE",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",
