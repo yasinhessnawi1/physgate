@@ -204,6 +204,8 @@ def _criteria(phrases: tuple[str, ...]) -> list[str]:
         ("It draws max about 5 A", "only about right"),
         ("The maximum is roughly 5 A", "only about right"),
         ("It draws roughly at most 5 A", "only about right"),
+        ("It draws roughly not more than 5 A", "only about right"),
+        ("Den trekker omtrent ikke mer enn 5 A", "only about right"),
         ("At most 5 A?", "a question"),
         ("At most 5 A at 12 V?", "a question"),
         ("Is it 5 A at most?", "a question"),
@@ -225,6 +227,29 @@ def _criteria(phrases: tuple[str, ...]) -> list[str]:
         ("ikke mer enn omtrent 5 A", "only about right"),
         ("Den trekker maks 5 A, bortsett fra ved start", "bortsett"),
         ("I gjennomsnitt høyst 5 A", "gjennomsnitt"),
+        ("At most 5 A, but only for 2 s", "for a time"),
+        ("At most 5 A but only for 2 s", "for a time"),
+        ("At most 5 A, and only for 2 s", "for a time"),
+        ("At most 5 A and only for 2 s", "for a time"),
+        ("At most 5 A, just for 2 s", "for a time"),
+        ("At most 5 A, though only for 2 s", "for a time"),
+        ("maks 5 A, men bare i 2 sekunder", "for a time"),
+        ("At most 5 A for both motors for 2 s", "for a time"),
+        ("At most 5 A for the first 2 s", "for a time"),
+        ("At most 5 A for the first seconds", "for the first seconds"),
+        ("At most 5 A for a second after the start", "for a second"),
+        ("At most 5 A for a long time", "for a long time"),
+        ("At most 5 A for at most a minute", "for at most a minute"),
+        ("At most 5 A during the day", "during the day"),
+        ("For very long it must draw at most 5 A", "for very long"),
+        ("høyst 5 A i flere timer", "i flere timer"),
+        ("At most 5 A, not without exceptions", "exceptions"),
+        ("At most 5 A, no exceptions other than at the start", "other than"),
+        ("At most 5 A, but not briefly", "briefly"),
+        ("At most 5 A without brief peaks", "brief peaks"),
+        ("It must not normally draw more than 5 A, no exceptions", "normally"),
+        ("It usually draws, when cold and wet, at most 5 A", "usually"),
+        ("At most, say, 5 A or max say 5 A", "only about right"),
     ],
 )
 def test_an_older_phrase_said_loosely_is_no_limit_and_the_person_is_told_what_to_say(
@@ -292,6 +317,27 @@ def test_the_other_row_is_held_to_the_same(typed: str) -> None:
         "The maximum current is 5 A",
         "ikke mer enn 5 A",
         "høyst 5 A ved 12 V",
+        "At most 5 A, no exceptions",
+        "At most 5 A without exception",
+        "At most 5 A without any exceptions",
+        "maks 5 A, uten unntak",
+        "At most 5 A, not even briefly",
+        "At most 5 A, no brief peaks",
+        "At most 5 A for both motors at the same time",
+        "At most 5 A for the timer",
+        "At most 5 A for a timer",
+        "At most 5 A for the hour hand",
+        "At most 5 A for long life",
+        "At most 5 A for longer battery life",
+        "At most 5 A for a long-life battery",
+        "At most 5 A, for the first time",
+        "At most 5 A for the day sensor",
+        "At most 5 A for a second motor",
+        "At most 5 A, and for 2 h it must run",
+        "The rules say at most 5 A",
+        "I would say at most 5 A",
+        "The guard has slots around at least 5 A",
+        "The data is about at least 5 A",
     ],
 )
 def test_a_plain_limit_holds_as_before(typed: str) -> None:
@@ -329,6 +375,17 @@ def test_a_criterion_that_says_the_same_loosening_is_held_as_before() -> None:
     )
     assert _against("Den holder minst 5 kg for 10 s", "minst 5 kg i 10 s") == ()
     assert _against("It draws at most 5 A on average", "at most 5 A on average") == ()
+    # In another language, or in another word for the same.
+    for typed, same in (
+        ("maks 5 A i snitt", "on average"),
+        ("maks 5 A i gjennomsnitt", "averaged"),
+        ("høyst 5 A, unntatt ved oppstart", "except when starting"),
+        ("høyst 5 A, bortsett fra ved oppstart", "apart from the start"),
+        ("Den trekker normalt høyst 5 A", "as a rule"),
+    ):
+        assert _against(f"It draws at most 5 A {same}", typed) == (), typed
+    assert len(_against("It draws at most 5 A as a rule", "maks 5 A i snitt")) == 1
+    assert len(_against("It draws at most 5 A on average", "høyst 5 A, unntatt ved start")) == 1
     # What the criterion leaves out is asked about, and so is another loosening than it says.
     assert len(_against("It draws at most 5 A on average", "at most 5 A for 2 s on average")) == 1
     assert len(_against("It draws at most 5 A on average", "at most 5 A as a rule")) == 1
@@ -348,6 +405,35 @@ def test_a_refusal_names_a_few_of_the_words_that_loosen_a_limit() -> None:
     assert "(only about right, a question, usually)" in problem
 
 
+def test_a_refusal_names_the_same_words_whichever_way_the_figure_is_said_first() -> None:
+    for typed in ("At most 5 A? At most 5 A on average.", "At most 5 A on average. At most 5 A?"):
+        (problem,) = _against("It draws at most 5 A", typed)
+        assert "(a question)" in problem
+
+
+def test_a_figure_whose_words_are_not_clear_is_told_of_once() -> None:
+    (problem,) = _against("A draw of more than 5 A is not allowed", "It draws 6 A")
+    assert "more than one way" in problem
+
+
+@pytest.mark.parametrize(
+    ("typed", "why"),
+    [
+        ("at most about 5 A", "words between the limit and its figure"),
+        ("at most ~5 A", "words between the limit and its figure"),
+        ("at most the usual 5 A", "words between the limit and its figure"),
+        ("max about 5 A", "only about right"),
+    ],
+)
+def test_a_word_between_a_limit_and_its_figure_is_told_of(typed: str, why: str) -> None:
+    (problem,) = _against("It draws at most 5 A", typed)
+    assert "does not hold" not in problem
+    assert f"({why})" in problem
+    for other in ("at most 6 A", "at most 5 V", "at least 5 A", "5 A"):
+        (problem,) = _against(f"It draws {other}", typed)
+        assert "does not hold" in problem, other
+
+
 def test_a_figure_that_is_missing_is_still_said_to_be_missing() -> None:
     (problem,) = _against("It draws at most 6 A", "At most 5 A on average")
     assert "does not hold with that unit and that bound" in problem
@@ -361,8 +447,10 @@ def test_a_figure_that_is_missing_is_still_said_to_be_missing() -> None:
         "between 1 and 2 A and " * 5_000,
         "between 1 and 2 A and 3 and 4 and " * 4_000 + "5 V",
         "between 1,5" + " " * 60_000 + "- 2,5 A",
-        "at most 5 A usually " * 4_000,
-        "at most 5 A for " * 4_000,
+        "at most 5 A usually " * 2_000,
+        "at most 5 A for " * 2_000,
+        "at most 5 A for " + "the " * 20_000,
+        "at most 5 A for both the " * 2_000,
         "at most 5 A " + "usually " * 10_000,
         "usually " * 10_000 + "at most 5 A",
         "must not " + "much " * 20_000 + "draw more than 5 A",

@@ -78,6 +78,7 @@ from dataclasses import dataclass, replace
 from physgate.briefs.wording import (
     NUMBER,
     limit,
+    loosenings,
     number_text,
     one_unit_range,
     plain_number,
@@ -592,6 +593,25 @@ def _ranges(spoken: Sequence[Figure]) -> set[tuple[tuple[str, ...], tuple[str, .
     }
 
 
+def _said_loosely(figure: Figure, spoken: Sequence[Figure]) -> set[tuple[str, ...]]:
+    """Why ``spoken`` gives ``figure`` with its limit, but not right beside it or not plainly.
+
+    ``at most about 5 A`` and ``at most the usual 5 A`` are for ``at most 5 A``. They hold it no
+    more than another figure does: this is for the words of the refusal only.
+    """
+    found = set()
+    for one in spoken:
+        bound = one.bound.removesuffix(" \u2026")
+        same = (one.number, one.unit, one.pair) == (figure.number, figure.unit, figure.pair)
+        if not (same and one.clear and figure.limit and limit(bound) == figure.limit):
+            continue
+        if one.hedges:
+            found.add(one.hedges)
+        elif bound != one.bound:
+            found.add(("words between the limit and its figure",))
+    return found
+
+
 def intake_problems(
     markdown: str,
     *,
@@ -659,10 +679,13 @@ def intake_problems(
         stated = one.figures
         for at, figure in enumerate(stated):
             said = held.get(figure.stated, set()) | limits.get(figure.limited, set())
-            if not figure.clear or any(set(hedges) <= set(figure.hedges) for hedges in said):
+            if not figure.clear or any(
+                loosenings(hedges) <= loosenings(figure.hedges) for hedges in said
+            ):
                 continue
             if at + 1 < len(stated) and (figure.stated, stated[at + 1].stated) in ranges:
                 continue
+            said = said or _said_loosely(figure, spoken)
             if said:
                 loose[figure.shown] = min(said)
             else:

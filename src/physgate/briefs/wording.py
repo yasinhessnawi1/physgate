@@ -33,7 +33,8 @@ about right, where they are asked, or where they are loosened (``not exceed 5 A 
 not always hold (``not exceed 5 A for more than 2 s``, ``5 A or less on average``, ``except at the
 start``). The older phrases of the table keep their row, and what loosens them in the same ways is
 named beside it, by a narrower reading (:func:`_hedges`): in what a person typed, ``at most 5 A on
-average`` holds ``at most 5 A`` no longer. A bound in no row is still compared by the words read.
+average`` holds ``at most 5 A`` no longer. A time said of a thing (``for the timer``) and an
+exception that is ruled out (``no exceptions``) loosen nothing. A bound in no row is still compared by the words read.
 No other bound is translated: ``less than``, ``below`` and ``up to`` are not ``at most``, and
 neither is ``never exceed``.
 
@@ -439,6 +440,10 @@ _NOT_ALWAYS = re.compile(
     r"i\s+hovedsak|i\s+(?:de\s+)?(?:fleste|mange|noen)\s+\w+)(?!\w)",
     re.I,
 )
+_LONGER_OR_OFTENER = (
+    r"(?<!\w)(?:longer\s+than|(?:lenger|lengre)\s+enn|"
+    r"(?:more|mer)\s+(?:often\s+)?(?:than|enn)\s+(?:once|twice|\w{1,24}\s+(?:times?|ganger)))(?!\w)"
+)
 #: A time a limit holds for, or a time or a count it may be passed for: ``for more than 2 s``,
 #: ``for very long``, ``more than 3 times``.
 _FOR_A_TIME = re.compile(
@@ -446,8 +451,35 @@ _FOR_A_TIME = re.compile(
     r"\d[\d.,]*\s?(?:ms|s|min|h|t)|(?:\d[\d.,]*\s?)?(?:long|longer|(?<=a\s)while|moments?|instant|times?|"
     r"periods?|(?:milli)?seconds?|secs?|minutes?|mins?|hours?|days?|lenge|lenger|tid|stund|"
     r"øyeblikk|periode[rn]?|(?:milli)?sekund(?:er)?|minutt(?:er)?|timer?|dag(?:er)?))(?!\w)|"
-    r"(?<!\w)(?:longer\s+than|(?:lenger|lengre)\s+enn|"
-    r"(?:more|mer)\s+(?:often\s+)?(?:than|enn)\s+(?:once|twice|\w{1,24}\s+(?:times?|ganger)))(?!\w)",
+    + _LONGER_OR_OFTENER,
+    re.I,
+)
+#: The same for an older phrase of the table (:func:`_times`), where a thing the limit is for is no
+#: time: ``for the timer``, ``for long life``, ``for both motors at the same time``. A time in
+#: figures is read as above. Another one is not, where ``the`` or ``at`` names something else on the
+#: way to it, or where the word for it goes on with the name of a thing (``for the hour hand``).
+_FIGURES_OF_TIME = (
+    r"\d[\d.,]*\s?(?:ms|s|min|h|t|times?|periods?|(?:milli)?seconds?|secs?|minutes?|mins?|hours?|"
+    r"days?|(?:milli)?sekund(?:er)?|minutt(?:er)?|timer?|dag(?:er)?)"
+)
+_A_TIME_ITSELF = (
+    r"(?:(?<=a\s)while|moments?|instant|times|periods|(?:milli)?seconds|secs?|minutes|mins?|hours|"
+    r"days|lenge|lenger|tid|stund|øyeblikk|periode[rn]?|(?:milli)?sekund(?:er)?|minutt(?:er)?|"
+    r"(?<!the\s)(?<!a\s)timer|dag(?:er)?)(?!\w|-\w)"
+)
+_A_TIME_OR_A_NAME = (
+    r"(?:long|longer|(?<!the\s)(?<!same\s)(?<!first\s)time|period|(?:milli)?second|minute|hour|day)"
+    rf"(?!\w|-\w)(?={_ENDED.pattern}|\s+(?:{_NEW_STATEMENT.pattern}|"
+    r"(?:after|before|during|only|etter|før|bare)(?!\w)))"
+)
+_NO_THING = (
+    r"(?!both\s|at\s+(?!(?:the\s+)?(?:most|least)\s)|"
+    rf"the\s+(?!(?:very\s+)?(?:first|last|next)\s|{_A_TIME_ITSELF}|{_A_TIME_OR_A_NAME}))"
+)
+_FOR_THAT_LONG = re.compile(
+    rf"(?<!\w)(?:for|over|during|i)\s+(?:(?:[^\s,;]{{1,24}}\s+){{0,6}}?{_FIGURES_OF_TIME}(?!\w)|"
+    rf"(?:{_NO_THING}[^\s,;]{{1,24}}\s+){{0,6}}?(?:{_A_TIME_ITSELF}|{_A_TIME_OR_A_NAME}))|"
+    + _LONGER_OR_OFTENER,
     re.I,
 )
 #: How far before and behind a limit such a time is looked for, in characters.
@@ -468,13 +500,37 @@ _JOINS_ON = re.compile(r"(?<!\w)(?:and|but|og|men)(?!\w)", re.I)
 _PARTED = re.compile(rf"[,;(]|{_JOINS_ON.pattern}", re.I)
 _PARTED_RIGHT_AFTER = re.compile(rf"\s*(?:[,;)]|{_JOINS_ON.pattern})", re.I)
 _AND_THEN = re.compile(rf"(?<!\w)(?:and|og)\s+{_NEW_STATEMENT.pattern}", re.I)
-_LEADS_ON = re.compile(r"\s*(?P<parted>[,;][\s,;(]*(?:(?:but|men)\s+)?|(?:but|men)\s+)?", re.I)
+_ONLY = r"(?:only|just|bare|kun)\s+"
+#: What may stand between a limit and a time it is said for: ``at most 5 A, but only for 2 s``.
+_LEADS_ON = re.compile(
+    rf"\s*(?P<parted>[,;][\s,;(]*(?:(?:but|men)\s+)?(?:(?:(?:and|og|though)\s+)?{_ONLY})?|"
+    rf"(?:but|men)\s+(?:{_ONLY})?|(?:and|og|though)\s+{_ONLY})?",
+    re.I,
+)
+#: What leaves nothing out of a limit, though it names an exception or a peak.
+_NONE_LEFT_OUT = re.compile(
+    r"(?<!\w)(?<!not\s)(?<!ikke\s)(?:(?:no|without|uten|ingen)\s+(?:any\s+)?(?=exception|unntak)|"
+    r"(?:no|ingen|not\s+even|ikke\s+engang)\s+(?=brief|momentar|kortvarig))",
+    re.I,
+)
+#: Words that loosen a limit in one way, in two spellings or two languages.
+_ONE_LOOSENING = (
+    (re.compile(r"averaged?|on average|snitt|gjennomsnitt\w*"), "on average"),
+    (re.compile(r"except\w*|(?:apart|aside) from|other than|unntatt|unntak\w*|bortsett"), "except"),
+    (
+        re.compile(
+            r"normally|usually|generally|typically|in general|as a rule|"
+            r"normalt|vanligvis|generelt|som regel|til vanlig"
+        ),
+        "as a rule",
+    ),
+)  # fmt: skip
 #: ``5 A max. Usually``: the point of a shortened bound is read as a space, and here it ended the
 #: sentence as well.
 _ENDS_SHORTENED = re.compile(r"(?<!\w)(?i:max|maks|min)\s{2,}(?=[A-ZÆØÅ])")
 _A_NUMBER = re.compile(NUMBER)
 _ITS_FIGURE = re.compile(rf"(?:\s+[^\s\d,;]+){{0,3}}[\s:=]+(?P<number>{NUMBER})\s?")
-_BEGINS_WITH_A_TIME = re.compile(rf"\s*(?:{_FOR_A_TIME.pattern})", re.I)
+_BEGINS_WITH_A_TIME = re.compile(rf"\s*(?:{_FOR_THAT_LONG.pattern})", re.I)
 #: Between a time and the limit whose figure it names: ``for a run time of at least 2 h``.
 _SAID_OF_THE_FIGURE = re.compile(r"\s*(?:of|på|:|=)\s*", re.I)
 #: ``i`` is Norwegian for ``for`` or ``in``, and the English ``I`` too: a time behind it is one
@@ -597,6 +653,14 @@ def limit(bound: str) -> str:
     another limit's word beside it is :attr:`Wording.whole`.
     """
     return next((row[0] for row in SAME_LIMIT if bound in row), "")
+
+
+def loosenings(hedges: Sequence[str]) -> frozenset[str]:
+    """``hedges`` of a :class:`Wording` as compared: ``snitt`` and ``on average`` are one."""
+    return frozenset(
+        next((one for pattern, one in _ONE_LOOSENING if pattern.fullmatch(hedge)), hedge)
+        for hedge in hedges
+    )
 
 
 def _said(bound: str) -> str:
@@ -903,11 +967,11 @@ def _is_a_time(found: re.Match[str]) -> bool:
 
 def _a_time(said: str, at: int, end: int, *, behind: bool = False) -> re.Match[str] | None:
     """The first time between ``at`` and ``end``; ``behind`` where a limit ends at ``at``."""
-    found = _FOR_A_TIME.search(said, at, end)
+    found = _FOR_THAT_LONG.search(said, at, end)
     while found is not None and not _is_a_time(found):
         if behind and not said[at : found.start()].strip():
             break
-        found = _FOR_A_TIME.search(said, found.start() + 1, end)
+        found = _FOR_THAT_LONG.search(said, found.start() + 1, end)
     return found
 
 
@@ -924,7 +988,7 @@ def _times(said: str, sentence: int, at: int, start: int, end: int, until: int) 
     lead = _LEADS_ON.match(said, end, room)
     parted = lead is not None and lead["parted"] is not None
     if lead is not None and parted:
-        after = _FOR_A_TIME.match(said, lead.end(), room)
+        after = _FOR_THAT_LONG.match(said, lead.end(), room)
     else:
         closes = _CLAUSE_END.search(said, end, room)
         after = _a_time(said, end, room if closes is None else closes.end(), behind=True)
@@ -964,9 +1028,11 @@ def _hedges(
     found: list[str] = []
     rough = _ROUGHLY_IT.search(said, max(clause, start - _MORE_ROOM), start)
     if rough is None and at < start:
-        rough = _ROUGHLY_IT.search(said, max(clause, at - _MORE_ROOM), at)
-        # "Data about at least 3 axes" speaks of the data.
-        if rough is not None and (rough["word"] or "").casefold() in ("about", "around"):
+        own_not = _ITS_OWN_NOT.search(said, max(clause, at - _ROOM), at)
+        limit_at = at if own_not is None else own_not.start()
+        rough = _ROUGHLY_IT.search(said, max(clause, limit_at - _MORE_ROOM), limit_at)
+        # "Data about at least 3 axes" speaks of the data, "the rules say at most 5 A" of the rules.
+        if rough is not None and (rough["word"] or "").casefold() in ("about", "around", "say"):
             rough = None
     if rough is not None:
         found.append("only about right")
@@ -1004,10 +1070,11 @@ def _hedges(
     if "," in said[part:start]:
         part = begins
     then = _AND_THEN.search(said, end, until)
+    none_left_out = {one.end() for one in _NONE_LEFT_OUT.finditer(said, begins, until)}
     for hedge in _NOT_ALWAYS.finditer(said, begins, until if then is None else then.start()):
         word, stands = hedge.group(), hedge.start()
         first = re.search(r"\w", said[begins:stands]) is None
-        if stands < at and stands < part and not first:
+        if stands in none_left_out or (stands < at and stands < part and not first):
             continue
         if start <= stands < end or (word.casefold() in ("why", "hvorfor") and not first):
             continue
