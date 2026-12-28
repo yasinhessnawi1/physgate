@@ -66,21 +66,26 @@ refuses an outcome that is none of its own, so such a score stops there).
 :data:`~physgate.evaluation.whole.plant.FROZEN_PLANTS`, by digest) unless it is told it judges a
 draft; every record names the plant's version (``None`` for a draft), status and digest.
 
-**What a record holds.** ``plant``; ``answer_valid`` and, when not, ``reason``; ``work``, the
-loop analyses' cost known before they run (``corners``: the parameter sets the loop is analysed
-at, every corner and the nominal set; ``steps``: the most closed-loop evaluations one analysis
-makes; ``states``: the closed loop's state count; ``total``, their product; ``bound``,
-:data:`MAX_WORK`), each a value and its unit; ``answer_version``, the version of the form the
-answer is written in, where it was read; ``refusal``, when the answer was refused by name;
-``specs``, one row per spec, a margin's row with the ``search`` grid its searches used; and
-``outcome``.
+**The version of the measure.** Every record names it (``measure_version``,
+:data:`MEASURE_VERSION`), so a rule that reads the same answer to another number is a new version.
+A record written before the field was is of version 1.0.0 (:func:`measure_version`). A record keeps
+its number for good; two of different versions are not measured alike, and whoever sets them side
+by side says so (:func:`measures_differ`).
+
+**What a record holds.** ``measure_version``; ``plant``; ``answer_valid`` and, when not, ``reason``;
+``work``, the loop analyses' cost known before they run (``corners``: the parameter sets the loop is
+analysed at, every corner and the nominal set; ``steps``: the most closed-loop evaluations one
+analysis makes; ``states``: the closed loop's state count; ``total``, their product; ``bound``,
+:data:`MAX_WORK`), each a value and its unit; ``answer_version``, the version of the form the answer
+is written in, where it was read; ``refusal``, when the answer was refused by name; ``specs``, one
+row per spec, a margin's row with the ``search`` grid its searches used; and ``outcome``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -118,6 +123,13 @@ from physgate.evaluation.whole.plant import (
 
 Kind = Literal["static", "computed", "dynamic", "dynamic_linear"]
 Verdict = Literal["pass", "fail", "unscored"]
+#: The version of the measure: what is read from an answer, and how. 1.1.0 changes one reading.
+#: ``phase_margin`` of a stable loop is its distance to the critical point, either way round, where
+#: 1.0.0 gave each gain crossing a sign and took the smallest, so a stable loop with a crossing
+#: more than 180 degrees past -180 read as far below zero.
+MEASURE_VERSION = "1.1.0"
+#: The version of a record that names none: every one written before the field was.
+UNNAMED_MEASURE = "1.0.0"
 #: The outcome (and the verdict of every row) of a score the scorer itself got wrong.
 SCORER_FAULT = "scorer_fault"
 
@@ -159,6 +171,22 @@ LOOP_METRICS = frozenset(m for m, inputs in METRIC_INPUTS.items() if inputs == L
 MAX_WORK = 100_000_000
 #: What every dynamic metric's record says.
 DYNAMIC_REASON = "dynamic: judged only in the dynamic environment, which does not exist yet"
+
+
+def measure_version(record: Mapping[str, Any]) -> str:
+    """The version of the measure a scenario's ``record`` was made with."""
+    return str(record.get("measure_version", UNNAMED_MEASURE))
+
+
+def measures_differ(first: Mapping[str, Any], second: Mapping[str, Any]) -> str | None:
+    """What a comparison of the two records must say where their measures differ, else ``None``."""
+    versions = measure_version(first), measure_version(second)
+    if versions[0] == versions[1]:
+        return None
+    return (
+        f"the first record is measured with version {versions[0]} and the second with version "
+        f"{versions[1]}: a difference between their numbers may be the measure's"
+    )
 
 
 class _Frozen(BaseModel):
@@ -374,6 +402,7 @@ class WholeDesignScenario:
         """The full judgement of the answer at ``answer``, as a plain record."""
         record: dict[str, Any] = {
             "scenario": self.id,
+            "measure_version": MEASURE_VERSION,
             "plant": {
                 "version": self._plant_version,
                 "status": self._plant.status,

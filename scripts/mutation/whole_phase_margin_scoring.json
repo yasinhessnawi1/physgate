@@ -1,0 +1,106 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/evaluation/whole/loop.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "a_stable_loop_keeps_the_sign",
+    "file": "src/physgate/evaluation/whole/loop.py",
+    "old": "phase_margin(s, stable=True)",
+    "new": "phase_margin(s)",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "the_sign_is_dropped_whether_or_not_the_loop_is_shown_stable",
+    "file": "src/physgate/evaluation/whole/loop.py",
+    "old": "abs(margin) if stable else margin",
+    "new": "abs(margin)",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "the_farthest_crossing_is_taken",
+    "file": "src/physgate/evaluation/whole/loop.py",
+    "old": "    return min(margins), True\n",
+    "new": "    return max(margins), True\n",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "an_unstable_loop_reads_as_one_with_a_margin",
+    "file": "src/physgate/evaluation/whole/scenario.py",
+    "old": "        if not m.stable:\n            return math.nan\n",
+    "new": "        if not m.stable:\n            return 90.0\n",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "an_older_record_is_taken_for_a_new_one",
+    "file": "src/physgate/evaluation/whole/scenario.py",
+    "old": "UNNAMED_MEASURE = \"1.0.0\"",
+    "new": "UNNAMED_MEASURE = \"1.1.0\"",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "two_measures_are_compared_in_silence",
+    "file": "src/physgate/evaluation/whole/scenario.py",
+    "old": "    if versions[0] == versions[1]:\n",
+    "new": "    if True:\n",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/evaluation/whole/loop.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/scoring/test_a_stable_whole_design_s_phase_margin_is_its_distance_to_the_critical_point.py"
+    ],
+    "data": [
+      "tests/scoring/test_a_whole_design_is_judged_never_on_an_unsourced_value.py",
+      "src/physgate/evaluation/whole/plant_v0_draft.json"
+    ]
+  }
+]

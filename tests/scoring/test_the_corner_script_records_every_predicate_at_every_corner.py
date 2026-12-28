@@ -50,7 +50,9 @@ def _report(plant: bytes) -> dict[str, Any]:
 def test_the_report_names_the_plant_the_answer_and_the_outcome() -> None:
     plant = _plant({"com_height": (0.010, 0.030)})
     report = _report(plant)
+    assert report["measure_version"] == "1.1.0"
     assert set(report) == {
+        "measure_version",
         "plant",
         "answer",
         "outcome",
@@ -180,7 +182,7 @@ def test_the_region_judges_every_grid_point_at_nominal_and_at_every_other_corner
     plant = _plant({"com_height": (0.010, 0.030), "rotor_inertia": (1e-9, 1e-8)})
     axes = {"com_height": [0.010, 0.030], "rotor_inertia": [1e-9]}
     region = _region(plant, axes)
-    assert set(region) == {"axes", "others", "bounds", "points", "summary"}
+    assert set(region) == {"measure_version", "axes", "others", "bounds", "points", "summary"}
     assert region["axes"] == axes
     assert region["others"] == []
     assert region["bounds"] == {
@@ -261,7 +263,7 @@ def test_the_command_prints_the_region_when_asked(
     plant.write_bytes(_plant({}))
     assert script.main(["--plant", str(plant), "--region"]) == 0
     printed = json.loads(capsys.readouterr().out)
-    assert set(printed) == {"axes", "others", "bounds", "points", "summary"}
+    assert set(printed) == {"measure_version", "axes", "others", "bounds", "points", "summary"}
     assert set(printed["axes"]) == {"com_height", "body_inertia", "rotor_inertia"}
 
 

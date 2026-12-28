@@ -86,6 +86,7 @@ def test_an_answer_that_follows_the_block_gives_the_record_it_gave_before(
     record = scorer.record(path)
     # what a record says today that none said when the fixture was made
     assert record.pop("answer_version") == entry["answer"]["version"]
+    assert record.pop("measure_version") == "1.1.0"
     _same(record, entry["record"], "record", moved)
 
 
