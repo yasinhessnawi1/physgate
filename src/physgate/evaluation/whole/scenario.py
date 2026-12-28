@@ -93,7 +93,7 @@ from physgate.evaluation.whole.answer import (
     read_answer_scoped,
 )
 from physgate.evaluation.whole.convert import ScaleFactor, SiLoop, coefficients, to_si
-from physgate.evaluation.whole.exact_size import EXACT_NUMBERS_TOO_LONG, hold_exact_size
+from physgate.evaluation.whole.exact_size import EXACT_NUMBERS_TOO_LONG
 from physgate.evaluation.whole.plant import (
     FROZEN_PLANTS,
     LOOP_INPUTS,
@@ -829,7 +829,7 @@ def _law_record(law: SampledLaw) -> dict[str, Any]:
     """
     values = {name: float(m.value) for name, m in law.coefficients.items()}
     period = float(law.period.value)
-    hold_exact_size(law, values, period=period, written=law.written)
+    law.decision()  # holds the law to its size, before the report solves the same numbers again
     modes = law_module.held_report(law, values, period=period, written=law.written)
     return {
         **_flags(law, modes),
