@@ -163,8 +163,8 @@
  {
   "name": "sum_lower_bound_every_call",
   "file": "src/physgate/evaluation/evidence.py",
-  "old": "        \"lower_bound\": any(call.attribution in named for call in chosen),",
-  "new": "        \"lower_bound\": all(call.attribution in named for call in chosen),",
+  "old": "        \"lower_bound\": short or any(call.attribution in named for call in chosen),",
+  "new": "        \"lower_bound\": short or all(call.attribution in named for call in chosen),",
   "tests": [
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/evidence/test_the_evidence_spend_route_sums_each_role_s_sessions_as_a_view.py"
@@ -203,8 +203,8 @@
  {
   "name": "spend_reviews_into_a_role",
   "file": "src/physgate/evaluation/evidence.py",
-  "old": "        end = ended.get(who) if kind == \"session\" else None",
-  "new": "        end = ended.get(who) if kind != \"reviewer\" else next(iter(ended.values()))",
+  "old": "        kind, who = call.attribution.split(\":\", 1)\n        end = ended.get(who) if kind == \"session\" else None",
+  "new": "        kind, who = call.attribution.split(\":\", 1)\n        end = ended.get(who) if kind != \"reviewer\" else next(iter(ended.values()))",
   "tests": [
    "tests/unit/evaluation/observe_rig.py",
    "tests/unit/evaluation/evidence/test_the_evidence_spend_route_sums_each_role_s_sessions_as_a_view.py"
