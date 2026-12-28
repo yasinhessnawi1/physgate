@@ -236,6 +236,7 @@ def _criteria(phrases: tuple[str, ...]) -> list[str]:
         ("maks 5 A, men bare i 2 sekunder", "for a time"),
         ("At most 5 A for both motors for 2 s", "for a time"),
         ("At most 5 A for the first 2 s", "for a time"),
+        ("At most 5 A for the motor running 2 s", "for a time"),
         ("At most 5 A for the first seconds", "for the first seconds"),
         ("At most 5 A for a second after the start", "for a second"),
         ("At most 5 A for a long time", "for a long time"),
@@ -413,8 +414,9 @@ def test_a_refusal_names_the_same_words_whichever_way_the_figure_is_said_first()
 
 
 def test_a_figure_whose_words_are_not_clear_is_told_of_once() -> None:
-    (problem,) = _against("A draw of more than 5 A is not allowed", "It draws 6 A")
-    assert "more than one way" in problem
+    problems = _against("A draw of more than 5 A is not allowed", "It draws 6 A")
+    assert len(problems) == 1
+    assert "more than one way" in problems[0]
 
 
 @pytest.mark.parametrize(
