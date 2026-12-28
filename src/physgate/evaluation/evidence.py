@@ -345,8 +345,14 @@ def _line(run: _Run, context: Context, date: str) -> CostLine:
         raise refused from None
 
 
-def _sum(calls: Iterable[CallCost], named: frozenset[str]) -> dict[str, object] | None:
-    """The calls' tokens and price summed, and whether any is a lower bound; ``None`` if none."""
+def _sum(
+    calls: Iterable[CallCost], named: frozenset[str], *, short: bool
+) -> dict[str, object] | None:
+    """The calls' tokens and price summed, and whether that is a lower bound; ``None`` if none.
+
+    It is one where a call in it is ``named``, and where the group is ``short`` of a call: one
+    the line names that has no priced row, since nothing it spent is in a figure.
+    """
     chosen = list(calls)
     if not chosen:
         return None
@@ -357,19 +363,27 @@ def _sum(calls: Iterable[CallCost], named: frozenset[str]) -> dict[str, object] 
     return {
         "tokens": tokens,
         "usd": str(sum(call.usd for call in chosen)),
-        "lower_bound": any(call.attribution in named for call in chosen),
+        "lower_bound": short or any(call.attribution in named for call in chosen),
     }
 
 
 def _row(call: CallCost, named: frozenset[str]) -> dict[str, object]:
-    """One priced call as the line holds it, and whether the line names it unread."""
+    """One priced call as the line holds it, and whether the line names it unread or cut short."""
     return {**call.model_dump(mode="json"), "lower_bound": call.attribution in named}
 
 
 def _spend(run: _Run, line: CostLine) -> dict[str, object]:
     """The line's calls grouped: each session under its subtask's role, the rest apart."""
     held = line.reconciliation
-    named = frozenset(() if held is None else (*held.unread, *held.ttl_unread))
+    # What bounds the line from below bounds its call too: a record that was not read, a cache
+    # whose time to live was not, and a response cut short, which wrote more than is counted.
+    named = frozenset(
+        (
+            *(() if held is None else (*held.unread, *held.ttl_unread)),
+            *line.not_in_binary_totals_billing_unknown,
+            *line.cut_short_in_binary_totals,
+        )
+    )
     role_of = {e.subtask_id: e.assigned_role for e in planned_subtasks(run.log)}
     ended = {e.session_id: e for e in run.log if isinstance(e, SessionEnded)}
     roles: dict[str, list[tuple[CallCost, SessionEnded]]] = {}
@@ -381,12 +395,22 @@ def _spend(run: _Run, line: CostLine) -> dict[str, object]:
             roles.setdefault(role_of[end.subtask_id], []).append((call, end))
         else:
             apart[APART.get(kind, LEFT_OVER)].append(call)
+    short_roles: set[str] = set()
+    short_apart: set[str] = set()
+    for name in named - {call.attribution for call in line.calls}:
+        kind, _, who = name.partition(":")
+        end = ended.get(who) if kind == "session" else None
+        if end is not None:
+            short_roles.add(role_of[end.subtask_id])
+        else:
+            # A plan call on no line of the log is named by its place beneath the run.
+            short_apart.add(APART.get(kind, LEFT_OVER) if who else APART["decomposition"])
     return {
         "view": VIEW,
         "roles": [
             {
                 "role": role,
-                "sum": _sum((call for call, _ in roles[role]), named),
+                "sum": _sum((call for call, _ in roles[role]), named, short=role in short_roles),
                 "sessions": [
                     {
                         **_row(call, named),
@@ -401,7 +425,10 @@ def _spend(run: _Run, line: CostLine) -> dict[str, object]:
             for role in roles
         ],
         "apart": {
-            group: {"sum": _sum(calls, named), "calls": [_row(call, named) for call in calls]}
+            group: {
+                "sum": _sum(calls, named, short=group in short_apart),
+                "calls": [_row(call, named) for call in calls],
+            }
             for group, calls in apart.items()
         },
     }

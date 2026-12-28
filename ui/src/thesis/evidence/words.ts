@@ -46,6 +46,7 @@ export const EVIDENCE_COPY = {
   partial: "Partial: the figures can still change.",
   atLeast: "at least",
   lowerBound: "Lower bound",
+  lowerBoundCut: "Lower bound: a response was cut off.",
   lowerBoundLine: "A lower bound: some calls were not priced at the rate they paid.",
   cutOff:
     "A response was cut off by a connection error; its tokens are listed separately and the cost shown is a lower bound.",

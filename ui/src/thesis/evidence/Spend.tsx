@@ -78,8 +78,12 @@ function Usd({ usd, lowerBound }: { readonly usd: string; readonly lowerBound: b
   );
 }
 
-function Notes({ call }: { readonly call: PricedCall }) {
+/** The calls of a line that hold a response cut off, by attribution, counted or left out. */
+type Cut = ReadonlySet<string>;
+
+function Notes({ call, cut }: { readonly call: PricedCall; readonly cut: Cut }) {
   if (call.sealBroken) return <td className="evidence-reason">{EVIDENCE_COPY.sealBroken}</td>;
+  if (cut.has(call.attribution)) return <td>{EVIDENCE_COPY.lowerBoundCut}</td>;
   if (call.lowerBound) return <td>{EVIDENCE_COPY.lowerBound}</td>;
   return <td />;
 }
@@ -138,7 +142,15 @@ const SESSION_HEADS = [
   EVIDENCE_COPY.model,
 ];
 
-function RoleTable({ role, view }: { readonly role: RoleSpend; readonly view: string }) {
+function RoleTable({
+  role,
+  view,
+  cut,
+}: {
+  readonly role: RoleSpend;
+  readonly view: string;
+  readonly cut: Cut;
+}) {
   return (
     <div className="pg-table-wrap" role="region" aria-label={role.role} tabIndex={0}>
       <table className="pg-table evidence-spend-table" data-role={role.role}>
@@ -154,7 +166,7 @@ function RoleTable({ role, view }: { readonly role: RoleSpend; readonly view: st
               <td className="pg-id">{session.model}</td>
               <TokenCells tokens={session.tokens} />
               <Usd usd={session.usd} lowerBound={session.lowerBound} />
-              <Notes call={session} />
+              <Notes call={session} cut={cut} />
             </tr>
           ))}
         </tbody>
@@ -166,7 +178,17 @@ function RoleTable({ role, view }: { readonly role: RoleSpend; readonly view: st
 
 const CALL_HEADS = [EVIDENCE_COPY.call, EVIDENCE_COPY.model];
 
-function ApartGroup({ title, none, group }: { title: string; none: string; group: Apart }) {
+function ApartGroup({
+  title,
+  none,
+  group,
+  cut,
+}: {
+  readonly title: string;
+  readonly none: string;
+  readonly group: Apart;
+  readonly cut: Cut;
+}) {
   return (
     <section className="evidence-apart" aria-label={title}>
       <h3 className="evidence-subtitle">{title}</h3>
@@ -183,7 +205,7 @@ function ApartGroup({ title, none, group }: { title: string; none: string; group
                   <td className="pg-id">{call.model}</td>
                   <TokenCells tokens={call.tokens} />
                   <Usd usd={call.usd} lowerBound={call.lowerBound} />
-                  <Notes call={call} />
+                  <Notes call={call} cut={cut} />
                 </tr>
               ))}
             </tbody>
@@ -250,6 +272,7 @@ function Against({ held }: { readonly held: Reconciliation | null }) {
 function SpendBody({ spend }: { readonly spend: Spend }) {
   const source = answerSource(spend.source);
   const { line } = spend;
+  const cut: Cut = new Set([...line.cutShort, ...(line.cutCounted ?? [])]);
   return (
     <div className="evidence-spend" data-source={sourceAttribute(source)}>
       <RunMark source={spend.source} />
@@ -284,7 +307,9 @@ function SpendBody({ spend }: { readonly spend: Spend }) {
         {spend.roles.length === 0 ? (
           <p className="evidence-note">{EVIDENCE_COPY.noRoles}</p>
         ) : (
-          spend.roles.map((role) => <RoleTable key={role.role} role={role} view={spend.view} />)
+          spend.roles.map((role) => (
+            <RoleTable key={role.role} role={role} view={spend.view} cut={cut} />
+          ))
         )}
       </section>
       <section className="pg-card pg-panel" aria-label={EVIDENCE_COPY.apart}>
@@ -295,6 +320,7 @@ function SpendBody({ spend }: { readonly spend: Spend }) {
             title={APART_WORDS[group].title}
             none={APART_WORDS[group].none}
             group={spend.apart[group]}
+            cut={cut}
           />
         ))}
       </section>
