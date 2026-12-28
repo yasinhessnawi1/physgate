@@ -7,7 +7,7 @@
 import dagre, { type EdgeLabel, type GraphLabel, type NodeLabel } from "@dagrejs/dagre";
 import { useMemo, useState } from "react";
 
-import type { AreaMap as AreaMapData } from "./glance";
+import { type AreaMap as AreaMapData, undeclared } from "./glance";
 import { MODULE_STATE, roleWords } from "./words";
 
 const BOX_W = 200;
@@ -26,6 +26,21 @@ export interface Placed {
     readonly points: readonly { readonly x: number; readonly y: number }[];
     readonly label: { readonly x: number; readonly y: number } | null;
   }[];
+}
+
+/** Characters of a word drawn on one line of a box: what fits between its bar and its edge. */
+export const BOX_CHARS = 28;
+
+/** How an area's work ended, on as many lines as its box needs, each broken at a space. */
+export function boxLines(word: string): readonly string[] {
+  const lines: string[] = [];
+  for (const part of word.split(" ")) {
+    const last = lines.at(-1);
+    if (last !== undefined && `${last} ${part}`.length <= BOX_CHARS)
+      lines[lines.length - 1] = `${last} ${part}`;
+    else lines.push(part);
+  }
+  return lines;
 }
 
 /** A link's words, cut to fit its arrow. */
@@ -177,7 +192,9 @@ export function AreaMap({
           const state = stateOf.get(box.role) ?? "not-started";
           const said = MODULE_STATE[state];
           const reason = reasonOf.get(box.role);
-          const detail = state === "built-not-declared" ? undefined : details.get(box.role);
+          const lines = boxLines(said.word);
+          // A word that needs two lines leaves no room for what the area made.
+          const detail = undeclared(state) || lines.length > 1 ? undefined : details.get(box.role);
           return (
             <a
               key={box.role}
@@ -209,7 +226,13 @@ export function AreaMap({
                 {roleWords(box.role)}
               </text>
               <text className="pg-areamap-sub" x={box.x + 18} y={box.y + 44}>
-                {detail === undefined ? said.word : `${said.word} · ${detail}`}
+                {detail !== undefined
+                  ? `${said.word} · ${detail}`
+                  : lines.map((line, i) => (
+                      <tspan key={line} x={box.x + 18} dy={i === 0 ? 0 : 14}>
+                        {line}
+                      </tspan>
+                    ))}
               </text>
             </a>
           );
@@ -218,7 +241,7 @@ export function AreaMap({
       {opened !== null && openedReason !== undefined && (
         <p className="pg-areamap-reason" role="status">
           <strong>
-            {roleWords(opened)}: {MODULE_STATE["built-not-declared"].word}.
+            {roleWords(opened)}: {MODULE_STATE[stateOf.get(opened) ?? "built-not-declared"].word}.
           </strong>{" "}
           {openedReason}{" "}
           <a className="pg-hit" href={hrefOf(opened)}>

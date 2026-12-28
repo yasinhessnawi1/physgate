@@ -15,7 +15,8 @@
  *   a fixed rule although no review passed it; else merged. A task started again stands as the one
  *   that took its place. A merged area is built; in a run whose completing subtask declared modules
  *   complete, a built area it did not declare (``module_completed`` names none of its subtasks)
- *   is "built, not declared complete", with the reason the run's status gives for it.
+ *   is "built, not declared complete", with the reason the run's status gives for it; one that no
+ *   review passed either says both.
  * - The whole robot: the completing area's merged simulations of the built design (a record not
  *   in a what-if group), those that push the robot when any does, counted as falling when the
  *   tilt passes the stop angle the design graph records.
@@ -34,7 +35,12 @@ import { quantityLabel } from "../../words/humanise";
 import { latestLines, type StripCell, type StripState } from "./strip";
 
 /** How a design area's work ended, from its subtasks' states and the run's declaration. */
-export type ModuleState = StripState | "built-not-declared";
+export type ModuleState = StripState | "built-not-declared" | "unapproved-not-declared";
+
+/** Whether a state is of a built area that the whole robot's task did not declare complete. */
+export function undeclared(state: ModuleState): boolean {
+  return state === "built-not-declared" || state === "unapproved-not-declared";
+}
 
 /** The order in which a subtask's state decides its area's: the first found wins. */
 const AREA_ORDER: readonly StripState[] = [
@@ -132,17 +138,17 @@ export function areaMap(
       states.length === 0
         ? "not-started"
         : (AREA_ORDER.find((s) => states.includes(s)) ?? "merged");
-    const undeclared =
-      built === "merged" &&
+    const open =
+      (built === "merged" || built === "merged-unapproved") &&
       completingRole !== null &&
       role !== completingRole &&
       !subtasks.some((s) => completed.has(s));
-    if (!undeclared) return { role, subtasks, state: built, reason: null };
+    if (!open) return { role, subtasks, state: built, reason: null };
     const reasons = subtasks.flatMap((s) => (openOf.get(s) ?? []).map((o) => o.reason));
     return {
       role,
       subtasks,
-      state: "built-not-declared",
+      state: built === "merged" ? "built-not-declared" : "unapproved-not-declared",
       reason: reasons.length === 0 ? null : [...new Set(reasons)].join("; "),
     };
   });
@@ -174,6 +180,11 @@ export function areaMap(
   for (const event of events)
     if (event.kind === "completion_declared") last = roleOf.get(event.subtask) ?? last;
   return { areas, links: [...links.values()], last };
+}
+
+/** How many areas are built and not declared complete, approved by a reviewer or not. */
+export function notDeclared(map: AreaMap): number {
+  return map.areas.filter((a) => undeclared(a.state)).length;
 }
 
 export interface PartCounts {

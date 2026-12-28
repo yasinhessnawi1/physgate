@@ -76,6 +76,10 @@ export const MODULE_STATE: Readonly<Record<ModuleState, { word: string; tone: To
   tried: { word: "Not merged", tone: "fail" },
   "not-started": { word: "Not started", tone: "quiet" },
   "built-not-declared": { word: "Built, not declared complete", tone: "warn" },
+  "unapproved-not-declared": {
+    word: "Not approved by a reviewer, not declared complete",
+    tone: "warn",
+  },
 };
 
 /** A span of time as hours and minutes ("8 h 30 min"), or minutes alone under an hour. */

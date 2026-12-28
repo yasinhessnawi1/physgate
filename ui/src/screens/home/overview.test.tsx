@@ -13,7 +13,7 @@ import { type LedgerLine, ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
 import type { AttemptRecords, SeriesListing } from "../../api/series";
 import type { Verdict } from "../../design/components/verdict/verdict";
-import { AreaMap, placeAreas, shortCarries, sideToSide } from "./AreaMap";
+import { AreaMap, BOX_CHARS, boxLines, placeAreas, shortCarries, sideToSide } from "./AreaMap";
 import {
   areaMap,
   checkCounts,
@@ -23,6 +23,7 @@ import {
   keyAttempt,
   keyRecord,
   keyTrace,
+  notDeclared,
   partCounts,
   spanOf,
   stopAngle,
@@ -481,6 +482,88 @@ describe("an escalation a person decided is shown as decided, never as waiting",
     expect(strip([merged], [log[0] as RunEvent, at("merged", "electrical")], idle)[0]?.state).toBe(
       "merged",
     );
+  });
+
+  it("an unapproved module not declared complete says both, with the reason", () => {
+    const line = { id: "electrical", attempts: 2, mergeCommit: "abc" } as unknown as LedgerLine;
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      at("subtask_planned", "integration", { role: "integration" }),
+      at("completion_declared", "integration", { modules: ["electrical"] }),
+      at("merged", "electrical"),
+    ];
+    const completion = [
+      { subtask: "electrical", open: [{ reason: "a contract test fails" }] },
+    ] as unknown as Parameters<typeof areaMap>[2];
+    const mapped = (review: string, more: readonly RunEvent[] = []) => {
+      const all = [...log, ...more];
+      const cells = strip([{ ...line, review } as LedgerLine], all, idle);
+      return areaMap(all, cells, completion);
+    };
+    const [area] = mapped("skipped").areas;
+    expect(area).toMatchObject({
+      state: "unapproved-not-declared",
+      reason: "a contract test fails",
+    });
+    expect(MODULE_STATE["unapproved-not-declared"]).toEqual({
+      word: "Not approved by a reviewer, not declared complete",
+      tone: "warn",
+    });
+    expect(notDeclared(mapped("skipped"))).toBe(1);
+    expect(notDeclared(mapped("pass"))).toBe(1);
+    expect(mapped("pass").areas[0]?.state).toBe("built-not-declared");
+    // Once declared complete, only the missing approval is left to say.
+    const declared = mapped("skipped", [at("module_completed", "electrical")]);
+    expect(declared.areas[0]).toMatchObject({ state: "merged-unapproved", reason: null });
+    expect(notDeclared(declared)).toBe(0);
+    const html = renderToStaticMarkup(
+      <AreaMap map={mapped("skipped")} details={new Map()} hrefOf={() => "#"} />,
+    );
+    expect(html).toContain(
+      "Electrical: Not approved by a reviewer, not declared complete. a contract test fails",
+    );
+  });
+
+  it("a later try that passed its review stands approved, and one that did not does not", () => {
+    const merge = (attempt: number, mergeCommit: string) =>
+      at("merged", "electrical", { attempt, mergeCommit });
+    const rule = at("rule_applied", "electrical", {
+      rule: "merge_unapproved",
+      itemId: null,
+      verb: null,
+      position: null,
+    });
+    const line = (attempts: number, mergeCommit: string, review: string) =>
+      ({ id: "electrical", attempts, mergeCommit, review }) as unknown as LedgerLine;
+    const state = (held: LedgerLine, log: readonly RunEvent[]) =>
+      strip([held], log, idle)[0]?.state;
+    const first = [rule, merge(3, "one")];
+    expect(state(line(3, "one", "fail"), first)).toBe("merged-unapproved");
+    // A review that passed says nothing of the merge the rule made: no later try took its place.
+    expect(state(line(3, "one", "pass"), first)).toBe("merged-unapproved");
+    const again = [...first, merge(4, "two")];
+    expect(state(line(4, "two", "pass"), again)).toBe("merged");
+    expect(state(line(4, "two", "fail"), again)).toBe("merged-unapproved");
+    // A refused later try leaves the one the rule accepted in the design.
+    const refused = [
+      ...first,
+      at("follow_up_ended", "electrical", { attempt: 4, why: "rejected" }),
+    ];
+    expect(state(line(4, "one", "pass"), refused)).toBe("merged-unapproved");
+    // A rule that accepted the later one is the last word.
+    expect(state(line(4, "two", "pass"), [...first, rule, merge(4, "two")])).toBe(
+      "merged-unapproved",
+    );
+  });
+
+  it("a long word stands on two lines inside its box, and a short one on one", () => {
+    expect(boxLines("Done")).toEqual(["Done"]);
+    for (const { word } of Object.values(MODULE_STATE)) {
+      const lines = boxLines(word);
+      expect(lines.join(" ")).toBe(word);
+      expect(lines.length).toBeLessThanOrEqual(2);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(BOX_CHARS);
+    }
   });
 
   it("a module started again stands where the task that took its place stands", () => {

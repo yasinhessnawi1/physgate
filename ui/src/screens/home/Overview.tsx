@@ -43,6 +43,7 @@ import {
   fallsOf,
   type KeyAttempt,
   keyAttempt,
+  notDeclared,
   partCounts,
   spanOf,
   stopAngle,
@@ -314,7 +315,7 @@ function WholeRobot({
   if (at === null || stop === null || records?.ok !== true) return null;
   const falls = fallsOf(records.value, stop);
   if (falls === null) return null;
-  const open = map?.areas.filter((a) => a.state === "built-not-declared").length ?? 0;
+  const open = map === null ? 0 : notDeclared(map);
   const fails = falls.falls > 0;
   const what = falls.pushed ? "pushes" : "simulations";
   return (
