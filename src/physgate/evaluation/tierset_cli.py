@@ -116,7 +116,8 @@ requirement it composes, an answer is built for that requirement alone by the se
 scored on the task, and the counts are printed on one JSON line. It is one measurement of ``V``,
 a line in the register, and like the writers it is given the role's withheld root and refuses
 inside a session. ``V``'s blind check is made first (``held_out_unchecked``): none may be made once
-a measurement is on the register. It runs in the evaluation environment; elsewhere it refuses
+a measurement is on the register. So is that of every other version of the role that can still get
+one, a practice version's apart. It runs in the evaluation environment; elsewhere it refuses
 (``evaluation_environment_missing``) and counts nothing. Whatever else goes wrong, it prints one
 line naming why, never a traceback or an error's own words (``probe_failed``), since either may
 name a held-out task.

@@ -26,6 +26,7 @@ from exposure_fixtures import (  # noqa: E402
     api,
     harness_run,
     record_check,
+    second_version,
     stand_in_store,
     with_run_root,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "api",
     "harness_run",
     "record_check",
+    "second_version",
     "requirements_of",
     "stand_in_store",
     "with_run_root",

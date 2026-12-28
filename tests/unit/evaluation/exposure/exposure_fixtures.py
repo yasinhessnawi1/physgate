@@ -115,13 +115,18 @@ def incident_in(run_dir: Path) -> None:
 
 
 def second_version(
-    made: StandInStore, brief: str = "Hold plant number {i} steady. Answer here."
+    made: StandInStore,
+    brief: str = "Hold plant number {i} steady. Answer here.",
+    *,
+    checked: bool = True,
+    practice: bool = False,
 ) -> StandInStore:
     """A second version of the control role, split from a pool of tasks with briefs of their own.
 
     The run it gives withholds both versions' protected tiers and looks for both's canaries, as
     every run on the role must. ``brief`` gives task ``i``'s brief; the default is none of the
-    first version's.
+    first version's. Without ``checked`` it has no record of its blind check; ``practice`` marks it
+    a practice version.
     """
     pool = made.store / "control" / "withheld" / "pool"
     for i in range(24):
@@ -140,6 +145,7 @@ def second_version(
         provenance=canonical_json({"sessions": [{"session_id": "s-2", "end": "ended"}]}),
         retire=pool,
         generated="2026-11-09",
+        practice=practice,
     )
     directory = made.store / "control" / manifest.version
     tasks: dict[str, list[Task]] = {
@@ -162,5 +168,6 @@ def second_version(
         *(str(directory / tier) for tier in TIERS[1:]),
     )
     # As every version a run is measured on: its blind check is recorded beside it.
-    record_check(made.store, manifest.version, ())
+    if checked:
+        record_check(made.store, manifest.version, ())
     return StandInStore(made.store, manifest.version, tasks, made.canaries + canaries, held_out)

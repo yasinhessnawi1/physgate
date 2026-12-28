@@ -40,7 +40,9 @@ the role withholds); anything but a role's withheld root; a role its way of answ
 register that cannot be read whole; a version the role does not have, or that the register marks
 exposed as read now (also under the register's lock, when the measurement is counted); a version
 with no blind check on record, or one whose record does not read (a check is made before any
-measurement, so a version probed first could never be checked, nor then measured); a held-out tier
+measurement, so a version probed first could never be checked, nor then measured); a version beside
+another one, not a practice one, that has no blind check and could still get one (the probe itself
+does not end that check, but it is held to the rule every new measurement is); a held-out tier
 that is not, as read, the bytes its manifest names; a task that cannot be read; a task of another
 role; a task its way of answering cannot make a scenario of; a scenario that names fewer than two
 requirements; an outcome no scenario gives.
@@ -332,6 +334,8 @@ def probe_version(
         record_measurement,
         register_lines,
         versions,
+        waiting_beside,
+        waiting_refusal,
     )
 
     _refuse_inside_a_session()
@@ -368,6 +372,13 @@ def probe_version(
             else f"and {late}"
         )
         raise _refuse("held_out_unchecked", msg)
+    waits = waiting_refusal(
+        waiting_beside(store, role, version),  # type: ignore[arg-type]
+        on=version,
+        because="nothing new is measured while the check of another version may still be made",
+    )
+    if waits is not None:
+        raise _refuse(*waits)
     tier = version_dir(store, role, version) / PROBED_TIER  # type: ignore[arg-type]
     try:
         files = snapshot(tier)

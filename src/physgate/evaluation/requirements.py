@@ -35,16 +35,21 @@ held-out tiers of every version under that role's root, older ones too. Nor does
 withheld roots are not spelt as the filesystem spells them, so every layer of the protection
 is given the spelling on disk.
 
-A reportable or ablation run that names held-out roots is on one version of a tier-set store,
-found by its brief, and is refused unless that version is known, unchanged since the run
-recorded it, not marked exposed by the store's register, has its held-out tier's blind check
-recorded beside it (a held-out tier nobody checked is not scored, so nothing on its version is
-measured), and its run directory lies beneath one of the run roots the register scans
-(:func:`.tiers.exposure.version_refusal`). A version the run
-only withholds, as every run on the role withholds every version, is not one it is on. Such a
-run also withholds whole every run root of the stores it names, where the earlier runs on them
-lie, and nothing else (:func:`.tiers.exposure.run_roots_refusal`), and reviews inside its own
-run directory, so those roots hold its reviews too (:func:`.tiers.exposure.review_root_refusal`).
+A reportable or ablation run that names held-out roots is on one version of a tier-set store, found
+by its brief, and is refused unless that version is known, unchanged since the run recorded it, not
+marked exposed by the store's register, has its held-out tier's blind check recorded beside it (a
+held-out tier nobody checked is not scored, so nothing on its version is measured), leaves no other
+version it withholds without a blind check it could still get (a new run is asked this, since it
+would end that check for good), and its run directory lies beneath one of the run roots the
+register scans (:func:`.tiers.exposure.version_refusal`). A version the run only withholds, as
+every run on the role withholds every version, is not one it is on. Such a run also withholds whole
+every run root of the stores it names, where the earlier runs on them lie, and nothing else
+(:func:`.tiers.exposure.run_roots_refusal`), and reviews inside its own run directory, so those
+roots hold its reviews too (:func:`.tiers.exposure.review_root_refusal`).
+
+A new run that is not measured is held to none of that, and ends the check of every version it
+withholds all the same. It goes on, and the person who starts it is told first
+(:func:`an_unmeasured_run_ends_a_blind_check`).
 
 These are the evaluation's rules, not the product's: the command's composition root
 registers them with the core, and removing the evaluation removes them.
@@ -52,7 +57,9 @@ registers them with the core, and removing the evaluation removes them.
 
 from __future__ import annotations
 
+from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.exposure import (
+    checks_ended_by,
     review_root_refusal,
     run_roots_refusal,
     version_refusal,
@@ -65,7 +72,7 @@ from physgate.evaluation.tiers.store import (
     withheld_refusal,
     work_refusal,
 )
-from physgate.orchestrator.requirements import RunFacts, RunRequirement
+from physgate.orchestrator.requirements import RunFacts, RunRequirement, RunWarning
 from physgate.orchestrator.run_config import RunConfig, network_enforced
 from physgate.oslayer.policy import NETWORK_UNENFORCED
 from physgate.oslayer.probe import Absent
@@ -289,3 +296,34 @@ REQUIREMENTS: tuple[RunRequirement, ...] = (
     a_measured_run_is_on_a_known_unexposed_version,
     observed_design_review_for_reportable_runs,
 )
+
+
+def an_unmeasured_run_ends_a_blind_check(facts: RunFacts) -> str | None:
+    """Warn that a new run that is not measured uses up a version that has no blind check yet.
+
+    No check of a version is made once a run beneath its role's run roots names it, so the version
+    can never be measured afterwards. The run may be meant so: it is told, never refused, whatever
+    this look meets, and nothing of it is recorded.
+    """
+    if not facts.new_run or facts.run_dir is None or measured(facts.config) is not None:
+        return None
+    try:
+        ended = checks_ended_by(facts.config.held_out, facts.run_dir)
+    except Exception as exc:  # noqa: BLE001 - a warning never stops a run
+        why = exc.context.get("refused_because") if isinstance(exc, PerRoleError) else None
+        return (
+            "whether this run uses up a version of the evaluation's tasks that has no blind check "
+            f"yet cannot be told ({why or type(exc).__name__}). The run goes on"
+        )
+    if not ended:
+        return None
+    named = ", ".join(f"{waiting.manifest.version[:8]} ({waiting.role})" for waiting in ended)
+    return (
+        f"no blind check is recorded for {named}, and this run ends the chance to make one: no "
+        "check of a version is made once a run names it, and a version with no check can never "
+        "be measured. To keep it, stop this run now and make the check first. The run goes on"
+    )
+
+
+#: What the evaluation tells the person who starts a run, before it starts.
+WARNINGS: tuple[RunWarning, ...] = (an_unmeasured_run_ends_a_blind_check,)

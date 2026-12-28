@@ -3,7 +3,8 @@
 Each refusal is read before any decomposition, any run directory, any ledger line and any
 output: inside a harness session's environment; while a session left in the work root still
 runs; a store a split left unclean; a version the role does not have,
-or that the register marks exposed, or that has no record of its blind check; a run root that is
+or that the register marks exposed, or that has no record of its blind check; another version its
+runs would withhold that can still get its blind check; a run root that is
 not registered, that is not spelt as the disk spells it, or beneath which the core would refuse a
 trial's review root (a telltale word in its path, a checkout around it); parameters that are not
 reportable, whose gate does not block, that pin a model to any role but the round's one (the roles
@@ -34,12 +35,16 @@ from typing import Any
 import pytest
 from round_rig import SCORED, Rig, make_rig
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exposure"))
+from exposure_fixtures import second_version  # noqa: E402
+
 from physgate.cli import main
 from physgate.evaluation import harness_round
 from physgate.evaluation.harness_round import HARNESS_ROUNDS, LEDGER, RoundError, run_round
 from physgate.evaluation.tiers import exposure
 from physgate.evaluation.tiers.checks import check_path
 from physgate.evaluation.tiers.exposure import add_run_root, mark_exposed, run_roots
+from physgate.evaluation.tiers.heldout import tier_digest
 from physgate.evaluation.tiers.issued import issued_bytes
 from physgate.evaluation.tiers.store import (
     BASELINE_DIR,
@@ -713,3 +718,85 @@ def test_a_trial_s_clone_of_its_target_runs_nothing_the_target_names(tmp_path: P
     harness_round._prepare(ctx, tmp_path / "trial")  # type: ignore[arg-type]
     assert (tmp_path / "trial" / "target" / "a.txt").read_text() == "a\n"
     assert not marker.exists(), "a program the target names ran as its clone was made"
+
+
+def _with_a_second(tmp_path: Path, **second: Any) -> tuple[Rig, str]:  # noqa: ANN401
+    """A round's rig on a checked version, and a second version beside it its runs withhold."""
+    rig = make_rig(tmp_path)
+    both = second_version(rig.made, **second)
+    fields = {
+        "held_out": list(both.held_out),
+        "held_out_sha256": [tier_digest(Path(root)) for root in both.held_out],
+        "held_out_canaries": sorted(both.canaries),
+    }
+    _params(rig, lambda params: params.update(fields))
+    return rig, both.version
+
+
+def test_a_new_round_is_refused_while_another_version_waits_for_its_blind_check(
+    tmp_path: Path,
+) -> None:
+    rig, waits = _with_a_second(tmp_path, checked=False)
+    driver = rig.driver()
+    with pytest.raises(RoundError, match=f"the check of {waits[:8]} comes first") as refused:
+        run_round(rig.inputs(), driver=driver, scorer=_score, sleep=lambda _: None)
+    assert refused.value.context["refused_because"] == "held_out_unchecked"
+    assert _refused(rig) == "held_out_unchecked"
+    assert exposure.results_refusal(rig.made.store, "control", waits) is None
+
+
+def test_a_new_round_is_refused_where_it_cannot_be_told_whether_a_version_waits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig, _ = _with_a_second(tmp_path, checked=False)
+
+    def refuses(*_: object) -> None:
+        raise exposure.ExposureError("a run cannot be read", refused_because="register_unreadable")
+
+    monkeypatch.setattr(exposure, "results_refusal", refuses)
+    assert _refused(rig) == "register_unreadable"
+
+
+@pytest.mark.parametrize("second", [{"checked": True}, {"checked": False, "practice": True}])
+def test_a_version_beside_it_that_waits_for_no_check_refuses_no_round(
+    tmp_path: Path, second: dict[str, bool]
+) -> None:
+    rig, _ = _with_a_second(tmp_path, **second)
+    harness_round._refusals(rig.inputs(), new_round=True)
+
+
+def test_a_round_that_goes_on_is_not_asked_whether_another_version_waits(tmp_path: Path) -> None:
+    rig, waits = _with_a_second(tmp_path)
+
+    class Stopped(BaseException):
+        pass
+
+    class Stops:
+        def __init__(self) -> None:
+            self.real = rig.driver()
+
+        def pins(self, inputs: Any) -> Any:  # noqa: ANN401
+            return self.real.pins(inputs)
+
+        def decompose(self, _call: Any) -> int:  # noqa: ANN401
+            raise Stopped
+
+        def drive(self, _call: Any) -> int:  # noqa: ANN401
+            raise Stopped
+
+    def go(*, resume: bool) -> None:
+        run_round(rig.inputs(), driver=Stops(), scorer=_score, resume=resume, sleep=lambda _: None)
+
+    # Killed before its first run is there; then the other version's record goes.
+    with pytest.raises(Stopped):
+        go(resume=False)
+    check_path(rig.made.store, "control", waits).unlink()
+    assert exposure.waiting_beside(rig.made.store, "control", rig.made.version)
+    came = "the round ended"
+    try:
+        go(resume=True)
+    except Stopped:
+        came = "its first run"
+    except RoundError as exc:
+        came = str(exc)
+    assert came == "its first run", "a round that had started was refused"

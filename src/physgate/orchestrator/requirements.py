@@ -8,6 +8,9 @@ A party that needs more (the evaluation, whose numbers are reported) registers a
 requirement here from the command's composition root, and the core asks every registered
 requirement before a run spends anything: at decomposition, and again at every run and
 resume. Removing that party removes its requirement and touches nothing here.
+
+It may register a warning the same way: words the command prints before a new run starts, which
+stop nothing and are kept in no record.
 """
 
 from __future__ import annotations
@@ -47,6 +50,24 @@ class RunFacts:
 RunRequirement = Callable[[RunFacts], str | None]
 
 _registered: tuple[RunRequirement, ...] = ()
+
+
+#: A warning: ``None`` if there is nothing to say, else what the person who starts the run is told.
+#: It never stops the run.
+RunWarning = Callable[[RunFacts], str | None]
+
+_warnings: tuple[RunWarning, ...] = ()
+
+
+def register_warnings(warnings: Iterable[RunWarning]) -> None:
+    """Set the warnings a new run is told before it starts (replacing any set before)."""
+    global _warnings  # noqa: PLW0603 - the one place the command's root sets them
+    _warnings = tuple(warnings)
+
+
+def warnings(facts: RunFacts) -> list[str]:
+    """What the person who starts the run is told before it starts; it stops nothing."""
+    return [said for warning in _warnings if (said := warning(facts)) is not None]
 
 
 def register(requirements: Iterable[RunRequirement]) -> None:

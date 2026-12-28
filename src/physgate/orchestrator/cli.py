@@ -128,7 +128,7 @@ from physgate.orchestrator.queue_words import with_what_each_decision_does
 from physgate.orchestrator.record import ReviewInstall
 from physgate.orchestrator.replan import Called, invoke, replan_role
 from physgate.orchestrator.replay import recorded_ledger, replay
-from physgate.orchestrator.requirements import RunFacts, refusals
+from physgate.orchestrator.requirements import RunFacts, refusals, warnings
 from physgate.orchestrator.restart import GitSpecs, finish_move, restart_role
 from physgate.orchestrator.review_root_record import (
     record_review_root,
@@ -1264,19 +1264,20 @@ def _decompose_run(
     _say_os_layer(config.os_layer, config.network, allowed=why is None)
     if why is not None:
         return _fail(why)
-    refused = refusals(
-        RunFacts(
-            config=config,
-            os_layer=config.os_layer,
-            shell_sessions=True,
-            new_run=True,
-            run_dir=args.run_dir.resolve(),
-            # Where the plan's review would run, as every reader takes it, when one is named.
-            review_root=None if args.review_root is None else review_root_path(args.review_root),
-        )
+    facts = RunFacts(
+        config=config,
+        os_layer=config.os_layer,
+        shell_sessions=True,
+        new_run=True,
+        run_dir=args.run_dir.resolve(),
+        # Where the plan's review would run, as every reader takes it, when one is named.
+        review_root=None if args.review_root is None else review_root_path(args.review_root),
     )
+    refused = refusals(facts)
     if refused:
         return _fail("the run may not start", requirements="; ".join(refused))
+    for said in warnings(facts):
+        print(f"physgate: warning: {said}", file=sys.stderr, flush=True)
     if config.reportable:
         # A run whose numbers may be reported runs only the build listed for its version and
         # this machine's platform, so its numbers name the bytes that produced them.
