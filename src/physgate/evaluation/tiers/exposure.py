@@ -2207,8 +2207,10 @@ def _check_refusal(
             return "held_out_unchecked", said
         try:
             more = no_check_any_more(store, role, version)
-        except PerRoleError as exc:
-            why = exc.context.get("refused_because", type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001 - the version is unchecked, whatever this look met
+            why = type(exc).__name__
+            if isinstance(exc, PerRoleError):
+                why = str(exc.context.get("refused_because", why))
             more = f"whether one may still be made cannot be told ({why})"
         if more is None:
             more = "no check may be made after a run on it, so the check is made first"

@@ -260,20 +260,23 @@ def test_a_new_measured_run_is_not_told_to_make_a_check_that_is_refused(
     assert "is made first" not in said, "it asks for a check that is refused"
 
 
+@pytest.mark.parametrize("why", ["register_unreadable", "PermissionError"])
 def test_where_no_look_can_tell_whether_a_check_may_be_made_the_run_is_refused_as_unchecked(
-    tmp_path: Path, unchecked: StandInStore, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, unchecked: StandInStore, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
     from physgate.evaluation.tiers import exposure
 
     runs = with_run_root(unchecked, tmp_path / "runs")
 
     def unreadable(*_args: object) -> None:
-        raise exposure.ExposureError("a run cannot be read", refused_because="register_unreadable")
+        if why == "PermissionError":
+            raise PermissionError(13, "Permission denied", str(tmp_path / "a-run"))
+        raise exposure.ExposureError("a run cannot be read", refused_because=why)
 
     monkeypatch.setattr(exposure, "results_refusal", unreadable)
     said = refusal(_of_a_kind(unchecked, "reportable"), runs / "r1")
     assert said is not None and "(held_out_unchecked)" in said, said
-    assert "cannot be told (register_unreadable)" in said
+    assert f"cannot be told ({why})" in said and "a-run" not in said, said
     assert "is made first" not in said
 
 
