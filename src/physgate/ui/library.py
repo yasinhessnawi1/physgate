@@ -66,6 +66,7 @@ from physgate.knowledge.promote import (
     STANDARDS_NAME,
     find_staged,
     promotion_bytes,
+    staged_refusal,
 )
 from physgate.knowledge.staging import Candidate, Kind
 from physgate.orchestrator.run_config import harness_root
@@ -560,9 +561,9 @@ def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict
         return {**row, "error": f"the file does not read as a candidate: {_sentence(exc)}"}
     except UnicodeDecodeError:
         return {**row, "error": "the file does not read as a candidate: it is not UTF-8"}
-    if candidate.kind != kind:
-        msg = "a candidate's own kind is not the kind of the directory it is staged in"
-        return {**row, "error": msg}
+    refused = staged_refusal(path.stem, candidate, kind)
+    if refused is not None:
+        return {**row, "error": refused}
     return {
         **row,
         "candidate_id": candidate.candidate_id,

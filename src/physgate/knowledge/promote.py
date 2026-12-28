@@ -29,13 +29,19 @@ replaces `knowledge/reviewers/<role>/rubric.md` whole, inside the tree only a
 reviewer reads. Promotion appends one opaque canary line to it and records the
 canary in the promotion line; see :func:`canaries`.
 
+A skill or an antipattern for the domain every role reads (``cross``) is refused: a session is
+given that domain's standards and nothing else of it, so a skill file there would reach no one.
+So is a staged file that names another candidate than its own file name, since the promotion line
+would then name one the person did not promote.
+
 Every promotion appends one line to `knowledge/promotions.jsonl`: which
 candidate, which kind and domain, which destination, who approved it, when,
 and the sha256 of the destination as written. For a rubric that line is the
 ledger event ARCH-062 asks for, and the digest is what every later reader holds
 the file to: a rubric edited without a promotion no longer matches its line.
 This is the record ARCH-100's own acceptance test reads: the library's content,
-minus what this file's writes account for, is empty.
+minus what this file's writes account for, is empty. So the line and the change go
+together (:func:`_write_recorded`): where either cannot be made, neither is.
 """
 
 from __future__ import annotations
@@ -54,6 +60,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from physgate.knowledge.exceptions import KnowledgeError
+from physgate.knowledge.loader import CROSS
 from physgate.knowledge.staging import RUBRIC_STAGING_ROOT, STAGING_ROOT, Candidate, Kind
 
 #: Where the library lives, relative to a worktree root — the same convention
@@ -109,6 +116,26 @@ def _destination(domain: str, kind: Kind, root: Path) -> Path:
 _CANDIDATE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
+def staged_refusal(candidate_id: str, candidate: Candidate, kind: Kind) -> str | None:
+    """Why ``candidate``, staged as ``candidate_id`` under ``kind``, is not promoted; or ``None``.
+
+    Public so that a reader listing what is staged says of each what the write would say.
+    """
+    if candidate.kind != kind:
+        return "a candidate's own kind is not the kind of the directory it is staged in"
+    if candidate.candidate_id != candidate_id:
+        return (
+            "the candidate names another id than the file it is staged as, so the promotion "
+            "record would name a candidate nobody promoted"
+        )
+    if candidate.domain == CROSS and kind in ("skill", "antipattern"):
+        return (
+            f"no session is given a skill file of the domain {CROSS}: what every role should "
+            f"read goes into its standards, as a standards candidate for {CROSS}"
+        )
+    return None
+
+
 def find_staged(
     candidate_id: str, staging_root: Path, rubric_staging_root: Path
 ) -> tuple[Kind, Candidate, Path] | None:
@@ -124,7 +151,7 @@ def find_staged(
 
     Raises:
         PromotionError: the id is not a plain id; the staged file is a link; or the
-            candidate's own kind is not its directory's.
+            candidate is one a promotion refuses (:func:`staged_refusal`).
     """
     if not _CANDIDATE_ID.fullmatch(candidate_id):
         msg = "a candidate is named by a plain id, as staging wrote it"
@@ -142,10 +169,15 @@ def find_staged(
             raise PromotionError(msg, candidate_id=candidate_id, path=str(path))
         if path.is_file():
             candidate = Candidate.model_validate_json(_read_no_follow(path).decode("utf-8"))
-            if candidate.kind != kind:
-                msg = "a candidate's own kind is not the kind of the directory it is staged in"
+            refused = staged_refusal(candidate_id, candidate, kind)
+            if refused is not None:
                 raise PromotionError(
-                    msg, candidate_id=candidate_id, kind=candidate.kind, directory=kind
+                    refused,
+                    candidate_id=candidate_id,
+                    named_inside=candidate.candidate_id,
+                    kind=candidate.kind,
+                    directory=kind,
+                    domain=candidate.domain,
                 )
             return kind, candidate, path
     return None
@@ -210,31 +242,125 @@ def _open_dir(root: Path, parts: tuple[str, ...]) -> int:
     return fd
 
 
-def _replace(destination: Path, knowledge_root: Path, data: bytes) -> None:
-    """Make ``destination`` hold exactly ``data``, never writing through a link.
+def _write_recorded(
+    destination: Path, knowledge_root: Path, data: bytes, promotions_path: Path, line: str
+) -> None:
+    """Make ``destination`` hold exactly ``data`` and the record hold ``line``: both or neither.
 
-    Written to a new file beside it, opened by descriptor, then renamed over it: a
-    rename replaces a link at the destination rather than following it, and every
-    directory on the way is held open by descriptor, so none can be swapped.
+    The bytes are written to a new file beside the destination, opened by descriptor, then
+    renamed over it: a rename replaces a link at the destination rather than following it, and
+    every directory on the way is held open by descriptor, so none can be swapped.
+
+    The record is opened before anything is written, so one that cannot be written refuses with
+    nothing changed. Its line is written once the new bytes are on disk and before the rename,
+    the one step left, which needs no more room; where a step fails, the line is taken back. A
+    process killed between the line and the rename leaves the line, the old file and the staged
+    candidate: the same promotion made again then finishes it.
 
     Raises:
-        PromotionError: a directory between the library and the destination is a link.
+        PromotionError: a directory between the library and the destination is a link; the
+            record is a link, no regular file or cannot be written; or a step failed.
     """
     root = Path(knowledge_root)
-    parts = destination.parent.relative_to(root).parts
-    dir_fd = _open_dir(root, parts)
+    dir_fd = _open_dir(root, destination.parent.relative_to(root).parts)
     temporary = f".{destination.name}.{os.getpid()}.promoting"
     try:
-        fd = os.open(
-            temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_FOLLOW, 0o644, dir_fd=dir_fd
-        )
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, destination.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        record, made = _open_record(promotions_path)
+        before: int | None = None
+        try:
+            _write_new(temporary, dir_fd, data)
+            before = os.fstat(record).st_size
+            _write_all(record, line.encode("utf-8"))
+            os.fsync(record)
+            os.replace(temporary, destination.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        except BaseException as exc:
+            # The rename is what makes the promotion: a stop signal that came after it, with the
+            # line written and the new file gone from its own name, takes nothing back.
+            if before is None or _is_there(temporary, dir_fd):
+                with contextlib.suppress(OSError):
+                    os.unlink(temporary, dir_fd=dir_fd)
+                if before is not None:
+                    _take_back(record, before, line, promotions_path)
+                if made:
+                    with contextlib.suppress(OSError):
+                        promotions_path.unlink()
+            if isinstance(exc, OSError):
+                msg = f"the promotion could not be written, so nothing was changed: {exc.strerror}"
+                raise PromotionError(msg, destination=str(destination)) from None
+            raise
+        finally:
+            os.close(record)
     finally:
         os.close(dir_fd)
+
+
+def _is_there(name: str, dir_fd: int) -> bool:
+    try:
+        os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    rest = memoryview(data)
+    while rest:
+        rest = rest[os.write(fd, rest) :]
+
+
+def _write_new(name: str, dir_fd: int, data: bytes) -> None:
+    """Write ``data`` to a new file ``name`` in ``dir_fd``, on disk when this returns."""
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_FOLLOW, 0o644, dir_fd=dir_fd)
+    try:
+        _write_all(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _open_record(promotions_path: Path) -> tuple[int, bool]:
+    """A descriptor that appends to the promotion record, and whether this made the file.
+
+    Raises:
+        PromotionError: the record is a link, is no regular file, or cannot be opened to write.
+    """
+    # Not blocking, so that a pipe in the record's place refuses instead of waiting for a reader.
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK | _NO_FOLLOW
+    try:
+        promotions_path.parent.mkdir(parents=True, exist_ok=True)
+        made = not promotions_path.exists()
+        fd = os.open(promotions_path, flags, 0o644)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise _link_refused(promotions_path) from None
+        msg = f"the promotion record cannot be written, so nothing was changed: {exc.strerror}"
+        raise PromotionError(msg, path=str(promotions_path)) from None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        msg = "the promotion record is not a regular file, so nothing was changed"
+        raise PromotionError(msg, path=str(promotions_path))
+    return fd, made
+
+
+def _take_back(record: int, before: int, line: str, promotions_path: Path) -> None:
+    """Cut the record back to the ``before`` bytes it held, if only ``line`` was added since.
+
+    Raises:
+        PromotionError: it cannot be cut back, or something else was added: the record then may
+            name a promotion that was not made, and the refusal says so.
+    """
+    try:
+        if os.fstat(record).st_size <= before + len(line.encode("utf-8")):
+            os.ftruncate(record, before)
+            os.fsync(record)
+            return
+    except OSError:
+        pass
+    msg = (
+        "the promotion was not made and the library file is as it was, but its line, whole or in "
+        "part, could not be taken out of the promotion record: a person looks at the end of it"
+    )
+    raise PromotionError(msg, path=str(promotions_path)) from None
 
 
 def _fingerprint(data: bytes | None) -> str:
@@ -272,21 +398,6 @@ def _existing(destination: Path, knowledge_root: Path) -> bytes | None:
         os.close(dir_fd)
     with os.fdopen(fd, "rb") as handle:
         return handle.read()
-
-
-def _append_record(promotions_path: Path, line: str) -> None:
-    """Append ``line`` to the promotion record, refusing a record that is a link."""
-    promotions_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        fd = os.open(promotions_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _NO_FOLLOW, 0o644)
-    except OSError as exc:
-        if exc.errno == errno.ELOOP:
-            raise _link_refused(promotions_path) from None
-        raise
-    with os.fdopen(fd, "a", encoding="utf-8") as log:
-        log.write(line)
-        log.flush()
-        os.fsync(log.fileno())
 
 
 def _refuse_links(destination: Path, knowledge_root: Path) -> None:
@@ -348,7 +459,8 @@ def _apply(
     Raises:
         PromotionError: ``by`` is empty; no candidate with ``candidate_id`` is
             staged where its kind is staged; the id, the staged file or the
-            destination is refused (:func:`find_staged`, :func:`_refuse_links`).
+            destination is refused (:func:`find_staged`, :func:`_refuse_links`); or the file
+            and its line cannot both be written (:func:`_write_recorded`).
     """
     if not by.strip():
         msg = "promotion needs the name of the human approving it"
@@ -388,7 +500,6 @@ def _apply(
     # held, and a candidate can be staged by more than the person promoting it.
     if notice is not None:
         notice(_what_changes(candidate_id, destination, current, data, whole=whole))
-    _replace(destination, Path(knowledge_root), data)
     event: dict[str, object] = {
         "candidate_id": candidate.candidate_id,
         "kind": kind,
@@ -404,7 +515,8 @@ def _apply(
         event["canary"] = canary
     if candidate.replaces:
         event["replaces"] = True
-    _append_record(Path(promotions_path), json.dumps(event, sort_keys=True) + "\n")
+    line = json.dumps(event, sort_keys=True) + "\n"
+    _write_recorded(destination, Path(knowledge_root), data, Path(promotions_path), line)
     candidate_path.unlink()
     return destination
 

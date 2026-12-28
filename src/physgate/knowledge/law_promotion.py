@@ -60,11 +60,10 @@ from physgate.knowledge.promote import (
     KNOWLEDGE_ROOT,
     PROMOTIONS_NAME,
     PromotionError,
-    _append_record,
     _existing,
     _read_no_follow,
     _refuse_links,
-    _replace,
+    _write_recorded,
     require_interactive,
 )
 from physgate.knowledge.staging import STAGING_ROOT
@@ -474,7 +473,7 @@ class _Table:
 
         Raises:
             PromotionError: the rows do not read back as written, or the table would not load
-                with them and the new line.
+                with them and the new line, or the two cannot both be written.
         """
         ordered = sorted(rows, key=lambda row: str(row.get("id")))
         text = _table_text(self.meta, ordered)
@@ -502,8 +501,7 @@ class _Table:
         )
         if notice is not None:
             notice(tell(loaded.laws[law_id], self.data, data))
-        _replace(self.path, self.knowledge_root, data)
-        _append_record(self.promotions_path, record)
+        _write_recorded(self.path, self.knowledge_root, data, self.promotions_path, record)
         staged.unlink()
         return self.path
 
