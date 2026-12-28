@@ -66,28 +66,38 @@ else
   uv run ruff format --check "${python_changed[@]}" || fail "format"
 fi
 
+# A removed file counts as a change of the UI: what still imports it no longer type-checks. The
+# checks of single files are given only the files that are there.
+ui_touched=no
 ui_changed=()
 while IFS= read -r file; do
   case "$file" in
-    ui/*) [ -f "$file" ] && ui_changed+=("${file#ui/}") ;;
+    ui/*)
+      ui_touched=yes
+      [ -f "$file" ] && ui_changed+=("${file#ui/}")
+      ;;
   esac
 done <<< "$changed"
-if [ "${#ui_changed[@]}" -gt 0 ]; then
+if [ "$ui_touched" = yes ]; then
   [ -d ui/node_modules ] || fail "ui — dependencies are not installed"
   cd ui
   echo "== ui: types =="
   pnpm run typecheck || fail "ui — types"
-  echo "== ui: lint and format of the changed files =="
-  lintable=()
-  for file in "${ui_changed[@]}"; do
-    case "$file" in *.ts | *.tsx | *.js | *.mjs) lintable+=("$file") ;; esac
-  done
-  if [ "${#lintable[@]}" -gt 0 ]; then
-    pnpm exec eslint --max-warnings 0 "${lintable[@]}" || fail "ui — lint"
+  if [ "${#ui_changed[@]}" -eq 0 ]; then
+    echo "  the UI's changed files were all removed: nothing left to lint, format or test by file"
+  else
+    echo "== ui: lint and format of the changed files =="
+    lintable=()
+    for file in "${ui_changed[@]}"; do
+      case "$file" in *.ts | *.tsx | *.js | *.mjs) lintable+=("$file") ;; esac
+    done
+    if [ "${#lintable[@]}" -gt 0 ]; then
+      pnpm exec eslint --max-warnings 0 "${lintable[@]}" || fail "ui — lint"
+    fi
+    pnpm exec prettier --check --ignore-unknown "${ui_changed[@]}" || fail "ui — format"
+    echo "== ui: the unit tests related to the changed files =="
+    pnpm exec vitest related --run --passWithNoTests "${ui_changed[@]}" || fail "ui — unit tests"
   fi
-  pnpm exec prettier --check --ignore-unknown "${ui_changed[@]}" || fail "ui — format"
-  echo "== ui: the unit tests related to the changed files =="
-  pnpm exec vitest related --run --passWithNoTests "${ui_changed[@]}" || fail "ui — unit tests"
   echo "  (the build and the browser tests run in scripts/check.sh)"
 fi
 
