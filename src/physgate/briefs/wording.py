@@ -24,18 +24,18 @@ are read as one bound (:data:`_ONE_BOUND`): ``maximum``, ``max``, ``maks``, ``h�
 ``>``. And a closed table of two rows (:data:`SAME_LIMIT`) says which phrases set the same limit:
 ``at most``, ``no more than``, ``not more than``, ``maximum``, ``ikke mer enn``, ``or less``,
 ``eller mindre`` and ``not exceed``; and the same for ``at least``, but for a phrase like ``not
-exceed``. A bound is in a row only where the words read are a whole phrase of it (:func:`limit`), no
-word such as ``about`` or ``only`` stands between it and the figure, and no word of another limit
-stands around it: ``at least max 5 A``, ``above the maximum of 5 A`` and ``5 A maximum or more`` are
-in no row (:attr:`Wording.whole`). ``or less``, ``or more``, their Norwegian forms and ``not
-exceed`` are held to a little more (:func:`_says_the_limit`): not where the figure is only about
-right, where they are asked, or where they are loosened (``not exceed 5 A by much``) or do not
-always hold (``not exceed 5 A for more than 2 s``, ``5 A or less on average``, ``except at the
+exceed``. A bound is in a row only where the words read are a whole phrase of it (:func:`limit`),
+no word such as ``about`` or ``only`` stands between it and the figure, and no word of another
+limit stands around it: ``at least max 5 A``, ``above the maximum of 5 A`` and ``5 A maximum or
+more`` are in no row (:attr:`Wording.whole`). ``or less``, ``or more``, their Norwegian forms and
+``not exceed`` are held to a little more (:func:`_says_the_limit`): not where the figure is only
+about right, where they are asked, or where they are loosened (``not exceed 5 A by much``) or do
+not always hold (``not exceed 5 A for more than 2 s``, ``5 A or less on average``, ``except at the
 start``). The older phrases of the table keep their row, and what loosens them in the same ways is
-named beside it (:attr:`Wording.hedges`): in what a person typed, ``at most 5 A on average`` holds
-``at most 5 A`` no longer. A bound in no row is still compared by the words read. No other bound is
-translated: ``less than``, ``below`` and ``up to`` are not ``at most``, and neither is ``never
-exceed``.
+named beside it, by a narrower reading (:func:`_hedges`): in what a person typed, ``at most 5 A on
+average`` holds ``at most 5 A`` no longer. A bound in no row is still compared by the words read.
+No other bound is translated: ``less than``, ``below`` and ``up to`` are not ``at most``, and
+neither is ``never exceed``.
 
 The words are plain English and plain Norwegian: before the figure (``not more than``, ``below``,
 ``maximum``, ``ikke mer enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and
@@ -454,14 +454,9 @@ _BY_HOW_MUCH = re.compile(
 )
 #: The rest is what an older phrase of the table is held to beside these (:func:`_hedges`).
 _BY_MUCH = re.compile(rf"(?<!\w)by\s+{_MUCH}", re.I)
-#: A verb or a noun in ``ly``, which loosens nothing: ``must not supply more than``.
-_NO_ADVERB = re.compile(r"(?:supp|app|rep|re|f|comp|multip|imp|assemb|fami)ly", re.I)
-_NO_NEED_NOT = re.compile(r"(?:need|might)n", re.I)
 #: The noun ``average`` before a limit is what the limit is on, and it holds always.
 _AN_AVERAGE = re.compile(r"average|gjennomsnitt|snitt", re.I)
 _ON_IT = re.compile(r"(?<!\w)(?:on|in|i|på)\s+\Z", re.I)
-#: What is left out of a limit, whichever figure stands behind it.
-_LEFT_OUT = re.compile(r"except|unless|apart|aside|other|unnta|bortsett", re.I)
 _JOINS_ON = re.compile(r"(?<!\w)(?:and|but|og|men)(?!\w)", re.I)
 _PARTED = re.compile(rf"[,;(]|{_JOINS_ON.pattern}", re.I)
 _PARTED_RIGHT_AFTER = re.compile(rf"\s*(?:[,;)]|{_JOINS_ON.pattern})", re.I)
@@ -475,14 +470,9 @@ _ITS_FIGURE = re.compile(rf"(?:\s+[^\s\d,;]+){{0,3}}[\s:=]+(?P<number>{NUMBER})\
 _BEGINS_WITH_A_TIME = re.compile(rf"\s*(?:{_FOR_A_TIME.pattern})", re.I)
 #: Between a time and the limit whose figure it names: ``for a run time of at least 2 h``.
 _SAID_OF_THE_FIGURE = re.compile(r"\s*(?:of|på|:|=)\s*", re.I)
-#: ``i`` is Norwegian for ``for`` or ``in``, and English too: a time behind it is Norwegian, or
-#: stands within so many words of it.
-_IN_ENGLISH = re.compile(
-    r"(?<!\w)(?:long|longer|while|moments?|instant|(?<!en\s)time|times|periods?|(?:milli)?seconds?|"
-    r"secs?|minutes?|mins?|hours?|days?)\Z",
-    re.I,
-)
-_MOST_AFTER_I = 5
+#: ``i`` is Norwegian for ``for`` or ``in``, and the English ``I`` too: a time behind it is one
+#: right behind the limit, or in so few words (``i 2 timer``).
+_MOST_AFTER_I = 3
 #: Words of :data:`_IN_THE_CLAUSE` that name a limit and do not say on which side of it one is.
 _NAMES_A_LIMIT = re.compile(
     r"limit\w{0,4}|\w{0,16}grense\w{0,4}|begrens\w{0,6}|caps?|capped|ceiling|threshold|"
@@ -881,7 +871,7 @@ def _of_a_near_figure(said: str, hedge: re.Match[str], own: str, down: bool, end
     written = _A_NUMBER.match(own)
     unit = "" if written is None else own[written.end() :].strip()
     near = _ITS_FIGURE.match(said, hedge.end(), hedge.end() + _MORE_ROOM)
-    if written is None or near is None or not unit or _LEFT_OUT.match(hedge.group()):
+    if written is None or near is None or not unit or _TURNS.match(hedge.group()):
         return False
     after = near.end() + len(unit)
     if not said.startswith(unit, near.end()) or said[after : after + 1].isalnum():
@@ -898,6 +888,22 @@ def _of_a_near_figure(said: str, hedge: re.Match[str], own: str, down: bool, end
     return float(other) < float(ours) if down else float(other) > float(ours)
 
 
+def _is_a_time(found: re.Match[str]) -> bool:
+    """Whether ``found`` is no English sentence about a time: ``I want it to run for 2 h``."""
+    words = found.group().split()
+    return words[0].casefold() != "i" or len(words) <= _MOST_AFTER_I
+
+
+def _a_time(said: str, at: int, end: int, *, behind: bool = False) -> re.Match[str] | None:
+    """The first time between ``at`` and ``end``; ``behind`` where a limit ends at ``at``."""
+    found = _FOR_A_TIME.search(said, at, end)
+    while found is not None and not _is_a_time(found):
+        if behind and not said[at : found.start()].strip():
+            break
+        found = _FOR_A_TIME.search(said, found.start() + 1, end)
+    return found
+
+
 def _times(said: str, sentence: int, at: int, start: int, end: int, until: int) -> list[str]:
     """The times the limit between ``at`` and ``end`` is said for: ``for more than 2 s``.
 
@@ -909,32 +915,28 @@ def _times(said: str, sentence: int, at: int, start: int, end: int, until: int) 
         begins = match.end()
     room = min(until, end + _TIME_ROOM)
     lead = _LEADS_ON.match(said, end, room)
-    behind = end if lead is None else lead.end()
-    if lead is not None and lead["parted"]:
-        after = _FOR_A_TIME.match(said, behind, room)
+    parted = lead is not None and lead["parted"] is not None
+    if lead is not None and parted:
+        after = _FOR_A_TIME.match(said, lead.end(), room)
     else:
-        closes = _CLAUSE_END.search(said, behind, room)
-        after = _FOR_A_TIME.search(said, behind, room if closes is None else closes.end())
+        closes = _CLAUSE_END.search(said, end, room)
+        after = _a_time(said, end, room if closes is None else closes.end(), behind=True)
+    if after is not None and parted and not _is_a_time(after):
+        after = None
+    first = _BEGINS_WITH_A_TIME.match(said, sentence, min(at, sentence + _REACH))
     found = (
-        _BEGINS_WITH_A_TIME.match(said, sentence, min(at, sentence + _REACH)),
-        _FOR_A_TIME.search(said, begins, at),
-        _FOR_A_TIME.search(said, at, start),
+        first if first is not None and _is_a_time(first) else None,
+        _a_time(said, begins, at),
+        _a_time(said, at, start),
         after,
     )
-    times = []
-    for one in found:
-        # "For a run time of at least 2 h" names the figure, and "I want" is no "i" of a time.
-        if one is None or _SAID_OF_THE_FIGURE.fullmatch(said, one.end(), max(at, one.end())):
-            continue
-        words = one.group().split()
-        figures = re.search(r"\d", one.group()) is not None
-        if words[0].casefold() == "i" and (
-            len(words) > _MOST_AFTER_I if figures else _IN_ENGLISH.search(one.group())
-        ):
-            continue
-        # A time in figures is one in any language, and its own figure is compared by itself.
-        times.append("for a time" if figures else one.group())
-    return times
+    # "For a run time of at least 2 h" names the figure. A time in figures is one in any language,
+    # and its own figure is compared by itself.
+    return [
+        "for a time" if re.search(r"\d", one.group()) else one.group()
+        for one in found
+        if one and not _SAID_OF_THE_FIGURE.fullmatch(said, one.end(), max(at, one.end()))
+    ]
 
 
 def _hedges(
@@ -946,7 +948,8 @@ def _hedges(
     right before a figure or behind it: a question, a figure that is only about right, a negation
     that is loosened (``not much more than``, ``need not draw more than``), and a limit for a time,
     on average, as a rule or but for something. ``own`` is the figure, unit and all. These phrases
-    are the ordinary ones, so what is said of another thing in the sentence is left out: ``it
+    are the ordinary ones, and the rule is narrower for them: ``they need no more than 5 A`` is
+    plain, and what is said of another thing in the sentence is left out: ``it
     usually stands still and draws at most 5 A``, ``at most 5 A, on average 2 A``, ``the average
     current is at most 5 A``, ``it runs for 2 h and draws at most 5 A``.
     """
@@ -972,14 +975,15 @@ def _hedges(
     if bound.startswith("not "):
         turned = [one for one in _NEGATION.finditer(said, clause, at)]
         if turned and re.search(r"\w", said[turned[-1].end() : at]):
-            last = turned[-1]
-            if _NO_NEED_NOT.match(last.group()) or _NO_NEED.search(said, clause, last.start()):
+            last, between = turned[-1], said[turned[-1].end() : at].split()
+            # "Needn't" as "need not".
+            needs = said[clause : last.start()] + re.sub(r"n['\u2019]?t\Z", " ", last.group())
+            if _NO_NEED.search(said, clause, last.start()) or _NO_NEED.search(needs):
                 found.append("need not")
-            found += [
-                one.group()
-                for one in _LOOSENED.finditer(said, last.end(), at)
-                if _NO_ADVERB.fullmatch(one.group()) is None
-            ]
+            # In "must not supply more than" the one word between is the verb, whatever it ends in;
+            # in "is not significantly more than" it is not.
+            if len(between) > 1 or _IS_IT.search(said, clause, last.start()):
+                found += [one.group() for one in _LOOSENED.finditer(said, last.end(), at)]
         much = _BY_MUCH.search(said, end, until)
         if much is not None:
             found.append(much.group())
