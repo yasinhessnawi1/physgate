@@ -7,11 +7,13 @@ refusal names it and says that its check comes first. A version that can no long
 that is a practice one, holds nothing up, and a run that already started goes on as before.
 
 A run that is not measured goes on in every case. Where it uses up a version with no blind check,
-the command says so before it starts, on its error output, and nothing of it is recorded.
+the command says so right before its first model call, on its error output, and nothing of it is
+recorded. A run that is refused before that call is told nothing.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 from typing import Any
@@ -109,19 +111,52 @@ def test_a_version_that_can_get_no_check_any_more_or_is_a_practice_one_holds_not
     assert refusal(_run(made, both), runs / "r1") is None
 
 
-def test_a_run_root_that_is_gone_lets_no_run_past_a_version_that_waits(
-    tmp_path: Path, made: StandInStore
+@pytest.mark.parametrize("root", ["gone", "not read whole"])
+def test_a_run_root_that_cannot_be_read_lets_no_run_past_a_version_that_waits(
+    tmp_path: Path, made: StandInStore, root: str
 ) -> None:
-    # A person puts the root back and the check is then made, so the version still waits.
+    # A person puts the root right and the check is then made, so the version still waits.
     both = second_version(made, checked=False)
     runs = with_run_root(made, tmp_path / "runs")
-    gone = with_run_root(made, tmp_path / "gone")
-    gone.rmdir()
+    _cannot_be_read(with_run_root(made, tmp_path / "other"), root)
     late = results_refusal(made.store, "control", both.version)
     assert late is not None and late[0] == "run_roots_unread"
     said = refusal(_run(made, both), runs / "r1")
     assert said is not None and "(held_out_unchecked)" in said, said
     assert late[1] in said, "it does not say what is put right before the check"
+
+
+def _cannot_be_read(root: Path, how: str) -> None:
+    """Take the run root away, or put a link to a directory in it, which no look follows."""
+    if how == "gone":
+        root.rmdir()
+        return
+    linked = root.with_name("linked")
+    linked.mkdir()
+    (root / "link").symlink_to(linked, target_is_directory=True)
+
+
+@pytest.mark.parametrize("what", ["a run", "a raw trial"])
+@pytest.mark.parametrize("root", ["gone", "not read whole"])
+def test_a_version_a_run_names_holds_nothing_up_though_another_run_root_cannot_be_read(
+    tmp_path: Path, made: StandInStore, what: str, root: str
+) -> None:
+    # Whatever that root holds, the run that was found has ended the check for good.
+    both = second_version(made, checked=False)
+    runs = with_run_root(made, tmp_path / "runs")
+    other = with_run_root(made, tmp_path / "other")
+    if what == "a run":
+        harness_run(runs, made.tasks["visible"][1], both, **UNMEASURED)
+    else:
+        digests = list(_run(made, both).held_out_sha256)
+        (runs / "t1").mkdir()
+        (runs / "t1" / "raw.json").write_text(
+            json.dumps({"held_out_seen": False, "held_out_sha256": digests})
+        )
+    _cannot_be_read(other, root)
+    late = results_refusal(made.store, "control", both.version)
+    assert late is not None and late[0] == "version_has_runs", late
+    assert refusal(_run(made, both), runs / "r1") is None
 
 
 def test_a_check_record_that_does_not_read_is_no_check(tmp_path: Path, made: StandInStore) -> None:
@@ -238,8 +273,10 @@ def test_a_run_under_the_run_roots_of_another_role_alone_ends_no_check(
     ]
 
 
-@pytest.mark.parametrize("kind", ["unmeasured", "reportable"])
-def test_the_command_says_it_before_the_run_starts(
+@pytest.mark.parametrize(
+    "kind", ["unmeasured", "two calls", "refused late", "no library", "reportable"]
+)
+def test_the_command_says_it_right_before_the_planner_s_call_and_to_no_run_that_is_refused(
     tmp_path: Path,
     made: StandInStore,
     monkeypatch: pytest.MonkeyPatch,
@@ -252,15 +289,31 @@ def test_the_command_says_it_before_the_run_starts(
     run = _run(made, both, **changes)
     started: list[str] = []
 
-    def opened(*_: object, **__: object) -> None:
+    def called(*_: object, **__: object) -> None:
         started.append(capsys.readouterr().err)
         raise OrchestratorError("the row stops here")
+
+    def no_library(*_: object, **__: object) -> None:
+        raise OrchestratorError("the planner's files cannot be read")
 
     monkeypatch.setattr(cli, "_config", lambda *_a, **_k: run)
     monkeypatch.setattr(cli, "read_library", lambda *_a, **_k: {})
     monkeypatch.setattr(cli, "require_nothing_ignored", lambda *_a, **_k: None)
-    monkeypatch.setattr(cli, "open_decomposition", opened)
-    monkeypatch.setattr(cli, "call", lambda *_a, **_k: pytest.fail("it made its model call"))
+    monkeypatch.setattr(cli, "_plan_reviewer", lambda *_a, **_k: None)
+    monkeypatch.setattr(cli, "call", called)
+    if kind == "two calls":
+
+        def twice(*_: object, make_call: Any, **__: object) -> None:  # noqa: ANN401
+            with contextlib.suppress(OrchestratorError):
+                make_call("a brief")
+            make_call("a brief")
+
+        monkeypatch.setattr(cli, "decompose_in_rounds", twice)
+    if kind == "no library":
+        monkeypatch.setattr("physgate.orchestrator.design_rounds.planner_prompt", no_library)
+    if kind == "refused late":
+        (runs / "r1").mkdir()
+        (runs / "r1" / "left.txt").write_text("the directory is not fresh")
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "not-a-token")
     params, brief = tmp_path / "params.json", tmp_path / "brief.md"
     params.write_text(json.dumps({"auth": run.auth}))
@@ -268,11 +321,18 @@ def test_the_command_says_it_before_the_run_starts(
     asked = ["decompose", str(brief), "--seed", "1", "--run-id", "r1", "--params", str(params)]
     asked += ["--target", str(tmp_path / "target"), "--run-dir", str(runs / "r1")]
     assert main([*asked, "--review-root", str(runs / "r1" / "review")]) == 2
-    if kind == "unmeasured":
-        (said,) = started
+    if kind in ("unmeasured", "two calls"):
+        said, *again = started
+        assert again == ([""] if kind == "two calls" else []), "it was said more than once"
         assert "physgate: warning: no blind check is recorded for" in said, said
         assert both.version[:8] in said
-    else:
-        assert started == [], "a refused run started"
-        assert f"the check of {both.version[:8]} comes first" in "".join(capsys.readouterr())
-    assert not (runs / "r1").exists()
+        # Stopped at this call, as it says, the run has left the check possible.
+        assert results_refusal(made.store, "control", both.version) is None
+        return
+    assert started == [], "a refused run made its call"
+    shown = "".join(capsys.readouterr())
+    assert "warning: no blind check" not in shown, "a run that does not start was warned"
+    if kind == "reportable":
+        assert f"the check of {both.version[:8]} comes first" in shown
+        assert not (runs / "r1").exists()
+    assert results_refusal(made.store, "control", both.version) is None

@@ -2079,8 +2079,9 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
     (``version_exposed``, as freshly scanned), or a run under the role's run roots or a raw
     record beneath them or the withheld root's baseline records names its held-out or validation
     tier (``version_has_runs``: a run withholds every version it was made beside, so one that
-    names it was made after it was written). A run root that is not there or not read whole
-    leaves a run on it unruled out (``run_roots_unread``). Only a digest's prefix is said.
+    names it was made after it was written). Where none that was found does, a run root that is not
+    there or not read whole leaves one unruled out (``run_roots_unread``). Only a digest's prefix
+    is said.
 
     Raises:
         ExposureError: the register, the run roots or a run they hold cannot be read whole.
@@ -2105,8 +2106,6 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
     for root in run_roots(store, role):
         _walk(root, walk, required=True)
     _walk(withheld_root(store, role) / BASELINE_RECORDS, walk, required=False, trials=True)
-    if walk.missing or walk.unread:
-        return "run_roots_unread", _roots_unread_words(walk, said)
     digests = frozenset({manifest.held_out.sha256, manifest.validation.sha256})
     for run in sorted(set(walk.runs)):
         try:
@@ -2138,6 +2137,10 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
                 "withholds every version it was made beside, so it was made after this one was "
                 "written, and a check is made before any such trial, never after"
             )
+    # Last: a run that was found has ended the check whatever the other roots hold, and no
+    # person who puts a root right brings it back.
+    if walk.missing or walk.unread:
+        return "run_roots_unread", _roots_unread_words(walk, said)
     return None
 
 
@@ -2159,7 +2162,7 @@ def no_check_any_more(store: Path, role: Role, version: str) -> str | None:
 #: The reasons after which a version's check is never made (:func:`results_refusal`): a
 #: measurement, an exposure or a run of it is there, and nothing takes one back. A run root that
 #: is missing or was not read whole is none of them: a person puts it right, and the check is
-#: then made.
+#: then made, unless a run is found there.
 NEVER_CHECKED = frozenset({"version_measured", "version_exposed", "version_has_runs"})
 
 
@@ -2234,17 +2237,8 @@ def checks_ended_by(held_out: Iterable[str], place: Path) -> list[Waiting]:
     ]
 
 
-#: Why a new run waits for the check of a version it is not on.
-A_RUN_ENDS_IT = (
-    "a run withholds every version of its role, and no check of a version may be made once a run "
-    "names it"
-)
-
-
-def waiting_refusal(
-    waiting: Iterable[Waiting], *, on: str, because: str = A_RUN_ENDS_IT
-) -> tuple[str, str] | None:
-    """Why nothing new is measured on the version ``on`` before others' checks; or ``None``.
+def waiting_refusal(waiting: Iterable[Waiting], *, on: str) -> tuple[str, str] | None:
+    """Why no new run is measured on the version ``on`` before others' checks; or ``None``.
 
     A practice version holds nothing up. The version ``on`` itself is not among those waiting: its
     own check is asked for before this.
@@ -2255,7 +2249,8 @@ def waiting_refusal(
     named = ", ".join(w.manifest.version[:_PREFIX] for w in held)
     said = (
         f"no blind check is recorded for {named}, beside the version {on[:_PREFIX]}, and one can "
-        f"still be made: {because}, so the check of {named} comes first"
+        "still be made: a run withholds every version of its role, and no check of a version may "
+        f"be made once a run names it, so the check of {named} comes first"
     )
     until = "; ".join(dict.fromkeys(w.until for w in held if w.until is not None))
     if until:

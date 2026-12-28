@@ -9,8 +9,8 @@ requirement here from the command's composition root, and the core asks every re
 requirement before a run spends anything: at decomposition, and again at every run and
 resume. Removing that party removes its requirement and touches nothing here.
 
-It may register a warning the same way: words the command prints before a new run starts, which
-stop nothing and are kept in no record.
+It may register a warning the same way: words the command prints before a new run's first
+model call, which stop nothing and are kept in no record.
 """
 
 from __future__ import annotations

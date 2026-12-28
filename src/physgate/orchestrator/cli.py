@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -56,6 +56,7 @@ from physgate.orchestrator.credentials import (
     fingerprint,
 )
 from physgate.orchestrator.decompose import (
+    Outcome,
     binary_version,
     call,
     open_decomposition,
@@ -1276,8 +1277,21 @@ def _decompose_run(
     refused = refusals(facts)
     if refused:
         return _fail("the run may not start", requirements="; ".join(refused))
-    for said in warnings(facts):
-        print(f"physgate: warning: {said}", file=sys.stderr, flush=True)
+    # Looked at before anything of this run is there; said right before its first model call, once
+    # nothing refuses it any more, and only once however many calls it makes.
+    untold = iter(warnings(facts))
+
+    def told_then_called(*of: Any, **given: Any) -> Outcome:  # noqa: ANN401
+        for said in untold:
+            print(f"physgate: warning: {said}", file=sys.stderr, flush=True)
+        return call(
+            *of,
+            config=config,
+            base_url=os.environ.get("ANTHROPIC_BASE_URL"),
+            credential=credential,
+            **given,
+        )
+
     if config.reportable:
         # A run whose numbers may be reported runs only the build listed for its version and
         # this machine's platform, so its numbers name the bytes that produced them.
@@ -1339,12 +1353,7 @@ def _decompose_run(
                 library=_library_root(),
                 reviewing=reviewing,
                 check=material_check(config),
-                make_call=functools.partial(
-                    call,
-                    config=config,
-                    base_url=os.environ.get("ANTHROPIC_BASE_URL"),
-                    credential=credential,
-                ),
+                make_call=told_then_called,
                 # The reviewer's own root, as it takes it: a review's record names its session
                 # there.
                 review_root=review_root,
