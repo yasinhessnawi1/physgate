@@ -400,6 +400,35 @@
   "new": "        tally.spent_not_in_binary_totals += 0\n",
   "tests": [
    "tests/unit/evaluation/baseline/test_the_baseline_runs_the_raw_arm_on_every_harness_trial_of_a_tier_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/run.json",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_an_approve_that_only_recorded/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_an_approve_that_only_recorded/ledger.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json"
   ]
  },
  {
@@ -409,6 +438,35 @@
   "new": "    spent_not_in_binary_totals: Count = 0\n",
   "tests": [
    "tests/unit/evaluation/baseline/test_the_baseline_runs_the_raw_arm_on_every_harness_trial_of_a_tier_version.py"
+  ],
+  "data": [
+   "tests/unit/evaluation/baseline/baseline_fixtures.py",
+   "tests/unit/evaluation/per_role/harness_rig.py",
+   "tests/unit/evaluation/per_role/task_fixtures.py",
+   "tests/unit/manual/assembly_fixture/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/instructions.json",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/queue.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/blocked/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/merged/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/proposal_refused/run.json",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/events.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/ledger.jsonl",
+   "tests/unit/orchestrator/assumptions_off_golden/rejected_with_a_missing_input/run.json",
+   "tests/unit/orchestrator/loop_fakes.py",
+   "tests/unit/orchestrator/orch_helpers.py",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_done_with_a_rejected_role/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_a_rejected_first_sizing_pass/ledger.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_an_approve_that_only_recorded/events.jsonl",
+   "tests/unit/orchestrator/recorded/run_incomplete_after_an_approve_that_only_recorded/ledger.jsonl",
+   "tests/unit/whatif/whole_design_export/answer.json"
   ]
  },
  {
