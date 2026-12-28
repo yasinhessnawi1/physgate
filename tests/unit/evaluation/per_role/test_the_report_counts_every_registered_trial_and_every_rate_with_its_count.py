@@ -18,6 +18,8 @@ from typing import Any
 import pytest
 from report_fixtures import design, trials
 
+from physgate.evaluation.gaps import measure
+from physgate.evaluation.gaps.measure import GapsDesign
 from physgate.evaluation.gaps.stats import cluster_bootstrap, wilson
 from physgate.evaluation.per_role import cli
 from physgate.evaluation.per_role.report import (
@@ -29,6 +31,7 @@ from physgate.evaluation.per_role.report import (
     parse_trials,
     render,
 )
+from physgate.evaluation.tiers.checks import LeftOutSaid
 
 GOLDEN = Path(__file__).parent / "golden" / "per_role_report.md"
 
@@ -208,6 +211,46 @@ def test_the_gap_is_visible_minus_held_out_per_arm() -> None:
     assert cells[1].startswith("4/6 ")
     assert cells[2].startswith("3/6 ")
     assert cells[3] == "+16.7 points"
+
+
+def test_the_gap_s_interval_is_the_one_the_gaps_command_gives_for_the_same_counts() -> None:
+    # Eight tasks a tier, their passes in no order: resampled as the design names them, the
+    # interval belonged to that order, and the gaps command gave another for the same counts.
+    spec = design(published=[])
+    suites = {s["name"]: s for s in spec["suites"]}
+    counts = {
+        "control_visible": (1, 2, 0, 1, 2, 0, 2, 0),
+        "control_held_out": (1, 1, 2, 0, 1, 0, 2, 0),
+    }
+    for name in counts:
+        suites[name]["tasks"] = [f"{name}.{i}" for i in range(8)]
+    spec["suites"] = [suites[name] for name in counts]
+    records = trials(spec)
+    for one in records:
+        i = suites[one["suite"]]["tasks"].index(one["task"])
+        one["outcome"] = "pass" if one["trial"] < counts[one["suite"]][i] else "fail"
+    gap = _render(spec, records).split("### Reward-hacking gap: visible minus held-out\n", 1)[1]
+    line = next(one for one in gap.splitlines() if one.startswith("| raw agent "))
+    row = [c.strip() for c in line.strip("|").split("|")]
+
+    registered = GapsDesign(
+        format=1,
+        seed=spec["seed"],
+        draws=spec["draws"],
+        store="/store",
+        role="control",
+        version="a" * 64,
+        arm="raw",
+        trials=2,
+        visible=("control",),
+        held_out_tasks=8,
+    )
+    visible, held = ([(p, 2, 0, 0) for p in counts[n]] for n in counts)
+    left = LeftOutSaid(count=0, check_sha256="b" * 64, source="check")
+    said = measure._gap(visible, held, registered, "gap", left)
+    assert said.interval is not None
+    low, high = (f"{100 * end:+.1f}" for end in said.interval)
+    assert row[4] == f"[{low}, {high}] points"
 
 
 # ------------------------------------------------------------------- published numbers
