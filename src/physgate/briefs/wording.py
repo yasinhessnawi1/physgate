@@ -200,7 +200,9 @@ def one_unit_range(
     no unit of its own, and nothing but ``and``, ``og``, ``to``, ``til`` or a dash between it and
     the last number, which has one. A word more (``between pins 1,2 and 3,5 V``) makes it a list,
     and so does a number of the same unit joined on behind (``between 1 and 2 A and 3 A``,
-    ``between 10-12 V and 15-18 V``): it then carries nothing, and is read behind ``and`` alone.
+    ``between 1 and 2 A or 3 A``, ``between 10-12 V and 15-18 V``): it then carries nothing, and is
+    read behind ``and`` alone. Behind a comma (``between 1 and 2 A, 3 A at the start``) is another
+    figure and no list.
     ``places`` is where each figure stands, unit and all, and ``units`` the unit of each.
     """
     if units[at] or at + 1 == len(places) or not units[at + 1]:
@@ -213,7 +215,7 @@ def one_unit_range(
         return False, False
     listed = False
     for behind in range(at + 2, len(places)):
-        if _JOINS_A_RANGE.fullmatch(said, places[behind - 1][1], places[behind][0]) is None:
+        if _JOINS_A_LIST.fullmatch(said, places[behind - 1][1], places[behind][0]) is None:
             break
         if units[behind]:
             listed = units[behind] == units[at + 1]
@@ -239,6 +241,11 @@ _MORE_ROOM = 120
 _ROUGHLY = r"about|around|approximately|approx|roughly|some|say|circa|ca|omtrent|rundt|cirka"
 _SOFTENS = rf"{_ROUGHLY}|exactly|only|just"
 _FILL = rf"(?:(?:{_SOFTENS}|the|a|an|en|et|of|på)\b[\s:=(]*){{0,3}}"
+#: What joins one more figure to a typed range and makes a list of it: ``or 3 A``, ``/ 3 A``.
+_JOINS_A_LIST = re.compile(
+    rf"\s*(?:(?:and|og|to|til|or|eller|and/or|og/eller|pluss?)(?!\w)|[{_DASH}&/+])\s*{_FILL}[~\u2248]?\s*",
+    re.I,
+)
 _COMPARED = r"\w{1,24}\s+(?:than|enn)"
 _BESIDE = re.compile(
     rf"(?:(?<!\w)(?P<bound>{_COMPARED}|max(?:imum|imal|imally)?|maks(?:imum|imalt|imal)?|"
