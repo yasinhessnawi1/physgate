@@ -73,7 +73,17 @@ def report(root: Path = DEFAULT_ROOT) -> dict[Path, tuple[str, ...]]:
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: ARG001 - no arguments taken yet
-    """List every unmarked rule across the promoted library; exit 1 if any are found."""
+    """List every unmarked rule across the promoted library.
+
+    Exits 1 if any are found, and 2 if there is no standards file to read: the library is looked
+    for beneath the current folder, so run from another one there is nothing to call clean.
+    """
+    if not standards_files():
+        print(
+            f"No {STANDARDS_NAME} was found under {DEFAULT_ROOT.resolve()}, so no rule was read. "
+            "Run this from the root of the checkout."
+        )
+        return 2
     findings = report()
     if not findings:
         print("No unmarked rules found.")
