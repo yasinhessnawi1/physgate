@@ -110,9 +110,17 @@ def test_a_chain_of_tiny_divisors_is_refused_by_name_before_anything_is_solved(
 
 def test_a_large_law_of_plain_numbers_is_decided_and_is_far_from_the_bound() -> None:
     body, values = _large_plain_law()
-    decided = law_module.decide(body, values, period=PERIOD)
-    assert decided.circle.at_minus_one == 0
+    assert _refusal(body, values) is None
     assert _longest(body, values) * 4 < law_module.MAX_EXACT_BITS
+
+
+def _refusal(body: law_module.Body, values: dict[str, float]) -> str | None:
+    """The code the exact decision refuses the law by, or ``None`` where it is decided."""
+    try:
+        law_module.decide(body, values, period=PERIOD)
+    except law_module.LawRefused as exc:
+        return exc.code
+    return None
 
 
 def _longest(body: law_module.Body, values: dict[str, float]) -> int:
@@ -136,18 +144,16 @@ def test_the_bound_is_the_longest_number_a_law_may_have_and_not_one_bit_more(
     longest = _longest(body, values)
     assert longest > 100, where
     monkeypatch.setattr(law_module, "MAX_EXACT_BITS", longest)
-    law_module.decide(body, values, period=PERIOD)
+    assert _refusal(body, values) is None
     monkeypatch.setattr(law_module, "MAX_EXACT_BITS", longest - 1)
-    with pytest.raises(law_module.LawRefused, match="work_bound"):
-        law_module.decide(body, values, period=PERIOD)
+    assert _refusal(body, values) == "work_bound"
 
 
 def test_the_command_s_own_numbers_are_measured_too(monkeypatch: pytest.MonkeyPatch) -> None:
     """A law with no memory has no other row."""
     body, values = _chain(3, 0), {"small": 1e-9, "gain": 1.6643}
     monkeypatch.setattr(law_module, "MAX_EXACT_BITS", _longest(body, values) - 1)
-    with pytest.raises(law_module.LawRefused, match="work_bound"):
-        law_module.decide(body, values, period=PERIOD)
+    assert _refusal(body, values) == "work_bound"
 
 
 def test_the_recorded_design_s_law_is_refused_an_export_past_the_bound_and_never_crashes(

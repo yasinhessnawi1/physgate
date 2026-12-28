@@ -300,6 +300,51 @@ def test_a_session_whose_spend_is_in_no_row_still_marks_its_role_s_sum(
     assert role["sum"]["lower_bound"] is True
 
 
+def _priced(*attributions: str) -> tuple[CallCost, ...]:
+    usage = Usage(
+        input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0
+    )
+    return tuple(
+        CallCost(
+            attribution=who,
+            model="claude-sonnet-5",
+            tokens=usage,
+            cache_writes=None,
+            usd=Decimal(1),
+            binary_usd=Decimal(1),
+            agrees=True,
+            seal_broken=False,
+        )
+        for who in attributions
+    )
+
+
+def test_a_session_in_no_row_marks_its_own_role_s_sum_and_no_other_role_s() -> None:
+    """Two roles, two sessions each; the second session of one has no priced row."""
+    # Only what the view reads of a line is made: a whole one holds much more.
+    planned: Any = SubtaskPlanned
+    ended: Any = SessionEnded
+    log: list[Any] = []
+    for role in ("control", "mechanical"):
+        log.append(planned.model_construct(subtask_id=f"{role}-1", assigned_role=role))
+        log += [
+            ended.model_construct(
+                session_id=f"{role}-{n}", subtask_id=f"{role}-1", attempt=n, outcome="completed"
+            )
+            for n in (1, 2)
+        ]
+    line: Any = SimpleNamespace(
+        calls=_priced("session:control-1", "session:mechanical-1"),
+        reconciliation=None,
+        not_in_binary_totals_billing_unknown={"session:mechanical-2": None},
+        cut_short_in_binary_totals={},
+    )
+    run: Any = SimpleNamespace(log=log)
+    roles: Any = _spend_of(run, line)["roles"]
+    marked = {row["role"]: row["sum"]["lower_bound"] for row in roles}
+    assert marked == {"control": False, "mechanical": True}
+
+
 @pytest.mark.parametrize(
     ("missing", "marked"),
     [
@@ -315,22 +360,7 @@ def test_a_call_in_no_row_marks_the_group_it_would_have_been_in_and_no_other(
     missing: dict[str, Any], marked: str | None
 ) -> None:
     """The line's calls are all read; what is short is named by the line beside them."""
-    usage = Usage(
-        input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0
-    )
-    calls = tuple(
-        CallCost(
-            attribution=who,
-            model="claude-sonnet-5",
-            tokens=usage,
-            cache_writes=None,
-            usd=Decimal(1),
-            binary_usd=Decimal(1),
-            agrees=True,
-            seal_broken=False,
-        )
-        for who in ("decomposition:d-1", "reviewer:r-1", "session:left")
-    )
+    calls = _priced("decomposition:d-1", "reviewer:r-1", "session:left")
     line = SimpleNamespace(
         calls=calls,
         reconciliation=SimpleNamespace(unread=missing.get("unread", ()), ttl_unread=()),
