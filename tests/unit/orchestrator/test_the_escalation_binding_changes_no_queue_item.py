@@ -37,7 +37,7 @@ from escalation_paths import (
 from sign_off_rig import before_the_sign_off_rule  # noqa: F401 - the fixture, by name
 from stand_in_drive_plan import DRIVE_MODULE, POWER_BUS
 
-from physgate.gate import check_laws, check_power, check_timing
+from physgate.gate import check_laws, check_power, check_thermal, check_timing
 from physgate.gate.catalogue import catalogue_digest
 from physgate.gate.laws import load_laws
 from physgate.gate.registry import CADENCE
@@ -185,6 +185,28 @@ def _the_motors_together(scope: Scope, mode: RunningGateMode) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
+def _the_drive_s_heat(scope: Scope, mode: RunningGateMode) -> dict[str, Any]:
+    """What the thermal check now writes of the plan's module, whose members give heat."""
+    return CheckRecord(
+        check=CHECK_NUMBERS["thermal"],
+        name="thermal",
+        scope=scope,
+        outcome="unchecked",
+        blocking=CADENCE["thermal"][scope] == "block",
+        node="electrical.drive",
+        module="electrical.drive",
+        value=None,
+        expected=None,
+        tool=check_thermal.TOOL,
+        message=(
+            "the thermal margin of electrical.drive cannot be computed: it declares no "
+            "heat_rejection_capacity"
+        ),
+        gate_mode=mode,
+        details=UncheckedDetails(quantities=("heat_rejection_capacity",)),
+    ).model_dump(mode="json")
+
+
 def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
     """A recorded gate result as the gate's later coverage rules write it, and nothing else.
 
@@ -193,6 +215,8 @@ def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
     judged and the power check now judges (each of the plan's motors fits their driver, so it
     refuses neither); the two motors' stalls together, which exceed that driver's limit, so the
     power check names them in one unchecked record after its others at each scope it ran at;
+    the heat of the drive's members, for which the drive gives no limit, so the thermal check
+    says so in one unchecked record before its others at each scope it ran at;
     and which quantities the magnitude check has a bound for. The stall current's
     range is gone, so it joins the quantities with no range; the temperature envelope holds
     the driver's two temperatures, so they leave that list. A quantity that leaves the list
@@ -252,6 +276,10 @@ def _as_the_gate_now_judges(event: dict[str, Any]) -> dict[str, Any]:
         own = [k for k, r in enumerate(checks) if (r["name"], r["scope"]) == ("power", scope)]
         if own:
             checks.insert(own[-1] + 1, _the_motors_together(scope, result["mode"]))
+    for scope in CADENCE["thermal"]:
+        own = [k for k, r in enumerate(checks) if (r["name"], r["scope"]) == ("thermal", scope)]
+        if own:
+            checks.insert(own[0], _the_drive_s_heat(scope, result["mode"]))
     checks.extend(
         CheckRecord(
             check=CHECK_NUMBERS["laws"],
