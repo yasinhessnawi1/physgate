@@ -2208,7 +2208,8 @@ def _check_refusal(
         try:
             more = no_check_any_more(store, role, version)
         except PerRoleError as exc:
-            more = f"whether one may still be made cannot be told: {exc}"
+            why = exc.context.get("refused_because", type(exc).__name__)
+            more = f"whether one may still be made cannot be told ({why})"
         if more is None:
             more = "no check may be made after a run on it, so the check is made first"
         return "held_out_unchecked", f"{said}; and {more}"

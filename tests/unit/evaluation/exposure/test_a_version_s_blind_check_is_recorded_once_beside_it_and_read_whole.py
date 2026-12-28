@@ -273,7 +273,7 @@ def test_where_no_look_can_tell_whether_a_check_may_be_made_the_run_is_refused_a
     monkeypatch.setattr(exposure, "results_refusal", unreadable)
     said = refusal(_of_a_kind(unchecked, "reportable"), runs / "r1")
     assert said is not None and "(held_out_unchecked)" in said, said
-    assert "cannot be told: a run cannot be read" in said
+    assert "cannot be told (register_unreadable)" in said
     assert "is made first" not in said
 
 
