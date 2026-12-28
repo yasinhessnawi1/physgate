@@ -42,7 +42,18 @@ else
   if [ "$tests" = tests ]; then echo "  the whole suite"; else echo "  $# test files"; fi
   rc=0
   uv run pytest -q -n auto --dist loadgroup "$@" || rc=$?
-  [ "$rc" -eq 5 ] && fail "tests — nothing ran"
+  if [ "$rc" -eq 5 ]; then
+    # The default run leaves integration rows out. Where every selected file holds some, that is
+    # why nothing ran: they are left to the integration run, by name. Any other file that ran
+    # nothing is a failure.
+    held=$(uv run pytest -q --collect-only -m integration "$@") || fail "tests — nothing ran"
+    for file in "$@"; do
+      grep -qF -- "$file::" <<< "$held" || fail "tests — nothing ran"
+    done
+    echo "  nothing ran: these files hold integration tests alone, left to the integration run"
+    printf '    %s\n' "$@"
+    rc=0
+  fi
   [ "$rc" -eq 0 ] || fail "tests"
 fi
 
