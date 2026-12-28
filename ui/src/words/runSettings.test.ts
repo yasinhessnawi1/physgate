@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+
+import { bannedIn } from "./queue";
+import { settingName } from "./runSettings";
+
+describe("the name of a recorded setting", () => {
+  it("uses no word a screen may not say, for every setting a run records", () => {
+    const paths = [
+      "ablation",
+      "account",
+      "accounting_mismatch",
+      "assumptions",
+      "auth",
+      "autonomy",
+      "binary",
+      "bounds",
+      "brief_sha256",
+      "claude_version",
+      "design_review",
+      "effort",
+      "endpoint",
+      "escalation_backend",
+      "gate_mode",
+      "git_binary",
+      "harness",
+      "held_out",
+      "held_out_canaries",
+      "held_out_sha256",
+      "hooks",
+      "limits",
+      "max_output_tokens",
+      "models",
+      "network",
+      "network_enforced",
+      "os_layer",
+      "os_layer_absent",
+      "parts_on_hand",
+      "plan_review_effort",
+      "plan_review_max_output_tokens",
+      "python_bytecode",
+      "queue_decisions",
+      "reportable",
+      "review_compaction",
+      "review_earlier_sessions",
+      "review_input_bound",
+      "review_repair_resumes",
+      "reviewers",
+      "role_python",
+      "run_id",
+      "seed",
+      "sizing_restart",
+      "skills",
+      "target_head",
+      "thinking_display",
+      "token_ceiling",
+      "tool_environment",
+      "tool_search",
+      "tool_servers",
+      "withheld_whole",
+      "harness.commit",
+      "models.decomposition",
+      "models.roles.control",
+      "models.reviewers.control",
+    ];
+    for (const path of paths) expect(bannedIn(settingName(path)), path).toEqual([]);
+  });
+});

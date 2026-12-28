@@ -75,7 +75,7 @@ describe("the comparison's refusal says what is true for these runs", () => {
 
   it("two session limits that differ are named as limits, and not as a table of bounds", () => {
     const text = visible(shown(["bounds"]));
-    expect(text).toContain("The session limits (time, turns, retries)");
+    expect(text).toContain("The session limits (time, turns, tries)");
     expect(text).not.toMatch(/bounds table/i);
   });
 

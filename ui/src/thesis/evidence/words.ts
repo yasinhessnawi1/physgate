@@ -320,7 +320,7 @@ const DRIFT_WORDS: Readonly<Record<string, string>> = {
   endpoint: "The endpoint",
   brief_sha256: "The brief",
   target_head: "The target repository's starting commit",
-  bounds: "The session limits (time, turns, retries)",
+  bounds: "The session limits (time, turns, tries)",
   token_ceiling: "The token ceiling",
   network: "The network the sessions may reach",
   held_out_sha256: "the tasks each run withheld differ",
