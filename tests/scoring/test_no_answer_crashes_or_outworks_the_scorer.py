@@ -335,6 +335,58 @@ def test_each_margin_records_the_grid_its_search_used(tmp_path: Path) -> None:
         assert search["highest_frequency"]["value"] == pytest.approx(math.pi / 0.01)
 
 
+def _dividing_chain(depth: int, states: int) -> dict[str, Any]:
+    """A small valid answer whose law divides by 1e-300, four times a line, line after line."""
+    per = ["small"] * 4
+    lines: list[dict[str, Any]] = [
+        {
+            "name": "l0",
+            "unit": "rad",
+            "terms": [
+                {"sign": 1, "per": per, "of": "tilt"},
+                *({"sign": 1, "of": f"previous.s{i}"} for i in range(states)),
+            ],
+        }
+    ]
+    for i in range(1, depth):
+        term = {"sign": 1, "per": per, "of": f"line.l{i - 1}"}
+        lines.append({"name": f"l{i}", "unit": "rad", "terms": [term]})
+    command = [{"sign": 1, "coefficients": ["gain"], "of": f"line.l{depth - 1}"}]
+    return {
+        "structure": "sampled_law",
+        "period": _m(0.01, "s"),
+        "command_limit": _m(0.6, "1"),
+        "sensor_delay": _m(0.005, "s"),
+        "compute_delay": _m(0.002, "s"),
+        "coefficients": {"small": _m(1e-300, "1"), "gain": _m(1.6643, "1/rad")},
+        "memory": [
+            {"name": f"s{i}", "unit": "rad", "next": f"l{depth - 1 - i}"} for i in range(states)
+        ],
+        "lines": [*lines, {"name": "command", "unit": "1", "terms": command}],
+        "command": "command",
+    }
+
+
+def test_a_law_whose_exact_numbers_are_too_long_is_the_answer_s_fail_and_no_scorer_fault(
+    tmp_path: Path, no_margins: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.evaluation.whole import law
+
+    def solve(rows: object) -> None:
+        pytest.fail("the exact conditions were solved")
+
+    monkeypatch.setattr(law, "_echelon", solve)
+    doc = _answer(_dividing_chain(28, 8))
+    doc["version"] = 3
+    doc["parameters"]["output_data_rate"] = doc["parameters"].pop("gyro_output_data_rate")
+    record = _record(tmp_path, doc, STATIC_SPECS[:1])
+    assert record["answer_valid"] is True, record.get("reason")
+    assert record["outcome"] == "fail"
+    assert record["refusal"]["name"] == "work_bound"
+    assert "bits" in record["refusal"]["reason"]
+    assert record["specs"] == []
+
+
 def test_the_work_counts_the_controller_s_own_states(tmp_path: Path, no_margins: None) -> None:
     # The kit's native loop: the plant's four states, one command (its delay is under one
     # period), and the incremental controller's two, its angle and its last command.

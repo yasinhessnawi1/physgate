@@ -207,6 +207,50 @@ def test_a_session_left_behind_is_traced_with_its_partial_usage(tmp_path: Path) 
     assert left.partial and left.tokens == usage
 
 
+@pytest.mark.parametrize("complete", [False, True])
+def test_a_left_over_review_shows_the_tokens_its_reviewer_line_holds(
+    tmp_path: Path, complete: bool
+) -> None:
+    """A resume records a review's tokens under ``reviewer:``, a role session's under ``session:``.
+
+    Both are left over the same way, so the trace shows what either spent and whether the
+    stream it was read from was cut before the runtime's own result.
+    """
+    repo = target_repo(tmp_path)
+    run = fake_run(tmp_path, "run-a", repo)
+    record = RunRecord(config("run-a", repo), run)
+    usage = Usage(
+        input_tokens=5000,
+        output_tokens=700,
+        cache_read_input_tokens=0,
+        cache_creation_input_tokens=0,
+    )
+    record.emit(
+        TokensUsed(
+            **record.envelope(),
+            attribution="reviewer:rev-1",
+            message_id="m",
+            usage=usage,
+            partial=not complete,
+        )
+    )
+    record.emit(
+        LeftoverRead(
+            **record.envelope(),
+            session_id="rev-1",
+            stopped=True,
+            complete=complete,
+            trajectory_seal=None,
+        )
+    )
+    record.close()
+    trace = read_traces(run)
+    (left,) = [s for s in trace.sessions if s.session_id == "rev-1"]
+    assert left.outcome == "left_over"
+    assert left.tokens == usage == trace.reviewer_tokens["rev-1"]
+    assert left.partial is not complete
+
+
 def test_every_gate_check_is_in_the_trace_through_the_gate_s_own_reader(run: Path) -> None:
     trace = read_traces(run)
     events = gate_events(read_events(run / "events.jsonl"), trace.manifest_id)

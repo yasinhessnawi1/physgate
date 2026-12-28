@@ -186,8 +186,11 @@ class RunView:
         self.sessions: dict[str, str] = {}
         for line in self.events:
             for key, value in _walk(line):
+                # A review that never got a session names none: a null is no name to replace.
+                if key not in ("session_id", "attribution") or not isinstance(value, str):
+                    continue
                 sid = value.split(":", 1)[1] if key == "attribution" else value
-                if key in ("session_id", "attribution") and sid not in self.sessions:
+                if sid not in self.sessions:
                     self.sessions[sid] = f"<session {len(self.sessions) + 1}>"
         self.trees: dict[str, str] = {}
         for repo in self._repositories():

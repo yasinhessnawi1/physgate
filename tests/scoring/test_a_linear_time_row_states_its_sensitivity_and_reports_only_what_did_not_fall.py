@@ -67,8 +67,9 @@ def _record(
     root = Path(os.path.realpath(root))
     answers = root / "answers"
     answers.mkdir(parents=True)
+    named = sorted({c for s in specs for c in s["composes"]})
     task = WholeDesignTask.model_validate_json(
-        json.dumps({"id": "whole.fixture", "requirements": ["c5", "c15"], "specs": specs})
+        json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
     ranges = kw.get("ranges", SMALL_RANGES)
     scenario = WholeDesignScenario(task, _plant_with_ranges(ranges), root=answers, draft=True)

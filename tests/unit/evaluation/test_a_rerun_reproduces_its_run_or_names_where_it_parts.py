@@ -32,6 +32,7 @@ from physgate.evaluation.observe.exceptions import RerunError
 from physgate.evaluation.observe.manifest import read_manifest
 from physgate.evaluation.observe.rerun import MEASURED, RerunPlan, compare_runs, rerun
 from physgate.evaluation.observe.sequence import RunView, level_of
+from physgate.orchestrator.events import ReviewUnavailable
 from physgate.orchestrator.git import head_of
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.run_config import RunConfig
@@ -424,6 +425,37 @@ def test_the_decision_sequence_names_each_escalation_decision_and_not_its_latenc
     parted = compare_runs(a, b)
     assert not parted.reproduced and parted.decisions is not None
     assert (parted.decisions.field, parted.decisions.rerun) == ("answer", '"yes"')
+
+
+def test_a_review_that_never_got_a_session_names_none_and_two_runs_are_still_compared(
+    tmp_path: Path,
+) -> None:
+    """A review the runtime could not start has no session id, and its line says so with a null.
+
+    A null is no name to replace: the runs' real sessions keep their order and their places.
+    """
+    repo = target_repo(tmp_path)
+    runs = [recorded(tmp_path, repo, name) for name in ("run-a", "run-b")]
+    before = [RunView(run).sessions for run in runs]
+    for run in runs:
+        log = run / "events.jsonl"
+        lines = [json.loads(x) for x in log.read_text().splitlines()]
+        at = next(i for i, e in enumerate(lines) if e["kind"] == "review_ran")
+        shared = {k: v for k, v in lines[at].items() if k in ReviewUnavailable.model_fields}
+        unavailable = ReviewUnavailable(
+            **{k: v for k, v in shared.items() if k not in ("kind", "managed")},
+            cause="infrastructure",
+            detail="the reviewer's binary did not start",
+            retry=True,
+            session_id=None,
+            reviewer_model=None,
+        )
+        lines.insert(at, unavailable.model_dump(mode="json"))
+        for seq, entry in enumerate(lines):
+            entry["seq"] = seq
+        log.write_text("".join(json.dumps(e, separators=(",", ":")) + "\n" for e in lines))
+    assert [RunView(run).sessions for run in runs] == before
+    assert compare_runs(*runs).reproduced
 
 
 @pytest.mark.parametrize(

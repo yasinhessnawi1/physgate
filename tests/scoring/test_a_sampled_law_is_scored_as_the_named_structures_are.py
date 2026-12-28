@@ -581,8 +581,9 @@ def test_the_recorded_design_s_law_is_judged_on_the_frozen_plant_s_draft() -> No
 def _scenario(tmp_path: Path, specs: list[dict[str, Any]]) -> tuple[WholeDesignScenario, Path]:
     root = Path(os.path.realpath(tmp_path)) / "answers"
     root.mkdir()
+    named = sorted({c for s in specs for c in s["composes"]})
     task = WholeDesignTask.model_validate_json(
-        json.dumps({"id": "whole.fixture", "requirements": ["c5", "c15"], "specs": specs})
+        json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
     plant = json.dumps(_plant_doc()).encode()
     return WholeDesignScenario(task, plant, root=root, draft=True), root

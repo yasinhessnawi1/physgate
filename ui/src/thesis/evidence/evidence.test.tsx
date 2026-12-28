@@ -406,6 +406,45 @@ describe("the spend", () => {
     expect(text(cost)).not.toContain(EVIDENCE_COPY.lowerBoundLine);
   });
 
+  it.each(["not_in_binary_totals_billing_unknown", "cut_short_in_binary_totals"])(
+    "says at the session's own row that a response of it was cut off (%s)",
+    async (held) => {
+      const role = SPEND.roles[0];
+      const [first, second] = role?.sessions ?? [];
+      const cut = {
+        ...SPEND,
+        line: {
+          ...SPEND.line,
+          reconciliation: { ...SPEND.line.reconciliation, unread: [], seal_broken: [] },
+          [held]: {
+            "session:s-1": {
+              input_tokens: 2,
+              output_tokens: 1,
+              cache_read_input_tokens: 0,
+              cache_creation_input_tokens: 0,
+            },
+          },
+        },
+        roles: [
+          {
+            ...role,
+            sessions: [
+              { ...first, lower_bound: true },
+              { ...second, seal_broken: false, lower_bound: true },
+            ],
+          },
+        ],
+      };
+      serve({ [SPEND_ROUTE]: [200, cut] });
+      const host = await mount("tab=spend&run=0/ev-development");
+      const row = (id: string) => text(host.querySelector(`[data-session="${id}"]`));
+      expect(row("s-1")).toContain("at least");
+      expect(row("s-1")).toContain("Lower bound: a response was cut off.");
+      expect(row("s-2")).toContain("Lower bound");
+      expect(row("s-2")).not.toContain("cut off");
+    },
+  );
+
   it("shows a cost to the cent with the exact figure one hover away, and every figure sourced", async () => {
     const host = await mount("tab=spend&run=0/ev-development");
     const cost = section(host, EVIDENCE_COPY.cost);

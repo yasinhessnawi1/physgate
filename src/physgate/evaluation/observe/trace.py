@@ -166,6 +166,10 @@ def _sessions(events: list[Event], account: TokenAccount) -> tuple[SessionTrace,
                 cause: str | None = event.cause
             else:
                 start, subtask, attempt, outcome, cause = None, None, None, "left_over", None
+                # The line does not say whether a role session or a review was left: a review's
+                # tokens are recorded under its own kind.
+                if key not in tokens:
+                    key = f"reviewer:{event.session_id}"
             sessions.append(
                 SessionTrace(
                     session_id=event.session_id,

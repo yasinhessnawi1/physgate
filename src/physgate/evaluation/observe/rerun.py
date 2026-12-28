@@ -6,7 +6,7 @@ commit, against the same target head and endpoint, under a new run id. It goes
 through the orchestrator's own commands, ``decompose`` then ``run``, so nothing
 about how a run is made is reimplemented here. Anything the rerun cannot hold
 equal is refused before a model is called: a rerun on other code, another
-binary or another endpoint is a second run, not a rerun.
+binary, another endpoint or other tools is a second run, not a rerun.
 
 The comparison is ``compare_runs``, at the level ``sequence.level_of`` sets from
 the recorded endpoint. Both levels are always computed and reported; the
@@ -49,15 +49,18 @@ from physgate.evaluation.observe.sequence import (
     level_of,
 )
 from physgate.orchestrator.cli import Registrations, _harness_root
+from physgate.orchestrator.dispatch import probe_interpreter
 from physgate.orchestrator.events import RestartReplanned, SubtaskRestarted, read_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.git import head_of
+from physgate.orchestrator.role_python import require_same
 from physgate.orchestrator.run_config import (
     RunConfig,
     harness_state,
     require_endpoint,
     require_harness,
 )
+from physgate.orchestrator.tool_environment import forbidden_places, hold_before_session
 from physgate.oslayer.harness_temp import harness_temp_dir
 
 #: The configuration fields ``decompose`` measures or is given on its command line;
@@ -200,6 +203,19 @@ class RerunPlan:
         # credential the rerun is given, as the binary's bytes are measured.
         account = self.recorded.account
         dumped["account"] = UNRECORDED_ACCOUNT if account is None else account.name
+        # So are the tools: the interpreter, the roots and the native tools by their paths, and
+        # the role interpreter by its own. What they are is measured again.
+        tools, python = self.recorded.tool_environment, self.recorded.role_python
+        dumped["tool_environment"] = (
+            None
+            if tools is None
+            else {
+                "interpreter": tools.interpreter,
+                "roots": list(tools.roots),
+                "native": {tool.name: tool.path for tool in tools.native_tools},
+            }
+        )
+        dumped["role_python"] = None if python is None else python.path
         return dumped
 
 
@@ -291,9 +307,9 @@ def rerun(
     """Make the recorded run again under ``run_id`` and compare the two.
 
     Raises:
-        RerunError: the brief, the harness, the target head or the endpoint is not
-            what the run recorded, the run id is the recorded one, or the orchestrator
-            refused the rerun.
+        RerunError: the brief, the harness, the target head, the endpoint, the tool
+            environment or the role interpreter is not what the run recorded, the run id
+            is the recorded one, or the orchestrator refused the rerun.
         ManifestError: the recorded run is not a complete run.
     """
     config = read_manifest(recorded_dir).config
@@ -326,8 +342,35 @@ def rerun(
         install=Path(install).resolve(),
         review_root=Path(review_root).expanduser().resolve(),
     )
+    _hold_tools(plan)
     (driver or through_the_command())(plan)
     return compare_runs(recorded_dir, plan.run_dir)
+
+
+def _hold_tools(plan: RerunPlan) -> None:
+    """Hold what the recorded run's tools measure as now to what it recorded, before any call.
+
+    Raises:
+        RerunError: the tool environment or the role interpreter is refused now, or is another.
+    """
+    tools, python = plan.recorded.tool_environment, plan.recorded.role_python
+    harness = _harness_root()
+    try:
+        if tools is not None:
+            hold_before_session(
+                tools,
+                None,
+                forbidden=forbidden_places(
+                    harness=harness,
+                    install=plan.install,
+                    run_dir=plan.run_dir,
+                    target=plan.target,
+                ),
+            )
+        if python is not None:
+            require_same(python, probe=probe_interpreter, harness=harness, install=plan.install)
+    except OrchestratorError as exc:
+        raise RerunError(str(exc), **exc.context) from None
 
 
 def _restarted(log: Path) -> bool:

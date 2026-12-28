@@ -562,8 +562,8 @@
   {
     "name": "the_written_numbers_are_not_used_in_the_loop",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "self, values, period=float(self.period.value), written=self._written",
-    "new": "self, values, period=float(self.period.value), written=None",
+    "old": "law_module.decide(self, values, period=period, written=self._written)",
+    "new": "law_module.decide(self, values, period=period)",
     "tests": [
       "tests/scoring/test_a_sampled_law_is_scored_as_the_named_structures_are.py",
       "tests/scoring/test_a_law_that_does_not_restore_the_wheels_is_never_stable.py",

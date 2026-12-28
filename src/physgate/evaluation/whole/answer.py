@@ -101,6 +101,7 @@ from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.tiers.authoring import AuthoringError, _open_chain
 from physgate.evaluation.tiers.base import Measure
 from physgate.evaluation.whole import law as law_module
+from physgate.evaluation.whole.exact_size import hold_exact_size
 
 #: The largest answer file read: a controller, six settings and a list of paths.
 MAX_ANSWER_BYTES = 64 * 1024
@@ -507,14 +508,15 @@ class SampledLaw(_Loop, law_module.Body):
         first time it is asked for and kept: once per answer, however many points are scored.
 
         Raises:
-            LawRefused: ``zero_divisor``, or ``written_numbers_do_not_match``
-                (:func:`~physgate.evaluation.whole.law.decide`).
+            LawRefused: ``zero_divisor``, ``written_numbers_do_not_match`` or ``work_bound``
+                (:func:`~physgate.evaluation.whole.law.decide`,
+                :func:`~physgate.evaluation.whole.exact_size.hold_exact_size`).
         """
         if self._decision is None:
             values = {name: float(measure.value) for name, measure in self.coefficients.items()}
-            self._decision = law_module.decide(
-                self, values, period=float(self.period.value), written=self._written
-            )
+            period = float(self.period.value)
+            hold_exact_size(self, values, period=period, written=self._written)
+            self._decision = law_module.decide(self, values, period=period, written=self._written)
         return self._decision
 
     def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
