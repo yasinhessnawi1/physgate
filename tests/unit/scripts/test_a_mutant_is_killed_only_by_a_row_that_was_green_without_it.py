@@ -63,6 +63,80 @@ def test_a_row_only_the_mutant_makes_is_held_to_its_test_s_other_rows(tmp_path: 
     assert done.returncode == 0, done.stdout
 
 
+def test_a_row_only_the_mutant_makes_kills_nothing_beside_a_row_that_was_red(
+    tmp_path: Path,
+) -> None:
+    rows = "test_cases_one_red.py"
+    entry = mutant("one_more_case", rows, "CASES = [1, 7]\n", "CASES = [1]\n")
+    done = drive(tiny(tmp_path), "run_mutants.py", [entry])
+    said = _verdict(done.stdout, "one_more_case")
+    assert said == "not a kill (not green without the mutant)", done.stdout
+    assert "error (not counted) at test_case[7] (not green without the mutant)" in done.stdout
+    assert done.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"args": ["--maxfail=4"]},
+        {"data": ["tests/unit/more.txt"]},
+        {"paths": ["tests/unit/more.txt"]},
+    ],
+    ids=["args", "data", "paths"],
+)
+def test_a_green_run_is_shared_only_by_entries_whose_rows_run_alike(
+    tmp_path: Path, more: dict[str, list[str]]
+) -> None:
+    rows = "test_beside.py"
+    entries = [
+        baseline("baseline_first", rows),
+        mutant("alike", rows),
+        mutant("otherwise", rows) | more,
+    ]
+    said = drive(tiny(tmp_path), "run_mutants.py", entries).stdout
+    assert _verdict(said, "alike") == "killed"
+    assert _verdict(said, "otherwise") == "not a kill (not green without the mutant)"
+
+
+def test_a_run_in_a_tool_environment_shares_no_green_run_with_one_without() -> None:
+    entry = mutant("sum", "test_sum.py")
+    assert run_mutants._set_of(entry) == run_mutants._set_of(entry | {"name": "other"})
+    assert run_mutants._set_of(entry) != run_mutants._set_of(entry | {"tool_environment": True})
+
+
+@pytest.mark.parametrize(
+    ("stopped", "said"),
+    [
+        ("refused", "not judged (the run without the mutant was refused)"),
+        ("timeout", "not judged (the run without the mutant timed out)"),
+    ],
+)
+def test_a_run_without_the_mutant_that_never_came_to_rows_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stopped: str, said: str
+) -> None:
+    red = run_mutants.Outcome(code=1, rows=run_mutants.Rows(failing=("test_sum::test_sum",)))
+
+    def ran(m: object, python: Path, helpers: list[str], *, mutate: bool) -> run_mutants.Outcome:
+        return red if mutate else run_mutants.Outcome(stopped)
+
+    monkeypatch.setattr(run_mutants, "_run", ran)
+    unmutated: dict[str, run_mutants.Outcome] = {}
+    # The second entry of the set reads the same stopped run.
+    for name in ("one", "two"):
+        entry = mutant(name, "test_sum.py")
+        assert run_mutants._judge(entry, Path("python"), [], unmutated) == said
+        printed = capsys.readouterr().out
+        assert _verdict(printed, name) == said
+        assert "error (not counted) at test_sum (not judged)" in printed
+        assert "not green without" not in printed and "red at" not in printed
+
+
+def test_a_list_that_holds_nothing_is_no_good_run(tmp_path: Path) -> None:
+    done = drive(tiny(tmp_path), "run_mutants.py", [])
+    assert done.returncode == 2, done.stdout
+    assert "nothing was run" in done.stdout
+
+
 def test_a_crash_is_no_kill_though_the_row_s_source_holds_the_word(tmp_path: Path) -> None:
     rows = "test_word.py"
     entries = [

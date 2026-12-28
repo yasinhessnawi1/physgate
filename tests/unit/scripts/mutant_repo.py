@@ -53,6 +53,20 @@ FILES = {
         "import pytest\nfrom physgate.core import CASES\n\n\n"
         '@pytest.mark.parametrize("case", CASES)\ndef test_case(case):\n    assert case < 5\n'
     ),
+    # The same, beside a case that is red whatever the module holds.
+    "tests/unit/test_cases_one_red.py": (
+        "import pytest\nfrom physgate.core import CASES\n\n\n"
+        '@pytest.mark.parametrize("case", [*CASES, 9])\ndef test_case(case):\n    assert case < 5\n'
+    ),
+    # Green as it stands; red whatever the module holds beside the file, or with the argument.
+    "tests/unit/more.txt": "1\n",
+    "tests/unit/test_beside.py": (
+        "from pathlib import Path\n\nfrom physgate.core import add\n\n\n"
+        "def test_beside(request):\n"
+        '    more = Path(__file__).with_name("more.txt").exists()\n'
+        "    more = more or bool(request.config.option.maxfail)\n"
+        "    assert add(1, 2) == (4 if more else 3)\n"
+    ),
     # Holds the exit code of a program that uses the module, in a tuple.
     "tests/unit/test_program.py": (
         "import subprocess\nimport sys\n\n\ndef test_program():\n    done = subprocess.run(\n"

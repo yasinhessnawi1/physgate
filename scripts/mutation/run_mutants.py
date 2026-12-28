@@ -18,22 +18,26 @@ simulator rig, which is copied and given the copy's ``toolenv/avrsim`` sources a
 mutated or not; ``PHYSGATE_TOOL_ENVIRONMENT`` names it.
 
 Each run gets a fresh ``git archive`` copy of HEAD holding what the named rows need (``src``,
-``scripts``, ``pyproject.toml``, the files directly under ``tests/`` and the rows), under a
-work directory spelt as the filesystem spells it; the copy's ``src`` first on ``PYTHONPATH``,
-proved by where ``physgate`` imports from; a fresh ``PYTHONPYCACHEPREFIX`` and ``--basetemp``;
-no cache provider; serial; a 1200 s timeout. A kill is at least one row failing on an
-assertion (a JUnit failure whose message is ``AssertionError``'s, a plain ``assert``'s or
-``pytest.raises``' ``Failed``; the printed source is not read for the word) that was green
-without the mutant: the first time rows of one set of files and arguments fail so, that set is
-run once on an unmutated copy. An error, a collection failure, a refusal or a timeout is never
-a kill, and neither is a row failing only where it asserts that a program it ran exited 0, its
-``returncode`` compared with 0 in any spelling (the mutant crashed the program). A change whose
-``old`` text does not occur exactly once is refused (an invalid mutant, to be replaced). A
-skipped row looked at nothing and is not counted: a baseline with no row run is not green, and
-a mutant with none run is not judged.
+``scripts``, ``pyproject.toml``, the files directly under ``tests/`` and the rows), under a work
+directory spelt as the filesystem spells it; the copy's ``src`` first on ``PYTHONPATH``, proved by
+where ``physgate`` imports from; a fresh ``PYTHONPYCACHEPREFIX`` and ``--basetemp``; no cache
+provider; serial; a 1200 s timeout. A kill is at least one row failing on an assertion (a JUnit
+failure whose message is ``AssertionError``'s, a plain ``assert``'s or ``pytest.raises``'
+``Failed``; the printed source is not read for the word) that was green without the mutant: the
+first time rows of one set of files and arguments fail so, that set is run once on an unmutated
+copy. Where that run is refused or times out, the entry is not judged. An error, a collection
+failure, a refusal or a timeout is never a kill, and neither is a row failing only where it
+asserts that a program it ran exited 0 (the mutant crashed the program). That is read where the
+assert itself holds the ``returncode``: ``==`` with 0 on either side, ``not``, or one place of a
+tuple or list compared with another. Any other spelling, such as ``in (0,)`` or a variable the
+code was put into, is not read as a crash. Where the assert holds more than the code, an output
+that itself prints a comparison with 0 can make a wrong answer read as a crash, which counts one
+kill too few. A change whose ``old`` text does not occur exactly once is refused (an invalid
+mutant, to be replaced). A skipped row looked at nothing and is not counted: a baseline with no
+row run is not green, and a mutant with none run is not judged.
 
 The exit status is 0 when every baseline is green and every mutant killed, 1 when any is not,
-and 2 when nothing was run.
+and 2 when nothing was run: an empty list, a name that is not in it, or a worktree with changes.
 """
 
 from __future__ import annotations
@@ -354,10 +358,16 @@ def _judge(
         if _set_of(m) not in unmutated:
             unmutated[_set_of(m)] = _run(m, python, helpers, mutate=False)
         plain = unmutated[_set_of(m)]
-        red_anyway = [row for row in failing if not _green_without(row, plain.rows)]
-        failing = [row for row in failing if row not in red_anyway]
-        errors += [f"{row} (not green without the mutant)" for row in red_anyway]
-        verdict = "killed" if failing else "not a kill (not green without the mutant)"
+        if plain.stopped:
+            errors += [f"{row} (not judged)" for row in failing]
+            failing = []
+            why = "timed out" if plain.stopped == "timeout" else "was refused"
+            verdict = f"not judged (the run without the mutant {why})"
+        else:
+            red_anyway = [row for row in failing if not _green_without(row, plain.rows)]
+            failing = [row for row in failing if row not in red_anyway]
+            errors += [f"{row} (not green without the mutant)" for row in red_anyway]
+            verdict = "killed" if failing else "not a kill (not green without the mutant)"
     elif ran.code in (0, 5) and not ran.rows.passed and not errors:
         verdict = "not judged (no row ran)"
     else:
@@ -393,6 +403,9 @@ def main(argv: list[str]) -> int:
         if i == 0 and is_baseline(m) and verdict != "green":
             print("[mut] the first baseline is not green; no mutant is run against it")
             return 1
+    if not tally:
+        print("[mut] the list holds no entry; nothing was run")
+        return 2
     print("[mut] tally:", json.dumps(tally, sort_keys=True))
     return 0 if set(tally) <= {"green", "killed"} else 1
 
