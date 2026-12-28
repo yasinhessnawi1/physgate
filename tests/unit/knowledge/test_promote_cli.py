@@ -64,10 +64,25 @@ def test_promote_through_the_command_refuses_non_interactively_and_prints_why(
     assert staging.candidates("skill") != ()  # still staged, nothing promoted
 
 
-def test_list_unmarked_rules_is_registered_and_reports_clean_on_an_empty_tree(
+def test_list_unmarked_rules_where_there_is_no_library_says_so_and_never_calls_it_clean(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)  # no knowledge/ directory at all here
     code = main(["knowledge", "list-unmarked-rules"])
-    assert code == 0
-    assert "No unmarked rules found." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "No unmarked rules found." not in out, "nothing was read, and it was called clean"
+    assert code == 2
+    assert str(tmp_path / "knowledge") in out and "root of the checkout" in out
+
+
+def test_list_unmarked_rules_reports_clean_only_on_a_library_it_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    standards = tmp_path / "knowledge" / "control" / "standards.md"
+    standards.parent.mkdir(parents=True)
+    assert main(["knowledge", "list-unmarked-rules"]) == 2, "a library with no standards file"
+    capsys.readouterr()
+    standards.write_text("## 1. A rule\n\n**Enforced:** by a check.\n")
+    assert main(["knowledge", "list-unmarked-rules"]) == 0
+    assert capsys.readouterr().out == "No unmarked rules found.\n"

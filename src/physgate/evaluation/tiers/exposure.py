@@ -2139,6 +2139,21 @@ def results_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | 
     return None
 
 
+def no_check_any_more(store: Path, role: Role, version: str) -> str | None:
+    """That an unchecked version's check may no longer be made, and why; ``None`` if it may.
+
+    What a refusal of such a version adds, so that it never sends anyone to make a check that is
+    refused (:func:`results_refusal`).
+
+    Raises:
+        ExposureError: the register, the run roots or a run they hold cannot be read whole.
+    """
+    late = results_refusal(store, role, version)
+    if late is None:
+        return None
+    return f"as the store reads now none may be made ({late[0]}): {late[1]}"
+
+
 def _roots_unread_words(walk: _Walk, said: str) -> str:
     """Which run roots a look could not read, and what a person does about each kind."""
     parts = []
@@ -2163,13 +2178,18 @@ def _roots_unread_words(walk: _Walk, said: str) -> str:
     )
 
 
-def _check_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | None:
+def _check_refusal(
+    store: Path, role: Role, version: str, *, new_run: bool
+) -> tuple[str, str] | None:
     """Why a measured run on ``version`` may not be made for want of its blind check; or ``None``.
 
     A version is measured only once its held-out tier's check is recorded: what the check
     flagged is left out of every held-out figure, so a version with no record, or one whose
     record does not read as the version's, has no held-out figure, and no run on it is
     measured (``held_out_unchecked``, or the record's own reason).
+
+    A ``new_run`` is also told whether the check may still be made. A run that goes on is not:
+    it is itself what leaves its version no check.
     """
     from physgate.evaluation.tiers.checks import CheckError, read_check
 
@@ -2179,10 +2199,22 @@ def _check_refusal(store: Path, role: Role, version: str) -> tuple[str, str] | N
         reason = str(exc.context.get("refused_because", "check_record_unreadable"))
         return reason, str(exc)
     if record is None:
-        return "held_out_unchecked", (
+        said = (
             f"the version {version[:_PREFIX]} the run is on has no record of its blind check: a "
             "held-out tier nobody checked is not scored, so no run on it is measured"
         )
+        if not new_run:
+            return "held_out_unchecked", said
+        try:
+            more = no_check_any_more(store, role, version)
+        except Exception as exc:  # noqa: BLE001 - the version is unchecked, whatever this look met
+            why = type(exc).__name__
+            if isinstance(exc, PerRoleError):
+                why = str(exc.context.get("refused_because", why))
+            more = f"whether one may still be made cannot be told ({why})"
+        if more is None:
+            more = "no check may be made after a run on it, so the check is made first"
+        return "held_out_unchecked", f"{said}; and {more}"
     return None
 
 
@@ -2203,7 +2235,9 @@ def _inside_a_run(run_dir: Path, roots: Sequence[Path]) -> bool:
     return False
 
 
-def version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str] | None:
+def version_refusal(
+    config: RunConfig, run_dir: Path | None, *, new_run: bool = False
+) -> tuple[str, str] | None:
     """Why a measured run with held-out roots may not start or go on: a reason and its words.
 
     In order: a held-out entry in no tier-set store; a protected tier whose bytes are not the
@@ -2212,11 +2246,12 @@ def version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str] 
     stores the run names, or in several; that version marked exposed by the register, freshly
     scanned; that version with no record of its blind check, or one that does not read as its
     own; a run directory beneath none of the role's run roots; and the pre-run scan of the
-    version's two protected tiers. Nothing but a digest's prefix is said: never a task id or
-    content. ``None`` if the run may go on.
+    version's two protected tiers. Nothing but a digest's prefix is said, and to a ``new_run`` on
+    an unchecked version whether its check may still be made, which may name a run root: never a
+    task id or content. ``None`` if the run may go on.
     """
     try:
-        return _version_refusal(config, run_dir)
+        return _version_refusal(config, run_dir, new_run=new_run)
     except Exception as exc:  # noqa: BLE001 - anything unchecked is a refusal, never a pass
         reason = exc.context.get("refused_because") if isinstance(exc, PerRoleError) else None
         return reason or "register_unreadable", (
@@ -2224,7 +2259,9 @@ def version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str] 
         )
 
 
-def _version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str] | None:
+def _version_refusal(
+    config: RunConfig, run_dir: Path | None, *, new_run: bool
+) -> tuple[str, str] | None:
     for entry in config.held_out:
         if not role_roots((entry,)):
             return "held_out_outside_a_store", (
@@ -2280,7 +2317,7 @@ def _version_refusal(config: RunConfig, run_dir: Path | None) -> tuple[str, str]
             f"the version {version[:_PREFIX]} the run is on has been seen; it is no measurement "
             "until a new version is generated"
         )
-    unchecked = _check_refusal(store, role, version)
+    unchecked = _check_refusal(store, role, version, new_run=new_run)
     if unchecked is not None:
         return unchecked
     roots = run_roots(store, role)

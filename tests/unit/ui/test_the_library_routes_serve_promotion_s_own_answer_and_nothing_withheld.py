@@ -321,6 +321,25 @@ def test_a_candidate_s_after_is_what_promotion_writes_in_a_copy_of_the_library(
     assert answer["after"] == {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def test_a_candidate_promotion_refuses_is_an_error_row_and_never_described_as_a_write(
+    world: dict[str, Any],
+) -> None:
+    lib = world["lib"]
+    _stage(lib, "skill", "cross", "cand-for-every-role", "A lesson for every role.\n")
+    _stage(lib, "skill", "control", "cand-original", "A pattern.\n")
+    folder = lib / "staging" / "skill"
+    (folder / "cand-original.json").rename(folder / "cand-renamed.json")
+    targets = [STAGED, _candidate("cand-for-every-role"), _candidate("cand-renamed")]
+    answers = _ask_all(world, targets)
+    rows = {row["name"]: row for row in answers[STAGED][1]["candidates"]}
+    for name, said in (("cand-for-every-role", "no session is given"), ("cand-renamed", "another")):
+        assert said in rows[f"{name}.json"].get("error", ""), rows[f"{name}.json"]
+        assert "destination" not in rows[f"{name}.json"]
+        status, answer = answers[_candidate(name)]
+        assert status == 422, answer
+        assert said in json.dumps(answer)
+
+
 def test_the_changed_lines_are_a_unified_diff_of_the_file_now_and_after(
     world: dict[str, Any],
 ) -> None:
