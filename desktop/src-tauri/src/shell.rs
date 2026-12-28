@@ -113,19 +113,38 @@ impl Shell {
         Arc::clone(&self.gate)
     }
 
-    /// Show the app's own page in this state: the only way the window reaches that page.
-    pub fn show(&self, window: &WebviewWindow, status: &Status) {
-        self.go(window, &status.url());
-    }
-
     /// Send the window to one of the app's own pages, with the ticket that lets it in.
     pub fn go(&self, window: &WebviewWindow, url: &Url) {
+        self.send(url, sent_to(window));
+    }
+
+    /// Hand `navigate` the address of one of the app's own pages, with the ticket that lets the
+    /// window in, and keep the page as the one shown.
+    fn send(&self, url: &Url, navigate: impl FnOnce(Url)) {
         *self
             .shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(url.clone());
-        let ticketed = self.gate.issue(url);
-        let _ = window.navigate(ticketed);
+        navigate(self.gate.issue(url));
+    }
+
+    /// The same for a start begun at `turn`, which shows nothing once the person asked for
+    /// another page since. Whether the page was shown.
+    fn send_at(&self, turn: u64, url: &Url, navigate: impl FnOnce(Url)) -> bool {
+        self.turns
+            .within(turn, || self.send(url, navigate))
+            .is_some()
+    }
+
+    /// Stop the server for a start begun at `turn`, unless the person asked for another page
+    /// since: then nothing is stopped, and the log says the start was left. Whether it goes on.
+    fn make_way(&self, turn: u64) -> bool {
+        if self.turns.within(turn, || ()).is_none() {
+            self.note(LEFT_BEHIND);
+            return false;
+        }
+        self.stop_server();
+        true
     }
 
     /// Once a launch, when the UI opens read-only for want of a name, say so and how to set one.
@@ -304,10 +323,9 @@ impl Shell {
         let view = self
             .server_fragment(&window)
             .or_else(|| self.take_remembered_view());
-        if self.turns.within(turn, || ()).is_none() {
-            return self.note(LEFT_BEHIND);
+        if !self.make_way(turn) {
+            return;
         }
-        self.stop_server();
 
         let mut settings = match self.settings_for_a_start() {
             Ok(settings) => settings,
@@ -316,7 +334,7 @@ impl Shell {
                     &server::StartError::Failed(problem),
                     &self.settings().checkout,
                 );
-                self.turns.within(turn, || self.show(&window, &status));
+                self.send_at(turn, &status.url(), sent_to(&window));
                 return;
             }
         };
@@ -337,19 +355,17 @@ impl Shell {
 
         match opening(&settings, &root, |line| self.note(line)) {
             Opening::Onboarding(step) => {
-                let page = crate::onboarding::page(step);
-                self.turns.within(turn, || self.go(&window, &page));
+                self.send_at(turn, &crate::onboarding::page(step), sent_to(&window));
                 return;
             }
             Opening::Page(status) => {
-                self.turns.within(turn, || self.show(&window, &status));
+                self.send_at(turn, &status.url(), sent_to(&window));
                 return;
             }
             Opening::Serve => {}
         }
         let starting = Status::starting(&settings.checkout);
-        let shown = self.turns.within(turn, || self.show(&window, &starting));
-        if shown.is_none() {
+        if !self.send_at(turn, &starting.url(), sent_to(&window)) {
             return self.note(LEFT_BEHIND);
         }
         self.note(&format!(
@@ -420,7 +436,7 @@ impl Shell {
             Err(error) => {
                 self.note(&format!("the server did not start: {error:?}"));
                 let status = Status::from_start_error(&error, &settings.checkout);
-                self.turns.within(turn, || self.show(window, &status));
+                self.send_at(turn, &status.url(), sent_to(window));
             }
         }
     }
@@ -478,12 +494,18 @@ impl Shell {
                     shell.gate.serve(None);
                     shell.note("the server stopped by itself");
                     if let Some(window) = app.get_webview_window("main") {
-                        let status = Status::stopped();
-                        shell.turns.within(turn, || shell.show(&window, &status));
+                        shell.send_at(turn, &Status::stopped().url(), sent_to(&window));
                     }
                 }
             }
         });
+    }
+}
+
+/// What sends `window` to an address.
+fn sent_to(window: &WebviewWindow) -> impl FnOnce(Url) + '_ {
+    |address| {
+        let _ = window.navigate(address);
     }
 }
 
@@ -946,6 +968,59 @@ mod tests {
             .nth(1)
             .unwrap()
             .starts_with("stopped()"));
+    }
+
+    #[test]
+    fn a_start_left_behind_stops_no_server_and_sends_the_window_nowhere() {
+        let dir = TestDir::new("left-behind");
+        let shell = shell_at(&dir, dir.path());
+        let served = Url::parse("http://127.0.0.1:5555/#/runs").unwrap();
+        let asked = crate::onboarding::page("engine");
+        let starting = Status::starting(dir.path()).url();
+        let shown = || shell.shown.lock().unwrap().clone();
+        let mut sent = Vec::new();
+        shell.send(&asked, |to| sent.push(to));
+        // The engine step was asked for after the start began.
+        let turn = shell.turns.now();
+        shell.turns.take();
+        shell.gate().serve(Some(&served));
+        assert!(!shell.make_way(turn));
+        assert_eq!(shell.gate().decide(&served), Decision::Served);
+        assert!(!shell.send_at(turn, &starting, |to| sent.push(to)));
+        assert_eq!(sent.len(), 1, "the window stays where it is");
+        assert_eq!(shown(), Some(asked), "and a reload shows that page again");
+        // A start nothing overtook stops the server and shows its page, let in once.
+        let turn = shell.turns.now();
+        assert!(shell.make_way(turn));
+        assert_eq!(shell.gate().decide(&served), Decision::Refused);
+        assert!(shell.send_at(turn, &starting, |to| sent.push(to)));
+        assert_eq!(shown(), Some(starting));
+        assert_eq!(shell.gate().decide(&sent[1]), Decision::OwnPage);
+        // A start and the watcher need the running app: held here is that they show a page and
+        // stop a server in no other way than the two above.
+        let code = include_str!("shell.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        for (from, to, pages, served) in [
+            ("pub fn restart(", "fn settings_for_a_start(", 4, 0),
+            ("fn serve(", "fn asking(", 1, 1),
+            ("pub fn watch(", "fn sent_to(", 1, 0),
+        ] {
+            let body = code.split(from).nth(1).unwrap().split(to).next().unwrap();
+            assert_eq!(body.matches(".send_at(turn, ").count(), pages, "{from}");
+            assert_eq!(body.matches(".navigate(").count(), served, "{from}");
+            for past in [".go(", ".send(", ".stop_server("] {
+                assert!(!body.contains(past), "{from} {past}");
+            }
+        }
+        // The server's own page is shown only once its server was taken as the one shown.
+        let serve = code.split("fn serve(").nth(1).unwrap();
+        let taken = serve.find("if !self.admit(turn, server) {").unwrap();
+        assert!(taken < serve.find(".navigate(").unwrap());
+        let restart = code.split("pub fn restart(").nth(1).unwrap();
+        let way = restart.find("if !self.make_way(turn) {").unwrap();
+        assert!(way < restart.find("self.settings_for_a_start()").unwrap());
     }
 
     #[test]

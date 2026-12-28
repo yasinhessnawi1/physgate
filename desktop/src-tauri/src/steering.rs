@@ -642,17 +642,22 @@ pub fn require_one_driver(checkout: &Path, commit: &str, since: &str) -> Result<
 }
 
 /// The git directory every worktree of a repository shares, read from the files of `folder`, one
-/// of them: its `.git` folder, or, for a linked worktree, the one its `.git` file points into.
-/// `None` for anything else, a link included.
+/// of them: its `.git` folder, or, for a linked worktree, the one its `.git` file points into. A
+/// relative pointer is read from `folder`, as git and the harness read it. `None` for anything
+/// else, a link included.
 fn shared_git_dir(folder: &Path) -> Option<PathBuf> {
     let dot = folder.join(".git");
     if fs::symlink_metadata(&dot).ok()?.is_dir() {
         return fs::canonicalize(&dot).ok();
     }
     let text = read_record(&dot).ok()?;
-    let admin = Path::new(text.strip_prefix("gitdir:")?.trim());
-    // <shared>/worktrees/<name>
-    let worktrees = admin.is_absolute().then(|| admin.parent())??;
+    let named = text.strip_prefix("gitdir:")?.trim();
+    if named.is_empty() {
+        return None;
+    }
+    // <shared>/worktrees/<name>; joined, an absolute pointer stays as it is.
+    let admin = folder.join(named);
+    let worktrees = admin.parent()?;
     (worktrees.file_name()? == "worktrees")
         .then(|| fs::canonicalize(worktrees.parent()?).ok())
         .flatten()
@@ -1246,9 +1251,34 @@ fn stopped_at(end: &serde_json::Map<String, serde_json::Value>) -> String {
         "unrun" => {
             "It ended with parts of its plan that never ran. Open the run in the app.".into()
         }
-        "incomplete" => "It ended without every module merged. Open the run in the app.".into(),
+        "incomplete" => {
+            let restartable = restartable(end);
+            if restartable.is_empty() {
+                "It ended without every module merged. Open the run in the app.".into()
+            } else {
+                format!(
+                    "It ended without every module merged. A person may restart {}, and then \
+                     resume the run.",
+                    restartable.join(", ")
+                )
+            }
+        }
         other => format!("It stopped at the step it calls {other}."),
     }
+}
+
+/// The modules a run ended without that a person may restart, by the names it printed: one it
+/// owes a restart of before anything after it runs, or any that did not merge.
+fn restartable(end: &serde_json::Map<String, serde_json::Value>) -> Vec<String> {
+    end.get("complete_except")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|module| module.get("restartable") == Some(&serde_json::Value::Bool(true)))
+        .filter_map(|module| module.get("subtask")?.as_str())
+        .take(MOST_VALUES)
+        .map(|id| one_line(id, LONGEST_VALUE))
+        .collect()
 }
 
 /// A refusal as a dialog shows it: its sentence, then each further value it gave, which often
@@ -1923,6 +1953,71 @@ mod tests {
         fs::rename(&fixture.target, fixture.path("moved")).unwrap();
         let refused = require_target(&fixture.path("moved"), &records).unwrap_err();
         assert!(refused.contains("names no repository"), "{refused}");
+    }
+
+    #[test]
+    fn a_worktree_that_names_its_repository_by_a_relative_path_is_read_as_git_reads_it() {
+        let fixture = fixture("relative-target");
+        // The pointer git writes with `worktree.useRelativePaths` set, written here by hand, so
+        // the test needs no recent git.
+        let relative = |worktree: &Path, pointer: &str| {
+            let dot = worktree.join(".git");
+            let named = fs::read_to_string(&dot).unwrap();
+            let named = Path::new(named.strip_prefix("gitdir:").unwrap().trim());
+            assert_eq!(
+                fs::canonicalize(worktree.join(pointer)).unwrap(),
+                fs::canonicalize(named).unwrap(),
+                "the row names the same place"
+            );
+            fs::write(&dot, format!("gitdir: {pointer}\n")).unwrap();
+        };
+        let clone = fixture.path("clone");
+        git(
+            &fixture.root,
+            &[
+                "clone",
+                "--quiet",
+                fixture.target.to_str().unwrap(),
+                clone.to_str().unwrap(),
+            ],
+        );
+        let records = fixture.records().unwrap();
+        fixture.open_worktree(&fixture.target);
+        let own = fixture.run_dir.join(INTEGRATION);
+        let up = "../".repeat(
+            own.strip_prefix(&fixture.root)
+                .unwrap()
+                .components()
+                .count(),
+        );
+        let name = own.file_name().unwrap().to_str().unwrap();
+        relative(&own, &format!("{up}target/.git/worktrees/{name}"));
+        assert_eq!(require_target(&fixture.target, &records), Ok(()));
+        // A target that is itself a worktree with such a pointer is that repository too.
+        let beside = fixture.path("beside");
+        git(
+            &fixture.target,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "beside",
+                beside.to_str().unwrap(),
+            ],
+        );
+        relative(&beside, "../target/.git/worktrees/beside");
+        assert_eq!(require_target(&beside, &records), Ok(()));
+        // Another repository stays refused, for being another one.
+        let refused = require_target(&clone, &records).unwrap_err();
+        assert!(refused.contains("not the repository"), "{refused}");
+        // A pointer that names nothing names no repository, wherever the worktree lies.
+        for nothing in ["gitdir:\n", "gitdir: \n"] {
+            fs::write(own.join(".git"), nothing).unwrap();
+            assert_eq!(shared_git_dir(&own), None, "{nothing:?}");
+            let refused = require_target(&fixture.target, &records).unwrap_err();
+            assert!(refused.contains("names no repository"), "{refused}");
+        }
     }
 
     #[test]
@@ -2904,6 +2999,16 @@ mod tests {
                 "without every module merged",
             ),
             (
+                // As a run that ends owing sizing's first pass its restart prints it.
+                serde_json::json!({"step": "incomplete", "complete_except": [
+                    {"subtask": "sizing-000001", "role": "sizing", "restartable": true},
+                    {"subtask": "arm-000001", "role": "structure", "restartable": false},
+                    {"subtask": "arm-\u{202E}\n000002", "role": "structure", "restartable": true},
+                ]}),
+                1,
+                "A person may restart sizing-000001, arm- 000002, and then resume the run.",
+            ),
+            (
                 serde_json::json!({"step": "new\u{202E}\nstep"}),
                 1,
                 "calls new step",
@@ -2915,6 +3020,17 @@ mod tests {
             assert!(!said.contains("did not go on"), "{end}: {said}");
             assert!(!said.contains("no reason"), "{end}: {said}");
             assert!(!crate::commands::names_a_command(&said), "{said}");
+        }
+        // Where none can be restarted, no restart is offered.
+        for none in [
+            serde_json::json!([]),
+            serde_json::json!([{"subtask": "arm-000001", "restartable": false}]),
+            serde_json::json!("arm-000001"),
+        ] {
+            let end = serde_json::json!({"step": "incomplete", "complete_except": none});
+            let said = said_of("no-restart", &printed(end), 1);
+            assert!(said.contains("without every module merged"), "{said}");
+            assert!(!said.contains("may restart"), "{said}");
         }
         // A run that wrote no end and no refusal is still said not to have gone on.
         let said = said_of("no-end", "{\nnot an object\n", 1);

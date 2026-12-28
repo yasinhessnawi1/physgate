@@ -5,7 +5,9 @@ use crate::engine::redact_as;
 
 /// Whether `c` shows as itself: not a control or a format character (a joiner, a soft hyphen, a
 /// mark that turns text), not a line or paragraph separator, not any space but the plain one, and
-/// not a code point with no character. The rule the server holds an operator's name to.
+/// not a code point with no character. The server holds an operator's name to the same kind of
+/// rule by its own Python's table, which can be older: a character newer than that table shows
+/// here and is still refused there.
 pub fn prints(c: char) -> bool {
     // The language's own table of what prints, asked through its escape: a character that shows
     // is written as itself, and one that does not as a code. After another character, so an
@@ -61,7 +63,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_character_shows_or_does_not_as_the_server_s_own_rule_says() {
+    fn a_character_that_does_not_show_is_told_from_one_that_does() {
         for shows in [
             'a', 'Å', 'é', '\u{301}', ' ', '-', '\'', '"', '\\', '你', 'ی', '😀',
         ] {

@@ -215,8 +215,9 @@ fn operator_url(text: &str, url: &Url) -> Result<OperatorUrl, String> {
 }
 
 /// A person's name for decisions: what the server takes (`--operator`), checked here first so
-/// the app can say what is wrong. Trimmed; 1 to 64 characters, every one printable by the
-/// server's own rule, or the server would refuse to start under it.
+/// the app can say what is wrong. Trimmed; 1 to 64 characters, every one that shows, or
+/// the server would refuse to start under it. The two tables of characters can differ in the
+/// newest ones ([`crate::printable::prints`]); such a name is still refused by the server.
 pub fn valid_operator(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 64 {
