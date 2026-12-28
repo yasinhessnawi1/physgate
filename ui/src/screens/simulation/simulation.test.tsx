@@ -702,6 +702,44 @@ describe("the picker", () => {
     expect(picker(host)?.querySelectorAll(".pg-sim-attempt")).toHaveLength(3);
   });
 
+  it("always names the try shown and where it stands, with no switch to press", async () => {
+    const host = await mount();
+    const line = () => text(host.querySelector(".pg-sim-shown-try"));
+    expect(line()).toBe("Try 3 Merged");
+    serve({
+      [`${BASE}/series`]: [
+        200,
+        { tolerance: "0.005", attempts: [attempt(S1, 1, { rejected: true })] },
+      ],
+    });
+    document.body.innerHTML = "";
+    act(() => {
+      root?.unmount();
+    });
+    const alone = await mount();
+    expect(text(alone.querySelector(".pg-sim-shown-try"))).toBe("Try 1 Not merged");
+    expect(alone.querySelector(".pg-sim-tries-switch")).toBeNull();
+  });
+
+  it("says that a module was replaced beside its button and its simulation", async () => {
+    const restarted = JSON.stringify({
+      seq: 4,
+      ts: "2026-11-06T10:00:03Z",
+      kind: "subtask_restarted",
+      subtask_id: S1,
+      successor: "s1-b",
+      number: 1,
+      by: "kari",
+      superseded: [],
+    });
+    serve({ [`${BASE}/events`]: [200, `${EVENTS}\n${restarted}`] });
+    const host = await mount(`subtask=${S1}&attempt=3`);
+    expect(text(host.querySelector(".pg-sim-shown-try"))).toContain("replaced");
+    const tasks = [...host.querySelectorAll(".pg-sim-task")].map((a) => text(a));
+    expect(tasks[0]).toContain("replaced");
+    expect(tasks[1]).not.toContain("replaced");
+  });
+
   it("groups the simulations by the role's own group, and lists a record it could not show by its sentence", async () => {
     const host = await mount();
     const groups = [...host.querySelectorAll(".pg-sim-select optgroup")].map((g) =>
@@ -1040,6 +1078,15 @@ describe("what was read off a record, and what the gate said", () => {
     );
     expect(text(rows[0])).toContain("0.5534885189031078rad");
     expect(text(rows[1])).toContain("Largest magnitude of position");
+  });
+
+  it("gives a value as the try declared it, and never as one the design graph holds", async () => {
+    const host = await mount(`subtask=${S1}&attempt=2`);
+    const table = host.querySelector(
+      'table[aria-label="What was read off a record, and what the gate said"]',
+    );
+    expect(text(table?.querySelector("thead"))).toContain("Declared by this try");
+    expect(text(host)).not.toContain("In the design graph");
   });
 
   it("shows a gate record that names the quantity with its glyph, and none for a quantity none names", async () => {

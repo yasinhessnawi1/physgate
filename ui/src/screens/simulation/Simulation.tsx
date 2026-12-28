@@ -18,7 +18,7 @@ import "./simulation.css";
 
 import { useEffect, useState } from "react";
 
-import { runEvent } from "../../api/events";
+import { type RunEvent, runEvent, successors } from "../../api/events";
 import {
   type AttemptRecord,
   attemptRecords,
@@ -29,6 +29,7 @@ import {
   seriesRoute,
 } from "../../api/series";
 import type { RunConfig } from "../../api/records";
+import type { RunStatus } from "../../api/run";
 import { Segmented } from "../../design/components/actions/Segmented";
 import { sourceAttribute } from "../../design/components/data/source";
 import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
@@ -39,7 +40,7 @@ import { subtaskNames } from "../common/rows";
 import { RunSwitcher } from "../common/RunSwitcher";
 import { phaseOfResult, runKey, runSource, useChosenRun } from "../common/runs";
 import { BoundTable, rowAnchor } from "./BoundTable";
-import { areasOf, chooseView, groupsOf } from "./model";
+import { areasOf, chooseView, groupsOf, waitOf } from "./model";
 import { RecordView } from "./RecordView";
 import { AttemptExtras, ScenarioPicker } from "./ScenarioPicker";
 import { TOOL_VIEWS, type ToolViewDef } from "./toolViews";
@@ -120,6 +121,8 @@ function Body({
   config,
   going,
   names,
+  events,
+  status,
   query,
   toolViews,
 }: {
@@ -129,6 +132,9 @@ function Body({
   readonly config: RunConfig;
   readonly going: boolean;
   readonly names: ReadonlyMap<string, string>;
+  /** The run's log and where it stands; none and ``null`` where they were not read. */
+  readonly events: readonly RunEvent[];
+  readonly status: RunStatus | null;
   readonly query: URLSearchParams;
   readonly toolViews: readonly ToolViewDef[];
 }) {
@@ -178,6 +184,8 @@ function Body({
           onRecordsAgain={records.again}
           names={names}
           going={going}
+          wait={waitOf(attempt.subtaskId, events, status)}
+          replaced={new Set(successors(events).keys())}
         />
       )}
       <div className="pg-sim-main">
@@ -229,7 +237,7 @@ function Body({
             checks={checks}
             tolerance={listing.tolerance}
             run={run}
-            graphSource={runSource(config)}
+            source={runSource(config)}
             titles={titles}
             notSealed={notSealed}
           />
@@ -304,8 +312,8 @@ export function SimulationScreen({
       showAll={chosen.showAll}
     />
   );
-  const names =
-    events.result?.ok === true ? subtaskNames(events.result.value) : new Map<string, string>();
+  const log = events.result?.ok === true ? events.result.value : [];
+  const names = subtaskNames(log);
   let body;
   if (config === null || listing.result === null)
     body = <LoadingState reading={SERIES_COPY.readingRun} />;
@@ -351,6 +359,8 @@ export function SimulationScreen({
           config={config.value}
           going={going}
           names={names}
+          events={log}
+          status={status?.ok === true ? status.value : null}
           query={query}
           toolViews={toolViews}
         />

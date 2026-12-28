@@ -1,8 +1,9 @@
 /**
  * Choosing what the screen shows: a tab per design area that recorded a simulation, the area's
  * design task where it has several, and one simulation of it from a list grouped by the role's
- * own groups, with the previous and the next one beside it. Only the attempt that was merged is
- * offered at first; earlier tries are one switch away, and always shown while the run is going. Every choice is an address, so a link
+ * own groups, with the previous and the next one beside it. The try shown is always named, with
+ * where it stands. Only the attempt that was merged is offered at first; earlier tries are one
+ * switch away, and always shown while the run is going. Every choice is an address, so a link
  * opens the same chart.
  */
 import { useId, useState } from "react";
@@ -30,14 +31,25 @@ import {
   unreadWords,
 } from "../../words/series";
 import { recordAddress } from "../common/addresses";
-import { type Area, areaOf, attemptTag, groupsOf, openingAttempt, openingSubtask } from "./model";
+import {
+  type Area,
+  areaOf,
+  attemptTag,
+  groupsOf,
+  openingAttempt,
+  openingSubtask,
+  type Wait,
+} from "./model";
 import { withoutAbsolutePaths } from "./paths";
 import { Tag } from "./Tag";
 
 const TAG_ICONS = {
   merged: "git-pull-request-arrow",
   "refused-before-gate": "ban",
+  "merged-earlier": "minus",
   "not-merged": "minus",
+  "set-aside": "clock",
+  "waiting-limit": "clock",
   "in-progress": "clock",
 } as const;
 
@@ -100,11 +112,13 @@ function Tasks({
   chosen,
   run,
   names,
+  replaced,
 }: {
   readonly area: Area;
   readonly chosen: ListedAttempt;
   readonly run: string;
   readonly names: ReadonlyMap<string, string>;
+  readonly replaced: ReadonlySet<string>;
 }) {
   if (area.subtasks.length < 2) return null;
   return (
@@ -121,6 +135,7 @@ function Tasks({
             href={recordAddress(run, subtaskId, opening?.attempt ?? 1, null)}
           >
             {names.get(subtaskId) ?? SERIES_COPY.task}
+            {replaced.has(subtaskId) && ` · ${SERIES_COPY.replacedTask}`}
           </a>
         );
       })}
@@ -134,17 +149,19 @@ function Tries({
   chosen,
   run,
   going,
+  wait,
 }: {
   readonly attempts: readonly ListedAttempt[];
   readonly chosen: ListedAttempt;
   readonly run: string;
   readonly going: boolean;
+  readonly wait: Wait | null;
 }) {
   return (
     <ul className="pg-sim-attempts" aria-label={SERIES_COPY.tries}>
       {attempts.map((attempt) => {
         const on = attempt.attempt === chosen.attempt;
-        const tag = attemptTag(attempt, attempts, going);
+        const tag = attemptTag(attempt, attempts, going, wait);
         return (
           <li key={attempt.attempt}>
             <a
@@ -337,6 +354,8 @@ export function ScenarioPicker({
   onRecordsAgain,
   names,
   going,
+  wait,
+  replaced,
 }: {
   readonly listing: SeriesListing;
   readonly areas: readonly Area[];
@@ -350,6 +369,10 @@ export function ScenarioPicker({
   readonly onRecordsAgain: () => void;
   readonly names: ReadonlyMap<string, string>;
   readonly going: boolean;
+  /** What the chosen task waits for, where it is neither worked on nor over. */
+  readonly wait: Wait | null;
+  /** The tasks another took the place of when their module was started again. */
+  readonly replaced: ReadonlySet<string>;
 }) {
   const area = areaOf(areas, chosen.subtaskId);
   const attempts = area?.subtasks.find((s) => s.subtaskId === chosen.subtaskId)?.attempts ?? [
@@ -357,12 +380,24 @@ export function ScenarioPicker({
   ];
   const earlier = openingAttempt(attempts)?.attempt !== chosen.attempt;
   const [tries, setTries] = useState(earlier);
+  const tag = attemptTag(chosen, attempts, going, wait);
   const unread = listing.attempts.filter((a): a is Unread => a.kind === "unread");
   return (
     <div className="pg-sim-picker">
       <AreaTabs areas={areas} current={area} run={run} />
       <nav className="pg-sim-pick" aria-label={SERIES_COPY.title}>
-        {area !== undefined && <Tasks area={area} chosen={chosen} run={run} names={names} />}
+        {area !== undefined && (
+          <Tasks area={area} chosen={chosen} run={run} names={names} replaced={replaced} />
+        )}
+        <p className="pg-sim-shown-try">
+          <span>Try {chosen.attempt}</span>{" "}
+          <Tag icon={TAG_ICONS[tag]} kind={tag}>
+            {ATTEMPT_TAG_WORDS[tag]}
+          </Tag>
+          {replaced.has(chosen.subtaskId) && (
+            <span className="pg-muted"> · {SERIES_COPY.replacedModule}</span>
+          )}
+        </p>
         {chosen.records.length === 0 ? (
           <p className="pg-panel-empty">{SERIES_COPY.noSealed}</p>
         ) : records === null ? (
@@ -391,7 +426,7 @@ export function ScenarioPicker({
         )}
         {/* While the run is going, its tries and their counts so far are always shown. */}
         {((tries && attempts.length > 1) || going) && (
-          <Tries attempts={attempts} chosen={chosen} run={run} going={going} />
+          <Tries attempts={attempts} chosen={chosen} run={run} going={going} wait={wait} />
         )}
         {unread.map((entry, i) => (
           <p key={`unread-${String(i)}`} className="pg-sim-unread">

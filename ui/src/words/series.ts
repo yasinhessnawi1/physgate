@@ -165,12 +165,25 @@ export function gateWords(state: string): string {
 }
 
 /** An attempt's neutral tag in the rail, each from a line of the run's log. */
-export type AttemptTag = "merged" | "refused-before-gate" | "not-merged" | "in-progress";
+export type AttemptTag =
+  | "merged"
+  /** Merged, and a later try of the same module merged after it. */
+  | "merged-earlier"
+  | "refused-before-gate"
+  | "not-merged"
+  /** Put up for a decision that has not been taken. */
+  | "set-aside"
+  /** Stopped on the account's usage limit; the try goes on after the reset. */
+  | "waiting-limit"
+  | "in-progress";
 
 export const ATTEMPT_TAG_WORDS: Readonly<Record<AttemptTag, string>> = {
   merged: "Merged",
+  "merged-earlier": "Merged, then replaced by a later try",
   "refused-before-gate": "Refused before the gate",
   "not-merged": "Not merged",
+  "set-aside": "Set aside for a decision",
+  "waiting-limit": "Waiting for the usage limit to reset",
   "in-progress": "In progress",
 };
 
@@ -299,6 +312,9 @@ export const SERIES_COPY = {
   recordedSeries: "Recorded series",
   views: "Views of this record",
   showRow: "Show its row",
+  declared: "Declared by this try",
+  replacedModule: "replaced: this module was started again",
+  replacedTask: "replaced",
   openGraph: "Open in the design graph",
   openGateChecks: "See the gate checks",
   unreadAttempt: "An attempt could not be read",
