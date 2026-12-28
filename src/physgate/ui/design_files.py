@@ -978,6 +978,9 @@ def _word(found: object, head: str) -> str:
 def _netlist(data: bytes) -> dict[str, Any]:
     """The netlist as a connection table: each net with the pins it joins.
 
+    A long one is cut at the caps, so how many pins each net and the whole file join is counted
+    beside what is sent.
+
     Raises:
         _NotReadError: the file is not a netlist as the helper exports one.
     """
@@ -987,10 +990,12 @@ def _netlist(data: bytes) -> dict[str, Any]:
         raise _NotReadError(msg)
     design = next(iter(_lists(whole, "design")), [])
     nets: list[dict[str, Any]] = []
-    connections = total = 0
+    connections = pins = total = 0
     for nets_list in _lists(whole, "nets"):
         for net in _lists(nets_list, "net"):
             total += 1
+            nodes = _lists(net, "node")
+            pins += len(nodes)
             if len(nets) >= MAX_NETS:
                 continue
             joined = [
@@ -1000,11 +1005,16 @@ def _netlist(data: bytes) -> dict[str, Any]:
                     "function": _word(node, "pinfunction"),
                     "type": _word(node, "pintype"),
                 }
-                for node in _lists(net, "node")[: max(0, MAX_CONNECTIONS - connections)]
+                for node in nodes[: max(0, MAX_CONNECTIONS - connections)]
             ]
             connections += len(joined)
             nets.append(
-                {"name": _word(net, "name"), "code": _word(net, "code"), "connections": joined}
+                {
+                    "name": _word(net, "name"),
+                    "code": _word(net, "code"),
+                    "connections": joined,
+                    "connections_total": len(nodes),
+                }
             )
     components = sum(len(_lists(one, "comp")) for one in _lists(whole, "components"))
     date = _word(design, "date")
@@ -1015,6 +1025,7 @@ def _netlist(data: bytes) -> dict[str, Any]:
         "date_is_fixed": date == FIXED_DATE,
         "components": components,
         "nets_total": total,
+        "connections_total": pins,
         "nets": nets,
     }
 
@@ -1782,7 +1793,11 @@ class _Planned:
 
 
 def _planned(context: Context, run_dir: Path) -> list[_Planned]:
-    """The run's modules in the plan's order, from its log; a run with no log has none."""
+    """The run's modules in the plan's order, from its log; a run with no log has none.
+
+    A subtask a restart replaced before it merged is not one: the subtask that took its place has
+    its folder and stands at its place in the plan. One that merged is kept, with its merge.
+    """
     try:
         path = context.allowlist.resolve(run_dir / EVENTS)
     except PathRefusedError as exc:
@@ -1793,6 +1808,7 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
     merges: dict[str, dict[str, Any]] = {}
     lines: list[tuple[str, str, str | None, str | None, str | None]] = []
     events = read_events(path)
+    successors: dict[str, str] = {}
     # Each plan line where it stands, a restart's successors at the restart's line.
     plans_at: dict[int, list[SubtaskPlanned]] = {}
     for one in planned_subtasks(events):
@@ -1804,10 +1820,23 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
                 lines.append(
                     (line.kind, line.subtask_id, line.assigned_role, line.module_dir, None)
                 )
+            if isinstance(event, SubtaskRestarted):
+                successors[event.subtask_id] = event.successor
+                successors.update({one.subtask_id: one.successor for one in event.superseded})
         elif isinstance(event, Merged):
             merges[event.subtask_id] = {"attempt": event.attempt, "commit": event.merge_commit}
             lines.append((event.kind, event.subtask_id, None, None, event.merge_commit))
     firmware = firmware_record.firmware_merges(lines)
+    # Each at the place of the subtask it replaced, however often a module was started again.
+    order: list[str] = []
+    placed: set[str] = set()
+    for first in planned:
+        one: str | None = first
+        while one is not None and one in planned and one not in placed:
+            placed.add(one)
+            if one in merges or successors.get(one) not in planned:
+                order.append(one)
+            one = successors.get(one)
     return [
         _Planned(
             subtask,
@@ -1816,7 +1845,7 @@ def _planned(context: Context, run_dir: Path) -> list[_Planned]:
             merges.get(subtask),
             firmware.get(module_dir) if firmware_record.is_firmware(role) else None,
         )
-        for subtask, (role, module_dir) in planned.items()
+        for subtask, (role, module_dir) in ((name, planned[name]) for name in order)
         if _plain_directory(module_dir)
     ]
 

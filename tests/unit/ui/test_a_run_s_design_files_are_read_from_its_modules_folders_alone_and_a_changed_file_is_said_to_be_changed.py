@@ -52,7 +52,12 @@ from ui_design_files_rig import (
 from ui_rig import RECORDER, Live, context_over, evaluation_rig, fake_ui, serving, write_run
 
 from physgate.build.schematics import record as written
-from physgate.orchestrator.events import SubtaskPlanned, read_events
+from physgate.orchestrator.events import (
+    SubtaskPlanned,
+    SubtaskRestarted,
+    SupersededPass,
+    read_events,
+)
 from physgate.orchestrator.merge import RunGit
 from physgate.ui import design_files
 from physgate.ui.routes import PARAMETERS
@@ -163,6 +168,78 @@ def test_a_planned_module_that_holds_no_design_file_is_not_listed_and_answers_no
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}")[0] == 404
     assert _get(live, f"{BASE}/no-such-module")[0] == 404
     assert _get(live, f"{BASE}/{modules[WIRING].subtask}/schematic")[0] == 404
+
+
+def _restarted(run_dir: Path, old: str, new: str, superseded: tuple[SupersededPass, ...]) -> None:
+    """Write the line of a person's restart of ``old`` at the end of the run's log."""
+    log = run_dir / "events.jsonl"
+    last = read_events(log)[-1]
+    note = "with a wider bracket"
+    line = SubtaskRestarted(
+        seq=last.seq + 1,
+        ts=last.ts,
+        run_id=last.run_id,
+        gate_mode=last.gate_mode,
+        subtask_id=old,
+        successor=new,
+        spec_path=f"specs/{new}.md",
+        spec_sha256="a" * 64,
+        number=1,
+        by="kari",
+        os_user="kari",
+        note=note,
+        note_sha256=hashlib.sha256(note.encode()).hexdigest(),
+        parent="b" * 40,
+        commit="c" * 40,
+        superseded=superseded,
+        holds_closed=(),
+        integration_reset=False,
+        proposal_sha256="d" * 64,
+    )
+    with log.open("a", encoding="utf-8") as out:
+        out.write(line.model_dump_json() + "\n")
+
+
+def _unmerged(run_dir: Path, *subtasks: str) -> None:
+    """Take the merge lines of ``subtasks`` out of the log, as of modules that never merged."""
+    log = run_dir / "events.jsonl"
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    first = events[0]["seq"]
+    left = [e for e in events if e["kind"] != "merged" or e["subtask_id"] not in subtasks]
+    kept = [json.dumps({**e, "seq": first + n}) + "\n" for n, e in enumerate(left)]
+    log.write_text("".join(kept), encoding="utf-8")
+
+
+def test_a_module_started_again_is_listed_once_as_the_subtask_that_took_its_place(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    old, other = modules[BRACKET].subtask, modules[WIRING].subtask
+    _unmerged(run_dir, old, other)
+    taken = SupersededPass(
+        subtask_id=other, successor="other-2", spec_path="specs/other-2.md", spec_sha256="e" * 64
+    )
+    _restarted(run_dir, old, "again-2", (taken,))
+    rows = _json(live, BASE)["modules"]
+    # Each at its predecessor's place in the plan, over the same folder.
+    assert [(row["subtask"], row["module_dir"]) for row in rows] == [
+        ("again-2", modules[BRACKET].module_dir),
+        ("other-2", modules[WIRING].module_dir),
+    ]
+    assert _get(live, f"{BASE}/{old}")[0] == 404
+    assert _json(live, f"{BASE}/again-2")["parts"]
+    # Started again a second time, it is still one module at the same place.
+    _restarted(run_dir, "again-2", "again-3", ())
+    assert [row["subtask"] for row in _json(live, BASE)["modules"]] == ["again-3", "other-2"]
+
+
+def test_a_replaced_subtask_that_merged_is_still_listed_with_its_merge(
+    run_dir: Path, modules: dict[str, Planted], live: Live
+) -> None:
+    old = modules[BRACKET].subtask
+    _restarted(run_dir, old, "again-2", ())
+    rows = {row["subtask"]: row["merge"] for row in _json(live, BASE)["modules"]}
+    assert rows[old] is not None
+    assert rows["again-2"] is None
 
 
 def test_a_part_is_its_result_record_every_quantity_with_its_unit_as_recorded(
@@ -443,6 +520,19 @@ def test_the_netlist_is_a_connection_table_of_the_file_s_own_nets(
     assert first == {"reference": "C1", "pin": "1", "function": "", "type": "passive"}
 
 
+def test_a_netlist_cut_at_its_cap_says_how_many_pins_each_net_and_the_whole_file_join(
+    modules: dict[str, Planted], live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(design_files, "MAX_CONNECTIONS", 4)
+    monkeypatch.setattr(design_files, "MAX_NETS", 2)
+    (circuit,) = _module(live, modules[WIRING])["circuits"]
+    netlist = circuit["netlist"]
+    told = [(n["name"], len(n["connections"]), n["connections_total"]) for n in netlist["nets"]]
+    assert told == [("/5V", 3, 3), ("/GND", 1, 3)]
+    # The two pins of the net past the cap are counted too.
+    assert (netlist["connections_total"], netlist["nets_total"]) == (8, 3)
+
+
 @pytest.mark.parametrize(
     ("body", "said"),
     [
@@ -484,6 +574,7 @@ def test_a_netlist_is_read_as_text_whatever_it_holds_and_nothing_in_it_runs(
             "name": "<script>x</script>",
             "code": "1",
             "connections": [{"reference": "R1", "pin": "1", "function": "", "type": ""}],
+            "connections_total": 1,
         }
     ]
 

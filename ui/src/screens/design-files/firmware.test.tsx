@@ -336,4 +336,14 @@ describe("the Design files screen over a firmware module", () => {
     const names = [...(panel?.querySelectorAll("tbody th") ?? [])].map((th) => text(th));
     expect(names).toEqual(["(no name)", "twice", "twice"]);
   });
+
+  it("with no record read, says what is read as one, and not that the module holds none", async () => {
+    const none = copy(SERVED);
+    none.firmware.simulations = [];
+    answer = none;
+    const host = await mount();
+    expect(text(host)).toContain("No file here was read as a simulation record");
+    expect(text(host)).toContain("elf_sha256");
+    expect(text(host)).not.toContain("The module holds no simulation record");
+  });
 });

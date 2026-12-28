@@ -351,15 +351,19 @@ describe("the Design files screen", () => {
     );
   });
 
-  it("says at the module's head that nothing shown is checked by the harness", async () => {
+  it("says at the module's head that the page shows records, and where the gate's judgements are", async () => {
     const host = await mount();
     const article = host.querySelector('article[aria-label="Module bracket"]');
     expect(text(article?.querySelector(".pg-design-head") ?? null)).toContain(
-      "Not checked by the harness",
+      "As the module recorded it",
     );
     const said = article?.querySelector('[data-as-recorded="yes"]') ?? null;
     expect(text(said)).toContain("as the module recorded it");
-    expect(text(said)).toContain("the gate leaves the magnitudes unchecked");
+    // The gate does hold some values to a range, so the page never says that it held none.
+    expect(text(said)).not.toContain("leaves the magnitudes unchecked");
+    expect(text(said)).not.toContain("checked none of it");
+    expect(text(said)).toContain("Most values here have no sourced range yet");
+    expect(text(said)).toContain("Gate checks shows which ones the gate judged");
     expect(said?.querySelector("a")?.getAttribute("href")).toBe(
       "#/orchestration/gate-checks?run=0%2Frun-7",
     );
@@ -534,6 +538,49 @@ describe("the Design files screen", () => {
     expect(rules?.querySelectorAll(".pg-design-list li").length).toBe(4);
     // A report with no finding is not drawn as a pass: the screen judges nothing.
     expect(rules?.querySelectorAll(".pg-verdict").length).toBe(0);
+  });
+
+  /** The wiring's answer with its rules check or its netlist changed as ``change`` says. */
+  const changed = (which: "rules_check" | "netlist", change: Record<string, unknown>) => {
+    const answer = copy(wiring) as unknown as { circuits: Record<string, object>[] };
+    const [first] = answer.circuits;
+    if (first === undefined) throw new Error("the served wiring holds a circuit");
+    first[which] = { ...first[which], ...change };
+    return answer;
+  };
+
+  it("says how many findings of a long report are shown, and never none beside an error", async () => {
+    serve({ wiring: changed("rules_check", { total: 1001, errors: 1 }) });
+    const rules = section(await mount(onWiring), "Rules check");
+    expect(text(rules)).toContain("Errors1");
+    expect(text(rules)).not.toContain("The report lists no error and no warning.");
+    expect(text(rules)).toContain("0 of the report's 1001 findings and exclusions are listed here");
+  });
+
+  it("says how many pin connections of a long netlist are shown, and names a net with none", async () => {
+    const nets = [
+      {
+        name: "/5V",
+        code: "1",
+        connections: [{ reference: "J1", pin: "1", function: "", type: "passive" }],
+        connections_total: 100,
+      },
+      { name: "/GND", code: "2", connections: [], connections_total: 3 },
+    ];
+    serve({ wiring: changed("netlist", { nets, nets_total: 2, connections_total: 103 }) });
+    const list = section(await mount(onWiring), "Netlist");
+    expect(text(list)).toContain("The first 1 of 103 pin connections are shown.");
+    expect(text(list?.querySelector('tr[data-net="/GND"]') ?? null)).toContain(
+      "its 3 pins are not listed here",
+    );
+  });
+
+  it("a server that sent no count of pins claims none, and still names a net with no pin", async () => {
+    const nets = [{ name: "/GND", code: "2", connections: [] }];
+    serve({ wiring: changed("netlist", { nets, nets_total: 1 }) });
+    const list = section(await mount(onWiring), "Netlist");
+    expect(text(list)).not.toContain("pin connections are shown");
+    expect(text(list?.querySelector('tr[data-net="/GND"]') ?? null)).toContain("no pin listed");
   });
 
   it("shows the netlist as a connection table and the parts list as recorded", async () => {
