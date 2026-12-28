@@ -126,7 +126,7 @@ test("a writing entry opens its confirmation, and Escape closes the dialog, then
   expect(await cspViolations(page)).toEqual([]);
 });
 
-test("notifications list every open item across the runs, a sentence first, and an unreadable run's refusal", async ({
+test("notifications list every item that waits for a person across the runs, a sentence first, and an unreadable run's refusal", async ({
   page,
 }) => {
   const seen = await watch(page);
@@ -134,13 +134,27 @@ test("notifications list every open item across the runs, a sentence first, and 
     runs: { root: number; name: string; error?: string }[];
   };
   let open = 0;
+  let left = 0;
   for (const run of runs.runs.filter((r) => r.error === undefined)) {
     const listing = (await (
       await page.request.get(`/api/runs/${String(run.root)}/${run.name}/queue`)
-    ).json()) as { open: unknown[] };
-    open += listing.open.length;
+    ).json()) as { open: { item_id: string; source: string }[] };
+    const status = (await (
+      await page.request.get(`/api/runs/${String(run.root)}/${run.name}/status`)
+    ).json()) as { acts: boolean; next_step: { kind: string }; superseded: object };
+    // A run that has ended and only records decisions waits for no one, but for what is put up
+    // after an end; nor does an item another decision took the place of.
+    const over = !status.acts && status.next_step.kind === "done";
+    const waits = listing.open.filter(
+      (item) =>
+        !(item.item_id in status.superseded) &&
+        (!over || ["drawing_release", "bom_line"].includes(item.source)),
+    );
+    open += waits.length;
+    left += listing.open.length - waits.length;
   }
   expect(open).toBeGreaterThan(0);
+  expect(left).toBeGreaterThan(0);
   await page.goto("/#/home/run-records?run=0/run-clean");
   await settle(page);
   await page.getByRole("button", { name: "Notifications" }).click();

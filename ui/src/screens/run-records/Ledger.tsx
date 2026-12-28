@@ -71,6 +71,40 @@ function Stage({
   }
 }
 
+/**
+ * One stage of a row: the latest try's result, or the accepted try's where that is what the record
+ * holds, named by its number; and below it the result of a later try that was refused.
+ */
+function RowStage({
+  row,
+  mode,
+  gate,
+}: {
+  readonly row: SubtaskRow;
+  readonly mode: GateMode;
+  readonly gate: boolean;
+}) {
+  const refused = row.refused;
+  return (
+    <>
+      <Stage result={gate ? row.gate : row.review} mode={mode} gate={gate} />
+      {row.resultsOf !== null && (
+        <span className="pg-ledger-sub"> at try {String(row.resultsOf)}</span>
+      )}
+      {refused !== null && (
+        <div>
+          <Stage result={gate ? refused.gate : refused.review} mode={mode} gate={gate} />
+          <span className="pg-ledger-sub">
+            {refused.attempt === null
+              ? " at the follow-up, not accepted"
+              : ` at try ${String(refused.attempt)}, not accepted`}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Standing({ row, run }: { readonly row: SubtaskRow; readonly run: string }) {
   const words = stateWords(row.state);
   const state = row.state;
@@ -110,9 +144,30 @@ function History({ row, mode }: { readonly row: SubtaskRow; readonly mode: GateM
           {row.history.map(({ position, line }) => (
             <tr key={position}>
               <td className="pg-count">{position}</td>
-              <td className="pg-count">{line.attempts}</td>
-              <td>{recorded(mode, line.gate, true)}</td>
-              <td>{recorded(mode, line.review, false)}</td>
+              <td className="pg-count">
+                {line.attempts}
+                {line.id !== row.id && (
+                  <span className="pg-ledger-sub"> before it was started again</span>
+                )}
+              </td>
+              <td>
+                {recorded(mode, line.gate, true)}
+                {line.followUpGate != null && (
+                  <div>
+                    {recorded(mode, line.followUpGate, true)}
+                    <span className="pg-ledger-sub"> at the follow-up</span>
+                  </div>
+                )}
+              </td>
+              <td>
+                {recorded(mode, line.review, false)}
+                {line.followUpReview != null && (
+                  <div>
+                    {recorded(mode, line.followUpReview, false)}
+                    <span className="pg-ledger-sub"> at the follow-up</span>
+                  </div>
+                )}
+              </td>
               <td>
                 {line.mergeCommit === null ? (
                   <span className="pg-muted">none</span>
@@ -157,7 +212,8 @@ export function LedgerTable({
     <>
       <p className="pg-panel-note">
         One row per <Term term="design-task">design task</Term>, in the order the run planned them.
-        Gate and review are the latest <Term term="try">try</Term>'s.
+        Gate and review are the latest <Term term="try">try</Term>'s, unless a try is named beside
+        them.
       </p>
       <details className="pg-details">
         <summary>Details</summary>
@@ -191,6 +247,8 @@ export function LedgerTable({
                         <span>{label}</span>
                         <span className="pg-ledger-sub">
                           Design task {row.position} of {row.of}
+                          {row.restarts > 0 &&
+                            ` · started again ${row.restarts === 1 ? "once" : `${String(row.restarts)} times`}`}
                         </span>
                       </span>
                     </td>
@@ -199,10 +257,10 @@ export function LedgerTable({
                     </td>
                     <td className="pg-count">{attemptsWords(row)}</td>
                     <td>
-                      <Stage result={row.gate} mode={mode} gate />
+                      <RowStage row={row} mode={mode} gate />
                     </td>
                     <td>
-                      <Stage result={row.review} mode={mode} gate={false} />
+                      <RowStage row={row} mode={mode} gate={false} />
                     </td>
                     <td>
                       <Button

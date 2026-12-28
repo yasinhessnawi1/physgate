@@ -69,11 +69,17 @@ export function roleWords(role: string): string {
 export const MODULE_STATE: Readonly<Record<ModuleState, { word: string; tone: Tone }>> = {
   merged: { word: "Done", tone: "pass" },
   rejected: { word: "Rejected by a person, not delivered", tone: "fail" },
+  "merged-unapproved": { word: "In the design, not approved by a reviewer", tone: "warn" },
+  "rejected-by-rule": { word: "Rejected by a fixed rule, not delivered", tone: "fail" },
   "set-aside": { word: "Waiting for a person", tone: "warn" },
   running: { word: "Working", tone: "live" },
   tried: { word: "Not merged", tone: "fail" },
   "not-started": { word: "Not started", tone: "quiet" },
   "built-not-declared": { word: "Built, not declared complete", tone: "warn" },
+  "unapproved-not-declared": {
+    word: "Not approved by a reviewer, not declared complete",
+    tone: "warn",
+  },
 };
 
 /** A span of time as hours and minutes ("8 h 30 min"), or minutes alone under an hour. */

@@ -283,10 +283,14 @@ export interface Netlist extends ExportState {
     readonly dateIsFixed: boolean;
     readonly components: number;
     readonly netsTotal: number;
+    /** How many pins the whole netlist joins; ``null`` from a server that did not count them. */
+    readonly connectionsTotal: number | null;
     readonly nets: readonly {
       readonly name: string;
       readonly code: string;
       readonly connections: readonly Connection[];
+      /** How many pins the net joins, sent or not; ``null`` where the server did not say. */
+      readonly connectionsTotal: number | null;
     }[];
   } | null;
 }
@@ -550,6 +554,11 @@ function picture(raw: unknown): Picture {
   };
 }
 
+/** A count an older server does not send: ``null`` where it is not there, never a zero. */
+function optionalCount(value: unknown, what: string): number | null {
+  return value === undefined || value === null ? null : count(value, what);
+}
+
 function finding(raw: unknown): Finding {
   const found = object(raw, "a finding of the rules check");
   return {
@@ -610,11 +619,13 @@ function netlist(raw: unknown): Netlist {
       dateIsFixed: flag(found.date_is_fixed, "whether the netlist's date is the fixed one"),
       components: count(found.components, "how many components the netlist holds"),
       netsTotal: count(found.nets_total, "how many nets the netlist holds"),
+      connectionsTotal: optionalCount(found.connections_total, "how many pins it joins"),
       nets: list(found.nets, "the netlist's nets").map((one) => {
         const net = object(one, "a net");
         return {
           name: text(net.name, "a net's name"),
           code: text(net.code, "a net's code"),
+          connectionsTotal: optionalCount(net.connections_total, "how many pins a net joins"),
           connections: list(net.connections, "a net's connections").map((joined) => {
             const pin = object(joined, "a connection");
             return {

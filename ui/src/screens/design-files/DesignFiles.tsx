@@ -553,6 +553,7 @@ function RulesCheck({
         <FileLine row={row} />
       </Panel>
     );
+  const listed = read.findings.length + read.exclusions.length;
   return (
     <Panel title={COPY.rulesTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
       <Facts
@@ -566,8 +567,12 @@ function RulesCheck({
         ]}
       />
       <h4 className="pg-design-subtitle">{COPY.findingsTitle}</h4>
+      {listed < read.total && (
+        <p className="pg-panel-note">{COPY.findingsCut(listed, read.total)}</p>
+      )}
       {read.findings.length === 0 ? (
-        <p className="pg-panel-empty">{COPY.noFindings}</p>
+        // Said only of a report that counts none, never of a list the server cut before them.
+        read.errors + read.warnings === 0 && <p className="pg-panel-empty">{COPY.noFindings}</p>
       ) : (
         <div className="pg-design-scroll">
           <table className="pg-design-table" aria-label={COPY.findingsTitle}>
@@ -646,6 +651,7 @@ function NetlistPanel({
         <FileLine row={row} />
       </Panel>
     );
+  const shown = read.nets.reduce((sum, net) => sum + net.connections.length, 0);
   return (
     <Panel title={COPY.netlistTitle} aside={<State icon="minus">{COPY.asRecorded}</State>}>
       <p className="pg-design-line">{COPY.netlistCounts(read.netsTotal, read.components)}.</p>
@@ -661,8 +667,23 @@ function NetlistPanel({
             </tr>
           </thead>
           <tbody>
-            {read.nets.flatMap((net) =>
-              net.connections.map((joined, i) => (
+            {read.nets.flatMap((net) => [
+              ...(net.connections.length > 0
+                ? []
+                : [
+                    <tr key={`${net.code}-${net.name}`} data-net={net.name}>
+                      <th scope="row">
+                        <span className="pg-visually-hidden">Net </span>
+                        <span className="pg-design-number">{net.name}</span>
+                      </th>
+                      <td colSpan={4}>
+                        {(net.connectionsTotal ?? 0) > 0
+                          ? COPY.pinsNotListed(net.connectionsTotal ?? 0)
+                          : COPY.noPinListed}
+                      </td>
+                    </tr>,
+                  ]),
+              ...net.connections.map((joined, i) => (
                 <tr
                   // A net's connections have no id of their own: the net and the place name one.
                   key={`${net.code}-${net.name}-${String(i)}`}
@@ -678,10 +699,13 @@ function NetlistPanel({
                   <td>{joined.type}</td>
                 </tr>
               )),
-            )}
+            ])}
           </tbody>
         </table>
       </div>
+      {read.connectionsTotal !== null && shown < read.connectionsTotal && (
+        <p className="pg-panel-note">{COPY.connectionsCut(shown, read.connectionsTotal)}</p>
+      )}
       {read.nets.length < read.netsTotal && (
         <p className="pg-panel-note">{COPY.moreRows(read.nets.length, read.netsTotal)}</p>
       )}
@@ -1148,7 +1172,7 @@ function Detail({
     >
       <header className="pg-design-head">
         <h2 className="pg-screen-title">{COPY.moduleOf(module.name)}</h2>
-        <State icon="minus">{COPY.notCheckedTitle}</State>
+        <State icon="minus">{COPY.asRecorded}</State>
         <SourceChip {...source} />
       </header>
       <p className="pg-design-line" data-as-recorded="yes">

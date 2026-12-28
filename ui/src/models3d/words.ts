@@ -26,6 +26,8 @@ export const MODEL_COPY = {
     "A 3D view is made after the run, from each STEP file its drawings hold. A run whose " +
     "parts were not drawn has none.",
   refusedTitle: "This 3D view is not shown",
+  refusedSome: (n: number) =>
+    n === 1 ? "This 3D view is not shown:" : `These ${String(n)} 3D views are not shown:`,
   unreadRow: "A 3D view's record could not be read",
   controls: "Turn, move and zoom the 3D view",
   hint:

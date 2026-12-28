@@ -36,7 +36,7 @@ import { RowView } from "../common/RowView";
 import { OVERVIEW_COPY } from "./words";
 import { type Row, rowsOf } from "../common/rows";
 import { runBase, runKey, runSource, useLabels, useRunList } from "../common/runs";
-import { phaseOf, standingOf } from "../../words/standing";
+import { openForAPerson, phaseOf, standingOf } from "../../words/standing";
 import { NoRunsYet } from "./NoRunsYet";
 import { Overview } from "./Overview";
 import { afterRunOpen, type RunEnd, recordedEnd, runEnd, unsignedEnd, waitingFor } from "./runEnd";
@@ -55,6 +55,7 @@ import {
 } from "./data";
 import {
   STRIP_STATES,
+  onlyWhereFound,
   STRIP_WORDS,
   type StripCell,
   type StripState,
@@ -78,7 +79,7 @@ export function StripLegend({
 }) {
   return (
     <ul className="pg-strip-legend" aria-label="View: subtasks by state, counted from the ledger">
-      {STRIP_STATES.filter((s) => (s !== "tried" && s !== "rejected") || counts[s] > 0).map((s) => (
+      {STRIP_STATES.filter((s) => !onlyWhereFound(s) || counts[s] > 0).map((s) => (
         <li key={s}>
           <span className={`pg-strip-key pg-strip-${s}`} aria-hidden="true" />
           {STRIP_WORDS[s]}{" "}
@@ -413,7 +414,7 @@ function ActiveRun({
   );
 }
 
-function NeedsYou({
+export function NeedsYou({
   reads,
   labels,
 }: {
@@ -421,7 +422,11 @@ function NeedsYou({
   readonly labels: ReadonlyMap<string, RunLabel>;
 }) {
   const open: { read: RunRead; item: QueueItem }[] = reads.flatMap((read) =>
-    read.queue.ok ? read.queue.value.open.map((item) => ({ read, item })) : [],
+    read.queue.ok
+      ? openForAPerson(read.queue.value.open, read.status.ok ? read.status.value : null).map(
+          (item) => ({ read, item }),
+        )
+      : [],
   );
   const refused = reads.filter((read) => !read.queue.ok);
   return (
@@ -429,8 +434,8 @@ function NeedsYou({
       <header className="pg-panel-head">
         <h2 className="pg-panel-title">Needs you</h2>
         <span className="pg-panel-note">
-          View: <span className="pg-count">{open.length}</span> open{" "}
-          <Term term="queue-item">{open.length === 1 ? "queue item" : "queue items"}</Term>
+          View: <span className="pg-count">{open.length}</span>{" "}
+          <Term term="queue-item">{open.length === 1 ? "queue item" : "queue items"}</Term> waiting
         </span>
       </header>
       {open.length === 0 && refused.length === 0 ? (

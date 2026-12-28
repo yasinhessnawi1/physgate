@@ -95,7 +95,7 @@ function Sections({
         onRetry={ratings.again}
       />
     ) : (
-      <RatingsSection ratings={ratings.result.value} hrefOpen={href} />
+      <RatingsSection ratings={ratings.result.value} documents={ofKind("bounds")} hrefOpen={href} />
     );
   const inspector =
     open === null ? null : open.kind === "file" ? (

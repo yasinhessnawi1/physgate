@@ -84,6 +84,27 @@ export function phaseOf(status: RunStatus): Phase {
   return "going";
 }
 
+/** The items put up after a run's end, which wait for a person however it ended. */
+const AFTER_RUN: readonly string[] = ["drawing_release", "bom_line"];
+
+/**
+ * Of a run's open queue items, those that wait for a person. One that another item's decision
+ * superseded waits for no one, nor does an item of a run that has ended and only records
+ * decisions, but for the two kinds put up after a run's end. With no status read, or one that does
+ * not say, every item is kept: an item is left out only where the record says it waits for no one.
+ */
+export function openForAPerson<T extends { readonly itemId: string; readonly source: string }>(
+  open: readonly T[],
+  status: RunStatus | null,
+): readonly T[] {
+  if (status === null) return open;
+  const over = status.acts === false && phaseOf(status) === "done";
+  return open.filter(
+    (item) =>
+      !Object.hasOwn(status.superseded, item.itemId) && (!over || AFTER_RUN.includes(item.source)),
+  );
+}
+
 /** A duration in words: "2 h 18 min"; under a minute in seconds ("20 s"), never "0 min". */
 export function durationWords(seconds: number): string {
   if (seconds < 1) return "under a second";

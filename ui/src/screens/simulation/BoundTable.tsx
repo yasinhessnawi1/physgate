@@ -7,7 +7,6 @@
 import type { GateEntry, SeriesCheck, Unread } from "../../api/series";
 import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
-import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
 import { DataTable } from "../../design/components/layout/DataTable";
@@ -97,7 +96,7 @@ export function BoundTable({
   checks,
   tolerance,
   run,
-  graphSource,
+  source,
   titles,
   notSealed,
 }: {
@@ -105,8 +104,8 @@ export function BoundTable({
   readonly tolerance: string;
   /** The run's ``root/name``, for the links to the design graph and the gate checks. */
   readonly run: string;
-  /** Where the design graph's values come from. */
-  readonly graphSource: Source;
+  /** The run whose records the table is read from. */
+  readonly source: Source;
   /** Each record's title, by id, for the records this attempt sealed and the screen read. */
   readonly titles: ReadonlyMap<string, string>;
   /** The records whose seal the server found broken. */
@@ -118,7 +117,7 @@ export function BoundTable({
     <section
       className="pg-card pg-panel pg-sim-bound"
       aria-label={SERIES_COPY.tableTitle}
-      data-source={sourceAttribute(graphSource)}
+      data-source={sourceAttribute(source)}
     >
       <header className="pg-panel-head">
         <h2 className="pg-panel-title">{SERIES_COPY.tableTitle}</h2>
@@ -182,12 +181,11 @@ export function BoundTable({
             },
             {
               key: "declared",
-              label: "In the design graph",
+              label: SERIES_COPY.declared,
               render: ({ check }) =>
                 check.kind === "unread" ? null : (
                   <span className="pg-sim-cell">
                     <Quantity {...check.declared} />
-                    <SourceChip {...graphSource} compact />
                   </span>
                 ),
             },

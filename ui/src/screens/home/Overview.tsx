@@ -28,6 +28,7 @@ import { LoadingState } from "../../design/components/status/States";
 import { hrefFor } from "../../shell/route";
 import { quantityLabel } from "../../words/humanise";
 import type { RunLabel } from "../../words/runs";
+import { openForAPerson } from "../../words/standing";
 import { useJson, useLines } from "../common/read";
 import { runBase, runKey } from "../common/runs";
 import { AreaMap } from "./AreaMap";
@@ -42,6 +43,7 @@ import {
   fallsOf,
   type KeyAttempt,
   keyAttempt,
+  notDeclared,
   partCounts,
   spanOf,
   stopAngle,
@@ -313,7 +315,7 @@ function WholeRobot({
   if (at === null || stop === null || records?.ok !== true) return null;
   const falls = fallsOf(records.value, stop);
   if (falls === null) return null;
-  const open = map?.areas.filter((a) => a.state === "built-not-declared").length ?? 0;
+  const open = map === null ? 0 : notDeclared(map);
   const fails = falls.falls > 0;
   const what = falls.pushed ? "pushes" : "simulations";
   return (
@@ -380,7 +382,9 @@ export function Overview({
 }) {
   const base = runBase(read.run);
   const key = runKey(read.run);
-  const waiting = read.queue.ok ? read.queue.value.open.length : 0;
+  const waiting = read.queue.ok
+    ? openForAPerson(read.queue.value.open, read.status.ok ? read.status.value : null).length
+    : 0;
   const areas = useAreas(read);
   const robot = useWholeRobot(read);
   return (

@@ -548,10 +548,11 @@ describe("what the run did with a decision", () => {
 });
 
 describe("an attempt past the budget", () => {
-  it("is the one fix a person ordered, never four of three", () => {
-    expect(attemptsWords({ attempts: 4, budget: 3 })).toBe(
+  it("is named by who ordered it, never four of three", () => {
+    const past = "the one fix a person ordered";
+    expect(attemptsWords({ attempts: 4, budget: 3, past })).toBe(
       "3 of 3, then the one fix a person ordered",
     );
-    expect(attemptsWords({ attempts: 2, budget: 3 })).toBe("2 of 3");
+    expect(attemptsWords({ attempts: 2, budget: 3, past: null })).toBe("2 of 3");
   });
 });

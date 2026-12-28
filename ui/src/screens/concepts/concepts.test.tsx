@@ -559,8 +559,10 @@ describe("the screen", () => {
     const { host } = await mount();
     expect(host.textContent).toContain(CONCEPTS_COPY.label);
     expect(host.querySelector(".pg-state-empty")?.textContent).toContain(
-      "No alternative concepts were generated for this run",
+      "No folder of concept alternatives was given",
     );
+    // Whether any were ever made is not known here.
+    expect(host.querySelector(".pg-state-empty")?.textContent).not.toContain("generated");
     expect(host.querySelector(".pg-state-empty")?.textContent).toContain(CONCEPTS_COPY.noFolder);
     expect(host.querySelector(".pg-state-empty details")?.textContent).toContain(
       CONCEPTS_COPY.noFolder,

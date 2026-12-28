@@ -26,6 +26,12 @@ function optionalText(value: unknown, what: string): string | null {
   return value === null || value === undefined ? null : text(value, what);
 }
 
+function optionalFlag(value: unknown, what: string): boolean | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "boolean") throw new ShapeError(what);
+  return value;
+}
+
 function count(value: unknown, what: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
     throw new ShapeError(what);
@@ -98,7 +104,7 @@ export interface RunConfig {
   readonly gateMode: GateMode;
   readonly harnessCommit: string | null;
   readonly auth: string;
-  /** The brief's digest and the seed: two runs of one brief and seed differ only by mode. */
+  /** The brief's digest and the seed: two runs of one brief and seed may still differ in more than the mode. */
   readonly briefSha256: string;
   readonly seed: number;
   /** The model each role's sessions ran on, by role, as the run recorded it. */
@@ -114,7 +120,25 @@ export interface RunConfig {
    * beside the record by the server, not part of it. ``null`` when the server sent none.
    */
   readonly repairBudget: number | null;
+  /**
+   * Who reviews the modules (``off`` for no one), whether the plan is reviewed, and whether the
+   * roles' skill files and hooks are on. ``null`` in a run that recorded no such setting.
+   */
+  readonly reviewers?: string | null;
+  readonly designReview?: string | null;
+  readonly skills?: string | null;
+  readonly hooks?: string | null;
+  /** Whether the run leaves a part out on purpose, to measure it; ``null`` if not recorded. */
+  readonly ablation?: boolean | null;
+  /**
+   * The configuration as recorded, only to hold two runs' settings against each other. What was
+   * withheld from the sessions is left out here, so the page never carries it.
+   */
+  readonly recorded?: Readonly<Record<string, unknown>>;
 }
+
+/** The keys that name what the sessions must not see. */
+const WITHHELD = /^(held_out|withheld)/;
 
 export function runConfig(value: unknown): RunConfig {
   const answer = object(value, "a run configuration");
@@ -150,6 +174,12 @@ export function runConfig(value: unknown): RunConfig {
       answer.repair_budget === undefined || answer.repair_budget === null
         ? null
         : count(answer.repair_budget, "the attempts a subtask gets"),
+    reviewers: optionalText(config.reviewers, "who reviews"),
+    designReview: optionalText(config.design_review, "whether the plan is reviewed"),
+    skills: optionalText(config.skills, "whether the skill files are on"),
+    hooks: optionalText(config.hooks, "whether the hooks are on"),
+    ablation: optionalFlag(config.ablation, "whether the run is an ablation"),
+    recorded: Object.fromEntries(Object.entries(config).filter(([key]) => !WITHHELD.test(key))),
   };
 }
 
@@ -180,6 +210,18 @@ export interface LedgerLine {
   readonly gate: Verdict | "skipped" | null;
   readonly review: Verdict | "skipped" | "blocked" | null;
   readonly mergeCommit: string | null;
+  /**
+   * What put a merged task back to work: ``follow_up`` where the harness ordered it after sizing's
+   * change, or the queue item whose decision did. The harness copies it to each later line of the
+   * task. ``null`` where the line names none; absent in a line made by hand.
+   */
+  readonly reopenedBy?: string | null;
+  /**
+   * The results of a follow-up that ended without a merge: the line's own gate and review are then
+   * the earlier merge's, which stands. ``null`` where the line holds none.
+   */
+  readonly followUpGate?: Verdict | "skipped" | null;
+  readonly followUpReview?: Verdict | "skipped" | "blocked" | null;
 }
 
 export function ledgerLine(value: unknown): LedgerLine {
@@ -191,6 +233,10 @@ export function ledgerLine(value: unknown): LedgerLine {
     gate: ledgerResult(line.gate_result),
     review: reviewResult(line.review_result),
     mergeCommit: optionalText(line.merge_commit, "a commit"),
+    reopenedBy: optionalText(line.reopened_by, "what reopened a task"),
+    // Left out of a line that holds none, so an older line reads as not recorded.
+    followUpGate: ledgerResult(line.follow_up_gate_result ?? null),
+    followUpReview: reviewResult(line.follow_up_review_result ?? null),
   };
 }
 
@@ -204,6 +250,8 @@ export interface GateEventLine {
   readonly value: Quantity | null;
   readonly node: string | null;
   readonly reviewerHadPassed: boolean | null;
+  /** How many values the check looked at; ``null`` where the line does not say. */
+  readonly evaluated: number | null;
 }
 
 export function gateEventLine(value: unknown): GateEventLine {
@@ -220,6 +268,10 @@ export function gateEventLine(value: unknown): GateEventLine {
     value: line.value === null ? null : requireQuantity(line.value),
     node: optionalText(line.node, "a node id"),
     reviewerHadPassed: passed,
+    evaluated:
+      line.evaluated === null || line.evaluated === undefined
+        ? null
+        : count(line.evaluated, "an evaluated count"),
   };
 }
 

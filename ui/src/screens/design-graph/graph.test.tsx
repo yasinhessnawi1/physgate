@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { GraphDiff, NodeRecord, Writer } from "../../api/graph";
+import { type GraphDiff, nodeAt, type NodeRecord, type Writer } from "../../api/graph";
 import type { RunConfig } from "../../api/records";
 import type { GateCheck } from "../../api/run";
 import { GraphNode } from "../../design/components/graph/GraphNode";
@@ -229,6 +229,71 @@ describe("the node inspector", () => {
     expect(html.indexOf("r3")).toBeLessThan(html.indexOf("Created at revision r1"));
     expect(html).toContain("What changed r1 → r3");
     expect(html).toContain("Decomposition agent");
+  });
+});
+
+describe("a value a person stated for a part", () => {
+  const stated = (declared: unknown) =>
+    nodeAt({
+      revision: 2,
+      node: {
+        id: "electrical.battery",
+        kind: "component",
+        domain: "electrical",
+        owner_role: "electrical",
+        constrains: [],
+        quantities: {
+          nominal_voltage: {
+            value: 7.4,
+            unit: "V",
+            source: "declared by the person",
+            written_by: "electrical",
+            ...(declared === undefined ? {} : { declared }),
+          },
+        },
+      },
+    });
+  const inspected = (declared: unknown): string => {
+    const battery = stated(declared);
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <NodeInspector
+        node={battery}
+        nodes={[battery]}
+        checks={[]}
+        config={CONFIG}
+        history={null}
+        historyRoute={null}
+        onHistoryAgain={() => undefined}
+        source={SOURCE}
+        runLabel="Run 1"
+        diffHref={() => "#"}
+        nodeHref={() => "#"}
+        itemHref={(id) => `#item=${id}`}
+      />,
+    );
+    return host.querySelector(".pg-why")?.innerHTML ?? "";
+  };
+
+  it("names the person and links the item, with no agent and no model", () => {
+    const why = inspected({
+      item_id: "run-part-1",
+      decision_sha256: "a".repeat(64),
+      operator: "kari",
+    });
+    expect(why).toContain("Stated by kari");
+    expect(why).toContain('href="#item=run-part-1"');
+    expect(why).not.toContain("Electrical agent");
+    expect(why).not.toContain("claude-sonnet-5");
+  });
+
+  it("reads as the role's own where the record names no person", () => {
+    expect(inspected(undefined)).toContain("Electrical agent");
+    // One it cannot read claims neither a person nor an agent it is sure of.
+    const unread = inspected({ item_id: "run-part-1", operator: 7 });
+    expect(unread).toContain("whose name could not be read");
+    expect(unread).not.toContain("Stated by");
+    expect(unread).not.toContain("Electrical agent");
   });
 });
 

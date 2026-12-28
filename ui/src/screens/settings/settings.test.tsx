@@ -638,6 +638,37 @@ describe("System, as the run recorded it", () => {
     ]);
   });
 
+  it("names no reviewer model for a run whose reviewers were switched off", async () => {
+    const off = config({
+      reviewers: "off",
+      design_review: "off",
+      skills: "off",
+      hooks: "on",
+      ablation: true,
+    });
+    const host = await open(routes({ "/api/runs/0/run-b/config": json(off) }));
+    const rows = pairs(host);
+    for (const row of rows) {
+      expect(row[2]).not.toContain("claude-");
+      expect(row[3]).toBe(SETTINGS_COPY.nothingToCompare);
+    }
+    expect(rows[0]?.[2]).toBe(SETTINGS_COPY.reviewersOff);
+    expect(rows.find((r) => r[0] === SETTINGS_COPY.decomposition)?.[2]).toBe(
+      SETTINGS_COPY.planReviewOff,
+    );
+    const system = section(host, "System, as the run recorded it");
+    expect(text(fact(system, "reviewers"))).toContain(SETTINGS_COPY.switchedOff);
+    expect(text(fact(system, "skills"))).toContain(SETTINGS_COPY.switchedOff);
+    expect(text(fact(system, "hooks"))).toContain(SETTINGS_COPY.switchedOn);
+    expect(text(fact(system, "ablation"))).toContain(SETTINGS_COPY.ablationYes);
+  });
+
+  it("claims no such switch for a run that recorded none", async () => {
+    const system = section(await open(), "System, as the run recorded it");
+    expect(system.querySelector('[data-field="reviewers"]')).toBeNull();
+    expect(system.querySelector('[data-field="ablation"]')).toBeNull();
+  });
+
   it("roles that are not a record refuse the table's body, and the decomposition row stands", async () => {
     const models = { decomposition: "claude-opus-5-5", roles: ["electrical"], reviewers: {} };
     const host = await open(routes({ "/api/runs/0/run-b/config": json(config({}, models)) }));

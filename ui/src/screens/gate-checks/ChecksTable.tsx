@@ -4,8 +4,8 @@
  * had nothing to check, what the gate could not judge and what failed; below, a table of three
  * columns (the check in words with what it looked at, its outcome in the mode it ran in, the
  * value against its limit), grouped by the design task and try the gate call came from. The
- * gate's own sentence for a record, its id and whether a reviewer had approved the work before
- * the gate are one click away in each row's fold; a failed check's fold is open. Records of one
+ * gate's own sentence for a record, its id and what the reviewer said of the work are one click
+ * away in each row's fold; a failed check's fold is open. Records of one
  * check over one subject in one call, with one outcome, read as one row with their count.
  */
 import type { CheckName as CheckKind, GateCheck } from "../../api/run";
@@ -37,13 +37,21 @@ export function kept(
   return ofKind;
 }
 
-/** Whether a reviewer had approved the work before the gate ran, in words. */
-function reviewer(passed: boolean | null): string {
-  return passed === null
-    ? "No reviewer had read it before the gate."
-    : passed
-      ? "A reviewer had approved it before the gate."
-      : "A reviewer had not approved it before the gate.";
+/**
+ * What the reviewer said of the work, in words. A try is reviewed after its gate call; the whole
+ * design's call comes after the reviews of the tries that wrote it. ``null`` is a record with no
+ * pass or fail from a reviewer: not reviewed, or a review that reached no verdict.
+ */
+function reviewer(check: GateCheck): string {
+  const passed = check.reviewerHadPassed;
+  if (passed === null) return "No pass or fail from a reviewer is recorded.";
+  if (check.subtask === "integration")
+    return passed
+      ? "The reviewer of the try that wrote it had approved that try, before this check."
+      : "The reviewer of the try that wrote it had not approved that try, before this check.";
+  return passed
+    ? "The reviewer of this try approved it, after the gate."
+    : "The reviewer of this try did not approve it, after the gate.";
 }
 
 /** The gate call a record came from, in words: the design task and its try, or the whole robot. */
@@ -133,7 +141,8 @@ export function CheckHeadline({
       )}
       <span className="pg-headline-figure pg-headline-unchecked">
         <Icon name="minus" />
-        <strong>{h.unchecked}</strong> not checked (no rule for them yet)
+        <strong>{h.unchecked}</strong> not checked (no rule for them yet, or a value the rule needs
+        is missing)
       </span>
       {partial && <span className="pg-headline-note">so far: the run is still going</span>}
     </p>
@@ -235,7 +244,9 @@ export function CountsExplained({
       {unchecked > 0 && (
         <li>
           Not checked ({unchecked}): the gate has no rule for these values yet, for example a
-          quantity its catalogue does not know, so they are neither passed nor failed.
+          quantity its catalogue does not know, or the design leaves out a value the rule needs,
+          which can be added. They are neither passed nor failed. What the gate wrote beside each
+          one says which it is.
         </li>
       )}
       {overNothing > 0 && (
@@ -272,7 +283,7 @@ function CheckRow({ row }: { readonly row: readonly GateCheck[] }) {
             ) : (
               <span className="pg-why-line">{sentenceOf(check.message)}</span>
             ))}
-          <span className="pg-why-line">{reviewer(check.reviewerHadPassed)}</span>
+          <span className="pg-why-line">{reviewer(check)}</span>
           <Id value={checkId(check)} copy={false} />
         </details>
       </td>

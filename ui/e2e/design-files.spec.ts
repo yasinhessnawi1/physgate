@@ -156,7 +156,7 @@ for (const theme of THEMES) {
     await expect(list).toContainText("Part sensor_bracket");
     await expect(list).toContainText("Schematic sensor_wiring");
     const head = page.locator(".pg-design-head");
-    await expect(head).toContainText("Not checked by the harness");
+    await expect(head).toContainText("As the module recorded it");
     const said = page.locator('[data-as-recorded="yes"]');
     await expect(said).toContainText("as the module recorded it");
     await expect(said.locator("a")).toHaveAttribute(

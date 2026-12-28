@@ -37,6 +37,12 @@ export interface Provenance {
   readonly writtenBy: string | null;
   /** The record it was read off, or ``null`` when it names none or names one malformed. */
   readonly series: SeriesRef | null;
+  /**
+   * The person who stated the value and the queue item it was stated on, where one did: the role
+   * the record then names as its writer only owns the part. ``unread`` where the record holds such
+   * a statement this page cannot read. Absent for a value a role or the plan set.
+   */
+  readonly declared?: { readonly operator: string; readonly itemId: string } | "unread";
 }
 
 /**
@@ -51,6 +57,15 @@ function seriesOf(value: unknown): SeriesRef | null {
   return { record, extract, trace: typeof trace === "string" ? trace : null };
 }
 
+/** Who stated a value, or ``unread``: a malformed one never refuses the node, nor names a role. */
+function declaredOf(value: unknown): NonNullable<Provenance["declared"]> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return "unread";
+  const { operator, item_id: itemId } = value as Record<string, unknown>;
+  if (typeof operator !== "string" || operator === "") return "unread";
+  if (typeof itemId !== "string" || itemId === "") return "unread";
+  return { operator, itemId };
+}
+
 function provenanceOf(quantities: Record<string, unknown>): Readonly<Record<string, Provenance>> {
   return Object.fromEntries(
     Object.entries(quantities).map(([name, raw]) => {
@@ -61,6 +76,9 @@ function provenanceOf(quantities: Record<string, unknown>): Readonly<Record<stri
           source: optionalText(q.source, "a quantity's source"),
           writtenBy: optionalText(q.written_by, "a quantity's writer"),
           series: seriesOf(q.series),
+          ...(q.declared === undefined || q.declared === null
+            ? {}
+            : { declared: declaredOf(q.declared) }),
         },
       ];
     }),

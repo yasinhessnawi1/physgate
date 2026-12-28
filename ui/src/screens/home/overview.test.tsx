@@ -7,13 +7,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { type RunEvent, runEvent } from "../../api/events";
+import { RULES_SIGN_AS, type RunEvent, runEvent } from "../../api/events";
 import type { Decided } from "../../api/queue";
 import { type LedgerLine, ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
 import type { AttemptRecords, SeriesListing } from "../../api/series";
 import type { Verdict } from "../../design/components/verdict/verdict";
-import { AreaMap, placeAreas, shortCarries, sideToSide } from "./AreaMap";
+import { AreaMap, BOX_CHARS, boxLines, placeAreas, shortCarries, sideToSide } from "./AreaMap";
 import {
   areaMap,
   checkCounts,
@@ -23,6 +23,7 @@ import {
   keyAttempt,
   keyRecord,
   keyTrace,
+  notDeclared,
   partCounts,
   spanOf,
   stopAngle,
@@ -420,6 +421,166 @@ describe("an escalation a person decided is shown as decided, never as waiting",
     // Another item's decision settles nothing here.
     const other = [{ itemId: "other", decision: "reject" }] as unknown as Decided[];
     expect(escalations(sent, other).get("electrical")).toBe("set-aside");
+  });
+
+  const signed = (by: string) =>
+    at("decision_taken", "electrical", {
+      itemId: "run-electrical-1",
+      verb: "reject",
+      position: null,
+      note: null,
+      resolvedBy: by,
+      acts: true,
+      held: false,
+    });
+
+  it("a rejection a fixed rule signed is told as the rule's, never as a person's", () => {
+    const [escalated, ended] = rejected as [RunEvent, RunEvent];
+    const byRule = [escalated, signed(RULES_SIGN_AS), ended];
+    const cells = strip([line("electrical")], byRule, idle);
+    expect(cells.map((c) => c.state)).toEqual(["rejected-by-rule"]);
+    expect(MODULE_STATE["rejected-by-rule"].word).toBe("Rejected by a fixed rule, not delivered");
+    expect(strip([line("electrical")], [escalated, signed("kari"), ended], idle)[0]?.state).toBe(
+      "rejected",
+    );
+    // In a run that only records decisions, the queue names who signed.
+    const queued = [
+      { itemId: "run-electrical-1", decision: "reject: x", resolvedBy: RULES_SIGN_AS },
+    ] as unknown as Decided[];
+    expect(escalations([escalated], queued).get("electrical")).toBe("rejected-by-rule");
+  });
+
+  it("a module a rule accepted although no review passed it is not simply done", () => {
+    const merged = { id: "electrical", attempts: 5, mergeCommit: "abc" } as unknown as LedgerLine;
+    const rule = at("rule_applied", "electrical", {
+      rule: "merge_unapproved",
+      itemId: null,
+      verb: null,
+      position: null,
+    });
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      rule,
+      at("merged", "electrical"),
+    ];
+    const cells = strip([merged], log, idle);
+    expect(cells[0]?.state).toBe("merged-unapproved");
+    expect(areaMap(log, cells).areas[0]?.state).toBe("merged-unapproved");
+    expect(MODULE_STATE["merged-unapproved"]).toEqual({
+      word: "In the design, not approved by a reviewer",
+      tone: "warn",
+    });
+    // Nor one whose review was switched off: it is in the design on the gate's result alone.
+    const skipped = { ...merged, review: "skipped" } as LedgerLine;
+    expect(strip([skipped], [at("merged", "electrical")], idle)[0]?.state).toBe(
+      "merged-unapproved",
+    );
+    // An area with one approved and one unapproved module is not done either.
+    const two = [...log, at("subtask_planned", "electrical-b", { role: "electrical" })];
+    const both = [...cells, { subtask: "electrical-b", state: "merged" as const, attempts: 1 }];
+    expect(areaMap(two, both).areas[0]?.state).toBe("merged-unapproved");
+    expect(strip([merged], [log[0] as RunEvent, at("merged", "electrical")], idle)[0]?.state).toBe(
+      "merged",
+    );
+  });
+
+  it("an unapproved module not declared complete says both, with the reason", () => {
+    const line = { id: "electrical", attempts: 2, mergeCommit: "abc" } as unknown as LedgerLine;
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      at("subtask_planned", "integration", { role: "integration" }),
+      at("completion_declared", "integration", { modules: ["electrical"] }),
+      at("merged", "electrical"),
+    ];
+    const completion = [
+      { subtask: "electrical", open: [{ reason: "a contract test fails" }] },
+    ] as unknown as Parameters<typeof areaMap>[2];
+    const mapped = (review: string, more: readonly RunEvent[] = []) => {
+      const all = [...log, ...more];
+      const cells = strip([{ ...line, review } as LedgerLine], all, idle);
+      return areaMap(all, cells, completion);
+    };
+    const [area] = mapped("skipped").areas;
+    expect(area).toMatchObject({
+      state: "unapproved-not-declared",
+      reason: "a contract test fails",
+    });
+    expect(MODULE_STATE["unapproved-not-declared"]).toEqual({
+      word: "Not approved by a reviewer, not declared complete",
+      tone: "warn",
+    });
+    expect(notDeclared(mapped("skipped"))).toBe(1);
+    expect(notDeclared(mapped("pass"))).toBe(1);
+    expect(mapped("pass").areas[0]?.state).toBe("built-not-declared");
+    // Once declared complete, only the missing approval is left to say.
+    const declared = mapped("skipped", [at("module_completed", "electrical")]);
+    expect(declared.areas[0]).toMatchObject({ state: "merged-unapproved", reason: null });
+    expect(notDeclared(declared)).toBe(0);
+    const html = renderToStaticMarkup(
+      <AreaMap map={mapped("skipped")} details={new Map()} hrefOf={() => "#"} />,
+    );
+    expect(html).toContain(
+      "Electrical: Not approved by a reviewer, not declared complete. a contract test fails",
+    );
+  });
+
+  it("a later try that passed its review stands approved, and one that did not does not", () => {
+    const merge = (attempt: number, mergeCommit: string) =>
+      at("merged", "electrical", { attempt, mergeCommit });
+    const rule = at("rule_applied", "electrical", {
+      rule: "merge_unapproved",
+      itemId: null,
+      verb: null,
+      position: null,
+    });
+    const line = (attempts: number, mergeCommit: string, review: string) =>
+      ({ id: "electrical", attempts, mergeCommit, review }) as unknown as LedgerLine;
+    const state = (held: LedgerLine, log: readonly RunEvent[]) =>
+      strip([held], log, idle)[0]?.state;
+    const first = [rule, merge(3, "one")];
+    expect(state(line(3, "one", "fail"), first)).toBe("merged-unapproved");
+    // A review that passed says nothing of the merge the rule made: no later try took its place.
+    expect(state(line(3, "one", "pass"), first)).toBe("merged-unapproved");
+    const again = [...first, merge(4, "two")];
+    expect(state(line(4, "two", "pass"), again)).toBe("merged");
+    expect(state(line(4, "two", "fail"), again)).toBe("merged-unapproved");
+    // A refused later try leaves the one the rule accepted in the design.
+    const refused = [
+      ...first,
+      at("follow_up_ended", "electrical", { attempt: 4, why: "rejected" }),
+    ];
+    expect(state(line(4, "one", "pass"), refused)).toBe("merged-unapproved");
+    // A rule that accepted the later one is the last word.
+    expect(state(line(4, "two", "pass"), [...first, rule, merge(4, "two")])).toBe(
+      "merged-unapproved",
+    );
+  });
+
+  it("a long word stands on two lines inside its box, and a short one on one", () => {
+    expect(boxLines("Done")).toEqual(["Done"]);
+    for (const { word } of Object.values(MODULE_STATE)) {
+      const lines = boxLines(word);
+      expect(lines.join(" ")).toBe(word);
+      expect(lines.length).toBeLessThanOrEqual(2);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(BOX_CHARS);
+    }
+  });
+
+  it("a module started again stands where the task that took its place stands", () => {
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      ...rejected,
+      at("subtask_restarted", "electrical", { successor: "electrical-2", alsoReplaced: [] }),
+    ];
+    const lines = [
+      line("electrical"),
+      { id: "electrical-2", attempts: 1, mergeCommit: "abc" } as unknown as LedgerLine,
+    ];
+    const cells = strip(lines, log, idle);
+    expect(cells.map((c) => [c.subtask, c.state])).toEqual([["electrical-2", "merged"]]);
+    expect(areaMap(log, cells).areas.map((a) => [a.subtasks, a.state])).toEqual([
+      [["electrical-2"], "merged"],
+    ]);
   });
 
   it("a rejection that is not a person's leaves the escalation as it stands", () => {

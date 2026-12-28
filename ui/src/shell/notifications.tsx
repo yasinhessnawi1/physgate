@@ -1,5 +1,5 @@
 /**
- * Notifications: the queue items still open, across every run the server lists. Each leads with
+ * Notifications: the queue items that wait for a person, across every run the server lists. Each leads with
  * its sentence as recorded, its item id after it, smaller. A run whose queue could not be read
  * shows its refusal, never nothing.
  */
@@ -8,8 +8,10 @@ import { useEffect, useState } from "react";
 import { getJson, type Result } from "../api/client";
 import { type QueueItem, queueListing } from "../api/queue";
 import { type RunListing, runListing } from "../api/records";
+import { runStatus } from "../api/run";
 import { ErrorState, LoadingState } from "../design/components/status/States";
 import { queueHeadline } from "../words/queue";
+import { openForAPerson } from "../words/standing";
 import { hrefFor } from "./route";
 
 export interface RunQueue {
@@ -21,7 +23,7 @@ function base(run: RunListing): string {
   return `/api/runs/${String(run.root)}/${encodeURIComponent(run.name)}`;
 }
 
-/** Every listed run's open items, or its refusal. A run the server could not read says why. */
+/** Every listed run's open items that wait for a person (``openForAPerson``), or its refusal. A run the server could not read says why. */
 export async function openItems(): Promise<Result<readonly RunQueue[]>> {
   const runs = await getJson("/api/runs", runListing);
   if (!runs.ok) return runs;
@@ -30,13 +32,17 @@ export async function openItems(): Promise<Result<readonly RunQueue[]>> {
       if (run.error !== null)
         return { run, open: { ok: false, refusal: { status: 0, error: run.error, context: {} } } };
       const listing = await getJson(`${base(run)}/queue`, queueListing);
-      return { run, open: listing.ok ? { ok: true, value: listing.value.open } : listing };
+      if (!listing.ok || listing.value.open.length === 0)
+        return { run, open: listing.ok ? { ok: true, value: [] } : listing };
+      const status = await getJson(`${base(run)}/status`, runStatus);
+      const waiting = openForAPerson(listing.value.open, status.ok ? status.value : null);
+      return { run, open: { ok: true, value: waiting } };
     }),
   );
   return { ok: true, value: queues };
 }
 
-/** How many items are open across the runs that could be read. */
+/** How many items wait across the runs that could be read. */
 export function openCount(queues: readonly RunQueue[]): number {
   return queues.reduce((n, q) => n + (q.open.ok ? q.open.value.length : 0), 0);
 }
@@ -60,7 +66,7 @@ export function Notifications({ onClose }: { readonly onClose: () => void }) {
       ) : !found.ok ? (
         <ErrorState title="The run list could not be read" {...found.refusal} />
       ) : openCount(found.value) === 0 && found.value.every((q) => q.open.ok) ? (
-        <p className="pg-popover-empty">No queue item is open in any run.</p>
+        <p className="pg-popover-empty">No queue item waits for a person in any run.</p>
       ) : (
         <ul className="pg-notice-list">
           {found.value.map(({ run, open }) =>

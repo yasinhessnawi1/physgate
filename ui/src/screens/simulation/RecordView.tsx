@@ -148,7 +148,7 @@ function ReadOff({
               <Tag icon="circle-dot" kind={`agreement-${check.outcome}`}>
                 {agreementWords(check.outcome, tolerance)}
               </Tag>
-              <span className="pg-muted">In the design graph</span>
+              <span className="pg-muted">{SERIES_COPY.declared}</span>
               <Quantity {...check.declared} />
             </span>
             <Button

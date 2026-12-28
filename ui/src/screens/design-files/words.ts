@@ -30,7 +30,7 @@ export const DESIGN_FILES_COPY = {
   asRecorded: "As the module recorded it",
   notCheckedTitle: "Not checked by the harness",
   notCheckedBody:
-    "Every value and file below is as the module recorded it. The harness checked none of it here: for these modules the gate leaves the magnitudes unchecked, and nothing makes a part's files again to compare them.",
+    "Every value and file below is as the module recorded it, and this page checks none of it. Most values here have no sourced range yet, so the gate leaves them unchecked; Gate checks shows which ones the gate judged. Nothing makes a part's files again to compare them.",
   openGateChecks: "Open Gate checks",
   changedTitle: "Changed since recorded",
   changedBody: (n: number) =>
@@ -75,6 +75,13 @@ export const DESIGN_FILES_COPY = {
   warnings: "Warnings",
   exclusions: "Exclusions",
   findingsTitle: "Findings",
+  findingsCut: (shown: number, total: number) =>
+    `${String(shown)} of the report's ${String(total)} findings and exclusions are listed here; the counts above are of all of them.`,
+  connectionsCut: (shown: number, total: number) =>
+    `The first ${String(shown)} of ${String(total)} pin connections are shown.`,
+  noPinListed: "no pin listed",
+  pinsNotListed: (n: number) =>
+    n === 1 ? "its 1 pin is not listed here" : `its ${String(n)} pins are not listed here`,
   noFindings: "The report lists no error and no warning.",
   exclusionsTitle: "Exclusions, each with its reason",
   noExclusions: "The report lists no exclusion.",
@@ -143,7 +150,8 @@ export const DESIGN_FILES_COPY = {
   noCriteria: "The record words no criterion.",
   moreCriteria: (shown: number, total: number) =>
     `The first ${String(shown)} of ${String(total)} criteria are shown.`,
-  noSimulation: "The module holds no simulation record.",
+  noSimulation:
+    "No file here was read as a simulation record. One is read from a JSON file at the top of the module's folder, of 1 MiB at most, that names the simulated program's sha256 in its own field elf_sha256.",
   imageTitle: "Firmware image",
   imageNone: "No image was built",
   imageSame: "Rebuilt, the same bytes as the simulated image",

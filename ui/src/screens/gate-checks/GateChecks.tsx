@@ -3,7 +3,7 @@
  * figures (what passed on a real value, what failed, what the gate could not judge), one card per
  * kind of check, then the table of what failed or warned, with every record one filter away. How
  * the gate counted, and where the records come from, are in folds at the foot. Beside it, the
- * same design run with the gate in another mode, when the person picks one. A run whose gate was
+ * same brief run with the gate in another mode, when the person picks one. A run whose gate was
  * off says so and shows no result.
  */
 import { useEffect, useState } from "react";
@@ -24,6 +24,7 @@ import { tallyOfChecks } from "../../design/tally";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
 import { checkWords } from "../../words/checks";
+import { reviewersOff } from "../../words/runSettings";
 import { useConfigs } from "../common/configs";
 import { useLines } from "../common/read";
 import { subtaskNames } from "../common/rows";
@@ -52,7 +53,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const events = useLines(base === null ? null : `${base}/events`, runEvent);
   const configs = useConfigs(runs?.ok === true ? runs.value : null);
   const [filter, setFilter] = useState<Filter>("problems");
-  const [kind, setKind] = useState<CheckKind | null>(null);
+  const [pressed, setKind] = useState<CheckKind | null>(null);
   const configValue = config?.ok === true ? config.value : undefined;
   const phase = phaseOfResult(status);
   const going = phase === "going";
@@ -137,6 +138,8 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const all = checks.result.value;
   const names =
     events.result?.ok === true ? subtaskNames(events.result.value) : new Map<string, string>();
+  // A kind pressed on another run that this one has no record of would hide every check here.
+  const kind = all.some((c) => c.name === pressed) ? pressed : null;
   const shown = kept(all, filter, kind);
   const observed = cfg.gateMode === "observe";
   const counts = headlineOf(all);
@@ -157,9 +160,15 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
             <GateModeBadge mode={cfg.gateMode} />
             {going && <InProgressBadge />}
           </header>
-          <p className="pg-panel-note">
-            Every design passes these automatic physics checks before a reviewer reads it.
-          </p>
+          {cfg.gateMode !== "off" && (
+            <p className="pg-panel-note">
+              {observed
+                ? "These automatic physics checks looked at every design and stopped none: the gate was observing."
+                : reviewersOff(cfg)
+                  ? "Every design passes these automatic physics checks before it is accepted."
+                  : "Every design passes these automatic physics checks before a reviewer reads it."}
+            </p>
+          )}
           {cfg.gateMode === "off" ? (
             <EmptyState title="The gate did not run">
               This run's gate mode is off: every gate stage was skipped and recorded as skipped. No
@@ -230,6 +239,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
           <LoadingState reading="the other runs' configurations" />
         ) : configs.ok ? (
           <PairedRun
+            chosen={cfg}
             candidates={pairable(cfg, configs.value)}
             labels={chosen.labels}
             pairKey={query.get("pair")}

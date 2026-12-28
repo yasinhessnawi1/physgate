@@ -74,6 +74,15 @@
   color: var(--color-text-2);
 }
 
+/* The try shown and where it stands: one line, always there. */
+.pg-sim-shown-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
 .pg-sim-tasks {
   display: flex;
   flex-wrap: wrap;

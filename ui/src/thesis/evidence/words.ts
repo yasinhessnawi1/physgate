@@ -109,6 +109,11 @@ export const EVIDENCE_COPY = {
     "Each run records the version of the evaluation tasks it was measured on. These two record different versions, or one records none, or a record of one cannot be read, so no number of either run is shown.",
   tiersPossible:
     "A comparison is possible between two runs measured on the same version of the evaluation tasks.",
+  leftOutTitle: "These two runs cannot be compared: they do not count the same evaluation tasks",
+  leftOutLead:
+    "Both were measured on one version of the evaluation tasks, but the count of one leaves out tasks its check had flagged and the other's does not, or each leaves out what another check flagged, so no number of either run is shown.",
+  leftOutPossible:
+    "A comparison is possible between two runs whose counts leave out the same tasks, by the same check record.",
   driftServer: "The server's words",
   differsIn: "The reported settings that differ:",
   differsNone: "No reported setting differs.",
@@ -315,7 +320,7 @@ const DRIFT_WORDS: Readonly<Record<string, string>> = {
   endpoint: "The endpoint",
   brief_sha256: "The brief",
   target_head: "The target repository's starting commit",
-  bounds: "The bounds table",
+  bounds: "The session limits (time, turns, tries)",
   token_ceiling: "The token ceiling",
   network: "The network the sessions may reach",
   held_out_sha256: "the tasks each run withheld differ",

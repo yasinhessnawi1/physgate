@@ -320,6 +320,38 @@ describe("the robot in 3D", () => {
   });
 });
 
+describe("the run's 3D views the server did not serve", () => {
+  it("are listed with their reason, and never told as views not made yet", async () => {
+    const [good] = listing.models;
+    answers[`${BASE}/models`] = [
+      200,
+      {
+        models: [
+          { ...good, state: "refused", reason: "the part was drawn again since" },
+          { part: "plate", state: "unknown" },
+        ],
+      },
+    ];
+    const host = await mount(<RobotPanel base={BASE} engine={standIn().loader} />);
+    expect(text(host)).not.toContain(MODEL_COPY.noPartsTitle);
+    expect(text(host)).toContain("These 2 3D views are not shown:");
+    expect(text(host)).toContain("Plate: the part was drawn again since");
+    expect(text(host)).toContain(MODEL_COPY.unreadRow);
+  });
+
+  it("are listed beside the ones it did serve", async () => {
+    const [good] = listing.models;
+    answers[`${BASE}/models`] = [
+      200,
+      { models: [good, { ...good, part: "arm", state: "refused", reason: "changed" }] },
+    ];
+    const engine = standIn();
+    const host = await mount(<RobotPanel base={BASE} engine={engine.loader} />);
+    expect(engine.opened.map((o) => o.url)).toEqual([`${BASE}/models/plate/plate.pmi.glb`]);
+    expect(text(host)).toContain("Arm: changed");
+  });
+});
+
 describe("the views say little under each drawing, and keep the rest folded", () => {
   it("names the kit's and the run's parts in plain words", () => {
     expect(partWords("wheel_black", 2)).toBe("Wheels (2)");

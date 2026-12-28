@@ -1,6 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
+import { queueListing } from "../src/api/queue";
+import { runStatus } from "../src/api/run";
+import { openForAPerson } from "../src/words/standing";
 import {
   bindingStylesHold,
   cspViolations,
@@ -192,7 +195,7 @@ for (const theme of THEMES) {
       );
       await expect(active.locator(".pg-tally")).toContainText("so far");
       await expect(active).toContainText("List-price estimate");
-      // Needs you: every open item across the runs read, a sentence first.
+      // Needs you: every open item that waits for a person across the runs read, a sentence first.
       const listed = (await (await request.get("/api/runs")).json()) as {
         runs: { name: string }[];
       };
@@ -203,7 +206,8 @@ for (const theme of THEMES) {
         const q = (await (await request.get(`/api/runs/0/${name}/queue`)).json()) as {
           open: unknown[];
         };
-        waiting += q.open.length;
+        const told: unknown = await (await request.get(`/api/runs/0/${name}/status`)).json();
+        waiting += openForAPerson(queueListing(q).open, runStatus(told)).length;
       }
       await expect(page.locator('section[aria-label="Needs you"] .pg-need-link')).toHaveCount(
         waiting,

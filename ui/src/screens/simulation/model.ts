@@ -3,9 +3,14 @@
  * design areas, which attempt and record it opens on, each attempt's tag, the picker's groups,
  * and each record's plots.
  *
+ * The design is the last merged try of a module, and a module started again is the one that took
+ * its place: the screen opens there, and says so of any other try it shows.
+ *
  * Nothing here computes over a record's samples. A plot is the sealed columns as they are, split
  * by unit and in recorded order; its summary is the server's summary of the same columns.
  */
+import type { RunEvent } from "../../api/events";
+import type { RunStatus } from "../../api/run";
 import {
   type AttemptRecord,
   type ColumnSummary,
@@ -30,6 +35,8 @@ import {
   SERIES_COPY,
   traceLabel,
 } from "../../words/series";
+import { phaseOf } from "../../words/standing";
+import { stoppedByLimit } from "../run-records/ledgerRows";
 
 /** The most traces one plot holds; more of one unit are split across plots in recorded order. */
 export const MAX_TRACES = 6;
@@ -104,20 +111,27 @@ export function areaOf(areas: readonly Area[], subtaskId: string): Area | undefi
   return areas.find((a) => a.subtasks.some((s) => s.subtaskId === subtaskId));
 }
 
-/** The subtask an area opens on: its first that sealed a record, or else its first. */
+/**
+ * The subtask an area opens on: its first that sealed a record and merged, or else its latest
+ * that sealed one (a module started again is listed after the one it replaced), or its first.
+ */
 export function openingSubtask(area: Area): SubtaskAttempts | undefined {
-  return area.subtasks.find((s) => s.attempts.some(sealedAny)) ?? area.subtasks[0];
+  const recorded = area.subtasks.filter((s) => s.attempts.some(sealedAny));
+  return (
+    recorded.find((s) => s.attempts.some((a) => a.merged)) ?? recorded.at(-1) ?? area.subtasks[0]
+  );
 }
 
-/** The merged attempt of a subtask, or else its latest. */
-export function openingAttempt(attempts: readonly ListedAttempt[]): ListedAttempt | undefined {
-  return (
-    attempts.find((a) => a.merged) ??
-    attempts.reduce<ListedAttempt | undefined>(
-      (latest, a) => (latest === undefined || a.attempt > latest.attempt ? a : latest),
-      undefined,
-    )
+function latestOf(attempts: readonly ListedAttempt[]): ListedAttempt | undefined {
+  return attempts.reduce<ListedAttempt | undefined>(
+    (latest, a) => (latest === undefined || a.attempt > latest.attempt ? a : latest),
+    undefined,
   );
+}
+
+/** The last merged attempt of a subtask, the one in the design, or else its latest. */
+export function openingAttempt(attempts: readonly ListedAttempt[]): ListedAttempt | undefined {
+  return latestOf(attempts.filter((a) => a.merged)) ?? latestOf(attempts);
 }
 
 export interface Choice {
@@ -128,8 +142,7 @@ export interface Choice {
 
 /**
  * What the screen opens on. A choice the address makes always wins; with none, the first area in
- * the tabs' order that sealed a record, at its first subtask that did, at its merged attempt or
- * else its latest.
+ * the tabs' order that sealed a record, at the subtask and the attempt the area opens on.
  */
 export function chooseView(listing: SeriesListing, query: URLSearchParams): Choice | null {
   const subtasks = subtasksOf(listing);
@@ -148,9 +161,30 @@ export function chooseView(listing: SeriesListing, query: URLSearchParams): Choi
   return { attempt, record: query.get("record") };
 }
 
+/** What a subtask's latest attempt waits for, where it is neither worked on nor over. */
+export type Wait = "set-aside" | "waiting-limit";
+
 /**
- * An attempt's tag, each from a line of the run's log: merged; refused before the gate, when
- * its change check refused it and no gate record names its quantities; not merged, when a
+ * What a subtask waits for: the decision on its item, put up and not taken in a run where one
+ * still acts, or the usage limit the run stopped on while at it. ``null`` where it waits for none.
+ */
+export function waitOf(
+  subtask: string,
+  events: readonly RunEvent[],
+  status: RunStatus | null,
+): Wait | null {
+  if (status === null || phaseOf(status) === "done") return null;
+  if (stoppedByLimit(events, status)?.subtask === subtask) return "waiting-limit";
+  const item = events.findLast((e) => e.kind === "escalated" && e.subtask === subtask);
+  if (item?.kind !== "escalated" || status.acts === false) return null;
+  const taken = events.some((e) => e.kind === "decision_taken" && e.itemId === item.itemId);
+  return taken ? null : "set-aside";
+}
+
+/**
+ * An attempt's tag, each from a line of the run's log: merged, or merged and then replaced by a
+ * later merge of its subtask; refused before the gate, when its change check refused it and no
+ * gate record names its quantities; for the latest one, what it waits for; not merged, when a
  * reviewer rejected it or a later attempt of its subtask exists; in progress while the run is;
  * not merged once the run has ended.
  */
@@ -158,15 +192,21 @@ export function attemptTag(
   attempt: ListedAttempt,
   siblings: readonly ListedAttempt[],
   runGoing: boolean,
+  wait: Wait | null = null,
 ): AttemptTag {
-  if (attempt.merged) return "merged";
+  if (attempt.merged)
+    return siblings.some((a) => a.merged && a.attempt > attempt.attempt)
+      ? "merged-earlier"
+      : "merged";
   const gateRan = attempt.checks.some(
     (c) =>
       c.kind === "check" &&
       (typeof c.gate !== "string" || c.gate === "not_named" || c.gate === "unmatched"),
   );
   if (attempt.refusedBy !== null && !gateRan) return "refused-before-gate";
-  if (attempt.rejected || siblings.some((a) => a.attempt > attempt.attempt)) return "not-merged";
+  if (siblings.some((a) => a.attempt > attempt.attempt)) return "not-merged";
+  if (wait !== null) return wait;
+  if (attempt.rejected) return "not-merged";
   return runGoing ? "in-progress" : "not-merged";
 }
 

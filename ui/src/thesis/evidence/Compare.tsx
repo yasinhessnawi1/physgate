@@ -158,11 +158,16 @@ export function SideBySide({ compared }: { readonly compared: Comparison }) {
 /** The record of the tier version each run was measured on, as the server names it. */
 export const TIERS_RECORD = "evaluation/tiers.json";
 
+/** The same record, where the two runs' counts leave out different tasks of one tier version. */
+const LEFT_OUT = `${TIERS_RECORD}:held_out_left_out`;
+
 /** Where each run started: its target repository's commit and its brief. */
 const START_FIELDS: readonly string[] = ["target_head", "brief_sha256"];
 
 /** The title over a refusal: by its reason, and by what differs, never blaming what does not. */
 function driftTitle(drifted: readonly string[]): string {
+  // The server compares the tasks only once every setting agreed, so nothing else differs here.
+  if (drifted.includes(LEFT_OUT)) return EVIDENCE_COPY.leftOutTitle;
   const others = drifted.filter((path) => path !== TIERS_RECORD);
   const start = others.some((path) => START_FIELDS.includes(path));
   const settings = others.some((path) => !START_FIELDS.includes(path));
@@ -184,7 +189,7 @@ function driftTitle(drifted: readonly string[]): string {
 export function Drifted({ refusal, drifted }: { refusal: Refusal; drifted: readonly string[] }) {
   const title = driftTitle(drifted);
   const tiers = drifted.includes(TIERS_RECORD);
-  const others = drifted.filter((path) => path !== TIERS_RECORD);
+  const others = drifted.filter((path) => path !== TIERS_RECORD && path !== LEFT_OUT);
   return (
     <section className="pg-state pg-state-error evidence-drifted" role="alert" aria-label={title}>
       <h2 className="pg-state-title">
@@ -195,6 +200,12 @@ export function Drifted({ refusal, drifted }: { refusal: Refusal; drifted: reado
         <>
           <p className="pg-state-body">{EVIDENCE_COPY.tiersLead}</p>
           <p className="pg-state-body">{EVIDENCE_COPY.tiersPossible}</p>
+        </>
+      )}
+      {drifted.includes(LEFT_OUT) && (
+        <>
+          <p className="pg-state-body">{EVIDENCE_COPY.leftOutLead}</p>
+          <p className="pg-state-body">{EVIDENCE_COPY.leftOutPossible}</p>
         </>
       )}
       {others.length > 0 && (
