@@ -13,10 +13,12 @@ Arithmetic on the graph, exact, with absolute temperatures converted to kelvin
 first. A negative margin is a finding with the margin (ARCH-080). Whether it
 blocks is the architecture's: it warns at module scope and blocks at system
 scope, where the same margin is checked again over the whole graph. A component
-that gives some of its thermal quantities but not all is recorded as unchecked,
-and so is a module with a member that takes in power and gives no heat: that heat
-is in no sum. The record names the member. Declared heat that already exceeds what
-the module can reject is a negative margin whatever the other members leave out.
+that gives some of its thermal quantities but not all is recorded as unchecked: one
+that gives a resistance or a maximum, and one that gives its heat and its ambient
+temperature. So is a module that gives no capacity while its members give heat, and a
+module with a member that takes in power and gives no heat: that heat is in no sum.
+The record names what is missing. Declared heat that already exceeds what the module
+can reject is a negative margin whatever the other members leave out.
 """
 
 from __future__ import annotations

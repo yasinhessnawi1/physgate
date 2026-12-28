@@ -521,13 +521,29 @@ def instances(view: GraphView) -> list[Instance]:
                         right=capacity,
                     )
                 )
+        elif node.kind == "module" and (heating := _members(view, node_id, "heat_dissipation")):
+            # Heat with no capacity beside it is kept with the capacity missing, as a module's
+            # draws are with no supply and its masses with none of its own.
+            found.append(
+                Instance(
+                    relation=RELATIONS["heat_budget"],
+                    subject=node_id,
+                    left=heating,
+                    op="<=",
+                    right=(),
+                    missing=("heat_rejection_capacity",),
+                )
+            )
         junction = (
             "ambient_temperature",
             "thermal_resistance",
             "heat_dissipation",
             "max_temperature",
         )
-        if "thermal_resistance" in q or "max_temperature" in q:
+        # Heat alone says nothing of a temperature: many parts state it for their module's budget.
+        # Heat with the ambient temperature beside it is half of this relation.
+        heated = "heat_dissipation" in q and "ambient_temperature" in q
+        if "thermal_resistance" in q or "max_temperature" in q or heated:
             absent = tuple(n for n in junction if n not in q)
             complete = not absent
             found.append(
