@@ -29,6 +29,8 @@ from physgate.evaluation.tiers.base import NamedMeasure
 _RATE = re.compile(
     r"^(?P<var>[a-z][a-z0-9]*)_rate_(?P<act>[a-z][a-z0-9_]*?)_(?P<state>[a-z][a-z0-9]*)$"
 )
+#: What the plant reads of each variable beside its rates.
+_BOUNDS = ("min", "max", "leak", "rest")
 
 
 def require_rates(scenario: Scenario, protocol: Protocol) -> None:
@@ -36,19 +38,24 @@ def require_rates(scenario: Scenario, protocol: Protocol) -> None:
 
     A rate is a parameter named after a variable of the plant and ``_rate``. It must name one
     actuator and one state of the protocol, and the plant must read those two out of the name:
-    a rate read otherwise never acts, and nothing in the trace shows it.
+    a rate read otherwise never acts, and nothing in the trace shows it. The range, leak and rest
+    of a variable whose own name ends in ``_rate`` are no rates, though they are spelled like one
+    of the variable before that ending.
 
     Raises:
         TaskFormatError: a rate names no actuator state of the protocol, may name two, or is
             one the plant reads as something else.
     """
     pairs = [(act, state) for act, states in protocol.actuators.items() for state in states]
+    bounds = {f"{m.name}_{part}" for m in scenario.initial for part in _BOUNDS}
     for param in scenario.params:
         name = param.name
         for var in (m.name for m in scenario.initial):
             if name != f"{var}_rate" and not name.startswith(f"{var}_rate_"):
                 continue
             meant = [p for p in pairs if f"{var}_rate_{p[0]}_{p[1]}".lower() == name]
+            if not meant and name in bounds:
+                continue
             if not meant:
                 msg = f"the rate {name!r} names no actuator and state of the protocol"
                 raise TaskFormatError(msg, param=name)

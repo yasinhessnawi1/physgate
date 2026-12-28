@@ -284,6 +284,48 @@ def test_a_variable_with_an_underscore_whose_rate_would_never_act_is_refused() -
         require_known_probes(parse_task(json.dumps(raw).encode()))
 
 
+def _flow_and_its_rate(*more: str) -> Task:
+    """A task whose plant holds ``flow`` and ``flow_rate``, with ``more`` rates of the first."""
+    raw = json.loads(_task().model_dump_json())
+    firmware = raw["firmware"]
+    firmware["protocol"]["sensors"] = ["FLOW", "FLOW_RATE"]
+    for scenario in firmware["scenarios"]:
+        for part in ("params", "initial"):
+            tank = scenario[part]
+            scenario[part] = [
+                {**one, "name": one["name"].replace("level", var)}
+                for var in ("flow", "flow_rate")
+                for one in tank
+                if var == "flow" or "_rate_" not in one["name"]
+            ]
+        scenario["params"] += [{"name": n, "value": 10, "unit": "percent/s"} for n in more]
+    for probe in firmware["probes"]:
+        if probe.get("variable") == "level":
+            probe["variable"] = "flow"
+    return parse_task(json.dumps(raw).encode())
+
+
+def test_the_range_of_a_variable_named_as_another_s_rate_is_no_rate_of_that_other() -> None:
+    task = _flow_and_its_rate()
+    refused = ""
+    try:
+        require_known_probes(task)
+    except TaskFormatError as exc:
+        refused = str(exc)
+    assert refused == "", "a plant that is built and read right is refused"
+    assert task.firmware is not None
+    scenario = task.firmware.scenarios[0]
+    plant = Plant(scenario.params, scenario.initial)
+    plant.step(0.1, {"PUMP": "ON"})
+    assert plant.values == {"flow": pytest.approx(16.0), "flow_rate": 10.0}
+
+
+@pytest.mark.parametrize("name", ["flow_rate_valve_open", "flow_rate_rate_pump_on"])
+def test_a_rate_beside_such_a_variable_is_still_held_to_the_line(name: str) -> None:
+    with pytest.raises(TaskFormatError, match="names no actuator and state"):
+        require_known_probes(_flow_and_its_rate(name))
+
+
 def test_the_serial_line_is_a_socket_read_line_by_line_with_arrival_times() -> None:
     import socket
     import threading
