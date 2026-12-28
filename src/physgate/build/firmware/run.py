@@ -14,8 +14,10 @@ file for file; where it is not, no image is built and the line says so, because 
 those files beside the image. A file named exactly ``.gitignore`` or ``.gitkeep`` is there for git
 alone: it is held to all of this and counts toward the bounds, but the build is not given it (the
 folder it holds open is made), and the record and the line name it as left out. Any other name
-that is not plain is refused. PlatformIO reads neither file; a module whose ``platformio.ini``,
-source or script names one that was left out may need it, so it gets no image.
+that is not plain is refused. PlatformIO reads neither file; a module where a file given
+to the build names one that was left out, or its configuration holds a pattern that takes one in,
+may need it, so it gets no image (a ``.md`` may name one, unless ``platformio.ini`` names more
+configuration).
 
 **With the toolchain the run used.** The run's own record (``run.json``) names the tool
 environment its sessions built with: its roots, its interpreter, the distributions it can
@@ -69,6 +71,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import fnmatch
 import json
 import os
 import re
@@ -153,12 +156,19 @@ _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _ENVIRONMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 #: One entry of ``git ls-tree -r -l -z``: mode, type, object, size, then the path.
 _ENTRY = re.compile(r"([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40,64}) +(-|[0-9]+)\t(.+)", re.DOTALL)
-#: The endings of the files of a project that a build reads or runs: its configuration, its C and
-#: C++ sources and headers, a linker script, and the scripts its configuration may name.
-_READ_BY_A_BUILD = (
-    ".ini", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ino", ".S", ".s", ".ld",
-    ".py",
+#: What names more configuration in a project's own, in any letter case: with it any file of the
+#: module may be configuration, whatever its ending.
+MORE_CONFIGURATION = b"extra_configs"
+#: The endings of the files of a project that are never read as its configuration's patterns: its
+#: C and C++ sources and headers, a linker script, and the scripts its configuration may name.
+_CODE = (
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ino", ".S", ".s", ".ld", ".py",
 )  # fmt: skip
+#: The ending of a text for people, which a build reads only where it is named as configuration.
+_FOR_PEOPLE = ".md"
+#: One name or pattern in a configuration's text: what stands between spaces, quotes, commas,
+#: slashes and the signs a value is set off with.
+_WORD = re.compile(r"[^\s\"',;=/<>]+")
 Change = Literal["built", "built again", "unchanged", "not built"]
 
 
@@ -321,7 +331,7 @@ def committed(run_dir: Path, one: Module) -> Committed:
     Raises:
         BuildError: git holds no file to build of the module at that commit, holds a link or a
             submodule in it, a name that is neither plain nor a file for git alone, or more files
-            or bytes than the bounds; or a file a build reads names one that is left out.
+            or bytes than the bounds; or a file given to the build names one that is left out.
     """
     integration = run_dir.joinpath(*INTEGRATION)
     try:
@@ -391,22 +401,38 @@ def committed(run_dir: Path, one: Module) -> Committed:
 
 
 def _not_named(files: Mapping[str, bytes], left_out: Mapping[str, bytes]) -> None:
-    """Hold that no file a build reads names one the build is not given.
+    """Hold that no file the build is given names one it is not given, and no pattern takes one in.
 
     Such a build would be of another project than the module committed: PlatformIO, for one,
-    passes over a configuration file it is told to read and does not find, and says nothing.
+    passes over a configuration file it is told to read and does not find, and says nothing. The
+    names are looked for as text, in any letter case, in every file but one for people (one of
+    those too where the project's configuration names more configuration, which may be any file).
+    A pattern is looked for in configuration alone, and only one that starts with a dot takes
+    such a name in. What a script puts together or lists as it runs is not looked for.
 
     Raises:
         BuildError: one does.
     """
     names = sorted({inside.rpartition("/")[2] for inside in left_out})
+    more = MORE_CONFIGURATION in files.get("platformio.ini", b"").lower()
     for inside, data in files.items():
-        if not inside.endswith(_READ_BY_A_BUILD):
+        if inside.endswith(_FOR_PEOPLE) and not more:
             continue
+        text = data.decode("utf-8", errors="replace")
         for name in names:
-            if name.encode() in data:
+            if name in text.lower():
                 msg = f"{inside} names {name}, which a build is not given: no image is built"
                 raise BuildError(msg)
+        if not inside.endswith(".ini") and (not more or inside.endswith(_CODE)):
+            continue
+        for word in _WORD.findall(text):
+            for name in names:
+                if word.startswith(".") and fnmatch.fnmatchcase(name, word.lower()):
+                    msg = (
+                        f"{inside} holds the pattern {word}, which takes in {name}, and a build "
+                        "is not given that: no image is built"
+                    )
+                    raise BuildError(msg)
 
 
 def _as_it_lies(run_dir: Path, one: Module, inside: str) -> bytes | None:
@@ -973,8 +999,10 @@ DESCRIPTION = (
     "module directory the run's log plans for a role of the firmware domain and then merges. "
     "Its files are taken from git at the module's merge commit, and the module in the run's "
     "merged work must be those bytes. A file named exactly .gitignore or .gitkeep is not given to "
-    "the build, and the record and the output name it as left out; any other name that begins "
-    "with a dot is refused. It is built with PlatformIO from the tool environment the "
+    "the build, and the record and the output name it as left out; where a file the build is given "
+    "names it, or a pattern in the configuration takes it in, no image is built (a .md may name "
+    "it, unless platformio.ini has extra_configs). Any other name that begins with a dot is "
+    "refused. It is built with PlatformIO from the tool environment the "
     "run recorded (avr-gcc and PlatformIO held to the versions the run recorded), contained as "
     "the harness contains a module's exports made again (the environment's roots and the system "
     "read, one folder written, no network; on macOS also /etc/paths read and /bin and Rosetta's "

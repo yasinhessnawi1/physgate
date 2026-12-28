@@ -377,6 +377,8 @@ def test_a_module_of_nothing_but_files_for_git_holds_nothing_to_build(
         ("platformio.ini", b"[platformio]\nextra_configs = .gitignore\n"),
         ("src/extra.h", b'#include "../.gitignore"\n'),
         ("tools/before.py", b'open(".gitignore")\n'),
+        ("tools/list.txt", b".gitignore\n"),
+        ("platformio.ini", b"[platformio]\nextra_configs = .GitIgnore\n"),
     ],
 )
 def test_a_left_out_file_the_build_s_own_files_name_is_no_image(
@@ -387,6 +389,42 @@ def test_a_left_out_file_the_build_s_own_files_name_is_no_image(
     ((line),) = _build(made, found, runner).lines
     assert (line.change, runner.calls) == ("not built", [])
     assert f"{place} names .gitignore" in (line.reason or "")
+
+
+@pytest.mark.parametrize("key", ["extra_configs", "EXTRA_CONFIGS"])
+@pytest.mark.parametrize("place", ["more.conf", "notes.md"])
+def test_a_configuration_of_any_name_that_names_a_left_out_file_is_no_image(
+    made: Run, found: Found, place: str, key: str
+) -> None:
+    more = b"[platformio]\nextra_configs = .gitignore\n"
+    _merges(made, {**FOR_GIT, place: more, "platformio.ini": f"[x]\n{key} = {place}\n".encode()})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert f"{place} names .gitignore" in (line.reason or "")
+
+
+@pytest.mark.parametrize(
+    "pattern", [".git*", ".*", ".gitignor?", ".git[ik]*", "./.g*", "a.ini,src/.git*", ".GIT*"]
+)
+@pytest.mark.parametrize("place", ["platformio.ini", "more.conf"])
+def test_a_pattern_in_a_configuration_that_takes_in_a_left_out_file_is_no_image(
+    made: Run, found: Found, place: str, pattern: str
+) -> None:
+    held = {"platformio.ini": b"[platformio]\nextra_configs = more.conf\n"}
+    _merges(made, {**FOR_GIT, **held, place: f"[platformio]\nextra_configs = {pattern}\n".encode()})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    last = pattern.rpartition("/")[2].rpartition(",")[2]
+    assert f"{place} holds the pattern {last}, which takes in .gitignore" in (line.reason or "")
+
+
+def test_a_pattern_that_takes_in_no_left_out_file_stops_no_image(made: Run, found: Found) -> None:
+    said = b"[platformio]\nextra_configs = *.conf\n[env:uno]\nbuild_src_filter = +<*> -<.git/>\n"
+    code = {"src/a.h": b"/* .* and .git* are no pattern here */\n", "tool.py": b"R = '.*'\n"}
+    _merges(made, {".gitignore": b"*.o\n", "platformio.ini": said + b"; .pio/* .gitk*\n", **code})
+    assert _build(made, found, StandIn()).lines[0].change == "built"
 
 
 def test_a_readme_may_name_a_left_out_file_and_so_may_a_source_name_one_that_is_not_there(
