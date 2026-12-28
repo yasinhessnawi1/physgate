@@ -7,7 +7,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { type RunEvent, runEvent } from "../../api/events";
+import { RULES_SIGN_AS, type RunEvent, runEvent } from "../../api/events";
 import type { Decided } from "../../api/queue";
 import { type LedgerLine, ledgerLine } from "../../api/records";
 import { runStatus } from "../../api/run";
@@ -420,6 +420,84 @@ describe("an escalation a person decided is shown as decided, never as waiting",
     // Another item's decision settles nothing here.
     const other = [{ itemId: "other", decision: "reject" }] as unknown as Decided[];
     expect(escalations(sent, other).get("electrical")).toBe("set-aside");
+  });
+
+  const signed = (by: string) =>
+    at("decision_taken", "electrical", {
+      itemId: "run-electrical-1",
+      verb: "reject",
+      position: null,
+      note: null,
+      resolvedBy: by,
+      acts: true,
+      held: false,
+    });
+
+  it("a rejection a fixed rule signed is told as the rule's, never as a person's", () => {
+    const [escalated, ended] = rejected as [RunEvent, RunEvent];
+    const byRule = [escalated, signed(RULES_SIGN_AS), ended];
+    const cells = strip([line("electrical")], byRule, idle);
+    expect(cells.map((c) => c.state)).toEqual(["rejected-by-rule"]);
+    expect(MODULE_STATE["rejected-by-rule"].word).toBe("Rejected by a fixed rule, not delivered");
+    expect(strip([line("electrical")], [escalated, signed("kari"), ended], idle)[0]?.state).toBe(
+      "rejected",
+    );
+    // In a run that only records decisions, the queue names who signed.
+    const queued = [
+      { itemId: "run-electrical-1", decision: "reject: x", resolvedBy: RULES_SIGN_AS },
+    ] as unknown as Decided[];
+    expect(escalations([escalated], queued).get("electrical")).toBe("rejected-by-rule");
+  });
+
+  it("a module a rule accepted although no review passed it is not simply done", () => {
+    const merged = { id: "electrical", attempts: 5, mergeCommit: "abc" } as unknown as LedgerLine;
+    const rule = at("rule_applied", "electrical", {
+      rule: "merge_unapproved",
+      itemId: null,
+      verb: null,
+      position: null,
+    });
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      rule,
+      at("merged", "electrical"),
+    ];
+    const cells = strip([merged], log, idle);
+    expect(cells[0]?.state).toBe("merged-unapproved");
+    expect(areaMap(log, cells).areas[0]?.state).toBe("merged-unapproved");
+    expect(MODULE_STATE["merged-unapproved"]).toEqual({
+      word: "In the design, not approved by a reviewer",
+      tone: "warn",
+    });
+    // Nor one whose review was switched off: it is in the design on the gate's result alone.
+    const skipped = { ...merged, review: "skipped" } as LedgerLine;
+    expect(strip([skipped], [at("merged", "electrical")], idle)[0]?.state).toBe(
+      "merged-unapproved",
+    );
+    // An area with one approved and one unapproved module is not done either.
+    const two = [...log, at("subtask_planned", "electrical-b", { role: "electrical" })];
+    const both = [...cells, { subtask: "electrical-b", state: "merged" as const, attempts: 1 }];
+    expect(areaMap(two, both).areas[0]?.state).toBe("merged-unapproved");
+    expect(strip([merged], [log[0] as RunEvent, at("merged", "electrical")], idle)[0]?.state).toBe(
+      "merged",
+    );
+  });
+
+  it("a module started again stands where the task that took its place stands", () => {
+    const log = [
+      at("subtask_planned", "electrical", { role: "electrical" }),
+      ...rejected,
+      at("subtask_restarted", "electrical", { successor: "electrical-2", alsoReplaced: [] }),
+    ];
+    const lines = [
+      line("electrical"),
+      { id: "electrical-2", attempts: 1, mergeCommit: "abc" } as unknown as LedgerLine,
+    ];
+    const cells = strip(lines, log, idle);
+    expect(cells.map((c) => [c.subtask, c.state])).toEqual([["electrical-2", "merged"]]);
+    expect(areaMap(log, cells).areas.map((a) => [a.subtasks, a.state])).toEqual([
+      [["electrical-2"], "merged"],
+    ]);
   });
 
   it("a rejection that is not a person's leaves the escalation as it stands", () => {

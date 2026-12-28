@@ -28,6 +28,7 @@ import { LoadingState } from "../../design/components/status/States";
 import { hrefFor } from "../../shell/route";
 import { quantityLabel } from "../../words/humanise";
 import type { RunLabel } from "../../words/runs";
+import { openForAPerson } from "../../words/standing";
 import { useJson, useLines } from "../common/read";
 import { runBase, runKey } from "../common/runs";
 import { AreaMap } from "./AreaMap";
@@ -380,7 +381,9 @@ export function Overview({
 }) {
   const base = runBase(read.run);
   const key = runKey(read.run);
-  const waiting = read.queue.ok ? read.queue.value.open.length : 0;
+  const waiting = read.queue.ok
+    ? openForAPerson(read.queue.value.open, read.status.ok ? read.status.value : null).length
+    : 0;
   const areas = useAreas(read);
   const robot = useWholeRobot(read);
   return (

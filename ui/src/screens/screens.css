@@ -256,7 +256,15 @@
   border-width: 2px;
 }
 
-.pg-strip-rejected {
+/* In the design with no reviewer's approval: marked, and never as one that has it. */
+.pg-strip-merged-unapproved {
+  background: var(--color-text-3);
+  border-color: var(--color-text);
+  border-width: 2px;
+}
+
+.pg-strip-rejected,
+.pg-strip-rejected-by-rule {
   background: var(--color-fail-bg);
   border-color: var(--color-fail);
   border-width: 2px;

@@ -11,8 +11,9 @@
  * - Time: from the log's first line to its last.
  * - Design areas: one box per role the plan assigned. Its colour is how its subtasks ended, the
  *   first that holds of: set aside for a person, running, rejected by a person (an escalation a
- *   person decided against), attempted and not merged, not started;
- *   else merged. A merged area is built; in a run whose completing subtask declared modules
+ *   person decided against) or by a fixed rule, attempted and not merged, not started, accepted by
+ *   a fixed rule although no review passed it; else merged. A task started again stands as the one
+ *   that took its place. A merged area is built; in a run whose completing subtask declared modules
  *   complete, a built area it did not declare (``module_completed`` names none of its subtasks)
  *   is "built, not declared complete", with the reason the run's status gives for it.
  * - The whole robot: the completing area's merged simulations of the built design (a record not
@@ -23,7 +24,7 @@
  *   areas that each give the other values are one link with both ends arrowed.
  * - The completing area (the one whose subtask declares the design complete) is drawn last.
  */
-import type { ContractPair, RunEvent } from "../../api/events";
+import { type ContractPair, type RunEvent, successors } from "../../api/events";
 import type { LedgerLine } from "../../api/records";
 import type { ModuleCompletion } from "../../api/run";
 import type { AttemptRecords, SeriesListing, ShownRecord } from "../../api/series";
@@ -40,8 +41,10 @@ const AREA_ORDER: readonly StripState[] = [
   "set-aside",
   "running",
   "rejected",
+  "rejected-by-rule",
   "tried",
   "not-started",
+  "merged-unapproved",
 ];
 
 export interface Area {
@@ -94,12 +97,18 @@ export function areaMap(
       subtasksOf.set(role, []);
     }
   };
+  const next = successors(events);
   for (const event of events)
     if (event.kind === "subtask_planned") {
       addRole(event.role);
-      roleOf.set(event.subtask, event.role);
+      let subtask = event.subtask;
+      roleOf.set(subtask, event.role);
+      for (let to = next.get(subtask); to !== undefined && !roleOf.has(to); to = next.get(to)) {
+        roleOf.set(to, event.role);
+        subtask = to;
+      }
       const list = subtasksOf.get(event.role);
-      if (list !== undefined && !list.includes(event.subtask)) list.push(event.subtask);
+      if (list !== undefined && !list.includes(subtask)) list.push(subtask);
     }
   const pairs: ContractPair[] = events.flatMap((e) =>
     e.kind === "contract_pairs_planned" ? [...e.pairs] : [],
