@@ -507,7 +507,7 @@ class SampledLaw(_Loop, law_module.Body):
         first time it is asked for and kept: once per answer, however many points are scored.
 
         Raises:
-            LawRefused: ``zero_divisor``, or ``written_numbers_do_not_match``
+            LawRefused: ``zero_divisor``, ``written_numbers_do_not_match`` or ``work_bound``
                 (:func:`~physgate.evaluation.whole.law.decide`).
         """
         if self._decision is None:

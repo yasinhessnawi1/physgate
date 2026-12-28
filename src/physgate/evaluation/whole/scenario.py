@@ -382,6 +382,12 @@ class WholeDesignScenario:
         try:
             return self._judged(record, read)
         except law_module.LawRefused as exc:
+            if exc.code == law_module.EXACT_NUMBERS_TOO_LONG:
+                # The answer's own size, as the bound on the loop's work is: refused before any
+                # of the exact decision, and a fail of the answer, never a fault of the scorer.
+                record.update(refusal={"name": exc.code, "reason": exc.detail})
+                record.update(specs=[], outcome="fail")
+                return record
             # The law's own numbers do not correspond to the law that is scored (a fault of the
             # scorer's, not of the design): no verdict on the design, and an outcome of its own,
             # so that it is counted apart and never averaged with a pass, a fail or an unscored.

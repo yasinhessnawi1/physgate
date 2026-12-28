@@ -146,6 +146,15 @@ MAX_VECTORS = 32
 MAX_ROWS = 64
 MAX_TOTAL_ROWS = 512
 
+#: The longest numerator or denominator, in bits, that a line of a law may hold in the exact
+#: decision (:func:`decide`), whose time grows with it. Measured: the largest law a file may
+#: hold (8 states, 32 lines), its numbers written in fifteen digits and its terms two
+#: coefficients each, reaches 1,542 bits and is decided in a quarter of a second; a dense law at
+#: this bound takes about 15 s, and a chain of twenty lines that divide by 1e-300 reaches 80,000.
+MAX_EXACT_BITS = 8192
+#: The refusal of a law past it: the name an answer too large to analyse is refused by.
+EXACT_NUMBERS_TOO_LONG = "work_bound"
+
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 
 _FACTOR = re.compile(r"([A-Za-z_\u00b5\u03bc\u03a9]+)(?:\*\*(-?[0-9]{1,2}))?")
@@ -162,8 +171,8 @@ class LawRefused(Exception):  # noqa: N818 - a refusal by name, not an error of 
     ``units_do_not_balance``, ``zero_divisor``, ``coefficient_not_held``,
     ``vector_not_reproduced``, ``vectors_too_few``, ``vectors_do_not_exercise``,
     ``vectors_do_not_pin``, ``answer_not_valid``,
-    ``delay_or_limit_not_stated_by_the_interface``, ``period_is_not_the_interface_s`` and
-    ``written_numbers_do_not_match``;
+    ``delay_or_limit_not_stated_by_the_interface``, ``period_is_not_the_interface_s``,
+    ``written_numbers_do_not_match`` and ``work_bound``;
     ``detail`` says what, in words. ``lines`` are the lines the vectors could not pin, for a
     refusal for a term out of scope (:func:`unpinned`).
     """
@@ -672,13 +681,15 @@ def _rows[N: (float, Fraction)](
     body: Body,
     coefficients: Mapping[str, N],
     number: Callable[[int, int, Term], N],
+    hold: Callable[[str, list[N]], None] | None = None,
 ) -> tuple[list[list[N]], list[N], list[list[N]]]:
     """Each memory state's next value and the command as rows over (previous memory, inputs).
 
     ``number`` gives a term's sign times its number, as ``float`` for the loop's matrices and
     as an exact ``Fraction`` for the ones the held modes are decided on: the same lines, the
     same order, the same arithmetic in either. The third value is each term's scale (its sign,
-    number and coefficients, divided by its reciprocals), line by line.
+    number and coefficients, divided by its reciprocals), line by line. ``hold`` is given each
+    line's name and row as soon as it is made, and may refuse the law before the next one.
 
     Raises:
         LawRefused: ``zero_divisor``: a term divides by a coefficient whose number is 0.
@@ -712,6 +723,8 @@ def _rows[N: (float, Fraction)](
                 scale = scale / coefficients[factor]
             line_scales.append(scale)
             row = [a + scale * b for a, b in zip(row, basis[key], strict=True)]
+        if hold is not None:
+            hold(line.name, row)
         scales.append(line_scales)
         basis[f"line.{line.name}"] = row
     return [basis[f"line.{m.next}"] for m in body.memory], basis[f"line.{body.command}"], scales
@@ -869,6 +882,17 @@ class _Held:
     set_aside: bool
 
 
+def _hold_length(line: str, row: list[Fraction]) -> None:
+    """Refuse a law whose ``line`` holds a number longer than :data:`MAX_EXACT_BITS`."""
+    longest = max(max(x.numerator.bit_length(), x.denominator.bit_length()) for x in row)
+    if longest > MAX_EXACT_BITS:
+        msg = (
+            f"the line {line!r} holds an exact number of {longest:,} bits, past the bound of "
+            f"{MAX_EXACT_BITS:,}; the law is too large to decide exactly, and nothing was solved"
+        )
+        raise LawRefused(EXACT_NUMBERS_TOO_LONG, msg)
+
+
 def _held(body: Body, values: Mapping[str, float], period: float, written: Written | None) -> _Held:
     n = len(body.memory)
     exact_values = {name: exact(v) for name, v in values.items()}
@@ -885,7 +909,9 @@ def _held(body: Body, values: Mapping[str, float], period: float, written: Writt
             return exact(term.sign) * at
         return exact(term.sign) * exact(term.number)
 
-    rows, command, scales = _rows(body, _coefficients(exact_values, exact_period), number)
+    rows, command, scales = _rows(
+        body, _coefficients(exact_values, exact_period), number, _hold_length
+    )
     wheel = n + LOOP_SIGNALS.index("wheel_angle")
     stacked = [[command[wheel], *command[:n]]]
     for i, row in enumerate(rows):
@@ -1097,8 +1123,9 @@ def decide(
     difference is an eigenvalue of exactly 1 left in the loop. At -1, any eigenvalue there counts.
 
     Raises:
-        LawRefused: ``zero_divisor``: a term divides by a coefficient whose number is 0, or
-            ``written_numbers_do_not_match``.
+        LawRefused: ``zero_divisor``: a term divides by a coefficient whose number is 0,
+            ``written_numbers_do_not_match``, or ``work_bound``: a line's exact numbers are longer
+            than :data:`MAX_EXACT_BITS`.
     """
     held = _held(body, values, period, written)
     modes = _modes(held)
@@ -1175,6 +1202,9 @@ def held_report(
     at zero) whose terms of nonzero weight reach the next value of any state in the mode,
     through lines and through other states; ``read_by_command`` is whether the command reads any
     of its states, directly or through the states that feed the command.
+
+    Raises:
+        LawRefused: as :func:`decide`.
     """
     held = _held(body, values, period, written)
     if not held.set_aside:

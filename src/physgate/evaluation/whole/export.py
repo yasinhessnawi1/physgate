@@ -968,7 +968,8 @@ def _law_controller(
 
     Raises:
         law_module.LawRefused: the units do not balance, the timing is not the interface's, a term
-            divides by zero, a term is out of scope, or a vector is not reproduced.
+            divides by zero, a term is out of scope, a vector is not reproduced, or the law's
+            exact numbers are too long to decide on (``work_bound``).
     """
     timing, report = _timing(file, found, nodes)
     coefficients = {
