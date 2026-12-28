@@ -398,6 +398,27 @@ def _tiers(run_dir: Path) -> TiersRecord | None:
 
 
 def _exposed_now(run_dir: Path, config: RunConfig) -> str | None:
+    """What :func:`_exposure_said` says, or that this process may not look.
+
+    The operator UI's server may not read the tier store, and its guard refuses even to list it.
+    That is no answer either way, so it is said beside the numbers and they stand.
+    """
+    from physgate.ui.exceptions import GuardRefusedError
+
+    tiers = _tiers(run_dir)
+    if tiers is None:
+        return None
+    try:
+        return _exposure_said(tiers, config)
+    except GuardRefusedError:
+        return (
+            f"whether the tier version {tiers.version[:8]} has been seen since cannot be told "
+            "here: this server may not read its register. Compare the two runs on the command "
+            "line to see it"
+        )
+
+
+def _exposure_said(tiers: TiersRecord, config: RunConfig) -> str | None:
     """In words, when the tier version recorded beside the run is marked exposed now; else ``None``.
 
     The run was checked as it started; its version may have been seen since. The register is
@@ -408,9 +429,6 @@ def _exposed_now(run_dir: Path, config: RunConfig) -> str | None:
     from physgate.evaluation.tiers.exposure import exposed_versions
     from physgate.evaluation.tiers.store import role_roots
 
-    tiers = _tiers(run_dir)
-    if tiers is None:
-        return None
     for store, role in role_roots(tuple(config.held_out)):
         if role != tiers.role:
             continue

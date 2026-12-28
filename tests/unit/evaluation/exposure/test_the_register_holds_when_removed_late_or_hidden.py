@@ -175,14 +175,12 @@ def test_a_baseline_round_on_a_version_exposed_since_its_runs_started_is_refused
     assert why == "version_exposed", f"a round started on a version seen since: {why}"
 
 
-def test_compare_says_when_a_run_s_version_is_exposed_now(
-    tmp_path: Path, made: StandInStore
-) -> None:
+def _measured_pair(tmp_path: Path, made: StandInStore) -> list[Path]:
+    """Two runs with the same pins, both recorded as measured on the store's version."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from observe_rig import fake_run, target_repo
 
     from physgate.evaluation.baseline.record import record_bytes, tiers_record
-    from physgate.evaluation.observe.compare import compare
     from physgate.evaluation.tiers.heldout import tier_digest
     from physgate.evaluation.tiers.manifest import read_version
 
@@ -195,15 +193,47 @@ def test_compare_says_when_a_run_s_version_is_exposed_now(
     record = record_bytes(tiers_record(read_version(made.store / "control" / made.version)))
     sides = []
     for name in ("base", "cand"):
-        run = fake_run(tmp_path, name, repo, overrides=overrides)
+        run = fake_run(tmp_path / "pair", name, repo, overrides=overrides)
         (run / "evaluation").mkdir()
         (run / "evaluation" / "tiers.json").write_bytes(record)
         sides.append(run)
+    return sides
+
+
+def test_compare_says_when_a_run_s_version_is_exposed_now(
+    tmp_path: Path, made: StandInStore
+) -> None:
+    from physgate.evaluation.observe.compare import compare
+
+    sides = _measured_pair(tmp_path, made)
     assert tuple(getattr(compare(*sides), "notes", ())) == ()
     runs = with_run_root(made, tmp_path / "runs")
     incident_in(harness_run(runs, made.tasks["visible"][1], made, ended=False))
     notes = tuple(getattr(compare(*sides), "notes", ()))
     assert any("exposed" in note for note in notes), f"compare is silent on a seen version: {notes}"
+
+
+def test_the_screen_compares_two_measured_runs_and_says_the_register_cannot_be_read_there(
+    tmp_path: Path, made: StandInStore
+) -> None:
+    from ui_rig import context_over, fake_ui, serving
+
+    from physgate.evaluation.observe.compare import compare
+
+    base, cand = _measured_pair(tmp_path, made)
+    context = context_over(
+        base.parent, ui_root=fake_ui(tmp_path / "checkout"), held_out=tuple(made.held_out)
+    )
+    with serving(context) as live:
+        route = f"/api/evidence/compare/0/{base.name}/0/{cand.name}"
+        status, _, body = live.request("GET", route)
+    answer = json.loads(body)
+    assert status == 200, answer
+    notes = answer["comparison"]["notes"]
+    assert notes and all("has been seen since cannot be told here" in note for note in notes)
+    assert str(made.store) not in json.dumps(answer)
+    # The command line reads the register, and says what it says there: nothing, where unseen.
+    assert compare(base, cand).notes == ()
 
 
 # ------------------------------------------------------------------------------------- hidden
