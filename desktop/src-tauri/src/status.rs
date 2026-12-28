@@ -36,6 +36,10 @@ pub struct Status {
 /// Where the whole story is, on every page that reports a problem.
 const SEE_THE_LOG: &str = "View → Show Server Log has everything the server wrote.";
 
+/// How to go on without a run folder the server refuses.
+const REMOVE_THE_FOLDER: &str = "To open the others without it, choose Run Folders → Remove Run \
+    Folder. Or put the folder right, then choose View → Restart Server.";
+
 /// Where another checkout is chosen.
 const CHOOSE_A_CHECKOUT: &str =
     "To use another checkout, choose Checkout → Choose Another Checkout… in the menu bar.";
@@ -118,6 +122,24 @@ impl Status {
         }
     }
 
+    /// The page for a server that had been running and stopped by itself. Its log may hold no
+    /// word of why: a server that is killed writes none.
+    pub fn stopped() -> Self {
+        Self::new(
+            "problem",
+            "The operator UI's server stopped",
+            vec![
+                "It had been running, and stopped by itself. Runs that are going are not \
+                 touched by this."
+                    .into(),
+                "View → Show Server Log has everything the server wrote; it may not say why it \
+                 stopped."
+                    .into(),
+                "Choose View → Restart Server to start it again.".into(),
+            ],
+        )
+    }
+
     fn from_refusal(refusal: Option<&Refusal>) -> Self {
         let Some(refusal) = refusal else {
             return Self::new(
@@ -148,6 +170,10 @@ impl Status {
         }
         let mut lines = vec![format!("It said: {}.", refusal.error)];
         lines.extend(refusal.context.iter().map(|(k, v)| format!("{k}: {v}")));
+        if refusal.error.starts_with("a root ") {
+            // One folder refused closes the whole page, every other folder's queue included.
+            lines.push(REMOVE_THE_FOLDER.into());
+        }
         lines.push(SEE_THE_LOG.into());
         Self::new("problem", "The server refused to start", lines)
     }
@@ -267,6 +293,7 @@ mod tests {
                 &checkout,
             ),
             Status::from_start_error(&StartError::Refused(None), &checkout),
+            Status::stopped(),
             Status::from_start_error(
                 &StartError::Failed("usage: physgate ui [-h] --root ROOT".into()),
                 &checkout,
@@ -323,8 +350,22 @@ mod tests {
             [
                 "It said: a root must be an existing directory.",
                 "root: /runs",
+                REMOVE_THE_FOLDER,
                 SEE_THE_LOG,
             ]
         );
+        // A refusal about something else sends nobody to the run folders.
+        let other = Status::from_start_error(&refused("the port is taken", &[]), Path::new("/c"));
+        assert_eq!(other.lines, ["It said: the port is taken.", SEE_THE_LOG]);
+    }
+
+    #[test]
+    fn a_server_that_stopped_while_it_ran_is_not_said_to_have_never_started() {
+        let status = Status::stopped();
+        let shown = serde_json::to_string(&status).unwrap();
+        assert!(!shown.contains("before it started"), "{shown}");
+        assert!(!shown.contains("wrote why"), "{shown}");
+        assert!(shown.contains("had been running"), "{shown}");
+        assert!(shown.contains("Restart Server"), "{shown}");
     }
 }

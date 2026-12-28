@@ -102,7 +102,7 @@ const KEEP = {
 const FORGET = {
   subscription_token: {
     title: "Remove the token?",
-    summary: "Removes the token for runs from the macOS Keychain.",
+    summary: "Removes the token for runs from the macOS Keychain. A run started on this token can only be resumed with it.",
     writes: "macOS Keychain: the token runs sign in with, removed",
     confirm: "Remove the token",
   },
@@ -343,9 +343,16 @@ function secretField(secret, label, action) {
 }
 
 async function forget(secret) {
-  await invoke("forget_secret", { secret });
+  let refused = "";
+  try {
+    await invoke("forget_secret", { secret });
+  } catch (e) {
+    refused = String(e);
+  }
   await refresh();
+  // Drawing the step again clears what was said, so the refusal is said after it.
   select(chosen);
+  problem(refused);
 }
 
 async function renderApi(engine) {
@@ -389,7 +396,7 @@ async function renderApi(engine) {
       el("label", {}, "Implementing model", implementer),
       el("label", {}, "Reviewing model", reviewer)),
     pairNote,
-    el("p", {}, "Runs on an API key still ask the owner before they spend."),
+    el("p", {}, "A run on an API key spends as soon as it is started. Nothing asks first."),
   );
   $("panel").replaceChildren(box);
   check();

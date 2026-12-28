@@ -27,6 +27,11 @@ pub fn page(step: &str) -> Url {
     url
 }
 
+/// Whether `url` is the onboarding page, at any step.
+pub fn is_page(url: &Url) -> bool {
+    url.scheme() == "tauri" && url.path() == page("").path()
+}
+
 #[tauri::command]
 pub fn onboarding_state(app: AppHandle) -> serde_json::Value {
     page_state(
@@ -52,8 +57,9 @@ fn page_state(settings: &Settings, token_kept: bool, key_kept: bool) -> serde_js
     })
 }
 
-/// Claude Code as the page shows it. What it printed of itself passes the command filter.
-#[tauri::command]
+/// Claude Code as the page shows it. What it printed of itself passes the command filter. It runs
+/// three programs, so not on the window's own thread.
+#[tauri::command(async)]
 pub fn claude_code_detect() -> ClaudeCode {
     let mut found = engine::detect();
     for text in [
@@ -88,7 +94,7 @@ fn claude_path() -> Result<PathBuf, String> {
         .ok_or_else(|| "Claude Code is not installed".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sign_in_start(app: AppHandle, sign_in: State<'_, SignIn>) -> Result<SignInView, String> {
     app.state::<Shell>().note("sign-in for runs started");
     plain_err(sign_in.start(&claude_path()?))
@@ -110,7 +116,7 @@ pub fn sign_in_cancel(sign_in: State<'_, SignIn>) {
 }
 
 /// The fallback: sign in in Terminal, then paste the token into the masked field.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sign_in_in_terminal(app: AppHandle) -> Result<(), String> {
     let path = claude_path()?;
     let shell = app.state::<Shell>();
@@ -136,10 +142,21 @@ pub fn store_secret(app: AppHandle, secret: Secret, value: String) -> Result<(),
 }
 
 #[tauri::command]
-pub fn forget_secret(app: AppHandle, secret: Secret) {
-    keychain::forget(secret);
+pub fn forget_secret(app: AppHandle, secret: Secret) -> Result<(), String> {
+    let result = keychain::forget(secret);
     app.state::<Shell>()
-        .note(&format!("{} removed from the Keychain", secret.account()));
+        .note(&removal_noted(secret, result.is_ok()));
+    plain_err(result)
+}
+
+/// What the log says of a removal: that it happened only when it did.
+fn removal_noted(secret: Secret, removed: bool) -> String {
+    let account = secret.account();
+    if removed {
+        format!("{account} removed from the Keychain")
+    } else {
+        format!("{account} not removed: the Keychain refused")
+    }
 }
 
 /// The one request the app makes for the operator, only on this click: is the kept key
@@ -173,7 +190,7 @@ pub fn choose_engine(
     }))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn device_report() -> Device {
     engine::device()
 }
@@ -258,6 +275,73 @@ mod tests {
         // The page's state is built from booleans, the settings' names and the catalogue;
         // this checks the catalogue, its one fixed text.
         assert!(!engine::CATALOGUE.contains("sk-ant-"));
+    }
+
+    #[test]
+    fn a_removal_is_logged_only_when_it_happened() {
+        let removed = removal_noted(Secret::SubscriptionToken, true);
+        assert_eq!(removed, "CLAUDE_CODE_OAUTH_TOKEN removed from the Keychain");
+        let refused = removal_noted(Secret::SubscriptionToken, false);
+        assert!(refused.contains("not removed"), "{refused}");
+        // And the page shows why, after it has drawn the step again.
+        let page = include_str!("../../status/onboarding.js");
+        let forget = page
+            .split("async function forget(secret) {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("the page's removal");
+        let drawn = forget.find("select(chosen)").unwrap();
+        let said = forget.find("problem(refused)").unwrap();
+        assert!(forget.contains("catch"), "{forget}");
+        assert!(
+            drawn < said,
+            "drawing the step clears what was said: {forget}"
+        );
+    }
+
+    #[test]
+    fn what_runs_a_program_is_not_run_on_the_window_s_thread() {
+        let source = include_str!("onboarding.rs");
+        for command in [
+            "claude_code_detect",
+            "sign_in_start",
+            "sign_in_in_terminal",
+            "device_report",
+        ] {
+            let declared = source.find(&format!("pub fn {command}(")).unwrap();
+            assert!(
+                source[..declared]
+                    .trim_end()
+                    .ends_with("#[tauri::command(async)]"),
+                "{command} holds up the window"
+            );
+        }
+    }
+
+    #[test]
+    fn the_app_promises_no_question_nothing_asks_and_warns_before_what_cannot_be_undone() {
+        let page = include_str!("../../status/onboarding.js");
+        let readme: String = include_str!("../../README.md")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for text in [page, &readme] {
+            assert!(!text.contains("still ask the owner"));
+            assert!(text.contains("spends as soon as it is started"));
+        }
+        // Runs hold on to the token they started on.
+        let removing = page
+            .split("const FORGET")
+            .nth(1)
+            .and_then(|rest| rest.split("api_key:").next())
+            .unwrap();
+        assert!(
+            removing.contains("can only be resumed with it"),
+            "{removing}"
+        );
+        // Reading the token in Terminal: once each time, never for every program from then on.
+        assert!(readme.contains("never **Always Allow**"));
+        assert!(!readme.contains("macOS asks you once to allow it"));
     }
 
     #[test]

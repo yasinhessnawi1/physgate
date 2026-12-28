@@ -515,6 +515,39 @@ mod tests {
     }
 
     #[test]
+    fn every_file_compiled_in_from_outside_the_app_s_folder_counts_as_a_change_of_the_app() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let script = fs::read_to_string(manifest.join("../../scripts/build-desktop.sh")).unwrap();
+        let counted = script
+            .lines()
+            .find(|line| line.contains("git ls-files"))
+            .expect("the script lists what the app is built from");
+        let mut outside = Vec::new();
+        for entry in fs::read_dir(manifest.join("src")).unwrap() {
+            let source = fs::read_to_string(entry.unwrap().path()).unwrap();
+            let code = source
+                .find("#[cfg(test)]\nmod tests")
+                .map_or(source.as_str(), |at| &source[..at]);
+            for kind in ["include_str!(\"", "include_bytes!(\""] {
+                for rest in code.split(kind).skip(1) {
+                    let named = rest.split('"').next().unwrap();
+                    // From src/, three folders up is the repository.
+                    if let Some(path) = named.strip_prefix("../../../") {
+                        outside.push(path.to_string());
+                    }
+                }
+            }
+        }
+        assert_eq!(outside, ["ui/src/rules/terminal-commands.json"]);
+        for path in outside {
+            assert!(
+                counted.split_whitespace().any(|word| word == path),
+                "{path} is not counted: {counted}"
+            );
+        }
+    }
+
+    #[test]
     fn the_scan_reads_strings_as_the_compiler_does() {
         let source = "fn a() { let x = \"one \\\n    physgate run\"; let y = r#\"export A=b\"#; \
                       let q = '\"'; // physgate ui\n let z = \"c\"; }\n\

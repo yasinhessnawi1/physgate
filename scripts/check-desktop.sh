@@ -28,6 +28,8 @@ gate "lint" cargo clippy --all-targets --locked -- -D warnings -W clippy::pedant
 gate "lint (published build)" cargo clippy --all-targets --locked --features published -- -D warnings -W clippy::pedantic
 gate "lint (walkthrough build)" cargo clippy --all-targets --locked --features walkthrough -- -D warnings -W clippy::pedantic
 gate "tests" cargo test --locked
+# The one test that uses the macOS Keychain, under a service of the test process's own.
+gate "tests (Keychain)" cargo test --locked keychain::tests::a_credential_goes_into_the_keychain_and_out_again -- --exact --ignored
 gate "tests (published build)" cargo test --locked --features published
 gate "tests (verification build)" cargo test --locked --features verification
 gate "tests (walkthrough build)" cargo test --locked --features walkthrough

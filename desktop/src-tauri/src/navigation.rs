@@ -67,7 +67,7 @@ pub const FIRST_LOAD: &str = "tauri://localhost";
 
 /// 128 bits no page can predict: from the process's randomly keyed hasher, a counter and
 /// the clock.
-fn unguessable() -> String {
+pub fn unguessable() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut parts = [0u64; 2];
     for part in &mut parts {

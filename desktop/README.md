@@ -6,7 +6,9 @@ serves. It is never a second copy of the UI.
 
 - **A UI change needs no new app.** Rebuild the UI with `scripts/build-ui.sh` in the
   checkout the app points at. The app sees the finished build, restarts its server and
-  reloads by itself, and the view stays where it was.
+  reloads by itself. Without an operator name, the view stays where it was. With an operator
+  name set, the page opens at its first view, because the operator's address holds the action
+  token and no view.
 - **A change to the app itself** (anything under `desktop/`) reaches the installed app
   through its own updater. It offers the new version at its next start, or from
   **physgate → Check for Shell Update…**. One click installs it and reopens the app.
@@ -64,7 +66,8 @@ the internet, so macOS opens it without a warning.
 
 **Runs still use Claude Code today.** What the engine step stores (the engine, and for the
 API the two models) is a record for later. A run still uses the credential and models its
-own parameters name, and runs on an API key still ask the owner before they spend.
+own parameters name. A run on an API key spends as soon as it is started: nothing asks
+first.
 
 ### Resuming a run from the app
 
@@ -88,11 +91,17 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   - the hooks folder is the one the run's last installation check recorded, and the review
     folder the one in the run's `review_root.json`;
   - the target repository isn't recorded by a run, so you pick it once per run in a folder
-    dialog. It must hold the commit the run was made on, and is kept in the settings.
+    dialog. It must hold the commit the run was made on, and be the repository the run's own
+    worktree (`worktrees/_integration` in its folder) belongs to, so a clone or an older copy is
+    refused. It is kept in the settings once the run has started with it.
   Each value is passed as an argument of its own, and only absolute paths are passed, so a
   crafted folder name cannot add a flag. A folder whose name holds a line break, an
   invisible character or a mark that turns text around is refused, so the dialog shows
   every name as it is.
+- **A finished run is said to be finished.** The menu lists it like any other, and the dialog
+  says so before you confirm: a resume of it takes a decision made since, or only adds lines to
+  its log. The app asks the run's own harness, which reads the log and writes nothing; with no
+  answer within 15 seconds, the dialog says nothing of it.
 - **The checkout is chosen by the run's commit.** The app looks among the worktrees of the
   checkout it serves from for the one whose head is the commit in `run.json`
   (`harness.commit`), with nothing uncommitted and with its `.venv`. Without one it
@@ -121,9 +130,12 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   Keychain. The operator server is started without either.
 - **The run is its own process.** It has a process group of its own and no standard
   input, and quitting the app leaves it going. What it writes goes to an owner-only file
-  in `run-logs/` in the app's folder, never into the run's folder. If it refuses to go on,
-  the app shows the harness's own reason from that file. The reason is never hidden: where
-  it names a terminal command, only that command is left out of what is shown.
+  in `run-logs/` in the app's folder, never into the run's folder. When it stops, the app says
+  where: at a decision it waits for, at the account's usage limit (and when it can go on),
+  halted, or escalated. If it refuses to go on, the app shows the harness's own reason from
+  that file, with the values given beside it. The reason is never hidden: where it names a
+  terminal command, only that command is left out of what is shown, and so is a credential. A
+  very long value is cut; the file has it whole.
 - **A build guide may follow.** When the run ends complete, the harness writes its build guide
   with a process of its own, on the same account; one real guide took 4 calls and 2.98 USD.
   **Run → Stop** does not reach that process. Until it ends, some minutes later, a resume of
@@ -138,8 +150,9 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   app opened from the Dock or Finder has only the system's short `PATH`, so once per
   launch the app asks your login shell (`zsh -l`) for its `PATH`, and nothing else of its
   environment, and gives that to each run it starts. If the login shell gives none, the
-  run gets the app's own; if the harness then finds no Claude Code, or one other than the
-  run recorded, it refuses and the app shows why.
+  run gets the app's own, and so it does if that `PATH` holds an empty or relative entry
+  (`shell.log` says which of the two it was). If the harness then finds no Claude Code, or one
+  other than the run recorded, it refuses and the app shows why.
 
 ### Deciding from the app
 
@@ -155,7 +168,12 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   address. The address is held in memory only: never written to a log or a file, never put
   on a command line or in an environment. A logged address shows `#act=[withheld]`.
 - **Reload keeps you able to decide.** The page itself keeps the token only in memory, so
-  Reload opens the operator's address again rather than reloading in place.
+  Reload opens the operator's address again rather than reloading in place. The page then
+  opens at its first view.
+- **What a page keeps by itself does not last.** The ticks in a build guide, the theme and the
+  density are lost when the server starts again: at each start of the app, each UI rebuild, and
+  each Reload with an operator name set. The settings page's "Kept in this browser only" holds
+  only until then.
 
 ### Where credentials live
 
@@ -169,12 +187,18 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
   is given the one its mode names, read from the Keychain for that start.
 - **To start a run from Terminal,** load the credential first with this line. The app
   itself never shows it: the engine step says only that a credential is kept. It holds no
-  secret; macOS asks you once to allow it:
+  secret. macOS asks before it hands the token over: press **Allow** each time, and
+  never **Always Allow**. That would let every program of your account read the token through
+  the same tool from then on, without a question:
 
   ```sh
   export CLAUDE_CODE_OAUTH_TOKEN="$(security find-generic-password -s physgate -a CLAUDE_CODE_OAUTH_TOKEN -w)"
   ```
 
+- **A run goes on only on the token it started on,** unless it halted because that token was
+  refused. So remove the token only when no run waits.
+  If macOS does not let the app read it, the token is not gone: choose the run again and allow
+  it.
 - **After a shell update, macOS may ask once to allow access to the Keychain item**, on Test
   Key or when a credential is replaced. The app is signed ad hoc, so each update is a new
   app to the Keychain. Checking whether a credential is kept reads no secret and doesn't ask.
@@ -198,7 +222,7 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
 | physgate → Engine… | The engine step again: Claude Code or the Claude API, and the credential kept for runs |
 | physgate → Replay Intro | The welcome intro again |
 | physgate → Open Settings File | The remembered checkout, run folders, held-out paths and kit model, as JSON |
-| View → Reload (⌘R) | Reloads the page |
+| View → Reload (⌘R) | Reloads the page. With an operator name set, starts the server again and opens the first view |
 | View → Restart Server (⇧⌘R) | Reads the settings again, restarts `physgate ui` and shows it |
 | View → Show Server Log | What `physgate ui` wrote on its latest start: its request log, or why it refused |
 | Run → Resume <run>… | Starts a waiting run again, after a dialog naming the run, the commit and the account |
@@ -342,8 +366,9 @@ The flag concerns only how the app fetches its own update. The operator server's
 
   `PHYSGATE_DESKTOP_APPLICATIONS` is the build script's own: where `--install` puts the app.
   A trial build always uses the Keychain service `physgate-trial`, fixed when it is
-  compiled; it can't be pointed at `physgate`. Unit tests use a service of the test
-  process's own. The walkthrough refuses to start without a stand-in Claude Code.
+  compiled; it can't be pointed at `physgate`. `cargo test` touches no Keychain: one test
+  does, under a service of the test process's own, and only `scripts/check-desktop.sh` runs it.
+  The walkthrough refuses to start without a stand-in Claude Code.
 - **A click-through inside the app's own webview:**
   ```sh
   open -n --env PHYSGATE_DESKTOP_TOUR=/tmp/tour.json path/to/a-verification-build/physgate.app

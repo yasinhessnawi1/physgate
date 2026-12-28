@@ -132,12 +132,13 @@ if [ ! -f "$key" ]; then
 fi
 chmod 600 "$key" "$key.pub"
 
-# What the app is built from: the tracked files under desktop/, as they are on disk. The
+# What the app is built from: the tracked files under desktop/, and the one file outside it
+# that is compiled in (the shapes of a terminal command), as they are on disk. The
 # channel is only filled when this changes, so rebuilding an unchanged app never offers an
 # update, and an untracked file (a local package folder) never counts.
 digest="$(
     {
-        git ls-files -z -- desktop | LC_ALL=C sort -z | xargs -0 shasum -a 256
+        git ls-files -z -- desktop ui/src/rules/terminal-commands.json | LC_ALL=C sort -z | xargs -0 shasum -a 256
         echo "features: ${features[*]}"
     } | shasum -a 256 | cut -d' ' -f1
 )"
