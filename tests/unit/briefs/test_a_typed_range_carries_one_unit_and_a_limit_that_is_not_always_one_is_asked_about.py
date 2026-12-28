@@ -243,6 +243,7 @@ def _criteria(phrases: tuple[str, ...]) -> list[str]:
         ("At most 5 A for the first 2 s", "for a time"),
         ("At most 5 A for the motor running 2 s", "for a time"),
         ("At most 5 A for the first seconds", "for the first seconds"),
+        ("At most 5 A for the first minute", "for the first minute"),
         ("At most 5 A for a second after the start", "for a second"),
         ("At most 5 A during the start-up period", "during the start-up period"),
         ("At most 5 A for the initial seconds", "for the initial seconds"),
