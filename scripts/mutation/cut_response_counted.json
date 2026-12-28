@@ -394,7 +394,7 @@
   ]
  },
  {
-  "name": "baseline_tally_drops_the_cut_tokens",
+  "name": "tally_drops_the_cut_tokens",
   "file": "src/physgate/evaluation/baseline/runner.py",
   "old": "        tally.spent_not_in_binary_totals += int(record.get(\"tokens_not_in_binary_totals\") or 0)\n",
   "new": "        tally.spent_not_in_binary_totals += 0\n",
@@ -403,7 +403,7 @@
   ]
  },
  {
-  "name": "baseline_record_writes_a_tier_with_no_cut_tokens_anew",
+  "name": "record_writes_a_tier_with_no_cut_tokens_anew",
   "file": "src/physgate/evaluation/baseline/record.py",
   "old": "    spent_not_in_binary_totals: Count = Field(default=0, exclude_if=lambda v: not v)\n",
   "new": "    spent_not_in_binary_totals: Count = 0\n",
