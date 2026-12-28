@@ -237,7 +237,7 @@
   {
     "name": "a_number_the_person_never_gave_is_taken",
     "file": "src/physgate/briefs/check.py",
-    "old": "if not figure.clear or any(set(hedges) <= set(figure.hedges) for hedges in said):",
+    "old": "if not figure.clear or any(\n                loosenings(hedges) <= loosenings(figure.hedges) for hedges in said\n            ):",
     "new": "if True:",
     "tests": [
       "tests/unit/briefs/test_a_brief_is_held_to_its_form_and_both_committed_briefs_pass.py",
@@ -4849,7 +4849,7 @@
   {
     "name": "a_loosened_limit_is_held",
     "file": "src/physgate/briefs/check.py",
-    "old": "if not figure.clear or any(set(hedges) <= set(figure.hedges) for hedges in said):",
+    "old": "if not figure.clear or any(\n                loosenings(hedges) <= loosenings(figure.hedges) for hedges in said\n            ):",
     "new": "if not figure.clear or said:",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
@@ -4863,7 +4863,7 @@
   {
     "name": "a_criterion_with_the_same_loosening_is_refused",
     "file": "src/physgate/briefs/check.py",
-    "old": "if not figure.clear or any(set(hedges) <= set(figure.hedges) for hedges in said):",
+    "old": "if not figure.clear or any(\n                loosenings(hedges) <= loosenings(figure.hedges) for hedges in said\n            ):",
     "new": "if not figure.clear or () in said:",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
@@ -5129,8 +5129,8 @@
   {
     "name": "usually_said_of_another_part_loosens_a_limit",
     "file": "src/physgate/briefs/wording.py",
-    "old": "if stands < at and stands < part and not first:",
-    "new": "if False:",
+    "old": "or (stands < at and stands < part and not first)",
+    "new": "",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
@@ -5143,8 +5143,8 @@
   {
     "name": "usually_at_the_start_is_not_the_limit_s",
     "file": "src/physgate/briefs/wording.py",
-    "old": "if stands < at and stands < part and not first:",
-    "new": "if stands < at and stands < part:",
+    "old": "(stands < at and stands < part and not first)",
+    "new": "(stands < at and stands < part)",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
@@ -5339,8 +5339,8 @@
   {
     "name": "a_time_anywhere_behind_a_comma_is_the_limit_s",
     "file": "src/physgate/briefs/wording.py",
-    "old": "after = _FOR_A_TIME.match(said, lead.end(), room)",
-    "new": "after = _FOR_A_TIME.search(said, lead.end(), room)",
+    "old": "after = _FOR_THAT_LONG.match(said, lead.end(), room)",
+    "new": "after = _FOR_THAT_LONG.search(said, lead.end(), room)",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
@@ -5423,7 +5423,7 @@
   {
     "name": "a_time_after_i_need_is_passed_over",
     "file": "src/physgate/briefs/wording.py",
-    "old": "found = _FOR_A_TIME.search(said, found.start() + 1, end)",
+    "old": "found = _FOR_THAT_LONG.search(said, found.start() + 1, end)",
     "new": "found = None",
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
@@ -5442,6 +5442,448 @@
     "tests": [
       "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py",
       "tests/unit/briefs/test_a_typed_figure_with_one_unit_at_the_end_or_two_limits_before_it_is_read_or_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_list_joined_by_or_is_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:and|og|to|til|or|eller|and/or|og/eller|pluss?)(?!",
+    "new": "(?:and|og|to|til)(?!",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_list_joined_by_a_stroke_is_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "[{_DASH}&/+])",
+    "new": "[{_DASH}])",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_list_that_goes_on_with_about_is_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "\\s*{_FILL}[~\\u2248]?\\s*",
+    "new": "\\s*",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_comma_makes_a_list_of_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "[{_DASH}&/+])",
+    "new": "[{_DASH}&/+,])",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "no_exceptions_loosens_a_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if stands in none_left_out or ",
+    "new": "if ",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "not_without_exceptions_is_a_plain_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?<!not\\s)(?<!ikke\\s)(?:(?:no|",
+    "new": "(?:(?:no|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "without_brief_peaks_is_a_plain_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:no|ingen|not\\s+even|",
+    "new": "(?:no|without|ingen|not\\s+even|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "not_briefly_is_a_plain_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "|not\\s+even|",
+    "new": "|not|not\\s+even|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "no_exceptions_covers_every_loosening",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "stands in none_left_out",
+    "new": "none_left_out",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "for_the_timer_is_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?<!the\\s)(?<!a\\s)timer|",
+    "new": "timer|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "at_the_same_time_is_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?!both\\s|at\\s+",
+    "new": "(?!never\\s+",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_first_time_is_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?<!first\\s)",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_first_seconds_are_no_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:first|last|next)",
+    "new": "(?:last|next)",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "at_most_a_minute_is_no_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "at\\s+(?!(?:the\\s+)?(?:most|least)\\s)",
+    "new": "at\\s",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "for_long_life_is_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    rf\"(?!\\w|-\\w)(?={_ENDED.pattern}|\\s+(?:{_NEW_STATEMENT.pattern}|\"\n    r\"(?:after|before|during|only|etter|f\u00f8r|bare)(?!\\w)))\"\n",
+    "new": "    r\"(?!\\w|-\\w)\"\n",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_second_after_the_start_is_no_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:after|before|",
+    "new": "(?:before|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "for_very_long_it_must_is_no_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "|\\s+(?:{_NEW_STATEMENT.pattern}|",
+    "new": "|\\s+(?:",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_long_life_battery_is_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    rf\"(?!\\w|-\\w)(?={_ENDED",
+    "new": "    rf\"(?!\\w)(?={_ENDED",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_time_in_figures_behind_the_name_of_a_thing_is_passed_over",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:(?:[^\\s,;]{{1,24}}\\s+){{0,6}}?{_FIGURES",
+    "new": "(?:(?:{_NO_THING}[^\\s,;]{{1,24}}\\s+){{0,6}}?{_FIGURES",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "but_only_for_a_time_is_passed_over",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:(?:(?:and|og|though)\\s+)?{_ONLY})?|",
+    "new": "|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "only_for_a_time_with_no_comma_is_passed_over",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:but|men)\\s+(?:{_ONLY})?|(?:and|og|though)\\s+{_ONLY})?",
+    "new": "(?:but|men)\\s+)?",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "and_for_2_h_it_must_run_is_the_limit_s",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:(?:(?:and|og|though)\\s+)?{_ONLY})?|",
+    "new": "(?:(?:and|og|though)\\s+)?(?:{_ONLY})?|",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_rules_say_loosens_a_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(\"about\", \"around\", \"say\")",
+    "new": "(\"about\", \"around\")",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "around_before_a_limit_loosens_it",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(\"about\", \"around\", \"say\")",
+    "new": "(\"about\", \"say\")",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "roughly_not_more_than_is_a_plain_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "limit_at = at if own_not is None else own_not.start()",
+    "new": "limit_at = at",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_comma_behind_the_last_joining_word_parts_the_limit",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "    if \",\" in said[part:start]:\n        part = begins\n",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "snitt_is_not_on_average",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        next((one for pattern, one in _ONE_LOOSENING if pattern.fullmatch(hedge)), hedge)\n",
+    "new": "        hedge\n",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "every_loosening_is_one",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "if pattern.fullmatch(hedge)), hedge)",
+    "new": "if hedge), hedge)",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_last_reason_is_told",
+    "file": "src/physgate/briefs/check.py",
+    "old": "loose[figure.shown] = min(said)",
+    "new": "loose[figure.shown] = max(said)",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "an_unclear_figure_is_told_of_twice",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if not figure.clear or any(",
+    "new": "if any(",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "at_most_about_a_figure_is_said_to_be_missing",
+    "file": "src/physgate/briefs/check.py",
+    "old": "said = said or _said_loosely(figure, spoken)",
+    "new": "pass",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_loose_figure_of_another_limit_is_told_of",
+    "file": "src/physgate/briefs/check.py",
+    "old": "and figure.limit and limit(bound) == figure.limit",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_loose_figure_of_another_number_is_told_of",
+    "file": "src/physgate/briefs/check.py",
+    "old": "if not (same and one.clear",
+    "new": "if not (one.clear",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "max_about_is_told_as_words_between",
+    "file": "src/physgate/briefs/check.py",
+    "old": "        if one.hedges:\n            found.add(one.hedges)\n        elif",
+    "new": "        if",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
     ],
     "data": [],
     "paths": [
