@@ -33,6 +33,7 @@ from probe_fixtures import (
     api,
     harness_run,
     record_check,
+    second_version,
     stand_in_store,
     with_run_root,
 )
@@ -717,3 +718,23 @@ def test_an_error_while_answers_are_built_leaves_no_answer_and_no_register_line(
     withheld = withheld_root(made.store, "control")
     assert not any(p.name.startswith(".probe") for p in withheld.iterdir())
     assert _register_bytes(made) == before, "a probe that failed wrote to the register"
+
+
+def test_a_probe_waits_for_no_other_version_s_check_and_leaves_it_possible(
+    made: StandInStore,
+) -> None:
+    # A probe's line names its own version alone, so the check of the one beside it is still made.
+    both = second_version(made, checked=False)
+    results = api("physgate.evaluation.tiers.exposure.results_refusal")
+    assert results(made.store, "control", both.version) is None
+    refused = None
+    error = api("physgate.evaluation.per_role.exceptions.PerRoleError")
+    try:
+        assert _probe(made, FixtureMethod())["measurement"]["count"] == 1
+    except error as exc:
+        refused = str(exc)
+    assert refused is None, refused
+    late = results(made.store, "control", made.version)
+    assert late is not None and late[0] == "version_measured", "the probe was not counted"
+    assert results(made.store, "control", both.version) is None
+    record_check(made.store, both.version, ())

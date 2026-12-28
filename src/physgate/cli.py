@@ -60,14 +60,16 @@ def gate_digest(table: Path, promotions: Path) -> library.GateDigest:
 def compose() -> None:
     """Wire the evaluation into the core, here and nowhere else.
 
-    The evaluation's conditions on a run: the core states none of its own, and runs without
-    them where there is no evaluation. And the Evidence screen's reads over the evaluation's
-    records, served beside the UI's own routes: no module of the UI imports the evaluation, and
-    the routes are handed the comparison's own census and function here, since the server's
-    import fence does not admit the comparison's module. The Library screen is handed the gate's
-    digest of a law table the same way, since the fence does not admit the law module either.
+    The evaluation's conditions on a run, and what it tells the person who starts one: the core
+    states none of its own, and runs without them where there is no evaluation. And the Evidence
+    screen's reads over the evaluation's records, served beside the UI's own routes: no module of
+    the UI imports the evaluation, and the routes are handed the comparison's own census and
+    function here, since the server's import fence does not admit the comparison's module. The
+    Library screen is handed the gate's digest of a law table the same way, since the fence does
+    not admit the law module either.
     """
     requirements.register(evaluation_requirements.REQUIREMENTS)
+    requirements.register_warnings(evaluation_requirements.WARNINGS)
     table.register(evidence.routes(CENSUS))
     library.register_digester(gate_digest)
 

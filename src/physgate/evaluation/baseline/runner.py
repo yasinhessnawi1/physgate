@@ -1070,6 +1070,30 @@ def _require_unexposed(store: Path, role: Role, version: str) -> None:
         raise BaselineError(msg, refused_because="version_exposed")
 
 
+def _require_no_check_waits(store: Path, role: Role, version: str) -> None:
+    """Refuse a new round while another version of the role waits for its blind check.
+
+    Each protected trial's record is kept beneath the role's withheld root and names every
+    version its harness run withheld, so it would end that check for good. Its harness runs have
+    mostly ended it already; one made outside the role's run roots has not. A round on an
+    external set is not asked: its trials' records lie where no check looks for them.
+
+    Raises:
+        BaselineError: such a version waits for its check (``held_out_unchecked``), or whether
+            one does cannot be told.
+    """
+    from physgate.evaluation.tiers.exposure import waiting_beside, waiting_refusal
+
+    try:
+        waits = waiting_refusal(waiting_beside(store, role, version), on=version)
+    except PerRoleError as exc:
+        reason = exc.context.get("refused_because", "register_unreadable")
+        msg = f"whether another version waits for its blind check cannot be told: {exc}"
+        raise BaselineError(msg, refused_because=reason) from None
+    if waits is not None:
+        raise BaselineError(waits[1], refused_because=waits[0])
+
+
 def _listed(store: Path) -> set[str]:
     """Every canary the lists under every role's root in ``store`` name, its own role's or not.
 
@@ -1781,6 +1805,8 @@ def run_baseline(
     )
     _require_out_apart(store, role, Path(withheld_out), planned)
     if not resume:
+        if isinstance(source, TierSet):
+            _require_no_check_waits(store, role, source.version)
         link = None
         if rerun_of is not None:
             if len(planned) != 1 or len(runs.trials) != 1:

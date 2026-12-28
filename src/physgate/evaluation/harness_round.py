@@ -19,7 +19,8 @@ process's to touch.
 **Everything is refused before the first trial** (:func:`_refusals`), and again each time the
 round is started: inside a harness session's environment; while a session left in the work
 root still runs; a store a split or a session's work has not left clean; a version the role does
-not have, that the register marks exposed, or that has no record of its blind check; a run root
+not have, that the register marks exposed, or that has no record of its blind check; at a new round
+alone, another version its runs withhold that can still get its blind check; a run root
 that is not its real path spelt as the disk spells it, that is not one of the role's registered
 run roots, or beneath which the core would refuse a trial's review root (a word in its path that
 tells a reviewer what it reads, or a git checkout around it); parameters that are not
@@ -862,7 +863,7 @@ def _not_from_a_session() -> None:
 
 
 def _checked(
-    inputs: Inputs, driver: Driver
+    inputs: Inputs, driver: Driver, *, new_round: bool
 ) -> tuple[_Version, frozenset[str], str, dict[str, Any], list[_Planned], dict[str, Any]]:
     """Every refusal of the start that reads the store, the register or the machine, in order.
 
@@ -872,7 +873,7 @@ def _checked(
     Raises:
         RoundError: a refusal, named by its reason.
     """
-    found, flagged, check_sha256 = _refusals(inputs)
+    found, flagged, check_sha256 = _refusals(inputs, new_round=new_round)
     target_head = _target_head(inputs.target_from)
     given = _inputs_record(inputs, target_head, check_sha256)
     order = _order(inputs, found, flagged)
@@ -881,8 +882,12 @@ def _checked(
     return found, flagged, check_sha256, given, order, _measured(driver, inputs)
 
 
-def _refusals(inputs: Inputs) -> tuple[_Version, frozenset[str], str]:
+def _refusals(inputs: Inputs, *, new_round: bool) -> tuple[_Version, frozenset[str], str]:
     """Everything that refuses the round before a trial starts, read now.
+
+    A ``new_round`` is also refused while another version its runs would withhold has no blind
+    check and could still get one: its first run would end that check for good. A round that goes
+    on is not asked.
 
     Returns the version's tasks, the held-out tasks the check flagged (by their brief's digest),
     and the check record's digest.
@@ -948,8 +953,30 @@ def _refusals(inputs: Inputs) -> tuple[_Version, frozenset[str], str]:
     _require_params(inputs, found.canaries)
     _require_arm(inputs)
     _target_head(inputs.target_from)
+    if new_round:
+        _require_no_check_waits(inputs, run_root)
     check_sha256 = hashlib.sha256(check_path(store, role, inputs.version).read_bytes()).hexdigest()
     return found, flagged, check_sha256
+
+
+def _require_no_check_waits(inputs: Inputs, run_root: Path) -> None:
+    """Refuse a new round whose runs would end the blind check of a version it is not on.
+
+    Raises:
+        RoundError: such a version waits for its check (``held_out_unchecked``), or whether one
+            does cannot be told.
+    """
+    from physgate.evaluation.tiers.exposure import checks_ended_by, waiting_refusal
+
+    held_out = json.loads(inputs.params.read_bytes())["held_out"]
+    try:
+        waits = waiting_refusal(checks_ended_by(held_out, run_root), on=inputs.version)
+    except PerRoleError as exc:
+        reason = exc.context.get("refused_because", "register_unreadable")
+        msg = f"whether another version waits for its blind check cannot be told: {exc}"
+        raise _refuse(reason, msg) from None
+    if waits is not None:
+        raise _refuse(*waits)
 
 
 def _require_run_root_spelt(run_root: Path) -> None:
@@ -1536,12 +1563,14 @@ def run_round(
         lock, dead = _locked(place)
         try:
             _what_its_earlier_process_left(place, round_id)
-            found, flagged, check_sha256, given, order, pins = _checked(inputs, driver)
+            found, flagged, check_sha256, given, order, pins = _checked(
+                inputs, driver, new_round=False
+            )
         except BaseException:
             _release(lock, claimed=False)
             raise
     else:
-        found, flagged, check_sha256, given, order, pins = _checked(inputs, driver)
+        found, flagged, check_sha256, given, order, pins = _checked(inputs, driver, new_round=True)
         _require_clean(pins)
         _require_priceable(inputs, pins)
         # Made before anything else, and only if it is not there: two rounds started into one

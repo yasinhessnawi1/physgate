@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -56,6 +56,7 @@ from physgate.orchestrator.credentials import (
     fingerprint,
 )
 from physgate.orchestrator.decompose import (
+    Outcome,
     binary_version,
     call,
     open_decomposition,
@@ -128,7 +129,7 @@ from physgate.orchestrator.queue_words import with_what_each_decision_does
 from physgate.orchestrator.record import ReviewInstall
 from physgate.orchestrator.replan import Called, invoke, replan_role
 from physgate.orchestrator.replay import recorded_ledger, replay
-from physgate.orchestrator.requirements import RunFacts, refusals
+from physgate.orchestrator.requirements import RunFacts, refusals, warnings
 from physgate.orchestrator.restart import GitSpecs, finish_move, restart_role
 from physgate.orchestrator.review_root_record import (
     record_review_root,
@@ -1264,19 +1265,33 @@ def _decompose_run(
     _say_os_layer(config.os_layer, config.network, allowed=why is None)
     if why is not None:
         return _fail(why)
-    refused = refusals(
-        RunFacts(
-            config=config,
-            os_layer=config.os_layer,
-            shell_sessions=True,
-            new_run=True,
-            run_dir=args.run_dir.resolve(),
-            # Where the plan's review would run, as every reader takes it, when one is named.
-            review_root=None if args.review_root is None else review_root_path(args.review_root),
-        )
+    facts = RunFacts(
+        config=config,
+        os_layer=config.os_layer,
+        shell_sessions=True,
+        new_run=True,
+        run_dir=args.run_dir.resolve(),
+        # Where the plan's review would run, as every reader takes it, when one is named.
+        review_root=None if args.review_root is None else review_root_path(args.review_root),
     )
+    refused = refusals(facts)
     if refused:
         return _fail("the run may not start", requirements="; ".join(refused))
+    # Looked at before anything of this run is there; said right before its first model call, once
+    # nothing refuses it any more, and only once however many calls it makes.
+    untold = iter(warnings(facts))
+
+    def told_then_called(*of: Any, **given: Any) -> Outcome:  # noqa: ANN401
+        for said in untold:
+            print(f"physgate: warning: {said}", file=sys.stderr, flush=True)
+        return call(
+            *of,
+            config=config,
+            base_url=os.environ.get("ANTHROPIC_BASE_URL"),
+            credential=credential,
+            **given,
+        )
+
     if config.reportable:
         # A run whose numbers may be reported runs only the build listed for its version and
         # this machine's platform, so its numbers name the bytes that produced them.
@@ -1338,12 +1353,7 @@ def _decompose_run(
                 library=_library_root(),
                 reviewing=reviewing,
                 check=material_check(config),
-                make_call=functools.partial(
-                    call,
-                    config=config,
-                    base_url=os.environ.get("ANTHROPIC_BASE_URL"),
-                    credential=credential,
-                ),
+                make_call=told_then_called,
                 # The reviewer's own root, as it takes it: a review's record names its session
                 # there.
                 review_root=review_root,

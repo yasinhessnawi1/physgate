@@ -21,8 +21,10 @@ Before anything is written, the person promoting is told what the write does:
 whether it creates the file, adds to it, or replaces it whole, with the old and
 the new size and sha256. A whole-file write deletes what the file held, and a
 candidate can be staged by more than the person promoting it. Either way the candidate is
-removed from `staging/` once promoted, so `staging/` always reflects exactly
-what is still pending, and a candidate id cannot be promoted twice.
+removed from `staging/` once promoted. Where a killed process left it there, promoting it again
+is refused, and the person is told which staged file to delete, for as long as the file is still
+what that promotion wrote. Once it has changed since, the two cannot be told from a promotion that
+was never finished, and the candidate is promoted again.
 
 A `kind: "rubric"` candidate is staged under `knowledge/reviewers/staging/` and
 replaces `knowledge/reviewers/<role>/rubric.md` whole, inside the tree only a
@@ -435,6 +437,53 @@ def _refuse_links(destination: Path, knowledge_root: Path) -> None:
         current = current.parent
 
 
+def _refuse_on_record(
+    candidate_id: str, staged: Path, current: bytes | None, promotions_path: Path
+) -> None:
+    """Refuse a promotion that was made already, while its candidate is still staged.
+
+    A process killed between putting the file in place and removing the staged candidate leaves
+    both. The promotion is on record where a line names this candidate and the digest of what the
+    destination holds now: one killed before the file was in place left a line whose digest the
+    file does not have, and is finished by making it again. So does one whose file was changed
+    afterwards, by a later promotion or by hand: that one is not refused here.
+
+    A record that is a link, no regular file or not readable is left to the write, which
+    refuses it in its own words (:func:`_open_record`), and so is a last line with no line end.
+
+    Raises:
+        PromotionError: the promotion is on record; or a line does not read, so whether it is
+            this promotion's cannot be told.
+    """
+    if current is None or promotions_path.is_symlink() or not promotions_path.is_file():
+        return
+    try:
+        lines = promotions_path.read_bytes().split(b"\n")[:-1]
+    except OSError:
+        return
+    digest = hashlib.sha256(current).hexdigest()
+    for number, line in enumerate(lines, start=1):
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            event = None
+        if not isinstance(event, dict):
+            msg = (
+                f"line {number} of the promotion record does not read, so whether this promotion "
+                "was made already cannot be told, and nothing was changed: a person looks at it"
+            )
+            raise PromotionError(msg, candidate_id=candidate_id, path=str(promotions_path))
+        if event.get("candidate_id") == candidate_id and event.get("sha256") == digest:
+            msg = (
+                "this promotion was made already: the record names the candidate and the file "
+                "holds what it wrote, so nothing was changed. Only the staged candidate was "
+                f"left behind: delete the staged file {staged}"
+            )
+            raise PromotionError(msg, candidate_id=candidate_id, staged=str(staged))
+
+
 def _text(candidate: Candidate) -> bytes:
     """A candidate's content as a promotion writes it: trailing space trimmed, one newline."""
     return (candidate.content.rstrip() + "\n").encode("utf-8")
@@ -477,7 +526,8 @@ def _apply(
     Raises:
         PromotionError: ``by`` is empty; no candidate with ``candidate_id`` is
             staged where its kind is staged; the id, the staged file or the
-            destination is refused (:func:`find_staged`, :func:`_refuse_links`); or the file
+            destination is refused (:func:`find_staged`, :func:`_refuse_links`); the
+            promotion is on record already (:func:`_refuse_on_record`); or the file
             and its line cannot both be written (:func:`_write_recorded`).
     """
     if not by.strip():
@@ -509,6 +559,7 @@ def _apply(
         # dispatcher looks for it: detection after the fact, not prevention.
         canary = secrets.token_hex(16)
     current = _existing(destination, knowledge_root)
+    _refuse_on_record(candidate_id, candidate_path, current, Path(promotions_path))
     data, whole = promotion_bytes(candidate, kind, current)
     if canary is not None:
         # After the description is computed, never inside it: a rubric is written whole, so
