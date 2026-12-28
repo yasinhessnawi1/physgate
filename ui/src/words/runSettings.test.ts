@@ -48,6 +48,7 @@ describe("the name of a recorded setting", () => {
       "role_python",
       "run_id",
       "seed",
+      "session_limit_end",
       "sizing_restart",
       "skills",
       "target_head",

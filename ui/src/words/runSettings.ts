@@ -61,6 +61,7 @@ const SETTING_NAMES: Readonly<Record<string, string>> = {
   autonomy: "Who takes the decisions",
   queue_decisions: "Whether a person's decisions act",
   review_repair_resumes: "How often a reviewer may correct a refused verdict",
+  session_limit_end: "Whether a design session that reached its limit used up an attempt",
   target_head: "The target repository's starting commit",
   claude_version: "The session binary's version",
   os_layer: "The OS layer",
