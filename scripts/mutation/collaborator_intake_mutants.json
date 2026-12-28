@@ -5889,5 +5889,57 @@
     "paths": [
       "briefs"
     ]
+  },
+  {
+    "name": "a_list_that_ends_without_a_unit_is_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "        listed = listed or _ENDED.match(said, places[behind][1]) is not None\n",
+    "new": "",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "three_motors_make_a_list_of_a_range",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "listed = listed or _ENDED.match(said, places[behind][1]) is not None",
+    "new": "listed = True",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "the_initial_seconds_are_no_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "|\"\n    r\"(?:[^\\s,;]{1,24}\\s+){1,2}(?:period|seconds|minutes|hours)(?!\\w|-\\w)))\"",
+    "new": "))\"",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
+  },
+  {
+    "name": "a_word_and_a_timer_are_a_time",
+    "file": "src/physgate/briefs/wording.py",
+    "old": "(?:period|seconds|minutes|hours)(?!\\w|-\\w)))",
+    "new": "(?:period|seconds|minutes|hours|timer)(?!\\w|-\\w)))",
+    "tests": [
+      "tests/unit/briefs/test_a_typed_range_carries_one_unit_and_a_limit_that_is_not_always_one_is_asked_about.py"
+    ],
+    "data": [],
+    "paths": [
+      "briefs"
+    ]
   }
 ]

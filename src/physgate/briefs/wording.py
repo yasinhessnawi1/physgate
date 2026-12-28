@@ -221,6 +221,8 @@ def one_unit_range(
         if units[behind]:
             listed = units[behind] == units[at + 1]
             break
+        # "Or 3" is one more of the same, "and 3 motors" is not.
+        listed = listed or _ENDED.match(said, places[behind][1]) is not None
     return not listed or _AND.fullmatch(said, end, following) is not None, not listed
 
 
@@ -474,7 +476,8 @@ _A_TIME_OR_A_NAME = (
 )
 _NO_THING = (
     r"(?!at\s+(?!(?:the\s+)?(?:most|least)\s)|"
-    rf"the\s+(?!(?:very\s+)?(?:first|last|next)\s|{_A_TIME_ITSELF}|{_A_TIME_OR_A_NAME}))"
+    rf"the\s+(?!(?:very\s+)?(?:first|last|next)\s|{_A_TIME_ITSELF}|{_A_TIME_OR_A_NAME}|"
+    r"(?:[^\s,;]{1,24}\s+){1,2}(?:period|seconds|minutes|hours)(?!\w|-\w)))"
 )
 _FOR_THAT_LONG = re.compile(
     rf"(?<!\w)(?:for|over|during|i)\s+(?:(?:[^\s,;]{{1,24}}\s+){{0,6}}?{_FIGURES_OF_TIME}(?!\w)|"
