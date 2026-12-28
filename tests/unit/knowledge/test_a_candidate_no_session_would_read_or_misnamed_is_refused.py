@@ -79,7 +79,10 @@ def test_what_a_promotion_writes_is_a_file_some_session_is_given(
     if domain == CROSS and kind != "standards":
         _refused(tmp_path, staged.stem)
         return
-    written = _promote(tmp_path, staged.stem)
+    try:
+        written = _promote(tmp_path, staged.stem)
+    except PromotionError as exc:
+        pytest.fail(f"a candidate a session would read was refused: {exc}")
     assert written.relative_to(tmp_path) in always_loaded("control")
 
 
