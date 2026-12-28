@@ -90,8 +90,26 @@ DYNAMIC_SPECS = [
 ]
 
 
-def _task(specs: list[dict[str, Any]], requirements: tuple[str, ...] = ("c5", "c15")) -> Any:
+def composed(specs: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """``specs`` and the requirements they compose, as one task a scenario takes.
+
+    A whole-design task composes two requirements in its headline specs. A test that asks about
+    one spec alone keeps its one row: the row then names a second requirement beside its own.
+    """
+    headline = [s for s in specs if s.get("counts", "headline") == "headline"]
+    if len({name for s in headline for name in s["composes"]}) == 1:
+        own = headline[0]["composes"]
+        second = "c5" if own != ["c5"] else "c15"
+        at = next(i for i, s in enumerate(specs) if s is headline[0])
+        specs = [*specs[:at], {**headline[0], "composes": [*own, second]}, *specs[at + 1 :]]
+    return specs, sorted({name for s in specs for name in s["composes"]})
+
+
+def _task(specs: list[dict[str, Any]], requirements: tuple[str, ...] | None = None) -> Any:
     # Read from JSON, as a tier's task file is.
+    if requirements is None:
+        specs, named = composed(specs)
+        requirements = tuple(named)
     return _scenario_module().WholeDesignTask.model_validate_json(
         json.dumps({"id": "whole.fixture", "requirements": list(requirements), "specs": specs})
     )
@@ -456,6 +474,64 @@ def test_a_task_composing_one_requirement_is_refused(tmp_path: Path) -> None:
         )
 
 
+def _refused(tmp_path: Path, specs: list[dict[str, Any]], *requirements: str) -> str:
+    """Why the scenario takes no task of ``specs`` and ``requirements``: the refusal's words."""
+    from physgate.evaluation.tiers.scenario import ScenarioError
+
+    with pytest.raises(ScenarioError) as refusal:
+        _scenario_module().WholeDesignScenario(
+            _task(specs, requirements=requirements), _plant(), root=_root(tmp_path), draft=True
+        )
+    assert refusal.value.context == {"task": "whole.fixture"}
+    return str(refusal.value)
+
+
+def test_a_task_with_no_headline_spec_is_refused_and_never_passes_an_answer(
+    tmp_path: Path,
+) -> None:
+    """The outcome is read from the headline rows: with none, every valid answer would pass."""
+    secondary = [
+        _spec("pm", "phase_margin", ">=", _m(30, "deg"), "c15", counts="secondary"),
+        _spec("limit", "command_limit", "<=", _m(0.75, "1"), "c5", counts="secondary"),
+    ]
+    assert "no headline spec" in _refused(tmp_path, secondary, "c5", "c15")
+
+
+def test_a_task_whose_headline_specs_compose_one_requirement_is_refused(tmp_path: Path) -> None:
+    """The requirements a task names are what its headline specs judge, not what it lists."""
+    limit = _spec("limit", "command_limit", "<=", _m(0.75, "1"), "c5")
+    margin = _spec("pm", "phase_margin", ">=", _m(30, "deg"), "c15", counts="secondary")
+    again = _spec("counts", "command_limit_counts", "<=", _m(300, "count"), "c5")
+    for index, specs in enumerate(([limit], [limit, margin], [limit, again])):
+        place = tmp_path / str(index)
+        place.mkdir()
+        assert "one requirement alone" in _refused(place, specs, "c5", "c9", "c12", "c15")
+
+
+@pytest.mark.parametrize("counts", ["headline", "secondary"])
+def test_a_spec_that_composes_a_requirement_the_task_does_not_name_is_refused(
+    tmp_path: Path, counts: str
+) -> None:
+    specs = [
+        _spec("limit", "command_limit", "<=", _m(0.75, "1"), "c5"),
+        _spec("rate", "update_rate", ">=", _m(99, "Hz"), "c9"),
+        _spec("pwm", "pwm_frequency", ">=", _m(19800, "Hz"), "c12", counts=counts),
+    ]
+    said = _refused(tmp_path, specs, "c5", "c9")
+    assert "c12" in said and "c9" not in said
+
+
+def test_a_task_whose_headline_specs_compose_two_of_its_requirements_is_taken(
+    tmp_path: Path,
+) -> None:
+    both = _spec("limit", "command_limit", "<=", _m(0.75, "1"), "c5")
+    both["composes"] = ["c5", "c9"]
+    scenario = _scenario_module().WholeDesignScenario(
+        _task([both], requirements=("c5", "c9", "c15")), _plant(), root=_root(tmp_path), draft=True
+    )
+    assert scenario.requirements == ("c5", "c9", "c15")
+
+
 def test_a_plant_file_that_is_not_one_is_refused(tmp_path: Path) -> None:
     from physgate.evaluation.whole.plant import PlantError
 
@@ -471,14 +547,14 @@ def test_the_scenario_is_a_tier_scenario_composing_its_criteria(tmp_path: Path) 
     from physgate.evaluation.tiers.scenario import Scenario, require_composing
 
     scenario = _scenario_module().WholeDesignScenario(
-        _task(STATIC_SPECS, requirements=("c5", "c9", "c19")),
+        _task(STATIC_SPECS, requirements=("c5", "c9", "c11", "c12", "c13", "c19")),
         _plant(),
         root=_root(tmp_path),
         draft=True,
     )
     assert isinstance(scenario, Scenario)
     assert require_composing(scenario) is scenario
-    assert scenario.requirements == ("c5", "c9", "c19")
+    assert scenario.requirements == ("c5", "c9", "c11", "c12", "c13", "c19")
     assert scenario.id == "whole.fixture"
 
 

@@ -162,6 +162,36 @@ class WholeDesignTask(_Frozen):
     specs: tuple[Spec, ...] = Field(min_length=1)
 
 
+def _require_a_headline(task: WholeDesignTask) -> None:
+    """Hold ``task`` to what decides its outcome, as every other tier's task is held.
+
+    The outcome is read from the headline rows alone, so a task with none would pass every valid
+    answer, and one whose headline specs all compose one requirement tests that one alone,
+    whatever the task lists.
+
+    Raises:
+        ScenarioError: no spec counts in the headline, the headline specs compose fewer than two
+            requirements, or a spec composes a requirement the task does not name.
+    """
+    headline = [spec for spec in task.specs if spec.counts == "headline"]
+    if not headline:
+        msg = f"the task {task.id!r} has no headline spec, so nothing decides its pass"
+        raise ScenarioError(msg, task=task.id)
+    if len({name for spec in headline for name in spec.composes}) < COMPOSES_AT_LEAST:
+        msg = (
+            f"the headline specs of the task {task.id!r} test one requirement alone; a "
+            f"whole-design task composes at least {COMPOSES_AT_LEAST}"
+        )
+        raise ScenarioError(msg, task=task.id)
+    unnamed = {name for spec in task.specs for name in spec.composes} - set(task.requirements)
+    if unnamed:
+        msg = (
+            f"a spec of the task {task.id!r} composes a requirement the task does not name: "
+            f"{', '.join(sorted(unnamed))}"
+        )
+        raise ScenarioError(msg, task=task.id)
+
+
 def _holds(spec: Spec, value: float) -> bool:
     bounds = spec.bound if isinstance(spec.bound, tuple) else (spec.bound,)
     limits = [float(b.value) for b in bounds]
@@ -250,7 +280,8 @@ class WholeDesignScenario:
 
     Raises:
         ScenarioError: the task names a metric the scenario lacks, bounds one in another
-            unit, or composes fewer than two requirements.
+            unit, has no headline spec, composes fewer than two requirements in its headline
+            specs, or has a spec that composes a requirement the task does not name.
         PlantError: the plant file is not one.
     """
 
@@ -282,6 +313,7 @@ class WholeDesignScenario:
         if len(set(task.requirements)) < COMPOSES_AT_LEAST:
             msg = f"the task {task.id!r} composes fewer than {COMPOSES_AT_LEAST} requirements"
             raise ScenarioError(msg, task=task.id)
+        _require_a_headline(task)
         self._task = task
         self._plant = parse_plant(plant)
         self._root = root
@@ -432,8 +464,9 @@ class WholeDesignScenario:
         loop = to_si(
             read.controller, read.parameters, wheel_radius=self._radius(nominal(self._plant))
         )
-        # A task that names only the linear time rows reads no loop metric: its corners are 0 and
-        # this bound is not reached for it; the time run has its own bound, checked before any step.
+        # A task whose specs read no loop metric (its headline static, beside it the linear time
+        # rows, say) has 0 corners, and this bound is not reached for it; the time run has its own
+        # bound, checked before any step.
         reads_loop = any(s.metric in LOOP_METRICS for s in self._task.specs)
         corners = 1 + 2 ** len(ranged(self._plant, LOOP_INPUTS)) if reads_loop else 0
         steps, states = loop_module.steps(loop), loop_module.states(loop)

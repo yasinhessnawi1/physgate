@@ -31,7 +31,8 @@ HEADLINE: dict[str, Any] = {
     "name": "rate",
     "metric": "update_rate",
     "op": "in",
-    "composes": ["c9"],
+    # Two: a whole-design task's headline composes no fewer.
+    "composes": ["c9", "c12"],
     "bound": [helpers._m(99, "Hz"), helpers._m(101, "Hz")],
 }
 
@@ -54,8 +55,9 @@ PUSH = _linear(dynamic.PUSH_PEAK_TILT, 70, "deg", "<=")
 def _scenario(tmp_path: Path, specs: list[dict[str, Any]]) -> tuple[WholeDesignScenario, Path]:
     root = Path(os.path.realpath(tmp_path)) / "answers"
     root.mkdir()
+    named = sorted({c for s in specs for c in s["composes"]})
     task = WholeDesignTask.model_validate_json(
-        json.dumps({"id": "whole.fixture", "requirements": ["c5", "c15"], "specs": specs})
+        json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
     return WholeDesignScenario(task, _PLANT, root=root), root
 

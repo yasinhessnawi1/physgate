@@ -96,8 +96,9 @@ def _node(node_id: str, values: dict[str, tuple[Any, str]], owner: str) -> dict[
 
 
 def _scenario(root: Path) -> WholeDesignScenario:
+    named = sorted({c for s in SPECS for c in s["composes"]})
     task = WholeDesignTask.model_validate_json(
-        json.dumps({"id": "whole.fixture", "requirements": ["c5", "c19"], "specs": SPECS})
+        json.dumps({"id": "whole.fixture", "requirements": named, "specs": SPECS})
     )
     return WholeDesignScenario(task, _FROZEN.read_bytes(), root=root)
 
