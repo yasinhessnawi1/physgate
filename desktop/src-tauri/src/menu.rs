@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -37,6 +38,34 @@ const LIST_RUNS: &str = "run-list";
 /// How often a run the app started is looked at, to see whether it has ended.
 const RUN_WATCH_EVERY: Duration = Duration::from_millis(500);
 
+/// What the View menu says of what a page keeps by itself: a line, not a choice.
+const NOT_KEPT: &str = "Build Guide Ticks and View Choices Last Until the Server Restarts";
+
+/// The folders the Checkout menu and Remove Run Folder name, each by its place here, given once
+/// and never to another folder. A menu can be older than the settings (it is made again only once
+/// a start is under way), and a choice in it still means the folder it named.
+#[derive(Default)]
+pub struct Places(Mutex<Vec<PathBuf>>);
+
+impl Places {
+    fn locked(&self) -> MutexGuard<'_, Vec<PathBuf>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn name_of(&self, folder: &Path) -> usize {
+        let mut places = self.locked();
+        if let Some(name) = places.iter().position(|named| named == folder) {
+            return name;
+        }
+        places.push(folder.to_path_buf());
+        places.len() - 1
+    }
+
+    fn named(&self, name: usize) -> Option<PathBuf> {
+        self.locked().get(name).cloned()
+    }
+}
+
 /// One entry of the Run menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RunItem {
@@ -53,22 +82,34 @@ fn run_items(
     started: &[Started],
     name: impl Fn(&Path) -> usize,
 ) -> Vec<RunItem> {
+    let resumed: Vec<&Candidate> = offered
+        .iter()
+        .filter(|run| !started.iter().any(|held| held.run_dir == run.run_dir))
+        .collect();
+    let ids: Vec<&str> = started
+        .iter()
+        .map(|run| run.run_id.as_str())
+        .chain(resumed.iter().map(|run| run.run_id.as_str()))
+        .collect();
+    // Two runs of one id (a run and a copy of it) are told apart by their folders.
+    let called = |run_id: &str, run_dir: &Path| {
+        if ids.iter().filter(|id| **id == run_id).count() > 1 {
+            format!("{run_id} in {}", crate::runs::shown(run_dir))
+        } else {
+            run_id.to_string()
+        }
+    };
     let mut items: Vec<RunItem> = started
         .iter()
         .map(|run| RunItem {
             id: Some(format!("{STOP_PREFIX}{}", name(&run.run_dir))),
-            label: format!("Stop {}", run.run_id),
+            label: format!("Stop {}", called(&run.run_id, &run.run_dir)),
         })
         .collect();
-    items.extend(
-        offered
-            .iter()
-            .filter(|run| !started.iter().any(|held| held.run_dir == run.run_dir))
-            .map(|run| RunItem {
-                id: Some(format!("{RESUME_PREFIX}{}", name(&run.run_dir))),
-                label: format!("Resume {}…", run.run_id),
-            }),
-    );
+    items.extend(resumed.iter().map(|run| RunItem {
+        id: Some(format!("{RESUME_PREFIX}{}", name(&run.run_dir))),
+        label: format!("Resume {}…", called(&run.run_id, &run.run_dir)),
+    }));
     if items.is_empty() {
         items.push(RunItem {
             id: None,
@@ -98,6 +139,32 @@ fn run_menu(app: &AppHandle, settings: &Settings) -> tauri::Result<Submenu<Wry>>
     steering.offer(offered, started);
     run.separator()
         .item(&MenuItemBuilder::with_id(LIST_RUNS, "Look for Runs Again").build(app)?)
+        .build()
+}
+
+/// The View menu.
+fn view_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, "View")
+        .item(
+            &MenuItemBuilder::with_id(RELOAD, "Reload")
+                .accelerator("CmdOrCtrl+R")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(RESTART, "Restart Server")
+                .accelerator("CmdOrCtrl+Shift+R")
+                .build(app)?,
+        )
+        .separator()
+        .item(&MenuItemBuilder::with_id(SERVER_LOG, "Show Server Log").build(app)?)
+        .separator()
+        .item(
+            &MenuItemBuilder::new(plain(NOT_KEPT))
+                .enabled(false)
+                .build(app)?,
+        )
+        .separator()
+        .fullscreen()
         .build()
 }
 
@@ -133,27 +200,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .select_all()
         .build()?;
 
-    let view = SubmenuBuilder::new(app, "View")
-        .item(
-            &MenuItemBuilder::with_id(RELOAD, "Reload")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id(RESTART, "Restart Server")
-                .accelerator("CmdOrCtrl+Shift+R")
-                .build(app)?,
-        )
-        .separator()
-        .item(&MenuItemBuilder::with_id(SERVER_LOG, "Show Server Log").build(app)?)
-        .separator()
-        .fullscreen()
-        .build()?;
+    let view = view_menu(app)?;
 
+    let places = app.state::<Places>();
     let mut checkout = SubmenuBuilder::new(app, "Checkout");
-    for (i, worktree) in worktrees.iter().enumerate() {
+    for worktree in &worktrees {
+        let name = places.name_of(&worktree.path);
         checkout = checkout.item(
-            &CheckMenuItemBuilder::with_id(format!("{CHECKOUT_PREFIX}{i}"), &worktree.label)
+            &CheckMenuItemBuilder::with_id(format!("{CHECKOUT_PREFIX}{name}"), &worktree.label)
                 .checked(worktree.path == settings.checkout)
                 .build(app)?,
         );
@@ -187,10 +241,10 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     );
     if !settings.run_folders.is_empty() {
         let mut remove = SubmenuBuilder::new(app, "Remove Run Folder");
-        for (i, folder) in settings.run_folders.iter().enumerate() {
+        for folder in &settings.run_folders {
             remove = remove.item(
                 &MenuItemBuilder::with_id(
-                    format!("{REMOVE_PREFIX}{i}"),
+                    format!("{REMOVE_PREFIX}{}", places.name_of(folder)),
                     folder.display().to_string(),
                 )
                 .build(app)?,
@@ -271,23 +325,13 @@ pub fn on_event(app: &AppHandle, event: &MenuEvent) {
             });
         }
         other => {
-            if let Some(i) = index_after(other, CHECKOUT_PREFIX) {
-                let chosen: Option<PathBuf> = app
-                    .state::<Shell>()
-                    .worktrees()
-                    .get(i)
-                    .map(|w| w.path.clone());
-                if let Some(path) = chosen {
-                    thread::spawn(move || change(&app, |s| s.checkout = path));
-                }
-            } else if let Some(i) = index_after(other, REMOVE_PREFIX) {
-                thread::spawn(move || {
-                    change(&app, |s| {
-                        if i < s.run_folders.len() {
-                            s.run_folders.remove(i);
-                        }
-                    });
-                });
+            let place = |prefix: &str| {
+                index_after(other, prefix).and_then(|name| app.state::<Places>().named(name))
+            };
+            if let Some(path) = place(CHECKOUT_PREFIX) {
+                thread::spawn(move || change(&app, |s| s.checkout = path));
+            } else if let Some(folder) = place(REMOVE_PREFIX) {
+                thread::spawn(move || change(&app, |s| remove_folder(s, &folder)));
             } else if let Some(i) = index_after(other, RESUME_PREFIX) {
                 thread::spawn(move || resume(&app, i));
             } else if let Some(i) = index_after(other, STOP_PREFIX) {
@@ -295,6 +339,25 @@ pub fn on_event(app: &AppHandle, event: &MenuEvent) {
             }
         }
     }
+}
+
+/// Stop serving `folder`, whatever place it has in the list by now.
+fn remove_folder(settings: &mut Settings, folder: &Path) {
+    settings.run_folders.retain(|served| served != folder);
+}
+
+/// Tell the person that a build file they chose a place for was not saved. On a thread of its
+/// own: the webview says so on the main one.
+pub fn tell_not_saved(app: &AppHandle, text: String) {
+    let app = app.clone();
+    thread::spawn(move || {
+        say(
+            &app,
+            "The build file was not saved",
+            &text,
+            MessageDialogKind::Error,
+        );
+    });
 }
 
 /// Say something in a native dialog with one button.
@@ -320,17 +383,17 @@ fn ask(app: &AppHandle, title: &str, text: &str, go_on: &str) -> bool {
         .blocking_show()
 }
 
-/// The run's target repository: the one remembered for its folder if it still holds the run's
-/// commit, else one picked now in a folder dialog, checked, and remembered. `None` if the
-/// person picked none.
+/// The run's target repository: the one remembered for its folder if it is still the run's own,
+/// else one picked now in a folder dialog and checked. `None` if the person picked none. A pick
+/// is remembered only once the run has started with it.
 fn target_for(app: &AppHandle, records: &Records) -> Result<Option<PathBuf>, String> {
     let shell = app.state::<Shell>();
     let key = records.run_dir.display().to_string();
     if let Some(kept) = shell.settings().targets.get(&key) {
-        if steering::require_target(kept, &records.target_head).is_ok() {
+        if steering::require_target(kept, records).is_ok() {
             return Ok(Some(kept.clone()));
         }
-        shell.note("a remembered target repository no longer holds its run's commit; asking again");
+        shell.note("a remembered target repository is not its run's own; asking again");
     }
     let title = format!(
         "Choose the target repository of run {}: the one it was made on",
@@ -347,11 +410,7 @@ fn target_for(app: &AppHandle, records: &Records) -> Result<Option<PathBuf>, Str
     };
     let target = std::fs::canonicalize(&picked)
         .map_err(|e| format!("{} could not be read: {e}", crate::runs::shown(&picked)))?;
-    steering::require_target(&target, &records.target_head)?;
-    let kept = target.clone();
-    shell.change_settings(|s| {
-        s.targets.insert(key, kept);
-    })?;
+    steering::require_target(&target, records)?;
     Ok(Some(target))
 }
 
@@ -391,7 +450,9 @@ fn start_offered(app: &AppHandle, name: usize) -> Result<Option<Started>, String
     let Some(target) = target_for(app, &records)? else {
         return Ok(None);
     };
+    let finished = steering::is_finished(&checkout, &records);
     let plan = Plan {
+        finished,
         records,
         checkout,
         target,
@@ -408,6 +469,18 @@ fn start_offered(app: &AppHandle, name: usize) -> Result<Option<Started>, String
         &shell.paths.run_logs(),
         crate::keychain::read,
     )?;
+    let key = started.run_dir.display().to_string();
+    if shell.settings().targets.get(&key) != Some(&plan.target) {
+        // The run goes on either way: one that could not be remembered is picked again.
+        if let Err(problem) = shell.change_settings(|s| {
+            s.targets.insert(key, plan.target.clone());
+        }) {
+            shell.note(&format!(
+                "the run's target repository was not remembered: {}",
+                one_line(&problem)
+            ));
+        }
+    }
     shell.note(&format!(
         "started run {} from the menu; what it writes is in {}",
         started.run_id,
@@ -506,6 +579,8 @@ fn change(app: &AppHandle, edit: impl FnOnce(&mut crate::config::Settings)) {
             .blocking_show();
         return;
     }
+    // Now, and not only once the start below is under way: it waits for one before it.
+    refresh(app);
     shell.restart(app);
 }
 
@@ -581,6 +656,82 @@ mod tests {
         let empty = run_items(&[], &[], |_| 0);
         assert_eq!(empty.len(), 1);
         assert_eq!(empty[0].id, None);
+    }
+
+    #[test]
+    fn a_choice_in_a_menu_older_than_the_list_means_the_folder_it_named() {
+        let folder = |name: &str| PathBuf::from("/runs").join(name);
+        let mut settings = Settings {
+            run_folders: vec![folder("a"), folder("b"), folder("c"), folder("d")],
+            ..Settings::default()
+        };
+        // The menu as it was made: one entry per folder.
+        let places = Places::default();
+        let entries: Vec<usize> = settings
+            .run_folders
+            .iter()
+            .map(|run| places.name_of(run))
+            .collect();
+        // Before it is made again, two are removed, one after the other.
+        for entry in [entries[1], entries[2]] {
+            remove_folder(&mut settings, &places.named(entry).unwrap());
+        }
+        assert_eq!(settings.run_folders, [folder("a"), folder("d")]);
+        // Chosen once more in the same menu, a folder already removed removes no other.
+        remove_folder(&mut settings, &places.named(entries[1]).unwrap());
+        assert_eq!(settings.run_folders, [folder("a"), folder("d")]);
+        // Made again from a shorter list, each entry keeps its folder's name.
+        assert_eq!(places.name_of(&folder("d")), entries[3]);
+        assert_eq!(places.named(99), None);
+    }
+
+    #[test]
+    fn two_runs_of_one_id_are_told_apart_in_the_menu() {
+        let copy = |parent: &str| Candidate {
+            run_dir: PathBuf::from(parent).join("one"),
+            run_id: "one".into(),
+        };
+        let offered = [copy("/a"), copy("/b"), candidate("two")];
+        let labels: Vec<String> = run_items(&offered, &[], |_| 0)
+            .into_iter()
+            .map(|item| item.label)
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Resume one in /a/one…",
+                "Resume one in /b/one…",
+                "Resume two…"
+            ]
+        );
+        // One of them going, the other waiting.
+        let going = Started {
+            run_dir: PathBuf::from("/a/one"),
+            ..started("one")
+        };
+        let labels: Vec<String> = run_items(&offered[..2], &[going], |_| 0)
+            .into_iter()
+            .map(|item| item.label)
+            .collect();
+        assert_eq!(labels, ["Stop one in /a/one", "Resume one in /b/one…"]);
+    }
+
+    #[test]
+    fn the_app_says_that_a_page_s_own_choices_last_until_the_server_restarts() {
+        assert!(NOT_KEPT.contains("Ticks") && NOT_KEPT.contains("View Choices"));
+        assert_eq!(plain(NOT_KEPT), NOT_KEPT);
+        let code = include_str!("menu.rs");
+        let view = code
+            .split("SubmenuBuilder::new(app, \"View\")")
+            .nth(1)
+            .unwrap();
+        assert!(view
+            .split(".build()?;")
+            .next()
+            .unwrap()
+            .contains("NOT_KEPT"));
+        let readme = include_str!("../../README.md");
+        assert!(readme.contains("ticks in a build guide"), "the README too");
     }
 
     #[test]

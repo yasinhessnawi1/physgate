@@ -9,7 +9,8 @@
 //!   run's configuration and its event log, each a real file;
 //! - the hooks folder is the one the run's last installation check recorded, and the review
 //!   folder the one the run recorded;
-//! - the target repository is picked once per run and must hold the commit the run was made on;
+//! - the target repository is picked once per run, must hold the commit the run was made on, and
+//!   must be the one the run's own worktree belongs to;
 //! - the checkout is the worktree at the commit the run recorded, clean, with its environment.
 //!
 //! The records are read as untrusted text: every value is held to its shape before it reaches
@@ -35,7 +36,8 @@ use std::time::{Duration, SystemTime};
 use serde::Deserialize;
 
 use crate::commands::{plain, without_commands};
-use crate::keychain::Secret;
+use crate::keychain::{Secret, Unread};
+use crate::printable::one_line;
 use crate::run_arguments::{self, Places, Verb};
 use crate::runs::shown;
 
@@ -51,6 +53,21 @@ const SUBSCRIPTION: &str = "subscription";
 const DRIVEN_EVENT: &str = "os_layer_checked";
 /// The event that records the hooks folder a command ran under.
 const INSTALL_EVENT: &str = "install_checked";
+/// The run's own worktree on its branch, in its folder: a worktree of its target repository.
+const INTEGRATION: &str = "worktrees/_integration";
+/// The most of one value of a refusal a dialog shows; the log has the rest.
+const LONGEST_VALUE: usize = 600;
+/// The most values of a refusal a dialog shows.
+const MOST_VALUES: usize = 12;
+/// How long the harness is given to say where a run's log ends.
+const NEXT_STEP_LIMIT: Duration = Duration::from_secs(15);
+/// What the harness of a run's own checkout is asked: the step its log leaves the run at. It
+/// reads the log and writes nothing.
+const NEXT_STEP_ASKED: &str = "import sys\n\
+    from pathlib import Path\n\
+    from physgate.orchestrator.events import read_events\n\
+    from physgate.orchestrator.replay import replay\n\
+    print(replay(read_events(Path(sys.argv[1]))).next_step().kind)\n";
 /// The most a configuration or a review-folder record may hold.
 const LARGEST_RECORD: u64 = 4 * 1024 * 1024;
 /// How much of the end of a run's log is read for its refusal.
@@ -474,7 +491,10 @@ pub enum LoginPath {
     Found(OsString),
     /// No answer within the limit: runs get the app's own `PATH`.
     TimedOut,
-    /// It failed, or answered with something that is no such list: runs get the app's own.
+    /// It answered with something that is no such list, an empty or relative entry in it
+    /// included: runs get the app's own.
+    NotUsable,
+    /// It failed, or gave none: runs get the app's own.
     NotGiven,
 }
 
@@ -521,6 +541,7 @@ fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     let _ = child.wait();
     match got {
         Ok(Some(path)) if is_path_list(&path) => LoginPath::Found(OsString::from(path)),
+        Ok(Some(path)) if !path.is_empty() => LoginPath::NotUsable,
         Ok(_) => LoginPath::NotGiven,
         Err(_) => LoginPath::TimedOut,
     }
@@ -620,8 +641,56 @@ pub fn require_one_driver(checkout: &Path, commit: &str, since: &str) -> Result<
     ))
 }
 
-/// Refuse `target` unless it is a real folder whose repository holds the commit `head`.
-pub fn require_target(target: &Path, head: &str) -> Result<(), String> {
+/// The git directory every worktree of a repository shares, read from the files of `folder`, one
+/// of them: its `.git` folder, or, for a linked worktree, the one its `.git` file points into.
+/// `None` for anything else, a link included.
+fn shared_git_dir(folder: &Path) -> Option<PathBuf> {
+    let dot = folder.join(".git");
+    if fs::symlink_metadata(&dot).ok()?.is_dir() {
+        return fs::canonicalize(&dot).ok();
+    }
+    let text = read_record(&dot).ok()?;
+    let admin = Path::new(text.strip_prefix("gitdir:")?.trim());
+    // <shared>/worktrees/<name>
+    let worktrees = admin.is_absolute().then(|| admin.parent())??;
+    (worktrees.file_name()? == "worktrees")
+        .then(|| fs::canonicalize(worktrees.parent()?).ok())
+        .flatten()
+}
+
+/// Refuse `target` unless it is the repository the run in `run_dir` was made in: the one the
+/// run's own worktree belongs to. A clone or an older copy holds the run's first commit too, and
+/// a run resumed there finds no branch of its own, or an old one, which can halt it for good.
+/// A run whose worktree is not there (finished and cleared) is not judged: nothing says whose
+/// it is.
+fn require_own_target(target: &Path, run_dir: &Path) -> Result<(), String> {
+    let worktree = run_dir.join(INTEGRATION);
+    if fs::symlink_metadata(&worktree).is_err() {
+        return Ok(());
+    }
+    let Some(own) = shared_git_dir(&worktree) else {
+        return Err(format!(
+            "The run's own worktree, {}, names no repository that is there, so the app cannot \
+             tell which one is the run's. If the repository was moved, move it back.",
+            shown(&worktree)
+        ));
+    };
+    if shared_git_dir(target).as_ref() == Some(&own) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} is not the repository this run was made in, though it holds the commit the run \
+         started from: it is a clone or a copy. The run's own worktree belongs to {}. Choose \
+         the run again and pick that one.",
+        shown(target),
+        shown(own.parent().unwrap_or(&own))
+    ))
+}
+
+/// Refuse `target` unless it is a real folder whose repository holds the commit the run of
+/// `records` was made on, and is the one it was made in.
+pub fn require_target(target: &Path, records: &Records) -> Result<(), String> {
+    let head = &records.target_head;
     if !is_plain_place(target) || !is_commit(head) {
         return Err("The target repository has a name the app does not pass on.".into());
     }
@@ -634,7 +703,22 @@ pub fn require_target(target: &Path, head: &str) -> Result<(), String> {
             shown(target)
         ));
     }
-    Ok(())
+    require_own_target(target, &records.run_dir)
+}
+
+/// Whether the log of a run left by a command says it is finished, asked of the harness of
+/// `checkout`, the run's own. No answer in time, or any other, says nothing.
+pub fn is_finished(checkout: &Path, records: &Records) -> bool {
+    if records.verb != Verb::Resume {
+        return false;
+    }
+    let mut command = Command::new(checkout.join(".venv/bin/python"));
+    command
+        .args(["-I", "-B", "-c", NEXT_STEP_ASKED])
+        .arg(records.run_dir.join(EVENTS))
+        .current_dir(checkout);
+    crate::engine::run_within(without_credentials(&mut command), NEXT_STEP_LIMIT)
+        .is_some_and(|step| step.trim() == "done")
 }
 
 /// Everything a start is made of.
@@ -647,6 +731,8 @@ pub struct Plan {
     pub target: PathBuf,
     /// The commit the run's own must hold ([`ONE_DRIVER_SINCE`]).
     pub since: String,
+    /// Whether the run's log says it is finished ([`is_finished`]).
+    pub finished: bool,
 }
 
 impl Plan {
@@ -662,7 +748,7 @@ impl Plan {
         }
         checkout_for(&self.records.commit, std::slice::from_ref(&self.checkout))?;
         require_one_driver(&self.checkout, &self.records.commit, &self.since)?;
-        require_target(&self.target, &self.records.target_head)
+        require_target(&self.target, &self.records)
     }
 
     fn arguments(&self) -> Result<Vec<std::ffi::OsString>, String> {
@@ -694,6 +780,11 @@ pub fn confirmation(plan: &Plan) -> Result<String, String> {
         return Err("The start names a folder the app does not show or pass on.".into());
     }
     let (action, what) = match records.verb {
+        Verb::Resume if plan.finished => (
+            "Resume",
+            "Its log says it is finished. A resume takes a decision made since then; with none, \
+             it only adds lines to that log.",
+        ),
         Verb::Resume => ("Resume", "It is taken over where its last command left it."),
         Verb::Run => ("Start", "No command has driven it yet."),
     };
@@ -733,12 +824,14 @@ pub fn stop_confirmation(started: &Started) -> String {
     plain(&format!(
         "Stop run {id}?\n\n\
          Commit: {commit}\n\
-         Account: {account}\n\n\
+         Account: {account}\n\
+         Run folder: {run}\n\n\
          The run is asked to stop: it ends its sessions, removes their credentials and \
          leaves its records as they are. It can be resumed afterwards.",
         id = started.run_id,
         commit = started.commit,
         account = started.account,
+        run = shown(&started.run_dir),
     ))
 }
 
@@ -905,7 +998,7 @@ impl Steering {
     pub fn child_path(&self) -> Option<&OsStr> {
         match self.login_path() {
             LoginPath::Found(path) => Some(path),
-            LoginPath::TimedOut | LoginPath::NotGiven => None,
+            LoginPath::TimedOut | LoginPath::NotUsable | LoginPath::NotGiven => None,
         }
     }
 
@@ -988,7 +1081,7 @@ impl Steering {
         claim: &Claim<'_>,
         plan: &Plan,
         logs: &Path,
-        read: impl FnOnce(Secret) -> Result<String, String>,
+        read: impl FnOnce(Secret) -> Result<String, Unread>,
     ) -> Result<Started, String> {
         if claim.run_dir != plan.records.run_dir {
             return Err("The start under way is of another run.".into());
@@ -996,11 +1089,7 @@ impl Steering {
         plan.still_holds()?;
         require_undriven(&plan.records.run_dir)?;
         let secret = plan.records.secret;
-        let value = read(secret).map_err(|_| {
-            "No credential for this run's account is kept in the Keychain. Sign in under \
-             physgate → Engine…, then choose the run again."
-                .to_string()
-        })?;
+        let value = read(secret).map_err(|why| no_credential(why).to_string())?;
         let at = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -1072,6 +1161,27 @@ impl Steering {
     }
 }
 
+/// What is said of a start whose credential was not read. Only where none is kept is the person
+/// sent to sign in: a run goes on only on the token it started on, so a new one in its place
+/// could leave it with no way to go on.
+fn no_credential(why: Unread) -> &'static str {
+    match why {
+        Unread::NotKept => {
+            "No credential for this run's account is kept in the Keychain. Sign in under \
+             physgate → Engine…, then choose the run again."
+        }
+        Unread::Refused(_) => {
+            "macOS did not let the app read this run's token from the Keychain, so nothing was \
+             started. That does not say the token is gone: keep it, choose the run again, and \
+             allow it when macOS asks."
+        }
+        Unread::NotText => {
+            "What the Keychain keeps for this run's account is not a token, so nothing was \
+             started. physgate → Engine… shows what is kept."
+        }
+    }
+}
+
 /// The end of the log at `path`, as text.
 fn tail(path: &Path) -> Option<String> {
     let mut file = open_file(path).ok()?;
@@ -1083,9 +1193,87 @@ fn tail(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// What is said when a run the app started has ended, if anything is: the harness's own
-/// refusal, read from the run's log. Nothing is said of a run that ended well, or that
-/// stopped because the app asked it to.
+/// What the harness printed last of a run that went on and came to a stop: the last object in
+/// its log that starts on a line of its own and names a step.
+fn printed_end(log: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let mut starts: Vec<usize> = Vec::new();
+    let mut at = 0;
+    for line in log.split_inclusive('\n') {
+        if line.trim_end() == "{" {
+            starts.push(at);
+        }
+        at += line.len();
+    }
+    starts.into_iter().rev().find_map(|from| {
+        serde_json::Deserializer::from_str(&log[from..])
+            .into_iter::<serde_json::Map<String, serde_json::Value>>()
+            .next()?
+            .ok()
+            .filter(|end| end.get("step").is_some_and(serde_json::Value::is_string))
+    })
+}
+
+/// Where a run that went on came to a stop, in plain words, from what the harness printed.
+fn stopped_at(end: &serde_json::Map<String, serde_json::Value>) -> String {
+    let text = |key: &str| {
+        end.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(|value| one_line(value, LONGEST_VALUE))
+    };
+    let step = text("step").unwrap_or_default();
+    match step.as_str() {
+        "wait" => "It waits for a person's decision. Take it in the approval queue, then resume \
+                   the run."
+            .into(),
+        "waiting_for_limit" => text("resume_after").map_or_else(
+            || {
+                "It waits for the account's usage limit, and when that resets was not given."
+                    .to_string()
+            },
+            |after| {
+                format!("It waits for the account's usage limit. It can be resumed after {after}.")
+            },
+        ),
+        "halted" => "It halted. Its record says why: open the run in the app.".into(),
+        "escalated" => text("sign_offs_owed").map_or_else(
+            || {
+                "It ended escalated: something in it is left to a person. Open the run in the \
+                 app."
+                    .to_string()
+            },
+            |owed| format!("It ended escalated: a person's sign-off is owed for {owed}."),
+        ),
+        "unrun" => {
+            "It ended with parts of its plan that never ran. Open the run in the app.".into()
+        }
+        "incomplete" => "It ended without every module merged. Open the run in the app.".into(),
+        other => format!("It stopped at the step it calls {other}."),
+    }
+}
+
+/// A refusal as a dialog shows it: its sentence, then each further value it gave, which often
+/// hold the reason itself. Each is one line of its own that hides nothing.
+fn refusal_shown(refusal: &crate::server::Refusal) -> String {
+    let mut lines = vec![one_line(&refusal.error, 4 * LONGEST_VALUE)];
+    lines.extend(
+        refusal
+            .context
+            .iter()
+            .take(MOST_VALUES)
+            .map(|(key, value)| {
+                format!(
+                    "{}: {}",
+                    one_line(key, LONGEST_VALUE),
+                    one_line(value, LONGEST_VALUE)
+                )
+            }),
+    );
+    lines.join("\n")
+}
+
+/// What is said when a run the app started has ended, if anything is: where it stopped, or the
+/// harness's own refusal, read from the run's log. Nothing is said of a run that ended well, or
+/// that stopped because the app asked it to.
 pub fn outcome(ended: &Ended) -> Option<String> {
     if ended.status.success() {
         return None;
@@ -1101,12 +1289,18 @@ pub fn outcome(ended: &Ended) -> Option<String> {
              sessions may still be going.\n\nWhat it wrote is in {log}"
         )));
     }
-    let reason = tail(&ended.about.log)
-        .and_then(|text| crate::server::refusal_in(&text))
-        .map_or_else(
-            || "It wrote no reason of its own.".to_string(),
-            |refusal| refusal.error,
-        );
+    let written = tail(&ended.about.log).unwrap_or_default();
+    if let Some(end) = printed_end(&written) {
+        // It went on, and this is where it stopped: no failure, and no refusal.
+        return Some(without_commands(&format!(
+            "Run {id} stopped.\n\n{}\n\nEverything it wrote is in {log}",
+            stopped_at(&end)
+        )));
+    }
+    let reason = crate::server::refusal_in(&written).map_or_else(
+        || "It wrote no reason of its own.".to_string(),
+        |refusal| refusal_shown(&refusal),
+    );
     // The harness's reason is never blanked: only a command in it is left out.
     Some(without_commands(&format!(
         "Run {id} did not go on.\n\n{reason}\n\nEverything it wrote is in {log}"
@@ -1248,7 +1442,18 @@ mod tests {
                 checkout: self.checkout.clone(),
                 target: self.target.clone(),
                 since: self.commit.clone(),
+                finished: false,
             }
+        }
+
+        /// The run's own worktree, made in `repository` as a decomposition makes it.
+        fn open_worktree(&self, repository: &Path) {
+            let place = self.run_dir.join(INTEGRATION);
+            let place = place.to_str().unwrap();
+            git(
+                repository,
+                &["worktree", "add", "--quiet", "-b", "run-one", place],
+            );
         }
     }
 
@@ -1316,7 +1521,7 @@ mod tests {
     }
 
     #[allow(clippy::unnecessary_wraps)] // the shape of the Keychain reader a start is given
-    fn injected(secret: Secret) -> Result<String, String> {
+    fn injected(secret: Secret) -> Result<String, Unread> {
         assert_eq!(secret, Secret::SubscriptionToken, "only this one is read");
         Ok(INJECTED.into())
     }
@@ -1633,24 +1838,148 @@ mod tests {
     #[test]
     fn the_target_must_hold_the_commit_the_run_was_made_on() {
         let fixture = fixture("target");
-        assert!(require_target(&fixture.target, &fixture.target_head).is_ok());
+        assert!(require_target(&fixture.target, &fixture.records().unwrap()).is_ok());
         // The target has moved on since: it still holds the commit.
         fs::write(fixture.target.join("later"), "x").unwrap();
         git(&fixture.target, &["add", "."]);
         git(&fixture.target, &["commit", "--quiet", "-m", "later"]);
-        assert!(require_target(&fixture.target, &fixture.target_head).is_ok());
+        assert!(require_target(&fixture.target, &fixture.records().unwrap()).is_ok());
         // Another repository does not, nor does a folder that is none.
-        let refused = require_target(&fixture.checkout, &fixture.target_head).unwrap_err();
+        let refused = require_target(&fixture.checkout, &fixture.records().unwrap()).unwrap_err();
         assert!(refused.contains(&fixture.target_head), "{refused}");
-        assert!(require_target(&fixture.path("served"), &fixture.target_head).is_err());
+        assert!(require_target(&fixture.path("served"), &fixture.records().unwrap()).is_err());
         // A link to the target, a relative path, and a head that is no commit id.
         let linked = fixture.path("target-linked");
         symlink(&fixture.target, &linked).unwrap();
-        assert!(require_target(&linked, &fixture.target_head)
+        assert!(require_target(&linked, &fixture.records().unwrap())
             .unwrap_err()
             .contains("is a link"));
-        assert!(require_target(Path::new("target"), &fixture.target_head).is_err());
-        assert!(require_target(&fixture.target, "HEAD").is_err());
+        assert!(require_target(Path::new("target"), &fixture.records().unwrap()).is_err());
+        let no_commit = Records {
+            target_head: "HEAD".into(),
+            ..fixture.records().unwrap()
+        };
+        assert!(require_target(&fixture.target, &no_commit).is_err());
+    }
+
+    #[test]
+    fn the_target_is_the_repository_the_run_s_own_worktree_belongs_to() {
+        let fixture = fixture("own-target");
+        // An older folder copy and a fresh clone, both holding the commit the run was made on.
+        let copy = fixture.path("copy");
+        let copied = Command::new("/bin/cp")
+            .arg("-R")
+            .args([&fixture.target, &copy])
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        let clone = fixture.path("clone");
+        git(
+            &fixture.root,
+            &[
+                "clone",
+                "--quiet",
+                fixture.target.to_str().unwrap(),
+                clone.to_str().unwrap(),
+            ],
+        );
+        let records = fixture.records().unwrap();
+        // With no worktree of the run's own there, nothing says whose it is.
+        assert!(require_target(&copy, &records).is_ok());
+        fixture.open_worktree(&fixture.target);
+        assert_eq!(require_target(&fixture.target, &records), Ok(()));
+        for other in [&copy, &clone] {
+            let refused = require_target(other, &records).unwrap_err();
+            assert!(refused.contains("not the repository"), "{refused}");
+            assert!(refused.contains(&shown(&fixture.target)), "{refused}");
+            assert!(!crate::commands::names_a_command(&refused), "{refused}");
+        }
+        // Another worktree of the run's repository is that repository.
+        let beside = fixture.path("beside");
+        git(
+            &fixture.target,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "beside",
+                beside.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(require_target(&beside, &records), Ok(()));
+        // The start holds the run to it once more, and starts nothing elsewhere.
+        let steering = Steering::with_path(None);
+        let claim = steering.claim(&fixture.run_dir).unwrap();
+        let plan = Plan {
+            target: copy.clone(),
+            ..fixture.plan()
+        };
+        let refused = steering
+            .start(&claim, &plan, &fixture.path("logs"), injected)
+            .unwrap_err();
+        assert!(refused.contains("not the repository"), "{refused}");
+        // A worktree that names no repository that is there accepts none, the right one included.
+        fs::rename(&fixture.target, fixture.path("moved")).unwrap();
+        let refused = require_target(&fixture.path("moved"), &records).unwrap_err();
+        assert!(refused.contains("names no repository"), "{refused}");
+    }
+
+    #[test]
+    fn a_target_is_remembered_only_once_the_run_has_started_with_it() {
+        let menu = code(include_str!("menu.rs"));
+        let picking = menu
+            .split("fn target_for(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .unwrap();
+        assert!(!picking.contains("change_settings"), "{picking}");
+        let starting = menu.split("fn start_offered(").nth(1).unwrap();
+        let started = starting.find("steering.start(").unwrap();
+        let kept = starting.find("s.targets.insert(").unwrap();
+        assert!(started < kept);
+    }
+
+    #[test]
+    fn a_finished_run_is_said_to_be_finished_before_it_is_resumed() {
+        let fixture = fixture("finished");
+        let records = fixture.records().unwrap();
+        let python = fixture.checkout.join(".venv/bin/python");
+        let answering = |body: &str| {
+            fs::write(&python, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&python, fs::Permissions::from_mode(0o700)).unwrap();
+            is_finished(&fixture.checkout, &records)
+        };
+        assert!(
+            !is_finished(&fixture.checkout, &records),
+            "nothing to ask says nothing"
+        );
+        // Asked of the run's own log, and nothing else.
+        let log = fixture.run_dir.join(EVENTS);
+        let asked = format!("[ \"$5\" = '{}' ] && echo done", log.display());
+        assert!(answering(&asked));
+        for body in ["echo wait", "echo done; exit 1", "echo undone", "true"] {
+            assert!(!answering(body), "{body}");
+        }
+        let plan = fixture.plan();
+        assert!(!confirmation(&plan).unwrap().contains("it is finished"));
+        let finished = confirmation(&Plan {
+            finished: true,
+            ..plan
+        })
+        .unwrap();
+        assert!(
+            finished.contains("Its log says it is finished"),
+            "{finished}"
+        );
+        assert!(finished.contains("only adds lines"), "{finished}");
+        // A run no command drove is never asked about.
+        assert!(answering("echo done"));
+        let undriven = Records {
+            verb: Verb::Run,
+            ..records.clone()
+        };
+        assert!(!is_finished(&fixture.checkout, &undriven));
     }
 
     #[test]
@@ -1708,6 +2037,10 @@ mod tests {
         assert!(
             stop.contains(&fixture.commit) && stop.contains("team-a"),
             "{stop}"
+        );
+        assert!(
+            stop.contains(&format!("Run folder: {}", shown(&fixture.run_dir))),
+            "a copy of the run has the same id, commit and account: {stop}"
         );
     }
 
@@ -2008,13 +2341,13 @@ mod tests {
         );
         for printed in [
             "relative/bin:/usr/bin",
-            "",
             "/usr/bin::/bin",
             "/a\tb",
             "/a\u{2028}b",
         ] {
-            assert_eq!(printing(printed), LoginPath::NotGiven, "{printed:?}");
+            assert_eq!(printing(printed), LoginPath::NotUsable, "{printed:?}");
         }
+        assert_eq!(printing(""), LoginPath::NotGiven);
         // A shell that fails gives none, and the run then gets the app's own.
         assert_eq!(
             ask_login_path(login_shell_command(&root.join("absent")), LOGIN_PATH_LIMIT),
@@ -2294,9 +2627,22 @@ mod tests {
         let claim = steering.claim(&fixture.run_dir).unwrap();
         let logs = fixture.path("logs");
         let refused = steering
-            .start(&claim, &fixture.plan(), &logs, |_| Err("absent".into()))
+            .start(&claim, &fixture.plan(), &logs, |_| Err(Unread::NotKept))
             .unwrap_err();
         assert!(refused.contains("Keychain"), "{refused}");
+        assert!(refused.contains("Sign in"), "{refused}");
+        // The question turned down is no missing token: nobody is sent to replace it.
+        let turned_down = steering
+            .start(&claim, &fixture.plan(), &logs, |_| {
+                Err(Unread::Refused(-128))
+            })
+            .unwrap_err();
+        assert!(!turned_down.contains("Sign in"), "{turned_down}");
+        assert!(!turned_down.contains("No credential"), "{turned_down}");
+        assert!(
+            turned_down.contains("choose the run again"),
+            "{turned_down}"
+        );
         assert!(!logs.exists(), "no log is made for a start that never was");
         assert!(!fixture.checkout.join(".venv/seen/arguments").exists());
     }
@@ -2485,6 +2831,124 @@ mod tests {
             );
             assert!(!said.contains(crate::commands::LEFT_OUT), "{name}: {said}");
         }
+    }
+
+    /// What is said of a run that ended with `status` after it wrote `written`.
+    fn said_of(name: &str, written: &str, status: i32) -> String {
+        let dir = TestDir::new(name);
+        let log = dir.path().join("run.log");
+        fs::write(&log, written).unwrap();
+        outcome(&Ended {
+            about: Started {
+                run_dir: PathBuf::from("/runs/run-one"),
+                run_id: "run-one".into(),
+                commit: "0".repeat(40),
+                account: "team-a".into(),
+                log,
+            },
+            status: ExitStatus::from_raw(status << 8),
+            stop_asked: false,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_run_that_went_on_and_stopped_is_said_to_have_stopped_where_it_did() {
+        // As the harness prints an end: one object over many lines, others nested in it.
+        let printed = |end: serde_json::Value| {
+            let mut whole = serde_json::json!({
+                "run_id": "run-one",
+                "subtasks": {"sizing-000001": "merged"},
+                "open_queue_items": [],
+                "zz_last": [{"step": "nested"}],
+            });
+            for (key, value) in end.as_object().unwrap() {
+                whole[key.as_str()] = value.clone();
+            }
+            format!(
+                "{{\"os_layer\": \"sandbox\"}}\nsaid while it ran\n{}\n",
+                serde_json::to_string_pretty(&whole).unwrap()
+            )
+        };
+        let rows = [
+            (
+                serde_json::json!({"step": "wait"}),
+                1,
+                "waits for a person's decision",
+            ),
+            (
+                serde_json::json!({"step": "waiting_for_limit", "resume_after": "2026-12-28T10:00:00Z"}),
+                75,
+                "resumed after 2026-12-28T10:00:00Z",
+            ),
+            (
+                serde_json::json!({"step": "waiting_for_limit", "resume_after": null}),
+                75,
+                "was not given",
+            ),
+            (serde_json::json!({"step": "halted"}), 1, "It halted"),
+            (
+                serde_json::json!({"step": "escalated"}),
+                1,
+                "ended escalated",
+            ),
+            (
+                serde_json::json!({"step": "escalated", "sign_offs_owed": "arm (item q-3)"}),
+                1,
+                "owed for arm (item q-3)",
+            ),
+            (serde_json::json!({"step": "unrun"}), 1, "never ran"),
+            (
+                serde_json::json!({"step": "incomplete"}),
+                1,
+                "without every module merged",
+            ),
+            (
+                serde_json::json!({"step": "new\u{202E}\nstep"}),
+                1,
+                "calls new step",
+            ),
+        ];
+        for (end, status, wanted) in rows {
+            let said = said_of("ends", &printed(end.clone()), status);
+            assert!(said.contains(wanted), "{end}: {said}");
+            assert!(!said.contains("did not go on"), "{end}: {said}");
+            assert!(!said.contains("no reason"), "{end}: {said}");
+            assert!(!crate::commands::names_a_command(&said), "{said}");
+        }
+        // A run that wrote no end and no refusal is still said not to have gone on.
+        let said = said_of("no-end", "{\nnot an object\n", 1);
+        assert!(said.contains("did not go on") && said.contains("no reason"));
+    }
+
+    #[test]
+    fn a_refusal_is_shown_with_the_values_that_hold_its_reason() {
+        let token = format!("sk-ant-oat01-{}", "r".repeat(60));
+        let line = serde_json::json!({
+            "error": "the run may not continue",
+            "requirements": "the sandbox is off;\n\n\u{202E}the network is open",
+            "stderr": format!("fatal: {token}"),
+            "hint": "physgate decompose x",
+            "long": "y".repeat(5000),
+        });
+        let said = said_of("values", &format!("{line}\n"), 1);
+        assert!(said.contains("the run may not continue\n"), "{said}");
+        assert!(
+            said.contains("requirements: the sandbox is off; the network is open\n"),
+            "{said}"
+        );
+        assert!(said.contains("stderr: fatal: [withheld]"), "{said}");
+        assert!(!said.contains("sk-ant"), "{said}");
+        assert!(!crate::commands::names_a_command(&said), "{said}");
+        assert!(
+            said.contains("hint: "),
+            "only the command is left out: {said}"
+        );
+        assert!(
+            said.chars().count() < 2000,
+            "one value cannot fill a dialog"
+        );
+        assert_eq!(plain(&said), said, "and the menu blanks nothing more");
     }
 
     /// The source of `text` with its test module left out.

@@ -20,6 +20,7 @@ mod keychain;
 mod menu;
 mod navigation;
 mod onboarding;
+mod printable;
 mod run_arguments;
 mod runs;
 mod server;
@@ -124,6 +125,8 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
     let refusals = shell.paths.clone();
     let new_windows = shell.paths.clone();
     let downloads = shell.paths.clone();
+    let saves = download::Downloads::default();
+    let telling = app.handle().clone();
     // The window's first load: the app's own page with no state in its address, which shows
     // only "Starting". One ticket, for exactly the address the webview reports.
     gate.first_load();
@@ -154,11 +157,15 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
         })
         // A build file the served page saves: WebKit asks where, on the main thread, and the
         // person chooses in the save dialog; anything else is refused and nothing is written.
+        // What arrived takes the chosen place only once it is the file that was asked for.
         .on_download(move |_, event| match event {
             DownloadEvent::Requested { url, destination } => {
                 match download::requested(&download_gate, &url, destination, download::save_dialog)
                 {
-                    Ok(()) => true,
+                    Ok(saving) => {
+                        saves.begun(saving);
+                        true
+                    }
                     Err(why) => {
                         config::note(
                             &downloads,
@@ -169,11 +176,15 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
                 }
             }
             DownloadEvent::Finished { url, success, .. } => {
-                let said = if success { "saved" } else { "failed" };
-                config::note(
-                    &downloads,
-                    &format!("download {said}: {}", navigation::loggable(&url)),
-                );
+                let shown = navigation::loggable(&url);
+                match saves.finished(&url, success) {
+                    Some(Ok(_)) => config::note(&downloads, &format!("download saved: {shown}")),
+                    None => config::note(&downloads, &format!("download ended: {shown}")),
+                    Some(Err(why)) => {
+                        config::note(&downloads, &format!("download failed: {shown}: {why}"));
+                        menu::tell_not_saved(&telling, download::not_saved(&why));
+                    }
+                }
                 true
             }
             _ => false,
@@ -194,6 +205,28 @@ fn hand_over(app: &tauri::AppHandle) {
     }
     app.state::<Shell>()
         .note("a second launch was handed to this one");
+}
+
+/// What the log says of the `PATH` runs started from the menu get.
+fn login_path_said(asked: &steering::LoginPath) -> String {
+    match asked {
+        steering::LoginPath::Found(_) => {
+            "runs started from the menu get the login shell's PATH".into()
+        }
+        steering::LoginPath::NotUsable => {
+            "the login shell's PATH is not used: it holds an empty or relative entry, or a \
+             character that does not show; runs started from the menu get the app's own"
+                .into()
+        }
+        steering::LoginPath::TimedOut => format!(
+            "the login shell did not give its PATH within {} seconds; runs started from the \
+             menu get the app's own",
+            steering::LOGIN_PATH_LIMIT.as_secs()
+        ),
+        steering::LoginPath::NotGiven => {
+            "the login shell gave no PATH; runs started from the menu get the app's own".into()
+        }
+    }
 }
 
 /// Catch the stopping signals; when one comes, stop the server and quit.
@@ -230,6 +263,7 @@ fn main() {
         .manage(Shell::new(paths, tour))
         .manage(engine::SignIn::default())
         .manage(steering::Steering::default())
+        .manage(menu::Places::default())
         .invoke_handler(tauri::generate_handler![
             onboarding::onboarding_state,
             onboarding::claude_code_detect,
@@ -268,20 +302,7 @@ fn main() {
             // no start waits for it.
             let asking = handle.clone();
             std::thread::spawn(move || {
-                let said = match asking.state::<steering::Steering>().login_path() {
-                    steering::LoginPath::Found(_) => {
-                        "runs started from the menu get the login shell's PATH".to_string()
-                    }
-                    steering::LoginPath::TimedOut => format!(
-                        "the login shell did not give its PATH within {} seconds; runs \
-                         started from the menu get the app's own",
-                        steering::LOGIN_PATH_LIMIT.as_secs()
-                    ),
-                    steering::LoginPath::NotGiven => {
-                        "the login shell gave no PATH; runs started from the menu get the app's own"
-                            .to_string()
-                    }
-                };
+                let said = login_path_said(asking.state::<steering::Steering>().login_path());
                 asking.state::<Shell>().note(&said);
             });
             if let Some(listener) = listener {
@@ -325,6 +346,14 @@ mod tests {
         // The window is built with a non-persistent data store: read from the source, so the
         // call cannot drop out unnoticed.
         assert!(include_str!("main.rs").contains(".incognito(true)"));
+    }
+
+    #[test]
+    fn a_login_path_that_is_not_used_is_not_said_to_be_missing() {
+        let said = login_path_said(&steering::LoginPath::NotUsable);
+        assert!(said.contains("empty or relative entry"), "{said}");
+        assert!(!said.contains("gave no PATH"), "{said}");
+        assert!(login_path_said(&steering::LoginPath::NotGiven).contains("gave no PATH"));
     }
 
     #[test]

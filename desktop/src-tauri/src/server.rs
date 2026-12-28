@@ -215,14 +215,18 @@ fn operator_url(text: &str, url: &Url) -> Result<OperatorUrl, String> {
 }
 
 /// A person's name for decisions: what the server takes (`--operator`), checked here first so
-/// the app can say what is wrong. Trimmed; 1 to 64 characters, every one printable.
+/// the app can say what is wrong. Trimmed; 1 to 64 characters, every one printable by the
+/// server's own rule, or the server would refuse to start under it.
 pub fn valid_operator(name: &str) -> Result<String, String> {
     let name = name.trim();
-    let printable = name
-        .chars()
-        .all(|c| !c.is_control() && (c == ' ' || !c.is_whitespace()));
-    if name.is_empty() || name.chars().count() > 64 || !printable {
+    if name.is_empty() || name.chars().count() > 64 {
         return Err("a name of 1 to 64 printable characters".into());
+    }
+    if let Some(code) = crate::printable::first_hidden(name) {
+        return Err(format!(
+            "a name of 1 to 64 printable characters, and this one holds a character that does \
+             not show ({code})"
+        ));
     }
     Ok(name.to_string())
 }
@@ -662,6 +666,31 @@ mod tests {
         format!(
             "{{\n \"operator\": \"Ada Lovelace\",\n \"operator_url\": \"http://127.0.0.1:{port}/#act={token}\",\n \"refused\": [],\n \"roots\": [\"/r\"],\n \"url\": \"http://127.0.0.1:{port}/\"\n}}\n"
         )
+    }
+
+    #[test]
+    fn a_name_holding_a_character_that_does_not_show_is_refused_and_the_character_named() {
+        // The server holds a name to what prints: one it would refuse is not taken here.
+        for (name, code) in [
+            ("Ada\u{200C}Lovelace", "U+200C"),
+            ("Ada\u{200D}Lovelace", "U+200D"),
+            ("Ada\u{AD}Lovelace", "U+00AD"),
+            ("Ada\u{202E}Lovelace", "U+202E"),
+            ("Ada\u{A0}Lovelace", "U+00A0"),
+            ("Ada\tLovelace", "U+0009"),
+        ] {
+            let why = valid_operator(name).unwrap_err();
+            assert!(why.contains(code), "{why}");
+        }
+        for name in [
+            "Ada Lovelace",
+            "Åse Ødegård",
+            "O'Brien",
+            "محمد",
+            "Jose\u{301}",
+        ] {
+            assert_eq!(valid_operator(name).as_deref(), Ok(name));
+        }
     }
 
     #[test]

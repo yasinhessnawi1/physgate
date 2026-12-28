@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::checkout::{self, Worktree};
+use crate::checkout::{self, Stamp, Worktree};
 use crate::config::{Paths, Settings};
 use crate::navigation::Gate;
 use crate::runs;
@@ -26,6 +26,8 @@ pub struct Shell {
     state: Mutex<State>,
     /// Held for the whole of a restart, so two never interleave.
     restarting: Mutex<()>,
+    /// Whose turn the window is: a start under way yields to a page the person asked for since.
+    turns: Turns,
     /// The app's own page last shown, without its one-use value, so a reload can show it again.
     shown: Mutex<Option<Url>>,
     /// Whether this launch has said that the UI is read-only for want of an operator's name.
@@ -39,7 +41,45 @@ struct State {
     server: Option<Server>,
     worktrees: Vec<Worktree>,
     /// The build stamp the running server (or the last refusal) saw.
-    stamp: Option<String>,
+    stamp: Option<Stamp>,
+}
+
+/// Counts the pages a person asked for from the menu. A start notes the count when it begins,
+/// and shows nothing once the count has moved on.
+#[derive(Default)]
+struct Turns(Mutex<u64>);
+
+impl Turns {
+    fn count(&self) -> MutexGuard<'_, u64> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn now(&self) -> u64 {
+        *self.count()
+    }
+
+    /// A person asked for a page: every start under way is behind from here on.
+    fn take(&self) {
+        *self.count() += 1;
+    }
+
+    /// Do `act` if `turn` is still the latest, with no other taken until it is done; `None` if
+    /// it is not. `act` must wait for nothing: the main thread takes turns.
+    fn within<T>(&self, turn: u64, act: impl FnOnce() -> T) -> Option<T> {
+        let count = self.count();
+        (*count == turn).then(act)
+    }
+}
+
+/// What the watcher finds at one look.
+enum Look {
+    Nothing,
+    /// A UI build of the served checkout finished.
+    Rebuilt,
+    /// The server stopped by itself.
+    Stopped(Box<Server>),
 }
 
 impl Shell {
@@ -56,6 +96,7 @@ impl Shell {
                 stamp: None,
             }),
             restarting: Mutex::new(()),
+            turns: Turns::default(),
             shown: Mutex::new(None),
             told_read_only: std::sync::atomic::AtomicBool::new(false),
             tour,
@@ -148,9 +189,11 @@ impl Shell {
         }
     }
 
-    /// Show the onboarding page at a step (`intro` or `engine`), with the server stopped.
+    /// Show the onboarding page at a step (`intro` or `engine`), with the server stopped, and
+    /// any start under way left behind: it shows nothing over this page when it is done.
     pub fn onboard(&self, app: &AppHandle, step: &str) {
         if let Some(window) = app.get_webview_window("main") {
+            self.turns.take();
             self.stop_server();
             self.go(&window, &crate::onboarding::page(step));
         }
@@ -168,14 +211,31 @@ impl Shell {
         self.state().worktrees.clone()
     }
 
-    /// Change the settings, save them, and list the worktrees again.
+    /// Change the settings as the file has them now, save them, and list the worktrees again.
+    ///
+    /// The file is read first, so an edit made in it by hand is kept. One that does not read is
+    /// left as it is, and nothing is changed: writing over it would lose what it holds.
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
         let mut state = self.state();
-        let mut settings = state.settings.clone();
+        let path = self.paths.settings();
+        let mut settings = if matches!(path.try_exists(), Ok(false)) {
+            state.settings.clone()
+        } else {
+            Settings::load(&path).map_err(|e| {
+                format!(
+                    "{e}. Nothing was changed. Put the file right first: choose physgate → Open \
+                     Settings File."
+                )
+            })?
+        };
         change(&mut settings);
         settings
-            .save(&self.paths.settings())
+            .save(&path)
             .map_err(|e| format!("the settings could not be saved: {e}"))?;
+        if settings.checkout != state.settings.checkout {
+            // Its build is no news: the watcher compares with this checkout's own from here on.
+            state.stamp = checkout::build_stamp(&settings.checkout);
+        }
         state.worktrees = checkout::worktrees(&settings.checkout);
         state.settings = settings;
         Ok(())
@@ -229,7 +289,11 @@ impl Shell {
     /// Stop any server, read the settings again, start a server and show it, or show why not.
     ///
     /// Blocks while the server starts, so it runs on a thread of its own, never the main one.
+    ///
+    /// A page the person asks for meanwhile (the engine step, the intro, the operator's name)
+    /// stays: this start then ends without showing anything.
     pub fn restart(&self, app: &AppHandle) {
+        let turn = self.turns.now();
         let _one_at_a_time = self
             .restarting
             .lock()
@@ -240,18 +304,19 @@ impl Shell {
         let view = self
             .server_fragment(&window)
             .or_else(|| self.take_remembered_view());
+        if self.turns.within(turn, || ()).is_none() {
+            return self.note(LEFT_BEHIND);
+        }
         self.stop_server();
 
-        let mut settings = match Settings::load(&self.paths.settings()) {
+        let mut settings = match self.settings_for_a_start() {
             Ok(settings) => settings,
             Err(problem) => {
-                self.show(
-                    &window,
-                    &Status::from_start_error(
-                        &server::StartError::Failed(problem),
-                        &self.settings().checkout,
-                    ),
+                let status = Status::from_start_error(
+                    &server::StartError::Failed(problem),
+                    &self.settings().checkout,
                 );
+                self.turns.within(turn, || self.show(&window, &status));
                 return;
             }
         };
@@ -272,21 +337,49 @@ impl Shell {
 
         match opening(&settings, &root, |line| self.note(line)) {
             Opening::Onboarding(step) => {
-                self.go(&window, &crate::onboarding::page(step));
+                let page = crate::onboarding::page(step);
+                self.turns.within(turn, || self.go(&window, &page));
                 return;
             }
             Opening::Page(status) => {
-                self.show(&window, &status);
+                self.turns.within(turn, || self.show(&window, &status));
                 return;
             }
             Opening::Serve => {}
         }
-        self.show(&window, &Status::starting(&settings.checkout));
+        let starting = Status::starting(&settings.checkout);
+        let shown = self.turns.within(turn, || self.show(&window, &starting));
+        if shown.is_none() {
+            return self.note(LEFT_BEHIND);
+        }
         self.note(&format!(
             "starting the server from {}",
             settings.checkout.display()
         ));
-        self.serve(app, &window, &settings, view.as_deref());
+        self.serve(app, &window, &settings, view.as_deref(), turn);
+    }
+
+    /// The settings a start reads. When the file does not read, the build there is now is still
+    /// noted as seen, or the watcher would take it for a new one at every look and start again.
+    fn settings_for_a_start(&self) -> Result<Settings, String> {
+        Settings::load(&self.paths.settings()).inspect_err(|_| {
+            let mut state = self.state();
+            state.stamp = checkout::build_stamp(&state.settings.checkout);
+        })
+    }
+
+    /// Take a started server as the one shown, unless the person asked for another page since
+    /// `turn`: then it is stopped again, and its address is never trusted. Whether it was taken.
+    fn admit(&self, turn: u64, server: Server) -> bool {
+        let mut server = Some(server);
+        self.turns.within(turn, || {
+            // The origin trusted is the one this child announced and that passed the
+            // loopback check; nothing a page does can change it.
+            self.gate.serve(server.as_ref().map(Server::url));
+            self.state().server = server.take();
+        });
+        // One still here was not taken; it is stopped as it is dropped.
+        server.is_none()
     }
 
     /// Start the server for `settings` and show its page: the operator's address, exactly as
@@ -297,6 +390,7 @@ impl Shell {
         window: &WebviewWindow,
         settings: &Settings,
         view: Option<&str>,
+        turn: u64,
     ) {
         match Server::start(settings, &self.paths.server_log(), &self.paths.server_pid()) {
             Ok(server) => {
@@ -309,16 +403,12 @@ impl Shell {
                     plain.set_fragment(view);
                     plain
                 };
-                // The origin trusted is the one this child announced and that passed the
-                // loopback check; nothing a page does can change it.
-                self.gate.serve(Some(server.url()));
-                self.note(&format!("serving {}", server.url()));
-                self.state().server = Some(server);
-                let read_only = self
-                    .state()
-                    .server
-                    .as_ref()
-                    .is_some_and(|s| s.operator().is_none());
+                let read_only = server.operator().is_none();
+                let serving = format!("serving {}", server.url());
+                if !self.admit(turn, server) {
+                    return self.note(LEFT_BEHIND);
+                }
+                self.note(&serving);
                 let _ = window.navigate(target);
                 if read_only {
                     self.say_read_only(app);
@@ -329,12 +419,45 @@ impl Shell {
             }
             Err(error) => {
                 self.note(&format!("the server did not start: {error:?}"));
-                self.show(
-                    window,
-                    &Status::from_start_error(&error, &settings.checkout),
-                );
+                let status = Status::from_start_error(&error, &settings.checkout);
+                self.turns.within(turn, || self.show(window, &status));
             }
         }
+    }
+
+    /// Whether the window asks the person something: one of the onboarding steps, no server.
+    fn asking(&self, state: &State) -> bool {
+        state.server.is_none()
+            && self
+                .shown
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref()
+                .is_some_and(crate::onboarding::is_page)
+    }
+
+    /// One look of the watcher: a build that finished, or a server that stopped by itself. A
+    /// build is no reason to take away a page the person is typing in; the start that follows
+    /// that page serves it.
+    fn look(&self) -> Look {
+        let mut state = self.state();
+        let now = checkout::build_stamp(&state.settings.checkout);
+        if now.is_some() && now != state.stamp {
+            if !self.asking(&state) {
+                return Look::Rebuilt;
+            }
+            state.stamp = now;
+        }
+        if state
+            .server
+            .as_mut()
+            .is_some_and(|server| !server.running())
+        {
+            if let Some(server) = state.server.take() {
+                return Look::Stopped(Box::new(server));
+            }
+        }
+        Look::Nothing
     }
 
     /// Watch, for as long as the app runs, for a finished UI build (restart and reload) and for
@@ -343,38 +466,29 @@ impl Shell {
         thread::spawn(move || loop {
             thread::sleep(WATCH_EVERY);
             let shell = app.state::<Shell>();
-            let (rebuilt, stopped) = {
-                let mut state = shell.state();
-                let now = checkout::build_stamp(&state.settings.checkout);
-                let rebuilt = (now.is_some() && now != state.stamp)
-                    .then_some("the UI was rebuilt; restarting the server");
-                let gone = state
-                    .server
-                    .as_mut()
-                    .is_some_and(|server| !server.running());
-                let stopped = if gone { state.server.take() } else { None };
-                (rebuilt, stopped)
-            };
-            if let Some(why) = rebuilt {
-                shell.note(why);
-                shell.restart(&app);
-            } else if let Some(server) = stopped {
-                drop(server);
-                shell.gate.serve(None);
-                let log = fs::read_to_string(shell.paths.server_log()).unwrap_or_default();
-                if let Some(window) = app.get_webview_window("main") {
-                    shell.show(
-                        &window,
-                        &Status::from_start_error(
-                            &server::StartError::Refused(server::refusal_in(&log)),
-                            &shell.settings().checkout,
-                        ),
-                    );
+            let turn = shell.turns.now();
+            match shell.look() {
+                Look::Nothing => {}
+                Look::Rebuilt => {
+                    shell.note("the UI was rebuilt; restarting the server");
+                    shell.restart(&app);
+                }
+                Look::Stopped(server) => {
+                    drop(server);
+                    shell.gate.serve(None);
+                    shell.note("the server stopped by itself");
+                    if let Some(window) = app.get_webview_window("main") {
+                        let status = Status::stopped();
+                        shell.turns.within(turn, || shell.show(&window, &status));
+                    }
                 }
             }
         });
     }
 }
+
+/// What the log says of a start that yielded to a page the person asked for.
+const LEFT_BEHIND: &str = "a start was left: another page was asked for meanwhile";
 
 /// What a start shows first.
 #[derive(Debug, PartialEq, Eq)]
@@ -441,6 +555,9 @@ pub enum OperatorMode {
 
 pub fn operator_mode(settings: &Settings) -> OperatorMode {
     match (&settings.operator, settings.operator_asked) {
+        // A name kept from before that the server would refuse: asked for again, or the UI would
+        // open at no start.
+        (Some(name), _) if server::valid_operator(name).is_err() => OperatorMode::Ask,
         (Some(name), _) => OperatorMode::Decide(name.clone()),
         (None, false) => OperatorMode::Ask,
         (None, true) => OperatorMode::ReadOnly,
@@ -675,6 +792,172 @@ mod tests {
             panic!("a refused root is the app's own page");
         };
         assert_eq!(page.title, "The run folder can't be used");
+    }
+
+    /// A shell with its files in `dir`, and settings on disk naming `checkout`.
+    fn shell_at(dir: &TestDir, checkout: &Path) -> Shell {
+        let paths = Paths::at(dir.path().join("app"));
+        let settings = Settings {
+            checkout: checkout.to_path_buf(),
+            ..Settings::default()
+        };
+        settings.save(&paths.settings()).unwrap();
+        Shell::new(paths, None)
+    }
+
+    /// Finish a UI build in `checkout`, from sources of this digest.
+    fn build(checkout: &Path, digest: &str) {
+        let dist = checkout.join("ui/dist");
+        fs::create_dir_all(&dist).unwrap();
+        fs::write(
+            dist.join(".physgate-build.json"),
+            format!("{{\"sources_sha256\": \"{digest}\"}}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_change_made_in_the_app_keeps_what_was_written_in_the_file_by_hand() {
+        let dir = TestDir::new("settings-by-hand");
+        let shell = shell_at(&dir, dir.path());
+        let path = shell.paths.settings();
+        // While the app is open, a held-out path is written into the file.
+        let mut by_hand = Settings::load(&path).unwrap();
+        by_hand.held_out = vec![PathBuf::from("/made-up/one")];
+        by_hand.save(&path).unwrap();
+        shell.change_settings(|s| s.intro_seen = true).unwrap();
+        let saved = Settings::load(&path).unwrap();
+        assert_eq!(saved.held_out, [PathBuf::from("/made-up/one")]);
+        assert!(saved.intro_seen, "and the change is made");
+        assert_eq!(shell.settings(), saved);
+        // A file that does not read is left byte for byte, whatever is chosen in the app.
+        let broken = "{ \"held_out\": [\"/made-up/one\",] }";
+        fs::write(&path, broken).unwrap();
+        let why = shell.change_settings(|s| s.onboarded = true).unwrap_err();
+        assert!(why.contains("not valid settings"), "{why}");
+        assert!(why.contains("Open Settings File"), "{why}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        // The same from an app opened over it, which starts out on the defaults.
+        let opened = Shell::new(shell.paths.clone(), None);
+        assert!(opened.change_settings(|s| s.onboarded = true).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        // With no file at all, what the app remembers is written.
+        fs::remove_file(&path).unwrap();
+        shell.change_settings(|s| s.onboarded = true).unwrap();
+        let written = Settings::load(&path).unwrap();
+        assert!(written.onboarded && written.intro_seen);
+    }
+
+    #[test]
+    fn a_settings_file_that_does_not_read_starts_the_app_once_not_at_every_look() {
+        let dir = TestDir::new("settings-loop");
+        let checkout = dir.path().join("checkout");
+        build(&checkout, "aa");
+        let shell = shell_at(&dir, &checkout);
+        fs::write(shell.paths.settings(), "{ not json").unwrap();
+        assert!(shell.settings_for_a_start().is_err());
+        assert!(matches!(shell.look(), Look::Nothing), "no build finished");
+        // A build that does finish is still seen.
+        build(&checkout, "bb");
+        assert!(matches!(shell.look(), Look::Rebuilt));
+    }
+
+    #[test]
+    fn another_checkout_s_build_is_no_new_build() {
+        let dir = TestDir::new("other-checkout");
+        let (one, two) = (dir.path().join("one"), dir.path().join("two"));
+        build(&one, "aa");
+        build(&two, "bb");
+        let shell = shell_at(&dir, &one);
+        shell.state().stamp = checkout::build_stamp(&one);
+        assert!(matches!(shell.look(), Look::Nothing));
+        shell
+            .change_settings(|s| s.checkout.clone_from(&two))
+            .unwrap();
+        assert!(matches!(shell.look(), Look::Nothing), "nothing was built");
+        build(&two, "cc");
+        assert!(matches!(shell.look(), Look::Rebuilt));
+        // A change of something else hides no build that finished meanwhile.
+        shell.change_settings(|s| s.intro_seen = true).unwrap();
+        assert!(matches!(shell.look(), Look::Rebuilt));
+    }
+
+    #[test]
+    fn a_build_that_finishes_takes_no_page_away_from_a_person_who_is_asked_something() {
+        let dir = TestDir::new("asked");
+        let checkout = dir.path().join("checkout");
+        build(&checkout, "aa");
+        let shell = shell_at(&dir, &checkout);
+        let shown = |page: Url| *shell.shown.lock().unwrap() = Some(page);
+        shown(crate::onboarding::page("operator"));
+        assert!(matches!(shell.look(), Look::Nothing));
+        // On the app's status page, which waits for a build, it is what is waited for.
+        build(&checkout, "bb");
+        shown(Status::starting(&checkout).url());
+        assert!(matches!(shell.look(), Look::Rebuilt));
+    }
+
+    #[test]
+    fn a_start_yields_to_a_page_the_person_asked_for_since() {
+        let dir = TestDir::new("turns");
+        let checkout = stand_in_checkout(dir.path());
+        let shell = shell_at(&dir, &checkout);
+        let settings = shell.settings();
+        let start = || {
+            Server::start(
+                &settings,
+                &dir.path().join("server.log"),
+                &dir.path().join("server.pid"),
+            )
+            .unwrap()
+        };
+        let page = Url::parse("http://127.0.0.1:5555/#/runs").unwrap();
+        // The engine step is asked for while the server starts.
+        let turn = shell.turns.now();
+        let server = start();
+        shell.turns.take();
+        assert!(!shell.admit(turn, server), "the start is behind");
+        assert_eq!(shell.gate().decide(&page), Decision::Refused);
+        assert!(shell.state().server.is_none());
+        assert!(!dir.path().join("server.pid").exists(), "it was stopped");
+        assert_eq!(shell.turns.within(turn, || ()), None, "it shows no page");
+        // A start nothing overtook is shown.
+        let turn = shell.turns.now();
+        assert!(shell.admit(turn, start()));
+        assert_eq!(shell.gate().decide(&page), Decision::Served);
+        assert_eq!(shell.turns.within(turn, || ()), Some(()));
+        // A server that ends by itself is told from one that never started.
+        let pid = fs::read_to_string(dir.path().join("server.pid")).unwrap();
+        let pid: i32 = pid.lines().next().unwrap().parse().unwrap();
+        // SAFETY: the stand-in server this test started and still holds.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            match shell.look() {
+                Look::Stopped(_) => break,
+                _ => assert!(std::time::Instant::now() < deadline, "never seen to stop"),
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let code = include_str!("shell.rs");
+        let told = code.split("Look::Stopped(server) => {").nth(1).unwrap();
+        assert!(told
+            .split("Status::")
+            .nth(1)
+            .unwrap()
+            .starts_with("stopped()"));
+    }
+
+    #[test]
+    fn a_kept_name_the_server_would_refuse_is_asked_for_again() {
+        let mut settings = Settings {
+            operator: Some("Ada\u{200C}Lovelace".into()),
+            operator_asked: true,
+            ..Settings::default()
+        };
+        assert_eq!(operator_mode(&settings), OperatorMode::Ask);
+        settings.operator = Some("Ada Lovelace".into());
+        assert_ne!(operator_mode(&settings), OperatorMode::Ask);
     }
 
     #[test]

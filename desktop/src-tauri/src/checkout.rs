@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 /// A checkout the menu offers: its folder and what to call it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,10 +81,23 @@ fn name_of(path: &Path) -> String {
     )
 }
 
+/// The stamp of one finished UI build: what it was built from, and when it was written. A second
+/// build of the same sources says the same of them, and is told from the first by its time alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    text: String,
+    written: Option<SystemTime>,
+}
+
 /// The UI build's stamp in `checkout`: written last by `scripts/build-ui.sh`, so a change in
-/// it means a finished build. `None` while there is no build, or while a build is under way.
-pub fn build_stamp(checkout: &Path) -> Option<String> {
-    fs::read_to_string(checkout.join("ui/dist/.physgate-build.json")).ok()
+/// it means a finished build. `None` while there is no build, or while a build is under way,
+/// the stamp itself half written included.
+pub fn build_stamp(checkout: &Path) -> Option<Stamp> {
+    let path = checkout.join("ui/dist/.physgate-build.json");
+    let written = fs::metadata(&path).ok()?.modified().ok();
+    let text = fs::read_to_string(&path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    Some(Stamp { text, written })
 }
 
 #[cfg(test)]
@@ -110,6 +124,32 @@ mod tests {
             found[1].path,
             PathBuf::from("/dev/physgate-graph-run-views")
         );
+    }
+
+    #[test]
+    fn a_second_build_of_the_same_sources_is_another_build() {
+        let dir = crate::testdir::TestDir::new("stamp");
+        assert_eq!(build_stamp(dir.path()), None, "no build");
+        let dist = dir.path().join("ui/dist");
+        fs::create_dir_all(&dist).unwrap();
+        let path = dist.join(".physgate-build.json");
+        let write = |text: &str, at: u64| {
+            fs::write(&path, text).unwrap();
+            let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(at);
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_times(fs::FileTimes::new().set_modified(time))
+                .unwrap();
+            build_stamp(dir.path())
+        };
+        let first = write("{\"sources_sha256\": \"aa\"}", 1000);
+        assert!(first.is_some());
+        assert_eq!(first, build_stamp(dir.path()), "looked at twice, one build");
+        assert_ne!(first, write("{\"sources_sha256\": \"aa\"}", 2000));
+        assert_ne!(first, write("{\"sources_sha256\": \"bb\"}", 1000));
+        assert_eq!(write("", 3000), None, "a stamp still being written");
     }
 
     #[test]

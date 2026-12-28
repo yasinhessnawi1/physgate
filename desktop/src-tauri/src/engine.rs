@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -99,22 +99,41 @@ fn candidates() -> Vec<PathBuf> {
     found
 }
 
+/// How long a short command is given.
+const RUN_LIMIT: Duration = Duration::from_secs(10);
+/// How long the output of a command that has ended is still read: what it wrote itself is there
+/// at once, and only a job it left behind keeps its output open.
+const OUTPUT_GRACE: Duration = Duration::from_secs(1);
+
 /// Run a short command and return its standard output, or `None` if it fails or hangs.
 fn run(command: &mut Command) -> Option<String> {
+    run_within(command, RUN_LIMIT)
+}
+
+/// Run `command` for at most `limit` and return what it wrote to its standard output; `None` if
+/// it fails, or has not ended by then. The output is read beside the wait, so neither more output
+/// than a pipe holds nor a job left holding it can make this wait longer.
+pub fn run_within(command: &mut Command, limit: Duration) -> Option<String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut out = String::new();
-                child.stdout.take()?.read_to_string(&mut out).ok()?;
-                return status.success().then_some(out);
+    let mut output = child.stdout.take()?;
+    let (sender, parts) = mpsc::channel::<Vec<u8>>();
+    thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        while let Ok(n) = output.read(&mut buffer) {
+            if n == 0 || sender.send(buffer[..n].to_vec()).is_err() {
+                break;
             }
+        }
+    });
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
             _ => {
                 let _ = child.kill();
@@ -122,6 +141,16 @@ fn run(command: &mut Command) -> Option<String> {
                 return None;
             }
         }
+    };
+    let last = Instant::now() + OUTPUT_GRACE;
+    let mut written = Vec::new();
+    while let Ok(part) = parts.recv_timeout(last.saturating_duration_since(Instant::now())) {
+        written.extend(part);
+    }
+    if status.success() {
+        String::from_utf8(written).ok()
+    } else {
+        None
     }
 }
 
@@ -211,6 +240,15 @@ impl SignIn {
     /// Start `claude setup-token` in a pseudo-terminal of its own. Its output is read here:
     /// the token goes straight to the Keychain and is cut from everything shown.
     pub fn start(&self, claude: &Path) -> Result<SignInView, String> {
+        self.start_with(claude, keychain::store)
+    }
+
+    /// The same, with `keep` in the Keychain's place.
+    fn start_with(
+        &self,
+        claude: &Path,
+        keep: impl Fn(Secret, &str) -> Result<(), String> + Send + 'static,
+    ) -> Result<SignInView, String> {
         {
             let state = locked(&self.0);
             if state.view.phase == "running" {
@@ -252,11 +290,11 @@ impl SignIn {
             state.child = Some(child);
         }
         let shared = self.clone();
-        thread::spawn(move || shared.read(reader));
+        thread::spawn(move || shared.read(reader, keep));
         Ok(self.view())
     }
 
-    fn read(&self, mut reader: File) {
+    fn read(&self, mut reader: File, keep: impl Fn(Secret, &str) -> Result<(), String>) {
         let mut raw = String::new();
         let mut buffer = [0u8; 4096];
         let mut stored = false;
@@ -268,7 +306,7 @@ impl SignIn {
             if !stored {
                 let text = token_text(&raw);
                 if let Some(token) = find_token(&text, ended) {
-                    let result = keychain::store(Secret::SubscriptionToken, token);
+                    let result = keep(Secret::SubscriptionToken, token);
                     stored = true;
                     let mut state = locked(&self.0);
                     match result {
@@ -368,13 +406,18 @@ pub fn find_token(text: &str, ended: bool) -> Option<&str> {
 
 /// Every run that starts like a credential, replaced, partial ones included.
 pub fn redact(text: &str) -> String {
+    redact_as(text, KEPT)
+}
+
+/// The same, with `mark` in each one's place.
+pub fn redact_as(text: &str, mark: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("sk-ant-") {
         out.push_str(&rest[..start]);
         let after = &rest[start..];
         let length = after.find(|c: char| !token_char(c)).unwrap_or(after.len());
-        out.push_str(KEPT);
+        out.push_str(mark);
         rest = &after[length..];
     }
     out.push_str(rest);
@@ -450,7 +493,7 @@ fn shown_lines(clean: &str) -> Vec<String> {
 // "Test key": the one request the app makes, and only when the operator asks
 
 pub async fn test_api_key() -> Result<String, String> {
-    let key = keychain::read(Secret::ApiKey)?;
+    let key = keychain::read(Secret::ApiKey).map_err(keychain::Unread::said)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .build()
@@ -691,7 +734,6 @@ mod tests {
     #[test]
     fn a_sign_in_with_a_stand_in_keeps_the_token_and_shows_none_of_it() {
         let dir = crate::testdir::TestDir::new("sign-in");
-        // The Keychain service under test is the test process's own (see keychain::service).
         let token = format!("sk-ant-oat01-standin-{}", "q".repeat(48));
         let script = dir.path().join("claude");
         fs::write(
@@ -705,9 +747,16 @@ mod tests {
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
-        keychain::forget(Secret::SubscriptionToken);
+        // What is kept is handed to the test, never to the Keychain.
+        let (keeping, kept) = mpsc::channel();
         let sign_in = SignIn::default();
-        sign_in.start(&script).unwrap();
+        sign_in
+            .start_with(&script, move |secret, value| {
+                keeping
+                    .send((secret, value.to_string()))
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         while sign_in.view().phase == "running" && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
@@ -724,7 +773,45 @@ mod tests {
             !crate::commands::names_a_command(&shown),
             "a line naming a command is left out: {shown}"
         );
-        assert_eq!(keychain::read(Secret::SubscriptionToken).unwrap(), token);
-        keychain::forget(Secret::SubscriptionToken);
+        assert_eq!(
+            kept.try_iter().collect::<Vec<_>>(),
+            [(Secret::SubscriptionToken, token)],
+            "kept once, whole"
+        );
+    }
+
+    #[test]
+    fn a_job_that_holds_a_command_s_output_does_not_hold_up_its_answer() {
+        let shell = |line: &str| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", line]);
+            command
+        };
+        let began = Instant::now();
+        let said = run_within(&mut shell("sleep 7 & echo x"), Duration::from_secs(4));
+        assert_eq!(
+            said.as_deref(),
+            Some("x\n"),
+            "what the command itself wrote"
+        );
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            began.elapsed()
+        );
+        // More than a pipe holds is read while the command runs, or it would never end.
+        let long = run_within(
+            &mut shell("/usr/bin/head -c 300000 /dev/zero | /usr/bin/tr '\\0' a"),
+            Duration::from_secs(20),
+        );
+        assert_eq!(long.map(|out| out.len()), Some(300_000));
+        // One that hangs is stopped at the limit, and one that fails says nothing.
+        let began = Instant::now();
+        assert_eq!(
+            run_within(&mut shell("exec sleep 7"), Duration::from_millis(300)),
+            None
+        );
+        assert!(began.elapsed() < Duration::from_secs(3));
+        assert_eq!(run_within(&mut shell("echo x; exit 3"), RUN_LIMIT), None);
     }
 }

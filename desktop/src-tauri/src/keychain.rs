@@ -6,6 +6,7 @@
 //! service `physgate`, with the account named after the variable a run reads it from.
 //! No screen shows how to read one back: the app says only that a credential is kept.
 
+use security_framework::base::Error;
 use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
 use security_framework::passwords;
 use serde::{Deserialize, Serialize};
@@ -101,16 +102,68 @@ pub fn is_stored(secret: Secret) -> bool {
         .is_ok_and(|found| !found.is_empty())
 }
 
-/// The credential itself, for the one request the operator may ask for. Never logged.
-pub fn read(secret: Secret) -> Result<String, String> {
-    let bytes = passwords::get_generic_password(&service(), secret.account())
-        .map_err(|_| "no credential is kept".to_string())?;
-    String::from_utf8(bytes).map_err(|_| "the kept credential is not text".to_string())
+/// The one answer of the Keychain that says no such item is kept (`errSecItemNotFound`).
+const NOT_FOUND: i32 = -25300;
+
+/// Why a credential was not read. Only the Keychain's own "no such item" says none is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unread {
+    /// None is kept.
+    NotKept,
+    /// The Keychain did not hand it over, with its own number: the question was turned down, it
+    /// is locked, or something else. It says nothing of whether a credential is kept.
+    Refused(i32),
+    /// What is kept is not text.
+    NotText,
 }
 
-/// Remove a credential; removing one that is not there is not an error.
-pub fn forget(secret: Secret) {
-    let _ = passwords::delete_generic_password(&service(), secret.account());
+impl Unread {
+    /// What the engine step says of it.
+    pub fn said(self) -> String {
+        match self {
+            Self::NotKept => "no credential is kept".into(),
+            Self::Refused(code) => format!(
+                "macOS did not let the app read the Keychain (its answer was {code}). That does \
+                 not say the credential is gone: try again, and allow it when macOS asks"
+            ),
+            Self::NotText => "the kept credential is not text".into(),
+        }
+    }
+}
+
+/// What the Keychain's answer to a read means.
+fn read_answer(answer: Result<Vec<u8>, i32>) -> Result<String, Unread> {
+    match answer {
+        Ok(bytes) => String::from_utf8(bytes).map_err(|_| Unread::NotText),
+        Err(NOT_FOUND) => Err(Unread::NotKept),
+        Err(code) => Err(Unread::Refused(code)),
+    }
+}
+
+/// What the Keychain's answer to a removal means: removed, or nothing was there to remove; any
+/// other answer removed nothing.
+fn forget_answer(answer: Result<(), i32>) -> Result<(), String> {
+    match answer {
+        Ok(()) | Err(NOT_FOUND) => Ok(()),
+        Err(code) => Err(format!(
+            "macOS did not let the app change the Keychain (its answer was {code}), so the \
+             credential was not removed. Try again, and allow it when macOS asks"
+        )),
+    }
+}
+
+/// The credential itself, for the one request the operator may ask for and for a run's start.
+/// Never logged.
+pub fn read(secret: Secret) -> Result<String, Unread> {
+    read_answer(passwords::get_generic_password(&service(), secret.account()).map_err(Error::code))
+}
+
+/// Remove a credential; removing one that is not there is not an error, and one the Keychain did
+/// not remove is.
+pub fn forget(secret: Secret) -> Result<(), String> {
+    forget_answer(
+        passwords::delete_generic_password(&service(), secret.account()).map_err(Error::code),
+    )
 }
 
 #[cfg(test)]
@@ -168,16 +221,52 @@ mod tests {
     }
 
     #[test]
+    fn only_the_keychain_s_own_word_that_nothing_is_there_says_no_credential_is_kept() {
+        assert_eq!(read_answer(Ok(b"made-up".to_vec())), Ok("made-up".into()));
+        assert_eq!(read_answer(Err(-25300)), Err(Unread::NotKept));
+        assert_eq!(read_answer(Ok(vec![0xFF])), Err(Unread::NotText));
+        assert!(Unread::NotKept.said().contains("no credential is kept"));
+        // The question turned down, a wrong password, a Keychain that may not ask.
+        for code in [-128, -25293, -25308] {
+            let why = read_answer(Err(code)).unwrap_err();
+            assert_eq!(why, Unread::Refused(code));
+            let said = why.said();
+            assert!(!said.contains("no credential is kept"), "{said}");
+            assert!(
+                said.contains("does not say the credential is gone"),
+                "{said}"
+            );
+            assert!(said.contains(&code.to_string()), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_removal_the_keychain_refused_is_not_said_to_have_happened() {
+        assert_eq!(forget_answer(Ok(())), Ok(()));
+        assert_eq!(
+            forget_answer(Err(-25300)),
+            Ok(()),
+            "nothing was there to remove"
+        );
+        for code in [-128, -25293, -25308] {
+            let said = forget_answer(Err(code)).unwrap_err();
+            assert!(said.contains("was not removed"), "{said}");
+        }
+    }
+
+    #[test]
+    #[ignore = "writes to this account's Keychain; scripts/check-desktop.sh runs it by name"]
     fn a_credential_goes_into_the_keychain_and_out_again() {
         let key = format!("sk-ant-api03-test-{}", "c".repeat(40));
-        forget(Secret::ApiKey);
+        forget(Secret::ApiKey).unwrap();
         assert!(!is_stored(Secret::ApiKey));
         assert!(store(Secret::ApiKey, "not a key").is_err());
         assert!(!is_stored(Secret::ApiKey), "a refused value is not kept");
         store(Secret::ApiKey, &key).unwrap();
         assert!(is_stored(Secret::ApiKey));
         assert_eq!(read(Secret::ApiKey).unwrap(), key);
-        forget(Secret::ApiKey);
+        forget(Secret::ApiKey).unwrap();
+        assert_eq!(read(Secret::ApiKey), Err(Unread::NotKept));
         assert!(!is_stored(Secret::ApiKey));
     }
 }
