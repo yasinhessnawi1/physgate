@@ -7,7 +7,9 @@ needs the UI's dependencies installed). Each mutant replaces one exact text in o
 (a text found other than once is an invalid mutant), runs the rows with a fresh bytecode cache
 and a fresh basetemp, and restores the file. A kill is a failing assertion only: an error, a
 collection failure or a timeout is not. The unmutated tree is run first and last, and both must
-pass.
+pass. ``prompt`` in place of ``ui`` runs the rules on what the reviewer is told; any other word is
+refused. The script does not start where a file it would change differs from HEAD, and puts the
+file back when it is told to stop.
 
 Rules: 1 the earlier unjudged attempts' hits go to the next review, which must answer them;
 2 a dismissed hit no longer holds an approve, a confirmed or unjudged one still does; 3 the item
@@ -26,6 +28,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import mutate_in_place
 
 ROWS = (
     "tests/unit/orchestrator/test_an_unreviewed_attempt_s_scan_hits_go_to_the_next_review.py",
@@ -243,7 +247,13 @@ _FAILED = re.compile(r"^FAILED .+? - (.*)$", re.M)
 def run_rows(label: str, rows: tuple[str, ...] = ROWS) -> tuple[str, str]:
     """Run the Python rows once; say how they came out, with the tail of the output."""
     with tempfile.TemporaryDirectory(prefix=f"mut-{label}-") as scratch:
-        env = {**os.environ, "PYTHONPYCACHEPREFIX": str(Path(scratch) / "pycache")}
+        # A wide terminal, so pytest's summary keeps each failure's reason on its line: without
+        # it the reason is cut and no failure can be read as an assertion's.
+        env = {
+            **os.environ,
+            "PYTHONPYCACHEPREFIX": str(Path(scratch) / "pycache"),
+            "COLUMNS": "4000",
+        }
         argv = [
             sys.executable, "-u", "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider",
             "-p", "no:randomly", "-n", "0", f"--basetemp={Path(scratch) / 'basetemp'}", *rows,
@@ -284,16 +294,24 @@ def run_ui_rows(label: str) -> tuple[str, str]:
     return f"error (exit {done.returncode})", tail
 
 
+@mutate_in_place.restored_on_a_stop()
 def main() -> int:
     """Run the baselines and every mutant; say what each came to."""
-    mode = sys.argv[1] if len(sys.argv) > 1 else "python"
+    mode = " ".join(sys.argv[1:]) or "python"
     if mode == "ui":
         mutants, rows = UI_MUTANTS, run_ui_rows
     elif mode == "prompt":
         mutants, rows = PROMPT_MUTANTS, lambda label: run_rows(label, PROMPT_ROWS)
-    else:
+    elif mode == "python":
         mutants, rows = MUTANTS, run_rows
+    else:
+        print(f"no rules are named {mode!r}: python, ui or prompt; nothing was run")
+        return 2
     root = Path.cwd()
+    changed = mutate_in_place.changed_from_head(root, (m[2] for m in mutants))
+    if changed:
+        print(f"these files differ from HEAD: {changed}; nothing was run")
+        return 2
     head = subprocess.run(  # noqa: S603, S607 - git, fixed arguments
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -310,11 +328,8 @@ def main() -> int:
             results.append((name, rule, f"invalid ({original.count(old)} matches)"))
             print(f"{rule} {name}: invalid", flush=True)
             continue
-        try:
-            path.write_text(original.replace(old, new))
+        with mutate_in_place.mutated(path, original.replace(old, new)):
             outcome, tail = rows(name)
-        finally:
-            path.write_text(original)
         results.append((name, rule, outcome))
         print(f"{rule} {name}: {outcome}\n{tail}", flush=True)
     last, tail = rows("baseline-last")

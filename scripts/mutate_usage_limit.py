@@ -5,7 +5,8 @@ Run from the repository's root: ``python -u scripts/mutate_usage_limit.py``. Eac
 replaces one exact text in one source file (a text found other than once is an invalid
 mutant), runs the rows with a fresh bytecode cache and a fresh basetemp, and restores the
 file. A kill is a failing assertion only: an error, a collection failure or a timeout is
-not. The unmutated tree is run first and last, and both must pass.
+not. The unmutated tree is run first and last, and both must pass. The script does not start
+where a file it would change differs from HEAD, and puts the file back when it is told to stop.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import mutate_in_place
 
 ROWS = (
     "tests/unit/orchestrator/test_a_usage_limit_is_its_own_cause_and_the_run_waits_for_its_reset.py",
@@ -501,9 +504,14 @@ def run_rows(label: str) -> tuple[str, str]:
     return f"error (exit {done.returncode})", tail
 
 
+@mutate_in_place.restored_on_a_stop()
 def main() -> int:
     """Run the baselines and every mutant; say what each came to."""
     root = Path.cwd()
+    changed = mutate_in_place.changed_from_head(root, (m[2] for m in MUTANTS))
+    if changed:
+        print(f"these files differ from HEAD: {changed}; nothing was run")
+        return 2
     head = subprocess.run(  # noqa: S603, S607 - git, fixed arguments
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -520,11 +528,8 @@ def main() -> int:
             results.append((name, rule, f"invalid ({original.count(old)} matches)"))
             print(f"{rule} {name}: invalid")
             continue
-        try:
-            path.write_text(original.replace(old, new))
+        with mutate_in_place.mutated(path, original.replace(old, new)):
             outcome, tail = run_rows(name)
-        finally:
-            path.write_text(original)
         results.append((name, rule, outcome))
         print(f"{rule} {name}: {outcome}\n{tail}", flush=True)
     last, tail = run_rows("baseline-last")
