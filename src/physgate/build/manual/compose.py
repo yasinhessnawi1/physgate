@@ -267,12 +267,18 @@ def _netlist(netlist: Netlist) -> list[str]:
         "",
     ]
     if netlist.exported is not None:
+        which = (
+            " (two of the plan's folders end in that name; the output of the command that laid "
+            "this folder out says which)"
+            if len(netlist.exported.modules) > 1
+            else ""
+        )
         out += [
             (
                 f"By its name this is the netlist {text(netlist.exported.own)} of the module "
-                f"{' or '.join(text(one) for one in netlist.exported.modules)}: another module "
-                "exports one of that name too, so the folder holds each with its module's name in "
-                "front."
+                f"{' or '.join(text(one) for one in netlist.exported.modules)}{which}: another "
+                "module exports one of that name too, so the folder holds each with its module's "
+                "name in front."
             ),
             "",
         ]

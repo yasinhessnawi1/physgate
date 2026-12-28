@@ -24,6 +24,7 @@ from physgate.build.drawings import run as run_module
 from physgate.build.drawings.check import EXIT_FAILS, EXIT_PASSES, EXIT_REFUSED
 from physgate.build.drawings.stale import RunError
 from physgate.build.manual import inputs as manual_inputs
+from physgate.build.manual import netlist as manual_netlist
 from physgate.cli import main
 
 NET = b"(export (version D) (nets))\n"
@@ -431,6 +432,105 @@ def test_a_close_out_that_gives_the_name_two_modules_share_is_named_and_the_bund
     ]
 
 
+@pytest.mark.parametrize(
+    ("place", "says"),
+    [
+        ("modules/Second", "name chassis--board; no close-out can name Second--board ("),
+        ("modules/" + "s" * 58, f"name chassis--board; no close-out can name {'s' * 58}--board ("),
+        ("modules/" + "s" * 57, f"name chassis--board or {'s' * 57}--board"),
+    ],
+)
+def test_a_close_out_is_not_told_to_give_a_new_name_no_close_out_can(
+    place: str, says: str, run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _module(run, place, "board.net")
+    assert _bundle(run, run.root / "manual-inputs", *_closed_out(run, "board")) == EXIT_FAILS
+    [said] = [one for one in capsys.readouterr().out.splitlines() if one.startswith("missing: ")]
+    assert f"which more than one module exports: {says}" in said
+
+
+def test_a_close_out_is_told_no_name_where_no_close_out_can_give_either(
+    run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for place in ("modules/Left", "modules/Right"):
+        _module(run, place, "main.net")
+    assert _bundle(run, run.root / "manual-inputs", *_closed_out(run, "main")) == EXIT_FAILS
+    [said] = [one for one in capsys.readouterr().out.splitlines() if one.startswith("missing: ")]
+    assert "module exports: no close-out can name Left--main or Right--main (" in said
+
+
+#: More modules with their netlists, more folders of the plan that merged nothing, and what the
+#: command says the manual will take a netlist's name for.
+MISREAD: dict[str, tuple[list[tuple[str, tuple[str, ...]]], list[str]]] = {
+    "one module's own names look like two other modules'": (
+        [
+            ("modules/a", ("main.net",)),
+            ("modules/b", ("other.net",)),
+            ("modules/c", ("a--x.net", "b--x.net")),
+        ],
+        [
+            "wiring/a--x.net is the netlist a--x of the module modules/c, and by its name the "
+            "manual will say it is the netlist x of the module modules/a",
+            "wiring/b--x.net is the netlist b--x of the module modules/c, and by its name the "
+            "manual will say it is the netlist x of the module modules/b",
+        ],
+    ),
+    "one of them is a folder that merged nothing": (
+        [("modules/c", ("unmerged--x.net", "removed--x.net"))],
+        [
+            "wiring/removed--x.net is the netlist removed--x of the module modules/c, and by its "
+            "name the manual will say it is the netlist x of the module modules/removed",
+            "wiring/unmerged--x.net is the netlist unmerged--x of the module modules/c, and by its "
+            "name the manual will say it is the netlist x of the module modules/unmerged",
+        ],
+    ),
+    "a third name joins two that were renamed": (
+        [("modules/c", ("board.net", "unmerged--board.net"))],
+        [
+            "wiring/unmerged--board.net is the netlist unmerged--board of the module modules/c, "
+            "and by its name the manual will say it is the netlist board of the module "
+            "modules/unmerged",
+        ],
+    ),
+    "each name is read as it is": ([("modules/c", ("board.net", "a--x.net"))], []),
+}
+
+
+@pytest.mark.parametrize("case", MISREAD)
+def test_a_name_the_manual_would_take_for_another_module_s_is_said_as_the_manual_reads_it(
+    case: str, run: FixtureRun, capsys: pytest.CaptureFixture[str]
+) -> None:
+    more, says = MISREAD[case]
+    seq = len(run.lines) + 5
+    run.lines += [
+        planned(seq, "u1", "control", "modules/unmerged"),
+        planned(seq + 1, "u2", "control", "modules/removed"),
+        {"seq": seq + 2, "kind": "subtask_removed", "subtask_id": "u2"},
+    ]
+    for place, names in more:
+        _module(run, place, *names)
+    sheet, _, _ = _given(run.root)
+    out = run.root / "manual-inputs"
+    # The folder is still one the manual takes, so it is said and is no lack.
+    assert _bundle(run, out, "--sheet", str(sheet)) == EXIT_PASSES
+    printed = capsys.readouterr().out.splitlines()
+    assert sorted(one for one in printed if "by its name" in one) == [f"note: {s}" for s in says]
+    # Held to the manual's own reading of the folder laid out, with every folder of the plan.
+    directories = tuple(
+        dict.fromkeys(one["module_dir"] for one in run.lines if one["kind"] == "subtask_planned")
+    )
+    assert {"modules/unmerged", "modules/removed"} < set(directories)
+    whose = {
+        one.split()[1].split("/")[1]: one.rpartition(" ")[2] for one in _renamed("\n".join(printed))
+    }
+    wrong = {
+        name
+        for name, one in manual_netlist.exported(list(_wiring(out)), directories).items()
+        if whose.get(f"{name}.net:") not in one.modules
+    }
+    assert wrong == {one.split()[0].removeprefix("wiring/").removesuffix(".net") for one in says}
+
+
 @pytest.mark.parametrize("named", [("chassis--board",), ("chassis--board", "second--board"), ()])
 def test_a_close_out_that_gives_the_new_name_lacks_nothing(
     named: tuple[str, ...], run: FixtureRun, capsys: pytest.CaptureFixture[str]
@@ -465,17 +565,12 @@ def test_the_manual_maps_each_new_name_back_to_the_module_the_folder_s_command_t
         for one in _renamed(capsys.readouterr().out)
     }
     directories = ("modules/chassis", "modules/second", "modules/deep/third-one")
-    read = manual_inputs._exported(list(_wiring(out)), directories)
+    read = manual_netlist.exported(list(_wiring(out)), directories)
     assert {name: one.modules for name, one in read.items()} == {
         name: (module,) for name, module in said.items()
     }
     assert sorted(said.values()) == sorted(directories)
     assert {one.own for one in read.values()} == {"board"}
-
-
-def test_the_folder_s_names_are_split_and_held_by_the_rules_the_manual_reads_them_with() -> None:
-    assert run_module.OF_MODULE == manual_inputs.OF_MODULE
-    assert run_module._NET_NAME.pattern == manual_inputs._NET_NAME.pattern
 
 
 def test_two_netlists_whose_names_differ_only_in_case_are_both_kept_where_the_disk_holds_both(

@@ -24,6 +24,9 @@ from manual_helpers import (
     without_closeouts,
 )
 
+from physgate.build.manual.closeout import parse_closeout
+from physgate.build.manual.errors import ManualError
+
 BOARD = (FIXTURE / "wiring/board.net").read_bytes()
 #: The module directories the fixture's run planned are ``modules/s1`` and ``modules/s2``.
 FIRST, SECOND = "s1--board", "s2--board"
@@ -96,9 +99,60 @@ def test_a_close_out_that_gives_the_name_they_share_is_refused_with_the_names_to
     assert status != 0 and refusal is not None
     assert (
         "the close-out of electrical.motor_driver names the netlist board, which more than one "
-        "module exports: it has to name s1--board or s2--board"
+        "module exports: name s1--board or s2--board"
     ) in json.dumps(refusal)
     assert not (tmp_path / "out").exists()
+
+
+LONG = "b" * 61
+
+
+@pytest.mark.parametrize(
+    ("names", "shared", "says"),
+    [
+        (
+            ("s1--board", "s2--Board"),
+            "board",
+            "module exports: name s1--board; no close-out can name s2--Board (",
+        ),
+        ((f"s1--{LONG}", f"s2--{LONG}"), LONG, f"no close-out can name s1--{LONG} or s2--{LONG} ("),
+        ((f"s1--{LONG[1:]}", f"s2--{LONG[1:]}"), LONG[1:], f"exports: name s1--{LONG[1:]} or s2--"),
+    ],
+)
+def test_a_close_out_is_never_told_to_give_a_name_no_close_out_can(
+    names: tuple[str, str],
+    shared: str,
+    says: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = _two(tmp_path, *names)
+    _names(folder, shared)
+    status, refusal = assemble(folder, tmp_path / "out", capsys)
+    assert status != 0
+    said = json.dumps(refusal)
+    assert says in said
+    for name in names:
+        # The one told apart as nameable is one the close-out's own reader takes, and no other.
+        told = {**json.loads((folder / DRIVER).read_bytes()), "netlists": [name]}
+        try:
+            parse_closeout(json.dumps(told).encode(), DRIVER)
+        except ManualError:
+            assert name not in said.split("no close-out can name")[0]
+        else:
+            assert name in said.split("no close-out can name")[0]
+
+
+def test_what_the_refusal_says_to_do_instead_gives_a_manual(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _two(tmp_path, "s1--board", "s2--Board")
+    for path in (folder / "closeouts").iterdir():
+        if path.name != Path(DRIVER).name:
+            path.unlink()
+    edit_json(folder / DRIVER, lambda told: told.update(steps=[STEP], drawings=[], netlists=[]))
+    manual = manual_of(folder, tmp_path / "out", capsys)
+    assert "of the module modules/s2" in _of(manual, "s2--Board")
 
 
 def test_a_close_out_may_name_a_netlist_whose_own_name_it_is_beside_two_that_share_it(
@@ -149,4 +203,7 @@ def test_two_module_directories_of_one_last_name_are_both_said(
         one["seq"] = seq
     log.write_text("".join(json.dumps(one) + "\n" for one in more), encoding="utf-8")
     shown = _of(manual_of(folder, tmp_path / "out", capsys), FIRST)
-    assert "of the module modules/s1 or modules/deep/s1: another" in shown
+    assert (
+        "of the module modules/s1 or modules/deep/s1 (two of the plan's folders end in that name; "
+        "the output of the command that laid this folder out says which): another module"
+    ) in shown
