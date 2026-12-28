@@ -62,7 +62,6 @@ import json
 import os
 import re
 import stat
-import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -97,6 +96,8 @@ PLACEHOLDER = re.compile(r"<([A-Z][A-Z0-9_]*)>")
 DERIVED = "_derived"
 #: The fields read from the store and the version (step 4).
 STORE_FIELDS = ("held_out", "held_out_sha256", "held_out_canaries", "withheld_whole")
+#: The checkout this script lies in, which the made file never enters.
+CHECKOUT = Path(__file__).resolve().parents[3]
 #: The base the file is made from, committed beside this script, and its digest.
 COMMITTED_BASE = Path(__file__).resolve().parent / "params_base.json"
 BASE_SHA256 = "c3b70f0550d6daf6f6d9e8603a6da3cd996461e889cbe33a8cdcdafa9b08bd06"
@@ -286,17 +287,16 @@ def canonical(fields: Mapping[str, Any]) -> bytes:
 
 
 def _inside_this_checkout(path: Path) -> bool:
-    here = Path(__file__).resolve().parent
-    done = subprocess.run(  # noqa: S603 - a fixed program
-        ["git", "-C", str(here), "rev-parse", "--show-toplevel"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        return False
-    top = Path(done.stdout.strip()).resolve()
-    return path.resolve().is_relative_to(top)
+    """Whether ``path`` lies in the checkout this script lies in, links followed.
+
+    Read from the folders alone: git does not answer in a checkout another account owns, and no
+    answer would read as a place outside. The folders above the path are compared as the volume
+    knows them, so another spelling of the checkout's name is the checkout too.
+    """
+    real = path.resolve()
+    if real.is_relative_to(CHECKOUT):
+        return True
+    return any(above.exists() and above.samefile(CHECKOUT) for above in real.parents)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
