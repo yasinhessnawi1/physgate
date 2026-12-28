@@ -180,6 +180,18 @@ export interface LedgerLine {
   readonly gate: Verdict | "skipped" | null;
   readonly review: Verdict | "skipped" | "blocked" | null;
   readonly mergeCommit: string | null;
+  /**
+   * What put a merged task back to work: ``follow_up`` where the harness ordered it after sizing's
+   * change, or the queue item whose decision did. The harness copies it to each later line of the
+   * task. ``null`` where the line names none; absent in a line made by hand.
+   */
+  readonly reopenedBy?: string | null;
+  /**
+   * The results of a follow-up that ended without a merge: the line's own gate and review are then
+   * the earlier merge's, which stands. ``null`` where the line holds none.
+   */
+  readonly followUpGate?: Verdict | "skipped" | null;
+  readonly followUpReview?: Verdict | "skipped" | "blocked" | null;
 }
 
 export function ledgerLine(value: unknown): LedgerLine {
@@ -191,6 +203,10 @@ export function ledgerLine(value: unknown): LedgerLine {
     gate: ledgerResult(line.gate_result),
     review: reviewResult(line.review_result),
     mergeCommit: optionalText(line.merge_commit, "a commit"),
+    reopenedBy: optionalText(line.reopened_by, "what reopened a task"),
+    // Left out of a line that holds none, so an older line reads as not recorded.
+    followUpGate: ledgerResult(line.follow_up_gate_result ?? null),
+    followUpReview: reviewResult(line.follow_up_review_result ?? null),
   };
 }
 
