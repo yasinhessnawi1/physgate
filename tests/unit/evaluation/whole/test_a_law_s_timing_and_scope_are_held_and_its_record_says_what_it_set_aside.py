@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import importlib
 import json
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -128,6 +129,23 @@ def test_a_stateless_law_exports_at_the_period_the_interface_states(tmp_path: Pa
     )
     assert record.status == "exported", (record.law_reason, record.law_detail)
     assert json.loads(out.read_bytes())["controller"]["period"] == {"value": 0.01, "unit": "s"}
+
+
+def test_a_period_and_a_compute_delay_from_a_rate_are_the_nearest_float_and_never_rounded_up(
+    tmp_path: Path,
+) -> None:
+    """Only the sensor delay has a floor; written out, 1 / 49 as a float is just below 1 / 49."""
+    assert Fraction(repr(1 / 49)) * 49 < 1
+    law = _stateless_law({"reciprocal_of": "tick_rate"})
+    law["compute_delay"] = {"reciprocal_of": "tick_rate"}
+    law["sensor_delay"] = {"reciprocal_of": "output_data_rate"}
+    graph = {**_stateless_graph(), "tick_rate": (49, "Hz"), "output_data_rate": (49, "Hz")}
+    record, out, _, _ = helpers._export(tmp_path, helpers._bytes(law), coefficients=graph)
+    assert record.status == "exported", (record.law_reason, record.law_detail)
+    controller = json.loads(out.read_bytes())["controller"]
+    assert controller["period"]["value"] == 1 / 49
+    assert controller["compute_delay"]["value"] == 1 / 49
+    assert Fraction(repr(controller["sensor_delay"]["value"])) * 49 >= 1
 
 
 @pytest.mark.parametrize(

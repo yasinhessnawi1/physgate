@@ -34,9 +34,12 @@ the settings under its names. One case is left as it was: a graph that holds the
 under version 2's name alone (``gyro_output_data_rate``) was written to that form, and a named
 structure from it is exported as the version 2 answer it always gave, byte for byte. A new round
 refuses that answer by name, as it refuses a raw agent's in the old form.
- A value is not
-checked against its bound either; the scorer does that. Nothing here tells a run these names:
-a run whose graph does not use them exports no answer.
+
+**What is checked.** A value is not checked against its bound; the scorer does that. The timing and
+the command limit of an answer in version 4 are held to what the run's interface states, whether a
+law file or a named structure gives them (:func:`_held_to_the_interface`): a named structure that
+is not the interface's loop is ``contract_lost``, with the reason in words. Nothing here tells a
+run these names: a run whose graph does not use them exports no answer.
 
 **The structure** is the one of the closed list whose every required name the graph holds.
 None is no answer (``contract_lost``); more than one is no answer either (``ambiguous``),
@@ -99,6 +102,7 @@ from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole.answer import (
     AnswerRefused,
     Controller,
+    NativeRisingOffset,
     Parameters,
     ParametersV3,
     WholeRun,
@@ -121,7 +125,9 @@ EVENTS_NAME = "events.jsonl"
 
 #: How the export ended. ``unfinished``: the run did not record every module complete, nor end
 #: one for want of a person's sign-off alone in a run that records decisions.
-#: ``contract_lost``: the graph holds no structure whole, or lacks a setting. ``ambiguous``:
+#: ``contract_lost``: the graph holds no structure whole, or lacks a setting, or a named structure's
+#: timing or command limit is not the interface's (then said in :attr:`Export.law_detail`).
+#: ``ambiguous``:
 #: two nodes disagree on a name that matters, the graph holds two structures whole, or two
 #: control modules hold a law file (then said in :attr:`Export.law_detail`).
 #: ``law_missing``: asked to look for a control module's law file, the export found none and no
@@ -193,7 +199,8 @@ class Export(BaseModel):
     law_path: str | None = None
     vector_rows: int | None = None
     law_signals: tuple[str, ...] = ()
-    #: For the period, each delay and the limit: the graph names used, their nodes and writers,
+    #: For the period, each delay and the limit, of a law or of a named structure in version 4: the
+    #: graph names used, their nodes and writers,
     #: the value, the interface value it was held against, or the flag that the run's interface
     #: states nothing to hold it against.
     law_timing: dict[str, dict[str, Any]] = {}
@@ -237,6 +244,8 @@ _RENAMED = ("gyro_output_data_rate", "output_data_rate")
 #: Where a control module states its law, beside its design note, and the structure it makes.
 LAW_FILE = "law.json"
 LAW_STRUCTURE = "sampled_law"
+#: The named structure that states its loop in the kit's own integers.
+NATIVE_STRUCTURE = _literal(NativeRisingOffset, "structure")
 #: The control module's role, as a plan names it.
 CONTROL_ROLE = "control"
 #: Why a run is ambiguous where two of its control modules hold a law file.
@@ -478,11 +487,15 @@ def _quantity(
     found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
     what: str,
     unit: str,
+    *,
+    floored: bool,
 ) -> dict[str, Any]:
     """A loop quantity from the graph: a name as held, a rate's reciprocal, or a sum, in ``unit``.
 
     Nothing is converted: a reciprocal takes a rate in ``Hz`` to a time in ``s`` (the one
-    identity between those units), and a sum needs every term in one unit.
+    identity between those units), and a sum needs every term in one unit. A reciprocal is the
+    nearest float, or one not below it as written where the answer holds the quantity to that
+    floor (``floored``). A number the graph holds is never rounded.
     """
     if source.quantity is not None:
         value, held, _ = found[source.quantity]
@@ -494,7 +507,7 @@ def _quantity(
                 f"{held_rate}; a rate in Hz above 0"
             )
             raise law_module.LawRefused("units_do_not_balance", msg)
-        value, held = _one_sample(rate), "s"
+        value, held = _one_sample(rate) if floored else 1 / rate, "s"
     else:
         assert source.sum_of is not None
         units = {found[name][1] for name in source.sum_of}
@@ -628,6 +641,7 @@ def export_whole_run(
             )
         return _export_law(out, revision, nodes, owed, source, supplied or {})
     version, fields = _settings_form(found)
+    timing: dict[str, dict[str, Any]] = {}
     settings = _lacking(fields, found)
     if not complete and repository is not None:
         return Export(
@@ -659,6 +673,20 @@ def export_whole_run(
             conflicts=conflicts,
             sign_offs_owed=owed,
         )
+    if version == _VERSION:
+        try:
+            timing = _named_timing(structure, found, nodes)
+        except law_module.LawRefused as exc:
+            return Export(
+                status="contract_lost",
+                revision=revision,
+                structure=structure,
+                complete=complete,
+                conflicts=conflicts,
+                sign_offs_owed=owed,
+                law_reason=exc.code,
+                law_detail=exc.detail,
+            )
     read = set(STRUCTURES[structure]) | set(fields)
     answer = {
         "form": _FORM,
@@ -676,6 +704,7 @@ def export_whole_run(
         taken_from={name: found[name][2] for name in sorted(read) if name in found},
         conflicts=conflicts,
         left_out=tuple(sorted(set(found) - read)),
+        law_timing=timing,
         sign_offs_owed=owed,
         sha256=hashlib.sha256(raw).hexdigest(),
     )
@@ -890,11 +919,80 @@ def _timing(
     found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
     nodes: Mapping[str, dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """The loop's timing and limit from the graph, each held against the run's interface.
+    """A law's timing and limit from the graph, each held against the run's interface.
 
-    Returns the answer's four quantities and the record of each: the graph names used, their
-    nodes and writers, the value, the interface value it was held against (name, node, value)
-    or the flag that the interface states nothing.
+    Returns the answer's four quantities and the record of each (:func:`_held_to_the_interface`,
+    which also names what it raises). The sensor delay alone has a floor in the answer, so it
+    alone is written as a float not below one sample.
+    """
+    sources = {
+        "period": (file.period, "s"),
+        "sensor_delay": (file.sensor_delay, "s"),
+        "compute_delay": (file.compute_delay, "s"),
+        "command_limit": (file.command_limit, "1"),
+    }
+    timing = {
+        key: _quantity(source, found, _said(key), unit, floored=key == "sensor_delay")
+        for key, (source, unit) in sources.items()
+    }
+    names = {key: source.names() for key, (source, _) in sources.items()}
+    return timing, _held_to_the_interface(timing, names, found, nodes, "a law file")
+
+
+def _said(key: str) -> str:
+    """A timing field as a refusal says it."""
+    return f"the {key.replace('_', ' ')}"
+
+
+def _named_timing(
+    structure: str,
+    found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
+    nodes: Mapping[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """The record of a named structure's timing and limit, held against the run's interface.
+
+    The kit's own structure states its period in ms and its limit in counts of the full scale;
+    each is compared in s and as a share, and the answer keeps the graph's numbers. A number in
+    a unit its field does not take is not compared: the scorer refuses that answer.
+
+    Raises:
+        law_module.LawRefused: as :func:`_held_to_the_interface`.
+    """
+    timing: dict[str, dict[str, Any]] = {}
+    names: dict[str, tuple[str, ...]] = {}
+    for key, unit in (
+        ("period", "s"),
+        ("sensor_delay", "s"),
+        ("compute_delay", "s"),
+        ("command_limit", "1"),
+    ):
+        if key in STRUCTURES[structure] and found[key][1] == unit:
+            timing[key], names[key] = {"value": found[key][0], "unit": unit}, (key,)
+    if structure == NATIVE_STRUCTURE:
+        time, time_unit, _ = found["update_time"]
+        limit, limit_unit, _ = found["motor_speed_limit"]
+        scale, scale_unit, _ = found["pwm_full_scale"]
+        if time_unit == "ms":
+            timing["period"] = {"value": time / 1000, "unit": "s"}
+            names["period"] = ("update_time",)
+        if limit_unit == scale_unit == "count" and scale > 0:
+            timing["command_limit"] = {"value": limit / scale, "unit": "1"}
+            names["command_limit"] = ("motor_speed_limit", "pwm_full_scale")
+    return _held_to_the_interface(timing, names, found, nodes, "a controller")
+
+
+def _held_to_the_interface(
+    timing: Mapping[str, dict[str, Any]],
+    named: Mapping[str, tuple[str, ...]],
+    found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
+    nodes: Mapping[str, dict[str, Any]],
+    who: str,
+) -> dict[str, dict[str, Any]]:
+    """The record of each quantity of ``timing``, held against what the run's interface states.
+
+    ``named`` gives the graph names each was taken from, ``who`` what states them. A record
+    holds those names, their nodes and writers, the value, the interface value it was held
+    against (name, node, value) or the flag that the interface states nothing.
 
     The scored sensor delay may not be smaller than ``1/output_data_rate`` as an interface node
     (not written by control) states it, the scored command limit not larger than the interface's
@@ -909,26 +1007,17 @@ def _timing(
     interface nodes are listed in the record under ``other_interface_times``, for information.
     Where the interface states nothing, the answer is still exported, with the no-statement flag.
 
-    Known difference: the named structures of version 2 read ``sensor_delay``, ``compute_delay``
-    and ``command_limit`` by name from any node, unchecked against the interface; version 2 keeps
-    its bytes and behaviour, so this floor is not applied there.
+    Known difference: a named structure exported in version 2 is not held to the interface, since
+    version 2 keeps its bytes and behaviour. In version 4 it is held here as a law is; its form has
+    no field for the flags, so they are in the export's record alone.
 
     Raises:
         law_module.LawRefused: ``delay_or_limit_not_stated_by_the_interface`` or
             ``period_is_not_the_interface_s``.
     """
-    sources = {
-        "period": (file.period, "the period", "s"),
-        "sensor_delay": (file.sensor_delay, "the sensor delay", "s"),
-        "compute_delay": (file.compute_delay, "the compute delay", "s"),
-        "command_limit": (file.command_limit, "the command limit", "1"),
-    }
-    timing = {
-        key: _quantity(source, found, what, unit) for key, (source, what, unit) in sources.items()
-    }
     report: dict[str, dict[str, Any]] = {}
-    for key, (source, what, _unit) in sources.items():
-        names = source.names()
+    for key in timing:
+        names = named[key]
         ids = tuple(sorted({i for n in names for i in found[n][2]}))
         value = timing[key]["value"]
         held: dict[str, Any] | None = None
@@ -988,7 +1077,7 @@ def _timing(
                         )
                         break
         if refusal:
-            msg = f"{what} {refusal}; a law file may not make it kinder than the run's interface"
+            msg = f"{_said(key)} {refusal}; {who} may not make it kinder than the run's interface"
             raise law_module.LawRefused(code, msg)
         report[key] = {
             "names": list(names),
@@ -1000,7 +1089,7 @@ def _timing(
             "no_interface_statement": held is None,
             **extra,
         }
-    return timing, report
+    return report
 
 
 @dataclass(frozen=True)
@@ -1094,8 +1183,8 @@ def _json_bytes(body: dict[str, Any]) -> bytes:
 
 def _record_bytes(export: Export, out: Path) -> bytes:
     """The record written beside an exported answer: what the export found, and the digest."""
-    # A record of an answer written from a named structure has no law fields: its bytes are what
-    # they always were.
+    # A record of an answer written from a named structure has no law fields, but for the timing
+    # held to the interface in version 4: in version 2 its bytes are what they always were.
     law_fields = {
         "law_reason",
         "law_detail",
@@ -1112,6 +1201,8 @@ def _record_bytes(export: Export, out: Path) -> bytes:
         "law_unpinned_lines",
     }
     left = set() if export.structure == LAW_STRUCTURE else law_fields
+    if export.law_timing:
+        left = left - {"law_timing"}
     found = export.model_dump(mode="json", exclude={"sha256", "missing", *left})
     return _json_bytes(
         {

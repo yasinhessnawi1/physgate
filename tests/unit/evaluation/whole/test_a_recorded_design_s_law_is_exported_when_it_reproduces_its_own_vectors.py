@@ -1026,3 +1026,20 @@ def test_a_stated_delay_below_the_interface_s_is_still_the_harness_s_own_refusal
     assert record.status == "law_unverified"
     assert record.law_reason == "delay_or_limit_not_stated_by_the_interface"
     _nothing_written(out)
+
+
+@pytest.mark.parametrize("interface", [None, {"interface.imu": {"output_data_rate": (120, "Hz")}}])
+def test_a_held_delay_just_below_one_sample_as_written_is_refused_and_never_rounded_up(
+    tmp_path: Path, interface: dict[str, Values] | None
+) -> None:
+    """The graph's own number is copied or refused: a raw answer with it is refused as well."""
+    held = {
+        **COEFFICIENTS,
+        "output_data_rate": (120, "Hz"),
+        "sensor_age": (0.008333333333333333, "s"),
+    }
+    law = _bytes({**_file(), "sensor_delay": {"quantity": "sensor_age"}})
+    record, out, _, _ = _export(tmp_path, law, coefficients=held, interface=interface)
+    assert record.status == "law_unverified"
+    assert record.law_reason == "sensor_delay_below_one_sample"
+    _nothing_written(out)
