@@ -25,6 +25,7 @@ from exposure_fixtures import (
     StandInStore,
     api,
     config,
+    harness_run,
     record_check,
     refusal,
     stand_in_store,
@@ -34,6 +35,7 @@ from exposure_fixtures import (
 from physgate.cli import main
 from physgate.evaluation.tiers.store import leftovers, role_root, version_dir
 from physgate.evaluation.tiers.task import id_digest
+from physgate.orchestrator.run_config import RunConfig
 
 CHECKS = "physgate.evaluation.tiers.checks"
 
@@ -185,6 +187,118 @@ def test_a_measured_run_on_a_version_with_no_check_record_is_refused(
     runs = with_run_root(unchecked, tmp_path / "runs")
     said = refusal(config(unchecked.tasks["visible"][0], unchecked), runs / "r1")
     assert said is not None and "(held_out_unchecked)" in said, "an unchecked version was measured"
+
+
+def test_a_measured_decompose_started_by_hand_asks_before_it_writes_or_calls_anything(
+    tmp_path: Path,
+    unchecked: StandInStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from physgate.orchestrator import cli
+
+    runs = with_run_root(unchecked, tmp_path / "runs")
+    run = config(unchecked.tasks["visible"][0], unchecked)
+    monkeypatch.setattr(cli, "_config", lambda *_a, **_k: run)
+    monkeypatch.setattr(cli, "call", lambda *_a, **_k: pytest.fail("it made its model call"))
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "not-a-token")
+    params, brief = tmp_path / "params.json", tmp_path / "brief.md"
+    params.write_text(json.dumps({"auth": run.auth}))
+    brief.write_text("a brief\n")
+    asked = ["decompose", str(brief), "--seed", "1", "--run-id", "r1", "--params", str(params)]
+    asked += ["--target", str(tmp_path / "target"), "--run-dir", str(runs / "r1")]
+    code = main([*asked, "--review-root", str(runs / "r1" / "review")])
+    said = "".join(capsys.readouterr())
+    assert code == 2
+    assert "(held_out_unchecked)" in said and "so the check is made first" in said, said
+    assert not (runs / "r1").exists(), "the refused run left a directory"
+    results = api("physgate.evaluation.tiers.exposure.results_refusal")
+    assert results(unchecked.store, "control", unchecked.version) is None
+
+
+def _of_a_kind(made: StandInStore, kind: str) -> RunConfig:
+    """A run on the version's first visible task: reportable, an ablation's, or neither."""
+    changes = {
+        "reportable": {},
+        "ablation": {"reportable": False, "ablation": True},
+        "unmeasured": {"reportable": False},
+    }[kind]
+    return config(made.tasks["visible"][0], made, **changes)
+
+
+@pytest.mark.parametrize("kind", ["reportable", "ablation"])
+def test_a_new_measured_run_is_refused_before_it_leaves_the_version_no_check(
+    tmp_path: Path, unchecked: StandInStore, kind: str
+) -> None:
+    runs = with_run_root(unchecked, tmp_path / "runs")
+    run = _of_a_kind(unchecked, kind)
+    said = refusal(run, runs / "r1")
+    assert said is not None and "(held_out_unchecked)" in said
+    assert "so the check is made first" in said, said
+    results = api("physgate.evaluation.tiers.exposure.results_refusal")
+    assert results(unchecked.store, "control", unchecked.version) is None
+    record_check(unchecked.store, unchecked.version, ())
+    assert refusal(run, runs / "r1") is None, "a checked version's run was refused"
+
+
+@pytest.mark.parametrize("why", ["a run", "a measurement"])
+def test_a_new_measured_run_is_not_told_to_make_a_check_that_is_refused(
+    tmp_path: Path, unchecked: StandInStore, why: str
+) -> None:
+    runs = with_run_root(unchecked, tmp_path / "runs")
+    if why == "a run":
+        harness_run(runs, unchecked.tasks["visible"][1], unchecked)
+    else:
+        count = api("physgate.evaluation.tiers.exposure.record_measurement")
+        count(unchecked.store, "control", unchecked.version, measured="experiment", key="a" * 64)
+    said = refusal(_of_a_kind(unchecked, "reportable"), runs / "r1")
+    assert said is not None and "(held_out_unchecked)" in said
+    late = api("physgate.evaluation.tiers.exposure.results_refusal")(
+        unchecked.store, "control", unchecked.version
+    )
+    assert f"and as the store reads now none may be made ({late[0]}): {late[1]}" in said, said
+    assert "is made first" not in said, "it asks for a check that is refused"
+
+
+def test_where_no_look_can_tell_whether_a_check_may_be_made_the_run_is_refused_as_unchecked(
+    tmp_path: Path, unchecked: StandInStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from physgate.evaluation.tiers import exposure
+
+    runs = with_run_root(unchecked, tmp_path / "runs")
+
+    def unreadable(*_args: object) -> None:
+        raise exposure.ExposureError("a run cannot be read", refused_because="register_unreadable")
+
+    monkeypatch.setattr(exposure, "results_refusal", unreadable)
+    said = refusal(_of_a_kind(unchecked, "reportable"), runs / "r1")
+    assert said is not None and "(held_out_unchecked)" in said, said
+    assert "cannot be told: a run cannot be read" in said
+    assert "is made first" not in said
+
+
+def test_a_run_that_goes_on_and_one_that_is_not_measured_are_answered_as_before(
+    tmp_path: Path, unchecked: StandInStore
+) -> None:
+    runs = with_run_root(unchecked, tmp_path / "runs")
+    assert refusal(_of_a_kind(unchecked, "unmeasured"), runs / "r1") is None
+    run_dir = harness_run(runs, unchecked.tasks["visible"][0], unchecked)
+    said = refusal(_of_a_kind(unchecked, "reportable"), run_dir, new_run=False)
+    assert said == (
+        f"the version {unchecked.version[:8]} the run is on has no record of its blind check: a "
+        "held-out tier nobody checked is not scored, so no run on it is measured "
+        "(held_out_unchecked)"
+    )
+
+
+@pytest.mark.parametrize("checked", [True, False])
+def test_a_practice_version_is_held_to_its_check_record_as_before(
+    tmp_path: Path, checked: bool
+) -> None:
+    practice = stand_in_store(tmp_path / "p", checked=checked, practice=True)
+    runs = with_run_root(practice, tmp_path / "runs")
+    said = refusal(_of_a_kind(practice, "reportable"), runs / "r1")
+    assert (said is None) is checked, said
 
 
 def test_a_measured_run_on_a_version_whose_record_was_changed_is_refused(

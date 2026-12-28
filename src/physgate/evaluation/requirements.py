@@ -248,7 +248,7 @@ def a_measured_run_is_on_a_known_unexposed_version(facts: RunFacts) -> str | Non
     """
     if measured(facts.config) is None or not facts.config.held_out:
         return None
-    refusal = version_refusal(facts.config, facts.run_dir)
+    refusal = version_refusal(facts.config, facts.run_dir, new_run=facts.new_run)
     if refusal is None:
         return None
     reason, words = refusal

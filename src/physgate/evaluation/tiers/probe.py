@@ -328,9 +328,9 @@ def probe_version(
     from physgate.evaluation.tiers.exposure import (
         _refuse_inside_a_session,
         exposed_versions,
+        no_check_any_more,
         record_measurement,
         register_lines,
-        results_refusal,
         versions,
     )
 
@@ -360,12 +360,12 @@ def probe_version(
     if checked is None:
         # A version that already has a run or a measurement can be given no check any more, so
         # the words do not send anyone to make one.
-        late = results_refusal(store, role, version)  # type: ignore[arg-type]
+        late = no_check_any_more(store, role, version)  # type: ignore[arg-type]
         msg = f"the version {version[:8]} has no record of its blind check; " + (
             "a probe is a measurement, and no check may be made after one, so the check is made "
             "first"
             if late is None
-            else f"and as the store reads now none may be made ({late[0]}): {late[1]}"
+            else f"and {late}"
         )
         raise _refuse("held_out_unchecked", msg)
     tier = version_dir(store, role, version) / PROBED_TIER  # type: ignore[arg-type]
