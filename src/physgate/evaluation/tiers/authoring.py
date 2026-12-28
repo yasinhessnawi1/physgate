@@ -271,11 +271,19 @@ def author_brief(role: Role, *, count: int = len(TIERS) * PER_TIER, id_prefix: s
 
 
 def sha256sums(root: Path) -> str:
-    """One ``<digest>  <path>`` line per file under ``root``, sorted by path."""
-    lines = [
-        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root).as_posix()}"
-        for p in sorted(root.rglob("*"))
+    """One ``<digest>  <path>`` line per file under ``root``, sorted by the path as plain text.
+
+    The order of the reader that holds a tier to its list (:func:`.heldout.tier_digest`). Sorted
+    as paths instead, part by part, ``x/task.json`` comes before ``x-y/task.json``; as text it
+    comes after, and a tier with both would be refused as changed.
+    """
+    files = {
+        p.relative_to(root).as_posix(): p
+        for p in root.rglob("*")
         if p.is_file() and p.name not in (SUMS_NAME, CANARIES_NAME)
+    }
+    lines = [
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {path}" for path, p in sorted(files.items())
     ]
     return "\n".join(lines) + "\n"
 
