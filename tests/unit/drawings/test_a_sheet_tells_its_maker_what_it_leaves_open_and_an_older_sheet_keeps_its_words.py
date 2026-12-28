@@ -124,7 +124,7 @@ def test_the_depth_is_measured_along_the_datum_s_own_direction() -> None:
 
 
 def test_a_computed_tolerance_names_the_screw_s_diameter_it_was_taken_with() -> None:
-    # A 4.2 mm hole with no screw declared: the value is the M3.5 thread's, which only its
+    # A 4.2 mm hole with an M3.5 screw declared, or one version 2 took that thread for: only its
     # diameter on the sheet tells a person with an M4 screw in hand.
     record, projection = _held("offset_plate")
     screw = next(i for i, hole in enumerate(record.holes) if hole.tag == "screw_clearance")
@@ -278,16 +278,16 @@ def test_a_record_of_a_version_whose_words_are_not_known_here_does_not_pass(
     path, svg = folder / "plate.drawing.json", folder / "plate.svg"
     told = json.loads(path.read_text(encoding="utf-8"))
     was = told["title_block"]["generator"]
-    data = svg.read_text(encoding="utf-8").replace(was, "physgate drawing 3").encode("utf-8")
+    data = svg.read_text(encoding="utf-8").replace(was, "physgate drawing 4").encode("utf-8")
     svg.write_bytes(data)
-    told["generator"]["version"] = "3"
-    told["title_block"]["generator"] = "physgate drawing 3"
+    told["generator"]["version"] = "4"
+    told["title_block"]["generator"] = "physgate drawing 4"
     told["files"]["svg"]["sha256"] = hashlib.sha256(data).hexdigest()
     path.write_text(json.dumps(told), encoding="utf-8")
     findings = check_drawing(path, folder / "plate.result.json")
     assert exit_status(findings) == EXIT_FAILS
     [file] = [f for f in findings if f.verdict != "passes"]
-    assert "version 3 of the generator" in file.message
+    assert "version 4 of the generator" in file.message
 
 
 @pytest.mark.parametrize("part", FOLDERS)

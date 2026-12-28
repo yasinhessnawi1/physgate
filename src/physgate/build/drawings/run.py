@@ -51,6 +51,7 @@ import re
 import secrets
 import shutil
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -96,6 +97,7 @@ from physgate.build.drawings.stale import (
     write_new,
 )
 from physgate.build.drawings.stale import Superseded as Kept
+from physgate.build.manual.netlist import NET, NET_NAME, OF_MODULE, exported, to_name
 
 #: What ARCH-110 asks of a drawing beside its views, and the module of this package that makes
 #: each. A module that is not in this version is said so on every drawing made without it.
@@ -109,7 +111,6 @@ Change = Literal["made", "made again", "unchanged", "not drawn"]
 _FRESH = re.compile(r"\.[a-z0-9][a-z0-9_-]{0,63}\.new-[0-9a-f]{16}")
 #: The most a netlist or a close-out copied into a bundle may hold.
 MAX_INPUT_BYTES = 8 << 20
-_NET = ".net"
 
 
 # --- whether the run is being driven ----------------------------------------------------------
@@ -434,6 +435,18 @@ class Bundle:
     missing: tuple[str, ...]
     #: What is said of the bundle that is no lack: the manual is assembled from it as it is.
     notes: tuple[str, ...] = ()
+    #: Each netlist that is not in the folder by its own name: the name it has there, and whose
+    #: file it is.
+    renamed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Netlist:
+    """One netlist among a merged module's exports: where it lies, its module and its own name."""
+
+    source: Path
+    module: str
+    own: str
 
 
 def _copy(source: Path, target: Path, what: str, limit: int = MAX_INPUT_BYTES) -> None:
@@ -507,38 +520,117 @@ def _ignores_case(out: Path) -> bool:
     return True
 
 
-def _netlists(run_dir: Path, modules: tuple[str, ...], out: Path) -> dict[str, Path]:
-    """Each netlist among the merged modules' exports, by its name; nothing is written yet.
+def _netlists(run_dir: Path, modules: tuple[str, ...], out: Path) -> dict[str, Netlist]:
+    """Each netlist among the merged modules' exports, by its name in the folder. Only reads.
+
+    A netlist keeps its own name, unless another has the same one, or one the disk ``out`` goes to
+    reads as the same: each of those is named for its module, :data:`OF_MODULE` and its own name.
 
     Raises:
-        RunError: two netlists have one name, or names the disk ``out`` goes to reads as one,
-            and the folder holds one of a name.
+        RunError: two netlists have one name with their modules' names in front too, or such a
+            name is not one the manual reads, and the folder holds one of a name.
     """
     integration = run_dir.joinpath(*stale.INTEGRATION)
     one_case = _ignores_case(out)
-    found: dict[str, Path] = {}
-    holder: dict[str, tuple[str, str]] = {}
+
+    def key(name: str) -> str:
+        return name.casefold() if one_case else name
+
+    held: list[Netlist] = []
     for module in modules:
         exports = integration.joinpath(*module.split("/")) / stale.EXPORTS
         if exports.is_symlink() or not exports.is_dir():
             continue
-        for name in sorted(e.name for e in os.scandir(exports) if e.name.endswith(_NET)):
-            key = name.casefold() if one_case else name
-            if key in holder:
-                other, there = holder[key]
-                why = (
-                    f"two modules of the run export a netlist named {name}: {there} and {module}"
-                    if other == name
-                    else "two netlists of the run have names that differ only in letter case, and "
-                    f"the disk reads them as one: {other} of {there} and {name} of {module}"
-                )
-                msg = f"{why}; the folder holds one of a name, and nothing was laid out"
-                raise RunError(msg)
-            found[name], holder[key] = exports / name, (name, module)
+        names = sorted(e.name for e in os.scandir(exports) if e.name.endswith(NET))
+        held += [Netlist(exports / name, module, name) for name in names]
+    alike = Counter(key(one.own) for one in held)
+    found: dict[str, Netlist] = {}
+    taken: dict[str, Netlist] = {}
+    for one in held:
+        clashes = alike[key(one.own)] > 1
+        name = f"{one.module.rpartition('/')[2]}{OF_MODULE}{one.own}" if clashes else one.own
+        plain = one.own != NET and NET_NAME.fullmatch(name.removesuffix(NET)) is not None
+        if clashes and not plain:
+            other = next(o for o in held if o is not one and key(o.own) == key(one.own))
+            msg = (
+                f"{_alike(other, one)}; with its module's name in front one would be {name!r}, "
+                "which is no name the manual reads, and nothing was laid out"
+            )
+            raise RunError(msg)
+        if key(name) in taken:
+            msg = (
+                f"{_alike(taken[key(name)], one)}; the folder holds one of a name, with the "
+                f"modules' names in front too ({name}), and nothing was laid out"
+            )
+            raise RunError(msg)
+        found[name] = taken[key(name)] = one
     return found
 
 
-def _without_wiring(log: stale.Log, netlists: dict[str, Path]) -> list[str]:
+def _alike(one: Netlist, other: Netlist) -> str:
+    """How the names of two netlists of the run clash, in words."""
+    if one.own == other.own:
+        return (
+            f"two modules of the run export a netlist named {one.own}: {one.module} and "
+            f"{other.module}"
+        )
+    if one.own.casefold() == other.own.casefold():
+        return (
+            "two netlists of the run have names that differ only in letter case, and the disk "
+            f"reads them as one: {one.own} of {one.module} and {other.own} of {other.module}"
+        )
+    return (
+        "two netlists of the run would have one name in the folder, since another module exports "
+        f"one of the same name too: {one.own} of {one.module} and {other.own} of {other.module}"
+    )
+
+
+def _renamed(netlists: dict[str, Netlist]) -> dict[str, list[str]]:
+    """The names given in place of each clashing one, by that one with its case left out."""
+    given: dict[str, list[str]] = {}
+    for name, one in netlists.items():
+        if name != one.own:
+            own = one.own.removesuffix(NET).casefold()
+            given.setdefault(own, []).append(name.removesuffix(NET))
+    return given
+
+
+def _names_a_clash(closeout: Path, netlists: dict[str, Netlist]) -> list[str]:
+    """What of a close-out's netlists is a name more than one module exports, and the names to use.
+
+    A close-out that cannot be read as one is left to the manual, which refuses it.
+    """
+    try:
+        told = json.loads(closeout.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return []
+    named = told.get("netlists") if isinstance(told, dict) else None
+    given = _renamed(netlists)
+    return [
+        f"closeouts/{closeout.name}: names the netlist {one}, which more than one module exports: "
+        + to_name(given[one.casefold()])
+        for one in (named if isinstance(named, list) else [])
+        if isinstance(one, str) and f"{one}{NET}" not in netlists and one.casefold() in given
+    ]
+
+
+def _misread(netlists: dict[str, Netlist], directories: tuple[str, ...]) -> list[str]:
+    """Each netlist the manual would say is another module's, read as the manual reads it.
+
+    The manual has only the names in the folder and the plan's directories, so a netlist whose
+    own name looks like one with a module's name in front may be taken for that module's.
+    """
+    return [
+        f"wiring/{name} is the netlist {one.own.removesuffix(NET)} of the module {one.module}, "
+        f"and by its name the manual will say it is the netlist {read.own} of the module "
+        f"{' or '.join(read.modules)}"
+        for name, one in netlists.items()
+        if (read := exported(list(netlists), directories).get(name.removesuffix(NET))) is not None
+        and (read.own != one.own.removesuffix(NET) or one.module not in read.modules)
+    ]
+
+
+def _without_wiring(log: stale.Log, netlists: dict[str, Netlist]) -> list[str]:
     """What of the plan's components and their wiring the manual would refuse the folder for."""
     if log.components is None:
         return [
@@ -566,7 +658,8 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
     """Lay out, in the new folder ``out``, what an assembly manual is assembled from.
 
     From the run, read only: its event log, each current drawing's record, SVG and release
-    file, and every netlist among its merged modules' exports. From the person: the price
+    file, and every netlist among its merged modules' exports (one whose name is not its alone
+    with its module's name in front, and said to be: :func:`_netlists`). From the person: the price
     sheet, the quantities and, where there is one, a folder of close-outs, each copied as
     given. What the manual needs and nothing here provides is named, never made up. No step of
     a run writes a close-out and the manual is assembled without them, so a bundle with none
@@ -588,9 +681,12 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
     drawn, left = _bundle_drawings(run_dir, drawings, out)
     written += drawn
     missing += left
-    for name, source in netlists.items():
-        _copy(source, out / "wiring" / name, "a netlist")
+    renamed: list[str] = []
+    for name, one in netlists.items():
+        _copy(one.source, out / "wiring" / name, "a netlist")
         written.append(f"wiring/{name}")
+        if name != one.own:
+            renamed.append(f"wiring/{name}: {stale.EXPORTS}/{one.own} of the module {one.module}")
     missing += _without_wiring(held.log, netlists)
     for given, name, why in (
         (sheet, "price_sheet.json", "name the price sheet with --sheet"),
@@ -601,7 +697,7 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
             written.append(name)
         elif why is not None:
             missing.append(f"{name}: {why}")
-    notes: list[str] = []
+    notes = _misread(netlists, held.log.directories)
     if closeouts is None:
         notes.append(NO_CLOSEOUTS)
     elif closeouts.is_symlink() or not closeouts.is_dir():
@@ -611,7 +707,8 @@ def bundle(  # noqa: PLR0913 - each is one named input of the folder
         for name in sorted(e.name for e in os.scandir(closeouts) if e.name.endswith(".json")):
             _copy(closeouts / name, out / "closeouts" / name, "a close-out")
             written.append(f"closeouts/{name}")
-    return Bundle(tuple(written), tuple(missing), tuple(notes))
+            missing += _names_a_clash(out / "closeouts" / name, netlists)
+    return Bundle(tuple(written), tuple(missing), tuple(notes), tuple(renamed))
 
 
 # --- the commands -----------------------------------------------------------------------------
@@ -643,7 +740,12 @@ BUNDLE_DESCRIPTION = (
     "Lay out, in a new folder, what an assembly manual is assembled from: the run's event log, "
     "each current drawing's record, SVG and release file, and every netlist among the run's "
     "merged modules' exports; and, as a person gives them, the price sheet, the quantities and "
-    "the folder of close-outs if there is one. Only reads the run. A stale or unreadable drawing "
+    "the folder of close-outs if there is one. Only reads the run. A netlist whose name another "
+    "module's has too (or one that differs only in letter case, on a disk that reads the two as "
+    f"one) is written as its module's name, {OF_MODULE} and its own name, and the output says "
+    "whose file it is; a close-out names it by that name, where that is one a close-out can give. "
+    "The manual reads a netlist's module from these names alone, and the output says where it "
+    "would take one for another module's. A stale or unreadable drawing "
     "is left out and said, and so is each part with no drawing, a plan that lists no components, "
     "and wiring no module exports for a plan with an electrical one. No step of a run writes a "
     "close-out, and the manual is assembled without them: with no --closeouts the folder is "
@@ -766,6 +868,8 @@ def _bundle_main(argv: list[str]) -> int:
     print(f"physgate drawing run bundle: laid out in {args.out}")
     for name in made.written:
         print(f"  {name}")
+    for name in made.renamed:
+        print(f"renamed: {name}")
     for name in made.missing:
         print(f"missing: {name}")
     for note in made.notes:

@@ -51,9 +51,11 @@ from pydantic import (
     model_validator,
 )
 
-from physgate.build.drawings.position import Fastener, Given, given_for
+from physgate.build.drawings.position import Fastener, Given, given_for, left_open
 from physgate.build.drawings.position import recorded as tolerance_recorded
 from physgate.build.drawings.record import (
+    GENERATOR_VERSION_UNDECLARED,
+    GENERATOR_VERSION_V2,
     MAX_RECORD_BYTES,
     Datum,
     Hole,
@@ -646,6 +648,18 @@ def fill_holes(
         )
     named = recorded_fit_table(loaded) if any(h.fit is not None for h in filled) else None
     return tuple(filled), named
+
+
+def generator_version(declared: PartFits) -> str:
+    """The version of the generator a drawing with this declaration is made by.
+
+    :data:`GENERATOR_VERSION_UNDECLARED` where a hole is one that versions 1 and 2 guessed a
+    seldom used screw for (:func:`.position.left_open`), else :data:`GENERATOR_VERSION_V2`: a
+    drawing with no such hole is the one version 2 makes, so it keeps its bytes and its release.
+    """
+    if any(left_open(hole.tag, hole.diameter, hole.fastener) for hole in declared.holes):
+        return GENERATOR_VERSION_UNDECLARED
+    return GENERATOR_VERSION_V2
 
 
 def recorded_fit(fit: Fit) -> RecordedFit:

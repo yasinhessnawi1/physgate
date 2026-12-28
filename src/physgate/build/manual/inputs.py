@@ -26,8 +26,11 @@ Every input the manual needs and does not find is named and refused, never left 
 document: a drawing or a netlist a close-out names and the folder does not hold, a drawing's
 folder with no record, an SVG that is not the one its drawing's record names, a design with an
 electrical component and no netlist. So is a close-out of a component the plan does not list,
-and a name among the drawings or the wiring that is no part's or no netlist's. A file that is a
-link is refused.
+and a name among the drawings or the wiring that is no part's or no netlist's. Where two modules
+of the run export a netlist of one name, the folder holds each with its module's name in front
+(:data:`.netlist.OF_MODULE`): the manual says whose it is, and a close-out that gives the name
+they share is refused, since it does not say which of them it means. A file that is a link is
+refused.
 
 **Whether a drawing is released** is the approval queue's to say, of the run named where the
 manual is assembled, for exactly the record's bytes read here (:mod:`.release_state`). The
@@ -57,7 +60,16 @@ from physgate.build.bom.sheet import Header, Quantities, Sheet
 from physgate.build.drawings.record import RecordError, load_drawing
 from physgate.build.manual.closeout import MAX_CLOSEOUT_BYTES, CloseOut, parse_closeout
 from physgate.build.manual.errors import ManualError, first_problem
-from physgate.build.manual.netlist import MAX_NETLIST_BYTES, Net, parse_netlist
+from physgate.build.manual.netlist import (
+    MAX_NETLIST_BYTES,
+    NET,
+    NET_NAME,
+    Exported,
+    Net,
+    exported,
+    parse_netlist,
+    to_name,
+)
 from physgate.build.manual.order import Order, order_of
 from physgate.build.manual.record import Input, Role, input_of
 from physgate.build.manual.release_state import Queue, Release, Standing, release_of
@@ -80,13 +92,9 @@ MAX_INPUT_BYTES = 256 << 20
 #: The most a drawing's record, its SVG or its release may hold.
 MAX_DRAWING_BYTES = 8 << 20
 MAX_SHEET_BYTES = 8 << 20
-_NET = ".net"
 #: A part's name, as a close-out and a drawing's record spell one: what an entry among the
 #: drawings is held to where no close-out names it.
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-#: A netlist's name where no close-out names it: any one file name the record of inputs can
-#: hold, since a module's export is named by its own tool and not by a close-out.
-_NET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 @dataclass(frozen=True)
@@ -114,6 +122,8 @@ class Netlist:
     file: str
     sha256: str
     nets: tuple[Net, ...]
+    #: Whose export it is, where the folder holds it with its module's name in front.
+    exported: Exported | None = None
 
 
 @dataclass(frozen=True)
@@ -185,7 +195,10 @@ class _Reader:
         return sorted(one.name for one in path.iterdir())
 
 
-def _run(reader: _Reader) -> tuple[str, tuple[Component, ...], dict[str, str], tuple[Line, ...]]:
+def _run(
+    reader: _Reader,
+) -> tuple[str, tuple[Component, ...], dict[str, str], tuple[Line, ...], tuple[str, ...]]:
+    """The run's id, components, choices and lines, and the module directories of its plan."""
     raw = reader.needed(EVENTS, "event log", MAX_INPUT_BYTES)
     if raw and not raw.endswith(b"\n"):
         msg = f"the event log's last line is cut mid-write: {EVENTS} is not a whole record"
@@ -204,10 +217,11 @@ def _run(reader: _Reader) -> tuple[str, tuple[Component, ...], dict[str, str], t
             raise ManualError(msg)
         choices: dict[str, str] = {node: held.choice for node, held in parts_choices(state).items()}
         lines = lines_of(state)
+        directories = tuple(dict.fromkeys(s.plan.module_dir for s in state.subtasks.values()))
     except OrchestratorError as exc:
         msg = f"the event log cannot be read as a run: {exc}"
         raise ManualError(msg) from None
-    return log[0].run_id, state.components, choices, lines
+    return log[0].run_id, state.components, choices, lines, directories
 
 
 def _bom(
@@ -363,8 +377,23 @@ def _drawings(
     return (*named, *(_drawing(reader, part, None, queue) for part in unnamed))
 
 
-def _netlist(reader: _Reader, name: str, component: str | None) -> Netlist:
-    file = f"{WIRING}/{name}{_NET}"
+def _refuse_a_shared_name(
+    closeouts: tuple[CloseOut, ...], held: list[str], modules: dict[str, Exported]
+) -> None:
+    """Refuse a close-out that names a netlist by the name two modules' netlists share."""
+    for closeout in closeouts:
+        for name in closeout.netlists:
+            alike = [n for n, one in modules.items() if one.own.casefold() == name.casefold()]
+            if alike and f"{name}{NET}" not in held:
+                msg = (
+                    f"the close-out of {closeout.component} names the netlist {name}, which more "
+                    f"than one module exports: {to_name(sorted(alike))}"
+                )
+                raise ManualError(msg)
+
+
+def _netlist(reader: _Reader, name: str, component: str | None, of: Exported | None) -> Netlist:
+    file = f"{WIRING}/{name}{NET}"
     data = reader.needed(file, "netlist", MAX_NETLIST_BYTES)
     return Netlist(
         name=name,
@@ -372,6 +401,7 @@ def _netlist(reader: _Reader, name: str, component: str | None) -> Netlist:
         file=file,
         sha256=input_of(data, file, "netlist").sha256,
         nets=parse_netlist(data, file),
+        exported=of,
     )
 
 
@@ -379,20 +409,24 @@ def _netlists(
     reader: _Reader,
     closeouts: tuple[CloseOut, ...],
     components: tuple[Component, ...],
+    directories: tuple[str, ...],
     *,
     all_closed_out: bool,
 ) -> tuple[Netlist, ...]:
     owner = _named_once(closeouts, "netlists")
+    held = reader.entries(WIRING)
+    modules = exported(held, directories)
+    _refuse_a_shared_name(closeouts, held, modules)
     unnamed = _unnamed(
-        reader.entries(WIRING),
-        {f"{name}{_NET}" for name in owner},
+        held,
+        {f"{name}{NET}" for name in owner},
         all_closed_out=all_closed_out,
         refusal=f"{WIRING} holds what no close-out names as a netlist",
     )
     odd = [
         one
         for one in unnamed
-        if not one.endswith(_NET) or _NET_NAME.fullmatch(one.removesuffix(_NET)) is None
+        if not one.endswith(NET) or NET_NAME.fullmatch(one.removesuffix(NET)) is None
     ]
     if odd:
         msg = f"{WIRING} holds what is no netlist by its name: {', '.join(odd)}"
@@ -405,11 +439,12 @@ def _netlists(
         )
         raise ManualError(msg)
     named = [
-        _netlist(reader, name, closeout.component)
+        _netlist(reader, name, closeout.component, modules.get(name))
         for closeout in closeouts
         for name in sorted(closeout.netlists)
     ]
-    return (*named, *(_netlist(reader, one.removesuffix(_NET), None) for one in unnamed))
+    rest = [one.removesuffix(NET) for one in unnamed]
+    return (*named, *(_netlist(reader, name, None, modules.get(name)) for name in rest))
 
 
 def read_inputs(folder: Path, *, queue: Queue | None = None) -> Inputs:
@@ -426,7 +461,7 @@ def read_inputs(folder: Path, *, queue: Queue | None = None) -> Inputs:
         msg = "the folder to assemble from is not a folder"
         raise ManualError(msg)
     reader = _Reader(folder)
-    run_id, components, choices, lines = _run(reader)
+    run_id, components, choices, lines, directories = _run(reader)
     if queue is not None and queue.run_id != run_id:
         msg = (
             f"the run named is {queue.run_id} and the folder's records are of run {run_id}: "
@@ -438,7 +473,7 @@ def read_inputs(folder: Path, *, queue: Queue | None = None) -> Inputs:
     closed_out = {one.component for one in closeouts}
     without = tuple(one.node for one in components if one.node not in closed_out)
     drawings = _drawings(reader, closeouts, queue, all_closed_out=not without)
-    netlists = _netlists(reader, closeouts, components, all_closed_out=not without)
+    netlists = _netlists(reader, closeouts, components, directories, all_closed_out=not without)
     return Inputs(
         run_id=run_id,
         components=components,

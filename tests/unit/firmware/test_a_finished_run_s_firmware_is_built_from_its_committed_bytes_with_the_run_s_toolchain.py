@@ -7,7 +7,8 @@ Held:
 
 - only a module the log plans for the firmware role and merges is built, from the bytes git holds
   at its merge commit, given to the build alone in a folder of the call's own; a module that
-  lies otherwise in the merged work, or that commits a link, is not built, and says so;
+  lies otherwise in the merged work, or that commits a link, is not built, and says so; a
+  ``.gitignore`` and a ``.gitkeep`` are left out of the build, and the record names each;
 - the ELF, the HEX and the record are written into the run's ``firmware`` folder and nowhere
   else, the same bytes every time; the record says whether the ELF is the simulated image, and
   a rebuilt ELF that is not is still written, said to differ;
@@ -40,6 +41,7 @@ from firmware_helpers import (
     Run,
     StandIn,
     finished_run,
+    git,
     tool_root,
     tree_of,
 )
@@ -208,11 +210,28 @@ def test_a_module_that_commits_a_link_is_not_built(made: Run, found: Found) -> N
     assert "as a link or a submodule" in (line.reason or "")
 
 
-@pytest.mark.parametrize("name", [".gitignore", "src/my file.h", "src/two\nlines.h"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "src/my file.h",
+        "src/two\nlines.h",
+        ".gitattributes",
+        ".gitignore.bak",
+        ".gitignores",
+        ".GITIGNORE",
+        ".gitkeep\n",
+        "x.gitkeep ",
+        ".gitignore/main.h",
+        "src/.gitkeep/.gitkeep",
+        ".hidden/.gitignore",
+    ],
+)
 def test_a_module_that_commits_a_name_that_is_not_plain_is_refused_by_that_name(
     made: Run, found: Found, name: str
 ) -> None:
-    (made.module / name).write_bytes(b".pio\n")
+    place = made.module / name
+    place.parent.mkdir(exist_ok=True)
+    place.write_bytes(b".pio\n")
     made.commit_all("a name merged")
     made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": made.commit})
     runner = StandIn()
@@ -220,6 +239,242 @@ def test_a_module_that_commits_a_name_that_is_not_plain_is_refused_by_that_name(
     assert (line.change, runner.calls) == ("not built", [])
     assert f"the module commits {name!r}, whose name is not plain" in (line.reason or "")
     assert "\n" not in (line.reason or "")
+
+
+def _merges(made: Run, files: Mapping[str, bytes]) -> None:
+    """Commit ``files`` into the module and merge it again."""
+    for inside, data in files.items():
+        path = made.module.joinpath(*inside.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    made.commit_all("files merged")
+    made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": made.commit})
+
+
+#: What the module commits for git alone, in its own folder and in one that holds nothing else.
+FOR_GIT = {".gitignore": b".pio\n", "include/.gitkeep": b"", "src/.gitignore": b"*.o\n"}
+
+
+def test_a_gitignore_and_a_gitkeep_are_left_out_of_the_build_and_the_record_says_so(
+    made: Run, found: Found
+) -> None:
+    _merges(made, FOR_GIT)
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, line.reason) == ("built", None)
+    assert line.left_out == tuple(sorted(FOR_GIT))
+    assert runner.calls[0][1] == FILES
+    told = _record(made)
+    assert {one.file for one in told.sources} == set(FILES)
+    assert {one.file: (one.size.value, one.sha256) for one in told.left_out} == {
+        place: (len(data), record.sha256_of(data)) for place, data in FOR_GIT.items()
+    }
+
+
+def test_the_folder_a_gitkeep_holds_open_is_there_for_the_build(made: Run, found: Found) -> None:
+    _merges(made, FOR_GIT)
+    seen: list[bool] = []
+
+    class Looks(StandIn):
+        def __call__(
+            self,
+            argv: Sequence[str],
+            work: Path,
+            env: Mapping[str, str],
+            timeout_s: float,
+            roots: Sequence[str],
+        ) -> tuple[int | None, str]:
+            project = Path(argv[argv.index("-d") + 1])
+            seen.append((project / "include").is_dir() and not any((project / "include").iterdir()))
+            return super().__call__(argv, work, env, timeout_s, roots)
+
+    _build(made, found, Looks())
+    assert seen == [True]
+
+
+def test_a_record_with_nothing_left_out_is_written_as_it_was_before_the_field(
+    made: Run, found: Found
+) -> None:
+    _build(made, found, StandIn())
+    data = (made.images / "firmware.image.json").read_bytes()
+    assert b"left_out" not in data
+    assert _record(made).left_out == ()
+    assert record.render(record.parse(data)) == data
+
+
+def test_a_record_with_nothing_left_out_tells_no_field_for_it_in_any_form() -> None:
+    held = _record_of({"platformio.ini": b"[env:uno]\n"})
+    for told in (held.model_dump(), json.loads(held.model_dump_json())):
+        assert "left_out" not in told
+
+
+@pytest.mark.parametrize("name", [".gitignore", "src/.gitkeep"])
+def test_a_link_and_a_submodule_named_like_a_file_for_git_are_refused(
+    made: Run, found: Found, name: str
+) -> None:
+    os.symlink("platformio.ini", made.module / name)
+    linked = made.commit_all("a link merged")
+    (made.module / name).unlink()
+    place = f"{MODULE}/{name}"
+    git(made.integration, "update-index", "--force-remove", place)
+    git(made.integration, "update-index", "--add", "--cacheinfo", f"160000,{linked},{place}")
+    git(made.integration, "commit", "-q", "-m", "a submodule merged")
+    submodule = git(made.integration, "rev-parse", "HEAD")
+    for commit in (linked, submodule):
+        made.log({"kind": "merged", "subtask_id": "t1", "merge_commit": commit})
+        runner = StandIn()
+        ((line),) = _build(made, found, runner).lines
+        assert (line.change, runner.calls) == ("not built", [])
+        assert f"commits {name} as a link or a submodule" in (line.reason or "")
+
+
+def test_a_left_out_file_counts_toward_the_limits(
+    made: Run, found: Found, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    size = sum(len(data) for data in FILES.values())
+    _merges(made, {".gitignore": b"#" * 100})
+    monkeypatch.setattr(run, "MAX_MODULE_BYTES", size + 100)
+    assert _build(made, found, StandIn()).lines[0].change == "built"
+    monkeypatch.setattr(run, "MAX_MODULE_BYTES", size + 99)
+    ((line),) = _build(made, found, StandIn()).lines
+    assert line.change == "not built" and "in all" in (line.reason or "")
+    # The bound on one file alone: the module as a whole is far below its own.
+    most = max(len(data) for data in FILES.values())
+    monkeypatch.setattr(run, "MAX_MODULE_BYTES", 100 * size)
+    monkeypatch.setattr(run, "MAX_FILE_BYTES", most)
+    _merges(made, {".gitignore": b"#" * most})
+    assert _build(made, found, StandIn()).lines[0].change == "built again"
+    _merges(made, {".gitignore": b"#" * (most + 1)})
+    ((line),) = _build(made, found, StandIn()).lines
+    assert line.change == "not built" and "bytes in a file" in (line.reason or "")
+
+
+def test_a_left_out_file_that_lies_otherwise_in_the_merged_work_is_no_image(
+    made: Run, found: Found
+) -> None:
+    _merges(made, FOR_GIT)
+    (made.module / ".gitignore").write_bytes(b"other\n")
+    ((line),) = _build(made, found, StandIn()).lines
+    assert line.change == "not built"
+    assert ".gitignore in the run's merged work is not the bytes" in (line.reason or "")
+
+
+def test_a_module_of_nothing_but_files_for_git_holds_nothing_to_build(
+    made: Run, found: Found
+) -> None:
+    for inside in FILES:
+        (made.module / inside).unlink()
+    _merges(made, FOR_GIT)
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert "holds no file of the module" in (line.reason or "")
+
+
+@pytest.mark.parametrize(
+    ("place", "data"),
+    [
+        ("platformio.ini", b"[platformio]\nextra_configs = .gitignore\n"),
+        ("src/extra.h", b'#include "../.gitignore"\n'),
+        ("tools/before.py", b'open(".gitignore")\n'),
+        ("tools/list.txt", b".gitignore\n"),
+        ("platformio.ini", b"[platformio]\nextra_configs = .GitIgnore\n"),
+    ],
+)
+def test_a_left_out_file_the_build_s_own_files_name_is_no_image(
+    made: Run, found: Found, place: str, data: bytes
+) -> None:
+    _merges(made, {**FOR_GIT, place: data})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert f"{place} names .gitignore" in (line.reason or "")
+
+
+@pytest.mark.parametrize("key", ["extra_configs", "EXTRA_CONFIGS"])
+@pytest.mark.parametrize("place", ["more.conf", "notes.md"])
+def test_a_configuration_of_any_name_that_names_a_left_out_file_is_no_image(
+    made: Run, found: Found, place: str, key: str
+) -> None:
+    more = b"[platformio]\nextra_configs = .gitignore\n"
+    _merges(made, {**FOR_GIT, place: more, "platformio.ini": f"[x]\n{key} = {place}\n".encode()})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    assert f"{place} names .gitignore" in (line.reason or "")
+
+
+@pytest.mark.parametrize(
+    "pattern", [".git*", ".*", ".gitignor?", ".git[ik]*", "./.g*", "a.ini,src/.git*", ".GIT*"]
+)
+@pytest.mark.parametrize("place", ["platformio.ini", "more.conf"])
+def test_a_pattern_in_a_configuration_that_takes_in_a_left_out_file_is_no_image(
+    made: Run, found: Found, place: str, pattern: str
+) -> None:
+    held = {"platformio.ini": b"[platformio]\nextra_configs = more.conf\n"}
+    _merges(made, {**FOR_GIT, **held, place: f"[platformio]\nextra_configs = {pattern}\n".encode()})
+    runner = StandIn()
+    ((line),) = _build(made, found, runner).lines
+    assert (line.change, runner.calls) == ("not built", [])
+    last = pattern.rpartition("/")[2].rpartition(",")[2]
+    assert f"{place} holds the pattern {last}, which takes in .gitignore" in (line.reason or "")
+
+
+def test_a_pattern_that_takes_in_no_left_out_file_stops_no_image(made: Run, found: Found) -> None:
+    said = b"[platformio]\nextra_configs = *.conf\n[env:uno]\nbuild_src_filter = +<*> -<.git/>\n"
+    code = {"src/a.h": b"/* .* and .git* are no pattern here */\n", "tool.py": b"R = '.*'\n"}
+    _merges(made, {".gitignore": b"*.o\n", "platformio.ini": said + b"; .pio/* .gitk*\n", **code})
+    assert _build(made, found, StandIn()).lines[0].change == "built"
+
+
+def test_a_readme_may_name_a_left_out_file_and_so_may_a_source_name_one_that_is_not_there(
+    made: Run, found: Found
+) -> None:
+    _merges(
+        made,
+        {"README.md": b"See .gitignore.\n", "src/a.h": b"// .gitkeep\n", ".gitignore": b".pio\n"},
+    )
+    assert _build(made, found, StandIn()).lines[0].change == "built"
+
+
+@pytest.mark.parametrize(
+    "left_out",
+    [
+        [],
+        None,
+        [{"file": "src/main.cpp"}],
+        [{"file": ".gitattributes"}],
+        [{"file": ".hidden/.gitignore"}],
+        [{"file": "../.gitignore"}],
+        [{"file": ".gitignore\n"}],
+        [{"file": ".gitignore"}, {"file": ".gitignore"}],
+        [{"file": "src/.gitkeep"}, {"file": ".gitignore"}],
+    ],
+)
+def test_a_record_names_as_left_out_only_the_two_names_each_once_and_in_order(
+    made: Run, found: Found, left_out: list[dict[str, Any]] | None
+) -> None:
+    _merges(made, FOR_GIT)
+    _build(made, found, StandIn())
+    told = json.loads((made.images / "firmware.image.json").read_bytes())
+    entry = {"size": {"value": 1, "unit": "byte"}, "sha256": "0" * 64}
+    told["left_out"] = None if left_out is None else [{**entry, **one} for one in left_out]
+    with pytest.raises(record.ImageError, match="left"):
+        record.parse(json.dumps(told).encode())
+
+
+def test_the_command_says_which_files_were_left_out(
+    made: Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "default_runner", StandIn)
+    assert main([str(made.run_dir)]) == run.EXIT_MADE
+    assert "left out" not in capsys.readouterr().out
+    _merges(made, FOR_GIT)
+    assert main([str(made.run_dir)]) == run.EXIT_MADE
+    said = capsys.readouterr().out
+    assert "; left out of the build: .gitignore, include/.gitkeep, src/.gitignore" in said
+    assert main([str(made.run_dir), "--json"]) == run.EXIT_MADE
+    assert json.loads(capsys.readouterr().out)["modules"][0]["left_out"] == sorted(FOR_GIT)
 
 
 def test_a_module_merged_again_is_built_from_the_later_commit(made: Run, found: Found) -> None:

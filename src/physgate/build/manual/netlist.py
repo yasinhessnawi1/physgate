@@ -10,6 +10,12 @@ Anything else the export holds (the design, the components, the libraries) is le
 
 A netlist that cannot be read so is refused, never shown in part: a wiring table with nets
 missing would read as a complete one.
+
+**Its name** (:func:`exported`, :func:`to_name`). Where two modules of a run export a netlist of
+one name, the folder a manual is assembled from holds each as its module's name,
+:data:`OF_MODULE` and its own name. The command that lays the folder out and the manual that
+reads it both take the rules of these names from here, so what the one says is what the other
+does.
 """
 
 from __future__ import annotations
@@ -18,6 +24,15 @@ import re
 from dataclasses import dataclass
 
 from physgate.build.manual.errors import ManualError
+
+NET = ".net"
+#: A netlist's name where no close-out names it: any one file name the record of inputs can
+#: hold, since a module's export is named by its own tool and not by a close-out.
+NET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+#: What stands between a module's name and a netlist's own, where two modules export one name.
+OF_MODULE = "--"
+#: A name a close-out can give (:data:`physgate.build.manual.closeout.PartName`).
+_CLOSEOUT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 #: The most a netlist may hold before it is read: the cap a module's committed netlist is held to.
 MAX_NETLIST_BYTES = 1_000_000
@@ -50,6 +65,61 @@ class Net:
     code: str
     name: str
     pins: tuple[Pin, ...]
+
+
+@dataclass(frozen=True)
+class Exported:
+    """A netlist's own name, and the module directories its name in the folder starts with.
+
+    More than one only where two directories of the plan have one last name.
+    """
+
+    own: str
+    modules: tuple[str, ...]
+
+
+def exported(held: list[str], directories: tuple[str, ...]) -> dict[str, Exported]:
+    """Each netlist the folder holds with its module's name in front, by its name there.
+
+    Read from the names alone: a netlist's starts with the last name of a module directory of the
+    plan and :data:`OF_MODULE`, and another's, with another module's name, ends in the same own
+    name (in any letter case). A lone name that only looks so is a netlist's own.
+    """
+    split: dict[str, dict[str, Exported]] = {}
+    for name in (one.removesuffix(NET) for one in held if one.endswith(NET)):
+        for last in dict.fromkeys(place.rpartition("/")[2] for place in directories):
+            own = name.removeprefix(f"{last}{OF_MODULE}")
+            if own and own != name:
+                places = tuple(p for p in directories if p.rpartition("/")[2] == last)
+                split.setdefault(name, {})[last] = Exported(own, places)
+    shared: dict[str, set[str]] = {}
+    for ways in split.values():
+        for last, one in ways.items():
+            shared.setdefault(one.own.casefold(), set()).add(last)
+    return {
+        name: one
+        for name, ways in split.items()
+        for one in ways.values()
+        if len(shared[one.own.casefold()]) > 1
+    }
+
+
+def to_name(names: list[str]) -> str:
+    """What a close-out that gave the name these netlists share is told to do instead.
+
+    A close-out's names have no capital, no point and a shorter bound than a file's, so one of
+    these may be a name no close-out can give: it is said to be, and never told to be given.
+    """
+    can = [name for name in names if _CLOSEOUT_NAME.fullmatch(name)]
+    cannot = [name for name in names if name not in can]
+    said = [f"name {' or '.join(can)}"] if can else []
+    if cannot:
+        said.append(
+            f"no close-out can name {' or '.join(cannot)} (a name there is at most 64 lower-case "
+            "letters, digits, - and _), so leave that netlist out and leave one component without "
+            "a close-out: once every component has one, a netlist that none names is refused"
+        )
+    return "; ".join(said)
 
 
 def _refuse(name: str, why: str) -> ManualError:

@@ -93,7 +93,8 @@ to be the simulated one's bytes, where they are not it is said to be rebuilt and
 the simulated image, and where no simulation record names one image there is nothing to compare.
 With no record the answer says that no image was built. The record names every file of the
 module the merge commit holds: where it is of this module and its merge commit, each file listed
-is said to match it, to have changed, or to be not in the merge commit.
+is said to match it, to have changed, or to be not in the merge commit. A file it names as left
+out of the build (a ``.gitignore``, a ``.gitkeep``) is named beside what is listed.
 
 **No path of the machine.** Every file is named relative to the run or to its module.
 """
@@ -1377,13 +1378,23 @@ CRITERIA_AS_RECORDED = (
     "each criterion as the module's simulation record words it, met or not: read, never judged; "
     "simulated on the target's instruction set, not measured on a board"
 )
-#: What every firmware module's answer says of which files are listed, and which are not.
-FIRMWARE_SCOPE = (
+#: What every firmware module's answer says of which files are listed, and which are not; then one
+#: of three endings: what the image's command built, by an image's record that names every file as
+#: built (the whole is :data:`FIRMWARE_SCOPE`) or names some as left out (:func:`_scope`), and
+#: what it builds, where there is no such record.
+FIRMWARE_LISTED = (
     "listed: platformio.ini, README.md, the JSON and Python files at the module's top, the files "
     "platformio.ini names (its extra scripts, linker script and board folder), and the sources, "
     "headers, board definitions, library manifests, scenarios and tools in their folders. A "
-    "file of the module outside these is not listed here; the image's command builds every "
+    "file of the module outside these is not listed here; "
+)
+FIRMWARE_SCOPE = (
+    f"{FIRMWARE_LISTED}the image's command builds every "
     "file the merge committed, and the image's record names each"
+)
+BUILDS = (
+    "the image's command builds every file the merge committed but one named "
+    f"{' or '.join(firmware_record.FOR_GIT)}, and the image's record names each"
 )
 #: Why a file the merge commit holds is shown without its bytes.
 MISSING_FROM_WORK = (
@@ -1585,16 +1596,16 @@ def _simulations(module: _Module, rows: Sequence[Mapping[str, Any]]) -> list[dic
 
 def _firmware_image(
     module: _Module, merge: str | None, simulations: Sequence[Mapping[str, Any]]
-) -> tuple[dict[str, Any], Mapping[str, firmware_record.Source] | None]:
-    """The module's rebuilt image, read through its record, and the files it was built from.
+) -> tuple[dict[str, Any], firmware_record.ImageRecord | None]:
+    """The module's rebuilt image, read through its record, and that record.
 
     Its ELF and HEX are given by their place in the run, sha256 and size where both are the
     bytes the record names, and the state is then ``served``. Whether the ELF is the simulated
     image is judged here from the module's simulation records as read now, and a record that
-    says otherwise of it is refused. The files the record names as the merge commit's are given
-    wherever the record is of this module and its merge commit, served or not; else ``None``.
+    says otherwise of it is refused. The record is given wherever it is of this module and its
+    merge commit, served or not, for the files it names as the merge commit's; else ``None``.
     """
-    sources: Mapping[str, firmware_record.Source] | None = None
+    of_this_merge: firmware_record.ImageRecord | None = None
     folder = (firmware_record.IMAGES, *module.module_dir.split("/"))
     told: dict[str, Any] = {
         "record": "/".join((*folder, firmware_record.RECORD_FILE)),
@@ -1612,10 +1623,10 @@ def _firmware_image(
 
     def refused(
         why: str, state: str = "refused"
-    ) -> tuple[dict[str, Any], Mapping[str, firmware_record.Source] | None]:
+    ) -> tuple[dict[str, Any], firmware_record.ImageRecord | None]:
         said = f"the image is not served: {why}"
         told_now = {**told, "state": state, "said": said, "reason": why, "elf": None, "hex": None}
-        return told_now, sources
+        return told_now, of_this_merge
 
     try:
         path = module.held((*folder, firmware_record.RECORD_FILE), told["record"])
@@ -1631,7 +1642,7 @@ def _firmware_image(
                 "the image's record names a commit that is not this module's merge commit in "
                 "the run's log"
             )
-        sources = {one.file: one for one in record.sources}
+        of_this_merge = record
         told |= {
             "commit": record.commit,
             "environment": record.environment,
@@ -1666,7 +1677,20 @@ def _firmware_image(
         "said": IMAGE_NO_SIMULATION if same is None else IMAGE_SAME if same else IMAGE_DIFFERS,
         "simulated": "none" if same is None else "same" if same else "differs",
         "simulated_elf_sha256": simulated,
-    }, sources
+    }, of_this_merge
+
+
+def _scope(record: firmware_record.ImageRecord | None) -> str:
+    """Which files are listed, and which the image was built from, as far as its record says."""
+    if record is None:
+        return FIRMWARE_LISTED + BUILDS
+    if not record.left_out:
+        return FIRMWARE_SCOPE
+    return (
+        f"{FIRMWARE_LISTED}the image's command built every file the merge committed but "
+        f"{', '.join(one.file for one in record.left_out)}, which a build is not given, and the "
+        "image's record names each"
+    )
 
 
 def _held_to_commit(
@@ -1728,12 +1752,13 @@ def _firmware(
         return None
     rows = [_firmware_row(module, name) for name in names]
     simulations = _simulations(module, rows)
-    image, sources = _firmware_image(module, merge, simulations)
-    if sources is not None:
+    image, record = _firmware_image(module, merge, simulations)
+    if record is not None:
+        sources = {one.file: one for one in record.sources}
         _held_to_commit(module, rows, sources, str(image["record"]))
     return rows, {
         "note": FIRMWARE_NOT_CHECKED,
-        "scope": FIRMWARE_SCOPE,
+        "scope": _scope(record),
         "files": names,
         "simulations": simulations,
         "image": image,

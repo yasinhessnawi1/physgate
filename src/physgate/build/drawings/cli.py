@@ -61,6 +61,7 @@ from physgate.build.drawings.kernel import (
 )
 from physgate.build.drawings.position import PositionToleranceError
 from physgate.build.drawings.record import (
+    GENERATOR_VERSION_V2,
     RecordError,
     entry_of,
     load_part,
@@ -327,17 +328,19 @@ def _example(args: argparse.Namespace) -> int:
 
 def _declared(
     part_path: Path, name: str, datum: Datum, holes: tuple[Hole, ...]
-) -> tuple[tuple[Hole, ...], FitTable | None, bool]:
-    """The holes as the role declared them, the fit table to name, and whether it declared any.
+) -> tuple[tuple[Hole, ...], FitTable | None, str | None]:
+    """The holes as the role declared them, the fit table to name, and the generator's version.
 
     With no ``<part>.fits.json`` beside the part's record the holes are left as the geometry
-    gives them: the drawing is still made, and its ``fits`` line fails, naming the absence.
+    gives them and no version is given: the drawing is still made, and its ``fits`` line fails,
+    naming the absence.
     """
     path = fits_file(part_path, name)
     if not path.is_symlink() and not path.exists():
-        return holes, None, False
-    filled, table = fits.fill_holes(holes, datum, fits.load_part_fits(path), fits.shipped_table())
-    return filled, table, True
+        return holes, None, None
+    declared = fits.load_part_fits(path)
+    filled, table = fits.fill_holes(holes, datum, declared, fits.shipped_table())
+    return filled, table, fits.generator_version(declared)
 
 
 def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after another
@@ -374,7 +377,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
         told = features.text(found).encode("utf-8")
         datum, bare = features.datum_and_holes(found)
         left = features.not_dimensioned(found)
-        holes, table, declared = _declared(part_path, name, datum, bare)
+        holes, table, version = _declared(part_path, name, datum, bare)
         with tempfile.TemporaryDirectory(prefix="physgate-drawing-") as scratch:
             with_pmi = pmi.write_pmi(
                 tree,
@@ -396,6 +399,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
             fit_table=table,
             pmi=with_pmi,
             not_dimensioned=left,
+            version=version or GENERATOR_VERSION_V2,
         )
     except OSError as exc:
         return _refuse(f"the part's STEP file cannot be read: {exc.strerror}")
@@ -426,7 +430,7 @@ def _make(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal after
     for hole in holes:
         row = hole_row(hole, table, datum, projection.box_mm)
         print("  " + "; ".join(row[column] for column, _head, _at in COLUMNS))
-    if holes and not declared:
+    if holes and version is None:
         print(
             f"no {fits_file(part_path, name).name} is beside the part's record: no hole has a "
             "declared function, a fit or a position tolerance, and the fits line of check fails"

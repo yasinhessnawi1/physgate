@@ -241,6 +241,9 @@ class Log:
     torn: bool
     #: The plan's components, each its node and its domain; None where the plan lists none.
     components: tuple[tuple[str, str], ...] | None = None
+    #: Every module directory the plan ever named, merged or not and removed or not: the manual
+    #: reads a netlist's module among these.
+    directories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -355,6 +358,7 @@ def read_log(run_dir: Path) -> Log:
     raw = _bytes_of(run_dir / EVENTS, "the run's event log", MAX_LOG_BYTES)
     whole = raw[: raw.rfind(b"\n") + 1]
     planned: dict[str, str] = {}
+    directories: dict[str, None] = {}
     merged: set[str] = set()
     run_id: str | None = None
     components: tuple[tuple[str, str], ...] | None = None
@@ -382,6 +386,7 @@ def read_log(run_dir: Path) -> Log:
         subtask, module = held.get("subtask_id"), held.get("module_dir")
         if kind == "subtask_planned" and isinstance(subtask, str) and isinstance(module, str):
             planned[subtask] = module
+            directories[module] = None
         elif kind == "subtask_removed" and isinstance(subtask, str):
             planned.pop(subtask, None)
         elif kind == "merged" and isinstance(subtask, str):
@@ -391,7 +396,14 @@ def read_log(run_dir: Path) -> Log:
         raise RunError(msg)
     modules = tuple(dict.fromkeys(m for subtask, m in planned.items() if subtask in merged))
     entry = entry_of(whole, EVENTS)
-    return Log(run_id, modules, entry, torn=len(whole) != len(raw), components=components)
+    return Log(
+        run_id,
+        modules,
+        entry,
+        torn=len(whole) != len(raw),
+        components=components,
+        directories=tuple(directories),
+    )
 
 
 def _fits_of(folder: Path, module: str, part: str) -> TreeFile | None:
