@@ -344,9 +344,11 @@ function lipo(kit: Kit, sizes: Sizes): void {
   const end = l / 2;
   // The plug lies folded back over the cells.
   const plug: Vec3 = [0, end - 12, h / 2 + 16];
+  // The plus wire goes to the flat side of the plug and the minus wire to the side with the cut
+  // corners: the + moulded into the plastic is on the flat side.
   for (const [side, colour] of [
-    [-1, "wireBlack"],
-    [1, "wireRed"],
+    [-1, "wireRed"],
+    [1, "wireBlack"],
   ] as const)
     kit.wire(
       colour,
@@ -366,7 +368,10 @@ function lipo(kit: Kit, sizes: Sizes): void {
   xt60(kit, plug, -1, "holes");
 }
 
-/** The five-sided face of an XT60, smaller all round by ``inside``. */
+/**
+ * The face of an XT60, smaller all round by ``inside``: its flat side, which is plus, at negative
+ * x, and its two cut corners, on the side that is minus, at positive x.
+ */
 function xt60Face(inside = 0): Shape {
   const [x, y, cut] = [8 - inside, 4 - inside, 2.5 - inside * 0.6];
   return outline([[-x, -y], [x - cut, -y], [x, -y + cut], [x, y - cut], [x - cut, y], [-x, y]]); // prettier-ignore

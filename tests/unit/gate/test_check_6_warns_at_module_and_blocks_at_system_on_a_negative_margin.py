@@ -37,12 +37,20 @@ def check(tmp_path: Path, scope: Scope, *payloads: dict[str, Any]) -> Any:
     return check_thermal.run(CheckContext(view=view, scope=scope, bounds=load_bounds()))
 
 
+def of_the_driver(records: Any) -> list[Any]:
+    """The driver's own records: its module gives no capacity, which is recorded of the module."""
+    assert [(r.node, r.outcome) for r in records if r.node != "electrical.driver"] == [
+        ("electrical.drive", "unchecked")
+    ]
+    return [r for r in records if r.node == "electrical.driver"]
+
+
 def test_a_component_past_its_temperature_limit_has_a_negative_margin_in_kelvin(
     tmp_path: Path,
 ) -> None:
     # 25 degC + 40 K/W * 2.6 W = 129 degC, against a limit of 125 degC: -4 K.
     ran = check(tmp_path, "module", DRIVE, driver(2.6))
-    (finding,) = ran.observations
+    (finding,) = of_the_driver(ran.observations)
     assert finding.outcome == "fail" and finding.node == "electrical.driver"
     assert isinstance(finding.details, ThermalDetails)
     assert (finding.details.margin.value, finding.details.margin.unit) == (-4, "K")
@@ -50,13 +58,16 @@ def test_a_component_past_its_temperature_limit_has_a_negative_margin_in_kelvin(
 
 def test_a_component_within_its_limit_passes(tmp_path: Path) -> None:
     ran = check(tmp_path, "module", DRIVE, driver(2.5))  # exactly 125 degC: margin 0
-    assert ran.observations == () and ran.evaluated == 1
+    assert of_the_driver(ran.observations) == [] and ran.evaluated == 1
 
 
 def test_ambient_in_kelvin_and_in_celsius_give_the_same_margin(tmp_path: Path) -> None:
-    celsius = check(tmp_path / "c", "system", DRIVE, driver(2.6)).observations[0]
-    kelvin = check(tmp_path / "k", "system", DRIVE, driver(2.6, (298.15, "K"))).observations[0]
-    assert celsius.details == kelvin.details
+    celsius, kelvin = (
+        of_the_driver(check(tmp_path / place, "system", DRIVE, driver(2.6, ambient)).observations)
+        for place, ambient in (("c", (25, "degC")), ("k", (298.15, "K")))
+    )
+    assert [f.outcome for f in celsius] == ["fail"]
+    assert [f.details for f in celsius] == [f.details for f in kelvin]
 
 
 def test_a_module_rejecting_less_heat_than_its_members_make_has_a_negative_margin_in_watts(
@@ -96,7 +107,7 @@ def test_the_same_negative_margin_warns_at_module_scope(tmp_path: Path) -> None:
     graph(tmp_path / "g", DRIVE, driver(2.6))
     result = PhysicsGate().run(GraphView.read(tmp_path / "g", 0), ["module"], "on")
     assert result.verdict == "pass"
-    thermal = [r for r in result.checks if r.name == "thermal"]
+    thermal = of_the_driver([r for r in result.checks if r.name == "thermal"])
     assert [(r.outcome, r.blocking, r.scope) for r in thermal] == [("warn", False, "module")]
     assert "1 warning" in result.finding
 
@@ -105,7 +116,7 @@ def test_the_same_negative_margin_blocks_at_system_scope(tmp_path: Path) -> None
     graph(tmp_path / "g", DRIVE, driver(2.6))
     result = PhysicsGate().run(GraphView.read(tmp_path / "g", 0), ["system"], "on")
     assert result.verdict == "fail" and result.failing_check == "thermal"
-    thermal = [r for r in result.checks if r.name == "thermal"]
+    thermal = of_the_driver([r for r in result.checks if r.name == "thermal"])
     assert [(r.outcome, r.blocking, r.scope) for r in thermal] == [("fail", True, "system")]
     assert result.numeric_output is not None and result.numeric_output.unit == "K"
 
@@ -117,8 +128,10 @@ def test_a_margin_of_zero_passes_and_a_hundredth_of_a_kelvin_under_it_blocks(
     tmp_path: Path,
 ) -> None:
     # 40 K/W * 2.50025 W = 100.01 K: 0.01 K past a limit reached exactly at 2.5 W.
-    assert check(tmp_path / "at", "system", DRIVE, driver(2.5)).observations == ()
-    (finding,) = check(tmp_path / "past", "system", DRIVE, driver(2.50025)).observations
+    at = check(tmp_path / "at", "system", DRIVE, driver(2.5))
+    assert of_the_driver(at.observations) == []
+    past = check(tmp_path / "past", "system", DRIVE, driver(2.50025))
+    (finding,) = of_the_driver(past.observations)
     assert isinstance(finding.details, ThermalDetails)
     assert (finding.details.margin.value, finding.details.margin.unit) == (-0.01, "K")
 

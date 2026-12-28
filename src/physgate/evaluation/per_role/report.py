@@ -701,8 +701,10 @@ def _gaps(
             continue
         mine = _of_arm(by_suite[seen.name], arm)
         theirs = _of_arm(by_suite[unseen.name], arm)
-        a = _per_task(mine, seen.tasks)
-        b = _per_task(theirs, unseen.tasks)
+        # Sorted, as ``physgate gaps`` sorts them, so the interval is the counts' and not the
+        # order a design names its tasks in, and the two print one interval for one input.
+        a = sorted(_per_task(mine, seen.tasks))
+        b = sorted(_per_task(theirs, unseen.tasks))
         gap, (low, high) = gap_between(
             a, b, seed=design.seed, label=f"gap:{role}:{arm}", draws=design.draws
         )

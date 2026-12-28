@@ -130,12 +130,19 @@ def test_an_interface_s_own_draw_hides_no_member_that_does_not_repeat_it(tmp_pat
     }
     enclosure = node("iface.enclosure", kind="interface", quantities=fixed)
     copy = node("electrical.enclosure", quantities=fixed, constrains=["iface.enclosure"])
-    assert check(tmp_path / "copy", "system", enclosure, copy).observations == ()
+    alone = check(tmp_path / "copy", "system", enclosure, copy).observations
+    # Neither states any heat, which is said of each; the copy is named as nobody's load.
+    assert [(o.node, o.outcome) for o in alone] == [
+        ("electrical.enclosure", "unchecked"),
+        ("iface.enclosure", "unchecked"),
+    ]
+    assert not any("power_draw" in o.message for o in alone)
     motor = node(
         "electrical.motor", quantities={"power_draw": (50, "W")}, constrains=["iface.enclosure"]
     )
-    record = only(check(tmp_path / "motor", "system", enclosure, copy, motor))
-    assert record.outcome == "unchecked" and record.node == "iface.enclosure"
+    beside = check(tmp_path / "motor", "system", enclosure, copy, motor).observations
+    (record,) = [o for o in beside if o.node == "iface.enclosure"]
+    assert record.outcome == "unchecked"
     assert record.message.endswith("declare no heat_dissipation: electrical.motor (power_draw)")
 
 

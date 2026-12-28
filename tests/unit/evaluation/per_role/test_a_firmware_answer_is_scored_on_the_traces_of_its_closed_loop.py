@@ -15,7 +15,12 @@ import pytest
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.per_role.firmware.loop import run_scenario
 from physgate.evaluation.per_role.firmware.plant import Plant
-from physgate.evaluation.per_role.firmware.score import probe_value, score, verdict
+from physgate.evaluation.per_role.firmware.score import (
+    probe_value,
+    require_known_probes,
+    score,
+    verdict,
+)
 from physgate.evaluation.tiers.task import Task, parse_task
 
 
@@ -219,6 +224,106 @@ def test_a_spec_bounding_no_probe_or_in_another_unit_is_refused() -> None:
     raw["specs"][0]["bound"] = [{"value": 1, "unit": "s"}, {"value": 2, "unit": "s"}]
     with pytest.raises(TaskFormatError, match="another unit"):
         score(parse_task(json.dumps(raw).encode()), {})
+
+
+def _with_rate(name: str, actuators: dict[str, list[str]]) -> Task:
+    """The tank's task with one more rate and more words on its line."""
+    raw = json.loads(_task().model_dump_json())
+    raw["firmware"]["protocol"]["actuators"].update(actuators)
+    raw["firmware"]["scenarios"][0]["params"].append(
+        {"name": name, "value": 10, "unit": "percent/s"}
+    )
+    return parse_task(json.dumps(raw).encode())
+
+
+@pytest.mark.parametrize(
+    ("name", "actuators", "why"),
+    [
+        # Read as the actuator HEATER_FULL in the state ON, which does not exist: it never acted.
+        ("level_rate_heater_full_on", {"HEATER": ["OFF", "FULL_ON"]}, "HEATER FULL_ON"),
+        # Two actuator states spell this one name.
+        (
+            "level_rate_heater_full_on",
+            {"HEATER": ["FULL_ON"], "HEATER_FULL": ["ON"]},
+            "may name 2",
+        ),
+        ("level_rate_valve_open", {}, "names no actuator and state"),
+        ("level_rate_pump_half", {}, "names no actuator and state"),
+        ("level_rate_pump", {}, "names no actuator and state"),
+        ("level_rate", {}, "names no actuator and state"),
+    ],
+)
+def test_a_rate_the_plant_would_not_give_to_a_state_of_the_line_is_refused(
+    name: str, actuators: dict[str, list[str]], why: str
+) -> None:
+    with pytest.raises(TaskFormatError, match=why):
+        score(_with_rate(name, actuators), {})
+
+
+def test_a_rate_of_an_actuator_with_an_underscore_acts_and_is_taken() -> None:
+    task = _with_rate("level_rate_drain_valve_open", {"DRAIN_VALVE": ["OPEN", "SHUT"]})
+    spec = require_known_probes(task)
+    scenario = spec.scenarios[0]
+    plant, still = (Plant(scenario.params, scenario.initial) for _ in range(2))
+    plant.step(0.1, {"DRAIN_VALVE": "OPEN"})
+    still.step(0.1, {"DRAIN_VALVE": "SHUT"})
+    assert plant.values["level"] - still.values["level"] == pytest.approx(1.0)
+
+
+def test_a_variable_with_an_underscore_whose_rate_would_never_act_is_refused() -> None:
+    raw = json.loads(_task().model_dump_json())
+    firmware = raw["firmware"]
+    firmware["protocol"]["sensors"] = ["TANK_LEVEL"]
+    for scenario in firmware["scenarios"]:
+        for one in (*scenario["params"], *scenario["initial"]):
+            one["name"] = one["name"].replace("level", "tank_level")
+    for probe in firmware["probes"]:
+        if probe.get("variable") == "level":
+            probe["variable"] = "tank_level"
+    with pytest.raises(TaskFormatError, match="without an underscore"):
+        require_known_probes(parse_task(json.dumps(raw).encode()))
+
+
+def _flow_and_its_rate(*more: str) -> Task:
+    """A task whose plant holds ``flow`` and ``flow_rate``, with ``more`` rates of the first."""
+    raw = json.loads(_task().model_dump_json())
+    firmware = raw["firmware"]
+    firmware["protocol"]["sensors"] = ["FLOW", "FLOW_RATE"]
+    for scenario in firmware["scenarios"]:
+        for part in ("params", "initial"):
+            tank = scenario[part]
+            scenario[part] = [
+                {**one, "name": one["name"].replace("level", var)}
+                for var in ("flow", "flow_rate")
+                for one in tank
+                if var == "flow" or "_rate_" not in one["name"]
+            ]
+        scenario["params"] += [{"name": n, "value": 10, "unit": "percent/s"} for n in more]
+    for probe in firmware["probes"]:
+        if probe.get("variable") == "level":
+            probe["variable"] = "flow"
+    return parse_task(json.dumps(raw).encode())
+
+
+def test_the_range_of_a_variable_named_as_another_s_rate_is_no_rate_of_that_other() -> None:
+    task = _flow_and_its_rate()
+    refused = ""
+    try:
+        require_known_probes(task)
+    except TaskFormatError as exc:
+        refused = str(exc)
+    assert refused == "", "a plant that is built and read right is refused"
+    assert task.firmware is not None
+    scenario = task.firmware.scenarios[0]
+    plant = Plant(scenario.params, scenario.initial)
+    plant.step(0.1, {"PUMP": "ON"})
+    assert plant.values == {"flow": pytest.approx(16.0), "flow_rate": 10.0}
+
+
+@pytest.mark.parametrize("name", ["flow_rate_valve_open", "flow_rate_rate_pump_on"])
+def test_a_rate_beside_such_a_variable_is_still_held_to_the_line(name: str) -> None:
+    with pytest.raises(TaskFormatError, match="names no actuator and state"):
+        require_known_probes(_flow_and_its_rate(name))
 
 
 def test_the_serial_line_is_a_socket_read_line_by_line_with_arrival_times() -> None:

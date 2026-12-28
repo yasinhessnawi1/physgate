@@ -804,6 +804,8 @@ class ClaudeReviewer:
         require_separate_models(implementer=under.decomposition_model, reviewer=self._model)
         self._require_binary()
         session_id = str(uuid.uuid4())
+        # As for an attempt's review: what this one's invocations see, none of an earlier round's.
+        self._seen = []
         review = review_dir(self._root, session_id)
         try:
             packet = build_plan_packet(

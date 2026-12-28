@@ -2114,8 +2114,10 @@ def _never_dispatched(run_dir: Path) -> bool:
 
     - no configuration recorded beside the log: the core's reader of it refuses
       (:func:`load_run_config`), and only a decomposition's opening writes one;
-    - the core's record refusing to open it (:class:`RunRecord`): the opening cut before its
-      review, or the round journal not ended, ended void, or not the log's rounds;
+    - the core's record refusing to open it (:class:`RunRecord`): the opening cut in its plan,
+      before its contract pairs or before its review, or the round journal not ended, ended void,
+      or not the log's rounds. Older code did drive a run cut in its plan on the part it held, but
+      no round meets one: it is resumed only on the code it began with;
     - a record that opens with no line: the run's first line is its start, which only a
       decomposition writes.
 

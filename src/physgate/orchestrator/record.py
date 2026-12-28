@@ -465,8 +465,43 @@ class RunRecord:
                 "decompose it again into a fresh run directory"
             )
             raise RunStateError(msg, run_dir=str(self.run_dir))
+        cut = self._opening_cut()
+        if cut is not None:
+            self.close()
+            msg = f"the run's opening was cut {cut}; decompose it again into a fresh run directory"
+            raise RunStateError(msg, run_dir=str(self.run_dir))
         if self.state.reviews_plan and self.log.events:
             self._require_rounds_ended()
+
+    def _opening_cut(self) -> str | None:
+        """Where the opening of a decomposed run was cut, in words; ``None`` where it is whole.
+
+        A decomposition killed between two lines left a part of its plan that ran as if it were
+        the whole. The decomposition's line says how many subtasks it planned; every planning
+        line counts, that of a subtask taken out later included. A run given its plan directly
+        has planning lines and no such line, so it is never told it was cut, whatever a call to
+        plan a module again spent in it later. Neither is a run that is halted, as one whose
+        decomposition failed is for good.
+        """
+        if self.state.halted is not None:
+            return None
+        events = self.log.events
+        decomposed = next((e for e in events if isinstance(e, Decomposed)), None)
+        if decomposed is None:
+            called = any(
+                isinstance(e, DecompositionRetried)
+                or (isinstance(e, TokensUsed) and e.attribution.startswith("decomposition:"))
+                for e in events
+            )
+            if called and not any(isinstance(e, SubtaskPlanned) for e in events):
+                return "before its decomposition's line"
+            return None
+        planned = sum(isinstance(e, SubtaskPlanned) for e in events)
+        if planned < decomposed.subtasks:
+            return f"in its plan: it holds {planned} of {decomposed.subtasks} planned subtasks"
+        if decomposed.interface_consumers is not None and self.state.contract_pairs is None:
+            return "before its contract pairs"
+        return None
 
     def _require_rounds_ended(self) -> None:
         """Refuse a run whose rounds' journal did not end, or is not the log's own rounds.
