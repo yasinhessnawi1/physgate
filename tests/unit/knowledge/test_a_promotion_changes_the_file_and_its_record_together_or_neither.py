@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import errno
+import hashlib
 import json
 import os
 import sys
@@ -462,3 +463,67 @@ def test_a_law_whose_line_could_not_be_written_leaves_a_table_the_gate_still_loa
     _full_disk_at_the_record(monkeypatch, found.promotions)
     assert _attempt(second) is not None
     assert list(load_laws(found.table, found.promotions).laws) == ["electrical_power"]
+
+
+TEXTS = ("skill", "standards", "rubric")
+
+
+def _killed_before_the_staged_file_goes(case: Case) -> None:
+    """Make the promotion and end the process at its last step: the candidate is still staged."""
+    child = os.fork()
+    if child == 0:  # pragma: no cover - the killed process
+        Path.unlink = lambda *_a, **_k: os._exit(9)  # type: ignore[method-assign]
+        try:
+            case.promote()
+        finally:
+            os._exit(1)
+    _, status = os.waitpid(child, 0)
+    assert os.waitstatus_to_exitcode(status) == 9, "the promotion never reached the last step"
+    assert case.staged.exists()
+
+
+@pytest.mark.parametrize("kind", TEXTS)
+def test_a_promotion_that_is_on_record_is_not_made_twice_and_the_staged_file_is_named(
+    tmp_path: Path, kind: str
+) -> None:
+    case = _case(tmp_path, kind)
+    first = case.held()
+    _killed_before_the_staged_file_goes(case)
+    made = case.held()
+    assert made[0] != first[0], "the promotion was not made"
+    raised = _attempt(case)
+    assert case.held() == made, "the promotion was made a second time"
+    assert isinstance(raised, PromotionError), raised
+    assert "already" in str(raised) and "delete the staged file" in str(raised), raised
+    assert str(case.staged) in str(raised), "the staged file is not named"
+    assert case.staged.exists() and case.left_over() == []
+
+
+@pytest.mark.parametrize("line", ["another candidate", "another digest"])
+def test_a_line_of_another_candidate_or_another_digest_stops_no_promotion(
+    tmp_path: Path, line: str
+) -> None:
+    case = _case(tmp_path, "skill")
+    now = hashlib.sha256(SKILL).hexdigest()
+    named = {
+        "another candidate": {"candidate_id": "f" * 32, "sha256": now},
+        "another digest": {"candidate_id": case.staged.stem, "sha256": "0" * 64},
+    }[line]
+    with case.found.promotions.open("a") as record:
+        record.write(json.dumps(named) + "\n")
+    assert _attempt(case) is None, "a promotion that was not made yet was refused"
+    assert case.destination.read_bytes().count(b"A lesson.") == 1
+
+
+@pytest.mark.parametrize("bad", ["{not a line", "[1, 2]", "\udcff"])
+def test_a_line_that_does_not_read_refuses_since_it_may_be_the_promotion_s_own(
+    tmp_path: Path, bad: str
+) -> None:
+    case = _case(tmp_path, "skill")
+    case.found.promotions.write_bytes(
+        EARLIER.encode() + bad.encode("utf-8", "surrogateescape") + b"\n"
+    )
+    before = case.held()
+    raised = _attempt(case)
+    assert isinstance(raised, PromotionError) and "line 2" in str(raised), raised
+    assert case.held() == before and case.staged.exists()
