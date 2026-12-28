@@ -91,6 +91,7 @@ from physgate.evaluation.whole.answer import (
     parse_answer,
     setting_problem,
 )
+from physgate.evaluation.whole.exact_size import hold_exact_size
 from physgate.orchestrator.completion import open_preconditions
 from physgate.orchestrator.events import Merged, parse_events, planned_subtasks
 from physgate.orchestrator.exceptions import OrchestratorError
@@ -1007,6 +1008,7 @@ def _law_controller(
     )
     flagged = sorted(key for key, row in report.items() if row["no_interface_statement"])
     compute = report["compute_delay"]
+    hold_exact_size(file, values, period=period)
     held = law_module.held_report(file, values, period=period)
     return _LawResult(
         {

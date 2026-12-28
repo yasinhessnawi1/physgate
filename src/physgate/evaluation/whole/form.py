@@ -251,10 +251,6 @@ NOT_TOLD: dict[str, str] = {
     "law.MAX_ROWS": _VECTORS,
     "law.MAX_TOTAL_ROWS": _VECTORS,
     "law.MAX_CHECK_WORK": "bounds the exporter's check of a law against its vectors",
-    "law.MAX_EXACT_BITS": (
-        "a constant of the scorer; the block says only that a law too large to analyse is refused, "
-        "never how large"
-    ),
     "law.MAX_FILE_BYTES": "bounds a law file, which an answer does not carry",
     "unit_spelling.MAX_LENGTH": (
         "the longest unit of a coefficient; the block tells the smaller bound a state's or a "
