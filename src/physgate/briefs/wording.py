@@ -34,9 +34,9 @@ not always hold (``not exceed 5 A for more than 2 s``, ``5 A or less on average`
 start``). The older phrases of the table keep their row, and what loosens them in the same ways is
 named beside it, by a narrower reading (:func:`_hedges`): in what a person typed, ``at most 5 A on
 average`` holds ``at most 5 A`` no longer. A time said of a thing (``for the timer``) and an
-exception that is ruled out (``no exceptions``) loosen nothing. A bound in no row is still compared by the words read.
-No other bound is translated: ``less than``, ``below`` and ``up to`` are not ``at most``, and
-neither is ``never exceed``.
+exception that is ruled out (``no exceptions``) loosen nothing. A bound in no row is
+still compared by the words read. No other bound is translated: ``less than``, ``below`` and ``up
+to`` are not ``at most``, and neither is ``never exceed``.
 
 The words are plain English and plain Norwegian: before the figure (``not more than``, ``below``,
 ``maximum``, ``ikke mer enn``, ``høyst``, any ``... than`` or ``... enn``, the signs ``<`` and
@@ -473,7 +473,7 @@ _A_TIME_OR_A_NAME = (
     r"(?:after|before|during|only|etter|før|bare)(?!\w)))"
 )
 _NO_THING = (
-    r"(?!both\s|at\s+(?!(?:the\s+)?(?:most|least)\s)|"
+    r"(?!at\s+(?!(?:the\s+)?(?:most|least)\s)|"
     rf"the\s+(?!(?:very\s+)?(?:first|last|next)\s|{_A_TIME_ITSELF}|{_A_TIME_OR_A_NAME}))"
 )
 _FOR_THAT_LONG = re.compile(

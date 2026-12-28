@@ -324,6 +324,7 @@ def test_the_other_row_is_held_to_the_same(typed: str) -> None:
         "At most 5 A, not even briefly",
         "At most 5 A, no brief peaks",
         "At most 5 A for both motors at the same time",
+        "At most 5 A for every motor at any time",
         "At most 5 A for the timer",
         "At most 5 A for a timer",
         "At most 5 A for the hour hand",
