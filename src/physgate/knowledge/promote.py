@@ -22,8 +22,9 @@ whether it creates the file, adds to it, or replaces it whole, with the old and
 the new size and sha256. A whole-file write deletes what the file held, and a
 candidate can be staged by more than the person promoting it. Either way the candidate is
 removed from `staging/` once promoted. Where a killed process left it there, promoting it again
-is refused and the person is told which staged file to delete, so a promotion that is on record
-is not made twice.
+is refused, and the person is told which staged file to delete, for as long as the file is still
+what that promotion wrote. Once it has changed since, the two cannot be told from a promotion that
+was never finished, and the candidate is promoted again.
 
 A `kind: "rubric"` candidate is staged under `knowledge/reviewers/staging/` and
 replaces `knowledge/reviewers/<role>/rubric.md` whole, inside the tree only a
@@ -444,7 +445,8 @@ def _refuse_on_record(
     A process killed between putting the file in place and removing the staged candidate leaves
     both. The promotion is on record where a line names this candidate and the digest of what the
     destination holds now: one killed before the file was in place left a line whose digest the
-    file does not have, and is finished by making it again.
+    file does not have, and is finished by making it again. So does one whose file was changed
+    afterwards, by a later promotion or by hand: that one is not refused here.
 
     A record that is a link, no regular file or not readable is left to the write, which
     refuses it in its own words (:func:`_open_record`), and so is a last line with no line end.
