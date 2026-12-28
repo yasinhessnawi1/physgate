@@ -23,6 +23,7 @@ from physgate.evaluation.observe import rerun as rerun_module
 from physgate.evaluation.observe.exceptions import RerunError
 from physgate.evaluation.observe.manifest import read_manifest
 from physgate.evaluation.observe.rerun import Comparison, RerunPlan, rerun
+from physgate.orchestrator.cli import _harness_root
 from physgate.orchestrator.dispatch import probe_interpreter
 from physgate.orchestrator.role_python import measure as measure_role_python
 from physgate.orchestrator.tool_environment import NamedToolEnvironment, measure_named
@@ -156,7 +157,7 @@ def test_a_rerun_on_a_changed_tool_environment_is_refused_before_it_is_driven(
         _drive(tmp_path, *made)
     # Held clear of the places decompose holds it clear of, the rerun's own among them.
     assert places[-1] == {
-        "harness": rerun_module._harness_root(),
+        "harness": _harness_root(),
         "install": (tmp_path / "install").resolve(),
         "run_dir": (tmp_path / "elsewhere" / "run-r").resolve(),
         "target": made[1].resolve(),
