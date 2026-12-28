@@ -563,7 +563,7 @@ def brief_problems(markdown: str) -> tuple[str, ...]:
     return tuple(_criterion_problems(markdown))
 
 
-#: The most figures of a message one refusal asks about.
+#: The most figures of a message, or words that loosen a limit, one refusal asks about.
 _MOST_ASKED = 3
 
 
@@ -655,7 +655,7 @@ def intake_problems(
                 if figure.limited is not None:
                     limits.setdefault(figure.limited, set()).add(figure.hedges)
         missing: list[str] = []
-        loose: dict[str, str] = {}
+        loose: dict[str, tuple[str, ...]] = {}
         stated = one.figures
         for at, figure in enumerate(stated):
             said = held.get(figure.stated, set()) | limits.get(figure.limited, set())
@@ -664,7 +664,7 @@ def intake_problems(
             if at + 1 < len(stated) and (figure.stated, stated[at + 1].stated) in ranges:
                 continue
             if said:
-                loose[figure.shown] = ", ".join(min(said))
+                loose[figure.shown] = min(said)
             else:
                 missing.append(figure.shown)
         if missing:
@@ -674,10 +674,11 @@ def intake_problems(
                 "with that unit and that bound" + _to_ask(spoken)
             )
         if loose:
+            why = list(dict.fromkeys(hedge for hedges in loose.values() for hedge in hedges))
             problems.append(
                 f"criterion {one.number} cites only the interview and states {'; '.join(loose)}. "
                 "The cited message gives that figure, but not as a plain limit "
-                f"({'; '.join(dict.fromkeys(loose.values()))}): ask the person to say the limit "
+                f"({', '.join(why[:_MOST_ASKED])}): ask the person to say the limit "
                 "again in plain words, in a sentence of its own, and whatever loosens it in "
                 "another one"
             )

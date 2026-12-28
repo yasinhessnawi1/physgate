@@ -131,6 +131,11 @@ def test_a_whole_range_is_held_with_and_without_the_unit_at_its_first_number(typ
     assert len(_against("It turns at between 1200 V and 1500 rpm", typed)) == 1
 
 
+def test_the_first_number_of_a_list_joined_by_to_is_asked_about() -> None:
+    first = figures("between 1,5 to 2,5 A to 3,5 A", spoken=True)[0]
+    assert (first.number, first.lent) == ("1,5", "")
+
+
 def test_a_brief_s_own_range_carries_no_unit_to_its_first_number() -> None:
     assert len(brief_problems(_brief("It draws between 1.5 and 2.5 A"))) == 1
     assert [one.lent for one in figures("between 1.5 and 2.5 A")] == ["", ""]
@@ -158,6 +163,7 @@ def _criteria(phrases: tuple[str, ...]) -> list[str]:
         ("At most 5 A, but for 2 s it may be more", "for a time"),
         ("At most 5 A at 12 V for more than 2 s", "for a time"),
         ("For more than 2 s it draws at most 5 A", "for a time"),
+        ("For more than 2 s, it draws at most 5 A", "for a time"),
         ("When warm for 2 h it draws at most 5 A", "for a time"),
         ("The maximum for a moment is 5 A", "for a moment"),
         ("max 5 A for a while", "for a while"),
@@ -312,7 +318,14 @@ def test_a_criterion_that_says_the_same_loosening_is_held_as_before() -> None:
 def test_a_plain_message_beside_a_loose_one_holds_and_a_range_is_not_held_to_this() -> None:
     assert _against("It draws at most 5 A", "At most 5 A? Yes. At most 5 A.") == ()
     assert _against("It draws between 1 A and 2 A", "between 1 A and 2 A on average") == ()
+    assert _against("It draws at most 5 A to 7 A", "at most 5 A to 7 A?") == ()
     assert _against("It must not exceed 5 A", "It must not exceed 5 A on average") == ()
+
+
+def test_a_refusal_names_a_few_of_the_words_that_loosen_a_limit() -> None:
+    typed = "Usually, maybe, about 5 A at most, in general, on average?"
+    (problem,) = _against("It draws at most 5 A", typed)
+    assert "(only about right, a question, usually)" in problem
 
 
 def test_a_figure_that_is_missing_is_still_said_to_be_missing() -> None:
