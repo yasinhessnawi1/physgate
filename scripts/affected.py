@@ -42,14 +42,21 @@ EVERYTHING = frozenset(
 #: Paths whose change cannot affect the operator UI's gate. That gate builds and checks the
 #: app under ``ui/``, and its browser tests serve real runs that the real loop builds through
 #: the test rigs. Python tests under these directories are run by the tests gate, not by it;
-#: the experiments and the desktop app are not part of it. Anything not listed here, such as
-#: a new top-level file, runs the gate.
+#: the experiments and the desktop app are not part of it. Under ``tests/`` that holds for
+#: Python files alone: the rigs copy fixture files into the runs the browser tests read. Anything
+#: not listed here, such as a new top-level file, runs the gate.
 NOT_UI = ("tests/unit/", "tests/integration/", "tests/injected/", "experiments/", "desktop/")
 
-#: What the UI gate runs, from the Python side: the server's package, and the script that
-#: builds the runs its browser tests read. A change in their import closure can change what
+#: What the UI gate runs, from the Python side: the server's package, and the scripts its
+#: browser tests start: the one that builds the runs they read, the one that adds a part to one,
+#: and the one that builds the concept sets. A change in their import closure can change what
 #: the gate sees.
-UI_ROOTS = ("src/physgate/ui/", "tests/ui_e2e_runs.py")
+UI_ROOTS = (
+    "src/physgate/ui/",
+    "tests/ui_e2e_runs.py",
+    "tests/ui_parts_rig.py",
+    "tests/ui_concepts_rig.py",
+)
 
 #: The command line the browser tests start the server through. It imports every other
 #: command's module only to offer that command, so it is part of what the gate runs, and the
@@ -63,6 +70,9 @@ UI_ROOTS = ("src/physgate/ui/", "tests/ui_e2e_runs.py")
 OWN_ENVIRONMENT = ("tests/scoring/",)
 UI_ENTRY = frozenset({"src/physgate/cli.py", "src/physgate/__init__.py"})
 
+
+#: Documents. One that no test names does not run the whole suite.
+DOCUMENTS = (".md", "LICENSE")
 
 #: The exit code that means the UI gate cannot be affected. Not 1, which is also what an
 #: uncaught error exits with: a crash here must never read as "skip the gate".
@@ -188,16 +198,33 @@ def _test_files() -> list[str]:
     ]
 
 
-def _select(changed: list[str], tests: list[str]) -> list[str]:
+def _reached(rel: str, tests: list[str]) -> set[str]:
+    """The tests one changed file can reach."""
     graph = _graph()
+    if rel in graph:
+        return {test for test in tests if rel in _closure(test)}
     picked: set[str] = set()
-    for rel in changed:
-        if rel in graph:
-            picked.update(test for test in tests if rel in _closure(test))
-        elif "/" in rel:
-            top = rel.split("/")[0]
-            picked.update(test for test in tests if _mentions(test, top))
-    return sorted(picked)
+    top = rel.split("/")[0]
+    if "/" in rel:
+        picked.update(test for test in tests if _mentions(test, top))
+    # Whatever names the file may read it: a test, a helper of the test tree, a module of the
+    # package or a script. A test that imports one of them is reached too. A document is
+    # held to the tests that name it themselves: half the suite imports something that names a
+    # README.
+    if rel.endswith(DOCUMENTS):
+        return picked | {test for test in tests if Path(rel).name in _text(test)}
+    naming = {py for py in graph if Path(rel).name in _text(py)}
+    picked.update(test for test in tests if not naming.isdisjoint(_closure(test)))
+    return picked
+
+
+def _select(changed: list[str], tests: list[str]) -> list[str]:
+    return sorted({test for rel in changed for test in _reached(rel, tests)})
+
+
+def _placed(rel: str) -> bool:
+    """Whether some test is known to reach the file, or it is a document no test names."""
+    return rel in _graph() or rel.endswith(DOCUMENTS) or bool(_reached(rel, _test_files()))
 
 
 def _reaches_everything(changed: Iterable[str]) -> bool:
@@ -213,21 +240,28 @@ def _reaches_everything(changed: Iterable[str]) -> bool:
     return False
 
 
+@cache
+def _text(rel: str) -> str:
+    return (REPO / rel).read_text(encoding="utf-8", errors="replace")
+
+
 def _mentions(test: str, top: str) -> bool:
-    text = (REPO / test).read_text(encoding="utf-8", errors="replace")
-    return re.search(rf"[\"'/]{re.escape(top)}[\"'/]", text) is not None
+    return re.search(rf"[\"'/]{re.escape(top)}[\"'/]", _text(test)) is not None
 
 
 def tests_for(changed: list[str]) -> list[str] | None:
     """The test files a change can reach, or ``None`` for the whole suite.
 
     A test is selected when it is changed itself, when its import closure holds a changed
-    Python file, or when it names the top-level directory of a changed file that is not
-    Python (a fixture file, the knowledge library, the frozen experiments). A test that runs in
-    an environment of its own (:data:`OWN_ENVIRONMENT`) is never selected: see
+    Python file, or when a changed file is not Python (a fixture file, the knowledge library,
+    the frozen experiments) and the test names its top-level directory, or it or something it
+    imports, in any of the covered trees, holds the file's name. A file whose name is put
+    together as the program runs is not seen that way. A changed file that no test at all is
+    found for selects the whole suite, unless it is a document. A test that runs in an
+    environment of its own (:data:`OWN_ENVIRONMENT`) is never selected: see
     :func:`left_to_the_full_check`.
     """
-    if _reaches_everything(changed):
+    if _reaches_everything(changed) or not all(_placed(rel) for rel in changed):
         return None
     return _select(changed, [t for t in _test_files() if not t.startswith(OWN_ENVIRONMENT)])
 
@@ -250,7 +284,9 @@ def ui_affected(changed: list[str]) -> str | None:
             return f"{rel} changes what every gate runs under"
         if rel in reach:
             return f"{rel} is imported by the UI server or by the runs its browser tests read"
-        if rel in graph or rel.startswith(NOT_UI):
+        if rel in graph or (
+            rel.startswith(NOT_UI) and (rel.endswith(".py") or not rel.startswith("tests/"))
+        ):
             continue
         return f"{rel} is not a file this script knows cannot reach the UI gate"
     return None

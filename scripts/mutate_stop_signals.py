@@ -1,11 +1,13 @@
 # ruff: noqa: E501 - each mutant's text is the source's own line, kept whole to be found exactly
 """Mutants for the stop-signal guard and the resume's credential sweep, run against their rows.
 
-Run from the repository's root: ``python -u scripts/mutate_stop_signals.py``. Each mutant
+Run from the repository's root: ``python -u scripts/mutate_stop_signals.py``, with the names of
+mutants after it to run only those (a name that is not in the list is refused). Each mutant
 replaces one exact text in one source file (a text found other than once is an invalid
 mutant), runs the rows with a fresh bytecode cache and a fresh basetemp, and restores the
 file. A kill is a failing assertion only: an error, a collection failure or a timeout is
-not. The unmutated tree is run first and last, and both must pass.
+not. The unmutated tree is run first and last, and both must pass. The script does not start
+where a file it would change differs from HEAD, and puts the file back when it is told to stop.
 
 Not mutated: the handler's ``os._exit`` after its own signal (reached only if the signal is not
 delivered); ``_reaped``'s ``ChildProcessError`` branch and ``_running``'s unreadable table
@@ -26,6 +28,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import mutate_in_place
 
 ROWS = (
     "tests/unit/orchestrator/test_a_run_stopped_or_killed_mid_session_leaves_no_credential_file.py",
@@ -444,9 +448,19 @@ def run_rows(label: str) -> tuple[str, str]:
     return f"error (exit {done.returncode})", tail
 
 
+@mutate_in_place.restored_on_a_stop()
 def main() -> int:
     """Run the baselines and every mutant; say what each came to."""
     root = Path.cwd()
+    only = set(sys.argv[1:])
+    unknown = only - {name for name, *_ in MUTANTS}
+    if unknown:
+        print(f"no mutant is named {sorted(unknown)}; nothing was run")
+        return 2
+    changed = mutate_in_place.changed_from_head(root, (m[2] for m in MUTANTS))
+    if changed:
+        print(f"these files differ from HEAD: {changed}; nothing was run")
+        return 2
     head = subprocess.run(  # noqa: S603, S607 - git, fixed arguments
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -456,7 +470,6 @@ def main() -> int:
     if first != "pass":
         return 1
     results: list[tuple[str, str, str]] = []
-    only = set(sys.argv[1:])
     for name, rule, file, old, new in MUTANTS:
         if only and name not in only:
             continue
@@ -466,11 +479,8 @@ def main() -> int:
             results.append((name, rule, f"invalid ({original.count(old)} matches)"))
             print(f"{rule} {name}: invalid")
             continue
-        try:
-            path.write_text(original.replace(old, new))
+        with mutate_in_place.mutated(path, original.replace(old, new)):
             outcome, tail = run_rows(name)
-        finally:
-            path.write_text(original)
         results.append((name, rule, outcome))
         print(f"{rule} {name}: {outcome}\n{tail}", flush=True)
     last, tail = run_rows("baseline-last")

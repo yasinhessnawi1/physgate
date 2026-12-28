@@ -8,7 +8,9 @@ yes.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
+from functools import cache
 from pathlib import Path
 
 import affected
@@ -61,6 +63,94 @@ def test_a_file_that_is_not_python_selects_the_tests_that_name_its_directory() -
 
 
 @pytest.mark.parametrize(
+    ("changed", "reader"),
+    [
+        (".env.example", "tests/unit/test_every_flag_is_a_required_recorded_run_parameter.py"),
+        (
+            "src/physgate/build/drawings/iso286.json",
+            "tests/unit/drawings/"
+            "test_the_fit_table_names_its_sources_and_is_refused_when_its_cells_disagree.py",
+        ),
+    ],
+)
+def test_a_file_that_is_not_python_selects_the_tests_that_name_it(
+    changed: str, reader: str
+) -> None:
+    picked = affected.tests_for([changed])
+    assert picked is not None
+    assert reader in picked
+    assert HOOK_TEST not in picked
+
+
+def test_a_file_a_helper_names_selects_the_tests_that_import_the_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    assert affected.tests_for(["tests/unit/a/rows.csv"]) == ["tests/unit/a/test_by_helper.py"]
+    # Named by a module of the package, beside it.
+    assert affected.tests_for(["src/pkg/table.csv"]) == ["tests/unit/a/test_by_module.py"]
+
+
+def test_a_file_a_module_of_another_tree_names_selects_the_tests_that_import_the_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    # The module in between names nothing, and no test names the file or its folder.
+    assert affected.tests_for(["library/a/limits.toml"]) == ["tests/unit/a/test_by_reader.py"]
+    assert affected.tests_for(["library/a/tool.toml"]) == ["tests/unit/a/test_by_script.py"]
+
+
+def test_a_changed_bounds_table_selects_the_gate_tests_that_load_it() -> None:
+    picked = affected.tests_for(["knowledge/electrical/bounds.toml"])
+    assert picked is not None
+    assert "tests/unit/gate/test_check_1_judges_an_uncatalogued_name_by_its_suffix.py" in picked
+    assert HOOK_TEST not in picked
+
+
+def test_a_file_no_test_names_selects_everything_unless_it_is_a_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tree(tmp_path, monkeypatch)
+    named = "tests/unit/a/rows.csv"
+    assert affected.tests_for([named, "a-new-file.toml"]) is None
+    assert affected.tests_for([named, "new-folder/data.csv"]) is None
+    for document in ("NOTES.md", "LICENSE", "new-folder/notes.md"):
+        assert affected.tests_for([document]) == []
+    # A document a helper names reaches the tests that name it themselves, and no others.
+    assert affected.tests_for(["GUIDE.md"]) == ["tests/unit/a/test_other.py"]
+    # A file only a test of another environment names is placed: the full check runs that test.
+    assert affected.tests_for(["tests/scoring/curve.csv"]) == []
+    assert affected.left_to_the_full_check(["tests/scoring/curve.csv"]) == [
+        "tests/scoring/test_curve.py"
+    ]
+
+
+def _tree(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A small tree of its own for the selection, in place of this repository's."""
+    files = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/table.py": 'TABLE = "table.csv"\n',
+        "src/pkg/limits.py": 'LIMITS = "limits.toml"\n',
+        "src/pkg/reader.py": "import pkg.limits\n",
+        "scripts/tool.py": 'SETTINGS = "tool.toml"\n',
+        "tests/conftest.py": "",
+        "tests/unit/a/rows_helper.py": 'ROWS, GUIDE = "rows.csv", "GUIDE.md"\n',
+        "tests/unit/a/test_by_helper.py": "import rows_helper\n",
+        "tests/unit/a/test_by_module.py": "import pkg.table\n",
+        "tests/unit/a/test_by_reader.py": "import pkg.reader\n",
+        "tests/unit/a/test_by_script.py": "import tool\n",
+        "tests/unit/a/test_other.py": 'GUIDE = "GUIDE.md"\n',
+        "tests/scoring/test_curve.py": 'CURVE = "curve.csv"\n',
+    }
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    monkeypatch.setattr(affected, "REPO", root)
+    for cached in (affected._graph, affected._closure, affected._text):
+        monkeypatch.setattr(affected, cached.__name__, cache(cached.__wrapped__))
+
+
+@pytest.mark.parametrize(
     "changed",
     [
         "tests/conftest.py",
@@ -105,12 +195,30 @@ def test_the_ui_gate_is_skipped_only_for_a_change_that_cannot_reach_it(changed: 
         "pyproject.toml",
         "knowledge/README.md",
         "a-new-top-level-file",
+        "tests/ui_concepts_rig.py",
+        "src/physgate/concepts/propose.py",
+        "tests/unit/concepts/concepts_rig.py",
+        "tests/unit/drawings/plate_drawing/plate.svg",
+        "tests/unit/drawings/plate_drawing/plate.result.json",
+        "tests/unit/schematics/fixtures/sensor_wiring.svg",
     ],
 )
 def test_the_ui_gate_runs_for_a_change_that_can_reach_it(changed: str) -> None:
     reason = affected.ui_affected(["src/physgate/bypass_corpus.py", changed])
     assert reason is not None
     assert changed in reason
+
+
+def test_every_python_file_the_browser_tests_start_can_reach_the_ui_gate() -> None:
+    ui = affected.REPO / "ui"
+    started = {
+        found
+        for path in [*(ui / "e2e").glob("*.ts"), ui / "playwright.config.ts"]
+        for found in re.findall(r"\b(?:tests|scripts|src)/[\w/]+\.py\b", path.read_text())
+    }
+    assert {"tests/ui_e2e_runs.py", "tests/ui_concepts_rig.py"} <= started
+    for script in sorted(started):
+        assert affected.ui_affected([script]) is not None, script
 
 
 def test_a_failure_to_read_the_change_runs_the_ui_gate(

@@ -6,8 +6,11 @@ whose name ends ``_scoring.json`` is collected with ``.venv-evaluation``'s Pytho
 
 For each entry, in order:
 
-1. its ``file`` holds ``old`` exactly once, and ``old`` is not ``new`` (baselines apply nothing);
-2. every file it names under ``tests`` and ``data`` exists;
+1. its ``file`` holds ``old`` exactly once, and ``old`` is not ``new``; a baseline applies
+   nothing, so an entry whose name starts with ``baseline`` may hold no change at all, or the
+   driver would call it green without ever applying it;
+2. every file or folder it names under ``tests`` and ``data`` exists (a folder names every file
+   in it);
 3. every sibling test module a named row file imports (``import x``, ``from x import``,
    ``importlib.import_module("x")``) is named, and every fixture file or fixture directory a row
    file (or such a sibling) names as a string is named (a directory: every file in it);
@@ -15,7 +18,8 @@ For each entry, in order:
    under ``tests`` and the named files only, the named row files import and collect without error
    (one copy per distinct set of files).
 
-Exits 1 when any entry fails, printing each failure; prints one line per list.
+Exits 1 when any entry fails, printing each failure; prints one line per list. A list that
+cannot be read or checked is said so and fails, and the lists after it are still checked.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+#: Folders a build leaves beside the sources; no commit holds them, so no driver's copy does.
+BUILT = {"__pycache__", "node_modules"}
 
 
 def _fixtures(root: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
@@ -78,6 +85,18 @@ def _strings_and_imports(path: Path) -> tuple[set[str], set[str]]:
     return strings, imports
 
 
+def _files(root: Path, named: list[str]) -> list[str]:
+    """The files the names stand for: a folder is every file in it."""
+    files: list[str] = []
+    for name in named:
+        if (root / name).is_dir():
+            inside = (p for p in sorted((root / name).rglob("*")) if p.is_file())
+            files.extend(str(p.relative_to(root)) for p in inside if not BUILT & {*p.parts})
+        else:
+            files.append(str(Path(name)))
+    return files
+
+
 def _needed(
     root: Path,
     start: list[str],
@@ -87,7 +106,7 @@ def _needed(
 ) -> set[str]:
     """The test modules and fixture files the row files ``start`` read or import, closed."""
     needed: set[str] = set()
-    todo = list(start)
+    todo = [name for name in _files(root, start) if name.endswith(".py")]
     seen: set[str] = set()
     while todo:
         current = todo.pop()
@@ -121,7 +140,7 @@ def _collect(root: Path, python: Path, tests: list[str], data: list[str]) -> str
             if path.is_file():
                 (tree / "tests").mkdir(exist_ok=True)
                 shutil.copy(path, tree / "tests" / path.name)
-        for name in [*tests, *data]:
+        for name in _files(root, [*tests, *data]):
             target = tree / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists():
@@ -172,8 +191,12 @@ def check(path: Path, root: Path) -> list[str]:
     groups: dict[tuple[tuple[str, ...], tuple[str, ...]], list[str]] = {}
     for entry in entries:
         name = entry["name"]
-        if not name.startswith("baseline"):
-            text = (root / entry["file"]).read_text()
+        if name.startswith("baseline"):
+            if entry.get("old") != entry.get("new"):
+                failures.append(f"{name}: named as a baseline, but it holds a change; rename it")
+        else:
+            changed = root / entry["file"]
+            text = changed.read_text() if changed.is_file() else ""
             if text.count(entry["old"]) != 1:
                 failures.append(f"{name}: the find string occurs {text.count(entry['old'])} times")
             if entry["old"] == entry["new"]:
@@ -184,7 +207,7 @@ def check(path: Path, root: Path) -> list[str]:
             failures.append(f"{name}: names a file that does not exist: {missing[0]}")
             continue
         needed = _needed(root, entry["tests"], modules, by_file, by_dir)
-        lacking = sorted(needed - set(named))
+        lacking = sorted(needed - set(_files(root, named)))
         if lacking:
             failures.append(
                 f"{name}: does not name {len(lacking)} file(s) its rows read, e.g. {lacking[0]}"
@@ -206,7 +229,13 @@ def main(argv: list[str]) -> int:
     root = Path.cwd()
     failed = False
     for name in argv[1:]:
-        for line in check(Path(name), root):
+        try:
+            failures = check(Path(name), root)
+        except (OSError, KeyError, TypeError, ValueError, AttributeError, SyntaxError) as exc:
+            print(f"{Path(name).name}: could not be checked: {type(exc).__name__}: {exc}")
+            failed = True
+            continue
+        for line in failures:
             failed = True
             print(f"  {line}")
     return 1 if failed else 0
