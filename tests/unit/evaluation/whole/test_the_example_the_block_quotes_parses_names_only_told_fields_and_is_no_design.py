@@ -20,7 +20,7 @@ from pydantic import BaseModel
 import physgate.evaluation.whole.answer as answer_module
 import physgate.evaluation.whole.form as form
 import physgate.evaluation.whole.law as law_module
-from physgate.evaluation.whole.answer import WholeRunV3, parse_answer
+from physgate.evaluation.whole.answer import WholeRunV4, parse_answer
 
 RECORDED = Path(__file__).with_name("recorded_law") / "law.json"
 #: The numbers the kit's requirements name, as this row states them, apart from the module.
@@ -31,9 +31,9 @@ def _before_example() -> str:
     return block().split("AN EXAMPLE OF THE FORM ONLY")[0]
 
 
-def _parsed() -> WholeRunV3:
+def _parsed() -> WholeRunV4:
     answer = parse_answer(form.EXAMPLE_PATH.read_bytes())
-    assert isinstance(answer, WholeRunV3)
+    assert isinstance(answer, WholeRunV4)
     return answer
 
 
@@ -53,7 +53,7 @@ def _walk(value: Any) -> list[BaseModel]:
     return found
 
 
-def test_the_example_is_an_answer_of_version_3_within_the_size_limit() -> None:
+def test_the_example_is_an_answer_of_version_4_within_the_size_limit() -> None:
     raw = form.EXAMPLE_PATH.read_bytes()
     assert len(raw) < answer_module.MAX_ANSWER_BYTES // 20
     answer = _parsed()
@@ -64,7 +64,7 @@ def test_the_example_is_an_answer_of_version_3_within_the_size_limit() -> None:
 def test_every_field_the_example_writes_is_one_the_block_names() -> None:
     models = _walk(_parsed())
     assert {type(m).__name__ for m in models} >= {
-        "WholeRunV3",
+        "WholeRunV4",
         "ParametersV3",
         "SampledLaw",
         "Memory",
@@ -89,7 +89,7 @@ def test_every_field_the_example_writes_is_one_the_block_names() -> None:
 def test_the_example_writes_none_of_the_fields_a_designer_is_not_told() -> None:
     text = form.EXAMPLE_PATH.read_text()
     for key in form.NOT_TOLD:
-        if key.split(".")[0] in {"WholeRunV3", "ParametersV3", "SampledLaw"} and ":" not in key:
+        if key.split(".")[0] in {"WholeRunV4", "ParametersV3", "SampledLaw"} and ":" not in key:
             assert f'"{key.split(".", 1)[1]}"' not in text, key
 
 

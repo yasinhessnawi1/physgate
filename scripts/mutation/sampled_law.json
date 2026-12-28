@@ -783,8 +783,8 @@
   {
     "name": "version_3_is_read_as_version_2",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "        WholeRunV3 if version == 3 and 3 in versions and not isinstance(version, bool) else WholeRun\n",
-    "new": "        WholeRun\n",
+    "old": "    if stated == 3 and 3 in versions:\n        return WholeRunV3\n",
+    "new": "    if stated == 3 and 3 in versions:\n        return WholeRun\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",
@@ -1007,8 +1007,8 @@
   {
     "name": "a_v3_native_needs_no_sensitivity",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "    def _native_needs_its_scales(self) -> WholeRunV3:\n        full_scale = float(self.parameters.pwm_full_scale.value)\n        for controller in (self.controller, self.analysed_controller):\n            if not isinstance(controller, NativeRisingOffset):\n                continue\n            if self.parameters.gyro_sensitivity is None:",
-    "new": "    def _native_needs_its_scales(self) -> WholeRunV3:\n        full_scale = float(self.parameters.pwm_full_scale.value)\n        for controller in (self.controller, self.analysed_controller):\n            if not isinstance(controller, NativeRisingOffset):\n                continue\n            if False:",
+    "old": "    def _native_needs_its_scales(self) -> CatalogueNamed:\n        full_scale = float(self.parameters.pwm_full_scale.value)\n        for controller in (self.controller, self.analysed_controller):\n            if not isinstance(controller, NativeRisingOffset):\n                continue\n            if self.parameters.gyro_sensitivity is None:",
+    "new": "    def _native_needs_its_scales(self) -> CatalogueNamed:\n        full_scale = float(self.parameters.pwm_full_scale.value)\n        for controller in (self.controller, self.analysed_controller):\n            if not isinstance(controller, NativeRisingOffset):\n                continue\n            if False:",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",
@@ -4879,8 +4879,8 @@
   {
     "name": "an_exponent_no_decimal_holds_is_no_ground_to_refuse",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "        if any(\n            isinstance(document.get(key), dict) and document[key].get(\"structure\") == \"sampled_law\"\n",
-    "new": "        if False and any(\n            isinstance(document.get(key), dict) and document[key].get(\"structure\") == \"sampled_law\"\n",
+    "old": "        if every or any(\n",
+    "new": "        if every and any(\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",

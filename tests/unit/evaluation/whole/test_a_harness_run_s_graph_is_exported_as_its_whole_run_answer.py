@@ -41,7 +41,7 @@ from typing import Any
 import pytest
 
 from physgate.evaluation.per_role.exceptions import TaskFormatError
-from physgate.evaluation.whole.answer import parse_whole_run
+from physgate.evaluation.whole.answer import parse_answer, parse_whole_run
 from physgate.state.store import Store
 
 _MODULE = "physgate.evaluation.whole.export"
@@ -264,7 +264,9 @@ def test_a_graph_lacking_any_setting_is_no_answer_and_the_setting_is_said(
     run = _run(tmp_path, *_split(FEEDBACK, parameters))
     record, out = _export(run, tmp_path)
     assert record.status == "contract_lost"
-    assert record.missing == {"parameters": (name,)}
+    # A graph with neither name of the sensor's rate lacks the one the present form tells.
+    said = "output_data_rate" if name == "gyro_output_data_rate" else name
+    assert record.missing == {"parameters": (said,)}
     assert record.structure == "state_feedback"
     assert not out.exists()
 
@@ -1074,3 +1076,49 @@ def test_a_name_left_by_an_earlier_write_that_was_killed_is_refused_with_what_to
     assert isinstance(caught.value, _module().ExportError)
     message = str(caught.value)
     assert "killed" in message and "temporary" in message
+
+
+# ── the version of the form a named structure is exported in ─────────────────────────────────────
+
+#: The settings under the names the present form tells.
+PRESENT: Values = {
+    **{name: held for name, held in PARAMETERS.items() if name != "gyro_output_data_rate"},
+    "output_data_rate": (208, "Hz"),
+}
+
+
+@pytest.mark.parametrize("structure", sorted(STRUCTURES))
+def test_a_named_structure_with_the_present_form_s_settings_is_exported_in_the_present_form(
+    tmp_path: Path, structure: str
+) -> None:
+    controller = {**STRUCTURES[structure], "sensor_delay": (0.0049, "s")}
+    run = _run(tmp_path, *_split(controller, {**PRESENT, **SENSITIVITY}))
+    record, out = _export(run, tmp_path)
+    assert record.status == "exported"
+    answer = json.loads(out.read_bytes())
+    assert answer["version"] == 4
+    assert answer["controller"] == {"structure": structure, **_measures(controller)}
+    assert answer["parameters"] == _measures({**PRESENT, **SENSITIVITY})
+    assert record.taken_from["output_data_rate"] == ("firmware.loop_timing",)
+    assert parse_answer(out.read_bytes()).version == 4
+
+
+def test_a_graph_that_holds_both_names_is_exported_in_the_present_form_and_the_old_name_listed(
+    tmp_path: Path,
+) -> None:
+    run = _run(tmp_path, *_split(FEEDBACK, {**PARAMETERS, **PRESENT}))
+    record, out = _export(run, tmp_path)
+    assert record.status == "exported"
+    assert json.loads(out.read_bytes())["version"] == 4
+    assert record.left_out == ("gyro_output_data_rate",)
+
+
+def test_two_nodes_that_disagree_on_the_present_form_s_rate_refuse_the_answer(
+    tmp_path: Path,
+) -> None:
+    other = _node("electrical.imu", {"output_data_rate": (416, "Hz")}, owner="electrical")
+    run = _run(tmp_path, *_split(FEEDBACK, {**PARAMETERS, **PRESENT}), other)
+    record, out = _export(run, tmp_path)
+    assert record.status == "ambiguous"
+    assert "output_data_rate" in record.conflicts
+    assert not out.exists()

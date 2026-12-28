@@ -196,8 +196,8 @@ def cases() -> dict[str, list[Case]]:
         "too_long": [Case("padded past the limit", long_file, "refused", "fail")],
         "wrong_form": [
             _refused("a wrong form", _put(("form",), "whole_runs")),
-            _refused("a version that is none", _put(("version",), 4)),
-            _refused("a version written as text", _put(("version",), "3")),
+            _refused("a version that is none", _put(("version",), 5)),
+            _refused("a version written as text", _put(("version",), "4")),
         ],
         "missing_key": [
             _refused("no parameters", _drop(("parameters",))),
@@ -245,6 +245,17 @@ def cases() -> dict[str, list[Case]]:
             _refused("a negative delay", _put(("controller", "compute_delay", "value"), -0.001)),
             _refused(
                 "a PWM frequency of 2 MHz", _put(("parameters", "pwm_frequency", "value"), 2e6)
+            ),
+        ],
+        "delay_below_one_sample": [
+            _refused("no sensor delay", _put(("controller", "sensor_delay", "value"), 0)),
+            _refused(
+                "a delay just below one sample",
+                _put(("controller", "sensor_delay", "value"), 0.00833333333333),
+            ),
+            _refused(
+                "a sensor slower than the delay",
+                _put(("parameters", "output_data_rate", "value"), 99.9),
             ),
         ],
         "not_whole": [
@@ -404,7 +415,7 @@ def stated_and_refused() -> dict[str, Case]:
     answer, and its refusal says which rule it broke (:attr:`Case.said`).
     """
     text = json.dumps(example())
-    twice = '"version": 2, "version": 3'
+    twice = '"version": 3, "version": 4'
     leak = '"leak": {"value": 0.8, "unit": "1"}'
     return {
         "sign_true": _a_sign_written_true(),
@@ -424,10 +435,10 @@ def stated_and_refused() -> dict[str, Case]:
         ),
         "key_twice": Case(
             "a key written twice",
-            text.replace('"version": 3', twice).encode(),
+            text.replace('"version": 4', twice).encode(),
             "refused",
             "fail",
-            text.count('"version": 3') == 1,
+            text.count('"version": 4') == 1,
             said=("key_written_twice", "'version'"),
         ),
         "key_twice_inside": Case(
@@ -482,9 +493,9 @@ def precedence() -> list[Case]:
         Case("an accelerometer and two applied states", _edited(applied_twice), "refused", "fail"),
         Case(
             "an accelerometer and a key written twice",
-            text.replace('"version": 3', '"version": 2, "version": 3').encode(),
+            text.replace('"version": 4', '"version": 3, "version": 4').encode(),
             "refused",
             "fail",
-            text.count('"version": 3') == 1,
+            text.count('"version": 4') == 1,
         ),
     ]

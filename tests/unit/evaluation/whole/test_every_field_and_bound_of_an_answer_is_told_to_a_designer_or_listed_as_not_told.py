@@ -23,7 +23,7 @@ from physgate.evaluation.tiers.base import Measure
 from physgate.unit_spelling import MAX_LENGTH as UNIT_MAX_LENGTH
 
 MODELS: tuple[Any, ...] = (
-    answer_module.WholeRunV3,
+    answer_module.WholeRunV4,
     answer_module.ParametersV3,
     answer_module.SampledLaw,
     law_module.Memory,
@@ -78,10 +78,10 @@ def _n(value: float) -> str:
 # What a designer is told, as this test states it apart from the module: each told key, and the
 # words (read with the value it holds) that must be found in the block.
 TOLD_FIELDS = {
-    "WholeRunV3.form",
-    "WholeRunV3.version",
-    "WholeRunV3.controller",
-    "WholeRunV3.parameters",
+    "WholeRunV4.form",
+    "WholeRunV4.version",
+    "WholeRunV4.controller",
+    "WholeRunV4.parameters",
     "ParametersV3.update_rate",
     "ParametersV3.output_data_rate",
     "ParametersV3.gyro_full_scale",
@@ -125,6 +125,7 @@ TOLD_LIMITS: dict[str, Callable[[int], str]] = {
     "Memory.unit:max_length": lambda n: f"is at most {n} characters",
 }
 TOLD_CONSTANTS: dict[str, Callable[[Any], str]] = {
+    "answer.ANSWER_VERSION": lambda v: f'"version": {v}',
     "answer.MAX_ANSWER_BYTES": lambda v: f"at most {_n(v)} bytes",
     "answer.MAX_DELAY_SECONDS": lambda v: f"to {_n(v)}.",
     "answer.MAX_DELAY_SAMPLES": lambda v: f"at most {_n(v)} periods",

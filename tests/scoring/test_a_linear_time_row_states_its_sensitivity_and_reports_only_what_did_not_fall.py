@@ -72,7 +72,9 @@ def _record(
         json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
     ranges = kw.get("ranges", SMALL_RANGES)
-    scenario = WholeDesignScenario(task, _plant_with_ranges(ranges), root=answers, draft=True)
+    scenario = WholeDesignScenario(
+        task, _plant_with_ranges(ranges), root=answers, draft=True, earlier_forms=True
+    )
     path = answers / "answer.json"
     path.write_bytes(helpers._answer(controller, version))
     return scenario.record(path)

@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -184,14 +185,14 @@ def _export(tmp_path: Path, law: bytes | None = None, **kwargs: Any) -> tuple[An
     return record, out, run, commit
 
 
-def test_the_recorded_law_is_exported_as_a_version_3_answer_with_the_graph_s_numbers(
+def test_the_recorded_law_is_exported_as_a_version_4_answer_with_the_graph_s_numbers(
     tmp_path: Path,
 ) -> None:
     record, out, _, commit = _export(tmp_path)
     assert record.status == "exported", (record.law_reason, record.law_detail)
     assert record.structure == "sampled_law"
     answer = json.loads(out.read_bytes())
-    assert answer["version"] == 3
+    assert answer["version"] == 4
     controller = answer["controller"]
     assert controller["structure"] == "sampled_law"
     assert {n: (c["value"], c["unit"]) for n, c in controller["coefficients"].items()} == {
@@ -985,3 +986,43 @@ def test_the_law_file_is_the_control_module_s_and_no_other_module_s(tmp_path: Pa
     record = export_whole_run(run, _out(tmp_path), repository=repo)
     assert record.status == "exported"
     assert record.law_path == f"{_MODULE}/law.json"
+
+
+# ── the sensor delay's floor, in the answer and against the run's interface ─────────────────────
+
+
+@pytest.mark.parametrize("rate", [120, 208, 99.9, 6664])
+def test_a_delay_of_one_sample_is_exported_as_a_number_that_is_not_below_it(
+    tmp_path: Path, rate: float
+) -> None:
+    held = {**COEFFICIENTS, "output_data_rate": (rate, "Hz")}
+    record, out, _, _ = _export(tmp_path, coefficients=held)
+    assert record.status == "exported", (record.law_reason, record.law_detail)
+    delay = json.loads(out.read_bytes())["controller"]["sensor_delay"]["value"]
+    assert Fraction(repr(delay)) * Fraction(repr(rate)) >= 1
+    assert delay == pytest.approx(1 / rate, rel=1e-15)
+
+
+def _stated_delay(tmp_path: Path, delay: float, **kwargs: Any) -> Any:
+    law = {**_file(), "sensor_delay": {"quantity": "sensor_age"}}
+    held = {**COEFFICIENTS, "sensor_age": (delay, "s")}
+    return _export(tmp_path, _bytes(law), coefficients=held, **kwargs)
+
+
+def test_a_stated_delay_below_one_sample_is_refused_where_no_interface_states_a_rate(
+    tmp_path: Path,
+) -> None:
+    record, out, _, _ = _stated_delay(tmp_path, 0.0048)
+    assert record.status == "law_unverified"
+    assert record.law_reason == "sensor_delay_below_one_sample"
+    _nothing_written(out)
+
+
+def test_a_stated_delay_below_the_interface_s_is_still_the_harness_s_own_refusal(
+    tmp_path: Path,
+) -> None:
+    interface = {"interface.imu": {"output_data_rate": (208, "Hz")}}
+    record, out, _, _ = _stated_delay(tmp_path, 0.0048, interface=interface)
+    assert record.status == "law_unverified"
+    assert record.law_reason == "delay_or_limit_not_stated_by_the_interface"
+    _nothing_written(out)

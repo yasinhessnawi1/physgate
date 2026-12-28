@@ -188,7 +188,11 @@ def _judge(
     path = root / "whole_run.json"
     path.write_text(json.dumps(doc))
     scenario = _scenario_module().WholeDesignScenario(
-        _task(specs), plant if plant is not None else _plant(), root=root, draft=True
+        _task(specs),
+        plant if plant is not None else _plant(),
+        root=root,
+        draft=True,
+        earlier_forms=True,  # these rows' answers are written in version 2
     )
     try:
         record: dict[str, Any] = scenario.record(path)

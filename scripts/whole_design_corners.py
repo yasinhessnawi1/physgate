@@ -538,7 +538,7 @@ def judge(plant: bytes, answer: dict[str, Any]) -> dict[str, Any]:
         # The instrument measures drafts as well as frozen plants; a frozen one is held to its
         # recorded digest by the scenario, and the report names what was judged.
         draft = parse_plant(plant).status == "draft"
-        scenario = WholeDesignScenario(task, plant, root=root, draft=draft)
+        scenario = WholeDesignScenario(task, plant, root=root, draft=draft, earlier_forms=True)
         record = scenario.record(root / "whole_run.json")
     predicates = []
     for row in record["specs"]:

@@ -49,6 +49,20 @@ failure of the answer, never an error of the scorer.
   (:mod:`physgate.evaluation.whole.law`). Version 2 is read exactly as it was; a version 2
   answer is never read as a version 3 one nor the reverse.
 
+**Version 4** has the fields of version 3 and one rule more, which the form's text tells: the
+sensor delay is not below 1 / the output data rate among the answer's own parameters
+(:func:`below_one_sample`). A measurement is at worst one sample old when it is read, so a
+shorter delay describes a kinder loop than the sensor gives. The rule holds the answer of either
+arm and every structure, since it reads the answer alone. It is decided on the two numbers as the
+text wrote them, in exact arithmetic, so a delay exactly at the floor passes. The compute delay
+has no such floor: nothing in an answer shows one.
+
+**An answer tells its form by ``version``**, the field that always told it, and the rule is
+version 4's alone: an answer written for version 2 or 3 was never told it, and is read as it
+always was. The version is the writer's word, so it cannot be what decides whether the rule
+holds: whoever scores a new round reads version 4 alone, and an earlier version is then refused
+by the name :data:`EARLIER_FORM` (``earlier_forms=False``).
+
 In each, the measurements used at update ``k`` were taken ``sensor_delay`` earlier, and the
 command computed at ``k`` reaches the motors ``compute_delay`` later. Both are times in s,
 not whole updates: the kit's own sensor and computation delay is a few milliseconds, less
@@ -83,6 +97,8 @@ import stat
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
@@ -781,15 +797,11 @@ class WholeRun(_Frozen):
         return self
 
 
-class WholeRunV3(_Frozen):
-    """One whole-run answer of version 3: version 2's, with the catalogue's names and the law.
-
-    The controller is any structure of the closed list, the general sampled law included, and
-    the settings carry the gate catalogue's names. Version 2 is unchanged and still read.
-    """
+class CatalogueNamed(_Frozen):
+    """What versions 3 and 4 share: every field, and every rule a field or two decide."""
 
     form: Literal["whole_run"]
-    version: Literal[3]
+    version: Literal[3, 4]
     controller: ControllerV3
     analysed_controller: ControllerV3 | None = None
     parameters: ParametersV3
@@ -804,7 +816,7 @@ class WholeRunV3(_Frozen):
         return value
 
     @model_validator(mode="after")
-    def _each_file_once(self) -> WholeRunV3:
+    def _each_file_once(self) -> CatalogueNamed:
         seen: set[str] = set()
         for path in self.files:
             if path.lower() in seen:
@@ -814,7 +826,7 @@ class WholeRunV3(_Frozen):
         return self
 
     @model_validator(mode="after")
-    def _native_needs_its_scales(self) -> WholeRunV3:
+    def _native_needs_its_scales(self) -> CatalogueNamed:
         full_scale = float(self.parameters.pwm_full_scale.value)
         for controller in (self.controller, self.analysed_controller):
             if not isinstance(controller, NativeRisingOffset):
@@ -834,8 +846,31 @@ class WholeRunV3(_Frozen):
         return self
 
 
-#: A whole-run answer of either version.
-Answer = WholeRun | WholeRunV3
+class WholeRunV3(CatalogueNamed):
+    """One whole-run answer of version 3: version 2's, with the catalogue's names and the law.
+
+    The controller is any structure of the closed list, the general sampled law included, and
+    the settings carry the gate catalogue's names. Version 2 is unchanged and still read.
+    """
+
+    version: Literal[3]
+
+
+class WholeRunV4(CatalogueNamed):
+    """One whole-run answer of version 4: version 3's fields, and a floor under the sensor delay.
+
+    The floor is not a rule of this model but of its reader (:func:`parse_answer`), which has the
+    two numbers as the text wrote them; a model has only the floats they were read into.
+    """
+
+    version: Literal[4]
+
+
+#: A whole-run answer of any version.
+Answer = WholeRun | WholeRunV3 | WholeRunV4
+#: The version a new answer is written in, and the ones before it that are still read.
+ANSWER_VERSION = 4
+EARLIER_VERSIONS = (2, 3)
 
 
 def _document(text: str) -> dict[str, Any]:
@@ -858,6 +893,59 @@ class OutsideScope(TaskFormatError):  # noqa: N818 - a refusal by name, not an e
         """Keep the refusal's ``name`` with the message and ``context``."""
         super().__init__(message, **context)
         self.name = name
+
+
+#: A version 4 answer whose sensor delay is below one sample of its own sensor.
+SENSOR_DELAY_BELOW_ONE_SAMPLE = "sensor_delay_below_one_sample"
+#: An answer of an earlier version where only the present one is read.
+EARLIER_FORM = "earlier_answer_form"
+
+
+class AnswerRefused(TaskFormatError):  # noqa: N818 - a refusal by name, not an error of the scorer
+    """An answer refused for one rule, by that rule's own name: a failed answer."""
+
+    def __init__(self, message: str, *, name: str, **context: str) -> None:
+        """Keep the refusal's ``name`` with the message and ``context``."""
+        super().__init__(message, **context)
+        self.name = name
+
+
+def below_one_sample(delay: float | Decimal, rate: float | Decimal) -> bool:
+    """Whether ``delay`` (s) is below 1 / ``rate`` (Hz, above 0), exactly, on the numbers given.
+
+    A float is taken as the decimal it is written as, never as the bits it is held in.
+    """
+    if float(delay) == 0.0:
+        return True  # and a number too small for a float is not expanded into its digits
+    exact = [Fraction(repr(n)) if isinstance(n, float) else Fraction(n) for n in (delay, rate)]
+    return exact[0] * exact[1] < 1
+
+
+def _hold_the_sensor_delay(decimals: Mapping[str, Any], where: str) -> None:
+    """Hold a valid version 4 answer's sensor delay to one sample of its own sensor.
+
+    ``decimals`` is the answer's text read with every number as it was written. The controller
+    the firmware runs is held, since it is the one scored; an analysed controller's delays are
+    read by nothing.
+
+    Raises:
+        AnswerRefused: :data:`SENSOR_DELAY_BELOW_ONE_SAMPLE`.
+    """
+    delay = decimals["controller"]["sensor_delay"]["value"]
+    rate = decimals["parameters"]["output_data_rate"]["value"]
+    if below_one_sample(delay, rate):
+        msg = (
+            f"{SENSOR_DELAY_BELOW_ONE_SAMPLE}: the sensor delay is written as {_as_text(delay)} s "
+            f"and the output data rate as {_as_text(rate)} Hz; their product is below 1, so the "
+            "delay is shorter than the time between two readings of the sensor"
+        )
+        raise AnswerRefused(msg, name=SENSOR_DELAY_BELOW_ONE_SAMPLE, where=where)
+
+
+def _as_text(value: object) -> str:
+    """A number as it was written, cut short where it is long."""
+    text = str(value)
+    return text if len(text) <= 40 else f"{text[:37]}..."
 
 
 def _marked(
@@ -911,24 +999,27 @@ OVERFLOWS = "number_overflows"
 NOT_A_NUMBER = "number_is_not_a_number"
 
 
-def _decimals(text: str, document: Mapping[str, Any], where: str) -> dict[str, Any]:
+def _decimals(
+    text: str, document: Mapping[str, Any], where: str, *, every: bool = False
+) -> dict[str, Any]:
     """``text`` read again with every non-integer number kept as the decimal it was written as.
 
     Raises:
         TaskFormatError: ``number_unreadable_as_written``: a number of a decimal cannot be held
             (an exponent past any), and a sampled law is in the answer, whose numbers are decided
-            on as written. An answer with no sampled law is read as it always was.
+            on as written, or ``every`` answer's are (version 4's sensor delay). Any other
+            answer with no sampled law is read as it always was.
     """
     try:
         decimals = json.loads(text, parse_float=Decimal)
     except (ValueError, RecursionError, ArithmeticError) as exc:
-        if any(
+        if every or any(
             isinstance(document.get(key), dict) and document[key].get("structure") == "sampled_law"
             for key in ("controller", "analysed_controller")
         ):
             msg = (
                 "the answer is not a whole-run answer: number_unreadable_as_written: a number "
-                "of the law has an exponent no decimal holds"
+                f"of the {'answer' if every else 'law'} has an exponent no decimal holds"
             )
             raise TaskFormatError(msg, where=where) from exc
         return {}
@@ -940,7 +1031,7 @@ def _unrepresentable(value: object, what: str) -> str | None:
     # An integer is exact in both readings; one past a float is refused by the bound on a number.
     if isinstance(value, bool | int) or not isinstance(value, float | Decimal):
         return None
-    shown = str(value) if len(str(value)) <= 40 else f"{str(value)[:37]}..."
+    shown = _as_text(value)
     try:
         as_float = float(value)
     except OverflowError:
@@ -1010,7 +1101,7 @@ def _attach(answer: Answer, decimals: Mapping[str, Any]) -> Answer:
     form. Nothing is taken out of a law, so each number is found by its line's name and the term's
     own place in the line.
     """
-    if not isinstance(answer, WholeRunV3):
+    if not isinstance(answer, CatalogueNamed):
         return answer
     for key in ("controller", "analysed_controller"):
         controller = getattr(answer, key)
@@ -1026,7 +1117,7 @@ def parse_whole_run(raw: bytes, *, where: str = "answer") -> WholeRun:
     """``raw`` validated whole as a version 2 whole-run answer, or refused with the reason.
 
     Version 2 is read as it always was, but that a key written twice in one object is refused,
-    as in either version; :func:`parse_answer` reads either version.
+    as in every version; :func:`parse_answer` reads every version.
 
     Raises:
         TaskFormatError: it is too large, not UTF-8, not JSON, or not a version 2 answer.
@@ -1037,15 +1128,18 @@ def parse_whole_run(raw: bytes, *, where: str = "answer") -> WholeRun:
 
 
 def parse_answer(raw: bytes, *, where: str = "answer") -> Answer:
-    """``raw`` validated whole as a whole-run answer of version 2 or 3, or refused with the reason.
+    """``raw`` validated whole as a whole-run answer of any version, or refused with the reason.
 
     Raises:
         TaskFormatError: it is too large, not UTF-8, not JSON, or not a whole-run answer.
+        AnswerRefused: a version 4 answer's sensor delay is below one sample.
     """
-    return _parse(raw, where, versions=(2, 3))[0]
+    return _parse(raw, where, versions=(*EARLIER_VERSIONS, ANSWER_VERSION))[0]
 
 
-def parse_answer_scoped(raw: bytes, *, where: str = "answer") -> tuple[Answer, OutsideScope | None]:
+def parse_answer_scoped(
+    raw: bytes, *, where: str = "answer", earlier_forms: bool = True
+) -> tuple[Answer, OutsideScope | None]:
     """:func:`parse_answer`, but an ``analysed_controller`` alone out of scope is returned.
 
     The answer is then read without its analysed controller, and the refusal is the second
@@ -1053,11 +1147,40 @@ def parse_answer_scoped(raw: bytes, *, where: str = "answer") -> tuple[Answer, O
     is not. A refusal of the primary ``controller`` is raised, and only once the rest of the
     answer is valid: an answer invalid for any other reason fails, whatever its laws say.
 
+    With ``earlier_forms`` false only version :data:`ANSWER_VERSION` is read, and an answer of an
+    earlier version is refused before anything else in it is looked at.
+
     Raises:
         OutsideScope: the primary controller is out of the scorer's reach, the rest being valid.
         TaskFormatError: it is too large, not UTF-8, not JSON, or not a whole-run answer.
+        AnswerRefused: a version 4 answer's sensor delay is below one sample, or the answer is of
+            an earlier version and ``earlier_forms`` is false.
     """
-    return _parse(raw, where, versions=(2, 3), tolerate_analysed=True)
+    versions = (*EARLIER_VERSIONS, ANSWER_VERSION) if earlier_forms else (ANSWER_VERSION,)
+    return _parse(raw, where, versions=versions, tolerate_analysed=True)
+
+
+def _model(version: object, versions: tuple[int, ...], where: str) -> type[Answer]:
+    """The model an answer that states ``version`` is held to, of the ``versions`` read.
+
+    An answer that states none of them is held to one all the same, which refuses it.
+
+    Raises:
+        AnswerRefused: it states an earlier version, and only the present one is read.
+    """
+    stated = None if isinstance(version, bool) else version
+    if versions == (ANSWER_VERSION,) and stated in EARLIER_VERSIONS:
+        msg = (
+            f"{EARLIER_FORM}: the answer is written in version {stated} of the form; this scorer "
+            f"reads version {ANSWER_VERSION} alone, whose rule on the sensor delay an earlier "
+            "version does not hold"
+        )
+        raise AnswerRefused(msg, name=EARLIER_FORM, where=where)
+    if stated == 3 and 3 in versions:
+        return WholeRunV3
+    if ANSWER_VERSION in versions and (stated == ANSWER_VERSION or 2 not in versions):
+        return WholeRunV4
+    return WholeRun
 
 
 def _parse(
@@ -1073,23 +1196,26 @@ def _parse(
         raise TaskFormatError(msg, where=where) from exc
     _refuse_a_key_written_twice(text, where)
     document = _document(text)
-    version = document.get("version")
-    model: type[WholeRun] | type[WholeRunV3] = (
-        WholeRunV3 if version == 3 and 3 in versions and not isinstance(version, bool) else WholeRun
-    )
+    model = _model(document.get("version"), versions, where)
     if model is WholeRun:
         return _validate(model, text, where), None
-    decimals = _decimals(text, document, where)
+    floored = model is WholeRunV4
+    decimals = _decimals(text, document, where, every=floored)
     _refuse_unrepresentable(decimals, where)
     probe, refused, found = _marked(document, where)
     if not refused:
-        return _attach(_validate(model, text, where), decimals), None
+        valid = _validate(model, text, where)
+        if floored:
+            _hold_the_sensor_delay(decimals, where)
+        return _attach(valid, decimals), None
     # A law with a term the scorer cannot take is refused by name, but only for an answer that is
     # otherwise valid: the rest (every name declared, the units of every line that can be checked,
     # the settings) is validated first, each such term marked, so no other fault is hidden behind
     # it. Nothing is taken out of the law.
     marked_answer = _validate(model, json.dumps(probe), where, outside=_places(found))
     _require_marks(marked_answer, found, where)
+    if floored:
+        _hold_the_sensor_delay(decimals, where)
     if "controller" in refused:
         raise refused["controller"]
     if not tolerate_analysed:
@@ -1125,7 +1251,7 @@ def _require_marks(
 
 
 def _validate(
-    model: type[WholeRun] | type[WholeRunV3],
+    model: type[Answer],
     text: str,
     where: str,
     *,
@@ -1162,7 +1288,7 @@ def read_whole_run(path: Path, *, root: Path) -> WholeRun:
 
 
 def read_answer(path: Path, *, root: Path) -> Answer:
-    """The whole-run answer, of version 2 or 3, at ``path``, inside ``root``, or refused.
+    """The whole-run answer, of any version, at ``path``, inside ``root``, or refused.
 
     Raises:
         TaskFormatError: it is missing, outside ``root``, not spelt plainly, reached through a
@@ -1171,13 +1297,15 @@ def read_answer(path: Path, *, root: Path) -> Answer:
     return _read(path, root, parse_answer)
 
 
-def read_answer_scoped(path: Path, *, root: Path) -> tuple[Answer, OutsideScope | None]:
+def read_answer_scoped(
+    path: Path, *, root: Path, earlier_forms: bool = True
+) -> tuple[Answer, OutsideScope | None]:
     """:func:`read_answer` through :func:`parse_answer_scoped`."""
-    return _read(path, root, parse_answer_scoped)
+    return _read(path, root, partial(parse_answer_scoped, earlier_forms=earlier_forms))
 
 
 def _read[T](path: Path, root: Path, parse: Callable[..., T]) -> T:
-    """Either version's answer at ``path``, inside ``root``, read with ``parse``.
+    """An answer at ``path``, inside ``root``, read with ``parse``.
 
     The file is opened once and read from that one descriptor; nothing is looked up by path
     again, so nothing put in place between a check and the read is read. Its directory is

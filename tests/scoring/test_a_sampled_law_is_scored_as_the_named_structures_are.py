@@ -586,7 +586,7 @@ def _scenario(tmp_path: Path, specs: list[dict[str, Any]]) -> tuple[WholeDesignS
         json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
     plant = json.dumps(_plant_doc()).encode()
-    return WholeDesignScenario(task, plant, root=root, draft=True), root
+    return WholeDesignScenario(task, plant, root=root, draft=True, earlier_forms=True), root
 
 
 def _plant_doc() -> dict[str, Any]:

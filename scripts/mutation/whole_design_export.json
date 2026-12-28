@@ -437,8 +437,8 @@
   {
     "name": "setting_conflict_passes",
     "file": "src/physgate/evaluation/whole/export.py",
-    "old": "    read = set(PARAMETERS)\n    for fields",
-    "new": "    read: set[str] = set()\n    for fields",
+    "old": "    read = set(PARAMETERS) | set(PARAMETERS_V3)\n",
+    "new": "    read: set[str] = set()\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
     ],

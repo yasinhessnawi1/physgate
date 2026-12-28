@@ -27,7 +27,14 @@ unconverted. A near name is not the name (``sample_rate`` is not ``update_rate``
 in another unit is exported in that unit, so the scorer refuses it exactly as it would refuse
 the raw agent's: an exporter that chose which near name was meant, or converted a unit, would
 be judging its own guess. The names are taken from the answer's own schema
-(:mod:`physgate.evaluation.whole.answer`), so the two cannot drift apart. A value is not
+(:mod:`physgate.evaluation.whole.answer`), so the two cannot drift apart.
+
+**The version of the form.** An answer is written in version 4, the one both arms are told, with
+the settings under its names. One case is left as it was: a graph that holds the sensor's rate
+under version 2's name alone (``gyro_output_data_rate``) was written to that form, and a named
+structure from it is exported as the version 2 answer it always gave, byte for byte. A new round
+refuses that answer by name, as it refuses a raw agent's in the old form.
+ A value is not
 checked against its bound either; the scorer does that. Nothing here tells a run these names:
 a run whose graph does not use them exports no answer.
 
@@ -69,6 +76,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import subprocess
 import tempfile
@@ -83,11 +91,13 @@ from pydantic import BaseModel, ConfigDict
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole.answer import (
+    AnswerRefused,
     Controller,
     Parameters,
     ParametersV3,
     WholeRun,
-    WholeRunV3,
+    WholeRunV4,
+    below_one_sample,
     parse_answer,
     setting_problem,
 )
@@ -213,18 +223,20 @@ STRUCTURES: dict[str, dict[str, bool]] = {
 }
 #: The settings, with whether each is required.
 PARAMETERS: dict[str, bool] = _names(Parameters)
-#: The settings of version 3, under the catalogue's names, with whether each is required.
+#: The settings of versions 3 and 4, under the catalogue's names, with whether each is required.
 PARAMETERS_V3: dict[str, bool] = _names(ParametersV3)
+#: The one setting whose name version 2 and the versions after it do not share.
+_RENAMED = ("gyro_output_data_rate", "output_data_rate")
 #: Where a control module states its law, beside its design note, and the structure it makes.
 LAW_FILE = "law.json"
 LAW_STRUCTURE = "sampled_law"
 #: The control module's role, as a plan names it.
 CONTROL_ROLE = "control"
 #: Every name of the answer's form the export reads from the graph.
-CONTRACT_NAMES: frozenset[str] = frozenset(PARAMETERS).union(*STRUCTURES.values())
+CONTRACT_NAMES: frozenset[str] = frozenset(PARAMETERS).union(PARAMETERS_V3, *STRUCTURES.values())
 _FORM = _literal(WholeRun, "form")
-_VERSION = _literal(WholeRun, "version")
-_VERSION_3 = _literal(WholeRunV3, "version")
+_VERSION_2 = _literal(WholeRun, "version")
+_VERSION = _literal(WholeRunV4, "version")
 
 
 def _graph(run_dir: Path) -> tuple[int, dict[str, dict[str, Any]]]:
@@ -265,6 +277,16 @@ def _found(
 
 def _lacking(fields: dict[str, bool], found: dict[str, Any]) -> tuple[str, ...]:
     return tuple(sorted(n for n, required in fields.items() if required and n not in found))
+
+
+def _settings_form(found: dict[str, Any]) -> tuple[int, dict[str, bool]]:
+    """The version a named structure's answer is written in, and that version's settings.
+
+    The present one, unless the graph holds the setting that was renamed under version 2's name
+    alone.
+    """
+    earlier = _RENAMED[0] in found and _RENAMED[1] not in found
+    return (_VERSION_2, PARAMETERS) if earlier else (_VERSION, PARAMETERS_V3)
 
 
 def _measures(fields: dict[str, bool], found: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -414,6 +436,18 @@ def _law_source(run_dir: Path, repository: Path) -> _LawSource | None:
     )
 
 
+def _one_sample(rate: float) -> float:
+    """1 / ``rate`` as a float that is not below it as the answer writes the two numbers.
+
+    The float nearest 1 / ``rate`` can be written as a decimal just below it, and the answer's
+    rule on the sensor delay is decided on what is written: the next float up is then taken.
+    """
+    value = 1 / rate
+    while below_one_sample(value, rate):
+        value = math.nextafter(value, math.inf)
+    return value
+
+
 def _quantity(
     source: law_module.Source,
     found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
@@ -435,7 +469,7 @@ def _quantity(
                 f"{held_rate}; a rate in Hz above 0"
             )
             raise law_module.LawRefused("units_do_not_balance", msg)
-        value, held = 1 / rate, "s"
+        value, held = _one_sample(rate), "s"
     else:
         assert source.sum_of is not None
         units = {found[name][1] for name in source.sum_of}
@@ -455,7 +489,7 @@ def _refusing(
 ) -> dict[str, tuple[str, ...]]:
     """The disagreements that refuse the answer: on a setting, or in a structure otherwise whole."""
     present = set(found) | set(conflicts)
-    read = set(PARAMETERS)
+    read = set(PARAMETERS) | set(PARAMETERS_V3)
     for fields in STRUCTURES.values():
         if all(name in present for name, required in fields.items() if required):
             read |= set(fields)
@@ -503,8 +537,8 @@ def export_whole_run(
     reproduces every test vector in the file with the graph's own numbers; a file that is refused
     is ``law_unverified``, by name, and never falls back to another structure. No file and no
     named structure whole is ``law_missing``. A file beside a named structure whole is
-    ``ambiguous``, as two named structures are. Without ``repository`` nothing changes: the
-    answer is the version 2 answer of a named structure, byte for byte.
+    ``ambiguous``, as two named structures are. Without ``repository`` the answer is a named
+    structure's, the same bytes as with it.
 
     ``supplied`` gives, by the catalogue's name, a setting the graph does not hold (a value stated
     in a design note's prose, say); it is exported as given and the record says it was supplied.
@@ -567,7 +601,8 @@ def export_whole_run(
                 sign_offs_owed=owed,
             )
         return _export_law(out, revision, nodes, owed, source, supplied or {})
-    settings = _lacking(PARAMETERS, found)
+    version, fields = _settings_form(found)
+    settings = _lacking(fields, found)
     if not complete and repository is not None:
         return Export(
             status="law_missing",
@@ -598,12 +633,12 @@ def export_whole_run(
             conflicts=conflicts,
             sign_offs_owed=owed,
         )
-    read = set(STRUCTURES[structure]) | set(PARAMETERS)
+    read = set(STRUCTURES[structure]) | set(fields)
     answer = {
         "form": _FORM,
-        "version": _VERSION,
+        "version": version,
         "controller": {"structure": structure, **_measures(STRUCTURES[structure], found)},
-        "parameters": _measures(PARAMETERS, found),
+        "parameters": _measures(fields, found),
         "files": [],
     }
     raw = _json_bytes(answer)
@@ -630,7 +665,7 @@ def _export_law(
     source: _LawSource,
     supplied: Mapping[str, tuple[float | int, str]],
 ) -> Export:
-    """The version 3 answer that states the control module's law, or the refusal that names why."""
+    """The version 4 answer that states the control module's law, or the refusal that names why."""
     file = source.file
     names = frozenset(file.graph_names()) | frozenset(PARAMETERS_V3)
     found, conflicts = _found(nodes, names)
@@ -693,7 +728,7 @@ def _export_law(
     parameters.update({n: {"value": v, "unit": u} for n, (v, u) in sorted(supplied.items())})
     answer = {
         "form": _FORM,
-        "version": _VERSION_3,
+        "version": _VERSION,
         "controller": result.controller,
         "parameters": dict(sorted(parameters.items())),
         "files": [],
@@ -706,7 +741,7 @@ def _export_law(
         # its bound, say): a mapping error, so a refusal here and never a fail there.
         return Export(
             status="law_unverified",
-            law_reason="answer_not_valid",
+            law_reason=exc.name if isinstance(exc, AnswerRefused) else "answer_not_valid",
             law_detail=str(exc),
             conflicts=conflicts,
             **base,  # type: ignore[arg-type]

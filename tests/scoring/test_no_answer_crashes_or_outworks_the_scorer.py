@@ -53,7 +53,7 @@ def no_margins(monkeypatch: pytest.MonkeyPatch) -> None:
 def _scenario(specs: list[dict[str, Any]], plant: bytes, root: Path, *, draft: bool) -> Any:
     cls = _scenario_module().WholeDesignScenario
     try:
-        return cls(_task(specs), plant, root=root, draft=draft)
+        return cls(_task(specs), plant, root=root, draft=draft, earlier_forms=True)
     except TypeError as exc:
         pytest.fail(f"the scenario is not told whether it judges a draft: {exc}")
 
