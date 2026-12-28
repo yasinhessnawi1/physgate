@@ -327,7 +327,8 @@ def test_a_promotion_killed_between_the_line_and_the_file_is_finished_by_making_
     tmp_path: Path, kind: str
 ) -> None:
     case = _case(tmp_path, kind)
-    before = case.held()[0]
+    before, record = case.held()
+    assert record is not None
     child = os.fork()
     if child == 0:  # pragma: no cover - the killed process
         os.replace = lambda *_a, **_k: os._exit(9)
@@ -337,10 +338,13 @@ def test_a_promotion_killed_between_the_line_and_the_file_is_finished_by_making_
             os._exit(1)
     _, status = os.waitpid(child, 0)
     assert os.waitstatus_to_exitcode(status) == 9, "the promotion never reached the last step"
-    assert case.held()[0] == before and case.staged.exists()
+    file, after = case.held()
+    assert file == before and case.staged.exists()
+    assert after is not None and len(after.splitlines()) == len(record.splitlines()) + 1
     case.promote()
-    file, _ = case.held()
-    assert file is not None
+    file, after = case.held()
+    assert file is not None and after is not None
+    assert len(after.splitlines()) == len(record.splitlines()) + 2
     if kind == "skill":
         assert file.count(b"A lesson.") == 1
     if kind in ("law", "block"):
