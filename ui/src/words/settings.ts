@@ -263,6 +263,8 @@ export const SETTINGS_COPY = {
   decomposition: "Splitting the brief",
   noReviewer: "No reviewer pinned for this role",
   noPlanReviewer: "No plan reviewer pinned",
+  reviewersOff: "No reviewer: switched off for this run",
+  planReviewOff: "No plan reviewer: the plan was not reviewed",
   unknownReviewerKey: "no role of this run has this name",
   nothingToCompare: "nothing to compare",
   gateGroup: "Gate and queue",
@@ -270,6 +272,16 @@ export const SETTINGS_COPY = {
   observeMeans: "what observe means",
   planReview: "Plan review",
   queueDecisions: "Queue decisions",
+  reviewers: "Reviewers",
+  skills: "The roles' skill files",
+  hooks: "Hooks that hold the design rules",
+  switchedOff: "switched off for this run",
+  switchedOn: "on",
+  reviewersPaired: "one for each role",
+  reviewersGeneralist: "general ones, without the role's own rules and files",
+  ablation: "Ablation run",
+  ablationYes: "Yes: a part is left out on purpose, to measure what it does",
+  ablationNo: "No",
   escalation: "Escalation backend (by its register name)",
   osLayerGroup: "OS layer and network",
   osLayer: "OS layer",
@@ -300,3 +312,16 @@ export const SETTINGS_COPY = {
   density: "Density",
   keptHere: "Kept in this browser only. Nothing is recorded.",
 } as const;
+
+/** Who reviews the modules, by the flag's value. */
+export const REVIEWERS_WORDS: Readonly<Record<string, string>> = {
+  paired: SETTINGS_COPY.reviewersPaired,
+  generalist: SETTINGS_COPY.reviewersGeneralist,
+  off: SETTINGS_COPY.switchedOff,
+};
+
+/** A part of the harness a run may switch off, by the flag's value. */
+export const SWITCH_WORDS: Readonly<Record<string, string>> = {
+  on: SETTINGS_COPY.switchedOn,
+  off: SETTINGS_COPY.switchedOff,
+};

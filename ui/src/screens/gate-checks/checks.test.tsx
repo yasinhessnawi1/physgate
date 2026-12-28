@@ -128,7 +128,7 @@ describe("every gate figure shows its mode", () => {
     host.innerHTML = html;
     const fold = host.querySelector("td details");
     expect(fold?.textContent).toContain("check 2 · seq 11");
-    expect(fold?.textContent).toContain("No reviewer had read it before the gate.");
+    expect(fold?.textContent).toContain("No pass or fail from a reviewer is recorded.");
     // A failed check's fold is open: what the gate wrote about a failure is never hidden.
     expect(fold?.hasAttribute("open")).toBe(true);
     // The outcome is never in a fold.
@@ -291,6 +291,8 @@ describe("the headline and the cards read the run's checks in figures", () => {
     expect(text).toContain("1 failed");
     expect(text).toContain("1 warned");
     expect(text).toContain("2 not checked");
+    // The record does not say in a field which of the two it is, so neither is claimed alone.
+    expect(text).toMatch(/no rule for them yet, or a value the rule\s+needs is missing/);
   });
 
   it("under observe says a failure was not enforced, and draws no filled verdict", () => {

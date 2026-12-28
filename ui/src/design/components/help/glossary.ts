@@ -364,7 +364,7 @@ export const GLOSSARY = {
   seed: {
     term: "Seed",
     means:
-      "The number a run's random choices start from. Two runs of one brief and seed differ only in what was changed on purpose.",
+      "A number a run's task and session names are made from. Two runs of one brief and seed can still differ: in their settings, and in what the AI answers.",
     group: "Drafts and records",
   },
   manifest: {

@@ -137,7 +137,7 @@ for (const theme of THEMES) {
     await expect(
       page
         .locator(
-          'section[aria-label="The same design, run with the gate in another mode"] .pg-gate-on',
+          'section[aria-label="The same brief, run with the gate in another mode"] .pg-gate-on',
         )
         .first(),
     ).toBeVisible();
@@ -193,7 +193,7 @@ test("a gated run read against an observed one: the paired card is never a fille
   const seen = await watch(page);
   await open(page, "light", "/orchestration/gate-checks?run=0/drive-on&pair=0/drive-observe");
   const paired = page.locator(
-    'section[aria-label="The same design, run with the gate in another mode"]',
+    'section[aria-label="The same brief, run with the gate in another mode"]',
   );
   await expect(paired.locator(".pg-paired-body .pg-gate-observe")).toBeVisible();
   expect(
@@ -205,7 +205,7 @@ test("a gated run read against an observed one: the paired card is never a fille
   await expect(paired.locator(".pg-observed").first()).toBeVisible();
   for (const o of await styles(
     page,
-    'section[aria-label="The same design, run with the gate in another mode"] .pg-observed',
+    'section[aria-label="The same brief, run with the gate in another mode"] .pg-observed',
     ["border-top-style", "background-color"],
   ))
     expect(o).toEqual({ "border-top-style": "dashed", "background-color": TRANSPARENT });

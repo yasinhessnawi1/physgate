@@ -84,6 +84,12 @@ export interface RecordedSystem {
   readonly gateMode: Field<string>;
   readonly designReview: Field<string>;
   readonly reportable: Field<boolean>;
+  /** Who reviews the modules, and whether the skill files and the hooks are on; ``off`` for not. */
+  readonly reviewers: Field<string>;
+  readonly skills: Field<string>;
+  readonly hooks: Field<string>;
+  /** Whether the run leaves a part out on purpose, to measure it. */
+  readonly ablation: Field<boolean>;
   readonly models: Field<RecordedModels>;
 }
 
@@ -190,6 +196,10 @@ export function recordedSystem(value: unknown): RecordedSystem {
     bounds: at(config, "bounds", bounds),
     gateMode: at(config, "gate_mode", text),
     designReview: at(config, "design_review", text),
+    reviewers: at(config, "reviewers", text),
+    skills: at(config, "skills", text),
+    hooks: at(config, "hooks", text),
+    ablation: at(config, "ablation", flag),
     reportable: at(config, "reportable", flag),
     models: at(config, "models", models),
   };

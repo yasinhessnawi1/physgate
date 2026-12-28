@@ -107,6 +107,11 @@ const WHOLE: RecordedSystem = {
   }),
   gateMode: read("observe"),
   designReview: read("observe"),
+  // A run recorded before these switches existed names none of them.
+  reviewers: { kind: "absent", missing: true },
+  skills: { kind: "absent", missing: true },
+  hooks: { kind: "absent", missing: true },
+  ablation: { kind: "absent", missing: true },
   reportable: read(true),
   models: read({
     decomposition: read("claude-opus-5-5"),
@@ -442,9 +447,18 @@ describe("the one whole refusal", () => {
 
 describe("the guard Home and Run records read is not changed", () => {
   it("reads the same answer exactly as before", () => {
-    expect(runConfig(answer())).toEqual({
+    const { recorded, ...rest } = runConfig(answer());
+    // The settings kept to hold two runs against each other name nothing that was withheld.
+    expect(JSON.stringify(recorded)).not.toMatch(/held|CANARY/);
+    expect(rest).toEqual({
       manifestId: "f".repeat(64),
       runId: "run-17",
+      // Recorded after the first runs: a run that names none of them reads null.
+      reviewers: null,
+      designReview: "observe",
+      skills: null,
+      hooks: null,
+      ablation: null,
       gateMode: "observe",
       harnessCommit: "a".repeat(40),
       auth: "subscription",

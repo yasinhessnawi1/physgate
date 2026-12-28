@@ -10,7 +10,7 @@
 import { costDecimals, countOf } from "../../words/count";
 import { Fragment, useEffect, useState } from "react";
 
-import { getLines } from "../../api/client";
+import { getText } from "../../api/client";
 import { runEvent } from "../../api/events";
 import { queueListing, trajectoryPath } from "../../api/queue";
 import {
@@ -32,16 +32,22 @@ import { Quantity } from "../../design/components/data/Quantity";
 import { SourceChip } from "../../design/components/data/SourceChip";
 import { sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
-import { EmptyState, ErrorState, LoadingState } from "../../design/components/status/States";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  type Refusal,
+} from "../../design/components/status/States";
 import { StatusTag } from "../../design/components/status/StatusTag";
 import { OsLayerBadge } from "../../design/components/system/OsLayerBadge";
 import { GateModeBadge, GateOutcome } from "../../design/components/verdict/GateMode";
 import { Tally } from "../../design/components/verdict/Tally";
-import { tallyOf } from "../../design/tally";
+import { tallyOfChecks } from "../../design/tally";
 import type { ViewProps } from "../../shell/header";
 import { checkWords } from "../../words/checks";
 import { modelNames, nodeLabel } from "../../words/humanise";
 import { clockTime, instant, type RunLabel } from "../../words/runs";
+import { reviewedByWords, reviewersOff, switchedOffWords } from "../../words/runSettings";
 import { durationWords } from "../../words/standing";
 import { CostCaveat } from "../common/cost";
 import { EngineWords } from "../common/engine";
@@ -60,6 +66,19 @@ const SLUG = "run-records";
 /** How many transcripts are read and checked against their seal without being asked. */
 const FIRST_SEALS = 5;
 
+/**
+ * Whether the server refused a transcript over its seal: it holds other bytes than the sealed
+ * ones, or it is gone. Any other refusal says nothing of the seal. The server sends a transcript
+ * only once its bytes matched, so its lines are not read here.
+ */
+function sealRefused({ status, error, context }: Refusal): boolean {
+  if (status !== 422) return false;
+  return (
+    (context.sealed !== undefined && context.found !== undefined) ||
+    error === "a sealed trajectory is gone"
+  );
+}
+
 function Seal({
   base,
   session,
@@ -71,7 +90,7 @@ function Seal({
 }) {
   const [asked, setAsked] = useState(auto);
   const read = useResult(
-    asked ? () => getLines(trajectoryPath(base, session), (v) => v) : null,
+    asked ? () => getText(trajectoryPath(base, session)) : null,
     trajectoryPath(base, session),
   );
   if (!asked)
@@ -91,6 +110,12 @@ function Seal({
       <span className="pg-figure-line">
         <StatusTag status="seal-holds" />
         <span className="pg-panel-note">read whole; it matched its seal</span>
+      </span>
+    );
+  if (!sealRefused(read.refusal))
+    return (
+      <span className="pg-muted">
+        could not be read, so its seal was not checked: {read.refusal.error}
       </span>
     );
   return (
@@ -119,6 +144,7 @@ function Records({
   readonly run: string;
 }) {
   const source = runSource(config);
+  const switchedOff = switchedOffWords(config);
   const ledger = useLines(`${base}/ledger`, ledgerLine);
   const gates = useLines(`${base}/gate-events`, gateEventLine);
   const events = useLines(`${base}/events`, runEvent);
@@ -160,7 +186,7 @@ function Records({
               decimals={costDecimals(cost.result.value.usd.value)}
               source={source}
               size="lg"
-              partial={going || cost.result.value.partial}
+              partial={going}
               atLeast={cost.result.value.lowerBound}
             />
           ) : (
@@ -202,7 +228,13 @@ function Records({
           <dt>AI that designed</dt>
           <dd>{modelNames(config.roleModels) || "not recorded"}</dd>
           <dt>AI that reviewed</dt>
-          <dd>{modelNames(config.reviewerModels) || "not recorded"}</dd>
+          <dd>{reviewedByWords(config)}</dd>
+          {switchedOff !== null && (
+            <>
+              <dt>Switched off</dt>
+              <dd>{switchedOff}</dd>
+            </>
+          )}
           <dt>
             <Term term="physics-gate">Physics gate</Term>
           </dt>
@@ -246,6 +278,7 @@ function Records({
               {Object.entries(config.reviewerModels)
                 .map(([role, model]) => `${role}: ${model}`)
                 .join(", ") || "not recorded"}
+              {reviewersOff(config) && " (pinned; no module was reviewed)"}
             </dd>
             <dt>
               Brief <Term term="digest">digest</Term>
@@ -303,8 +336,15 @@ function Records({
           />
         ) : (
           <>
-            {(going || cost.result.value.partial) && (
+            {going ? (
               <p className="pg-panel-note">Partial: the figures can still change.</p>
+            ) : (
+              cost.result.value.partial && (
+                <p className="pg-panel-note">
+                  Some usage was read from a stream with no result, so the figures may be short of
+                  what was spent.
+                </p>
+              )
             )}
             <div className="pg-figure-line">
               <Figure
@@ -312,7 +352,7 @@ function Records({
                 decimals={2}
                 source={source}
                 size="lg"
-                partial={going || cost.result.value.partial}
+                partial={going}
                 atLeast={cost.result.value.lowerBound}
               />
               <Figure
@@ -320,7 +360,7 @@ function Records({
                 decimals={2}
                 source={source}
                 size="lg"
-                partial={going || cost.result.value.partial}
+                partial={going}
                 atLeast={cost.result.value.lowerBound}
               />
             </div>
@@ -467,7 +507,7 @@ function Records({
         ) : (
           <>
             <Tally
-              {...tallyOf(gates.result.value.map((g) => g.outcome))}
+              {...tallyOfChecks(gates.result.value)}
               observed={config.gateMode === "observe"}
               partial={going}
             />
@@ -490,7 +530,7 @@ function Records({
                       <th scope="col">Check</th>
                       <th scope="col">Outcome</th>
                       <th scope="col">Value</th>
-                      <th scope="col">Reviewer approved before the gate?</th>
+                      <th scope="col">Did a reviewer approve it?</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -512,10 +552,11 @@ function Records({
                         </td>
                         <td>
                           {g.reviewerHadPassed === null
-                            ? "not reviewed"
-                            : g.reviewerHadPassed
-                              ? "yes"
-                              : "no"}
+                            ? "no pass or fail recorded"
+                            : `${g.reviewerHadPassed ? "yes" : "no"}, ${
+                                // A try is reviewed after its gate call, the whole design before.
+                                g.subtask === "integration" ? "before" : "after"
+                              } the gate`}
                         </td>
                       </tr>
                     ))}

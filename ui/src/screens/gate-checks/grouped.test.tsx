@@ -78,7 +78,7 @@ describe("the counts a person cannot read alone are said in words", () => {
   it("unchecked and a pass over nothing, each in a sentence, when there are any", () => {
     const text = renderToStaticMarkup(<CountsExplained unchecked={44} overNothing={12} />);
     expect(text).toContain(
-      "Not checked (44): the gate has no rule for these values yet, for example a quantity its catalogue does not know, so they are neither passed nor failed.",
+      "Not checked (44): the gate has no rule for these values yet, for example a quantity its catalogue does not know, or the design leaves out a value the rule needs, which can be added. They are neither passed nor failed.",
     );
     expect(text).toContain(
       "Nothing to check (12): the check ran but found no value to look at; the gate wrote it as a pass, but no value was shown to be right.",

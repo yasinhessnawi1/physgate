@@ -26,7 +26,9 @@ import {
   OS_LAYER_ABSENT_WORDS,
   OS_LAYER_STATE_WORDS,
   QUEUE_DECISION_WORDS,
+  REVIEWERS_WORDS,
   SETTINGS_COPY as C,
+  SWITCH_WORDS,
   THINKING_WORDS,
   wordsFor,
 } from "../../words/settings";
@@ -161,14 +163,28 @@ function ModelCell({ model, none }: { readonly model: PairRow["builder"]; readon
   return <Shown field={model}>{(m) => <Mono>{m}</Mono>}</Shown>;
 }
 
-function PairCell({ row }: { readonly row: PairRow }) {
+/** Why no reviewer of ``row`` ran although a model may be pinned for it, or ``null``. */
+function reviewOff(row: PairRow, system: RecordedSystem): string | null {
+  const off = (field: RecordedSystem["reviewers"]) =>
+    field.kind === "read" && field.value === "off";
+  if (row.kind === "decomposition") return off(system.designReview) ? C.planReviewOff : null;
+  return off(system.reviewers) ? C.reviewersOff : null;
+}
+
+function PairCell({ row, off }: { readonly row: PairRow; readonly off: boolean }) {
   const { builder, reviewer } = row;
-  if (builder?.kind !== "read" || reviewer?.kind !== "read")
+  if (off || builder?.kind !== "read" || reviewer?.kind !== "read")
     return <span className="pg-muted">{C.nothingToCompare}</span>;
   return <StatusTag status={pairKind(builder.value, reviewer.value)} />;
 }
 
-function Pairs({ models }: { readonly models: RecordedModels }) {
+function Pairs({
+  models,
+  system,
+}: {
+  readonly models: RecordedModels;
+  readonly system: RecordedSystem;
+}) {
   return (
     <>
       {models.roles.kind === "refused" && <Refused reason={models.roles.reason} />}
@@ -208,8 +224,11 @@ function Pairs({ models }: { readonly models: RecordedModels }) {
             render: (row) => (
               <>
                 <ModelCell
-                  model={row.reviewer}
-                  none={row.kind === "decomposition" ? C.noPlanReviewer : C.noReviewer}
+                  model={reviewOff(row, system) === null ? row.reviewer : null}
+                  none={
+                    reviewOff(row, system) ??
+                    (row.kind === "decomposition" ? C.noPlanReviewer : C.noReviewer)
+                  }
                 />
                 {row.kind === "unpaired" && (
                   <>
@@ -220,7 +239,12 @@ function Pairs({ models }: { readonly models: RecordedModels }) {
               </>
             ),
           },
-          { key: "pair", label: C.columnPair, wrap: true, render: (row) => <PairCell row={row} /> },
+          {
+            key: "pair",
+            label: C.columnPair,
+            wrap: true,
+            render: (row) => <PairCell row={row} off={reviewOff(row, system) !== null} />,
+          },
         ]}
       />
     </>
@@ -232,7 +256,7 @@ function PairsCard({ system }: { readonly system: RecordedSystem }) {
     <section className="pg-card pg-panel pg-pairs" aria-label={C.pairsTitle}>
       <h3 className="pg-panel-title">{C.pairsTitle}</h3>
       <p className="pg-panel-note pg-pairs-note">{C.pairsNote}</p>
-      <Shown field={system.models}>{(models) => <Pairs models={models} />}</Shown>
+      <Shown field={system.models}>{(models) => <Pairs models={models} system={system} />}</Shown>
     </section>
   );
 }
@@ -266,6 +290,32 @@ function GateFacts({ system }: { readonly system: RecordedSystem }) {
             {(v) => <Words worded={wordsFor(DESIGN_REVIEW_WORDS, v)} />}
           </Shown>
         </Fact>
+        {system.reviewers.kind !== "absent" && (
+          <Fact field="reviewers" label={C.reviewers}>
+            <Shown field={system.reviewers}>
+              {(v) => <Words worded={wordsFor(REVIEWERS_WORDS, v)} />}
+            </Shown>
+          </Fact>
+        )}
+        {system.skills.kind !== "absent" && (
+          <Fact field="skills" label={C.skills}>
+            <Shown field={system.skills}>
+              {(v) => <Words worded={wordsFor(SWITCH_WORDS, v)} />}
+            </Shown>
+          </Fact>
+        )}
+        {system.hooks.kind !== "absent" && (
+          <Fact field="hooks" label={C.hooks}>
+            <Shown field={system.hooks}>
+              {(v) => <Words worded={wordsFor(SWITCH_WORDS, v)} />}
+            </Shown>
+          </Fact>
+        )}
+        {system.ablation.kind !== "absent" && (
+          <Fact field="ablation" label={C.ablation}>
+            <Shown field={system.ablation}>{(v) => (v ? C.ablationYes : C.ablationNo)}</Shown>
+          </Fact>
+        )}
         <Fact field="queue-decisions" label={C.queueDecisions}>
           <Shown field={system.queueDecisions}>
             {(v) => <Words worded={wordsFor(QUEUE_DECISION_WORDS, v)} />}
