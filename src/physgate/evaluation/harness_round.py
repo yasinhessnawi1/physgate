@@ -207,6 +207,7 @@ from physgate.evaluation.per_role.assemble import (
     harness_trial,
     machine_end,
 )
+from physgate.evaluation.per_role.dropped import NOT_STATED, Dropped, dropped_of, summed
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.per_role.report import TrialRecord
 from physgate.evaluation.tiers.canaries import store_canaries
@@ -3243,6 +3244,18 @@ def run_events(run_dir: Path) -> list[Event] | None:
     return _events(run_dir)[1]
 
 
+def _left_for_a_fresh_one(ctx: _Round, index: int) -> Dropped:
+    """What the trial's decompositions and runs that were dropped and made afresh spent.
+
+    Those the usage limit, a refused credential or the machine ended, a killed one among them,
+    each on a line of the ledger with its tokens where a record held them. A run that was resumed
+    is not among them: all its sessions are in the trial's own cost. Nor is a draw not to be
+    trusted, which the round's record names apart with its spend.
+    """
+    ends = [x for kind in ("superseded", "credential", "limit") for x in ctx.of(index, kind)]
+    return dropped_of(x.get("tokens") for x in ends)
+
+
 def _assemble(ctx: _Round, planned: _Planned, attempt: int, events: list[Event]) -> None:
     """Extract, score, price and assemble the trial's ended run, then record it in the ledger.
 
@@ -3266,7 +3279,9 @@ def _assemble(ctx: _Round, planned: _Planned, attempt: int, events: list[Event])
         place=ctx.place,
         name=f"{i:04d}-{attempt}",
     )
-    record = done.record
+    # What was left behind for a run made afresh, beside the trial's own cost: read from the
+    # round's ledger, since no run's directory holds it.
+    record = done.record.model_copy(update={"dropped": _left_for_a_fresh_one(ctx, i)})
     try:
         total: int | None = harness_total(run_dir)
         no_total = None
@@ -3560,6 +3575,8 @@ def _trial_entries(
                 "rerun_of": line.get("rerun_of"),
                 # Each second draw of the trial's plan, with its cause and spend.
                 "superseded_count": len(gone),
+                # Beside ``harness_total``, and in no part of it.
+                "dropped_spend": line["record"].get("dropped", NOT_STATED),
                 "superseded": gone,
                 "left": [_named(x, _LEFT) for x in ctx.of(planned.index, "left")],
                 # Each refused credential a person's word replaced in the run: both fingerprints.
@@ -3567,6 +3584,21 @@ def _trial_entries(
             }
         )
     return trials
+
+
+#: What the round's record says beside the tokens of what was dropped, where they stand by a
+#: trial's own total.
+DROPPED_SAYS = (
+    "decompositions and runs the usage limit, a refused credential or a machine fault ended and "
+    "that were made afresh; in no trial's total. A resumed run's sessions are all in its own total"
+)
+
+
+def _dropped_in(assembled: Sequence[tuple[_Planned, dict[str, Any]]]) -> dict[str, Any] | str:
+    """What one arm's assembled trials dropped, summed; not stated where one trial's is not."""
+    stated = [line["record"].get("dropped") for _, line in assembled]
+    total = summed(None if one is None else Dropped.model_validate(one) for one in stated)
+    return NOT_STATED if total is None else total.model_dump(mode="json")
 
 
 def _ends(ctx: _Round, arm: str | None) -> dict[str, list[dict[str, Any]]]:
@@ -3603,6 +3635,8 @@ def _audit(ctx: _Round) -> dict[str, Any]:
         "protected_sha256": header["protected_sha256"],
         "pins": _pins(ctx),
         "trials": _trial_entries(ctx, _harness(ctx)),
+        "dropped_spend": _dropped_in(_harness(ctx)),
+        "dropped_spend_says": DROPPED_SAYS,
         "no_cap": _no_cap(ctx, header["inputs"]["tiers"]),
         # The same count, by the name the cap rule reads it under; and the tiers where no trial
         # gives a figure, so the rule can give none of them a cap.
@@ -3625,6 +3659,7 @@ def _audit(ctx: _Round) -> dict[str, Any]:
                 "raw_pair": "never",
                 "pins": _pins(ctx, mine),
                 "trials": _trial_entries(ctx, mine),
+                "dropped_spend": _dropped_in(mine),
                 **_ends(ctx, arm),
                 "dropped": next((x for x in ctx.lines if x["kind"] == ARM_DROPPED), None),
             }

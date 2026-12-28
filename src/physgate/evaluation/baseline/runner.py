@@ -105,7 +105,7 @@ import stat
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn, get_args
@@ -173,6 +173,7 @@ from physgate.evaluation.per_role.assemble import (
     raw_ended_by_infrastructure,
     raw_trial,
 )
+from physgate.evaluation.per_role.dropped import Dropped, dropped_of, summed
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.per_role.report import TrialRecord
 from physgate.evaluation.tiers.authoring import AuthoringError
@@ -1207,6 +1208,8 @@ class _Tally:
     cap: int = 0
     spent: int = 0
     spent_not_in_binary_totals: int = 0
+    #: ``None`` once a trial's line states nothing of its dropped sessions.
+    dropped: Dropped | None = field(default_factory=lambda: dropped_of(()))
 
     def counts(self, **coverage: Any) -> TierCounts:  # noqa: ANN401
         return TierCounts(**vars(self), **coverage)
@@ -4261,6 +4264,7 @@ def tallied(
         tally.spent += int(record.get("tokens", 0))
         # Cut tokens the session's count leaves out: the spend is a lower bound by them.
         tally.spent_not_in_binary_totals += int(record.get("tokens_not_in_binary_totals") or 0)
+        tally.dropped = summed((tally.dropped, line.dropped))
         if isinstance(line, ExcludedTrial):
             tally.excluded += 1
         elif line.outcome == "pass":
@@ -4329,9 +4333,14 @@ def trial_line(
     scored: Mapping[str, Any] | None,
     *,
     unscored: bool,
+    dropped: Dropped,
 ) -> TrialRecord | ExcludedTrial:
-    """The record of a raw trial from its session's own record, stream and score."""
-    return raw_trial(
+    """The record of a raw trial from its session's own record, stream and score.
+
+    ``dropped``: what the entry's sessions before it spent (:func:`dropped_sessions`), stated
+    beside the trial's own cost.
+    """
+    made = raw_trial(
         suite=f"{role}_{trial.tier}",
         task=trial.task,
         trial=trial.entry.trial,
@@ -4341,6 +4350,27 @@ def trial_line(
         score=scored,
         unscored=unscored,
     )
+    return made.model_copy(update={"dropped": dropped})
+
+
+#: The ledger's lines that close a session run again, each with what it spent.
+_RUN_AGAIN = frozenset({"limit", "credential", "machine"})
+
+
+def dropped_sessions(lines: Sequence[Mapping[str, Any]]) -> Dropped:
+    """What an entry's sessions that were dropped and run again spent, from its ledger lines.
+
+    A session the usage limit, a refused credential or the machine ended is on a line with its
+    tokens; one that was killed left no figure, and where the ledger says no session ran in its
+    place nothing was dropped.
+    """
+    spent: list[object] = []
+    for line in lines:
+        if line["kind"] in _RUN_AGAIN:
+            spent.append(line.get("tokens"))
+        elif line["kind"] == "killed" and line.get(READ) != NO_SESSION:
+            spent.append(None)
+    return dropped_of(spent)
 
 
 @dataclass
@@ -5939,7 +5969,14 @@ def _after_session(
             msg, entry=str(index), refused_because="pins_differ", session_started="true"
         )
     line_of = trial_line(
-        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
+        trial,
+        held.role,
+        record,
+        stream,
+        held.prices,
+        scored,
+        unscored=end == "machine",
+        dropped=dropped_sessions(ledger.of(index)),
     )
     _stop_settled(trial, held, session)
     ledger.add({"kind": "moving", "index": index, "session": session})
@@ -5975,7 +6012,14 @@ def _finish_recorded(trial: Planned, held: _Round, session: int) -> Ended:
     end, _ = machine_end(record, stream, trial.task)
     scored = _scored(trial, held, record, kept / HARNESS)
     line = trial_line(
-        trial, held.role, record, stream, held.prices, scored, unscored=end == "machine"
+        trial,
+        held.role,
+        record,
+        stream,
+        held.prices,
+        scored,
+        unscored=end == "machine",
+        dropped=dropped_sessions(held.ledger.of(trial.index)),
     )
     _record_line(trial, held, line, session)
     if held.pins is None:
@@ -6017,7 +6061,10 @@ def _record_line(
                 }
             )
         written = [json.loads(text) for text in path.read_text(encoding="utf-8").splitlines()]
-    if len(written) == here + 1 and written[-1] == line.model_dump(mode="json"):
+    again = line.model_dump(mode="json")
+    if len(written) == here + 1 and "dropped" not in written[-1]:
+        again.pop("dropped", None)  # written before it was stated: the rest is held as it was
+    if len(written) == here + 1 and written[-1] == again:
         pass  # written before a kill, and the line the files give: kept
     elif len(written) == here:
         _append(path, line)

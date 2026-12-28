@@ -26,6 +26,10 @@ scorer of this environment: one whose libraries differ from the round's may diff
 id and date, its ledger's times (when it waited, and for how long), and the check, made after
 each session, that the pair was equal (the session's place is moved by then) are not re-derived.
 
+What a harness
+trial's dropped decompositions spent is on its round's ledger, not in its run's directory, and is
+not re-derived either.
+
 **What it says.** Of a visible tier, each difference by kind and the trial's place in its run
 set; of a protected tier, how many of each kind, and nothing else: no task, no path, no score,
 no place. The whole detail, places of protected trials included, is written beneath the role's
@@ -68,6 +72,7 @@ from physgate.evaluation.baseline.runner import (
     _check_of,
     _coverage,
     _tasks,
+    dropped_sessions,
     machine_end,
     next_step,
     own_places,
@@ -93,6 +98,7 @@ from physgate.orchestrator.run_config import load_run_config
 #: - ``excluded``: one is an excluded trial and the other is not;
 #: - ``outcome``, ``reason`` (an exclusion's), ``cost``, ``wall_clock``, ``control`` (the control
 #:   flags), ``gate``, ``review``: that field of the record;
+#: - ``dropped``: what a raw entry's dropped sessions spent, summed again from the ledger's lines;
 #: - ``count``: a tier's count in the round's ``baseline.json``;
 #: - ``sessions``: sessions kept after the one the round's rule records;
 #: - ``answered_by``: the recorded session's own record names other models as having answered
@@ -118,6 +124,7 @@ KINDS = (
     "gate",
     "review",
     "ablation",
+    "dropped",
     "count",
     "sessions",
     "answered_by",
@@ -134,6 +141,7 @@ FIELD_KINDS = {
     "control": "control",
     "gate": "gate",
     "review": "review",
+    "dropped": "dropped",
     # An ablation trial's mark, read again from its run's own configuration: a record that
     # lost it, or a measured trial's that gained one, differs by it.
     "ablation": "ablation",
@@ -222,6 +230,11 @@ def _kinds(derived: Line, written: Line) -> list[str]:
     if type(derived) is not type(written):
         return ["excluded"]
     one, two = derived.model_dump(mode="json"), written.model_dump(mode="json")
+    if derived.dropped is None or written.dropped is None:
+        # A record written before it was stated says nothing of its dropped sessions, and a
+        # harness trial's are its round's to say, never its run's own: neither is a difference.
+        one.pop("dropped", None)
+        two.pop("dropped", None)
     kinds = {
         FIELD_KINDS.get(name, "other")
         for name in one.keys() | two.keys()
@@ -324,7 +337,16 @@ def _rederive_raw(
         scored = None
         if record.get("answer") == "found":
             scored = score(trial.task, harness / "answer" / trial.task.answer.path)
-        line = trial_line(trial, role, record, stream, prices, scored, unscored=end == "machine")
+        line = trial_line(
+            trial,
+            role,
+            record,
+            stream,
+            prices,
+            scored,
+            unscored=end == "machine",
+            dropped=dropped_sessions(lines),
+        )
         result = (record, line, session)
     return result, sorted(set(odd), key=odd.index)
 
@@ -498,6 +520,8 @@ def _counts(
     for tier in counted:
         again = tallies[tier].counts(**_coverage(source, planned, tier, flagged))
         one, two = again.model_dump(mode="json"), written.counts[tier].model_dump(mode="json")
+        if "dropped" not in two:
+            one.pop("dropped", None)  # a record written before it was stated
         found += [
             Difference("raw", tier, "count", None, name)
             for name in sorted(one.keys() | two.keys())
