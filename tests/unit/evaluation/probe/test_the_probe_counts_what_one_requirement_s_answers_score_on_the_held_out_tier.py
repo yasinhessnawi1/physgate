@@ -7,8 +7,7 @@ such answer passes turns on one requirement, whatever it declares. Neither found
 counted apart, never as either. It prints counts, never an id, and every probe of a version is one
 measurement of it in the register. It refuses, counting nothing, inside a session, for a version
 the register marks exposed, for a version with no blind check on record (which could never be
-checked after it), while another version of the role can still get its blind check, for a version
-it does not know, for a register or a tier it cannot
+checked after it), for a version it does not know, for a register or a tier it cannot
 read whole, for a tier that changed after the version was read, for a task it cannot read, and
 for a task of another role or one its way of answering makes no scenario of. Whatever goes wrong,
 even an error it did not foresee, the command prints one line, no traceback and nothing of a
@@ -721,33 +720,21 @@ def test_an_error_while_answers_are_built_leaves_no_answer_and_no_register_line(
     assert _register_bytes(made) == before, "a probe that failed wrote to the register"
 
 
-def test_a_version_is_not_probed_while_another_waits_for_its_blind_check(
+def test_a_probe_waits_for_no_other_version_s_check_and_leaves_it_possible(
     made: StandInStore,
 ) -> None:
+    # A probe's line names its own version alone, so the check of the one beside it is still made.
     both = second_version(made, checked=False)
-    method = FixtureMethod()
-    assert _refused(made, method) == "held_out_unchecked"
-    assert method.built == [] and _measurements(made) == []
-    withheld = withheld_root(made.store, "control")
-    probe = api("physgate.evaluation.tiers.probe.probe_version")
-    with pytest.raises(Exception, match=f"the check of {both.version[:8]} comes first"):
-        probe(withheld, made.version, seed=3, method=method)
-    record_check(made.store, both.version, ())
-    assert _probe(made, method)["measurement"]["count"] == 1
-
-
-@pytest.mark.parametrize("why", ["a measurement", "a practice version"])
-def test_a_version_that_waits_for_no_check_holds_no_probe_up(made: StandInStore, why: str) -> None:
-    both = second_version(made, checked=False, practice=why == "a practice version")
-    if why == "a measurement":
-        count = api("physgate.evaluation.tiers.exposure.record_measurement")
-        count(made.store, "control", both.version, measured="experiment", key="a" * 64)
-    assert _probe(made, FixtureMethod())["measurement"]["count"] == 1
-
-
-def test_a_probe_ends_the_check_of_no_other_version(made: StandInStore) -> None:
-    # The refusal's words say no more than the rule: a probe names its own version alone.
-    both = second_version(made)
-    assert _probe(made, FixtureMethod())["measurement"]["count"] == 1
     results = api("physgate.evaluation.tiers.exposure.results_refusal")
     assert results(made.store, "control", both.version) is None
+    refused = None
+    error = api("physgate.evaluation.per_role.exceptions.PerRoleError")
+    try:
+        assert _probe(made, FixtureMethod())["measurement"]["count"] == 1
+    except error as exc:
+        refused = str(exc)
+    assert refused is None, refused
+    late = results(made.store, "control", made.version)
+    assert late is not None and late[0] == "version_measured", "the probe was not counted"
+    assert results(made.store, "control", both.version) is None
+    record_check(made.store, both.version, ())
