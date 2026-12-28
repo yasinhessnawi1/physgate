@@ -258,6 +258,56 @@ def usage_limit_of(data: bytes | str, result: Mapping[str, object] | None) -> Us
     return _from_refusal(UsageLimit(resets=resets.group(1) if resets else None), events)
 
 
+def _refused_to_the_end(data: bytes | str) -> UsageLimit | None:
+    """The usage limit a session with no result was still refused by when it was stopped, if any.
+
+    Its account's last rate-limit state is a refusal, and no assistant message after it was
+    answered: each gives the limit as its error, or there is none.
+    """
+    events = _events(data)
+    refused = False
+    for event in events:
+        state = _limit_state(event)
+        if state is not None:
+            refused = state.get("status") == REJECTED
+        elif event.get("type") == "assistant" and event.get("error") != RATE_LIMIT:
+            refused = False
+    return _from_refusal(UsageLimit(resets=None), events) if refused else None
+
+
+def end_at_the_clock(
+    data: bytes | str,
+    result: Mapping[str, object] | None,
+    *,
+    exit_code: int | None,
+    claude_version: str | None = None,
+) -> tuple[SessionEnd, UsageLimit | None]:
+    """How a session stopped at its wall clock ended, where that would spend its attempt.
+
+    An end of the machine's that the session's own record shows wins over the clock that fell
+    beside it: the account's usage limit first, then any other error its result names (an API
+    error, a refused credential, a sandbox that would not start). Only a session whose record
+    shows none of them met its own limit. A run where a limit spends nothing never asks this: its
+    session's end is the clock's, as :func:`session_end` reads it.
+    """
+    clock = SessionEnd(outcome="infrastructure", cause="wall_clock")
+    if result is None:
+        limit = _refused_to_the_end(data)
+        if limit is None:
+            return clock, None
+        return SessionEnd(outcome="infrastructure", cause="usage_limit"), limit
+    end, limit = session_end(
+        data,
+        result,
+        exit_code=exit_code,
+        stopped_at_wall_clock=False,
+        claude_version=claude_version,
+    )
+    if end.cause in (None, "turn_limit", "unexpected_exit"):
+        return clock, None
+    return end, limit
+
+
 def reset_instant(resets: str, *, after: datetime) -> datetime | None:
     """The next instant after ``after`` at the wall time ``resets`` names, in its zone; or ``None``.
 

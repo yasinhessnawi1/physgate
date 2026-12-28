@@ -433,6 +433,16 @@ class RunRecord:
                     logged=f"sizing_restart={held}",
                     recorded=f"sizing_restart={config.sizing_restart}",
                 )
+            ends = first.session_limit_end if isinstance(first, RunStarted) else None
+            if isinstance(first, RunStarted) and ends != config.session_limit_end:
+                # Replay reads what a session at its limit comes to from the first line alone.
+                msg = "the run's first line says other than its config of a session at its limit"
+                raise RunConfigError(
+                    msg,
+                    run_dir=str(self.run_dir),
+                    logged=f"session_limit_end={ends}",
+                    recorded=f"session_limit_end={config.session_limit_end}",
+                )
         elif self.log.events:
             msg = "the run has events but no recorded configuration"
             raise RunConfigError(msg, run_dir=str(self.run_dir))
@@ -727,6 +737,8 @@ class RunRecord:
             restarts=self._restarts(),
             # Named only in a run started under the hold, so every other line keeps its bytes.
             sizing_restart=self.config.sizing_restart,
+            # Named only in a run where a session at its own limit spent its attempt.
+            session_limit_end=self.config.session_limit_end,
             # Named only at level 5, so every other line keeps its bytes.
             autonomy="level5" if self.config.autonomy == "level5" else None,
             # Named only where the run names more than the code's plan sizes.

@@ -40,7 +40,12 @@ from physgate.orchestrator.arbitration import (
     dispute_standing,
     same_value,
 )
-from physgate.orchestrator.budget import BUDGET_BEFORE_RECORDED, after_rejection, attempt_limit
+from physgate.orchestrator.budget import (
+    BUDGET_BEFORE_RECORDED,
+    OWN_LIMITS,
+    after_rejection,
+    attempt_limit,
+)
 from physgate.orchestrator.common import (
     PLANNED_ID_MAX_LENGTH,
     ROLE_PATTERN,
@@ -200,7 +205,7 @@ from physgate.orchestrator.queue import (
     raised_again_id,
     sign_off_item_id,
 )
-from physgate.orchestrator.repair import FindingSource
+from physgate.orchestrator.repair import Finding, FindingSource
 from physgate.orchestrator.run_config import load_run_config
 from physgate.orchestrator.sign_off import RaisedSignOff, SignOffRules, known_rules
 from physgate.orchestrator.wait_cycle import never_ran
@@ -372,6 +377,7 @@ class Step:
     kind: Literal[
         "attempt",
         "infra_failed",
+        "limit_reached",
         "decide",
         "escalate",
         "end_subtask",
@@ -681,6 +687,8 @@ class RunState:
         #: Whether the first line names the sizing hold: a rejected first sizing pass holds every
         #: later dispatch while nothing after it has run, and the run ends owing its restart.
         self.sizing_hold = False
+        #: Whether a role session that met its own limit spent its attempt, as the first line says.
+        self.limit_spends = False
         #: Each re-plan a person's restart made, by its line's sequence number; the token lines
         #: just before the line now read, by attribution, in order; and how many token lines each
         #: decomposition session has, so a re-plan's session is one that spent just before it.
@@ -765,6 +773,7 @@ class RunState:
             self.plan_scale = event.plan_scale or 1
             self.restarts = event.restarts or 0
             self.sizing_hold = event.sizing_restart == "hold"
+            self.limit_spends = event.session_limit_end == "attempt"
             self.autonomy = "level5" if event.autonomy == "level5" else "level4"
             if self.sizing_hold and not self.restarts:
                 _refuse("a run under the sizing hold allows restarts: its first line names them")
@@ -1097,6 +1106,7 @@ class RunState:
             now.ended.append(event)
         elif isinstance(event, InfraRetryScheduled):
             failed = now.session is not None and now.session.outcome == "infrastructure"
+            failed = failed and not self.limit_reached(now)
             self._expect(failed and event.retries_done == now.retries_done, "a retry")
             now.retries_done += 1
             sub.next_resolve = now.number
@@ -1167,6 +1177,10 @@ class RunState:
             self._expect(now.cursor == "decide" and basis == event.finding.source, "a rejection")
             if basis == "arbitration" and event.finding.subject != ",".join(self.sized(now)):
                 _refuse("a rejection whose subject is not the nodes ruled for sizing")
+            if basis == "session_limit" and now.session is not None:
+                met = Finding.from_session_limit(now.session.cause)
+                if event.finding != met:
+                    _refuse("a rejection that does not name the limit the attempt's session met")
             before = sub.attempts[-2].rejected if len(sub.attempts) > 1 else None
             repeats = before is not None and before.finding_key == event.finding_key
             keyed = event.finding_key == event.finding.key()
@@ -3239,10 +3253,17 @@ class RunState:
             return now.gate.result.verdict == "pass" or now.gate.result.mode == "observe"
         return False
 
+    def limit_reached(self, now: AttemptState) -> bool:
+        """Whether the attempt's session met its own limit, in a run where that spends it."""
+        session = now.session
+        return self.limit_spends and session is not None and session.cause in OWN_LIMITS
+
     def rejection_basis(self, now: AttemptState) -> FindingSource | None:
         """What would reject the attempt at its current stage, if anything."""
         if now.merged is not None or now.cursor == "decide" and now.rejected is not None:
             return None
+        if self.limit_reached(now):
+            return "session_limit"
         cursor = now.cursor if now.cursor != "decide" else self._decided_from(now)
         if cursor == "verify_reading" and now.session and not now.session.reading_verified:
             return "reading"
@@ -3508,6 +3529,8 @@ class RunState:
             return "diff"
         if now.session is not None and now.session.outcome == "completed":
             return "verify_reading"
+        if self.limit_reached(now):
+            return "verify_reading"  # its session spent it: it is rejected, never run again
         return "resolve"
 
     def _ledger(self, subtask_id: str, *, reset: bool = False, **changes: object) -> None:
@@ -3679,6 +3702,8 @@ class RunState:
             if now.routed:
                 return Step("escalate", subtask_id, now.number)
             return Step("attempt", subtask_id, sub.next_resolve, "resolve")
+        if self.limit_reached(now):
+            return Step("limit_reached", subtask_id, now.number)
         failed = now.session is not None and now.session.outcome == "infrastructure"
         if failed and sub.next_resolve is None:
             return Step("infra_failed", subtask_id, now.number)

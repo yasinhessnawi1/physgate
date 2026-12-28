@@ -11,6 +11,11 @@ without a result: those are **infrastructure** outcomes, they spend nothing, and
 each carries its cause. An overloaded endpoint must never read as a subtask
 exhausting its repair budget, because that number is a measured risk.
 
+One exception, only in a run that records it (``session_limit_end: attempt``): a role's own
+attempt session that met its own turn limit or its own wall clock (:data:`OWN_LIMITS`) used up its
+attempt, as a raw session at its limit is the raw arm's own end. Its cause is recorded as before,
+and the attempt is then rejected for it.
+
 How a session ended is read from the binary's result object by ``is_error`` and
 ``terminal_reason``, never by ``subtype``: an HTTP 529 was measured to end with
 ``subtype: "success"`` and ``is_error: true``.
@@ -95,6 +100,10 @@ InfraCause = Literal[
     "sentinel_lockout",
     "stalled_on_refusals",
 ]
+
+#: The causes that are the session's own limits: the turns and the time it was given. In a run
+#: recorded with ``session_limit_end: attempt`` a role session that ended on one spent its attempt.
+OWN_LIMITS: frozenset[InfraCause] = frozenset({"turn_limit", "wall_clock"})
 
 #: How the binary names a sandbox it was told it must have and could not start
 #: (measured on 2.1.301 on Linux without bubblewrap: exit 1, before any request).

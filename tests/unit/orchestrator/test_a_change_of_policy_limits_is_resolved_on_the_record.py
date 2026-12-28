@@ -86,13 +86,19 @@ def _write(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
-def _rig(tmp_path: Path, files: dict[int, bytes], **dispatcher: Any) -> Rig:  # noqa: ANN401
+def _rig(
+    tmp_path: Path,
+    files: dict[int, bytes],
+    config: dict[str, Any] | None = None,
+    **dispatcher: Any,  # noqa: ANN401
+) -> Rig:
     """A run whose decomposition received ``BEFORE``, and whose ``n``-th session ``files[n]``."""
     _write(tmp_path / "decomposition" / "config" / "policy-limits.json", BEFORE)
     for call, data in files.items():
         _write(tmp_path / "sessions" / f"sess-{call}" / "config" / "policy-limits.json", data)
     policy = {call: _digest(data) for call, data in files.items()}
-    rig = Rig(tmp_path, dispatcher=FakeDispatcher(policy=policy, **dispatcher))
+    fake = FakeDispatcher(policy=policy, **dispatcher)
+    rig = Rig(tmp_path, dispatcher=fake, config_overrides=config or {})
     loop = rig.open()
     loop.record.start(
         plan("s1", "s2"),

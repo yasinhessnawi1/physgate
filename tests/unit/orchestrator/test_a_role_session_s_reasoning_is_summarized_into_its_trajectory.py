@@ -58,6 +58,7 @@ def test_a_run_recorded_before_the_field_reads_as_omitted_with_its_digest_unchan
         "accounting_mismatch",
         "review_input_bound",
         "review_earlier_sessions",
+        "session_limit_end",
         "limits",
         "autonomy",
         "reviewers",

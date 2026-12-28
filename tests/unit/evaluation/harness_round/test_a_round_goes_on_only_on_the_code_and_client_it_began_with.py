@@ -125,7 +125,11 @@ def test_every_field_the_census_holds_equal_is_pinned_or_held_by_the_parameters_
     pinned = set(getattr(harness_round, "PINNED", ()))
     by_parameters = set(getattr(harness_round, "FROM_THE_PARAMETERS", ()))
     by_trial = set(getattr(harness_round, "THE_TRIAL_S_OWN", ()))
-    assert pinned | by_parameters | by_trial == set(DRIFT)
+    # What the round itself sets for every trial, held by its ledger's inputs.
+    by_round = set(getattr(harness_round, "FROM_THE_ROUND", ()))
+    assert by_round == {"session_limit_end"}
+    assert pinned | by_parameters | by_trial | by_round == set(DRIFT)
+    assert not by_round & (pinned | by_parameters | by_trial)
     assert not (pinned & by_parameters) and not (pinned & by_trial)
     assert not (by_parameters & by_trial)
     for measured in ("git_binary", "role_python", "tool_environment", "tool_servers"):

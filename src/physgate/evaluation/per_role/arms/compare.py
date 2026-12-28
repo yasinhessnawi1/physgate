@@ -129,6 +129,9 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     # The bound on a review's reading and how it reads earlier sessions: the raw arm has no review.
     "review_input_bound": "harness",
     "review_earlier_sessions": "harness",
+    # Whether a role session at its own limit spent its attempt: the raw arm has no attempts, and
+    # its one session at its limit is its own end in every run.
+    "session_limit_end": "harness",
     # The harness's own limits and its autonomy level: the raw arm has neither.
     "limits": "harness",
     "limits.repair_budget": "harness",

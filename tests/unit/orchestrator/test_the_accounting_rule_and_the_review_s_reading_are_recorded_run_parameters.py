@@ -59,9 +59,10 @@ def test_a_configuration_recorded_before_them_loads_at_the_earlier_values(tmp_pa
 
 
 def test_a_parameters_file_that_names_none_reads_as_the_earlier_values() -> None:
-    assert limits_named({}) == dict.fromkeys(NAMES[1:]) | {"accounting_mismatch": "halt"}
+    unnamed = {"session_limit_end": None}
+    assert limits_named({}) == dict.fromkeys(NAMES[1:]) | {"accounting_mismatch": "halt"} | unnamed
     named = {"accounting_mismatch": "record", "review_input_bound": 5}
-    assert limits_named(named) | {} == {"review_earlier_sessions": None, **named}
+    assert limits_named(named) | {} == {"review_earlier_sessions": None, **unnamed, **named}
 
 
 @pytest.mark.parametrize(

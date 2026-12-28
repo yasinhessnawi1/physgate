@@ -372,6 +372,8 @@ def test_a_round_on_its_one_role_s_parameters_records_its_inputs_and_pins_as_it_
         "prices": prices.sheet.date,
         "prices_sha256": prices.sha256,
         "check_sha256": hashlib.sha256(check.read_bytes()).hexdigest(),
+        # Set by every round begun now: a role session at its own limit spent its attempt.
+        "session_limit_end": "attempt",
     }
     assert first["pins"] == driver.pins(rig.inputs())
     assert len(driver.decomposed) == 2

@@ -92,7 +92,7 @@ from physgate.orchestrator.exceptions import (  # noqa: E402
 )
 from physgate.orchestrator.git import head_of  # noqa: E402
 from physgate.orchestrator.loop import Loop  # noqa: E402
-from physgate.orchestrator.merge import GitMerger, RunGit  # noqa: E402
+from physgate.orchestrator.merge import GitMerger, RunGit, commit_attempt  # noqa: E402
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook  # noqa: E402
 from physgate.orchestrator.processes import started_at  # noqa: E402
 from physgate.orchestrator.protocols import (  # noqa: E402
@@ -248,6 +248,9 @@ class AnswerSession(FakeSession):
     limit_resets_at: str | None = None
     #: The calls whose credential is refused.
     refused_credential: set[int] = field(default_factory=set)
+    #: The calls that meet the session's own wall clock, their work committed as the dispatcher
+    #: commits it in a run where that spends the attempt.
+    at_limit: set[int] = field(default_factory=set)
     #: Counted across every drive of the row, so a call's number names it in any process.
     counter: list[int] = field(default_factory=lambda: [0])
 
@@ -280,6 +283,31 @@ class AnswerSession(FakeSession):
                 trajectory=None,
                 trajectory_seal=None,
                 worktree=str(worktree),
+                reading_verified=False,
+                node_files_halted=False,
+                usage=(),
+            )
+        if call in self.at_limit:
+            spends = load_run_config(self.layout.run_dir / "run.json").session_limit_end
+            module = worktree / request.module_dir
+            module.mkdir(parents=True, exist_ok=True)
+            (module / f"half-{call}.txt").write_text("not finished\n")
+            sid = f"clock-{call}"
+            stream = self.layout.run_dir / "sessions" / sid / "stdout.jsonl"
+            stream.parent.mkdir(parents=True, exist_ok=True)
+            stream.write_text(json.dumps({"type": "result", "session_id": sid}) + "\n")
+            commit = None
+            if spends == "attempt":
+                commit = commit_attempt(
+                    worktree, request.subtask_id, request.attempt, sid, repo=self.layout.repo
+                )
+            return SessionReport(
+                session_id=sid,
+                end=SessionEnd(outcome="infrastructure", cause="wall_clock"),
+                attempt_commit=commit,
+                trajectory=str(stream),
+                trajectory_seal=seal(stream.read_bytes()),
+                worktree=None,
                 reading_verified=False,
                 node_files_halted=False,
                 usage=(),
@@ -338,6 +366,8 @@ class StandInDriver:
     #: Session calls (across the row) that end on an API error, that write no answer, or in
     #: which the process is killed.
     infra: set[int] = field(default_factory=set)
+    #: The sessions that meet their own wall clock.
+    at_limit: set[int] = field(default_factory=set)
     silent: set[int] = field(default_factory=set)
     killed: set[int] = field(default_factory=set)
     limited: set[int] = field(default_factory=set)
@@ -412,6 +442,8 @@ class StandInDriver:
             brief_sha256=hashlib.sha256(call.brief.read_bytes()).hexdigest(),
             target_head=head_of(call.target, "HEAD"),
         )
+        if call.session_limit_end is not None:
+            fields["session_limit_end"] = call.session_limit_end  # the round's word, as given
         return RunConfig.model_validate_json(json.dumps(fields))
 
     def plan_of(self, config: RunConfig) -> Plan:
@@ -616,6 +648,7 @@ class StandInDriver:
             refused_credential=self.refused_credential,
             answer_name=self.answer_name,
             silent=self.silent,
+            at_limit=self.at_limit,
             killed=self.killed,
             counter=self.sessions,
         )

@@ -189,6 +189,7 @@ def test_a_run_recorded_before_the_field_loads_and_keeps_its_bytes(tmp_path: Pat
         "accounting_mismatch",
         "review_input_bound",
         "review_earlier_sessions",
+        "session_limit_end",
         "limits",
         "autonomy",
         "reviewers",

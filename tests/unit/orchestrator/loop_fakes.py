@@ -66,6 +66,9 @@ class FakeDispatcher:
     """Completes every session, unless told to fail or be killed on a given call."""
 
     infra: dict[int, InfraCause] = field(default_factory=dict)
+    #: The calls among those whose work was committed: a session that spent its attempt at its own
+    #: limit leaves its commit, as a refused attempt does.
+    spent: set[int] = field(default_factory=set)
     #: Per call: the series records the session left.
     series: dict[int, SessionSeries] = field(default_factory=dict)
     unread: set[int] = field(default_factory=set)
@@ -135,7 +138,9 @@ class FakeDispatcher:
             return SessionReport(
                 session_id=sid,
                 end=SessionEnd(outcome="infrastructure", cause=self.infra[call]),
-                attempt_commit=None,
+                attempt_commit=sha(f"{request.subtask_id}-{request.attempt}-{call}")
+                if call in self.spent
+                else None,
                 trajectory=infra_trajectory,
                 trajectory_seal=infra_seal,
                 worktree=None,

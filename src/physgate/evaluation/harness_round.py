@@ -72,6 +72,12 @@ never into a tier's set, the combined set or the cap rule's figures; its sheet s
 is ever paired with it; the round's record and summary count it apart. A person's word drops the
 arm's remaining places at once and for good (:func:`_drop`); the harness's go on.
 
+**A role session that meets its own turn limit or wall clock spends its attempt** in every trial of
+a round begun now (``session_limit_end: attempt`` in the ledger's inputs, given to each
+decomposition), so a trial whose attempts are used up that way ends as a scored fail, as a raw
+session at its limit does. The round sets it, never the parameters; a round begun before it existed
+records none and goes on without it, and a run that says other than its round is refused.
+
 **Each trial** is one harness run on a fresh clone of the target placed inside the trial's run
 directory, ``<run root>/<round>/<iiii>-<n>``, with its review root beside the clone in the same
 directory: so every place a trial's sessions and reviewers write lies in one run directory
@@ -253,8 +259,10 @@ from physgate.orchestrator.run_config import (
     ABLATION_ONLY,
     BEFORE_THE_SWITCH,
     BUILT,
+    SESSION_LIMIT_END,
     RunConfig,
     RunLimits,
+    SessionLimitEnd,
     autonomy_named,
     limits_named,
     load_run_config,
@@ -297,6 +305,9 @@ FROM_THE_PARAMETERS: tuple[str, ...] = (
     "network",
     "held_out_sha256",
 )
+#: ... what the round itself sets for every trial, held at a restart by its ledger's inputs
+#: (:data:`SESSION_LIMIT_END`) ...
+FROM_THE_ROUND: tuple[str, ...] = (SESSION_LIMIT_END,)
 #: ... and what is each trial's own: its brief (held by the round's order) and the target's
 #: commit (held by the inputs).
 THE_TRIAL_S_OWN: tuple[str, ...] = ("brief_sha256", "target_head")
@@ -304,7 +315,7 @@ THE_TRIAL_S_OWN: tuple[str, ...] = ("brief_sha256", "target_head")
 #: recorded in its ledger's first line, and held at every restart, so drift is refused then and
 #: not after the round is spent at the census. Read from the census's own list.
 PINNED: tuple[str, ...] = tuple(
-    name for name in DRIFT if name not in FROM_THE_PARAMETERS + THE_TRIAL_S_OWN
+    name for name in DRIFT if name not in FROM_THE_PARAMETERS + FROM_THE_ROUND + THE_TRIAL_S_OWN
 )
 
 Tier = Literal["visible", "validation", "held_out"]
@@ -331,6 +342,10 @@ USAGE_LIMIT = "usage_limit"
 LIMIT_WAIT_FLOOR = timedelta(minutes=5)
 #: The cause of a decomposition that spent its call and left no run, where no void is recorded.
 KILLED = "killed"
+#: What a role session at its own limit comes to in every trial of a round begun now: it spends its
+#: attempt, as a raw session at its limit is the raw arm's own end. A round never mixes it, and one
+#: resumed keeps what it began with.
+IN_A_NEW_ROUND: SessionLimitEnd = "attempt"
 #: The scorer: the task and the answer's path; the score.
 Scorer = Callable[[Task, Path], Mapping[str, Any]]
 
@@ -353,6 +368,9 @@ class Decompose:
     review_root: Path
     #: Where the command's output goes, beneath the withheld root.
     log: Path
+    #: What a role session at its own limit comes to in the round's trials; ``None`` in a round
+    #: begun before the setting existed, whose trials run it again.
+    session_limit_end: SessionLimitEnd | None = None
 
 
 @dataclass(frozen=True)
@@ -514,6 +532,8 @@ class CommandDriver:
             "--review-root",
             str(call.review_root),
         ]
+        if call.session_limit_end is not None:
+            argv += ["--session-limit-end", call.session_limit_end]
         return self._main(argv, call.log)
 
     def drive(self, call: Drive) -> int:
@@ -863,7 +883,7 @@ def _not_from_a_session() -> None:
 
 
 def _checked(
-    inputs: Inputs, driver: Driver, *, new_round: bool
+    inputs: Inputs, driver: Driver, *, new_round: bool, session_limit_end: SessionLimitEnd | None
 ) -> tuple[_Version, frozenset[str], str, dict[str, Any], list[_Planned], dict[str, Any]]:
     """Every refusal of the start that reads the store, the register or the machine, in order.
 
@@ -875,7 +895,7 @@ def _checked(
     """
     found, flagged, check_sha256 = _refusals(inputs, new_round=new_round)
     target_head = _target_head(inputs.target_from)
-    given = _inputs_record(inputs, target_head, check_sha256)
+    given = _inputs_record(inputs, target_head, check_sha256, session_limit_end)
     order = _order(inputs, found, flagged)
     if not order:
         raise _refuse("nothing_to_run", "the named tiers hold no task the round runs")
@@ -1354,7 +1374,27 @@ def _registered_order(inputs: Inputs, found: _Version, flagged: frozenset[str]) 
     return order
 
 
-def _inputs_record(inputs: Inputs, target_head: str, check_sha256: str) -> dict[str, Any]:
+def _session_limit_end_of(place: Path) -> SessionLimitEnd | None:
+    """What a role session at its own limit comes to in the round at ``place``: as it began.
+
+    A round begun before the setting existed records none, and goes on without it. One killed
+    before its first line has taken no step, and begins as a new round does.
+    """
+    ledger = place / LEDGER
+    lines = _read_ledger(ledger) if ledger.is_file() else []
+    if not lines:
+        return IN_A_NEW_ROUND
+    held = lines[0].get("inputs")
+    named = held.get(SESSION_LIMIT_END) if isinstance(held, dict) else None
+    return IN_A_NEW_ROUND if named == IN_A_NEW_ROUND else None
+
+
+def _inputs_record(
+    inputs: Inputs,
+    target_head: str,
+    check_sha256: str,
+    session_limit_end: SessionLimitEnd | None,
+) -> dict[str, Any]:
     """The inputs as the ledger holds them: a resume is held to their digest."""
     return {
         "store": os.path.realpath(inputs.store),
@@ -1375,6 +1415,9 @@ def _inputs_record(inputs: Inputs, target_head: str, check_sha256: str) -> dict[
         # Only where it is given, so a round in the driver's own order is held as it always was.
         **({} if inputs.order_seed is None else {"order_seed": inputs.order_seed}),
         **({"shakedown": True} if inputs.shakedown else {}),
+        # Set by the round itself, never read from its parameters. Left out in a round begun
+        # before it existed, so such a round is held as it always was.
+        **({} if session_limit_end is None else {SESSION_LIMIT_END: session_limit_end}),
         # Only where an arm is given, so a round without one is held as it always was.
         **(
             {}
@@ -1442,6 +1485,12 @@ class _Round:
     def open_order(self) -> list[_Planned]:
         """The round's places still to be had: every place but the dropped arm's."""
         return [p for p in self.order if p.index not in self.dropped]
+
+    @property
+    def session_limit_end(self) -> SessionLimitEnd | None:
+        """What a role session at its own limit comes to in every trial, as the round began."""
+        named: SessionLimitEnd | None = self.lines[0]["inputs"].get(SESSION_LIMIT_END)
+        return named
 
     def params(self, planned: _Planned) -> Path:
         """The parameters the place's trial is decomposed with, beneath the withheld root."""
@@ -1564,13 +1613,18 @@ def run_round(
         try:
             _what_its_earlier_process_left(place, round_id)
             found, flagged, check_sha256, given, order, pins = _checked(
-                inputs, driver, new_round=False
+                inputs,
+                driver,
+                new_round=False,
+                session_limit_end=_session_limit_end_of(place),
             )
         except BaseException:
             _release(lock, claimed=False)
             raise
     else:
-        found, flagged, check_sha256, given, order, pins = _checked(inputs, driver, new_round=True)
+        found, flagged, check_sha256, given, order, pins = _checked(
+            inputs, driver, new_round=True, session_limit_end=IN_A_NEW_ROUND
+        )
         _require_clean(pins)
         _require_priceable(inputs, pins)
         # Made before anything else, and only if it is not there: two rounds started into one
@@ -2928,6 +2982,7 @@ def _decompose(ctx: _Round, planned: _Planned, attempt: int, run_dir: Path) -> S
             install=ctx.inputs.install,
             review_root=run_dir / REVIEW,
             log=_log(ctx, i, attempt, "decompose"),
+            session_limit_end=ctx.session_limit_end,
         )
     )
     ctx.acted.add(("decomposed", i, attempt))
@@ -3069,6 +3124,12 @@ def _the_trial_s(ctx: _Round, planned: _Planned, attempt: int) -> None:
     ):
         msg = "the run in the trial's directory is not the trial's"
         raise _refuse("run_not_the_trial_s", msg, index=str(i), attempt=str(attempt))
+    if config.session_limit_end != ctx.session_limit_end:
+        msg = (
+            "the run in the trial's directory does not count a session at its own limit as the "
+            "round does"
+        )
+        raise _refuse("session_limit_end_differs", msg, index=str(i), attempt=str(attempt))
 
 
 #: The status the orchestrator's commands exit with when they refuse what they were asked.
