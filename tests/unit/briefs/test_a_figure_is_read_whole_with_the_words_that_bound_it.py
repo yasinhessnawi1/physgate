@@ -402,8 +402,8 @@ def test_a_torque_is_no_other_unit(other: str) -> None:
 
 @pytest.mark.parametrize("said", ["{}?", "{}!", "{}?!", 'I want "{}"', "I want “{}”.", "«{}»"])
 def test_a_mark_that_closes_the_person_s_sentence_is_no_part_of_the_unit(said: str) -> None:
-    assert _against("It draws at most 0.5 A", said.format("at most 0.5 A")) == ()
-    assert len(_against("It draws at most 0.5 A", said.format("at most 0.5 mA"))) == 1
+    assert _against("It draws less than 0.5 A", said.format("less than 0.5 A")) == ()
+    assert len(_against("It draws less than 0.5 A", said.format("less than 0.5 mA"))) == 1
     # Read so only in what a person typed: a brief's unit stands by itself.
     assert brief_problems(_brief("It draws at most 0.5 A? Yes", "lamp note, p. 2")) != ()
 

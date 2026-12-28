@@ -74,7 +74,7 @@ def test_the_first_number_of_a_pair_is_read_by_the_unit_at_its_end(
         ("1,5 and 2,5 A", ["1,5", "2.5"]),
         ("from 1,5 to 2,5 A", ["1,5", "2.5"]),
         ("fra 1 200 til 1 500 rpm", ["1 200", "1500"]),
-        ("between 1,5 to 2,5 A", ["1,5", "2.5"]),
+        ("between 1,5 to 2,5 A", ["1.5", "2.5"]),
         ("between about 1,5 and 2,5 A", ["1,5", "2.5"]),
         ("in between: 1,5 and 2,5 A", ["1,5", "2.5"]),
         ("betweenness 1,5 and 2,5 A", ["1,5", "2.5"]),
@@ -98,7 +98,7 @@ def test_the_first_number_of_a_range_is_read_by_the_unit_at_its_end_only_after_b
     ]
 
 
-def test_the_unit_at_the_end_is_lent_for_the_reading_of_the_number_alone() -> None:
+def test_the_first_number_of_a_range_is_shown_without_the_unit_at_its_end() -> None:
     first, last = figures("between 1,5 and 2,5 A", spoken=True)
     point, _ = figures("between 1.5 and 2.5 A", spoken=True)
 
@@ -230,7 +230,7 @@ def test_a_new_phrase_said_plainly_is_at_most(said: str) -> None:
         assert _against(f"It draws {phrase} 5 A", said) == (), phrase
 
 
-def test_the_older_phrases_are_not_held_to_the_newer_guards() -> None:
+def test_the_older_phrases_keep_their_row_and_are_loosened_as_the_newer_ones_are() -> None:
     for said in (
         "At most 5 A?",
         "about 5 A at most",
@@ -238,7 +238,9 @@ def test_the_older_phrases_are_not_held_to_the_newer_guards() -> None:
         "It draws at most 5 A for more than 2 s",
         "On average it draws at most 5 A",
     ):
-        assert _against("It draws no more than 5 A", said) == (), said
+        (figure,) = [one for one in figures(said, spoken=True) if one.number == "5"]
+        assert figure.limit == "at most" and figure.hedges, said
+        assert len(_against("It draws no more than 5 A", said)) == 1, said
 
 
 # ------------------------------------------------------------------ two limits before a figure
