@@ -9,9 +9,10 @@ here by the rules the report already holds a suite to:
   record and leaves out what it flagged;
 - **its tasks are the ones a harness round runs on the tier** (each one a session can be given),
   by id, in the order of their ids' digests: a fixed order that tells nothing of the tier's. A
-  visible design may name the first ``tasks`` of them, the ones a round given that count runs
-  (a shakedown's visible round runs one); a protected tier's design is always the tier's whole,
-  its flagged tasks too, which the report leaves out itself;
+  visible design may name the first ``tasks`` of them, the ones a round given that count and an
+  order seed runs (a shakedown's visible round runs one). A round with no order seed takes its
+  first tasks in another order, so a count is refused without the seed. A protected tier's design
+  is always the tier's whole, its flagged tasks too, which the report leaves out itself;
 - **its arms are given** (``harness`` and ``raw`` unless others are), and so are its trials, its
   bootstrap seed and the experiment's words: each is the experiment's own, never a default here;
 - **a practice version's design is a shakedown's**: refused unless told so, as the report and
@@ -79,16 +80,19 @@ def design_for(
     label: str | None = None,
     shakedown: bool = False,
     tasks: int | None = None,
+    order_seed: int | None = None,
 ) -> bytes:
     """The design of ``tier`` of ``version``, as the bytes its file holds; held by the parser.
 
     ``label`` is the suite's words in the report; left out, ``<tier> cell``, and ``practice
-    <tier> cell`` on a practice version.
+    <tier> cell`` on a practice version. ``order_seed`` is the round's own, given with a count of
+    tasks: which tasks come first does not depend on its value, only on there being one.
 
     Raises:
         DesignError: the version is a practice one and this is no shakedown
             (``practice_version``), a count of tasks is given for a protected tier or is not
-            one the tier holds (``tasks``), or the design is not one the report reads
+            one the tier holds (``tasks``) or is given without the round's order seed
+            (``tasks_without_order``), or the design is not one the report reads
             (``not_a_design``).
         PerRoleError: the version cannot be read as a harness round reads it, for the reason
             it names (the tier at most, never a task).
@@ -100,6 +104,12 @@ def design_for(
         raise _refuse("version_unknown", "a version is named by its 64 hex digits")
     if tasks is not None and tier in PROTECTED_TIERS:
         raise _refuse("tasks", "a protected tier's design is the tier's whole: no count of tasks")
+    if tasks is not None and order_seed is None:
+        msg = (
+            "a round with no order seed takes its first tasks in another order than a design "
+            "names them: give the round's order seed, or leave the count of tasks out"
+        )
+        raise _refuse("tasks_without_order", msg)
     found = version_tasks(store, role, version)
     practice = practice_refusal(found.manifest, shakedown=shakedown)
     if practice is not None:
@@ -108,7 +118,7 @@ def design_for(
     if tasks is not None:
         if not 1 <= tasks <= len(ordered):
             raise _refuse("tasks", f"the tier holds {len(ordered)} tasks; {tasks} were asked for")
-        # The round's own cut: its first tasks in the order of their ids' digests.
+        # The cut of a round in the registered order: its first tasks by their ids' digests.
         ordered = ordered[:tasks]
     if label is None:
         label = f"{'practice ' if found.manifest.practice else ''}{tier} cell"
