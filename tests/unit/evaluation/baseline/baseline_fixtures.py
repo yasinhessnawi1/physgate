@@ -622,6 +622,10 @@ class StandInArm:
     refused: set[int] = field(default_factory=set)
     #: Per call: a session the limit or a refused credential ended wrote its answer first.
     answered_first: set[int] = field(default_factory=set)
+    #: Per call: the arm itself stopped the session: its own end's name (``wall_clock``,
+    #: ``budget_exhausted``) and what the stream said after the model's first answer. No result
+    #: is written but one these lines hold, as a client that is stopped writes none.
+    stopped: dict[int, tuple[str, list[dict[str, Any]]]] = field(default_factory=dict)
     #: Per call: the check after the session's end refused it.
     end_refused: set[int] = field(default_factory=set)
     #: Per call: messages the client wrote itself (an API error's notice, the usage limit's),
@@ -688,20 +692,26 @@ class StandInArm:
             result = limit_result(self.limited[n])
         if n in self.refused:
             result = {"is_error": True, "terminal_reason": "api_error", "api_error_status": 401}
-        lines.append({"type": "result", "session_id": f"s-{n}", **result})
+        if n in self.stopped:
+            own = {"session_id": f"s-{n}"}
+            lines += [{**x, **own} if x["type"] == "result" else x for x in self.stopped[n][1]]
+        else:
+            lines.append({"type": "result", "session_id": f"s-{n}", **result})
         stream = session / "stdout.jsonl"
         stream.write_text("".join(json.dumps(line) + "\n" for line in lines))
         kept = work if harness is None else harness
         if self.left is not None:
             self.left(work, kept)
-        machine = n in self.ended or n in self.limited or n in self.refused
+        machine = any(
+            n in ended for ended in (self.ended, self.limited, self.refused, self.stopped)
+        )
         answered = not machine or n in self.answered_first
         if answered:
             (kept / "answer").mkdir()
             (kept / "answer" / task.answer.path).write_text(json.dumps(controller()))
         record: dict[str, Any] = {
             "session_id": f"s-{n}",
-            "end": "ended",
+            "end": self.stopped[n][0] if n in self.stopped else "ended",
             "exit_code": 1 if machine else 0,
             "left_running": [],
             "wall_clock_s": 12.0,

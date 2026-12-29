@@ -30,6 +30,9 @@ file of trial records, the per-role report's input, and refuses a cell that cann
 - **One commit.** Every harness run and every raw record names the harness commit it ran from;
   two commits refuse the cell (``harness_commit_differs``, naming both), and a record that names
   none refuses it too. A practice round is held the same.
+- **One rule for the clock.** The cell's raw rounds read a session their wall clock stopped by one
+  rule: rounds that wait where the usage limit had blocked it and rounds that do not count such a
+  session differently, and refuse the cell (``raw_rounds_differ``).
 
 What it prints is counts and digests: never an outcome, a task or a score. A protected tier's
 gathered records are written beneath the role's withheld root, or not at all.
@@ -59,6 +62,7 @@ from physgate.evaluation.baseline.runner import (
     BASELINE_DIR,
     HARNESS,
     LEDGER,
+    USAGE_LIMIT_AT_THE_CLOCK,
     WORK,
     BaselineError,
     Ledger,
@@ -172,6 +176,7 @@ def gather(
     harness: list[TrialRecord] = []
     raw: list[TrialRecord] = []
     raw_rounds: list[str] = []
+    rules: dict[str | None, str] = {}
     for at, line in enumerate(first.held.tier_set(tier)):
         where = {"place": str(at)}
         record = line["record"]
@@ -184,10 +189,11 @@ def gather(
         harness.append(kept)
         config = load_run_config(Path(line["run_dir"]) / "run.json")
         commits.setdefault(config.harness.commit, f"the harness run at place {at}")
-        found, raw_round, commit = _raw_record(
+        found, raw_round, commit, rule = _raw_record(
             store, role, f"harness:{first.held.round_id}:{int(line['index'])}", line, tier, where
         )
         commits.setdefault(commit, f"the raw record at place {at}")
+        rules.setdefault(rule, raw_round)
         raw.append(found)
         raw_rounds.append(raw_round)
     if None in commits:
@@ -197,6 +203,13 @@ def gather(
         named = " and ".join(sorted(str(c) for c in commits))
         msg = f"the cell's trials ran from different harness commits ({named}); a cell has one"
         raise _refuse("harness_commit_differs", msg, commits=named)
+    if len(rules) > 1:
+        named = " and ".join(sorted(rules.values()))
+        msg = (
+            "the cell's raw rounds read a session their clock stopped by different rules "
+            f"({named}): one waits where the usage limit had blocked it and the other does not"
+        )
+        raise _refuse("raw_rounds_differ", msg, rounds=named, field=USAGE_LIMIT_AT_THE_CLOCK)
     return Gathered(
         tier=tier,
         harness_round=first.held.round_id,
@@ -252,8 +265,11 @@ def _raw_record(
     kept: dict[str, Any],
     tier: str,
     where: dict[str, str],
-) -> tuple[TrialRecord, str, str | None]:
-    """The pair's one counted raw record, its round, and the harness commit its session names.
+) -> tuple[TrialRecord, str, str | None, str | None]:
+    """The pair's one counted raw record, its round, its harness commit and the round's rule.
+
+    The commit is the one its session names; the rule is the round's for a session its wall clock
+    stopped, ``None`` where it records none.
 
     Raises:
         GatherError: the pair has none, has two, or the one it has cannot be counted.
@@ -307,7 +323,8 @@ def _raw_record(
     pins = read_record(directory / HARNESS).get("pins") or {}
     checkout = pins.get("harness") if isinstance(pins, dict) else None
     commit = checkout.get("commit") if isinstance(checkout, dict) else None
-    return record, round_id, commit if isinstance(commit, str) else None
+    ran_from = commit if isinstance(commit, str) else None
+    return record, round_id, ran_from, ledger.at_the_clock()
 
 
 def write_gathered(store: Path, role: Role, gathered: Gathered, out: Path) -> str:

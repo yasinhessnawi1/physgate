@@ -112,7 +112,8 @@ INFRASTRUCTURE_HALTS = frozenset(
 INFRASTRUCTURE_CAUSES = frozenset(
     {"api_error", "credential_refused", "sandbox_unavailable", "usage_limit"}
 )
-#: A raw session's ends that are the arm's own spending, never the machine's.
+#: A raw session's ends that are the arm's own spending, never the machine's. A baseline round
+#: may take one at the clock for the usage limit's before it is assembled (:mod:`.baseline.runner`).
 OWN_ENDS = frozenset({"budget_exhausted", "wall_clock"})
 #: Every end the raw arm writes for a session whose result may be taken: its own, or its
 #: cap's or its wall clock's. Any other end (a watch failure, a checkpoint's stop reason)
