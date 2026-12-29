@@ -64,6 +64,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from physgate.evaluation.observe.cost import CostLine, DatedSheet
 from physgate.evaluation.per_role.arms.compare import ENDED_STEPS, next_step
 from physgate.evaluation.per_role.arms.raw import WATCH_FAILURES
+from physgate.evaluation.per_role.dropped import Dropped
 from physgate.evaluation.per_role.report import (
     AblationMark,
     Arm,
@@ -143,6 +144,10 @@ class ExcludedTrial(BaseModel):
     #: An ablation trial's own mark, as a trial record carries it (:data:`.report.AblationMark`);
     #: left out where there is none, so every such record keeps its bytes.
     ablation: AblationMark | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: What the trial spent on sessions that were dropped and run again (:mod:`.dropped`), beside
+    #: its cost and in no part of it. Left out of a record written before it was stated, which
+    #: then reads as not stated.
+    dropped: Dropped | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 def ablation_mark(config: RunConfig) -> str | None:

@@ -38,6 +38,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
+from physgate.evaluation.per_role.dropped import Dropped
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.base import Identifier, _Frozen
 from physgate.evaluation.tiers.checks import LeftOutSaid
@@ -113,6 +114,10 @@ class TierCounts(_Frozen):
     #: count, their billing unknown. Where it is above 0, ``spent`` is a lower bound by up to
     #: that much. Left out of a tier with none, so such a tier keeps its bytes.
     spent_not_in_binary_totals: Count = Field(default=0, exclude_if=lambda v: not v)
+    #: What the tier's trials spent on sessions that were dropped and run again, beside ``spent``
+    #: and in no part of it (:mod:`~physgate.evaluation.per_role.dropped`). Left out of a record
+    #: written before it was stated, which then says nothing of it.
+    dropped: Dropped | None = Field(default=None, exclude_if=lambda v: v is None)
     #: How many of the tier's tasks the round ran, those its version's check left out not
     #: among them; of how many such tasks the tier holds; and whether that is all of them. A
     #: round is held to the harness runs it is given, which may be of part of a tier: it runs

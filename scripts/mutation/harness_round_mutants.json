@@ -1598,8 +1598,8 @@
  {
   "name": "a_field_the_census_holds_is_left_unpinned",
   "file": "src/physgate/evaluation/harness_round.py",
-  "old": "    name for name in DRIFT if name not in FROM_THE_PARAMETERS + THE_TRIAL_S_OWN\n",
-  "new": "    name for name in DRIFT if name not in FROM_THE_PARAMETERS + THE_TRIAL_S_OWN + (\"git_binary\",)\n",
+  "old": "    name for name in DRIFT if name not in FROM_THE_PARAMETERS + FROM_THE_ROUND + THE_TRIAL_S_OWN\n",
+  "new": "    name for name in DRIFT if name not in FROM_THE_PARAMETERS + FROM_THE_ROUND + THE_TRIAL_S_OWN + (\"git_binary\",)\n",
   "tests": [
    "tests/unit/evaluation/harness_round/test_a_round_goes_on_only_on_the_code_and_client_it_began_with.py"
   ],

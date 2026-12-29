@@ -65,7 +65,7 @@ from physgate.orchestrator.accounting import (
     FIRST_COMPACTION,
     held_to_totals,
 )
-from physgate.orchestrator.budget import DISK_FULL_BELOW_BYTES, WRITES_LOST_VERSIONS
+from physgate.orchestrator.budget import DISK_FULL_BELOW_BYTES, OWN_LIMITS, WRITES_LOST_VERSIONS
 from physgate.orchestrator.canaries import canary_seen, redact_text
 from physgate.orchestrator.carried import DECISIONS_SECTION
 from physgate.orchestrator.common import NonEmptyStr
@@ -194,7 +194,7 @@ from physgate.orchestrator.trajectory import (
     seal,
     through_first_result,
 )
-from physgate.orchestrator.usage_limit import account_windows, session_end
+from physgate.orchestrator.usage_limit import account_windows, end_at_the_clock, session_end
 from physgate.oslayer import placeholders
 from physgate.oslayer.abort import aborted_tool_uses
 from physgate.oslayer.containment import (
@@ -3008,6 +3008,18 @@ class ClaudeDispatcher:
             lost=captured.lost,
             claude_version=self._config.claude_version,
         )
+        limit_spends = self._config.session_limit_end == "attempt"
+        if limit_spends and timed_out:
+            # The clock would spend the attempt: an end of the machine's beside it wins.
+            end, usage_limit = end_at_the_clock(
+                streamed,
+                result,
+                exit_code=exit_code,
+                claude_version=self._config.claude_version,
+            )
+        if limit_spends and end.cause in OWN_LIMITS and captured.lost is not None:
+            # A full disk is no limit of the session's: the run halts on it, and spends nothing.
+            end = end.model_copy(update={"cause": "disk_full"})
         if stopped_for is not None:
             # Stopped by the orchestrator's watch: that is its end, whatever the stream says.
             end, usage_limit = watched_end(stopped_for), None
@@ -3017,6 +3029,11 @@ class ClaudeDispatcher:
             if echoed != [request.model]:
                 msg = "the session was answered by a model other than the pinned one"
                 raise InvocationError(msg, asked=request.model, answered=",".join(echoed))
+        at_its_limit = limit_spends and end.cause in OWN_LIMITS
+        if at_its_limit and answering_models(answered) != [request.model]:
+            # A session that would spend its attempt is held to the pin as a completed one is.
+            msg = "the session that met its limit was answered by a model other than the pinned one"
+            raise InvocationError(msg, asked=request.model)
         halted, appends = self._hook_log(sdir / "state", session_id)
         unverified = self._reaper_unverified(sdir / "state", session_id)
         limits = policy_limits_digest(sdir / "config")
@@ -3054,8 +3071,11 @@ class ClaudeDispatcher:
         withheld_problems = withheld_before_commit(Path(installed.config))
         # Read once, for the commit and for the report: neither may say what the other does not.
         rewritten = self._journal_rewritten(sdir / "state", session_id)
-        if end.outcome == "completed" and (
+        if (end.outcome == "completed" or at_its_limit) and (
             rewritten
+            # The loop rebuilds the node files after a completed session alone. At its limit, the
+            # refusals after that halt are what used the turns up, and not the session's work.
+            or (at_its_limit and halted)
             or self._halted_unjudged(
                 sdir / "state", session_id, withheld_told=withheld_problems is not None
             )
@@ -3064,6 +3084,9 @@ class ClaudeDispatcher:
             # one the watch stops for the same line. A rewritten journal may be on the log by its
             # refusals alone, which name no halt.
             end = watched_end(LOCKOUT)
+        # A session that spent its attempt at its own limit leaves its work as a refused attempt's:
+        # committed on the subtask's branch, never checked, gated or reviewed.
+        spent = limit_spends and end.cause in OWN_LIMITS
         # What the session left in its scratch folder or as bytecode is never part of the attempt:
         # removed after every session, ended for whatever cause, and recorded; the commit leaves
         # out whatever a removal could not take. Bytecode is evidence of what may have run in
@@ -3090,7 +3113,7 @@ class ClaudeDispatcher:
                 stage=cleared.complete,
                 identity=identity,
             )
-            if end.outcome == "completed"
+            if end.outcome == "completed" or spent
             else None
         )
         conditions = SessionManaged(

@@ -132,6 +132,7 @@ _WHY_NOT: dict[WhyRecordOnly, WhyNot] = {
     "gate": "last_rejection_automated",
     "change_check": "last_rejection_automated",
     "reading": "last_rejection_automated",
+    "session_limit": "last_rejection_automated",
     "indicator_in_history": "indicator_in_history",
     "scan_hit": "scan_hit",
     "source": "record_only_source",
@@ -239,6 +240,8 @@ def _gate_merges(now: AttemptState) -> bool:
 
 def _automated_block(now: AttemptState) -> WhyRecordOnly | None:
     """The automated check that refused the attempt, if one did: never overridden by a person."""
+    if now.rejected is not None and now.rejected.finding.source == "session_limit":
+        return "session_limit"
     if now.session is None or not now.session.reading_verified:
         return "reading"
     if now.changes is None or now.changes.refused_by is not None:

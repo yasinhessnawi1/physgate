@@ -149,6 +149,7 @@ def config(repo: Path, run_roles: tuple[str, ...], gate_mode: GateMode = "on") -
         accounting_mismatch="halt",
         review_input_bound=None,
         review_earlier_sessions=None,
+        session_limit_end=None,
         limits=RunLimits(),
         autonomy="level4",
         held_out=(),

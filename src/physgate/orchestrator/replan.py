@@ -265,9 +265,15 @@ def last_findings(state: RunState, subtask_id: str) -> str | None:
     a later attempt no longer had is not read as the newest.
     """
     attempts = state.subtasks[subtask_id].attempts
+    # An attempt whose session met its own limit was judged by nothing: it is named, and the
+    # finding of the one before it still stands.
+    limits: list[str] = []
     for attempt in reversed(attempts):
         rejected, review = attempt.rejected, attempt.review
         if rejected is None and review is None:
+            continue
+        if rejected is not None and rejected.finding.source == "session_limit":
+            limits.insert(0, _rejection(attempt.number, rejected.finding))
             continue
         found: list[str] = []
         if rejected is not None and (rejected.finding.source != "review" or review is None):
@@ -275,13 +281,13 @@ def last_findings(state: RunState, subtask_id: str) -> str | None:
         if review is not None and review.result.verdict != "pass":
             found.append(f"Attempt {attempt.number} did not pass its review.")
             found.append(replan_findings(review.result, of="module specification").text)
-        if found and attempt is not attempts[-1]:
+        if found and attempt is not attempts[-1] and not limits:
             found.append(
                 f"Attempt {attempts[-1].number} is the last: no check rejected it, and no review "
                 "gave a verdict on it."
             )
-        return "\n".join(found) or None
-    return None
+        return "\n".join([*found, *limits]) or None
+    return "\n".join(limits) or None
 
 
 def _rejection(number: int, finding: Finding) -> str:

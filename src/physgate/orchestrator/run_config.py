@@ -400,19 +400,27 @@ REVIEW_INPUT_BOUND = "review_input_bound"
 #: parameters file that names none and a run recorded before the field existed read as ``None``,
 #: which a run leaves out of its recorded form.
 REVIEW_EARLIER_SESSIONS = "review_earlier_sessions"
+#: What a role's own attempt session that met its turn limit or its wall clock comes to:
+#: ``attempt``, its attempt is spent; or ``None``, it is infrastructure and is run again. A
+#: parameters file that names none and a run recorded before the field existed read as ``None``,
+#: which a run leaves out of its recorded form.
+SESSION_LIMIT_END = "session_limit_end"
+#: The one value a run may name for it.
+SessionLimitEnd = Literal["attempt"]
 
 
 def limits_named(params: Mapping[str, object]) -> dict[str, object]:
-    """``params`` with the accounting rule, the review's input bound and its reading named.
+    """``params`` with the accounting rule, the review's bound and reading, and the limit's end.
 
-    Where a file names none of them: ``halt``, no bound, and every session required in full, as
-    every run before the fields existed. Any value a file does name is left for the
-    configuration's validation to judge.
+    Where a file names none of them: ``halt``, no bound, every session required in full, and a
+    session at its limit run again, as every run before the fields existed. Any value a file does
+    name is left for the configuration's validation to judge.
     """
     return {
         ACCOUNTING_MISMATCH: "halt",
         REVIEW_INPUT_BOUND: None,
         REVIEW_EARLIER_SESSIONS: None,
+        SESSION_LIMIT_END: None,
         **params,
     }
 
@@ -607,6 +615,12 @@ class RunConfig(_Frozen):
     #: requires every session in full, which a parameters file that names none reads as, and
     #: which a run recorded before the field existed ran with.
     review_earlier_sessions: Literal["markers"] | None
+    #: ``attempt``: a role's own attempt session that met its turn limit or its wall clock spent
+    #: its attempt, which is rejected for it; nothing it left goes to the gate or a reviewer, and
+    #: the next attempt is told so. ``None``: such a session is infrastructure and the same attempt
+    #: is run again, which a parameters file that names none reads as, and which a run recorded
+    #: before the field existed ran with. A planner's or a reviewer's session is never read by it.
+    session_limit_end: SessionLimitEnd | None
     #: The limits the harness set itself (:class:`RunLimits`), each at the code's earlier value
     #: unless named, which a parameters file that names none reads as, and which a run recorded
     #: before the field existed ran with.
@@ -1022,9 +1036,10 @@ class RunConfig(_Frozen):
         ``tool_search`` when ``offered``, ``python_bytecode`` when ``written``, ``binary`` and
         ``account`` when ``None``, and ``plan_review_effort`` and ``plan_review_max_output_tokens``
         when ``None`` (the run's own values), ``review_repair_resumes``, ``sizing_restart``,
-        ``review_input_bound`` and ``review_earlier_sessions`` when ``None``, and
-        ``accounting_mismatch`` when ``halt``, so their recorded digests still name them. A run
-        that names a binding always records it, so the binding is part of its manifest id.
+        ``review_input_bound``, ``review_earlier_sessions`` and ``session_limit_end`` when
+        ``None``, and ``accounting_mismatch`` when ``halt``, so their recorded digests still name
+        them. A run that names a binding always records it, so the binding is part of its manifest
+        id.
         """
         exclude = set()
         if self.thinking_display == "omitted":
@@ -1087,6 +1102,8 @@ class RunConfig(_Frozen):
             exclude.add(REVIEW_INPUT_BOUND)
         if self.review_earlier_sessions is None:
             exclude.add(REVIEW_EARLIER_SESSIONS)
+        if self.session_limit_end is None:
+            exclude.add(SESSION_LIMIT_END)
         if self.limits == RunLimits():
             exclude.add(LIMITS)
         if self.autonomy == "level4":
@@ -1267,6 +1284,8 @@ def load_run_config(path: Path) -> RunConfig:
         (ACCOUNTING_MISMATCH, "halt"),
         (REVIEW_INPUT_BOUND, None),
         (REVIEW_EARLIER_SESSIONS, None),
+        # Recorded before the field existed: a session at its limit was run again.
+        (SESSION_LIMIT_END, None),
         # Recorded before the fields existed: the harness's limits were its constants, and a
         # person, or one in a person's place, decided.
         (LIMITS, {}),

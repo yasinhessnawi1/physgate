@@ -244,6 +244,12 @@ DOCTORED: dict[str, tuple[Callable[[Path, StandInStore], None], str, str, int | 
     "a cost changed": (_cost, "cost", "visible", 0),
     "a wall clock changed": (_field("wall_clock_s", 1.0), "wall_clock", "visible", 0),
     "a control flag changed": (_flags, "control", "visible", 0),
+    "what a trial's dropped sessions spent changed": (
+        _field("dropped", {"count": 1, "tokens": 7, "not_known": 0}),
+        "dropped",
+        "visible",
+        0,
+    ),
     "a tier's count changed": (_count, "count", "visible", None),
     "a session kept after the one recorded": (_session_after, "sessions", "visible", 0),
     "a session's record unreadable": (_unreadable, "unrederivable", "visible", 0),
@@ -276,6 +282,36 @@ def test_an_earlier_record_that_lists_the_client_s_notices_beside_the_pin_shows_
             json.dumps({**record, "answered_by": ["<synthetic>", *record["answered_by"]]})
         )
     assert _audit(store, runs, out) == []
+
+
+def test_a_round_recorded_before_dropped_sessions_were_stated_shows_no_difference(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    runs, out = _cell(tmp_path, store)
+    for path in (out / TRIALS, _protected(out, store)):
+        _rewrite(path, [{k: v for k, v in x.items() if k != "dropped"} for x in _lines(path)])
+    record = json.loads((out / BASELINE_RECORD).read_text())
+    for counts in record["counts"].values():
+        counts.pop("dropped", None)
+    (out / BASELINE_RECORD).write_text(json.dumps(record))
+    assert _audit(store, runs, out) == []
+
+
+def test_a_figure_taken_out_of_one_side_of_a_round_that_states_it_is_a_difference(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    runs, out = _cell(tmp_path, store)
+    kept = _lines(out / TRIALS)
+    _rewrite(out / TRIALS, [{k: v for k, v in kept[0].items() if k != "dropped"}, *kept[1:]])
+    found = [(d.tier, d.kind, d.index) for d in _audit(store, runs, out)]
+    assert found == [("visible", "dropped", 0)]
+    _rewrite(out / TRIALS, kept)
+    record = json.loads((out / BASELINE_RECORD).read_text())
+    del record["counts"]["visible"]["dropped"]
+    (out / BASELINE_RECORD).write_text(json.dumps(record))
+    assert [(d.tier, d.kind, d.field) for d in _audit(store, runs, out)] == [
+        ("visible", "count", "dropped")
+    ]
 
 
 def test_a_round_whose_record_is_missing_names_a_count_difference_in_every_tier(

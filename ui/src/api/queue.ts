@@ -69,6 +69,7 @@ export const WHY_RECORD_ONLY = [
   "gate",
   "change_check",
   "reading",
+  "session_limit",
   "indicator_in_history",
   "scan_hit",
   "source",

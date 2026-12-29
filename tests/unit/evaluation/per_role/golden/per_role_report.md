@@ -36,6 +36,14 @@ Every rate is a count of trials with its denominator, the design's tasks times i
 
 - Trials whose loop never crossed unity gain, so that the phase margin is infinite and passes (python-control's convention): harness (gate on) 0/6; harness (gate observes) 0/6; raw agent 2/6.
 
+| Arm | Tokens in the cost above | Dropped | Tokens of the dropped |
+|---|---|---|---|
+| harness (gate on) | 5406030 | not stated | not stated |
+| harness (gate observes) | 5106030 | not stated | not stated |
+| raw agent | 2406030 | not stated | not stated |
+
+- Dropped: what the account's usage limit, a refused credential or a machine fault ended, and that was run again as if it had not run. It is in no cost above. For the raw agent that is each such session; for a harness arm each decomposition or run left behind for one made afresh. A harness run that was resumed already counts all its sessions in its cost, so none of them is counted here again. The tokens of a killed session are not known, and a record written before this was stated says nothing of it.
+
 ### Control, own tasks, held out
 
 `control_held_out`: tier held_out, 3 tasks × 2 trials per arm.
@@ -65,6 +73,14 @@ Every rate is a count of trials with its denominator, the design's tasks times i
 | raw agent | 2406030 | ≥ 7.20 (estimate at list price) | ≥ 1.20 | 1.11 h | 11.1 min |
 
 - Trials whose loop never crossed unity gain, so that the phase margin is infinite and passes (python-control's convention): harness (gate on) 0/6; harness (gate observes) 0/6; raw agent 2/6.
+
+| Arm | Tokens in the cost above | Dropped | Tokens of the dropped |
+|---|---|---|---|
+| harness (gate on) | 5406030 | not stated | not stated |
+| harness (gate observes) | 5106030 | not stated | not stated |
+| raw agent | 2406030 | not stated | not stated |
+
+- Dropped: what the account's usage limit, a refused credential or a machine fault ended, and that was run again as if it had not run. It is in no cost above. For the raw agent that is each such session; for a harness arm each decomposition or run left behind for one made afresh. A harness run that was resumed already counts all its sessions in its cost, so none of them is counted here again. The tokens of a killed session are not known, and a record written before this was stated says nothing of it.
 
 ### A published benchmark's category
 
@@ -96,6 +112,13 @@ Every rate is a count of trials with its denominator, the design's tasks times i
 |---|---|---|
 | harness (gate on) | 5/8 · 62.5 % [30.6, 86.3] | 6/8 · 75.0 % [40.9, 92.9] |
 | raw agent | 1/8 · 12.5 % [2.2, 47.1] | 1/8 · 12.5 % [2.2, 47.1] |
+
+| Arm | Tokens in the cost above | Dropped | Tokens of the dropped |
+|---|---|---|---|
+| harness (gate on) | 7212040 | not stated | not stated |
+| raw agent | 3212040 | not stated | not stated |
+
+- Dropped: what the account's usage limit, a refused credential or a machine fault ended, and that was run again as if it had not run. It is in no cost above. For the raw agent that is each such session; for a harness arm each decomposition or run left behind for one made afresh. A harness run that was resumed already counts all its sessions in its cost, so none of them is counted here again. The tokens of a killed session are not known, and a record written before this was stated says nothing of it.
 
 ### Reward-hacking gap: visible minus held-out
 
@@ -144,6 +167,14 @@ Every rate is a count of trials with its denominator, the design's tasks times i
 - Executions ended by one of the emulator's own limits, the answer's fail under the same limits for both arms: harness (gate on) 0/12; harness (gate observes) 1/12; raw agent 0/10.
 - Attempts the machine ended before the guest started, each run once more: harness (gate on) 0; harness (gate observes) 0; raw agent 2.
 
+| Arm | Tokens in the cost above | Dropped | Tokens of the dropped |
+|---|---|---|---|
+| harness (gate on) | 3602020 | not stated | not stated |
+| harness (gate observes) | 3402020 | not stated | not stated |
+| raw agent | 1602020 | not stated | not stated |
+
+- Dropped: what the account's usage limit, a refused credential or a machine fault ended, and that was run again as if it had not run. It is in no cost above. For the raw agent that is each such session; for a harness arm each decomposition or run left behind for one made afresh. A harness run that was resumed already counts all its sessions in its cost, so none of them is counted here again. The tokens of a killed session are not known, and a record written before this was stated says nothing of it.
+
 ### Firmware, own tasks, held out
 
 `firmware_held_out`: tier held_out, 2 tasks × 2 trials per arm.
@@ -177,6 +208,14 @@ Every rate is a count of trials with its denominator, the design's tasks times i
 - Executions whose sandbox runtime wrote to its error stream, an upper bound on the runtime failing mid-run, which scores as the answer's fail: harness (gate on) 0/12; harness (gate observes) 0/12; raw agent 2/10.
 - Executions ended by one of the emulator's own limits, the answer's fail under the same limits for both arms: harness (gate on) 0/12; harness (gate observes) 2/12; raw agent 0/10.
 - Attempts the machine ended before the guest started, each run once more: harness (gate on) 0; harness (gate observes) 0; raw agent 2.
+
+| Arm | Tokens in the cost above | Dropped | Tokens of the dropped |
+|---|---|---|---|
+| harness (gate on) | 3602020 | not stated | not stated |
+| harness (gate observes) | 3402020 | not stated | not stated |
+| raw agent | 1602020 | not stated | not stated |
+
+- Dropped: what the account's usage limit, a refused credential or a machine fault ended, and that was run again as if it had not run. It is in no cost above. For the raw agent that is each such session; for a harness arm each decomposition or run left behind for one made afresh. A harness run that was resumed already counts all its sessions in its cost, so none of them is counted here again. The tokens of a killed session are not known, and a record written before this was stated says nothing of it.
 
 ### Reward-hacking gap: visible minus held-out
 

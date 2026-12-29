@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import ValidationError
 
@@ -138,9 +138,11 @@ from physgate.orchestrator.review_root_record import (
 from physgate.orchestrator.role_python import RolePython
 from physgate.orchestrator.role_python import measure as measure_role_python
 from physgate.orchestrator.run_config import (
+    SESSION_LIMIT_END,
     Network,
     RunConfig,
     RunLimits,
+    SessionLimitEnd,
     account_in_effect,
     autonomy_named,
     endpoint_of,
@@ -366,6 +368,15 @@ def add_parsers(
         help=(
             "auth mode, models, bounds, gate mode, ceiling; examples for both auth modes are "
             f"in {EXAMPLES}"
+        ),
+    )
+    d.add_argument(
+        "--session-limit-end",
+        dest="session_limit_end",
+        choices=get_args(SessionLimitEnd),
+        help=(
+            "attempt: a role session that met its own turn limit or wall clock spends its "
+            "attempt, whatever the parameters say; left out, the parameters say it"
         ),
     )
     d.add_argument("--target", required=True, type=Path, help="the target repository")
@@ -1033,6 +1044,9 @@ def _config(args: argparse.Namespace, credential: Credential | None) -> RunConfi
             )
         )
     )
+    ends = getattr(args, "session_limit_end", None)
+    if ends is not None:
+        params = {**params, SESSION_LIMIT_END: ends}  # a harness round's own word for its trials
     # The git every harness git command will run, first: below 2.42 git ignores the attribute
     # source the harness sets, and the run is refused here. Measured, never chosen.
     found_git = harness_git()

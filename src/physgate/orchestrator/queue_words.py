@@ -36,6 +36,10 @@ _WHY: dict[WhyRecordOnly, str] = {
         "the attempt's required reading was not completed, and a person overrides the reviewer "
         "alone"
     ),
+    "session_limit": (
+        "the attempt's session reached its own limit before it finished, so its work was never "
+        "judged"
+    ),
     "indicator_in_history": "a review of this subtask confirmed a reward-hacking indicator",
     "scan_hit": ("the scan before review found a reward-hacking indicator that no review judged"),
     "source": "for an item of this kind a decision is recorded and changes nothing in the run",

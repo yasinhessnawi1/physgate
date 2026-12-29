@@ -334,6 +334,10 @@ class RunStarted(_Event):
     #: may restart it; replay refuses such a dispatch and ends the run owing the restart. Left out
     #: of every other run, so a line written before the rule keeps its bytes and replays as it did.
     sizing_restart: Literal["hold"] | None = None
+    #: ``attempt`` in a run where a role session that met its own turn limit or wall clock spent
+    #: its attempt; replay rejects the attempt for it, and refuses a retry of it. Left out of every
+    #: other run, so a line written before the rule keeps its bytes and replays as it did.
+    session_limit_end: Literal["attempt"] | None = None
     #: ``level5`` in a run where every point a person decides is a fixed rule of the harness and
     #: no queue item waits; replay admits the lines only such a run writes. Left out of every
     #: other run, so a line written before the level existed keeps its bytes.
@@ -369,6 +373,7 @@ class RunStarted(_Event):
             "sign_offs",
             "restarts",
             "sizing_restart",
+            "session_limit_end",
             "autonomy",
         ):
             if getattr(self, absent) is None:

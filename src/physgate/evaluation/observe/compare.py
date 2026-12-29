@@ -103,6 +103,9 @@ DRIFT: tuple[str, ...] = (
     # Whether the sessions' Python wrote bytecode caches: written, a script importing another
     # module's code left that module's cache in the worktree and its attempt out of scope.
     "python_bytecode",
+    # Whether a role session at its own limit spent its attempt or was run again: the two give a
+    # module another number of sessions, and count a trial's end differently.
+    "session_limit_end",
 )
 
 #: Reported when they differ, never refused: what an ablation varies on purpose.

@@ -66,6 +66,8 @@ from physgate.evaluation.gaps.stats import (
     gap_between,
     wilson,
 )
+from physgate.evaluation.per_role.dropped import NOT_STATED, summed
+from physgate.evaluation.per_role.dropped import Dropped as Dropped
 from physgate.evaluation.per_role.exceptions import PerRoleError
 from physgate.evaluation.tiers.base import Identifier, _Frozen
 from physgate.evaluation.tiers.checks import CheckRecord, LeftOutSaid, left_out, said
@@ -94,6 +96,14 @@ ARM_NAMES: dict[Arm, str] = {
     "observe": "harness (gate observes)",
     "raw": "raw agent",
 }
+DROPPED_WORDS = (
+    "Dropped: what the account's usage limit, a refused credential or a machine fault ended, and "
+    "that was run again as if it had not run. It is in no cost above. For the raw agent that is "
+    "each such session; for a harness arm each decomposition or run left behind for one made "
+    "afresh. A harness run that was resumed already counts all its sessions in its cost, so none "
+    "of them is counted here again. The tokens of a killed session are not known, and a record "
+    "written before this was stated says nothing of it."
+)
 GATE_SCOPE = (
     "The gate checks no control or firmware performance: on these tasks its catches can "
     "only be units and magnitudes."
@@ -201,6 +211,10 @@ class TrialRecord(_Frozen):
     #: An ablation trial's own mark (ARCH-140): what its run took away. Never a measured
     #: harness trial's; left out where there is none, so every such record keeps its bytes.
     ablation: AblationMark | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: What the trial spent on sessions that were dropped and run again (:mod:`.dropped`), beside
+    #: its cost and in no part of it. Left out of a record written before it was stated, which
+    #: then reads as not stated.
+    dropped: Dropped | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _holds_its_arm_s_shape(self) -> TrialRecord:
@@ -585,6 +599,27 @@ def _cost(suite: Suite, records: Sequence[TrialRecord]) -> list[str]:
     return _table(head, rows)
 
 
+def _dropped(suite: Suite, records: Sequence[TrialRecord]) -> list[str]:
+    """What each arm's sessions that were dropped and run again spent, beside its own cost."""
+    rows = []
+    for arm in _arms(suite):
+        mine = _of_arm(records, arm)
+        stated = [r.dropped for r in mine if r.dropped is not None]
+        total = summed(stated)
+        silent = len(mine) - len(stated)
+        if total is None or not stated:
+            count = tokens = NOT_STATED
+        else:
+            beside = f" ({NOT_STATED} for {silent} trials)" if silent else ""
+            count, tokens = f"{total.count}{beside}", f"{total.words()}{beside}"
+        rows.append([ARM_NAMES[arm], str(sum(r.cost.tokens for r in mine)), count, tokens])
+    return [
+        *_table(["Arm", "Tokens in the cost above", "Dropped", "Tokens of the dropped"], rows),
+        "",
+        f"- {DROPPED_WORDS}",
+    ]
+
+
 def _count_of(records: Sequence[TrialRecord], test: Callable[[TrialRecord], bool]) -> str:
     return f"{sum(test(r) for r in records)}/{len(records)}"
 
@@ -677,6 +712,7 @@ def _suite(
         lines += _control_notes(suite, records)
     else:
         lines += _firmware_notes(suite, records)
+    lines += ["", *_dropped(suite, records)]
     return [*lines, ""]
 
 

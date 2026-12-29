@@ -48,6 +48,7 @@ REFUSED = {
     "tool_servers",
     "tool_search",
     "python_bytecode",
+    "session_limit_end",
 }
 REPORTED = {
     "gate_mode",

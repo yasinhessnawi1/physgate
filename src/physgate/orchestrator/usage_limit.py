@@ -51,9 +51,14 @@ from pydantic import (
     model_serializer,
 )
 
-from physgate.orchestrator.budget import SessionEnd, classify_session_end
+from physgate.orchestrator.budget import (
+    CREDENTIAL_REFUSED_STATUSES,
+    InfraCause,
+    SessionEnd,
+    classify_session_end,
+)
 from physgate.orchestrator.common import NonEmptyStr, Timestamp, utc_stamp
-from physgate.reviewers.transcript import parse_event
+from physgate.reviewers.transcript import SYNTHETIC_MODEL, parse_event
 
 #: How long a run waits after a halt whose reset could not be read, before a resume is allowed
 #: without the operator's word that the limit has reset: the account's session window.
@@ -66,6 +71,10 @@ MAX_RESET_AHEAD = timedelta(days=8)
 REJECTED = "rejected"
 #: The error an assistant message carries when the binary was refused for the account's limit.
 RATE_LIMIT = "rate_limit"
+#: The error an assistant message, or an announced retry, carries for a refused credential.
+AUTHENTICATION_FAILED = "authentication_failed"
+#: The ``system`` event the binary writes before it sends a failed request again.
+API_RETRY = "api_retry"
 #: The HTTP status of a request the account's limit refused; a result that gives another status
 #: did not end on the limit.
 LIMIT_STATUS = 429
@@ -256,6 +265,93 @@ def usage_limit_of(data: bytes | str, result: Mapping[str, object] | None) -> Us
         return None
     resets = _RESETS.search(said)
     return _from_refusal(UsageLimit(resets=resets.group(1) if resets else None), events)
+
+
+def _text(event: Mapping[str, object]) -> str:
+    """The text an assistant message's event carries; empty where it carries none."""
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, Mapping) else None
+    blocks = content if isinstance(content, list) else []
+    return "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, Mapping))
+
+
+def _answered(event: Mapping[str, object]) -> bool:
+    """Whether an assistant message is a model's answer, and not the binary's own notice."""
+    message = event.get("message")
+    model = message.get("model") if isinstance(message, Mapping) else None
+    return isinstance(model, str) and model != SYNTHETIC_MODEL and not event.get("error")
+
+
+def _cut_by_the_machine(data: bytes | str) -> tuple[InfraCause | None, UsageLimit | None]:
+    """What of the machine's a session was cut by when it was stopped with no named end.
+
+    Read from what follows the last message a model answered. ``usage_limit``: the account's last
+    state is a refusal, or the binary's notice names the limit. ``credential_refused`` or
+    ``api_error``: the last error, on a notice or on a retry the binary announced
+    (``api_retry``), was one the session had not come back from. ``no_result``: no model ever
+    answered, so there was no work for a limit to cut. ``None``: the session was at work.
+    """
+    events = _events(data)
+    answered = refused = False
+    named: str | None = None
+    failed: Mapping[str, object] | None = None
+    for event in events:
+        kind, state = event.get("type"), _limit_state(event)
+        if state is not None:
+            refused = state.get("status") == REJECTED
+        elif kind == "system" and event.get("subtype") == API_RETRY:
+            failed = event
+        elif kind == "assistant" and _answered(event):
+            answered, refused, named, failed = True, False, None, None
+        elif kind == "assistant" and event.get("error"):
+            failed, text = event, _text(event)
+            limited = event.get("error") == RATE_LIMIT
+            refused = refused and limited
+            named = text if limited and _NAMES_THE_LIMIT.search(text) else None
+    if refused or named is not None:
+        resets = _RESETS.search(named or "")
+        limit = UsageLimit(resets=resets.group(1) if resets else None)
+        return "usage_limit", _from_refusal(limit, events)
+    if failed is not None:
+        credential = (
+            failed.get("error") == AUTHENTICATION_FAILED
+            or failed.get("error_status") in CREDENTIAL_REFUSED_STATUSES
+        )
+        return ("credential_refused" if credential else "api_error"), None
+    return (None if answered else "no_result"), None
+
+
+def end_at_the_clock(
+    data: bytes | str,
+    result: Mapping[str, object] | None,
+    *,
+    exit_code: int | None,
+    claude_version: str | None = None,
+) -> tuple[SessionEnd, UsageLimit | None]:
+    """How a session stopped at its wall clock ended, where that would spend its attempt.
+
+    An end of the machine's that the session's own record shows wins over the clock that fell
+    beside it: the account's usage limit first, then any other error its result names (an API
+    error, a refused credential, a sandbox that would not start). A session with no result, or
+    with one that names no end, is read from its stream: a client still retrying through an
+    outage when its clock came met the outage, and not its limit (:func:`_cut_by_the_machine`).
+    Only a session whose record shows none of them met its own limit. A run where a limit spends
+    nothing never asks this: its session's end is the clock's, as :func:`session_end` reads it.
+    """
+    if result is not None:
+        end, limit = session_end(
+            data,
+            result,
+            exit_code=exit_code,
+            stopped_at_wall_clock=False,
+            claude_version=claude_version,
+        )
+        if end.cause not in (None, "turn_limit", "unexpected_exit"):
+            return end, limit
+        if end.cause != "unexpected_exit":
+            return SessionEnd(outcome="infrastructure", cause="wall_clock"), None
+    cause, limit = _cut_by_the_machine(data)
+    return SessionEnd(outcome="infrastructure", cause=cause or "wall_clock"), limit
 
 
 def reset_instant(resets: str, *, after: datetime) -> datetime | None:

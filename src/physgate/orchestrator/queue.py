@@ -158,13 +158,21 @@ OnApprove = Literal["merge_attempt", "release", "sign", "record_only"]
 #: of a module whose sign-off item it is (ARCH-130), or record only.
 OnReject = Literal["retry", "fix", "end_subtask", "end_run", "reopen_fix", "record_only"]
 #: Why approving an item records only. ``gate``, ``change_check`` and ``reading``: an automated
-#: check refused the attempt, and a person overrides the reviewer alone. ``indicator_in_history``:
+#: check refused the attempt, and a person overrides the reviewer alone. ``session_limit``: the
+#: attempt's session met its own limit, so its work was never judged. ``indicator_in_history``:
 #: a review of some attempt of the subtask confirmed a reward-hacking indicator.
 #: ``scan_hit``: the scan that runs before review found one, and no review judged it.
 #: ``source``: the item's source is not one an approve merges from (an integration failure, an
 #: arbitration). ``legacy``: the item was written before items said what a verb does.
 WhyRecordOnly = Literal[
-    "gate", "change_check", "reading", "indicator_in_history", "scan_hit", "source", "legacy"
+    "gate",
+    "change_check",
+    "reading",
+    "session_limit",
+    "indicator_in_history",
+    "scan_hit",
+    "source",
+    "legacy",
 ]
 Sha1 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
 #: What choosing a position does: order the next attempt to the graph's value, order the one fix

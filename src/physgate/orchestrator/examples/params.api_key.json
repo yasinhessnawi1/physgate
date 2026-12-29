@@ -38,6 +38,7 @@
  "accounting_mismatch": "halt",
  "review_input_bound": null,
  "review_earlier_sessions": null,
+ "session_limit_end": null,
  "limits": {},
  "autonomy": "level4",
  "thinking_display": "summarized",

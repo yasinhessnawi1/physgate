@@ -284,7 +284,9 @@ from physgate.orchestrator.record import PlanEntry, RunRecord
 from physgate.orchestrator.repair import (
     Finding,
     arbitration_value_instruction,
+    limit_instruction,
     repair_instruction,
+    with_standing,
 )
 from physgate.orchestrator.replay import (
     AttemptState,
@@ -353,6 +355,27 @@ UNREAD = (
     "The session ended without completing its required reading, so nothing it "
     "produced is considered."
 )
+
+
+def attempt_before(sub: SubtaskState, attempt: int) -> AttemptState | None:
+    """The attempt of ``sub`` just before ``attempt``, or ``None`` if it was the first."""
+    return next((a for a in reversed(sub.attempts) if a.number < attempt), None)
+
+
+def standing_attempt(sub: SubtaskState, attempt: int, *, past_orders: bool = False) -> int:
+    """The attempt whose instruction still stands at ``attempt``: itself, or an earlier one.
+
+    An attempt whose session met its own limit answered nothing it was told, so what it was told
+    stands for the next, back over every such attempt in a row. A person's order after one is a
+    new instruction, and ends the row; with ``past_orders`` it does not, for what the order's
+    own instruction quotes below it.
+    """
+    while (before := attempt_before(sub, attempt)) is not None:
+        spent = before.rejected is not None and before.rejected.finding.source == "session_limit"
+        if not spent or (before.person_rejected is not None and not past_orders):
+            break
+        attempt = before.number
+    return attempt
 
 
 def run_head_of(events: Sequence[Event]) -> str | None:
@@ -1514,6 +1537,8 @@ class Loop:
                     self._to_a_person(step.subtask_id)
                 else:
                     self._escalate(step.subtask_id)
+            elif step.kind == "limit_reached":
+                self._limit_reached(step.subtask_id, step.attempt)
             elif step.kind == "infra_failed":
                 self._infra_failed(step.subtask_id, step.attempt)
             elif step.kind == "return":
@@ -2027,7 +2052,9 @@ class Loop:
         self._emit(StageEntered(**self._env(), subtask_id=subtask_id, attempt=attempt, stage=stage))
 
     def _reject(self, subtask_id: str, attempt: int, finding: Finding) -> None:
-        self._stage(subtask_id, attempt, "decide")
+        if self.state.subtasks[subtask_id].attempts[-1].cursor != "decide":
+            # Entered already only where a process was killed before a spent session's rejection.
+            self._stage(subtask_id, attempt, "decide")
         attempts = self.state.subtasks[subtask_id].attempts
         before = attempts[-2].rejected if len(attempts) > 1 else None
         self._emit(
@@ -2076,15 +2103,23 @@ class Loop:
         return told, order
 
     def _told(self, subtask_id: str, attempt: int) -> tuple[str | None, PersonOrder | None]:
-        """What ``attempt`` would start from with no chosen value waiting, and the order behind."""
+        """What ``attempt`` would start from with no chosen value waiting, and the order behind.
+
+        After a session that met its own limit: that it did, then what that session was told.
+        """
         sub = self.state.subtasks[subtask_id]
-        previous = sub.attempts[-2] if attempt > 1 and len(sub.attempts) > 1 else None
+        stands = standing_attempt(sub, attempt)
+        previous = attempt_before(sub, attempt)
+        if stands != attempt and previous is not None and previous.rejected is not None:
+            told, order = self._told(subtask_id, stands)
+            met, budget = previous.rejected.finding, self.state.repair_budget
+            return limit_instruction(previous.number, met, told, budget=budget), order
         if previous is None:
             return None, None
         followed = sub.followed_up
         if previous.merged is not None and followed is not None and followed.attempt == attempt:
-            told = self._follow_up_order(followed)  # the follow-up's one attempt
-            return told.instruction, told
+            follow = self._follow_up_order(followed)  # the follow-up's one attempt
+            return follow.instruction, follow
         fixed = sub.sign_off_fixed
         if previous.merged is not None and fixed is not None and fixed.attempt == attempt:
             # The one fix a rejected sign-off ordered: told the values not signed and the note.
@@ -2118,7 +2153,11 @@ class Loop:
             except ValueError as exc:
                 raise RunStateError(str(exc), subtask=subtask_id, attempt=str(attempt)) from None
             if order is not None:
-                return order.instruction, order
+                spent = before is not None and before.finding.source == "session_limit"
+                # Nothing answered what the spent session was told: it stands below the order,
+                # which is the person's alone, as its reviewer is shown it.
+                told = self._told(subtask_id, previous.number)[0] if spent else None
+                return with_standing(order.instruction, told), order
         finding = before.finding if before is not None else None
         # A level-2 finding is rebuilt from its rulings, never taken as written: a session reads it.
         if before is not None and before.finding.source == "arbitration":
@@ -2225,14 +2264,17 @@ class Loop:
         sub = self.state.subtasks[subtask_id]
         self._stage(subtask_id, attempt, "resolve")
         reopened = sub.reopened
+        # The attempt whose instruction this session is given: itself, or an earlier one no
+        # session has answered, where the ones between met their session's own limit.
+        stands = standing_attempt(sub, attempt, past_orders=True)
         if (
             reopened is not None
             and reopened.item_id is not None
-            and reopened.attempt == attempt
+            and reopened.attempt == stands
             and not self._rulings_hold(self.state.contract_items[reopened.item_id])
         ):
             return False  # the rulings its order quotes are the journal's, or the run halts
-        before = sub.attempts[-2] if attempt > 1 and len(sub.attempts) > 1 else None
+        before = attempt_before(sub, stands)
         if before is not None and before.rejected is not None:
             # A ruling is used again here, in the finding the session is told: held first.
             sized = before.rejected.finding.source == "arbitration"
@@ -2395,10 +2437,13 @@ class Loop:
         if found is not None:
             self._findings(subtask_id, *found, first=False)
             return False
-        if report.end.outcome != "completed":
+        spent = self.state.limit_reached(self.state.subtasks[subtask_id].attempts[-1])
+        if report.end.outcome != "completed" and not spent:
             return False
+        # A session that spent its attempt is over as a completed one is: what it may have written
+        # in the journal is found now, before its attempt is rejected or another session runs.
         self._appends = report.hook_journal_appends
-        if not self._journal_clean():
+        if not self._journal_clean() or spent:
             return False
         return not report.node_files_halted or self._repair_node_files(subtask_id, attempt)
 
@@ -5543,6 +5588,16 @@ class Loop:
             self._incident(subtask_id, cause, "; ".join(named))
 
     # -- what is not an attempt ---------------------------------------------------------
+
+    def _limit_reached(self, subtask_id: str, attempt: int) -> None:
+        """Reject the attempt whose session met its own limit, in a run where that spends it.
+
+        Nothing the session left is checked, gated or reviewed. Its commit is kept as any refused
+        attempt's is, and the next attempt works on from it.
+        """
+        session = self.state.subtasks[subtask_id].attempts[-1].session
+        cause = session.cause if session is not None else None
+        self._reject(subtask_id, attempt, Finding.from_session_limit(cause))
 
     def _infra_failed(self, subtask_id: str, attempt: int) -> None:
         now = self.state.subtasks[subtask_id].attempts[-1]

@@ -16,7 +16,7 @@ from the process that built this harness.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -51,7 +51,15 @@ FindingSource = Literal[
     "long_line",
     "exports",
     "assumption",
+    "session_limit",
 ]
+
+#: The session's own limits that spend an attempt, and the sentence that says one was met: the
+#: finding's text, which the next attempt is told as it stands.
+SESSION_LIMIT_REACHED: Mapping[str, str] = {
+    "turn_limit": "The last session reached its turn limit before it finished.",
+    "wall_clock": "The last session reached its time limit before it finished.",
+}
 
 _WHO = {
     "gate": "the physics gate",
@@ -73,6 +81,7 @@ _WHO = {
     "is made again at commit and compared byte for byte)",
     "assumption": "the assumption check (an assumption stands only on the work's own node, for a "
     "value nothing gives, with a whole record)",
+    "session_limit": "the session's own limits (it used all its turns or all its time)",
 }
 
 #: The fixed line every instruction that quotes a person's words ends with: what a person
@@ -171,6 +180,19 @@ class Finding(BaseModel):
         lines.append(f"{ARBITRATION_TAIL}; {how([held for held, _ in sized])}.")
         nodes = sorted({held.position.node_id for held, _ in sized})
         return cls(source="arbitration", text="\n".join(lines), subject=",".join(nodes))
+
+    @classmethod
+    def from_session_limit(cls, cause: str | None) -> Finding:
+        """The finding of an attempt whose session met its own limit: which one, in fixed words.
+
+        Raises:
+            ValueError: ``cause`` is neither the turn limit nor the wall clock.
+        """
+        text = SESSION_LIMIT_REACHED.get(cause or "")
+        if text is None:
+            msg = f"no limit of a session's own is named {cause!r}"
+            raise ValueError(msg)
+        return cls(source="session_limit", text=text, subject=cause)
 
     def key(self) -> str:
         """A stable key for what was found: who refused, about what, by which check.
@@ -359,6 +381,39 @@ def quoted(text: str) -> list[str]:
     while "<" * width in text or ">" * width in text:
         width += 1
     return ["<" * width, text, ">" * width]
+
+
+def with_standing(text: str, told: str | None) -> str:
+    """``text``, then what the last session had been told, quoted whole where it was told anything.
+
+    For the instruction after a session that met its own limit: nothing has answered it.
+    """
+    if told is None:
+        return text
+    return "\n".join([text, "", "It had been told this, which still stands:", *quoted(told)])
+
+
+def limit_instruction(attempt: int, finding: Finding, told: str | None, *, budget: int) -> str:
+    """The instruction after ``attempt`` ended on its session's own limit.
+
+    The finding's one plain sentence, then what that session was itself told (``told``), quoted
+    whole where it was told anything: no attempt has answered it yet, so it still stands.
+    ``budget`` is the repair budget the run ran under.
+
+    Raises:
+        RepairBudgetExhaustedError: ``attempt`` was the last one; it escalates.
+    """
+    require_within_budget(attempt, budget=budget)
+    if attempt == budget:
+        msg = "the last attempt is escalated, not repaired"
+        raise RepairBudgetExhaustedError(msg, attempt=str(attempt))
+    lines = [with_standing(finding.text, told), ""]
+    remaining = budget - attempt
+    lines.append(
+        f"{remaining} {'attempts remain' if remaining != 1 else 'attempt remains'} "
+        "before this goes to a person for a decision."
+    )
+    return "\n".join(lines)
 
 
 def person_repair_instruction(

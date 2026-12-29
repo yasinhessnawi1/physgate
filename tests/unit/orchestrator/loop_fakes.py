@@ -66,6 +66,9 @@ class FakeDispatcher:
     """Completes every session, unless told to fail or be killed on a given call."""
 
     infra: dict[int, InfraCause] = field(default_factory=dict)
+    #: The calls among those whose work was committed: a session that spent its attempt at its own
+    #: limit leaves its commit, as a refused attempt does.
+    spent: set[int] = field(default_factory=set)
     #: Per call: the series records the session left.
     series: dict[int, SessionSeries] = field(default_factory=dict)
     unread: set[int] = field(default_factory=set)
@@ -95,6 +98,8 @@ class FakeDispatcher:
     #: Per call: the tool calls whose command the OS layer's bubblewrap aborted.
     aborted: dict[int, tuple[str, ...]] = field(default_factory=dict)
     unverified: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    #: Per call: the graph journal appends the session's hook log recorded.
+    appends: dict[int, tuple[str, ...]] = field(default_factory=dict)
     #: The calls whose sentinel found the graph journal rewritten or replaced.
     rewritten: set[int] = field(default_factory=set)
     #: Per call: why the session's worktree may not hold a sandboxed session.
@@ -135,7 +140,9 @@ class FakeDispatcher:
             return SessionReport(
                 session_id=sid,
                 end=SessionEnd(outcome="infrastructure", cause=self.infra[call]),
-                attempt_commit=None,
+                attempt_commit=sha(f"{request.subtask_id}-{request.attempt}-{call}")
+                if call in self.spent
+                else None,
                 trajectory=infra_trajectory,
                 trajectory_seal=infra_seal,
                 worktree=None,
@@ -146,6 +153,7 @@ class FakeDispatcher:
                 os_layer_aborted=self.aborted.get(call, ()),
                 reaper_unverified=self.unverified.get(call, ()),
                 journal_rewritten=call in self.rewritten,
+                hook_journal_appends=self.appends.get(call, ()),
                 policy_limits_sha256=self.policy.get(call),
                 model_answered=call not in self.unanswered,
             )
@@ -178,6 +186,7 @@ class FakeDispatcher:
             os_layer_aborted=self.aborted.get(call, ()),
             reaper_unverified=self.unverified.get(call, ()),
             journal_rewritten=call in self.rewritten,
+            hook_journal_appends=self.appends.get(call, ()),
             model_answered=call not in self.unanswered,
             usage=(
                 MessageUsage(message_id=f"m{call}a", usage=usage(10)),

@@ -135,6 +135,7 @@ def test_a_configuration_that_names_none_records_what_it_did_before() -> None:
         "accounting_mismatch": "halt",
         "review_input_bound": None,
         "review_earlier_sessions": None,
+        "session_limit_end": None,
         "limits": {},
         "autonomy": "level4",
     }
