@@ -111,12 +111,21 @@ def test_the_block_asks_for_no_test_vectors_and_says_it_is_not_a_design() -> Non
     assert "not a design, not advice and not a starting point" in " ".join(block.split())
 
 
+def test_the_block_tells_the_sensor_delay_s_rule_and_that_a_printed_quotient_passes() -> None:
+    block = " ".join(form.render_answer_form().split())
+    assert '"sensor_delay" times "output_data_rate" is at least 1 - 10^-12.' in block
+    assert "A quotient a program works out in double precision and prints in full passes." in block
+    assert "sensor_delay times output_data_rate is less than 1 - 10^-12 (sensor_delay" in block
+    assert "just below the floor" not in block
+
+
 # ── a fact the schema holds moves the block when it moves ──────────────────────────────────────
 
 _TOLD_CONSTANTS = [
     (answer_module, "MAX_ANSWER_BYTES", 70_001, "70001"),
     (answer_module, "MAX_DELAY_SAMPLES", 77, "77 periods"),
     (answer_module, "LAW_MAGNITUDE", 3e6, "3000000"),
+    (answer_module, "SENSOR_DELAY_SLACK_DIGITS", 9, "one part in 10^9"),
     (law_module, "MAX_MEMORY", 9, "at most 9 states"),
     (law_module, "MAX_LINES", 33, "1 to 33 lines"),
     (law_module, "MAX_TERMS", 17, "1 to 17 terms"),

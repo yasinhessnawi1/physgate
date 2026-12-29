@@ -109,6 +109,7 @@ from physgate.evaluation.whole.answer import (
     WholeRunV4,
     below_one_sample,
     parse_answer,
+    samples_spanned,
     setting_problem,
 )
 from physgate.evaluation.whole.exact_size import hold_exact_size
@@ -473,11 +474,12 @@ def _law_source(state: RunState, commit: str | None, repository: Path) -> _LawSo
 def _one_sample(rate: float) -> float:
     """1 / ``rate`` as a float that is not below it as the answer writes the two numbers.
 
-    The float nearest 1 / ``rate`` can be written as a decimal just below it, and the answer's
-    rule on the sensor delay is decided on what is written: the next float up is then taken.
+    The float nearest 1 / ``rate`` can be written as a decimal just below it: the next float up is
+    then taken. The answer's rule on the sensor delay takes either; a delay this module works out
+    is written as at least one whole sample.
     """
     value = 1 / rate
-    while below_one_sample(value, rate):
+    while samples_spanned(value, rate) < 1:
         value = math.nextafter(value, math.inf)
     return value
 
@@ -832,7 +834,7 @@ INTERFACE_KIND = "interface"
 SENSOR_FLOOR_NAME = "output_data_rate"
 LIMIT_FLOOR_NAME = "duty_cycle"
 PERIOD_REFERENCE_NAME = "update_rate"
-#: A relative slack for the one float comparison against an interface's number.
+#: A relative slack for the float comparison of the limit against an interface's number.
 FLOOR_SLACK = 1e-12
 
 
@@ -995,8 +997,10 @@ def _held_to_the_interface(
     against (name, node, value) or the flag that the interface states nothing.
 
     The scored sensor delay may not be smaller than ``1/output_data_rate`` as an interface node
-    (not written by control) states it, the scored command limit not larger than the interface's
-    ``duty_cycle``; a larger delay and a smaller limit are pessimistic and allowed. The scored
+    (not written by control) states it, by the answer's own rule
+    (:func:`~physgate.evaluation.whole.answer.below_one_sample`), the scored command limit not
+    larger than the interface's ``duty_cycle``; a larger delay and a smaller limit are pessimistic
+    and allowed. The scored
     period is the reciprocal of the interface's ``update_rate`` where one is stated: a shorter
     period runs the loop faster than the interface says, a longer one is not the loop it runs.
     A copy of the interface's number in control's own node may be pointed at: it counts only if
@@ -1030,7 +1034,8 @@ def _held_to_the_interface(
             if rates:
                 node, rate, _ = min(rates, key=lambda s: s[1])
                 held = {"name": SENSOR_FLOOR_NAME, "node": node, "value": 1 / rate}
-                if value < held["value"] * (1 - FLOOR_SLACK):
+                # A sum past any float is infinite here: it is not below, and has no exact value.
+                if value < held["value"] and below_one_sample(value, rate):
                     refusal = (
                         f"is {value:g} s, below the interface's 1/{SENSOR_FLOOR_NAME}, "
                         f"{1 / rate:g} s from {rate:g} Hz in the node {node!r}"

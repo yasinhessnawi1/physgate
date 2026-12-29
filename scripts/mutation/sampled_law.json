@@ -2413,7 +2413,7 @@
   {
     "name": "a_sensor_delay_below_the_interface_is_taken",
     "file": "src/physgate/evaluation/whole/export.py",
-    "old": "                if value < held[\"value\"] * (1 - FLOOR_SLACK):\n",
+    "old": "                if value < held[\"value\"] and below_one_sample(value, rate):\n",
     "new": "                if False:\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_sampled_law_is_stated_in_linear_lines_and_held_to_its_units.py",

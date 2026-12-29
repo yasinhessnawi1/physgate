@@ -194,3 +194,17 @@ def test_a_delay_below_one_sample_fails_either_arm_by_the_same_name(tmp_path: Pa
         assert record["outcome"] == "fail" and record["specs"] == []
         assert record["refusal"]["name"] == "sensor_delay_below_one_sample"
         assert "malformed" not in record["reason"]
+
+
+def test_a_printed_quotient_below_one_sample_by_its_last_digit_is_judged_alike_from_both_arms(
+    tmp_path: Path,
+) -> None:
+    delay = 0.008333333333333333  # 1 / 120 as a program prints it
+    exported, by_hand = _both(
+        tmp_path,
+        {**PRESENT, "output_data_rate": (120, "Hz")},
+        {**NATIVE, "sensor_delay": (delay, "s")},
+        version=4,
+    )
+    assert exported["answer_valid"] is True and "refusal" not in exported
+    assert exported["specs"] and exported == by_hand

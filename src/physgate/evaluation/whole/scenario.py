@@ -48,12 +48,13 @@ law out of scope or with other lines or coefficients, corners that disagree, so 
 unstable at one corner and not another can end there).
 
 **The version of the form.** Two rules on a whole answer fail it as a named ``refusal``: a sensor
-delay below one sample of the answer's own sensor (``sensor_delay_below_one_sample``), and an
-answer written in an earlier version of the form (``earlier_answer_form``). A scenario reads the
-present version alone, because the rule on the delay is that version's and an answer states its
-own version: were an earlier one taken, writing the older number would be a way round the rule. A
-recorded answer of an earlier version is scored again as it always was only where the caller says
-so (``earlier_forms``), never because the answer does.
+delay below one sample of the answer's own sensor by more than one part in 10^12
+(``sensor_delay_below_one_sample``), and an answer written in an earlier version of the form
+(``earlier_answer_form``). A scenario reads the present version alone, because the rule on the
+delay is that version's and an answer states its own version: were an earlier one taken, writing
+the older number would be a way round the rule. A recorded answer of an earlier version is scored
+again as it always was only where the caller says so (``earlier_forms``), never because the answer
+does.
 
 **A scorer fault is an outcome of its own** (:data:`SCORER_FAULT`): a law whose written numbers do
 not correspond to the law scored (``written_numbers_do_not_match``) is a defect of the scorer, not
