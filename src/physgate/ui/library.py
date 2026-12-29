@@ -20,7 +20,9 @@ here, read-only.
 **The state of a file is chosen by its bytes, never by time.** The promotion log is appended,
 but its timestamps are not in order. The promotion that wrote a file is the last line, in log
 order, that names the file and whose digest equals the file's bytes now. A line that recorded no
-digest never wrote anything that can be shown.
+digest never wrote anything that can be shown. A file no line's digest equals is held to the
+newest line naming it, the last in log order: where that line has a digest, the file changed since
+it was approved; where it has none, whether it changed cannot be told.
 
 **What is never sent:** a canary (every promotion line is sent without one, whatever its kind);
 any byte of the reviewers' folder (the allowlist withholds it; the rubrics are listed from the
@@ -357,13 +359,16 @@ def _wrote(lines: list[dict[str, Any]], sha256: str) -> int | None:
 
 
 def _state(history: list[dict[str, Any]], wrote: int | None) -> str:
+    """A file's state from the lines naming it, in log order, and the one that wrote its bytes.
+
+    Where none wrote them, the newest line decides: the last in the log, whatever its time says.
+    With a digest, the file is not what was last approved. Without one, it cannot be told.
+    """
     if not history:
         return "never-promoted"
     if wrote is not None:
         return "matches"
-    if all(isinstance(line.get("sha256"), str) for line in history):
-        return "differs"
-    return "no-digest"
+    return "differs" if isinstance(history[-1].get("sha256"), str) else "no-digest"
 
 
 # -- the roles -------------------------------------------------------------------------------
