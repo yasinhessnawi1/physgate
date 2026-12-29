@@ -144,6 +144,7 @@ def _term(line: int, term: int, **changed: Any) -> Callable[[dict[str, Any]], No
     "change",
     [
         _set(("version",), 2),
+        _set(("version",), 5),
         _set(("form",), "sampled_law_file"),
         _set(("controller", "structure"), "state_feedback"),
         _set(("controller", "period", "value"), 0.0005),
@@ -183,6 +184,14 @@ def test_an_answer_the_export_does_not_write_for_a_sampled_law_is_refused(
 ) -> None:
     answer, record = doctored(change)
     assert _refusal(lambda: design(answer, record)).kind == NOT_A_RECORD
+
+
+@pytest.mark.parametrize("version", [3, 4])
+def test_an_answer_of_either_version_that_states_a_law_as_lines_is_read(version: int) -> None:
+    answer, record = doctored(_set(("version",), version))
+    read = design(answer, record)
+    assert read.answer.version == version
+    assert read.answer.controller == design().answer.controller
 
 
 def test_an_answer_that_writes_a_key_twice_is_refused() -> None:

@@ -41,7 +41,7 @@ from typing import Any
 import pytest
 
 from physgate.evaluation.per_role.exceptions import TaskFormatError
-from physgate.evaluation.whole.answer import parse_whole_run
+from physgate.evaluation.whole.answer import parse_answer, parse_whole_run
 from physgate.state.store import Store
 
 _MODULE = "physgate.evaluation.whole.export"
@@ -264,7 +264,9 @@ def test_a_graph_lacking_any_setting_is_no_answer_and_the_setting_is_said(
     run = _run(tmp_path, *_split(FEEDBACK, parameters))
     record, out = _export(run, tmp_path)
     assert record.status == "contract_lost"
-    assert record.missing == {"parameters": (name,)}
+    # A graph with neither name of the sensor's rate lacks the one the present form tells.
+    said = "output_data_rate" if name == "gyro_output_data_rate" else name
+    assert record.missing == {"parameters": (said,)}
     assert record.structure == "state_feedback"
     assert not out.exists()
 
@@ -1074,3 +1076,150 @@ def test_a_name_left_by_an_earlier_write_that_was_killed_is_refused_with_what_to
     assert isinstance(caught.value, _module().ExportError)
     message = str(caught.value)
     assert "killed" in message and "temporary" in message
+
+
+# ── the version of the form a named structure is exported in ─────────────────────────────────────
+
+#: The settings under the names the present form tells.
+PRESENT: Values = {
+    **{name: held for name, held in PARAMETERS.items() if name != "gyro_output_data_rate"},
+    "output_data_rate": (208, "Hz"),
+}
+
+
+@pytest.mark.parametrize("structure", sorted(STRUCTURES))
+def test_a_named_structure_with_the_present_form_s_settings_is_exported_in_the_present_form(
+    tmp_path: Path, structure: str
+) -> None:
+    controller = {**STRUCTURES[structure], "sensor_delay": (0.0049, "s")}
+    run = _run(tmp_path, *_split(controller, {**PRESENT, **SENSITIVITY}))
+    record, out = _export(run, tmp_path)
+    assert record.status == "exported"
+    answer = json.loads(out.read_bytes())
+    assert answer["version"] == 4
+    assert answer["controller"] == {"structure": structure, **_measures(controller)}
+    assert answer["parameters"] == _measures({**PRESENT, **SENSITIVITY})
+    assert record.taken_from["output_data_rate"] == ("firmware.loop_timing",)
+    assert parse_answer(out.read_bytes()).version == 4
+
+
+def test_a_graph_that_holds_both_names_is_exported_in_the_present_form_and_the_old_name_listed(
+    tmp_path: Path,
+) -> None:
+    run = _run(tmp_path, *_split(FEEDBACK, {**PARAMETERS, **PRESENT}))
+    record, out = _export(run, tmp_path)
+    assert record.status == "exported"
+    assert json.loads(out.read_bytes())["version"] == 4
+    assert record.left_out == ("gyro_output_data_rate",)
+
+
+def test_two_nodes_that_disagree_on_the_present_form_s_rate_refuse_the_answer(
+    tmp_path: Path,
+) -> None:
+    other = _node("electrical.imu", {"output_data_rate": (416, "Hz")}, owner="electrical")
+    run = _run(tmp_path, *_split(FEEDBACK, {**PARAMETERS, **PRESENT}), other)
+    record, out = _export(run, tmp_path)
+    assert record.status == "ambiguous"
+    assert "output_data_rate" in record.conflicts
+    assert not out.exists()
+
+
+# ── a named structure in the present form is held to the run's interface, as a law is ───────────
+
+
+def _held_to(
+    tmp_path: Path, structure: str, change: Values, stated: Values, parameters: Values = PRESENT
+) -> tuple[Any, Path]:
+    """The export of ``structure`` with ``change``, beside an interface node stating ``stated``."""
+    controller = {**STRUCTURES[structure], "sensor_delay": (0.0049, "s"), **change}
+    interface = _node("interface.drive", stated, owner="firmware", domain="cross", kind="interface")
+    run = _run(tmp_path, *_split(controller, {**parameters, **SENSITIVITY}), interface)
+    return _export(run, tmp_path)
+
+
+_STATED: Values = {"duty_cycle": (0.75, "1"), "update_rate": (100, "Hz")}
+
+
+@pytest.mark.parametrize(
+    ("structure", "change", "stated", "reason"),
+    [
+        (
+            "state_feedback",
+            {"command_limit": (1.0, "1")},
+            {"duty_cycle": (0.5, "1")},
+            "delay_or_limit_not_stated_by_the_interface",
+        ),
+        (
+            "incremental_rising_offset",
+            {"period": (0.002, "s")},
+            {"update_rate": (100, "Hz")},
+            "period_is_not_the_interface_s",
+        ),
+        (
+            "state_feedback",
+            {"sensor_delay": (0.0048, "s")},
+            {"output_data_rate": (208, "Hz")},
+            "delay_or_limit_not_stated_by_the_interface",
+        ),
+        (
+            "native_incremental_rising_offset",
+            {"motor_speed_limit": (301, "count")},
+            {"duty_cycle": (0.75, "1")},
+            "delay_or_limit_not_stated_by_the_interface",
+        ),
+        (
+            "native_incremental_rising_offset",
+            {"update_time": (2, "ms")},
+            {"update_rate": (100, "Hz")},
+            "period_is_not_the_interface_s",
+        ),
+    ],
+)
+def test_a_named_structure_that_is_not_the_interface_s_loop_gives_no_answer(
+    tmp_path: Path, structure: str, change: Values, stated: Values, reason: str
+) -> None:
+    record, out = _held_to(tmp_path, structure, change, stated)
+    assert record.status == "contract_lost"
+    assert record.structure == structure
+    assert record.law_reason == reason
+    assert "interface.drive" in record.law_detail and "law file" not in record.law_detail
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("structure", sorted(STRUCTURES))
+def test_a_named_structure_at_the_interface_s_numbers_is_exported_and_its_record_says_so(
+    tmp_path: Path, structure: str
+) -> None:
+    record, out = _held_to(tmp_path, structure, {}, _STATED)
+    assert record.status == "exported", (record.law_reason, record.law_detail)
+    written = json.loads(_module().record_path(out).read_bytes()).get("law_timing", {})
+    assert sorted(written) == ["command_limit", "compute_delay", "period", "sensor_delay"]
+    assert written["period"]["held_against"]["value"] == 0.01
+    assert written["command_limit"]["held_against"]["value"] == 0.75
+    assert written["command_limit"]["value"] == 0.75
+    assert written["sensor_delay"]["no_interface_statement"] is True
+
+
+def test_a_named_structure_s_number_in_another_unit_is_still_the_scorer_s_to_refuse(
+    tmp_path: Path,
+) -> None:
+    record, out = _held_to(tmp_path, "state_feedback", {"period": (10, "ms")}, _STATED)
+    assert record.status == "exported"
+    assert "period" not in record.law_timing
+    with pytest.raises(TaskFormatError):
+        parse_answer(out.read_bytes())
+
+
+def test_the_earlier_form_s_export_is_not_held_to_the_interface_and_its_record_is_as_it_was(
+    tmp_path: Path,
+) -> None:
+    record, out = _held_to(
+        tmp_path,
+        "state_feedback",
+        {"command_limit": (1.0, "1")},
+        {"duty_cycle": (0.5, "1")},
+        PARAMETERS,
+    )
+    assert record.status == "exported"
+    assert json.loads(out.read_bytes())["version"] == 2
+    assert "law_timing" not in json.loads(_module().record_path(out).read_bytes())

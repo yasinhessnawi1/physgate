@@ -1,0 +1,620 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_delay_exactly_at_the_floor_is_refused",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "exact[0] * exact[1] < 1",
+    "new": "exact[0] * exact[1] <= 1",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_floor_is_decided_on_rounded_floats",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "return exact[0] * exact[1] < 1",
+    "new": "return float(delay) * float(rate) < 1",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_floor_is_not_held",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "        valid = _validate(model, text, where)\n        if floored:\n",
+    "new": "        valid = _validate(model, text, where)\n        if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_term_out_of_scope_covers_the_floor",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "    _require_marks(marked_answer, found, where)\n    if floored:\n",
+    "new": "    _require_marks(marked_answer, found, where)\n    if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_floor_is_held_for_a_sampled_law_alone",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "    if below_one_sample(delay, rate):\n",
+    "new": "    if \"lines\" in decimals[\"controller\"] and below_one_sample(delay, rate):\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_floor_is_held_for_version_3_too",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "    floored = model is WholeRunV4\n",
+    "new": "    floored = True\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "version_3_is_read_in_a_new_round",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "stated in EARLIER_VERSIONS:",
+    "new": "stated == 2:",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "version_2_is_read_in_a_new_round",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "stated in EARLIER_VERSIONS:",
+    "new": "stated == 3:",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "one_sample_is_exported_as_the_nearest_float",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "    while below_one_sample(value, rate):\n",
+    "new": "    while False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_law/law.json",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl"
+    ]
+  },
+  {
+    "name": "the_export_does_not_name_the_floor",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "exc.name if isinstance(exc, AnswerRefused) else \"answer_not_valid\"",
+    "new": "\"answer_not_valid\"",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_law/law.json",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl"
+    ]
+  },
+  {
+    "name": "a_named_structure_is_always_exported_in_the_old_form",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "if earlier else (_VERSION, PARAMETERS_V3)",
+    "new": "if True else (_VERSION, PARAMETERS_V3)",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "a_named_structure_is_never_exported_in_the_old_form",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "return (_VERSION_2, PARAMETERS) if earlier",
+    "new": "return (_VERSION_2, PARAMETERS) if False",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "a_disagreement_on_the_present_name_passes",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "    read = set(PARAMETERS) | set(PARAMETERS_V3)\n",
+    "new": "    read = set(PARAMETERS)\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "a_period_from_a_rate_is_rounded_up_too",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "floored=key == \"sensor_delay\")",
+    "new": "floored=True)",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_law_s_timing_and_scope_are_held_and_its_record_says_what_it_set_aside.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py",
+      "tests/unit/evaluation/whole/recorded_law/law.json",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl"
+    ]
+  },
+  {
+    "name": "the_sensor_delay_from_a_rate_is_not_rounded_up",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "floored=key == \"sensor_delay\")",
+    "new": "floored=False)",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_law/law.json",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl"
+    ]
+  },
+  {
+    "name": "a_held_delay_just_below_one_sample_is_rounded_up",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "        value, held, _ = found[source.quantity]\n",
+    "new": "        value, held, _ = found[source.quantity]\n        if floored:\n            value = max(value, _one_sample(found[\"output_data_rate\"][0]))\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_law/law.json",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl"
+    ]
+  },
+  {
+    "name": "a_named_structure_is_not_held_to_the_interface",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "    if version == _VERSION:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "a_named_structure_in_the_old_form_is_held_to_the_interface",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "    if version == _VERSION:\n",
+    "new": "    if True:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "the_kit_s_own_period_is_not_held",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "        if time_unit == \"ms\":\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "the_kit_s_own_limit_is_not_held",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "        if limit_unit == scale_unit == \"count\" and scale > 0:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "a_named_number_in_another_unit_is_compared_as_it_stands",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "STRUCTURES[structure] and found[key][1] == unit:",
+    "new": "STRUCTURES[structure]:",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "the_record_leaves_out_a_named_structure_s_timing",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "    if export.law_timing:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_harness_run_s_graph_is_exported_as_its_whole_run_answer.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_rejected_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_signed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/finished.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_alone.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_call_failed_under_observe.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_a_failed_call.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_a_sign_off_owed_and_integration_escalated.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/records_two_sign_offs_owed.jsonl",
+      "tests/unit/evaluation/whole/recorded_runs/unfinished.jsonl",
+      "tests/unit/gate/run4/plan_interfaces.json",
+      "tests/unit/gate/run4/sizing.drivetrain_result.json",
+      "tests/unit/gate/run4/values.json",
+      "tests/unit/orchestrator/accounted.py",
+      "tests/unit/orchestrator/arbitration_runs.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json",
+      "tests/unit/orchestrator/sign_off_rig.py",
+      "tests/unit/orchestrator/test_a_blocked_review_is_a_review_that_goes_to_a_person.py",
+      "tests/unit/orchestrator/test_a_completion_rests_on_a_declaration_and_a_system_scope_result_the_record_still_gives.py",
+      "tests/unit/orchestrator/test_a_pairs_contract_is_tested_once_both_its_modules_merged_and_blocks_nothing.py",
+      "tests/unit/orchestrator/test_a_queue_decision_acts_at_a_boundary.py",
+      "tests/unit/orchestrator/test_a_rejected_sign_off_orders_the_module_s_one_fix_where_an_attempt_is_left.py",
+      "tests/unit/orchestrator/test_a_sign_off_item_is_raised_by_code_at_every_clean_merge_that_owes_one.py",
+      "tests/unit/orchestrator/test_a_sign_off_owed_holds_the_integration_call_and_refuses_a_declaration_of_its_module.py",
+      "tests/unit/orchestrator/test_a_sign_off_whose_raise_was_lost_is_raised_again_and_the_run_goes_on.py",
+      "tests/unit/orchestrator/test_integration_s_issued_state_is_built_from_the_record_and_held_to_its_line.py"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  }
+]

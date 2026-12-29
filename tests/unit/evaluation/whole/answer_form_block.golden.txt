@@ -9,7 +9,7 @@ not only at nominal values.
 
 Write exactly these four keys:
   "form": "whole_run"
-  "version": 3
+  "version": 4
   "controller": the law, below
   "parameters": the six settings, below
 
@@ -41,6 +41,10 @@ CONTROLLER
       this long after it.
   The two delays together span at most 50 periods.
   State the delays your design has.
+  "sensor_delay" is not below 1 / "output_data_rate", the time between two readings of the sensor.
+  The rule is decided exactly, on the two numbers as you write them: "sensor_delay" times
+  "output_data_rate" is 1 or more. Where the division does not come out even, round the delay up,
+  never down: the quotient a program prints is often just below the floor.
   "coefficients": an object, name to {"value": N, "unit": "U"}. At most 32. A name is one character
       of a-z then at most 31 characters of a-z, 0-9, _. A coefficient's name is its own: a state or
       a line may bear the same name. A value's size is at most 1000000; 0 is allowed. Do not declare
@@ -119,6 +123,7 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
       number is not a finite JSON number;
     - a setting or a timing field in any unit but the one given, however equivalent;
     - a number outside its range;
+    - sensor_delay times output_data_rate is less than 1 (sensor_delay_below_one_sample);
     - a setting that must be a whole number (pwm_full_scale) and is not;
     - more coefficients, states, lines, terms or factors than the limits above;
     - delays that together span more than 50 periods;
@@ -141,8 +146,8 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
     - a number of a law (a coefficient, the period, a term's number) that reads as 0 as a float
       though it is not written as 0 (number_underflows);
     - a number of a law that is infinite as a float (number_overflows);
-    - a law too large to analyse (a long delay, many states and a short period each add to the work)
-      (work_bound).
+    - a law too large to analyse (a long delay, many states and a short period each add to the work,
+      and many terms that divide make the exact numbers of a law too long) (work_bound).
   Not judged (the answer counts as not passed, and stays in the count; it is never a failed
   design):
     - a term that is not one coefficient-weighted variable: a product of two variables, a function,
@@ -157,7 +162,7 @@ AN EXAMPLE OF THE FORM ONLY
   not advice and not a starting point, and it is not claimed to meet any requirement above.
   {
     "form": "whole_run",
-    "version": 3,
+    "version": 4,
     "controller": {
       "structure": "sampled_law",
       "period": {"value": 0.02, "unit": "s"},

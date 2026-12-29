@@ -77,17 +77,25 @@ def test_an_answer_that_follows_the_block_gives_the_record_it_gave_before(
     path = root / form.ANSWER_FILE
     path.write_bytes(json.dumps(entry["answer"]).encode())
     scorer = _scenario_module().WholeDesignScenario(
-        _task(entry.get("specs", _FIXTURE["specs"])), _PLANT.read_bytes(), root=root
+        _task(entry.get("specs", _FIXTURE["specs"])),
+        _PLANT.read_bytes(),
+        root=root,
+        earlier_forms=True,
     )
     moved = frozenset(entry.get("moved", ()))
-    _same(scorer.record(path), entry["record"], "record", moved)
+    record = scorer.record(path)
+    # what a record says today that none said when the fixture was made
+    assert record.pop("answer_version") == entry["answer"]["version"]
+    assert record.pop("measure_version") == "1.1.0"
+    _same(record, entry["record"], "record", moved)
 
 
 def test_the_recorded_law_file_is_exported_to_the_answer_the_fixture_holds(tmp_path: Path) -> None:
     (entry,) = [e for e in _FIXTURE["answers"] if e.get("exported")]
     export, out, _, _ = _export(tmp_path)
     assert export.status == "exported"
-    assert json.loads(out.read_bytes()) == entry["answer"]
+    # The export writes the present version of the form; every choice in it is as it was.
+    assert json.loads(out.read_bytes()) == {**entry["answer"], "version": 4}
 
 
 def test_the_recorded_answers_are_valid_and_reach_a_judged_loop() -> None:

@@ -27,9 +27,19 @@ unconverted. A near name is not the name (``sample_rate`` is not ``update_rate``
 in another unit is exported in that unit, so the scorer refuses it exactly as it would refuse
 the raw agent's: an exporter that chose which near name was meant, or converted a unit, would
 be judging its own guess. The names are taken from the answer's own schema
-(:mod:`physgate.evaluation.whole.answer`), so the two cannot drift apart. A value is not
-checked against its bound either; the scorer does that. Nothing here tells a run these names:
-a run whose graph does not use them exports no answer.
+(:mod:`physgate.evaluation.whole.answer`), so the two cannot drift apart.
+
+**The version of the form.** An answer is written in version 4, the one both arms are told, with
+the settings under its names. One case is left as it was: a graph that holds the sensor's rate
+under version 2's name alone (``gyro_output_data_rate``) was written to that form, and a named
+structure from it is exported as the version 2 answer it always gave, byte for byte. A new round
+refuses that answer by name, as it refuses a raw agent's in the old form.
+
+**What is checked.** A value is not checked against its bound; the scorer does that. The timing and
+the command limit of an answer in version 4 are held to what the run's interface states, whether a
+law file or a named structure gives them (:func:`_held_to_the_interface`): a named structure that
+is not the interface's loop is ``contract_lost``, with the reason in words. Nothing here tells a
+run these names: a run whose graph does not use them exports no answer.
 
 **The structure** is the one of the closed list whose every required name the graph holds.
 None is no answer (``contract_lost``); more than one is no answer either (``ambiguous``),
@@ -46,6 +56,12 @@ and which controller a run's analysis was shown for is not yet exported from its
 scorer then leaves the same-coefficients criterion unjudged. No ``files``: the answer names
 none. No simulation record: where the graph read a quantity off a sealed record, the
 quantity's value is what is exported, its record staying beside the run.
+
+**Where the law file is.** Beside a control module's design note, and a plan may hold several
+control modules. The folder of each one of the design is looked in, at the last merge: a module a
+restart replaced, or that was taken out of the plan, is none of them. One file is the law; none is
+``law_missing``; two are ``ambiguous``, whatever they hold, since nothing says which module's law
+the firmware runs, and both are named (:data:`TWO_LAW_FILES`).
 
 **The record beside the answer.** The scorer reads the answer alone, and the answer of a run
 that ended owing a sign-off is byte for byte the answer of a signed one. So an exported answer
@@ -69,6 +85,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import subprocess
 import tempfile
@@ -83,17 +100,20 @@ from pydantic import BaseModel, ConfigDict
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole.answer import (
+    AnswerRefused,
     Controller,
+    NativeRisingOffset,
     Parameters,
     ParametersV3,
     WholeRun,
-    WholeRunV3,
+    WholeRunV4,
+    below_one_sample,
     parse_answer,
     setting_problem,
 )
 from physgate.evaluation.whole.exact_size import hold_exact_size
 from physgate.orchestrator.completion import open_preconditions
-from physgate.orchestrator.events import Merged, parse_events, planned_subtasks
+from physgate.orchestrator.events import Merged, parse_events
 from physgate.orchestrator.exceptions import OrchestratorError
 from physgate.orchestrator.replay import RunState, replay
 from physgate.state.exceptions import CorruptRecordError
@@ -105,9 +125,12 @@ EVENTS_NAME = "events.jsonl"
 
 #: How the export ended. ``unfinished``: the run did not record every module complete, nor end
 #: one for want of a person's sign-off alone in a run that records decisions.
-#: ``contract_lost``: the graph holds no structure whole, or lacks a setting. ``ambiguous``:
-#: two nodes disagree on a name that matters, or the graph holds two structures whole.
-#: ``law_missing``: asked to look for the control module's law file, the export found none and no
+#: ``contract_lost``: the graph holds no structure whole, or lacks a setting, or a named structure's
+#: timing or command limit is not the interface's (then said in :attr:`Export.law_detail`).
+#: ``ambiguous``:
+#: two nodes disagree on a name that matters, the graph holds two structures whole, or two
+#: control modules hold a law file (then said in :attr:`Export.law_detail`).
+#: ``law_missing``: asked to look for a control module's law file, the export found none and no
 #: named structure whole. ``law_unverified``: the file exists and is refused, by name (see
 #: :attr:`Export.law_reason`); it never reaches the scorer.
 Status = Literal[
@@ -176,7 +199,8 @@ class Export(BaseModel):
     law_path: str | None = None
     vector_rows: int | None = None
     law_signals: tuple[str, ...] = ()
-    #: For the period, each delay and the limit: the graph names used, their nodes and writers,
+    #: For the period, each delay and the limit, of a law or of a named structure in version 4: the
+    #: graph names used, their nodes and writers,
     #: the value, the interface value it was held against, or the flag that the run's interface
     #: states nothing to hold it against.
     law_timing: dict[str, dict[str, Any]] = {}
@@ -213,18 +237,24 @@ STRUCTURES: dict[str, dict[str, bool]] = {
 }
 #: The settings, with whether each is required.
 PARAMETERS: dict[str, bool] = _names(Parameters)
-#: The settings of version 3, under the catalogue's names, with whether each is required.
+#: The settings of versions 3 and 4, under the catalogue's names, with whether each is required.
 PARAMETERS_V3: dict[str, bool] = _names(ParametersV3)
+#: The one setting whose name version 2 and the versions after it do not share.
+_RENAMED = ("gyro_output_data_rate", "output_data_rate")
 #: Where a control module states its law, beside its design note, and the structure it makes.
 LAW_FILE = "law.json"
 LAW_STRUCTURE = "sampled_law"
+#: The named structure that states its loop in the kit's own integers.
+NATIVE_STRUCTURE = _literal(NativeRisingOffset, "structure")
 #: The control module's role, as a plan names it.
 CONTROL_ROLE = "control"
+#: Why a run is ambiguous where two of its control modules hold a law file.
+TWO_LAW_FILES = "two_law_files"
 #: Every name of the answer's form the export reads from the graph.
-CONTRACT_NAMES: frozenset[str] = frozenset(PARAMETERS).union(*STRUCTURES.values())
+CONTRACT_NAMES: frozenset[str] = frozenset(PARAMETERS).union(PARAMETERS_V3, *STRUCTURES.values())
 _FORM = _literal(WholeRun, "form")
-_VERSION = _literal(WholeRun, "version")
-_VERSION_3 = _literal(WholeRunV3, "version")
+_VERSION_2 = _literal(WholeRun, "version")
+_VERSION = _literal(WholeRunV4, "version")
 
 
 def _graph(run_dir: Path) -> tuple[int, dict[str, dict[str, Any]]]:
@@ -267,6 +297,16 @@ def _lacking(fields: dict[str, bool], found: dict[str, Any]) -> tuple[str, ...]:
     return tuple(sorted(n for n, required in fields.items() if required and n not in found))
 
 
+def _settings_form(found: dict[str, Any]) -> tuple[int, dict[str, bool]]:
+    """The version a named structure's answer is written in, and that version's settings.
+
+    The present one, unless the graph holds the setting that was renamed under version 2's name
+    alone.
+    """
+    earlier = _RENAMED[0] in found and _RENAMED[1] not in found
+    return (_VERSION_2, PARAMETERS) if earlier else (_VERSION, PARAMETERS_V3)
+
+
 def _measures(fields: dict[str, bool], found: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {
         name: {"value": found[name][0], "unit": found[name][1]}
@@ -291,19 +331,26 @@ def _event_bytes(run_dir: Path) -> bytes:
         raise ExportError(msg, run=str(run_dir)) from exc
 
 
-def _finished(run_dir: Path) -> tuple[bool, tuple[str, ...]]:
+def _recorded(run_dir: Path) -> tuple[RunState, str | None]:
+    """The run's state as its event log replays to it, and the last merge the log records."""
+    path = run_dir / EVENTS_NAME
+    data = _event_bytes(run_dir)
+    try:
+        events = parse_events(data, log=str(path))
+        state = replay(events)
+    except OrchestratorError as exc:
+        msg = "the run's event log holds a line no run could have written"
+        raise ExportError(msg, run=str(run_dir), reason=str(exc)) from exc
+    merges = [e.merge_commit for e in events if isinstance(e, Merged)]
+    return state, merges[-1] if merges else None
+
+
+def _finished(state: RunState) -> tuple[bool, tuple[str, ...]]:
     """Whether the run's event log records every module of its plan ended; those owing a sign-off.
 
     A module has ended with its completion line, or, in a run that records decisions and has
     ended (escalated), with its sign-off the one precondition of its completion open.
     """
-    path = run_dir / EVENTS_NAME
-    data = _event_bytes(run_dir)
-    try:
-        state = replay(parse_events(data, log=str(path)))
-    except OrchestratorError as exc:
-        msg = "the run's event log holds a line no run could have written"
-        raise ExportError(msg, run=str(run_dir), reason=str(exc)) from exc
     modules = state.modules()
     owed = _sign_offs_owed(state, modules)
     return bool(modules) and all(m in state.completed or m in owed for m in modules), owed
@@ -339,22 +386,20 @@ class _LawSource:
     path: str
 
 
-def _law_location(run_dir: Path) -> tuple[str, str] | None:
-    """Where the control module's law file is, in the run's last merged commit, or ``None``.
+def _control_directories(state: RunState) -> tuple[str, ...]:
+    """The directory of every control module of the run's design, in plan order, each once.
 
-    The path is the control module's directory (as the plan named it) and the file's name; the
-    commit is the last merge the event log records.
+    The state's order holds a restarted module's successor in its predecessor's place, so a
+    replaced one is not in it; one taken out of the plan is, and is left out here.
     """
-    path = run_dir / EVENTS_NAME
-    events = parse_events(_event_bytes(run_dir), log=str(path))
-    directory = next(
-        (e.module_dir for e in planned_subtasks(events) if e.assigned_role == CONTROL_ROLE),
-        None,
+    planned = (state.subtasks[name] for name in state.order)
+    return tuple(
+        dict.fromkeys(
+            one.plan.module_dir
+            for one in planned
+            if one.plan.assigned_role == CONTROL_ROLE and one.status != "removed"
+        )
     )
-    merges = [e.merge_commit for e in events if isinstance(e, Merged)]
-    if directory is None or not merges:
-        return None
-    return f"{directory}/{LAW_FILE}", merges[-1]
 
 
 def _git(repository: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
@@ -373,26 +418,37 @@ def _git(repository: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         raise ExportError(msg, repository=str(repository)) from exc
 
 
-def _law_source(run_dir: Path, repository: Path) -> _LawSource | None:
-    """The law file at the run's last merged commit, parsed; ``None`` where there is none.
+def _law_source(state: RunState, commit: str | None, repository: Path) -> _LawSource | None:
+    """The law file at the run's last merged ``commit``, parsed; ``None`` where there is none.
+
+    It is looked for in the directory of every control module of the design.
 
     The file is read from the commit, never from a working copy, so what is read is what was
     merged; nothing is written to the repository.
 
     Raises:
         ExportError: the repository, or the commit in it, cannot be read.
-        law_module.LawRefused: the file is too large, or is not a law.
+        law_module.LawRefused: the file is too large, or is not a law; or two control modules
+            hold one (:data:`TWO_LAW_FILES`).
     """
-    location = _law_location(run_dir)
-    if location is None:
+    paths = [f"{directory}/{LAW_FILE}" for directory in _control_directories(state)]
+    if commit is None or not paths:
         return None
-    path, commit = location
     if _git(repository, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
         msg = "the run's last merged commit is not in the repository given"
         raise ExportError(msg, repository=str(repository), commit=commit)
-    kind = _git(repository, "cat-file", "-t", f"{commit}:{path}")
-    if kind.returncode != 0:
+    kinds = {path: _git(repository, "cat-file", "-t", f"{commit}:{path}") for path in paths}
+    there = [path for path, kind in kinds.items() if kind.returncode == 0]
+    if not there:
         return None
+    if len(there) > 1:
+        msg = (
+            f"{len(there)} control modules hold a law file, {' and '.join(there)}; nothing says "
+            "which one the firmware runs"
+        )
+        raise law_module.LawRefused(TWO_LAW_FILES, msg)
+    path = there[0]
+    kind = kinds[path]
     if kind.stdout.strip() != b"blob":
         msg = f"the law's path holds a {kind.stdout.strip().decode()}, not a file"
         raise law_module.LawRefused("malformed", msg)
@@ -414,16 +470,32 @@ def _law_source(run_dir: Path, repository: Path) -> _LawSource | None:
     )
 
 
+def _one_sample(rate: float) -> float:
+    """1 / ``rate`` as a float that is not below it as the answer writes the two numbers.
+
+    The float nearest 1 / ``rate`` can be written as a decimal just below it, and the answer's
+    rule on the sensor delay is decided on what is written: the next float up is then taken.
+    """
+    value = 1 / rate
+    while below_one_sample(value, rate):
+        value = math.nextafter(value, math.inf)
+    return value
+
+
 def _quantity(
     source: law_module.Source,
     found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
     what: str,
     unit: str,
+    *,
+    floored: bool,
 ) -> dict[str, Any]:
     """A loop quantity from the graph: a name as held, a rate's reciprocal, or a sum, in ``unit``.
 
     Nothing is converted: a reciprocal takes a rate in ``Hz`` to a time in ``s`` (the one
-    identity between those units), and a sum needs every term in one unit.
+    identity between those units), and a sum needs every term in one unit. A reciprocal is the
+    nearest float, or one not below it as written where the answer holds the quantity to that
+    floor (``floored``). A number the graph holds is never rounded.
     """
     if source.quantity is not None:
         value, held, _ = found[source.quantity]
@@ -435,7 +507,7 @@ def _quantity(
                 f"{held_rate}; a rate in Hz above 0"
             )
             raise law_module.LawRefused("units_do_not_balance", msg)
-        value, held = 1 / rate, "s"
+        value, held = _one_sample(rate) if floored else 1 / rate, "s"
     else:
         assert source.sum_of is not None
         units = {found[name][1] for name in source.sum_of}
@@ -455,7 +527,7 @@ def _refusing(
 ) -> dict[str, tuple[str, ...]]:
     """The disagreements that refuse the answer: on a setting, or in a structure otherwise whole."""
     present = set(found) | set(conflicts)
-    read = set(PARAMETERS)
+    read = set(PARAMETERS) | set(PARAMETERS_V3)
     for fields in STRUCTURES.values():
         if all(name in present for name, required in fields.items() if required):
             read |= set(fields)
@@ -496,15 +568,15 @@ def export_whole_run(
     Nothing is written unless the export is ``exported``, and nothing in ``run_dir`` ever.
 
     **The control module's law.** Given the run's ``repository``, the export also looks for the
-    control module's law file (:data:`LAW_FILE`, in its module directory) at the last merge the
-    event log records, reading it from that commit and nothing else. A file that is there is the
-    design's own statement of its law, and it is exported as the answer's controller, the
-    coefficients taken from the graph as it holds them, only if its units balance and the law
-    reproduces every test vector in the file with the graph's own numbers; a file that is refused
-    is ``law_unverified``, by name, and never falls back to another structure. No file and no
-    named structure whole is ``law_missing``. A file beside a named structure whole is
-    ``ambiguous``, as two named structures are. Without ``repository`` nothing changes: the
-    answer is the version 2 answer of a named structure, byte for byte.
+    control module's law file (:data:`LAW_FILE`, in the directory of every control module of the
+    design) at the last merge the event log records, reading it from that commit and nothing else. A
+    file that is there is the design's own statement of its law, and it is exported as the answer's
+    controller, the coefficients taken from the graph as it holds them, only if its units balance
+    and the law reproduces every test vector in the file with the graph's own numbers; a file that
+    is refused is ``law_unverified``, by name, and never falls back to another structure. No file
+    and no named structure whole is ``law_missing``. A file beside a named structure whole is
+    ``ambiguous``, as two named structures are. Without ``repository`` the answer is a named
+    structure's, the same bytes as with it.
 
     ``supplied`` gives, by the catalogue's name, a setting the graph does not hold (a value stated
     in a design note's prose, say); it is exported as given and the record says it was supplied.
@@ -518,14 +590,15 @@ def export_whole_run(
         msg = "the answer is never written inside the run it is exported from"
         raise ExportError(msg, run=str(run_dir), out=str(out))
     revision, nodes = _graph(run_dir)
-    finished, owed = _finished(run_dir)
+    state, merge = _recorded(run_dir)
+    finished, owed = _finished(state)
     if not finished:
         return Export(status="unfinished", revision=revision)
     source: _LawSource | None = None
     refusal: law_module.LawRefused | None = None
     if repository is not None:
         try:
-            source = _law_source(run_dir, repository)
+            source = _law_source(state, merge, repository)
         except law_module.LawRefused as exc:
             refusal = exc
     found, conflicts = _found(nodes)
@@ -533,7 +606,7 @@ def export_whole_run(
     complete = tuple(sorted(name for name, names in lacking.items() if not names))
     if refusal is not None:
         return Export(
-            status="law_unverified",
+            status="ambiguous" if refusal.code == TWO_LAW_FILES else "law_unverified",
             revision=revision,
             complete=complete,
             conflicts=conflicts,
@@ -567,7 +640,9 @@ def export_whole_run(
                 sign_offs_owed=owed,
             )
         return _export_law(out, revision, nodes, owed, source, supplied or {})
-    settings = _lacking(PARAMETERS, found)
+    version, fields = _settings_form(found)
+    timing: dict[str, dict[str, Any]] = {}
+    settings = _lacking(fields, found)
     if not complete and repository is not None:
         return Export(
             status="law_missing",
@@ -598,12 +673,26 @@ def export_whole_run(
             conflicts=conflicts,
             sign_offs_owed=owed,
         )
-    read = set(STRUCTURES[structure]) | set(PARAMETERS)
+    if version == _VERSION:
+        try:
+            timing = _named_timing(structure, found, nodes)
+        except law_module.LawRefused as exc:
+            return Export(
+                status="contract_lost",
+                revision=revision,
+                structure=structure,
+                complete=complete,
+                conflicts=conflicts,
+                sign_offs_owed=owed,
+                law_reason=exc.code,
+                law_detail=exc.detail,
+            )
+    read = set(STRUCTURES[structure]) | set(fields)
     answer = {
         "form": _FORM,
-        "version": _VERSION,
+        "version": version,
         "controller": {"structure": structure, **_measures(STRUCTURES[structure], found)},
-        "parameters": _measures(PARAMETERS, found),
+        "parameters": _measures(fields, found),
         "files": [],
     }
     raw = _json_bytes(answer)
@@ -615,6 +704,7 @@ def export_whole_run(
         taken_from={name: found[name][2] for name in sorted(read) if name in found},
         conflicts=conflicts,
         left_out=tuple(sorted(set(found) - read)),
+        law_timing=timing,
         sign_offs_owed=owed,
         sha256=hashlib.sha256(raw).hexdigest(),
     )
@@ -630,7 +720,7 @@ def _export_law(
     source: _LawSource,
     supplied: Mapping[str, tuple[float | int, str]],
 ) -> Export:
-    """The version 3 answer that states the control module's law, or the refusal that names why."""
+    """The version 4 answer that states the control module's law, or the refusal that names why."""
     file = source.file
     names = frozenset(file.graph_names()) | frozenset(PARAMETERS_V3)
     found, conflicts = _found(nodes, names)
@@ -693,7 +783,7 @@ def _export_law(
     parameters.update({n: {"value": v, "unit": u} for n, (v, u) in sorted(supplied.items())})
     answer = {
         "form": _FORM,
-        "version": _VERSION_3,
+        "version": _VERSION,
         "controller": result.controller,
         "parameters": dict(sorted(parameters.items())),
         "files": [],
@@ -706,7 +796,7 @@ def _export_law(
         # its bound, say): a mapping error, so a refusal here and never a fail there.
         return Export(
             status="law_unverified",
-            law_reason="answer_not_valid",
+            law_reason=exc.name if isinstance(exc, AnswerRefused) else "answer_not_valid",
             law_detail=str(exc),
             conflicts=conflicts,
             **base,  # type: ignore[arg-type]
@@ -829,11 +919,80 @@ def _timing(
     found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
     nodes: Mapping[str, dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """The loop's timing and limit from the graph, each held against the run's interface.
+    """A law's timing and limit from the graph, each held against the run's interface.
 
-    Returns the answer's four quantities and the record of each: the graph names used, their
-    nodes and writers, the value, the interface value it was held against (name, node, value)
-    or the flag that the interface states nothing.
+    Returns the answer's four quantities and the record of each (:func:`_held_to_the_interface`,
+    which also names what it raises). The sensor delay alone has a floor in the answer, so it
+    alone is written as a float not below one sample.
+    """
+    sources = {
+        "period": (file.period, "s"),
+        "sensor_delay": (file.sensor_delay, "s"),
+        "compute_delay": (file.compute_delay, "s"),
+        "command_limit": (file.command_limit, "1"),
+    }
+    timing = {
+        key: _quantity(source, found, _said(key), unit, floored=key == "sensor_delay")
+        for key, (source, unit) in sources.items()
+    }
+    names = {key: source.names() for key, (source, _) in sources.items()}
+    return timing, _held_to_the_interface(timing, names, found, nodes, "a law file")
+
+
+def _said(key: str) -> str:
+    """A timing field as a refusal says it."""
+    return f"the {key.replace('_', ' ')}"
+
+
+def _named_timing(
+    structure: str,
+    found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
+    nodes: Mapping[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """The record of a named structure's timing and limit, held against the run's interface.
+
+    The kit's own structure states its period in ms and its limit in counts of the full scale;
+    each is compared in s and as a share, and the answer keeps the graph's numbers. A number in
+    a unit its field does not take is not compared: the scorer refuses that answer.
+
+    Raises:
+        law_module.LawRefused: as :func:`_held_to_the_interface`.
+    """
+    timing: dict[str, dict[str, Any]] = {}
+    names: dict[str, tuple[str, ...]] = {}
+    for key, unit in (
+        ("period", "s"),
+        ("sensor_delay", "s"),
+        ("compute_delay", "s"),
+        ("command_limit", "1"),
+    ):
+        if key in STRUCTURES[structure] and found[key][1] == unit:
+            timing[key], names[key] = {"value": found[key][0], "unit": unit}, (key,)
+    if structure == NATIVE_STRUCTURE:
+        time, time_unit, _ = found["update_time"]
+        limit, limit_unit, _ = found["motor_speed_limit"]
+        scale, scale_unit, _ = found["pwm_full_scale"]
+        if time_unit == "ms":
+            timing["period"] = {"value": time / 1000, "unit": "s"}
+            names["period"] = ("update_time",)
+        if limit_unit == scale_unit == "count" and scale > 0:
+            timing["command_limit"] = {"value": limit / scale, "unit": "1"}
+            names["command_limit"] = ("motor_speed_limit", "pwm_full_scale")
+    return _held_to_the_interface(timing, names, found, nodes, "a controller")
+
+
+def _held_to_the_interface(
+    timing: Mapping[str, dict[str, Any]],
+    named: Mapping[str, tuple[str, ...]],
+    found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
+    nodes: Mapping[str, dict[str, Any]],
+    who: str,
+) -> dict[str, dict[str, Any]]:
+    """The record of each quantity of ``timing``, held against what the run's interface states.
+
+    ``named`` gives the graph names each was taken from, ``who`` what states them. A record
+    holds those names, their nodes and writers, the value, the interface value it was held
+    against (name, node, value) or the flag that the interface states nothing.
 
     The scored sensor delay may not be smaller than ``1/output_data_rate`` as an interface node
     (not written by control) states it, the scored command limit not larger than the interface's
@@ -848,26 +1007,17 @@ def _timing(
     interface nodes are listed in the record under ``other_interface_times``, for information.
     Where the interface states nothing, the answer is still exported, with the no-statement flag.
 
-    Known difference: the named structures of version 2 read ``sensor_delay``, ``compute_delay``
-    and ``command_limit`` by name from any node, unchecked against the interface; version 2 keeps
-    its bytes and behaviour, so this floor is not applied there.
+    Known difference: a named structure exported in version 2 is not held to the interface, since
+    version 2 keeps its bytes and behaviour. In version 4 it is held here as a law is; its form has
+    no field for the flags, so they are in the export's record alone.
 
     Raises:
         law_module.LawRefused: ``delay_or_limit_not_stated_by_the_interface`` or
             ``period_is_not_the_interface_s``.
     """
-    sources = {
-        "period": (file.period, "the period", "s"),
-        "sensor_delay": (file.sensor_delay, "the sensor delay", "s"),
-        "compute_delay": (file.compute_delay, "the compute delay", "s"),
-        "command_limit": (file.command_limit, "the command limit", "1"),
-    }
-    timing = {
-        key: _quantity(source, found, what, unit) for key, (source, what, unit) in sources.items()
-    }
     report: dict[str, dict[str, Any]] = {}
-    for key, (source, what, _unit) in sources.items():
-        names = source.names()
+    for key in timing:
+        names = named[key]
         ids = tuple(sorted({i for n in names for i in found[n][2]}))
         value = timing[key]["value"]
         held: dict[str, Any] | None = None
@@ -927,7 +1077,7 @@ def _timing(
                         )
                         break
         if refusal:
-            msg = f"{what} {refusal}; a law file may not make it kinder than the run's interface"
+            msg = f"{_said(key)} {refusal}; {who} may not make it kinder than the run's interface"
             raise law_module.LawRefused(code, msg)
         report[key] = {
             "names": list(names),
@@ -939,7 +1089,7 @@ def _timing(
             "no_interface_statement": held is None,
             **extra,
         }
-    return timing, report
+    return report
 
 
 @dataclass(frozen=True)
@@ -1033,8 +1183,8 @@ def _json_bytes(body: dict[str, Any]) -> bytes:
 
 def _record_bytes(export: Export, out: Path) -> bytes:
     """The record written beside an exported answer: what the export found, and the digest."""
-    # A record of an answer written from a named structure has no law fields: its bytes are what
-    # they always were.
+    # A record of an answer written from a named structure has no law fields, but for the timing
+    # held to the interface in version 4: in version 2 its bytes are what they always were.
     law_fields = {
         "law_reason",
         "law_detail",
@@ -1051,6 +1201,8 @@ def _record_bytes(export: Export, out: Path) -> bytes:
         "law_unpinned_lines",
     }
     left = set() if export.structure == LAW_STRUCTURE else law_fields
+    if export.law_timing:
+        left = left - {"law_timing"}
     found = export.model_dump(mode="json", exclude={"sha256", "missing", *left})
     return _json_bytes(
         {

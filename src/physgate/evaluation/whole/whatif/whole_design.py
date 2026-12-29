@@ -3,9 +3,10 @@
 A series record of a real run names the session's script and no model, so the what-if
 package's first model (:mod:`physgate.whatif`) cannot run it again. A finished run's design
 does have a code model: the whole-design export writes the run's control law as lines (a
-version 3 answer whose controller is a ``sampled_law``) with a record beside it that names the
-answer's digest. This module steps a linear plant in time under that law, with one or more
-parameters changed, and makes a record that is always labelled a what-if.
+version 4 answer, or a version 3 one from before that version, whose controller is a
+``sampled_law``) with a record beside it that names the answer's digest. This module steps a
+linear plant in time under that law, with one or more parameters changed, and makes a record that
+is always labelled a what-if.
 
 **Where it lives.** In the evaluation's package, because it runs only on the evaluation's frozen
 plant and on the evaluation's own law and plant modules: it is the evaluation's model, and the
@@ -353,7 +354,7 @@ class ExportedAnswer(_Frozen):
     """A whole-run answer as the export writes one for a design that states its law."""
 
     form: Literal["whole_run"]
-    version: Literal[3]
+    version: Literal[3, 4]
     controller: ExportedLaw
     parameters: ExportedSettings
     files: tuple[Annotated[str, Field(max_length=200)], ...] = Field(default=(), max_length=64)

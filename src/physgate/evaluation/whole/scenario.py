@@ -47,6 +47,14 @@ law with a term out of scope in the primary controller; and a headline row that 
 law out of scope or with other lines or coefficients, corners that disagree, so a law that is
 unstable at one corner and not another can end there).
 
+**The version of the form.** Two rules on a whole answer fail it as a named ``refusal``: a sensor
+delay below one sample of the answer's own sensor (``sensor_delay_below_one_sample``), and an
+answer written in an earlier version of the form (``earlier_answer_form``). A scenario reads the
+present version alone, because the rule on the delay is that version's and an answer states its
+own version: were an earlier one taken, writing the older number would be a way round the rule. A
+recorded answer of an earlier version is scored again as it always was only where the caller says
+so (``earlier_forms``), never because the answer does.
+
 **A scorer fault is an outcome of its own** (:data:`SCORER_FAULT`): a law whose written numbers do
 not correspond to the law scored (``written_numbers_do_not_match``) is a defect of the scorer, not
 a verdict on a design and not a refusal for a design's own reason. The record's ``outcome`` and
@@ -58,20 +66,26 @@ refuses an outcome that is none of its own, so such a score stops there).
 :data:`~physgate.evaluation.whole.plant.FROZEN_PLANTS`, by digest) unless it is told it judges a
 draft; every record names the plant's version (``None`` for a draft), status and digest.
 
-**What a record holds.** ``plant``; ``answer_valid`` and, when not, ``reason``; ``work``, the
-loop analyses' cost known before they run (``corners``: the parameter sets the loop is analysed
-at, every corner and the nominal set; ``steps``: the most closed-loop evaluations one analysis
-makes; ``states``: the closed loop's state count; ``total``, their product; ``bound``,
-:data:`MAX_WORK`), each a value and its unit; ``refusal``, when the answer was refused by name;
-``specs``, one row per spec, a margin's row with the ``search`` grid its searches used; and
-``outcome``.
+**The version of the measure.** Every record names it (``measure_version``,
+:data:`MEASURE_VERSION`), so a rule that reads the same answer to another number is a new version.
+A record written before the field was is of version 1.0.0 (:func:`measure_version`). A record keeps
+its number for good; two of different versions are not measured alike, and whoever sets them side
+by side says so (:func:`measures_differ`).
+
+**What a record holds.** ``measure_version``; ``plant``; ``answer_valid`` and, when not, ``reason``;
+``work``, the loop analyses' cost known before they run (``corners``: the parameter sets the loop is
+analysed at, every corner and the nominal set; ``steps``: the most closed-loop evaluations one
+analysis makes; ``states``: the closed loop's state count; ``total``, their product; ``bound``,
+:data:`MAX_WORK`), each a value and its unit; ``answer_version``, the version of the form the answer
+is written in, where it was read; ``refusal``, when the answer was refused by name; ``specs``, one
+row per spec, a margin's row with the ``search`` grid its searches used; and ``outcome``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -88,6 +102,7 @@ from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole import loop as loop_module
 from physgate.evaluation.whole.answer import (
     Answer,
+    AnswerRefused,
     OutsideScope,
     SampledLaw,
     read_answer_scoped,
@@ -108,6 +123,13 @@ from physgate.evaluation.whole.plant import (
 
 Kind = Literal["static", "computed", "dynamic", "dynamic_linear"]
 Verdict = Literal["pass", "fail", "unscored"]
+#: The version of the measure: what is read from an answer, and how. 1.1.0 changes one reading.
+#: ``phase_margin`` of a stable loop is its distance to the critical point, either way round, where
+#: 1.0.0 gave each gain crossing a sign and took the smallest, so a stable loop with a crossing
+#: more than 180 degrees past -180 read as far below zero.
+MEASURE_VERSION = "1.1.0"
+#: The version of a record that names none: every one written before the field was.
+UNNAMED_MEASURE = "1.0.0"
 #: The outcome (and the verdict of every row) of a score the scorer itself got wrong.
 SCORER_FAULT = "scorer_fault"
 
@@ -149,6 +171,22 @@ LOOP_METRICS = frozenset(m for m, inputs in METRIC_INPUTS.items() if inputs == L
 MAX_WORK = 100_000_000
 #: What every dynamic metric's record says.
 DYNAMIC_REASON = "dynamic: judged only in the dynamic environment, which does not exist yet"
+
+
+def measure_version(record: Mapping[str, Any]) -> str:
+    """The version of the measure a scenario's ``record`` was made with."""
+    return str(record.get("measure_version", UNNAMED_MEASURE))
+
+
+def measures_differ(first: Mapping[str, Any], second: Mapping[str, Any]) -> str | None:
+    """What a comparison of the two records must say where their measures differ, else ``None``."""
+    versions = measure_version(first), measure_version(second)
+    if versions[0] == versions[1]:
+        return None
+    return (
+        f"the first record is measured with version {versions[0]} and the second with version "
+        f"{versions[1]}: a difference between their numbers may be the measure's"
+    )
 
 
 class _Frozen(BaseModel):
@@ -287,7 +325,13 @@ class WholeDesignScenario:
     """
 
     def __init__(
-        self, task: WholeDesignTask, plant: bytes, *, root: Path, draft: bool = False
+        self,
+        task: WholeDesignTask,
+        plant: bytes,
+        *,
+        root: Path,
+        draft: bool = False,
+        earlier_forms: bool = False,
     ) -> None:
         """The scenario of ``task``, judged on the plant file ``plant``, answers in ``root``.
 
@@ -295,6 +339,9 @@ class WholeDesignScenario:
         is the plant's that judged. It is a frozen plant, held to its recorded digest, unless
         ``draft`` says the caller judges a draft; a draft is then taken only with its status a
         draft, so an edited frozen plant is never judged.
+
+        ``earlier_forms`` says the answers may be written in an earlier version of the form, to
+        score a recorded one again. A new round leaves it out, and such an answer then fails.
         """
         for spec in task.specs:
             known = METRICS.get(spec.metric)
@@ -318,6 +365,7 @@ class WholeDesignScenario:
         self._task = task
         self._plant = parse_plant(plant)
         self._root = root
+        self._earlier_forms = earlier_forms
         self._analysed_refusal: OutsideScope | None = None
         #: The sampled law's flags of the answer being judged, on every row beside the record's.
         self._law_flags: dict[str, Any] = {}
@@ -354,6 +402,7 @@ class WholeDesignScenario:
         """The full judgement of the answer at ``answer``, as a plain record."""
         record: dict[str, Any] = {
             "scenario": self.id,
+            "measure_version": MEASURE_VERSION,
             "plant": {
                 "version": self._plant_version,
                 "status": self._plant.status,
@@ -361,7 +410,9 @@ class WholeDesignScenario:
             },
         }
         try:
-            read, analysed_refusal = read_answer_scoped(answer, root=self._root)
+            read, analysed_refusal = read_answer_scoped(
+                answer, root=self._root, earlier_forms=self._earlier_forms
+            )
         except OutsideScope as exc:
             # A law that is not linear, or reads a signal outside the closed list, is refused by
             # name: the scorer cannot judge it, which is no verdict on the design.
@@ -369,10 +420,16 @@ class WholeDesignScenario:
             record.update(refusal={"name": exc.name, "reason": str(exc)})
             record.update(specs=[], outcome="unscored")
             return record
+        except AnswerRefused as exc:
+            record.update(answer_valid=False, reason=str(exc))
+            record.update(refusal={"name": exc.name, "reason": str(exc)})
+            record.update(specs=[], outcome="fail")
+            return record
         except TaskFormatError as exc:
             record.update(answer_valid=False, reason=str(exc), specs=[], outcome="fail")
             return record
         record.update(answer_valid=True, structure=read.controller.structure)
+        record.update(answer_version=read.version)
         self._analysed_refusal = analysed_refusal
         self._law_flags = {}
         if analysed_refusal is not None:

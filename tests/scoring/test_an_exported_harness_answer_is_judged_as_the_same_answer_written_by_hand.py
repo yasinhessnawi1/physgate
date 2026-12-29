@@ -95,16 +95,19 @@ def _node(node_id: str, values: dict[str, tuple[Any, str]], owner: str) -> dict[
     }
 
 
-def _scenario(root: Path) -> WholeDesignScenario:
+def _scenario(root: Path, *, earlier_forms: bool) -> WholeDesignScenario:
     named = sorted({c for s in SPECS for c in s["composes"]})
     task = WholeDesignTask.model_validate_json(
         json.dumps({"id": "whole.fixture", "requirements": named, "specs": SPECS})
     )
-    return WholeDesignScenario(task, _FROZEN.read_bytes(), root=root)
+    return WholeDesignScenario(task, _FROZEN.read_bytes(), root=root, earlier_forms=earlier_forms)
 
 
 def _both(
-    tmp_path: Path, parameters: dict[str, tuple[Any, str]]
+    tmp_path: Path,
+    parameters: dict[str, tuple[Any, str]],
+    native: dict[str, tuple[Any, str]] = NATIVE,
+    version: int = 2,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The exported answer's judgement and the same answer's, written by hand."""
     base = Path(os.path.realpath(tmp_path))
@@ -114,7 +117,7 @@ def _both(
     store = Store(run / "store")
     try:
         for node in (
-            _node("balance.controller", NATIVE, "control"),
+            _node("balance.controller", native, "control"),
             _node("firmware.loop_timing", parameters, "firmware"),
         ):
             assert store.write_node(node, node["owner_role"]).accepted
@@ -129,16 +132,17 @@ def _both(
         json.dumps(
             {
                 "form": "whole_run",
-                "version": 2,
+                "version": version,
                 "controller": {
                     "structure": "native_incremental_rising_offset",
-                    **{n: _m(v, u) for n, (v, u) in NATIVE.items()},
+                    **{n: _m(v, u) for n, (v, u) in native.items()},
                 },
                 "parameters": {n: _m(v, u) for n, (v, u) in parameters.items()},
             }
         )
     )
-    scenario = _scenario(root)
+    assert json.loads(exported.read_bytes())["version"] == version
+    scenario = _scenario(root, earlier_forms=version == 2)
     return scenario.record(exported), scenario.record(by_hand)
 
 
@@ -165,3 +169,28 @@ def test_a_graph_value_in_another_unit_fails_the_exported_answer_as_it_fails_by_
     assert exported["outcome"] == "fail"
     assert "deg/s" in exported["reason"]
     assert exported["outcome"] == by_hand["outcome"]
+
+
+#: The same settings under the names the present form tells.
+PRESENT = {
+    **{n: v for n, v in PARAMETERS.items() if n != "gyro_output_data_rate"},
+    "output_data_rate": (208, "Hz"),
+}
+
+
+def test_both_arms_answers_in_the_present_form_are_read_in_a_new_round_and_judged_alike(
+    tmp_path: Path,
+) -> None:
+    native = {**NATIVE, "sensor_delay": (0.0049, "s")}
+    exported, by_hand = _both(tmp_path, PRESENT, native, version=4)
+    assert exported["answer_valid"] is True and exported["answer_version"] == 4
+    assert {r["name"] for r in exported["specs"] if r["verdict"] != "pass"} == {"same"}
+    assert exported == by_hand
+
+
+def test_a_delay_below_one_sample_fails_either_arm_by_the_same_name(tmp_path: Path) -> None:
+    exported, by_hand = _both(tmp_path, PRESENT, version=4)  # 4.8 ms at 208 Hz: 0.9984 samples
+    for record in (exported, by_hand):
+        assert record["outcome"] == "fail" and record["specs"] == []
+        assert record["refusal"]["name"] == "sensor_delay_below_one_sample"
+        assert "malformed" not in record["reason"]

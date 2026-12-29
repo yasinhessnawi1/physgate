@@ -70,17 +70,20 @@ spectral radius, after exactly the modes set aside are taken out, is below 1 by 
 closed loop is stable for ``κ`` in an interval about 1 when the design is stable at all. The
 upward and downward gain margins are that interval's ends, found by stepping out from 1 and
 bisecting on the closed loop's poles (the spectral radius against 1): well defined though the
-open loop is unstable. The phase margin is the smallest, over every gain crossover of the
-loop's frequency response on the unit circle, of ``180° + ∠L``, ``L = -C·P`` the loop broken
-at the plant's input.
+open loop is unstable. The phase margin of a stable loop is the smallest distance to -180°, either
+way round, over every gain crossover of the loop's frequency response on the unit circle: the
+least turn that puts a crossover on the critical point, ``|180° + ∠L|`` wrapped to ±180°, ``L =
+-C·P`` the loop broken at the plant's input. An unstable loop has none (:func:`margins`). For a
+loop nobody has shown stable the turn keeps its sign (:func:`phase_margin`), below zero where the
+phase is past -180°: without the sign an unstable loop would read as one with a margin. The
+per-role control scorer reads both alike since its version 1.2.0.
 
 **What the searches can miss.** The gain margins step out from 1 by :data:`GAIN_STEP` and take
 the first unstable gain, so an unstable band narrower than one step is skipped, and the stable
 gains are taken to be one interval. The phase-margin sweep has :data:`POINTS_PER_DECADE` points
 a decade from :data:`LOWEST_FREQUENCY` to the Nyquist frequency, and finds a crossover by a
-change of sign between two points, so two crossovers inside one step are missed. The phase
-margin is wrapped to ±180°, so a stable loop can report a negative one. Each score records
-this grid (:func:`search_grid`).
+change of sign between two points, so two crossovers inside one step are missed. Each score
+records this grid (:func:`search_grid`).
 
 **Numerical failure.** A plant, a delay line or a frequency response that is not finite is a
 :class:`SimulationError`, never a number judged; the scenario catches it, and every other
@@ -432,8 +435,11 @@ def _wrap(degrees: float) -> float:
     return (degrees + 180.0) % 360.0 - 180.0
 
 
-def phase_margin(system: System) -> tuple[float, bool]:
+def phase_margin(system: System, *, stable: bool = False) -> tuple[float, bool]:
     """The smallest phase margin over every gain crossover below the Nyquist frequency, deg.
+
+    For a loop known to be ``stable`` when closed it is a distance, never below zero; for any
+    other each crossover keeps its sign.
 
     Returns ``(margin, crossed)``; with no crossover the margin is infinite and ``crossed``
     False.
@@ -456,7 +462,8 @@ def phase_margin(system: System) -> tuple[float, bool]:
             else:
                 hi = mid
         at = response(system, np.array([math.sqrt(lo * hi)]))[0]
-        margins.append(_wrap(math.degrees(float(np.angle(at))) + 180.0))
+        margin = _wrap(math.degrees(float(np.angle(at))) + 180.0)
+        margins.append(abs(margin) if stable else margin)
     return min(margins), True
 
 
@@ -559,7 +566,7 @@ def _margins(values: dict[str, float], loop: SiLoop) -> Margins:
     if not stable(s, 1.0):
         return Margins(stable=False, phase_margin=None, crossed=False, upward=None, downward=None)
     down, up = gain_margins(s)
-    pm, crossed = phase_margin(s)
+    pm, crossed = phase_margin(s, stable=True)
     return Margins(stable=True, phase_margin=pm, crossed=crossed, upward=up, downward=down)
 
 

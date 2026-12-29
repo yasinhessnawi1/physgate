@@ -40,7 +40,7 @@ def _read(case: Case) -> Exception | None:
 def test_the_example_itself_is_read_without_a_refusal_and_without_a_term_out_of_scope() -> None:
     answer, outside = parse_answer_scoped(form.EXAMPLE_PATH.read_bytes())
     assert outside is None
-    assert answer.version == 3
+    assert answer.version == 4
 
 
 @pytest.mark.parametrize(("key", "case"), ALL, ids=IDS)

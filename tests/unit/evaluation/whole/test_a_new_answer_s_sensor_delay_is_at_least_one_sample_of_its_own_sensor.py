@@ -1,0 +1,208 @@
+"""An answer in the present form states a sensor delay of at least one sample of its own sensor.
+
+The rule is read in the answer itself, so it holds whichever arm wrote it and whatever structure
+its controller is. It is decided on the two numbers as they are written: a delay exactly at
+1 / the output data rate passes, and one a float cannot tell from it does not. A refusal has a
+name of its own. An answer written in an earlier version was never told the rule and is read as it
+was; where a new round is scored such an answer is refused by name, since the version is the
+writer's own word and an older number would otherwise be a way round the rule.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from answer_form_cases import example
+
+from physgate.evaluation.per_role.exceptions import TaskFormatError
+from physgate.evaluation.whole import answer as answer_module
+from physgate.evaluation.whole.answer import (
+    AnswerRefused,
+    OutsideScope,
+    below_one_sample,
+    parse_answer,
+    parse_answer_scoped,
+)
+
+NAME = "sensor_delay_below_one_sample"
+
+
+def _m(value: object, unit: str) -> dict[str, object]:
+    return {"value": value, "unit": unit}
+
+
+def _written(delay: str, rate: str, doc: dict[str, Any] | None = None) -> bytes:
+    """The example (or ``doc``) with the two numbers written as these very texts."""
+    doc = copy.deepcopy(doc or example())
+    doc["controller"]["sensor_delay"]["value"] = "DELAY"
+    doc["parameters"]["output_data_rate"]["value"] = "RATE"
+    return json.dumps(doc).replace('"DELAY"', delay).replace('"RATE"', rate).encode()
+
+
+FEEDBACK = {
+    "structure": "state_feedback",
+    "period": _m(0.01, "s"),
+    "command_limit": _m(0.75, "1"),
+    "sensor_delay": _m(0.01, "s"),
+    "compute_delay": _m(0.002, "s"),
+    "angle_gain": _m(1.6643, "1/rad"),
+    "rate_gain": _m(0.191, "s/rad"),
+    "distance_gain": _m(0.2853, "1/m"),
+    "speed_gain": _m(1.3421, "s/m"),
+}
+NATIVE = {
+    "structure": "native_incremental_rising_offset",
+    "sensor_delay": _m(0.01, "s"),
+    "compute_delay": _m(0.002, "s"),
+    "update_time": _m(10, "ms"),
+    "motor_speed_limit": _m(200, "count"),
+    "angle_rate_ratio": _m(140, "ms"),
+    "angle_response": _m(11, "1"),
+    "distance_response": _m(73, "1"),
+    "speed_response": _m(3300, "1"),
+    "response_divisor": _m(100, "1"),
+    "gear_ratio_coefficient": _m(111, "1"),
+    "gyro_divisor": _m(29, "count*s/deg"),
+    "angle_decay_numerator": _m(999, "1"),
+    "angle_decay_denominator": _m(1000, "1"),
+}
+
+
+def _with(controller: dict[str, Any]) -> dict[str, Any]:
+    doc = example()
+    doc["controller"] = copy.deepcopy(controller)
+    doc["parameters"]["gyro_sensitivity"] = _m(28.571, "count*s/deg")
+    return doc
+
+
+def _reading(raw: bytes, *, earlier_forms: bool = True) -> int | str:
+    """The version an answer is read in, or the name of what refuses it (its class for no name)."""
+    try:
+        return parse_answer_scoped(raw, earlier_forms=earlier_forms)[0].version
+    except OutsideScope as refusal:
+        return refusal.name
+    except AnswerRefused as refusal:
+        return refusal.name
+    except TaskFormatError:
+        return "not an answer"
+
+
+@pytest.mark.parametrize(
+    ("delay", "rate"),
+    [
+        ("0.01", "100"),
+        ("1e-2", "1E+2"),
+        ("0.0100", "100.0"),
+        ("0.0048828125", "204.8"),
+        ("0.008333333333333334", "120"),
+        ("0.5", "2"),
+        ("0.02", "208"),
+    ],
+)
+def test_a_delay_at_one_sample_or_above_it_is_read(delay: str, rate: str) -> None:
+    assert _reading(_written(delay, rate)) == 4
+
+
+@pytest.mark.parametrize(
+    ("delay", "rate"),
+    [
+        ("0", "120"),
+        ("0.0048", "208"),
+        ("0.00999999999999", "100"),
+        # Each of these is at the floor as a float, and below it as written.
+        ("0.0099999999999999999999999", "100"),
+        ("0.01", "99.9999999999999999999999"),
+        ("0.008333333333333333", "120"),
+        # Zero as a float, and far too small to write out.
+        ("1e-400", "120"),
+        ("1e-999999999", "120"),
+        ("0.5", "1e-300"),
+    ],
+)
+def test_a_delay_below_one_sample_is_refused_by_its_own_name(delay: str, rate: str) -> None:
+    with pytest.raises(AnswerRefused) as refusal:
+        parse_answer(_written(delay, rate))
+    assert refusal.value.name == NAME
+    assert NAME in str(refusal.value) and "malformed" not in str(refusal.value)
+    assert isinstance(refusal.value, TaskFormatError)
+
+
+def test_the_floats_of_a_delay_just_below_the_floor_would_have_passed_it() -> None:
+    assert 0.008333333333333333 * 120 == 1.0 and not 0.008333333333333333 < 1 / 120
+    assert below_one_sample(0.008333333333333333, 120)
+    assert below_one_sample(Decimal("0.0099999999999999999999999"), 100)
+    assert not below_one_sample(0.01, 100)
+
+
+@pytest.mark.parametrize("controller", [FEEDBACK, NATIVE], ids=lambda c: c["structure"])
+def test_every_structure_is_held_to_it(controller: dict[str, Any]) -> None:
+    doc = _with(controller)
+    assert _reading(_written("0.01", "100", doc)) == 4
+    assert _reading(_written("0.0099", "100", doc)) == NAME
+
+
+def test_a_number_no_decimal_holds_is_a_refusal_whatever_the_structure() -> None:
+    for doc in (example(), _with(FEEDBACK)):
+        assert _reading(_written("1e-99999999999999999999999", "120", doc)) == "not an answer"
+
+
+def test_the_compute_delay_has_no_floor() -> None:
+    doc = example()
+    doc["controller"]["compute_delay"]["value"] = 0
+    assert _reading(_written("0.01", "100", doc)) == 4
+
+
+def test_a_term_the_scorer_cannot_take_does_not_cover_a_delay_below_one_sample() -> None:
+    doc = example()
+    doc["controller"]["lines"][1]["terms"].append(
+        {"sign": 1, "coefficients": ["k_rate"], "of": "accelerometer"}
+    )
+    assert _reading(_written("0.01", "100", doc)) == "out_of_scope"
+    assert _reading(_written("0.0099", "100", doc)) == NAME
+
+
+def _earlier(version: int) -> bytes:
+    """An answer of an earlier version with no sensor delay at all."""
+    doc = _with(FEEDBACK)
+    doc["version"] = version
+    doc["controller"]["sensor_delay"]["value"] = 0
+    if version == 2:
+        settings = doc["parameters"]
+        settings["gyro_output_data_rate"] = settings.pop("output_data_rate")
+    return json.dumps(doc).encode()
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_an_answer_of_an_earlier_version_is_read_as_before_and_refused_in_a_new_round(
+    version: int,
+) -> None:
+    raw = _earlier(version)
+    assert _reading(raw) == version
+    assert _reading(raw, earlier_forms=False) == "earlier_answer_form"
+
+
+def test_an_earlier_version_is_refused_before_its_law_is_found_out_of_scope() -> None:
+    doc = example()
+    doc["version"] = 3
+    doc["controller"]["lines"][1]["terms"].append(
+        {"sign": 1, "coefficients": ["k_rate"], "of": "accelerometer"}
+    )
+    raw = json.dumps(doc).encode()
+    assert _reading(raw) == "out_of_scope"
+    assert _reading(raw, earlier_forms=False) == "earlier_answer_form"
+
+
+@pytest.mark.parametrize("version", [1, 5, True, "4", None, [3], {"a": 1}])
+def test_a_version_that_is_none_is_refused_either_way(version: object) -> None:
+    doc = {**example(), "version": version}
+    for earlier_forms in (True, False):
+        assert _reading(json.dumps(doc).encode(), earlier_forms=earlier_forms) == "not an answer"
+
+
+def test_the_present_version_is_read_in_a_new_round_and_is_the_example_s() -> None:
+    read = _reading(json.dumps(example()).encode(), earlier_forms=False)
+    assert read == answer_module.ANSWER_VERSION == example()["version"]

@@ -327,8 +327,8 @@
   {
     "name": "loop_pm_no_180",
     "file": "src/physgate/evaluation/whole/loop.py",
-    "old": "        margins.append(_wrap(math.degrees(float(np.angle(at))) + 180.0))",
-    "new": "        margins.append(_wrap(math.degrees(float(np.angle(at)))))",
+    "old": "        margin = _wrap(math.degrees(float(np.angle(at))) + 180.0)",
+    "new": "        margin = _wrap(math.degrees(float(np.angle(at))))",
     "tests": [
       "tests/unit/evaluation/whole/test_the_plant_is_sourced_or_an_assumption_with_its_range.py",
       "tests/scoring/test_the_balance_loop_is_judged_sampled_held_and_delayed.py",

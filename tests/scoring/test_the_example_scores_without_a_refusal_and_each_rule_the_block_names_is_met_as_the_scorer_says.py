@@ -76,6 +76,24 @@ def test_a_state_that_does_not_leak_is_flagged_and_one_that_leaks_is_not(tmp_pat
     assert held["held_state_flags"] == [law_module.HELD_STATE_FLAG]
 
 
+def test_a_new_round_fails_an_answer_in_an_earlier_version_and_a_recorded_one_is_scored_again(
+    tmp_path: Path,
+) -> None:
+    doc = {**example(), "version": 3}
+    doc["controller"]["sensor_delay"]["value"] = 0  # what version 4 refuses, never told to it
+    record = _record(tmp_path, json.dumps(doc).encode(), _ONE_LOOP_ROW)
+    assert record["outcome"] == "fail" and record["specs"] == []
+    assert record["answer_valid"] is False
+    assert record["refusal"]["name"] == "earlier_answer_form"
+    root = Path(os.path.realpath(tmp_path)) / "answers"
+    again = _scenario_module().WholeDesignScenario(
+        _task(_ONE_LOOP_ROW), _PLANT.read_bytes(), root=root, earlier_forms=True
+    )
+    before = again.record(root / form.ANSWER_FILE)
+    assert before["answer_valid"] is True and before["answer_version"] == 3
+    assert "refusal" not in before and len(before["specs"]) == 2
+
+
 @pytest.mark.parametrize(("key", "case"), ALL, ids=IDS)
 def test_an_answer_built_to_break_one_rule_is_scored_as_the_block_says(
     tmp_path: Path, key: str, case: Case
@@ -120,6 +138,7 @@ def test_the_names_the_block_prints_are_each_one_the_scorer_gave_in_a_case() -> 
         "key_written_twice",
         "units_do_not_balance",
         "zero_divisor",
+        "sensor_delay_below_one_sample",
         "number_underflows",
         "number_overflows",
         "work_bound",

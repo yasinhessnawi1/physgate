@@ -4,6 +4,7 @@ Evidence, recorded so that it can be rerun whenever the plant's values or ranges
 judges one whole-run answer on one plant parameter file and prints a JSON report:
 
 - ``plant`` and ``answer``: what was judged, each by its SHA-256;
+- ``measure_version``: the version of the measure, as the scenario's record names it;
 - ``outcome``: the scenario's;
 - ``predicates``: for each criterion judged, its verdict, its value at the plant's nominal
   values, and for a computed one how many corners of the ranges it reads there are, how many
@@ -74,7 +75,11 @@ from physgate.evaluation.whole.plant import (
     ranged,
     span,
 )
-from physgate.evaluation.whole.scenario import WholeDesignScenario, WholeDesignTask
+from physgate.evaluation.whole.scenario import (
+    MEASURE_VERSION,
+    WholeDesignScenario,
+    WholeDesignTask,
+)
 
 #: The draft plant, the default.
 DRAFT = Path(__file__).resolve().parents[1] / "src/physgate/evaluation/whole/plant_v0_draft.json"
@@ -289,6 +294,7 @@ def region(plant: bytes, answer: dict[str, Any], axes: dict[str, list[float]]) -
             }
         )
     return {
+        "measure_version": MEASURE_VERSION,
         "axes": axes,
         "others": others,
         "bounds": dict(BOUNDS),
@@ -538,7 +544,7 @@ def judge(plant: bytes, answer: dict[str, Any]) -> dict[str, Any]:
         # The instrument measures drafts as well as frozen plants; a frozen one is held to its
         # recorded digest by the scenario, and the report names what was judged.
         draft = parse_plant(plant).status == "draft"
-        scenario = WholeDesignScenario(task, plant, root=root, draft=draft)
+        scenario = WholeDesignScenario(task, plant, root=root, draft=draft, earlier_forms=True)
         record = scenario.record(root / "whole_run.json")
     predicates = []
     for row in record["specs"]:
@@ -574,6 +580,7 @@ def judge(plant: bytes, answer: dict[str, Any]) -> dict[str, Any]:
             "structure": record.get("structure"),
             "sha256": hashlib.sha256(raw_answer).hexdigest(),
         },
+        "measure_version": record["measure_version"],
         "outcome": record["outcome"],
         "predicates": predicates,
         "one_at_a_time": moved,

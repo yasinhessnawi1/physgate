@@ -1,6 +1,6 @@
 {
   "form": "whole_run",
-  "version": 3,
+  "version": 4,
   "controller": {
     "structure": "sampled_law",
     "period": {"value": 0.02, "unit": "s"},

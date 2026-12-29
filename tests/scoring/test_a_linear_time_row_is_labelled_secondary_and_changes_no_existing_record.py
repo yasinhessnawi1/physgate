@@ -59,7 +59,7 @@ def _scenario(tmp_path: Path, specs: list[dict[str, Any]]) -> tuple[WholeDesignS
     task = WholeDesignTask.model_validate_json(
         json.dumps({"id": "whole.fixture", "requirements": named, "specs": specs})
     )
-    return WholeDesignScenario(task, _PLANT, root=root), root
+    return WholeDesignScenario(task, _PLANT, root=root, earlier_forms=True), root
 
 
 def _record(tmp_path: Path, specs: list[dict[str, Any]], controller: dict[str, Any]) -> Any:

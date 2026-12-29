@@ -127,6 +127,11 @@ REFUSED: tuple[Rule, ...] = (
         "a setting or a timing field in any unit but the one given, however equivalent",
     ),
     Rule("out_of_range", "a number outside its range"),
+    Rule(
+        "delay_below_one_sample",
+        "$SampledLaw_sensor_delay times $rate_of_the_sensor is less than 1",
+        answer_module.SENSOR_DELAY_BELOW_ONE_SAMPLE,
+    ),
     Rule("not_whole", "a setting that must be a whole number ($whole_names) and is not"),
     Rule(
         "over_a_limit", "more coefficients, states, lines, terms or factors than the limits above"
@@ -179,7 +184,7 @@ REFUSED: tuple[Rule, ...] = (
     Rule(
         "law_too_large",
         "a law too large to analyse (a long delay, many states and a short period each add to "
-        "the work)",
+        "the work, and many terms that divide make the exact numbers of a law too long)",
         "work_bound",
     ),
 )
@@ -215,12 +220,12 @@ _CHECKS = (
     "not carry"
 )
 NOT_TOLD: dict[str, str] = {
-    "WholeRunV3.analysed_controller": (
+    "WholeRunV4.analysed_controller": (
         "the controller the analysis is shown for; the harness's exporter never writes it, so a "
         "requirement on it is not judged for both arms and is left out of every task"
     ),
-    "WholeRunV3.files": "names module files the answer refers to; reading them grants nothing",
-    "WholeRunV3.files:max_length": "belongs to files, which is not told",
+    "WholeRunV4.files": "names module files the answer refers to; reading them grants nothing",
+    "WholeRunV4.files:max_length": "belongs to files, which is not told",
     "ParametersV3.gyro_sensitivity": (
         "optional; needed only by a controller written natively, which is not described"
     ),
@@ -326,6 +331,13 @@ _RATE = (
     '"$update_rate_name" and the controller\'s "$SampledLaw_period" are two statements: each is '
     "held to its own range, and nothing else ties one to the other."
 )
+_FLOOR = (
+    '"$SampledLaw_sensor_delay" is not below 1 / "$rate_of_the_sensor", the time between two '
+    "readings of the sensor. The rule is decided exactly, on the two numbers as you write them: "
+    '"$SampledLaw_sensor_delay" times "$rate_of_the_sensor" is 1 or more. Where the division does '
+    "not come out even, round the delay up, never down: the quotient a program prints is often "
+    "just below the floor."
+)
 _UNIT_RULES = (
     "Two writings with the same symbols and powers are one unit. A state's or a line's unit is at "
     'most $unit_length characters. Every term\'s coefficients, "$Term_per" coefficients and '
@@ -395,6 +407,7 @@ CONTROLLER
 $timing
   The two delays together span at most $delay_samples periods.
   State the delays your design has.
+$floor
 $p_coefficients
 $p_memory
 $p_lines
@@ -618,10 +631,10 @@ def _signals() -> str:
 
 
 def _keys(setting_count: str) -> list[str]:
-    model = answer_module.WholeRunV3
+    model = answer_module.WholeRunV4
     rows = []
     for field in model.model_fields:
-        if f"WholeRunV3.{field}" in NOT_TOLD:
+        if f"WholeRunV4.{field}" in NOT_TOLD:
             continue
         if field in _KEY_PROSE:
             prose = Template(_KEY_PROSE[field]).substitute(setting_count=setting_count)
@@ -765,6 +778,7 @@ def _facts() -> _Facts:
             "name_tail": _name_pattern()[2],
             "signs": _signs(),
             "update_rate_name": _told_setting("update_rate", told),
+            "rate_of_the_sensor": _told_setting("output_data_rate", told),
             "period_unit": period_unit,
             "signal_notes": _signal_notes(),
             "unit_grammar": _unit_grammar(period_unit),
@@ -813,7 +827,7 @@ def render_answer_form() -> str:
             )
         facts["intro"] = _prose(_INTRO, facts)
         facts["numbers"] = _prose(_NUMBERS, facts)
-        for key, text in (("rate", _RATE), ("unit_rules", _UNIT_RULES)):
+        for key, text in (("rate", _RATE), ("floor", _FLOOR), ("unit_rules", _UNIT_RULES)):
             facts[key] = textwrap.fill(
                 Template(text).substitute(facts),
                 width=100,

@@ -250,7 +250,7 @@ def test_a_field_the_schema_adds_is_not_written_until_it_is_placed(
 ) -> None:
     for key in (
         "SampledLaw.compute_delay_flags",
-        "WholeRunV3.files",
+        "WholeRunV4.files",
         "ParametersV3.gyro_sensitivity",
     ):
         patched = {k: v for k, v in form.NOT_TOLD.items() if k != key}
