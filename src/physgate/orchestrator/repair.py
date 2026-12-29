@@ -383,6 +383,16 @@ def quoted(text: str) -> list[str]:
     return ["<" * width, text, ">" * width]
 
 
+def with_standing(text: str, told: str | None) -> str:
+    """``text``, then what the last session had been told, quoted whole where it was told anything.
+
+    For the instruction after a session that met its own limit: nothing has answered it.
+    """
+    if told is None:
+        return text
+    return "\n".join([text, "", "It had been told this, which still stands:", *quoted(told)])
+
+
 def limit_instruction(attempt: int, finding: Finding, told: str | None, *, budget: int) -> str:
     """The instruction after ``attempt`` ended on its session's own limit.
 
@@ -397,9 +407,7 @@ def limit_instruction(attempt: int, finding: Finding, told: str | None, *, budge
     if attempt == budget:
         msg = "the last attempt is escalated, not repaired"
         raise RepairBudgetExhaustedError(msg, attempt=str(attempt))
-    lines = [finding.text, ""]
-    if told is not None:
-        lines += ["It had been told this, which still stands:", *quoted(told), ""]
+    lines = [with_standing(finding.text, told), ""]
     remaining = budget - attempt
     lines.append(
         f"{remaining} {'attempts remain' if remaining != 1 else 'attempt remains'} "

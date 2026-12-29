@@ -286,6 +286,7 @@ from physgate.orchestrator.repair import (
     arbitration_value_instruction,
     limit_instruction,
     repair_instruction,
+    with_standing,
 )
 from physgate.orchestrator.replay import (
     AttemptState,
@@ -361,16 +362,17 @@ def attempt_before(sub: SubtaskState, attempt: int) -> AttemptState | None:
     return next((a for a in reversed(sub.attempts) if a.number < attempt), None)
 
 
-def standing_attempt(sub: SubtaskState, attempt: int) -> int:
+def standing_attempt(sub: SubtaskState, attempt: int, *, past_orders: bool = False) -> int:
     """The attempt whose instruction still stands at ``attempt``: itself, or an earlier one.
 
     An attempt whose session met its own limit answered nothing it was told, so what it was told
     stands for the next, back over every such attempt in a row. A person's order after one is a
-    new instruction, and ends the row.
+    new instruction, and ends the row; with ``past_orders`` it does not, for what the order's
+    own instruction quotes below it.
     """
     while (before := attempt_before(sub, attempt)) is not None:
         spent = before.rejected is not None and before.rejected.finding.source == "session_limit"
-        if not spent or before.person_rejected is not None:
+        if not spent or (before.person_rejected is not None and not past_orders):
             break
         attempt = before.number
     return attempt
@@ -2151,7 +2153,11 @@ class Loop:
             except ValueError as exc:
                 raise RunStateError(str(exc), subtask=subtask_id, attempt=str(attempt)) from None
             if order is not None:
-                return order.instruction, order
+                spent = before is not None and before.finding.source == "session_limit"
+                # Nothing answered what the spent session was told: it stands below the order,
+                # which is the person's alone, as its reviewer is shown it.
+                told = self._told(subtask_id, previous.number)[0] if spent else None
+                return with_standing(order.instruction, told), order
         finding = before.finding if before is not None else None
         # A level-2 finding is rebuilt from its rulings, never taken as written: a session reads it.
         if before is not None and before.finding.source == "arbitration":
@@ -2260,7 +2266,7 @@ class Loop:
         reopened = sub.reopened
         # The attempt whose instruction this session is given: itself, or an earlier one no
         # session has answered, where the ones between met their session's own limit.
-        stands = standing_attempt(sub, attempt)
+        stands = standing_attempt(sub, attempt, past_orders=True)
         if (
             reopened is not None
             and reopened.item_id is not None
@@ -2431,10 +2437,13 @@ class Loop:
         if found is not None:
             self._findings(subtask_id, *found, first=False)
             return False
-        if report.end.outcome != "completed":
+        spent = self.state.limit_reached(self.state.subtasks[subtask_id].attempts[-1])
+        if report.end.outcome != "completed" and not spent:
             return False
+        # A session that spent its attempt is over as a completed one is: what it may have written
+        # in the journal is found now, before its attempt is rejected or another session runs.
         self._appends = report.hook_journal_appends
-        if not self._journal_clean():
+        if not self._journal_clean() or spent:
             return False
         return not report.node_files_halted or self._repair_node_files(subtask_id, attempt)
 

@@ -98,6 +98,8 @@ class FakeDispatcher:
     #: Per call: the tool calls whose command the OS layer's bubblewrap aborted.
     aborted: dict[int, tuple[str, ...]] = field(default_factory=dict)
     unverified: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    #: Per call: the graph journal appends the session's hook log recorded.
+    appends: dict[int, tuple[str, ...]] = field(default_factory=dict)
     #: The calls whose sentinel found the graph journal rewritten or replaced.
     rewritten: set[int] = field(default_factory=set)
     #: Per call: why the session's worktree may not hold a sandboxed session.
@@ -151,6 +153,7 @@ class FakeDispatcher:
                 os_layer_aborted=self.aborted.get(call, ()),
                 reaper_unverified=self.unverified.get(call, ()),
                 journal_rewritten=call in self.rewritten,
+                hook_journal_appends=self.appends.get(call, ()),
                 policy_limits_sha256=self.policy.get(call),
                 model_answered=call not in self.unanswered,
             )
@@ -183,6 +186,7 @@ class FakeDispatcher:
             os_layer_aborted=self.aborted.get(call, ()),
             reaper_unverified=self.unverified.get(call, ()),
             journal_rewritten=call in self.rewritten,
+            hook_journal_appends=self.appends.get(call, ()),
             model_answered=call not in self.unanswered,
             usage=(
                 MessageUsage(message_id=f"m{call}a", usage=usage(10)),

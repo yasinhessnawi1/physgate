@@ -15,20 +15,26 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from arbitration_runs import driven, events_of, resume, rig_of
+from escalation_states import STAND_IN, register_stand_in
 from loop_fakes import FakeChanges, FakeDispatcher, FakeGate, FakeReviewer, KilledError, Rig, plan
 from orch_helpers import make_config
 from pydantic import ValidationError
 from sizing_restart_rig import layer
 from test_a_change_of_policy_limits_is_resolved_on_the_record import NOT_THE_RULE, _resolve
 from test_a_change_of_policy_limits_is_resolved_on_the_record import _rig as _limits_rig
+from test_a_queue_decision_acts_at_a_boundary import _resume, _start, decide
 
+from physgate import roles
 from physgate.orchestrator.budget import REPAIR_BUDGET, InfraCause
+from physgate.orchestrator.escalation import BackendAnswer, EscalationInterface
 from physgate.orchestrator.events import (
     AttemptRejected,
     Escalated,
     Event,
     GateRan,
     Halted,
+    Incident,
     InfraRetryScheduled,
     ProposalsChecked,
     ReviewRan,
@@ -337,3 +343,118 @@ def test_a_replan_is_given_the_limits_met_and_the_finding_before_them(tmp_path: 
         TOLD["turn_limit"]
     )
     assert found.count(TOLD["turn_limit"]) == 4 and "no check rejected it" not in found
+
+
+@pytest.mark.parametrize("call", [1, REPAIR_BUDGET])
+def test_a_line_of_another_writer_in_the_journal_halts_at_the_spent_session_it_came_with(
+    tmp_path: Path, call: int
+) -> None:
+    every: dict[int, InfraCause] = dict.fromkeys(range(1, call + 1), "turn_limit")
+    rig = _rig(tmp_path, every, **ON)
+    planted = {"id": "motor.left", "stall_current": 9}
+    rig.dispatcher.during = {call: lambda: rig.diff.declared.append(planted)}
+    rig.dispatcher.appends = {call: ("bytes 12 after Bash",)}
+    events = _drive(rig)
+    (incident,) = _of(events, Incident)
+    assert incident.cause == "foreign_journal_line" and "motor.left" in incident.detail
+    assert "bytes 12 after Bash" in incident.detail
+    # Before another session ran, and before the attempt was decided.
+    assert len(rig.dispatcher.requests) == call and _rejected(events) == list(range(1, call))
+    assert len(_of(events, Halted)) == 1 and not _of(events, Escalated)
+
+
+def test_a_line_planted_before_a_kill_is_found_before_the_spent_attempt_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _rig(tmp_path, {1: "turn_limit"}, **ON)
+    planted = {"id": "motor.left", "stall_current": 9}
+    rig.dispatcher.during = {1: lambda: rig.diff.declared.append(planted)}
+    emit = Loop._emit
+
+    def killed(self: Loop, event: Event) -> None:
+        emit(self, event)
+        if isinstance(event, SessionEnded):
+            raise KilledError
+
+    loop = rig.open()
+    loop.start(plan("s1"))
+    monkeypatch.setattr(Loop, "_emit", killed)
+    with pytest.raises(KilledError):
+        loop.run()
+    monkeypatch.setattr(Loop, "_emit", emit)
+    loop.close()
+    again = rig.open()
+    assert again.resume().kind == "halted"
+    again.close()
+    events = read_events(tmp_path / "events.jsonl")
+    assert [e.cause for e in _of(events, Incident)] == ["foreign_journal_line"]
+    assert not _of(events, AttemptRejected) and len(rig.dispatcher.requests) == 1
+
+
+class _YesOnAttempt:
+    """Sends the attempt ``at`` to a person, and lets every other go on."""
+
+    def __init__(self, at: int) -> None:
+        self.asked, self.at = 0, at
+
+    def decide(self, question: object, state: object) -> BackendAnswer:
+        self.asked += 1
+        return BackendAnswer(answer="yes" if self.asked == self.at else "no", confidence=1.0)
+
+
+def test_a_person_s_retry_after_a_limit_still_tells_the_finding_nothing_has_answered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register_stand_in(monkeypatch)
+    limits: dict[int, InfraCause] = {2: "turn_limit", 3: "wall_clock", 4: "turn_limit"}
+    layered = Present(mechanism="seatbelt", claude_version="2.1.301")
+    acts = {"queue_decisions": "act", "os_layer": layered, "escalation_backend": "stand_in"}
+    rig = _rig(tmp_path, limits, **ON, **acts)
+    rig.gate = FakeGate(verdicts=["fail"])
+    rig.escalation = EscalationInterface(_YesOnAttempt(3), STAND_IN)
+    loop = _start(rig, "s1")
+    loop.run()
+    loop.close()
+    decide(tmp_path, "reject", "use the smaller motor")
+    again, _ = _resume(rig)
+    again.close()
+    told = [r.repair_instruction or "" for r in rig.dispatcher.requests]
+    assert len(told) == 5
+    # The person's order first, then the gate's finding, which no attempt has answered yet.
+    assert "use the smaller motor" in told[3] and "the stall current exceeds" in told[3]
+    assert told[3].index("use the smaller motor") < told[3].index("the stall current exceeds")
+    # And after one more limit the order and the finding both still stand.
+    assert told[4].count("use the smaller motor") == 1
+    assert "the stall current exceeds" in told[4]
+    # What the reviewer is shown as the person's order is the order alone.
+    (seen,) = rig.reviewer.seen
+    assert seen.ordered_by_person is not None
+    assert "the stall current exceeds" not in seen.ordered_by_person.instruction
+
+
+def test_the_rulings_a_person_s_retry_after_a_limit_quotes_are_held_to_the_journal_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register_stand_in(monkeypatch)
+    monkeypatch.setitem(roles.ROLES, roles.SIZING.name, roles.SIZING)
+    # Sizing's own session, then the module's: ruled for sizing, then at its limit.
+    rig = rig_of(tmp_path / "run")
+    rig.dispatcher.infra, rig.dispatcher.spent = {3: "turn_limit"}, {3}
+    rig.config_overrides |= {**ON, "escalation_backend": "stand_in"}
+    rig.escalation = EscalationInterface(_YesOnAttempt(2), STAND_IN)
+    driven(rig)
+    sources = [e.finding.source for e in _of(events_of(rig), AttemptRejected)]
+    assert sources == ["arbitration", "session_limit"]
+    decide(rig.run_dir, "reject", "use the graph's value")
+    held: list[int] = []
+    holds = Loop._held_holds
+
+    def noted(self: Loop, subtask_id: str, now: Any = None) -> bool:
+        if now is not None:
+            held.append(now.number)
+        return holds(self, subtask_id, now)
+
+    monkeypatch.setattr(Loop, "_held_holds", noted)
+    driven(rig, resume)
+    assert held and held[0] == 1
+    assert "use the graph's value" in (rig.dispatcher.requests[3].repair_instruction or "")
