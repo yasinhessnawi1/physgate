@@ -12,7 +12,8 @@ the allowlist, then handed to the package's own reader for that format:
 - the task ledger: ``recorded_ledger``, read without writing and held to the log's projection,
   exactly what ``physgate ledger`` prints;
 - the gate events: ``recorded_gate_events``, exactly what ``physgate gate-events`` prints;
-- the graph: ``GraphView.read``, the gate's own read-only view of the journal;
+- the graph: ``GraphView.read``, the gate's own read-only view of the journal, and beside it the
+  gate call that judged each node as the graph holds it: ``node_gates``, from the event log;
 - a session's trajectory: ``read_sealed``, held to the seal its session's end recorded;
 - the cost: ``price_events`` at a recorded price sheet, without the manifest's git checks,
   since the server starts no process, with each call's result in the run directory read
@@ -78,7 +79,7 @@ from physgate.orchestrator.events import (
     read_events,
 )
 from physgate.orchestrator.exceptions import CorruptEventLogError
-from physgate.orchestrator.gate_events import recorded_gate_checks, recorded_gate_events
+from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks, recorded_gate_events
 from physgate.orchestrator.queue import (
     DECOMPOSITION_STREAM,
     item_view,
@@ -256,15 +257,35 @@ def gate_events(context: Context, params: Mapping[str, str]) -> Response:
     return _lines(render_jsonl(found))
 
 
+def _judged(
+    context: Context, run_dir: Path, design: Mapping[str, int], head: int
+) -> dict[str, object]:
+    """The gate call that judged each node as this design holds it, by node (``node_gates``).
+
+    A graph is shown whether or not its run's log can be read: without one, no node is said to be
+    judged, and the page reads the gate's records as they stand.
+    """
+    try:
+        log = _log(context, run_dir)
+    except (NotFoundError, CorruptEventLogError):
+        return {}
+    return {
+        node_id: gate.model_dump(mode="json")
+        for node_id, gate in node_gates(log, design, head).items()
+    }
+
+
 def graph(context: Context, params: Mapping[str, str]) -> Response:
     """Every node at its latest revision, with its revision, from the run's journal."""
     run_dir = run_dir_of(context, params)
     store = _file(context, run_dir, STORE)
     _file(context, run_dir, STORE, JOURNAL_NAME)
     view = GraphView.read(store, 0)
+    head = max(view.revisions.values(), default=0)
     return json_response(
         {
-            "head_revision": max(view.revisions.values(), default=0),
+            "head_revision": head,
+            "judged": _judged(context, run_dir, view.revisions, head),
             "nodes": {
                 node_id: {"revision": view.revisions[node_id], "node": node.model_dump(mode="json")}
                 for node_id, node in sorted(view.nodes.items())
@@ -616,6 +637,9 @@ def graph_at_revision(context: Context, params: Mapping[str, str]) -> Response:
         {
             "revision": revision,
             "head_revision": len(journal_records_after(store, 0)),
+            "judged": _judged(
+                context, run_dir, {node_id: line.rev for node_id, line in at.items()}, revision
+            ),
             "nodes": {
                 node_id: {"revision": line.rev, "node": _node_of(line)}
                 for node_id, line in at.items()

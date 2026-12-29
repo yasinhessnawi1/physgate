@@ -5,7 +5,7 @@
  */
 import type { Quantity } from "../design/quantity";
 import { requireQuantity } from "../design/quantity";
-import { count, list, object, oneOf, optionalText, text } from "./check";
+import { count, flag, list, object, oneOf, optionalText, text } from "./check";
 
 export const DOMAINS = ["mechanical", "electrical", "control", "firmware", "cross"] as const;
 export type Domain = (typeof DOMAINS)[number];
@@ -105,10 +105,38 @@ export function nodeAt(value: unknown): NodeRecord {
   };
 }
 
+/**
+ * The gate call that judged a node as this graph holds it: the line's number, and whether a
+ * record of the call names the node. A call that names it nowhere passed, and that is no pass of
+ * the node.
+ */
+export interface NodeGate {
+  readonly seq: number;
+  readonly named: boolean;
+}
+
 export interface GraphAt {
   readonly revision: number;
   readonly headRevision: number;
+  /** By node id. A node the run's log leaves in doubt is not in it. */
+  readonly judged: ReadonlyMap<string, NodeGate>;
   readonly nodes: readonly NodeRecord[];
+}
+
+function judgedOf(value: unknown): ReadonlyMap<string, NodeGate> {
+  if (value === undefined) return new Map();
+  return new Map(
+    Object.entries(object(value, "the gate calls by node")).map(([id, raw]) => {
+      const gate = object(raw, "a node's gate call");
+      return [
+        id,
+        {
+          seq: count(gate.seq, "a sequence number"),
+          named: flag(gate.named, "whether a record names the node"),
+        },
+      ];
+    }),
+  );
 }
 
 /** The graph at a revision; the head graph's answer names no revision and is the head's. */
@@ -118,6 +146,7 @@ export function graphAt(value: unknown): GraphAt {
   return {
     revision: graph.revision === undefined ? head : count(graph.revision, "a revision"),
     headRevision: head,
+    judged: judgedOf(graph.judged),
     nodes: Object.values(object(graph.nodes, "the graph's nodes")).map(nodeAt),
   };
 }

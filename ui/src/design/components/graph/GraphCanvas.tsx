@@ -21,6 +21,8 @@ export interface CanvasNode {
   readonly verdict?: Verdict;
   /** The verdict covers part of the node: some of its records were left unchecked. */
   readonly partUnchecked?: boolean;
+  /** What the gate says of the node in words, where it gives it no verdict. */
+  readonly note?: string;
   /** Up to a few quantities to show on the card, as recorded. */
   readonly quantities?: readonly {
     readonly name: string;
@@ -89,6 +91,7 @@ export function guessHeight(node: CanvasNode): number {
       (node.verdict === undefined ? 0 : LABEL_LINE + 6) +
       // "· part unchecked" beside the badge, which wraps under it on a card this wide.
       (node.partUnchecked === true ? KEY_LINE : 0) +
+      (node.note === undefined ? 0 : lines(node.note, KEY_CHARS) * KEY_LINE + 6) +
       CARD_REST,
   );
 }
@@ -427,6 +430,7 @@ export function GraphCanvas({
                 {...(node.verdict === undefined
                   ? {}
                   : { verdict: node.verdict, partUnchecked: node.partUnchecked === true })}
+                {...(node.note === undefined ? {} : { note: node.note })}
                 {...(gateMode === undefined ? {} : { gateMode })}
                 selected={node.id === selected}
                 buttonRef={(el: HTMLButtonElement | null) => {

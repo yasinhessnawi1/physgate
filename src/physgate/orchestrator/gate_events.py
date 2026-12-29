@@ -35,11 +35,17 @@ print and the evaluation layer's ``manifest_id_of`` holds every number to. The
 caller passes it in rather than this module recomputing it a second way, so a
 line printed here ties back to the run it came from exactly as every other
 number in this codebase already does.
+
+**Which call judged a node as a design holds it** is read from the same log
+(:func:`node_gates`). A pass names no node, so the last record that names one may be of a value
+that was repaired since. The call that judged a node is the one its accepted attempt was merged
+on, and only where the log leaves no doubt which that is.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -47,9 +53,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from physgate.orchestrator.common import NonEmptyStr, Timestamp
 from physgate.orchestrator.events import (
+    AttemptReturned,
     Event,
     GateRan,
     IntegrationGateRan,
+    Merged,
     Resumed,
     ReviewRan,
     RunStarted,
@@ -63,6 +71,7 @@ from physgate.orchestrator.protocols import (
     CheckName,
     CheckRecord,
     Count,
+    GateResult,
     NumericOutput,
     Outcome,
     PassDetails,
@@ -302,3 +311,164 @@ def _last_writer_review(log: Sequence[Event], node: str | None) -> ReviewRan | N
         and e.seq < last.seq
     ]
     return reviews[-1] if reviews else None
+
+
+class NodeGate(BaseModel):
+    """The gate call that judged a node as a design holds it, and whether a record names it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    #: The sequence number of the call's line.
+    seq: Annotated[int, Field(ge=0)]
+    #: Whether a record of the call names the node. If none does, the call passed, and found
+    #: nothing on the node while it checked it together with others. That is no pass of the node.
+    named: bool
+
+
+#: How grave a record that names a node is. A pass names none.
+_GRAVITY: Mapping[Outcome, int] = {"pass": 0, "unchecked": 1, "warn": 2, "fail": 3}
+
+
+@dataclass(frozen=True)
+class _Write:
+    """One recorded write of a node, and the call that stood for its attempt when it was made."""
+
+    seq: int
+    node: str
+    by: tuple[str, int]
+    call: GateRan | None
+
+
+@dataclass
+class _Accepted:
+    """What a log says of its writes, its merges and its gate calls, read in one walk."""
+
+    #: Each revision's write; ``None`` where two lines claim the revision.
+    writes: dict[int, _Write | None] = field(default_factory=dict)
+    #: The call each merged attempt was merged on; ``None`` where the log does not single it out.
+    merged: dict[tuple[str, int], GateRan | None] = field(default_factory=dict)
+    #: Each merged attempt's merge line, by its sequence number.
+    merged_at: dict[tuple[str, int], int] = field(default_factory=dict)
+    integrations: list[IntegrationGateRan] = field(default_factory=list)
+
+    @classmethod
+    def of(cls, events: Iterable[Event]) -> _Accepted:
+        read = cls()
+        # Each attempt's calls since it was last taken up again: whatever takes an attempt back
+        # before its gate leaves the calls before it judging nothing.
+        standing: dict[tuple[str, int], list[GateRan]] = {}
+
+        def one(by: tuple[str, int]) -> GateRan | None:
+            calls = standing.get(by, [])
+            return calls[0] if len(calls) == 1 else None
+
+        for event in events:
+            if isinstance(event, IntegrationGateRan):
+                read.integrations.append(event)
+            elif isinstance(event, GateRan):
+                standing.setdefault((event.subtask_id, event.attempt), []).append(event)
+            elif isinstance(event, SessionEnded | AttemptReturned) or (
+                isinstance(event, Resumed) and event.point != "diff"
+            ):
+                standing.pop((event.subtask_id, event.attempt), None)
+            elif isinstance(event, WriteDone):
+                by = (event.subtask_id, event.attempt)
+                read.writes[event.revision] = (
+                    None
+                    if event.revision in read.writes
+                    else _Write(seq=event.seq, node=event.node_id, by=by, call=one(by))
+                )
+            elif isinstance(event, Merged):
+                by = (event.subtask_id, event.attempt)
+                read.merged[by] = one(by)
+                read.merged_at[by] = event.seq
+        return read
+
+    def own_call(self, node: str, revision: int) -> tuple[_Write, GateRan] | None:
+        """The write that put ``node`` at ``revision`` and the call its attempt was merged on.
+
+        ``None`` where the log names no such write, the attempt is not merged, or the call that
+        stood when the node was written is not the one that stood at the merge.
+        """
+        write = self.writes.get(revision)
+        if write is None or write.node != node:
+            return None
+        call = self.merged.get(write.by)
+        return (write, call) if call is not None and call is write.call else None
+
+    def later_calls(self, write: _Write, head: int) -> list[GateRan | IntegrationGateRan] | None:
+        """The accepted calls after ``write`` on the design up to ``head``, which holds the write.
+
+        The last merged call of each other attempt's subtask, and the last call on the whole
+        design. A call that judged a write above ``head``, or whose own attempt made one, is of
+        another design than the one shown. ``None`` where an attempt merged after ``write`` has no
+        call the log singles out: it may have had a finding on the node.
+        """
+        merged: dict[str, GateRan] = {}
+        for by, call in self.merged.items():
+            made = [r for r, w in self.writes.items() if w is not None and w.by == by]
+            if by == write.by or max(made, default=0) > head:
+                continue
+            if call is None:
+                if self.merged_at[by] > write.seq:
+                    return None
+            elif self._judged_up_to(call) <= head:
+                merged[by[0]] = call
+        whole = [c for c in self.integrations if self._judged_up_to(c) <= head]
+        calls: list[GateRan | IntegrationGateRan] = [*merged.values(), *whole[-1:]]
+        return [call for call in calls if call.seq > write.seq]
+
+    def _judged_up_to(self, call: GateRan | IntegrationGateRan) -> int:
+        """The newest revision written before ``call``."""
+        before = (r for r, w in self.writes.items() if w is not None and w.seq < call.seq)
+        return max(before, default=0)
+
+
+def node_gates(
+    events: Iterable[Event], design: Mapping[str, int], head: int
+) -> dict[str, NodeGate]:
+    """The call that judged each node of a design as the design holds it, where the log says so.
+
+    ``design`` is each node's revision in the design shown, and ``head`` the design's own
+    revision. A node is judged by the call its accepted attempt was merged on: the attempt whose
+    recorded write put it at that revision. An attempt that was refused or is still open judges
+    nothing, and nothing that came after ``head`` does.
+
+    A finding is never lost by that. Where an accepted call after it judged the node at that
+    same revision and names it (another module's, or the call on the whole design), the gravest
+    record counts, and of equally grave ones the latest.
+
+    A node is left out where there is doubt, and a reader then has nothing new to say of it: its
+    writer or its call is not known, nor that of an attempt merged after it; a call that counts
+    has a failure or a warning that names no node; or no record names the node, and its call
+    failed or checked nothing.
+    """
+    read = _Accepted.of(events)
+    found: dict[str, NodeGate] = {}
+    for node, revision in design.items():
+        own = read.own_call(node, revision)
+        if own is None:
+            continue
+        write, call = own
+        later = read.later_calls(write, head)
+        if later is None or any(_finds_on_no_node(c.result) for c in (call, *later)):
+            continue
+        calls = [call, *later]
+        naming = [
+            (_GRAVITY[r.outcome], c.seq) for c in calls for r in c.result.checks if r.node == node
+        ]
+        if naming:
+            found[node] = NodeGate(seq=max(naming)[1], named=True)
+        elif call.result.verdict == "pass" and _checked_something(call.result):
+            found[node] = NodeGate(seq=call.seq, named=False)
+    return found
+
+
+def _finds_on_no_node(result: GateResult) -> bool:
+    """Whether the call has a failure or a warning that names no node: it may be any node's."""
+    return any(r.node is None and r.outcome in ("fail", "warn") for r in result.checks)
+
+
+def _checked_something(result: GateResult) -> bool:
+    """Whether a pass of the call is a pass over at least one thing."""
+    return any(isinstance(r.details, PassDetails) and r.details.evaluated for r in result.checks)

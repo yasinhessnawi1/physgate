@@ -22,6 +22,7 @@ import { type PaletteEntry, usePaletteEntries } from "../../shell/palette";
 import type { ViewProps } from "../../shell/header";
 import { InspectorPortal } from "../../shell/inspector";
 import { hrefFor } from "../../shell/route";
+import { TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { recordAddress } from "../common/addresses";
 import { useJson, useLines } from "../common/read";
@@ -31,7 +32,7 @@ import { DiffView } from "./DiffView";
 import { missingTargets } from "./edges";
 import { NodeInspector } from "./NodeInspector";
 import { NodesTable } from "./NodesTable";
-import { nodeVerdicts, verdictWords } from "./verdicts";
+import { nodeVerdicts, TOGETHER, verdictWords } from "./verdicts";
 
 const AREA = "orchestration";
 const SLUG = "design-graph";
@@ -157,7 +158,7 @@ function Explorer({
     domain === null ? graph.nodes : graph.nodes.filter((n) => n.domain === domain);
   const selectedId = query.get("node");
   const selected = graph.nodes.find((n) => n.id === selectedId) ?? null;
-  const verdicts = useMemo(() => nodeVerdicts(checks), [checks]);
+  const verdicts = useMemo(() => nodeVerdicts(checks, graph.judged), [checks, graph.judged]);
   const history = useJson(
     selected === null ? null : `${base}/graph/history/${encodeURIComponent(selected.id)}`,
     nodeHistory,
@@ -191,7 +192,9 @@ function Explorer({
       })),
       ...(found === undefined
         ? {}
-        : { verdict: found.verdict, partUnchecked: found.partUnchecked }),
+        : found === TOGETHER
+          ? { note: TOGETHER_WORDS }
+          : { verdict: found.verdict, partUnchecked: found.partUnchecked }),
     };
   });
   // The command palette lists the graph's nodes while this screen is shown.
@@ -332,6 +335,7 @@ function Explorer({
             node={selected}
             nodes={graph.nodes}
             checks={checks}
+            judged={graph.judged}
             config={config}
             history={history.result}
             historyRoute={history.route}

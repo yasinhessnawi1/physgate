@@ -22,6 +22,8 @@ interface Common {
     readonly value: number | string;
     readonly unit: string;
   }[];
+  /** What the gate says of the node in words, where it gives no verdict: plain, and no badge. */
+  readonly note?: string;
   /** A part decision: have (solid ink rail), make (striped), find (plain). */
   readonly provenance?: "have" | "make" | "find";
   readonly selected?: boolean;
@@ -67,6 +69,7 @@ export function GraphNode(props: GraphNodeProps) {
     domain,
     summary,
     quantities = [],
+    note,
     provenance,
     selected = false,
     onClick,
@@ -115,7 +118,7 @@ export function GraphNode(props: GraphNodeProps) {
           ))}
         </span>
       )}
-      {(whatIf || verdict !== undefined || provenance !== undefined) && (
+      {(whatIf || verdict !== undefined || note !== undefined || provenance !== undefined) && (
         <span className="pg-node-foot">
           {whatIf ? (
             <WhatIfMarker />
@@ -130,6 +133,8 @@ export function GraphNode(props: GraphNodeProps) {
                 <span className="pg-node-part">· part unchecked</span>
               )}
             </span>
+          ) : note !== undefined ? (
+            <span className="pg-node-part">{note}</span>
           ) : (
             <span />
           )}

@@ -72,3 +72,20 @@ describe("a quantity's record, as the node names it", () => {
     expect(graph.nodes[0]?.provenance.phase_margin?.series?.record).toBe("loop_nominal");
   });
 });
+
+describe("the gate call that judged each node", () => {
+  const graph = (more: object) =>
+    graphAt({ head_revision: 4, nodes: { "control.loop": node(PHASE) }, ...more });
+
+  it("is read by node, and is none for a node or a graph that names none", () => {
+    const judged = { "control.loop": { seq: 12, named: false } };
+    expect([...graph({ judged }).judged]).toEqual([["control.loop", { seq: 12, named: false }]]);
+    expect(graph({ judged: {} }).judged.size).toBe(0);
+    expect(graph({}).judged.size).toBe(0);
+  });
+
+  it("is refused when it is not a line's number and a yes or no", () => {
+    for (const raw of [null, { seq: -1, named: true }, { seq: 3 }, { seq: 3, named: "no" }])
+      expect(() => graph({ judged: { "control.loop": raw } })).toThrow();
+  });
+});

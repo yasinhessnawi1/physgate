@@ -83,6 +83,9 @@ def _routes_reading(planted: str, session: str) -> list[str]:
             f"{run}/status",
             f"{run}/tokens",
             f"{run}/gate-checks",
+            # The graph names the gate call that judged each node, read from the log.
+            f"{run}/graph",
+            f"{run}/graph/at/1",
             f"{run}/graph/history/{NODE}",
             f"{run}/queue",
             f"{run}/queue/items/0",

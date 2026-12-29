@@ -2,7 +2,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { type GraphDiff, nodeAt, type NodeRecord, type Writer } from "../../api/graph";
+import {
+  type GraphDiff,
+  nodeAt,
+  type NodeGate,
+  type NodeRecord,
+  type Writer,
+} from "../../api/graph";
 import type { RunConfig } from "../../api/records";
 import type { GateCheck } from "../../api/run";
 import { GraphNode } from "../../design/components/graph/GraphNode";
@@ -12,7 +18,7 @@ import { DiffView } from "./DiffView";
 import { edgesOf, missingTargets } from "./edges";
 import { NodeInspector } from "./NodeInspector";
 import { GATE_NOTES, NodesTable } from "./NodesTable";
-import { latestChecksOf, nodeVerdicts, verdictWords } from "./verdicts";
+import { checksOf, nodeVerdicts, TOGETHER, verdictWords } from "./verdicts";
 
 const SOURCE = { id: "run r-1", commit: "0123456789abcdef" };
 
@@ -119,7 +125,9 @@ describe("a node's verdict is the gate's latest record of it, and none is never 
       partUnchecked: false,
     });
     expect(verdicts.has("electrical.motor")).toBe(false);
-    expect(latestChecksOf("electrical.drive", checks).map((c) => c.seq)).toEqual([20, 20]);
+    const latest = checksOf("electrical.drive", checks);
+    if (latest === TOGETHER) throw new Error("no call was named");
+    expect(latest.map((c) => c.seq)).toEqual([20, 20]);
   });
 
   it("a pass over records of which some were left unchecked is a pass over part of the node", () => {
@@ -156,6 +164,109 @@ describe("a node's verdict is the gate's latest record of it, and none is never 
     expect(verdictWords({ verdict: "unchecked", partUnchecked: false }, "observe")).toBe(
       "unchecked",
     );
+  });
+});
+
+describe("a part is read from the call that judged it as the graph holds it", () => {
+  // The drive failed at one try and was repaired at the next, whose call passed and named nothing.
+  const REPAIRED = [check(10, "electrical.drive", "fail"), check(20, null, "pass")];
+  const by = (seq: number, named: boolean): ReadonlyMap<string, NodeGate> =>
+    new Map([["electrical.drive", { seq, named }]]);
+  const words = "checked together with others, nothing found on it";
+  const inspect = (checks: GateCheck[], judged: ReadonlyMap<string, NodeGate>, config = CONFIG) =>
+    renderToStaticMarkup(
+      <NodeInspector
+        node={DRIVE}
+        nodes={NODES}
+        checks={checks}
+        judged={judged}
+        config={config}
+        history={null}
+        historyRoute={null}
+        onHistoryAgain={() => undefined}
+        source={SOURCE}
+        runLabel="Run 1"
+        diffHref={() => "#"}
+        nodeHref={() => "#"}
+      />,
+    );
+  const table = (checks: GateCheck[], judged: ReadonlyMap<string, NodeGate>, mode = CONFIG) =>
+    renderToStaticMarkup(
+      <NodesTable
+        nodes={NODES}
+        all={NODES}
+        verdicts={nodeVerdicts(checks, judged)}
+        gateMode={mode.gateMode}
+        source={SOURCE}
+        hrefFor={(id) => `#${id}`}
+      />,
+    );
+
+  it("no record of that call names it: said in words, with no verdict, in every view", () => {
+    const judged = by(20, false);
+    expect(nodeVerdicts(REPAIRED, judged).get("electrical.drive")).toBe(TOGETHER);
+    for (const mode of ["on", "observe"] as const) {
+      expect(verdictWords(TOGETHER, mode)).toBe(words);
+      const config = { ...CONFIG, gateMode: mode };
+      const panel = inspect(REPAIRED, judged, config);
+      expect(panel).toContain("Checked together with others, nothing found on it.");
+      const list = table(REPAIRED, judged, config);
+      expect(list).toContain(words);
+      expect(list.match(/not checked/g)).toHaveLength(NODES.length - 1);
+      expect(list).not.toContain(GATE_NOTES.unchecked);
+      // The column's own explanation is the glossary's, so only the rows are read.
+      for (const html of [panel, list.slice(list.indexOf("<tbody>"))]) {
+        expect(html).not.toContain("pg-verdict-");
+        expect(html).not.toContain("pg-gate-");
+        expect(html).not.toContain("✓");
+        expect(html).not.toMatch(/\bpass(ed)?\b/i);
+      }
+    }
+    const card = renderToStaticMarkup(
+      <GraphNode id="electrical.drive" label="Drive" domain="electrical" note={words} />,
+    );
+    expect(card).toContain(words);
+    expect(card).not.toMatch(/pg-verdict|✓|\bpass/i);
+  });
+
+  it("a record of that call names it: that record is shown, not a later try's", () => {
+    const checks = [
+      check(10, "electrical.drive", "warn"),
+      check(10, "electrical.drive", "unchecked"),
+      check(30, "electrical.drive", "fail"),
+    ];
+    expect(nodeVerdicts(checks, by(10, true)).get("electrical.drive")).toEqual({
+      verdict: "warn",
+      partUnchecked: true,
+    });
+    const panel = inspect(checks, by(10, true));
+    expect(panel).toContain("pg-verdict-warn");
+    expect(panel).not.toContain("pg-verdict-fail");
+  });
+
+  it("no call is known for it: the latest record that names it stays, a fail among them", () => {
+    expect(nodeVerdicts(REPAIRED, new Map()).get("electrical.drive")).toEqual({
+      verdict: "fail",
+      partUnchecked: false,
+    });
+    expect(inspect(REPAIRED, new Map())).toContain("pg-verdict-fail");
+    expect(table(REPAIRED, new Map())).toContain("pg-verdict-fail");
+  });
+
+  it("the records read do not hold the call, or say otherwise of it: the same", () => {
+    const fail = { verdict: "fail", partUnchecked: false };
+    const seen = (seq: number, named: boolean) =>
+      nodeVerdicts(REPAIRED, by(seq, named)).get("electrical.drive");
+    expect(seen(40, false)).toEqual(fail);
+    expect(seen(40, true)).toEqual(fail);
+    expect(seen(20, true)).toEqual(fail);
+    expect(seen(10, false)).toEqual(fail);
+  });
+
+  it("the gate was off: nothing is said of a part", () => {
+    const off = { ...CONFIG, gateMode: "off" as const };
+    expect(inspect(REPAIRED, by(20, false), off)).not.toContain("ogether with others");
+    expect(table(REPAIRED, by(20, false), off)).not.toContain(words);
   });
 });
 
