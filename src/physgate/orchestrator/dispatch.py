@@ -3017,6 +3017,9 @@ class ClaudeDispatcher:
                 exit_code=exit_code,
                 claude_version=self._config.claude_version,
             )
+        if limit_spends and end.cause in OWN_LIMITS and captured.lost is not None:
+            # A full disk is no limit of the session's: the run halts on it, and spends nothing.
+            end = end.model_copy(update={"cause": "disk_full"})
         if stopped_for is not None:
             # Stopped by the orchestrator's watch: that is its end, whatever the stream says.
             end, usage_limit = watched_end(stopped_for), None
@@ -3027,8 +3030,8 @@ class ClaudeDispatcher:
                 msg = "the session was answered by a model other than the pinned one"
                 raise InvocationError(msg, asked=request.model, answered=",".join(echoed))
         at_its_limit = limit_spends and end.cause in OWN_LIMITS
-        if at_its_limit and answering_models(answered) not in ([], [request.model]):
-            # A session that would spend its attempt is held to the pin too, where one answered.
+        if at_its_limit and answering_models(answered) != [request.model]:
+            # A session that would spend its attempt is held to the pin as a completed one is.
             msg = "the session that met its limit was answered by a model other than the pinned one"
             raise InvocationError(msg, asked=request.model)
         halted, appends = self._hook_log(sdir / "state", session_id)
@@ -3070,6 +3073,9 @@ class ClaudeDispatcher:
         rewritten = self._journal_rewritten(sdir / "state", session_id)
         if (end.outcome == "completed" or at_its_limit) and (
             rewritten
+            # The loop rebuilds the node files after a completed session alone. At its limit, the
+            # refusals after that halt are what used the turns up, and not the session's work.
+            or (at_its_limit and halted)
             or self._halted_unjudged(
                 sdir / "state", session_id, withheld_told=withheld_problems is not None
             )
