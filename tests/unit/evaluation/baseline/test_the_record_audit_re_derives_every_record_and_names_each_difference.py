@@ -297,6 +297,23 @@ def test_a_round_recorded_before_dropped_sessions_were_stated_shows_no_differenc
     assert _audit(store, runs, out) == []
 
 
+def test_a_figure_taken_out_of_one_side_of_a_round_that_states_it_is_a_difference(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    runs, out = _cell(tmp_path, store)
+    kept = _lines(out / TRIALS)
+    _rewrite(out / TRIALS, [{k: v for k, v in kept[0].items() if k != "dropped"}, *kept[1:]])
+    found = [(d.tier, d.kind, d.index) for d in _audit(store, runs, out)]
+    assert found == [("visible", "dropped", 0)]
+    _rewrite(out / TRIALS, kept)
+    record = json.loads((out / BASELINE_RECORD).read_text())
+    del record["counts"]["visible"]["dropped"]
+    (out / BASELINE_RECORD).write_text(json.dumps(record))
+    assert [(d.tier, d.kind, d.field) for d in _audit(store, runs, out)] == [
+        ("visible", "count", "dropped")
+    ]
+
+
 def test_a_round_whose_record_is_missing_names_a_count_difference_in_every_tier(
     tmp_path: Path, store: StandInStore
 ) -> None:

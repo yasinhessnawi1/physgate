@@ -26,9 +26,10 @@ scorer of this environment: one whose libraries differ from the round's may diff
 id and date, its ledger's times (when it waited, and for how long), and the check, made after
 each session, that the pair was equal (the session's place is moved by then) are not re-derived.
 
-What a harness
-trial's dropped decompositions spent is on its round's ledger, not in its run's directory, and is
-not re-derived either.
+What a harness trial's dropped decompositions spent is on its round's ledger, not in its run's
+directory, and is not re-derived either. A raw round written before dropped sessions were stated
+has no figure for them, in its records or its counts, and none is asked for. So a figure taken out
+of one of the two is a difference, and one taken out of both is not seen.
 
 **What it says.** Of a visible tier, each difference by kind and the trial's place in its run
 set; of a protected tier, how many of each kind, and nothing else: no task, no path, no score,
@@ -189,11 +190,14 @@ def compare(
     tier: SourceTier,
     derived: Mapping[int, Line],
     written: Sequence[Line],
+    *,
+    states_dropped: bool = False,
 ) -> list[Difference]:
     """The differences between the records the files give and those a round wrote, of one tier.
 
     Records are matched by suite, task, arm and trial number; a derived record's place is its
-    entry's. A written record that matches none is ``extra``, and is said with no place.
+    entry's. A written record that matches none is ``extra``, and is said with no place. With
+    ``states_dropped`` the round's own count states what was dropped, so each record must too.
 
     Raises:
         AuditError: two records of one side share their suite, task, arm and trial.
@@ -216,7 +220,8 @@ def compare(
             found.append(Difference(arm, tier, "extra", None))
             continue
         index, given = by_key[key]
-        found += [Difference(arm, tier, kind, index) for kind in _kinds(given, line)]
+        kinds = _kinds(given, line, states_dropped)
+        found += [Difference(arm, tier, kind, index) for kind in kinds]
     found += [
         Difference(arm, tier, "missing", index)
         for key, (index, _) in by_key.items()
@@ -225,12 +230,12 @@ def compare(
     return found
 
 
-def _kinds(derived: Line, written: Line) -> list[str]:
+def _kinds(derived: Line, written: Line, states_dropped: bool = False) -> list[str]:
     """The kinds in which two records of one trial differ, in :data:`KINDS`' order."""
     if type(derived) is not type(written):
         return ["excluded"]
     one, two = derived.model_dump(mode="json"), written.model_dump(mode="json")
-    if derived.dropped is None or written.dropped is None:
+    if derived.dropped is None or (written.dropped is None and not states_dropped):
         # A record written before it was stated says nothing of its dropped sessions, and a
         # harness trial's are its round's to say, never its run's own: neither is a difference.
         one.pop("dropped", None)
@@ -461,14 +466,17 @@ def audit_raw(
         for tier in counted
     }
     by_index = {trial.index: trial for trial in planned}
+    stating = _stating(out)
     for tier in counted:
-        found += compare("raw", tier, derived[tier], written[tier])
+        found += compare("raw", tier, derived[tier], written[tier], states_dropped=tier in stating)
         on_the_ledger = sum(
             1 for index in recorded if index in by_index and by_index[index].tier == tier
         )
         if len(written[tier]) != on_the_ledger:
             found.append(Difference("raw", tier, "ledger", None, "trials"))
-    found += _counts(store, role, source, planned, counted, out, tallied(summed, counted))
+    # A tier whose every record states what it dropped was counted by a round that sums it.
+    stated = {t for t in counted if written[t] and all(x.dropped is not None for x in written[t])}
+    found += _counts(store, role, source, planned, counted, out, tallied(summed, counted), stated)
     return found
 
 
@@ -499,6 +507,15 @@ def _one_record_a_pair(store: Path, role: Role, planned: Sequence[Planned], ledg
                 )
 
 
+def _stating(out: Path) -> frozenset[str]:
+    """The tiers whose count in the round's ``baseline.json`` states the dropped sessions."""
+    try:
+        written = BaselineRecord.model_validate_json((out / BASELINE_RECORD).read_bytes())
+    except (OSError, ValueError):
+        return frozenset()  # said as a difference of its own (:func:`_counts`)
+    return frozenset(t for t, counts in written.counts.items() if counts.dropped is not None)
+
+
 def _counts(
     store: Path,
     role: Role,
@@ -507,8 +524,12 @@ def _counts(
     counted: tuple[SourceTier, ...],
     out: Path,
     tallies: Mapping[SourceTier, Any],
+    stated: set[SourceTier],
 ) -> list[Difference]:
-    """Each tier's counts summed again, held to the round's ``baseline.json``."""
+    """Each tier's counts summed again, held to the round's ``baseline.json``.
+
+    ``stated``: the tiers whose every trial record states its dropped sessions.
+    """
     path = out / BASELINE_RECORD
     try:
         written = BaselineRecord.model_validate_json(path.read_bytes())
@@ -520,7 +541,7 @@ def _counts(
     for tier in counted:
         again = tallies[tier].counts(**_coverage(source, planned, tier, flagged))
         one, two = again.model_dump(mode="json"), written.counts[tier].model_dump(mode="json")
-        if "dropped" not in two:
+        if "dropped" not in two and tier not in stated:
             one.pop("dropped", None)  # a record written before it was stated
         found += [
             Difference("raw", tier, "count", None, name)
