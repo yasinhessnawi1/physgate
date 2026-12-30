@@ -64,7 +64,9 @@ from physgate.evaluation.baseline.runner import (
     CAP,
     PLACE,
     TRIALS,
+    USAGE_LIMIT_AT_THE_CLOCK,
     WORK,
+    AtTheClock,
     BaselineError,
     Ledger,
     Planned,
@@ -280,10 +282,12 @@ def _rederive_raw(
     prices: DatedSheet,
     score: Scorer,
     lines: Sequence[Mapping[str, Any]] = (),
+    at_the_clock: AtTheClock | None = None,
 ) -> tuple[tuple[Mapping[str, Any], Line, int] | None, list[str]]:
     """The record the round's rule gives of ``trial`` from its kept sessions, and any oddity.
 
-    ``lines`` are the entry's ledger lines. A session the ledger names ``killed`` left no record
+    ``lines`` are the entry's ledger lines, and ``at_the_clock`` the round's recorded rule for a
+    session its clock stopped. A session the ledger names ``killed`` left no record
     and is passed over; one it names ``stopped`` is never read, but where the stop was of its
     move alone and a resume settled it. Every other kept session is read
     as the round read it, and the step its rule gives is held to the line the ledger closed it
@@ -324,7 +328,7 @@ def _rederive_raw(
             odd.append("sessions")  # a session after the one recorded
             break
         record = read_record(harness)
-        end, _ = machine_end(record, stream, trial.task)
+        end, _ = machine_end(record, stream, trial.task, at_the_clock=at_the_clock)
         step = next_step(end, spent)
         if said_kind is not None and _STEP_LINES[step] != said_kind:
             odd.append("ledger")
@@ -412,6 +416,7 @@ def audit_raw(
     """
     ledger = Ledger.read(out)
     round_id = str(ledger.lines[0]["round"])
+    at_the_clock = ledger.at_the_clock()
     source, planned = plan(
         store,
         role,
@@ -445,6 +450,7 @@ def audit_raw(
                 prices=prices,
                 score=score,
                 lines=ledger.of(trial.index),
+                at_the_clock=at_the_clock,
             )
         except Exception:  # noqa: BLE001 - its kind alone is kept; the record is not derived
             found.append(Difference("raw", trial.tier, "unrederivable", trial.index))
@@ -466,7 +472,11 @@ def audit_raw(
         for tier in counted
     }
     by_index = {trial.index: trial for trial in planned}
-    stating = _stating(out)
+    baseline = _written(out)
+    stating = _stating(baseline)
+    if baseline is not None and baseline.pins.get(USAGE_LIMIT_AT_THE_CLOCK) != at_the_clock:
+        # The record says another rule for a session its clock stopped than the round ran by.
+        found += [Difference("raw", t, "ledger", None, USAGE_LIMIT_AT_THE_CLOCK) for t in counted]
     for tier in counted:
         found += compare("raw", tier, derived[tier], written[tier], states_dropped=tier in stating)
         on_the_ledger = sum(
@@ -507,12 +517,18 @@ def _one_record_a_pair(store: Path, role: Role, planned: Sequence[Planned], ledg
                 )
 
 
-def _stating(out: Path) -> frozenset[str]:
-    """The tiers whose count in the round's ``baseline.json`` states the dropped sessions."""
+def _written(out: Path) -> BaselineRecord | None:
+    """The round's ``baseline.json``; ``None`` where it does not read (:func:`_counts` says so)."""
     try:
-        written = BaselineRecord.model_validate_json((out / BASELINE_RECORD).read_bytes())
+        return BaselineRecord.model_validate_json((out / BASELINE_RECORD).read_bytes())
     except (OSError, ValueError):
-        return frozenset()  # said as a difference of its own (:func:`_counts`)
+        return None
+
+
+def _stating(written: BaselineRecord | None) -> frozenset[str]:
+    """The tiers whose count in the round's ``baseline.json`` states the dropped sessions."""
+    if written is None:
+        return frozenset()
     return frozenset(t for t, counts in written.counts.items() if counts.dropped is not None)
 
 

@@ -245,6 +245,7 @@ from physgate.orchestrator.session_files import (
 )
 from physgate.orchestrator.usage_limit import (
     UsageLimit,
+    end_at_the_clock,
     held_at,
     resume_after,
     resume_refusal,
@@ -281,6 +282,14 @@ EXIT_WAITING_FOR_A_PERSON = 77
 #: The causes a raw session's end is waited on for, as the harness arm names them.
 USAGE_LIMIT = "usage_limit"
 CREDENTIAL_REFUSED = "credential_refused"
+#: The round's own rule for a session its wall clock stopped, named on the ledger's first line and
+#: in the pin set of its ``baseline.json``: with ``wait``, one the account's usage limit had
+#: blocked by then waits for the reset and is run again. A round that names none reads every such
+#: session as the arm's own end, as every round did before the rule existed.
+USAGE_LIMIT_AT_THE_CLOCK = "usage_limit_at_the_clock"
+AtTheClock = Literal["wait"]
+#: What a round begun now records for it.
+AT_THE_CLOCK_IN_A_NEW_ROUND: AtTheClock | None = "wait"
 #: How a round left off: every trial recorded, waiting for the account's usage limit to reset,
 #: or waiting for a person. The harness round driver's words.
 Status = Literal["done", "waiting_for_limit", "waiting_for_a_person"]
@@ -343,14 +352,22 @@ class RoundWaits(Exception):  # noqa: N818 - a state the round stops in, not a f
 
 
 def machine_end(
-    record: Mapping[str, Any], stream: Path, task: Task
+    record: Mapping[str, Any],
+    stream: Path,
+    task: Task,
+    *,
+    at_the_clock: AtTheClock | None = None,
 ) -> tuple[MachineEnd | None, UsageLimit | None]:
     """How the machine ended a raw session, read from its own record and stream; ``None`` if not.
 
     A session whose records exclude it is no machine end: it is assembled as excluded, whatever
     else its stream says; one whose record says a canary showed never comes this far, since the
     round stops on it first (:func:`_after_session`). Of
-    the rest, a session the arm itself stopped (its cap, its wall clock) is the arm's own end.
+    the rest, a session the arm itself stopped (its cap, its wall clock) is the arm's own end,
+    but one: where the round's rule is to ``wait`` (``at_the_clock``), a session stopped at its
+    wall clock is asked what the harness asks of its own
+    (:func:`.orchestrator.usage_limit.end_at_the_clock`), and is the limit where the account's
+    usage limit had blocked it. Any other end that shows beside the clock leaves it the arm's.
     Every other session is read as the harness arm reads a role session's end
     (:func:`.orchestrator.usage_limit.session_end`, on the stream's bytes): an end the stream
     names as the account's usage limit is the limit, with the limit as the stream gave it, and
@@ -366,7 +383,16 @@ def machine_end(
     except TrialExcludedError:
         return None, None
     if record.get("end") in OWN_ENDS:
-        return None, None
+        if at_the_clock is None or record.get("end") != "wall_clock":
+            return None, None
+        end, limit = end_at_the_clock(
+            read_stream_file(stream),
+            read_captured(stream).result,
+            exit_code=record.get("exit_code"),
+            claude_version=record["pins"].get("claude_version"),
+        )
+        blocked = end.cause == USAGE_LIMIT and limit is not None
+        return ("usage_limit", limit) if blocked else (None, None)
     end, limit = session_end(
         read_stream_file(stream),
         read_captured(stream).result,
@@ -1308,11 +1334,13 @@ def _inputs_sha256(
     cell: RunSet | None = None,
     shakedown: bool = False,
     rerun_of: str | None = None,
+    at_the_clock: AtTheClock | None = None,
 ) -> str:
     """The digest a round's inputs are held to across its starts.
 
-    The cell's run set, the shakedown word and the round re-run are held only where given, so a
-    round given none of them is held to the digest its inputs always had.
+    The cell's run set, the shakedown word, the round re-run and the round's own rule for a
+    session its clock stopped are held only where given, so a round given none of them is held to
+    the digest its inputs always had.
     """
     given: dict[str, Any] = {
         "store": str(store),
@@ -1329,6 +1357,8 @@ def _inputs_sha256(
         given["shakedown"] = True
     if rerun_of is not None:
         given["rerun_of"] = rerun_of
+    if at_the_clock is not None:
+        given[USAGE_LIMIT_AT_THE_CLOCK] = at_the_clock
     return hashlib.sha256(canonical_json(given)).hexdigest()
 
 
@@ -1429,6 +1459,18 @@ class Ledger:
             # A once more's record says a second stop as soon as its line is written, not
             # only once a refusal leaves the round: a kill between the two leaves it current.
             _write_second_stops(self.path.parent)
+
+    def at_the_clock(self) -> AtTheClock | None:
+        """The round's rule for a session its wall clock stopped, as it began; ``None`` for none.
+
+        Raises:
+            BaselineError: the first line names a rule not known here (``ledger_unread``).
+        """
+        named = self.lines[0].get(USAGE_LIMIT_AT_THE_CLOCK)
+        if named is None or named == "wait":
+            return named
+        msg = "the round's ledger names a rule for a session its clock stopped that is not known"
+        raise BaselineError(msg, refused_because="ledger_unread")
 
     def of(self, index: int) -> list[dict[str, Any]]:
         """The entry's lines, in order."""
@@ -1670,7 +1712,9 @@ def run_baseline(
     for a score; whoever gathers the cell's records takes this round's in its place.
 
     **The round waits, and spends nothing for it.** A session the account's usage limit ended
-    stops the round as waiting for the reset (:class:`RoundWaits`, ``waiting_for_limit``); one
+    stops the round as waiting for the reset (:class:`RoundWaits`, ``waiting_for_limit``), and
+    so does one the limit had blocked when the arm's wall clock stopped it, in a round whose first
+    line says so (:data:`USAGE_LIMIT_AT_THE_CLOCK`; every round begun now); one
     whose credential was refused stops it as waiting for a person (``waiting_for_a_person``).
     Each is kept where a finished trial lies, named in the ledger with its spend, and is no
     trial: it has no trial record, is never scored, and spends neither the entry's one more go
@@ -1704,6 +1748,10 @@ def run_baseline(
             whether a session of the entry had started.
         RoundWaits: the round waits for the usage limit's reset or for a person.
     """
+    at_the_clock = AT_THE_CLOCK_IN_A_NEW_ROUND
+    if resume:
+        ledger = Ledger.read(out, mend=True)
+        at_the_clock = ledger.at_the_clock()
     given = _inputs_sha256(
         store,
         role,
@@ -1715,9 +1763,9 @@ def run_baseline(
         cell=cell,
         shakedown=shakedown,
         rerun_of=None if rerun_of is None else str(rerun_of),
+        at_the_clock=at_the_clock,
     )
     if resume:
-        ledger = Ledger.read(out, mend=True)
         header = ledger.lines[0]
         if header.get("inputs_sha256") != given:
             msg = "the round is started again on other inputs than it began with"
@@ -1833,6 +1881,8 @@ def run_baseline(
                 # The run set itself, so a later round of one of its entries can name this one.
                 "runs": runs.model_dump(mode="json"),
             }
+            if at_the_clock is not None:
+                first[USAGE_LIMIT_AT_THE_CLOCK] = at_the_clock
             if link is not None:
                 first["rerun_of"] = link
             ledger.add(first)
@@ -1955,8 +2005,13 @@ def run_baseline(
         if isinstance(ended, RoundWaits):
             _write_whole(out / ROUND_RECORD, canonical_json(ended.printed()))
             raise ended
-    pins = held.pins
-    assert pins is not None  # the run set holds at least one trial
+    assert held.pins is not None  # the run set holds at least one trial
+    # The round's own rule beside what its sessions ran under: two rounds that differ in it
+    # count a session differently, so they are bound to two pin sets.
+    pins = {
+        **held.pins,
+        **({} if at_the_clock is None else {USAGE_LIMIT_AT_THE_CLOCK: at_the_clock}),
+    }
     tallies = _tallies(ledger, planned, counted, out, protected_root)
     external_set = source if isinstance(source, ExternalSetRecord) else None
     # The record the plan held each flagged digest to one held-out task with.
@@ -5870,7 +5925,7 @@ def _after_session(
         _name_the_canary(trial, held, session)
         shown = _mark_what_showed(trial, held, session, record, harness)
         raise _moved_under_its_canary(trial, held, session, trial_dir, working, shown)
-    end, limit = machine_end(record, stream, task)
+    end, limit = machine_end(record, stream, task, at_the_clock=ledger.at_the_clock())
     step = next_step(end, ledger.once_more_spent(index))
     spent = {"index": index, "session": session, "tokens": int(record.get("tokens", 0))}
     # From here on the session's record was read and says no canary showed and no halt: each
@@ -6009,7 +6064,7 @@ def _finish_recorded(trial: Planned, held: _Round, session: int) -> Ended:
     kept = held.kept(trial, session)
     record = read_record(kept / HARNESS)
     stream = kept / PLACE / "session" / "stdout.jsonl"
-    end, _ = machine_end(record, stream, trial.task)
+    end, _ = machine_end(record, stream, trial.task, at_the_clock=held.ledger.at_the_clock())
     scored = _scored(trial, held, record, kept / HARNESS)
     line = trial_line(
         trial,
