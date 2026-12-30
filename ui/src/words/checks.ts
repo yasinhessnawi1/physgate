@@ -17,6 +17,12 @@ export interface CheckWords {
   readonly icon: IconName;
 }
 
+/**
+ * What is said of a part whose accepted try's call passed and names it nowhere. It is never
+ * called a pass: the gate passes all parts together and says nothing of one alone.
+ */
+export const TOGETHER_WORDS = "checked together with others, nothing found on it";
+
 export const CHECK_WORDS: Readonly<Record<CheckName, CheckWords>> = {
   units: {
     name: "Units check",

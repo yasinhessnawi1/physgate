@@ -202,6 +202,93 @@ def test_the_listing_names_each_file_its_state_and_the_promotion_that_wrote_it(
     ]
 
 
+#: A file the fixture's log names once, on a line written before digests were recorded.
+ELECTRICAL = "knowledge/electrical/standards.md"
+
+
+def _approved(world: dict[str, Any], *digests: str | None, promoted: str) -> None:
+    """Append one approval of the electrical standards per digest, all with the one time."""
+    with (world["lib"] / PROMOTIONS_NAME).open("a") as log:
+        for number, digest in enumerate(digests):
+            line = {
+                "candidate_id": f"later-{number}",
+                "kind": "standards",
+                "domain": "electrical",
+                "episode_id": "episode-9",
+                "destination": ELECTRICAL,
+                "promoted_by": "a person",
+                "promoted": promoted,
+            }
+            log.write(json.dumps(line if digest is None else {**line, "sha256": digest}) + "\n")
+
+
+def _electrical(world: dict[str, Any]) -> tuple[str, int | None]:
+    """The state both routes give the electrical standards, and which line wrote its bytes."""
+    answers = _ask_all(world, [LISTING, _file("standards", "electrical")])
+    (listed, listing), (opened, one) = answers.values()
+    assert (listed, opened) == (200, 200), answers
+    row = _row(listing, "standards", "electrical")
+    assert row["state"] == one["state"], "the list and the file's own page disagree"
+    assert (row["promotion"] is None) == (one["wrote"] is None)
+    return one["state"], one["wrote"]
+
+
+#: Digests of bytes the electrical standards do not hold.
+OLDER, OTHER = "a" * 64, "b" * 64
+
+
+def test_the_newest_approval_decides_whether_a_changed_file_can_be_checked(
+    world: dict[str, Any],
+) -> None:
+    """The one old line without a digest no longer keeps a changed file quiet."""
+    now = hashlib.sha256((world["lib"] / "electrical/standards.md").read_bytes()).hexdigest()
+    later = "2026-11-02T09:00:00Z"
+    assert _electrical(world) == ("no-digest", None), "its only line has no digest"
+    _approved(world, OTHER, promoted=later)
+    assert _electrical(world) == ("differs", None), (
+        "its newest line has one the file does not match"
+    )
+    _approved(world, None, promoted=later)
+    assert _electrical(world) == ("no-digest", None), "its newest line has none again"
+    _approved(world, now, promoted=later)
+    assert _electrical(world) == ("matches", 3), "approved again as it stands"
+    _approved(world, OTHER, None, promoted=later)
+    assert _electrical(world) == ("matches", 3), "a file that matches any approval still matches"
+
+
+@pytest.mark.parametrize("promoted", ["2026-11-02T09:00:00Z", "2026-01-01T00:00:00Z", ""])
+def test_the_newest_approval_is_the_last_line_of_the_log_whatever_its_time_says(
+    world: dict[str, Any], promoted: str
+) -> None:
+    """Three lines of one time, a time before every other line's, and none: the order decides."""
+    _approved(world, OLDER, None, OTHER, promoted=promoted)
+    assert _electrical(world) == ("differs", None)
+    _approved(world, None, promoted=promoted)
+    assert _electrical(world) == ("no-digest", None)
+
+
+def test_another_file_s_newer_approval_decides_nothing_for_this_one(world: dict[str, Any]) -> None:
+    _approved(world, OTHER, promoted="2026-11-02T09:00:00Z")
+    with (world["lib"] / PROMOTIONS_NAME).open("a") as log:
+        log.write(json.dumps({"kind": "skill", "destination": "knowledge/control/skill.md"}) + "\n")
+    status, listing = _ask_all(world, [LISTING])[LISTING]
+    assert status == 200
+    assert _row(listing, "standards", "electrical")["state"] == "differs"
+    assert _row(listing, "skill", "control")["state"] == "no-digest"
+    assert _row(listing, "standards", "cross")["state"] == "never-promoted", "no line names it"
+
+
+def test_a_log_with_a_line_that_cannot_be_read_gives_no_file_a_state(world: dict[str, Any]) -> None:
+    """The line might be any file's newest approval, so none is called approved or changed."""
+    _approved(world, OTHER, promoted="2026-11-02T09:00:00Z")
+    with (world["lib"] / PROMOTIONS_NAME).open("a") as log:
+        log.write('{"destination": "knowledge/electrical/stand\n')
+    for status, answer in _ask_all(world, [LISTING, _file("standards", "electrical")]).values():
+        assert status == 422
+        assert "a line this version cannot read" in json.dumps(answer)
+        assert "state" not in answer and "documents" not in answer
+
+
 def test_one_file_is_served_with_its_text_and_every_line_naming_it_in_log_order(
     world: dict[str, Any],
 ) -> None:

@@ -31,7 +31,7 @@ from physgate.orchestrator.events import (
     WriteDone,
     read_events,
 )
-from physgate.orchestrator.gate_events import recorded_gate_checks
+from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks
 from physgate.orchestrator.replay import replay
 from physgate.state.schema import validate_node
 from physgate.state.store import Store
@@ -264,6 +264,66 @@ def test_a_node_s_history_is_the_store_s_and_names_its_writer(
             assert entry["node"] == _node(store.payload_at(entry["revision"]))
             want = "decomposition" if entry["revision"] <= baseline else wrote[entry["revision"]]
             assert entry["written_by"] == want
+
+
+@pytest.mark.parametrize("run", RUNS)
+def test_the_graph_names_the_call_that_judged_each_node_at_every_revision(
+    world: dict[str, Path], live: Live, run: str
+) -> None:
+    events = read_events(world["root"] / run / "events.jsonl")
+    head = _json(live, run, "graph")["head_revision"]
+    for revision in range(0, head + 1):
+        served = _json(live, run, f"graph/at/{revision}")
+        design = {node_id: entry["revision"] for node_id, entry in served["nodes"].items()}
+        assert served["judged"] == {
+            node_id: gate.model_dump(mode="json")
+            for node_id, gate in node_gates(events, design, revision).items()
+        }
+    assert _json(live, run, "graph")["judged"] == served["judged"]
+
+
+def test_the_real_gate_s_failures_on_the_merged_design_stay_on_their_parts(live: Live) -> None:
+    """Under observe the failing attempt is merged: a part no record names is left as it was."""
+    judged = _json(live, "drive-observe", "graph")["judged"]
+    checks = [
+        json.loads(line)["event"]
+        for line in _get(live, "drive-observe", "gate-checks")[1].splitlines()
+    ]
+    failed = {c["node"] for c in checks if c["outcome"] == "fail"}
+    assert failed == {"electrical.drive", "electrical.driver"}
+    assert failed <= set(judged) and all(gate["named"] for gate in judged.values())
+    for node_id in failed:
+        shown = [c for c in checks if c["node"] == node_id and c["seq"] == judged[node_id]["seq"]]
+        assert "fail" in {c["outcome"] for c in shown}
+    assert _json(live, "drive-off", "graph")["judged"] == {}, "no gate ran"
+
+
+@pytest.mark.parametrize("log", ["torn", "missing"])
+def test_the_graph_is_served_and_names_no_call_where_the_log_cannot_be_read(
+    world: dict[str, Path], tmp_path: Path, log: str
+) -> None:
+    root = tmp_path / "runs"
+    shutil.copytree(world["root"] / "drive-observe", root / "drive-observe", symlinks=True)
+    path = root / "drive-observe" / "events.jsonl"
+    if log == "torn":
+        path.write_text("{}\n" + path.read_text())
+    else:
+        path.unlink()
+    with serving(context_over(root, ui_root=world["ui"])) as server:
+        served = _json(server, "drive-observe", "graph")
+    assert served["nodes"] and served["judged"] == {}
+
+
+def test_the_graph_is_served_where_the_system_refuses_to_read_the_log(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(_: Path) -> list[object]:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("physgate.ui.readers.read_events", refused)
+    for route in ("graph", "graph/at/1"):
+        served = _json(live, "drive-observe", route)
+        assert served["nodes"] and served["judged"] == {}
 
 
 def test_a_revision_the_journal_lacks_or_a_backwards_diff_is_not_found(live: Live) -> None:

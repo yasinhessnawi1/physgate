@@ -51,6 +51,21 @@ describe("the graph's nodes", () => {
     expect(buttons.map((b) => b.querySelector(".pg-node-id")?.textContent)).toEqual(order);
   });
 
+  it("each carry what the gate says of them in words, plain and with no badge", () => {
+    const words = "checked together with others, nothing found on it";
+    const nodes = NODES.map((n) => (n.id === "b.x" ? { ...n, note: words } : n));
+    const host = document.createElement("div");
+    document.body.append(host);
+    act(() => {
+      createRoot(host).render(<GraphCanvas nodes={nodes} edges={EDGES} />);
+    });
+    const said = [...host.querySelectorAll("button.pg-node")].filter((b) =>
+      b.textContent.includes(words),
+    );
+    expect(said.map((b) => b.querySelector(".pg-node-id")?.textContent)).toEqual(["b.x"]);
+    expect(host.querySelector('[class*="pg-verdict"]')).toBeNull();
+  });
+
   it("each name their domain in words, and the selected one says it is pressed", () => {
     const host = render("b.x");
     expect(host.querySelectorAll(".pg-domain.pg-domain-electrical")).toHaveLength(4);

@@ -9,7 +9,7 @@
 import type { ReactNode } from "react";
 
 import type { Result } from "../../api/client";
-import type { NodeHistory, NodeRecord, SeriesRef, Writer } from "../../api/graph";
+import type { NodeGate, NodeHistory, NodeRecord, SeriesRef, Writer } from "../../api/graph";
 import type { RunConfig } from "../../api/records";
 import type { GateCheck } from "../../api/run";
 import { DomainChip } from "../../design/components/data/DomainChip";
@@ -24,12 +24,13 @@ import { ErrorState, LoadingState } from "../../design/components/status/States"
 import { GateOutcome } from "../../design/components/verdict/GateMode";
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
 import { type Actor, agentOf, writerActor } from "../../words/actors";
+import { TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { termForNode, termForQuantity } from "../../words/terms";
 import { ActorTag } from "../common/ActorTag";
 import { CheckName, checkId } from "../common/checks";
 import { type EdgeEnd, edgesOf } from "./edges";
-import { latestChecksOf, nodeVerdicts } from "./verdicts";
+import { checksOf, nodeVerdicts, TOGETHER } from "./verdicts";
 
 /** The attempt that wrote the node's current revision, or ``null`` (decomposition, unread). */
 export function currentAttempt(
@@ -55,6 +56,10 @@ export function TechnicalFold({ children }: { readonly children: ReactNode }) {
       {children}
     </details>
   );
+}
+
+function sentenceCase(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Who wrote a revision of a node, from the journal's writer and the run's roles. */
@@ -97,6 +102,7 @@ export function NodeInspector({
   node,
   nodes,
   checks,
+  judged: judgedBy,
   config,
   history,
   historyRoute,
@@ -111,6 +117,8 @@ export function NodeInspector({
   readonly node: NodeRecord;
   readonly nodes: readonly NodeRecord[];
   readonly checks: readonly GateCheck[];
+  /** The gate call that judged each node as the graph shown holds it, where it is known. */
+  readonly judged?: ReadonlyMap<string, NodeGate>;
   readonly config: RunConfig;
   readonly history: Result<NodeHistory> | null;
   readonly historyRoute: string | null;
@@ -128,8 +136,9 @@ export function NodeInspector({
   readonly itemHref?: (itemId: string) => string;
 }) {
   const edges = edgesOf(node.id, nodes);
-  const found = config.gateMode === "off" ? undefined : nodeVerdicts(checks).get(node.id);
-  const latest = latestChecksOf(node.id, checks);
+  const found = config.gateMode === "off" ? undefined : nodeVerdicts(checks, judgedBy).get(node.id);
+  const own = checksOf(node.id, checks, judgedBy);
+  const latest = own === TOGETHER ? [] : own;
   const judged = latest.filter((c) => c.outcome !== "unchecked");
   const unchecked = latest.filter((c) => c.outcome === "unchecked");
   const writer = currentAttempt(history, node);
@@ -144,7 +153,7 @@ export function NodeInspector({
           <DomainChip domain={node.domain} />
           {nodeTerm !== null && <Term term={nodeTerm}>{GLOSSARY[nodeTerm].term}</Term>}
           {node.kind === "interface" && <Term term="interface">Agreed values</Term>}
-          {found !== undefined && found.verdict !== "unchecked" && (
+          {found !== undefined && found !== TOGETHER && found.verdict !== "unchecked" && (
             <span className="pg-node-verdict">
               <GateOutcome mode={config.gateMode} outcome={found.verdict} />
               {found.partUnchecked && <span className="pg-node-part">· part unchecked</span>}
@@ -228,6 +237,8 @@ export function NodeInspector({
         <InspectorSection label="Physics gate checks">
           {config.gateMode === "off" ? (
             <p className="pg-muted">The physics gate was off in this run.</p>
+          ) : own === TOGETHER ? (
+            <p data-gate-note="together">{sentenceCase(TOGETHER_WORDS)}.</p>
           ) : latest.length === 0 ? (
             <p className="pg-muted">The physics gate does not check these values yet.</p>
           ) : (

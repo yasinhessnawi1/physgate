@@ -49,6 +49,9 @@ describe("the graph layout", () => {
     // A verdict over part of the node says so under its badge, which is one more line to guess.
     const judged = { ...long, verdict: "pass" as const };
     expect(guessHeight({ ...judged, partUnchecked: true })).toBeGreaterThan(guessHeight(judged));
+    // So does what the gate says in words where it gives the node no verdict.
+    const noted = { ...long, note: "checked together with others, nothing found on it" };
+    expect(guessHeight(noted)).toBeGreaterThan(guessHeight(long));
   });
 
   it("lays out with the heights the browser measured, keeping the cards apart", () => {

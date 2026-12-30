@@ -13,9 +13,10 @@ import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
 import { type GateMode, GateOutcome } from "../../design/components/verdict/GateMode";
+import { TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel } from "../../words/humanise";
 import { type EdgeEnd, edgesOf } from "./edges";
-import type { NodeVerdict } from "./verdicts";
+import { type NodeStanding, TOGETHER } from "./verdicts";
 
 /** A node's kind in words: a part, or values two design areas agree on; any other as written. */
 export const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -33,16 +34,19 @@ export const GATE_NOTES = {
   unchecked: "The physics gate does not check these values yet.",
 } as const;
 
-/** Whether the gate judged any of ``nodes``: a pass, a warn or a fail, not only unchecked. */
+/**
+ * Whether the gate says anything of any of ``nodes``: a pass, a warn or a fail, not only
+ * unchecked, or that it checked one together with others.
+ */
 export function anyJudged(
   nodes: readonly NodeRecord[],
-  verdicts: ReadonlyMap<string, NodeVerdict>,
+  verdicts: ReadonlyMap<string, NodeStanding>,
   gateMode: GateMode,
 ): boolean {
   if (gateMode === "off") return false;
   return nodes.some((n) => {
     const v = verdicts.get(n.id);
-    return v !== undefined && v.verdict !== "unchecked";
+    return v !== undefined && (v === TOGETHER || v.verdict !== "unchecked");
   });
 }
 
@@ -68,7 +72,7 @@ export function NodesTable({
   readonly nodes: readonly NodeRecord[];
   /** The whole graph at this revision, which every edge is resolved against, filtered or not. */
   readonly all: readonly NodeRecord[];
-  readonly verdicts: ReadonlyMap<string, NodeVerdict>;
+  readonly verdicts: ReadonlyMap<string, NodeStanding>;
   readonly gateMode: GateMode;
   readonly source: Source;
   readonly hrefFor: (id: string) => string;
@@ -120,9 +124,11 @@ export function NodesTable({
                     <DomainChip domain={node.domain} />
                   </td>
                   {judged && (
-                    <td>
+                    <td className={found === TOGETHER ? "pg-wrap" : undefined}>
                       {found === undefined ? (
                         <span className="pg-muted">not checked</span>
+                      ) : found === TOGETHER ? (
+                        <span className="pg-node-part">{TOGETHER_WORDS}</span>
                       ) : (
                         <span className="pg-node-verdict">
                           <GateOutcome mode={gateMode} outcome={found.verdict} />
