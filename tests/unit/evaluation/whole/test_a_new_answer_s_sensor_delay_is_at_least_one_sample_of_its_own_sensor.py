@@ -227,14 +227,24 @@ def test_a_delay_no_float_holds_does_not_crash_the_interface_s_check() -> None:
     assert not _interface_takes(5e-324, 100)
 
 
-def test_a_number_as_long_as_an_answer_can_hold_is_decided_exactly_and_soon() -> None:
+def test_numbers_as_long_as_an_answer_may_write_them_are_decided_exactly() -> None:
+    # Forty significant digits each, the most a number of an answer may have.
+    nines, zeros = "9" * 28, "0" * 28
+    assert _reading(_written(f"0.00999999999999{zeros}", f"100.{'0' * 37}")) == 4
+    assert _reading(_written(f"0.00999999999999{zeros[1:]}1", f"100.{'0' * 37}")) == 4
+    assert _reading(_written(f"0.00999999999998{nines}", f"100.{'0' * 37}")) == NAME
+    assert _reading(_written("0.01", f"99.9999999998{nines}")) == NAME
+
+
+def test_a_number_as_long_as_a_file_can_hold_is_refused_or_decided_soon() -> None:
     nines, zeros = "9" * 25_000, "0" * 25_000
     begun = time.process_time()
-    assert _reading(_written(f"0.00999999999999{zeros}", f"100.{zeros}")) == 4
-    assert _reading(_written(f"0.00999999999999{zeros}1", f"100.{zeros}")) == 4
-    assert _reading(_written(f"0.00999999999998{nines}", f"100.{zeros}")) == NAME
-    assert _reading(_written("0.01", f"99.9999999998{nines}")) == NAME
+    assert _reading(_written(f"0.00999999999999{zeros}", f"100.{zeros}")) == "number_too_long"
+    assert _reading(_written(f"0.00999999999998{nines}", "100")) == "number_too_long"
     assert _reading(_written(f"0.{zeros}1", "100")) == NAME
+    # The rule itself, on numbers no answer may write.
+    assert not below_one_sample(Decimal(f"0.00999999999999{zeros}1"), Decimal(f"100.{zeros}"))
+    assert below_one_sample(Decimal(f"0.00999999999998{nines}"), Decimal(f"100.{zeros}"))
     assert time.process_time() - begun < 10
 
 

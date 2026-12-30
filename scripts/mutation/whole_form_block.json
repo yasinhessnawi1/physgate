@@ -706,8 +706,8 @@
   {
     "name": "a_key_written_twice_read_as_the_last",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "    _refuse_a_key_written_twice(text, where)\n    document = _document(text)",
-    "new": "    document = _document(text)",
+    "old": "    _refuse_a_key_written_twice(text, where)\n    if ANSWER_VERSION in versions:",
+    "new": "    if ANSWER_VERSION in versions:",
     "tests": [
       "tests/unit/evaluation/whole/test_the_answer_s_form_is_written_by_code_from_the_schema_and_a_golden_file_holds_it.py",
       "tests/unit/evaluation/whole/test_every_field_and_bound_of_an_answer_is_told_to_a_designer_or_listed_as_not_told.py",

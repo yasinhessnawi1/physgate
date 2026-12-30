@@ -16,7 +16,7 @@ on the frozen plant, with an assertion that needs no tolerance:
   of the margins;
 - the update rate and the period are two statements: the loop is analysed at the period alone;
 - the one rule the block states and the scorer does not refuse (more significant digits than it
-  asks for) is read as a valid record, and a coefficient named as a state is valid;
+  asks for, up to its limit) is read as a valid record, and a coefficient named as a state is valid;
 - a sign written ``true``, two states marked as holding the applied command and a key written
   twice are each a failed record whose reason names the rule broken.
 """

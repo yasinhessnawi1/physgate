@@ -47,12 +47,13 @@ law with a term out of scope in the primary controller; and a headline row that 
 law out of scope or with other lines or coefficients, corners that disagree, so a law that is
 unstable at one corner and not another can end there).
 
-**The version of the form.** Two rules on a whole answer fail it as a named ``refusal``: a sensor
+**The version of the form.** Three rules on a whole answer fail it as a named ``refusal``: a sensor
 delay below one sample of the answer's own sensor by more than one part in 10^12
-(``sensor_delay_below_one_sample``), and an answer written in an earlier version of the form
-(``earlier_answer_form``). A scenario reads the present version alone, because the rule on the
-delay is that version's and an answer states its own version: were an earlier one taken, writing
-the older number would be a way round the rule. A recorded answer of an earlier version is scored
+(``sensor_delay_below_one_sample``), a number written with more than 40 significant digits
+(``number_too_long``), and an answer written in an earlier version of the form
+(``earlier_answer_form``). A scenario reads the present version alone, because the first two rules
+are that version's and an answer states its own version: were an earlier one taken, writing
+the older number would be a way round them. A recorded answer of an earlier version is scored
 again as it always was only where the caller says so (``earlier_forms``), never because the answer
 does.
 

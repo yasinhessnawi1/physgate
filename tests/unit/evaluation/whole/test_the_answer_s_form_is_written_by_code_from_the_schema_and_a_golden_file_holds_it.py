@@ -125,6 +125,7 @@ _TOLD_CONSTANTS = [
     (answer_module, "MAX_ANSWER_BYTES", 70_001, "70001"),
     (answer_module, "MAX_DELAY_SAMPLES", 77, "77 periods"),
     (answer_module, "LAW_MAGNITUDE", 3e6, "3000000"),
+    (answer_module, "MAX_SIGNIFICANT_DIGITS", 37, "more than 37 significant digits"),
     (answer_module, "SENSOR_DELAY_SLACK_DIGITS", 9, "one part in 10^9"),
     (law_module, "MAX_MEMORY", 9, "at most 9 states"),
     (law_module, "MAX_LINES", 33, "1 to 33 lines"),
