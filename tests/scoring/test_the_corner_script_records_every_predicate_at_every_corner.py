@@ -50,7 +50,7 @@ def _report(plant: bytes) -> dict[str, Any]:
 def test_the_report_names_the_plant_the_answer_and_the_outcome() -> None:
     plant = _plant({"com_height": (0.010, 0.030)})
     report = _report(plant)
-    assert report["measure_version"] == "1.1.0"
+    assert report["measure_version"] == "1.2.0"
     assert set(report) == {
         "measure_version",
         "plant",

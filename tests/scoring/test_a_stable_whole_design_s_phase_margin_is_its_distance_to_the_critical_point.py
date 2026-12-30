@@ -195,15 +195,15 @@ def test_each_record_names_the_measure_and_an_older_one_is_not_compared_in_silen
 ) -> None:
     module = _scenario_module()
     now = _judged(tmp_path, _rising(**THREE), 30.0)
-    assert now["measure_version"] == module.MEASURE_VERSION == "1.1.0"
+    assert now["measure_version"] == module.MEASURE_VERSION == "1.2.0"
     before = {k: v for k, v in now.items() if k != "measure_version"}
-    assert module.measure_version(now) == "1.1.0"
+    assert module.measure_version(now) == "1.2.0"
     assert module.measure_version(before) == "1.0.0"
     assert module.measures_differ(now, now) is None
     assert module.measures_differ(before, before) is None
     for pair in ((now, before), (before, now)):
         said = module.measures_differ(*pair)
-        assert said is not None and "1.0.0" in said and "1.1.0" in said
+        assert said is not None and "1.0.0" in said and "1.2.0" in said
 
 
 def test_a_record_of_a_refused_answer_names_the_measure_too(tmp_path: Path) -> None:
@@ -213,4 +213,4 @@ def test_a_record_of_a_refused_answer_names_the_measure_too(tmp_path: Path) -> N
     scenario = _scenario_module().WholeDesignScenario(
         _task([STATIC_SPECS[0], COMPUTED_SPECS[1]]), _plant(), root=root, draft=True
     )
-    assert scenario.record(root / "answer.json")["measure_version"] == "1.1.0"
+    assert scenario.record(root / "answer.json")["measure_version"] == "1.2.0"
