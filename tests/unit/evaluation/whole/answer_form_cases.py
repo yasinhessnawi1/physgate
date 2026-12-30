@@ -251,7 +251,7 @@ def cases() -> dict[str, list[Case]]:
             _refused("no sensor delay", _put(("controller", "sensor_delay", "value"), 0)),
             _refused(
                 "a delay just below one sample",
-                _put(("controller", "sensor_delay", "value"), 0.00833333333333),
+                _put(("controller", "sensor_delay", "value"), 0.0083333333333),
             ),
             _refused(
                 "a sensor slower than the delay",

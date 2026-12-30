@@ -11,10 +11,10 @@
     "data": []
   },
   {
-    "name": "a_delay_exactly_at_the_floor_is_refused",
+    "name": "a_delay_exactly_at_the_bound_is_refused",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "exact[0] * exact[1] < 1",
-    "new": "exact[0] * exact[1] <= 1",
+    "old": "return samples_spanned(delay, rate) < 1 - Fraction(1, 10**SENSOR_DELAY_SLACK_DIGITS)",
+    "new": "return samples_spanned(delay, rate) <= 1 - Fraction(1, 10**SENSOR_DELAY_SLACK_DIGITS)",
     "tests": [
       "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
       "tests/unit/evaluation/whole/answer_form_cases.py"
@@ -24,8 +24,74 @@
   {
     "name": "the_floor_is_decided_on_rounded_floats",
     "file": "src/physgate/evaluation/whole/answer.py",
-    "old": "return exact[0] * exact[1] < 1",
-    "new": "return float(delay) * float(rate) < 1",
+    "old": "return samples_spanned(delay, rate) < 1 - Fraction(1, 10**SENSOR_DELAY_SLACK_DIGITS)",
+    "new": "return float(delay) * float(rate) < 1 - 10**-SENSOR_DELAY_SLACK_DIGITS",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_printed_quotient_just_below_the_floor_is_refused",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "return samples_spanned(delay, rate) < 1 - Fraction(1, 10**SENSOR_DELAY_SLACK_DIGITS)",
+    "new": "return samples_spanned(delay, rate) < 1",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "ten_times_the_slack_passes",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "SENSOR_DELAY_SLACK_DIGITS = 12\n",
+    "new": "SENSOR_DELAY_SLACK_DIGITS = 11\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "a_tenth_of_the_slack_passes",
+    "file": "src/physgate/evaluation/whole/answer.py",
+    "old": "SENSOR_DELAY_SLACK_DIGITS = 12\n",
+    "new": "SENSOR_DELAY_SLACK_DIGITS = 13\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_interface_s_floor_is_decided_on_rounded_floats",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "                if value < held[\"value\"] and below_one_sample(value, rate):\n",
+    "new": "                if value < held[\"value\"] * (1 - FLOOR_SLACK):\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "the_interface_s_floor_has_no_slack",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "                if value < held[\"value\"] and below_one_sample(value, rate):\n",
+    "new": "                if value < held[\"value\"] and samples_spanned(value, rate) < 1:\n",
+    "tests": [
+      "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
+      "tests/unit/evaluation/whole/answer_form_cases.py"
+    ],
+    "data": []
+  },
+  {
+    "name": "an_infinite_delay_is_asked_for_its_exact_value",
+    "file": "src/physgate/evaluation/whole/export.py",
+    "old": "                if value < held[\"value\"] and below_one_sample(value, rate):\n",
+    "new": "                if below_one_sample(value, rate):\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_new_answer_s_sensor_delay_is_at_least_one_sample_of_its_own_sensor.py",
       "tests/unit/evaluation/whole/answer_form_cases.py"
@@ -101,7 +167,7 @@
   {
     "name": "one_sample_is_exported_as_the_nearest_float",
     "file": "src/physgate/evaluation/whole/export.py",
-    "old": "    while below_one_sample(value, rate):\n",
+    "old": "    while samples_spanned(value, rate) < 1:\n",
     "new": "    while False:\n",
     "tests": [
       "tests/unit/evaluation/whole/test_a_recorded_design_s_law_is_exported_when_it_reproduces_its_own_vectors.py"

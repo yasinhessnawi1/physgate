@@ -1,8 +1,9 @@
 """An answer in the present form states a sensor delay of at least one sample of its own sensor.
 
 The rule is read in the answer itself, so it holds whichever arm wrote it and whatever structure
-its controller is. It is decided on the two numbers as they are written: a delay exactly at
-1 / the output data rate passes, and one a float cannot tell from it does not. A refusal has a
+its controller is. It is decided on the two numbers as they are written, and a delay within one
+part in 10^12 of 1 / the output data rate passes, so the quotient a program prints does: the bound
+itself passes, and a number below it that no float can tell from it does not. A refusal has a
 name of its own. An answer written in an earlier version was never told the rule and is read as it
 was; where a new round is scored such an answer is refused by name, since the version is the
 writer's own word and an older number would otherwise be a way round the rule.
@@ -12,6 +13,8 @@ from __future__ import annotations
 
 import copy
 import json
+import math
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -20,6 +23,8 @@ from answer_form_cases import example
 
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.whole import answer as answer_module
+from physgate.evaluation.whole import export as export_module
+from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole.answer import (
     AnswerRefused,
     OutsideScope,
@@ -99,11 +104,20 @@ def _reading(raw: bytes, *, earlier_forms: bool = True) -> int | str:
         ("0.0100", "100.0"),
         ("0.0048828125", "204.8"),
         ("0.008333333333333334", "120"),
+        ("0.008333333333333333", "120"),
+        ("0.0099999999999999999999999", "100"),
+        ("0.01", "99.9999999999999999999999"),
+        # Their product is 1 - 10^-12 exactly: the bound itself.
+        ("0.00999999999999", "100"),
+        ("0.01", "99.9999999999"),
+        ("0.499999999999500", "2"),
         ("0.5", "2"),
         ("0.02", "208"),
     ],
 )
-def test_a_delay_at_one_sample_or_above_it_is_read(delay: str, rate: str) -> None:
+def test_a_delay_at_one_sample_or_within_one_part_in_10_to_the_12_of_it_is_read(
+    delay: str, rate: str
+) -> None:
     assert _reading(_written(delay, rate)) == 4
 
 
@@ -112,11 +126,11 @@ def test_a_delay_at_one_sample_or_above_it_is_read(delay: str, rate: str) -> Non
     [
         ("0", "120"),
         ("0.0048", "208"),
-        ("0.00999999999999", "100"),
-        # Each of these is at the floor as a float, and below it as written.
-        ("0.0099999999999999999999999", "100"),
-        ("0.01", "99.9999999999999999999999"),
-        ("0.008333333333333333", "120"),
+        ("0.00999999999998", "100"),
+        ("0.00999999999998999", "100"),
+        # Each of these is at the bound as a float, and below it as written.
+        ("0.00999999999998999999999999999999", "100"),
+        ("0.01", "99.99999999989999999999999999999"),
         # Zero as a float, and far too small to write out.
         ("1e-400", "120"),
         ("1e-999999999", "120"),
@@ -131,11 +145,97 @@ def test_a_delay_below_one_sample_is_refused_by_its_own_name(delay: str, rate: s
     assert isinstance(refusal.value, TaskFormatError)
 
 
-def test_the_floats_of_a_delay_just_below_the_floor_would_have_passed_it() -> None:
-    assert 0.008333333333333333 * 120 == 1.0 and not 0.008333333333333333 < 1 / 120
-    assert below_one_sample(0.008333333333333333, 120)
-    assert below_one_sample(Decimal("0.0099999999999999999999999"), 100)
-    assert not below_one_sample(0.01, 100)
+def test_the_floats_of_a_delay_just_below_the_bound_would_have_passed_it() -> None:
+    bound, below = Decimal("0.00999999999999"), Decimal("0.00999999999998999999999999999999")
+    assert float(below) == float(bound)
+    assert not below_one_sample(bound, 100)
+    assert not below_one_sample(float(bound), 100)
+    assert below_one_sample(below, 100)
+
+
+def _found(delay: float, rate: int) -> dict[str, tuple[Any, str, tuple[str, ...]]]:
+    """A graph's named loop whose sensor delay is held as ``delay``."""
+    held = {n: (m["value"], m["unit"]) for n, m in FEEDBACK.items() if isinstance(m, dict)}
+    held |= {"sensor_delay": (delay, "s"), "output_data_rate": (rate, "Hz")}
+    return {n: (value, unit, ("control.loop",)) for n, (value, unit) in held.items()}
+
+
+def _interface(rate: float) -> dict[str, dict[str, Any]]:
+    """The control module's node, and an interface node that states the sensor's rate."""
+    quantity = {"value": rate, "unit": "Hz", "written_by": "electrical"}
+    names = [*FEEDBACK, "output_data_rate"]
+    loop = {n: {"written_by": "control"} for n in names if n != "structure"}
+    return {
+        "control.loop": {"kind": "module", "quantities": loop},
+        "interface.imu": {"kind": "interface", "quantities": {"output_data_rate": quantity}},
+    }
+
+
+def test_the_quotient_a_program_prints_passes_at_every_whole_rate_from_both_arms() -> None:
+    """At 1 Hz the delay is past the form's longest, so the rule alone is asked there."""
+    assert not below_one_sample(1 / 1, 1)
+    short = 0
+    # A period of 0.1 s, so that half a second of delay is within the periods an answer may span.
+    base = json.dumps(_with({**FEEDBACK, "period": _m(0.1, "s")}))
+    for rate in range(2, 10_001):
+        printed = repr(1 / rate)
+        short += Decimal(printed) * rate < 1
+        doc = json.loads(base)
+        doc["controller"]["sensor_delay"]["value"] = json.loads(printed)
+        doc["parameters"]["output_data_rate"]["value"] = rate
+        assert _reading(json.dumps(doc).encode(), earlier_forms=False) == 4, rate
+        # The harness's own check of the same number against its run's interface.
+        held = export_module._named_timing(
+            "state_feedback", _found(1 / rate, rate), _interface(rate)
+        )
+        assert held["sensor_delay"]["value"] == 1 / rate
+    assert short > 5000  # the exact floor refused each of these
+
+
+def _interface_takes(delay: float, rate: float) -> bool:
+    try:
+        export_module._named_timing("state_feedback", _found(delay, 100), _interface(rate))
+    except law_module.LawRefused as refusal:
+        assert refusal.code == "delay_or_limit_not_stated_by_the_interface"
+        return False
+    except ValueError as crash:
+        msg = f"the check of a delay of {delay} s crashed: {crash}"
+        raise AssertionError(msg) from crash
+    return True
+
+
+@pytest.mark.parametrize("rate", [3, 7, 100, 119, 120, 208, 6664, 99.9])
+def test_the_interface_s_check_and_the_answer_s_rule_part_at_the_same_number(rate: float) -> None:
+    """Float by float over the bound: neither check takes a number the other refuses."""
+    bound = (1 - Decimal(10) ** -12) / Decimal(repr(rate))
+    delay = float(bound)
+    for _ in range(20):
+        delay = math.nextafter(delay, 0)
+    seen = set()
+    for _ in range(40):
+        want = Decimal(repr(delay)) * Decimal(repr(rate)) >= 1 - Decimal(10) ** -12
+        assert _interface_takes(delay, rate) is want, delay
+        assert below_one_sample(delay, rate) is not want, delay
+        seen.add(want)
+        delay = math.nextafter(delay, 1)
+    assert seen == {True, False}
+
+
+def test_a_delay_no_float_holds_does_not_crash_the_interface_s_check() -> None:
+    assert _interface_takes(math.inf, 100)
+    assert not _interface_takes(-math.inf, 100)
+    assert not _interface_takes(5e-324, 100)
+
+
+def test_a_number_as_long_as_an_answer_can_hold_is_decided_exactly_and_soon() -> None:
+    nines, zeros = "9" * 25_000, "0" * 25_000
+    begun = time.process_time()
+    assert _reading(_written(f"0.00999999999999{zeros}", f"100.{zeros}")) == 4
+    assert _reading(_written(f"0.00999999999999{zeros}1", f"100.{zeros}")) == 4
+    assert _reading(_written(f"0.00999999999998{nines}", f"100.{zeros}")) == NAME
+    assert _reading(_written("0.01", f"99.9999999998{nines}")) == NAME
+    assert _reading(_written(f"0.{zeros}1", "100")) == NAME
+    assert time.process_time() - begun < 10
 
 
 @pytest.mark.parametrize("controller", [FEEDBACK, NATIVE], ids=lambda c: c["structure"])

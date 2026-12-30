@@ -50,12 +50,14 @@ failure of the answer, never an error of the scorer.
   answer is never read as a version 3 one nor the reverse.
 
 **Version 4** has the fields of version 3 and one rule more, which the form's text tells: the
-sensor delay is not below 1 / the output data rate among the answer's own parameters
-(:func:`below_one_sample`). A measurement is at worst one sample old when it is read, so a
-shorter delay describes a kinder loop than the sensor gives. The rule holds the answer of either
-arm and every structure, since it reads the answer alone. It is decided on the two numbers as the
-text wrote them, in exact arithmetic, so a delay exactly at the floor passes. The compute delay
-has no such floor: nothing in an answer shows one.
+sensor delay is not below 1 / the output data rate among the answer's own parameters, by more
+than one part in 10^12 (:func:`below_one_sample`). A measurement is at worst one sample old when it
+is read, so a shorter delay describes a kinder loop than the sensor gives. The rule holds the answer
+of either arm and every structure, since it reads the answer alone. It is decided on the two numbers
+as the text wrote them, in exact arithmetic, so a delay exactly at the bound passes. The one part in
+10^12 is there for the last digit: a program prints 1 / 120 as 0.008333333333333333, which is just
+below it, and no margin can show the difference. The delay is measured with as it was written. The
+compute delay has no such floor: nothing in an answer shows one.
 
 **An answer tells its form by ``version``**, the field that always told it, and the rule is
 version 4's alone: an answer written for version 2 or 3 was never told it, and is read as it
@@ -895,6 +897,10 @@ class OutsideScope(TaskFormatError):  # noqa: N818 - a refusal by name, not an e
         self.name = name
 
 
+#: How far below one sample a sensor delay may be written and still pass: one part in 10 to this
+#: power. A program's quotient is off by less than one part in 10^15, and a delay that is short by
+#: a digit a person rounded off (4.8 ms at 208 Hz) by far more than one part in 10^12.
+SENSOR_DELAY_SLACK_DIGITS = 12
 #: A version 4 answer whose sensor delay is below one sample of its own sensor.
 SENSOR_DELAY_BELOW_ONE_SAMPLE = "sensor_delay_below_one_sample"
 #: An answer of an earlier version where only the present one is read.
@@ -910,15 +916,26 @@ class AnswerRefused(TaskFormatError):  # noqa: N818 - a refusal by name, not an 
         self.name = name
 
 
-def below_one_sample(delay: float | Decimal, rate: float | Decimal) -> bool:
-    """Whether ``delay`` (s) is below 1 / ``rate`` (Hz, above 0), exactly, on the numbers given.
+def samples_spanned(delay: float | Decimal, rate: float | Decimal) -> Fraction:
+    """``delay`` (s) times ``rate`` (Hz, above 0), exactly, on the numbers given.
 
-    A float is taken as the decimal it is written as, never as the bits it is held in.
+    A float is taken as the decimal it is written as, never as the bits it is held in. A delay
+    that is not above 0 spans none.
     """
-    if float(delay) == 0.0:
-        return True  # and a number too small for a float is not expanded into its digits
+    if float(delay) <= 0.0:
+        return Fraction(0)  # and a number too small for a float is not expanded into its digits
     exact = [Fraction(repr(n)) if isinstance(n, float) else Fraction(n) for n in (delay, rate)]
-    return exact[0] * exact[1] < 1
+    return exact[0] * exact[1]
+
+
+def below_one_sample(delay: float | Decimal, rate: float | Decimal) -> bool:
+    """Whether ``delay`` (s) is refused as below 1 / ``rate`` (Hz, above 0).
+
+    It is where the two numbers' exact product is below 1 by more than one part in 10 to the
+    power :data:`SENSOR_DELAY_SLACK_DIGITS`. This is the one statement of the rule: the reading of
+    an answer and the export's check against a run's interface both ask it here.
+    """
+    return samples_spanned(delay, rate) < 1 - Fraction(1, 10**SENSOR_DELAY_SLACK_DIGITS)
 
 
 def _hold_the_sensor_delay(decimals: Mapping[str, Any], where: str) -> None:
@@ -936,8 +953,9 @@ def _hold_the_sensor_delay(decimals: Mapping[str, Any], where: str) -> None:
     if below_one_sample(delay, rate):
         msg = (
             f"{SENSOR_DELAY_BELOW_ONE_SAMPLE}: the sensor delay is written as {_as_text(delay)} s "
-            f"and the output data rate as {_as_text(rate)} Hz; their product is below 1, so the "
-            "delay is shorter than the time between two readings of the sensor"
+            f"and the output data rate as {_as_text(rate)} Hz; their product is below 1 by more "
+            f"than one part in 10^{SENSOR_DELAY_SLACK_DIGITS}, so the delay is "
+            "shorter than the time between two readings of the sensor"
         )
         raise AnswerRefused(msg, name=SENSOR_DELAY_BELOW_ONE_SAMPLE, where=where)
 

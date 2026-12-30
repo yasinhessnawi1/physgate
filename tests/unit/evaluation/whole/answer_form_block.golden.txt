@@ -41,10 +41,11 @@ CONTROLLER
       this long after it.
   The two delays together span at most 50 periods.
   State the delays your design has.
-  "sensor_delay" is not below 1 / "output_data_rate", the time between two readings of the sensor.
-  The rule is decided exactly, on the two numbers as you write them: "sensor_delay" times
-  "output_data_rate" is 1 or more. Where the division does not come out even, round the delay up,
-  never down: the quotient a program prints is often just below the floor.
+  "sensor_delay" is not below 1 / "output_data_rate", the time between two readings of the sensor,
+  by more than one part in 10^12. The rule is decided exactly, on the two numbers as you write them:
+  "sensor_delay" times "output_data_rate" is at least 1 - 10^-12. A quotient a program works out in
+  double precision and prints in full passes. Where you write fewer digits, round the delay up,
+  never down.
   "coefficients": an object, name to {"value": N, "unit": "U"}. At most 32. A name is one character
       of a-z then at most 31 characters of a-z, 0-9, _. A coefficient's name is its own: a state or
       a line may bear the same name. A value's size is at most 1000000; 0 is allowed. Do not declare
@@ -123,7 +124,7 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
       number is not a finite JSON number;
     - a setting or a timing field in any unit but the one given, however equivalent;
     - a number outside its range;
-    - sensor_delay times output_data_rate is less than 1 (sensor_delay_below_one_sample);
+    - sensor_delay times output_data_rate is less than 1 - 10^-12 (sensor_delay_below_one_sample);
     - a setting that must be a whole number (pwm_full_scale) and is not;
     - more coefficients, states, lines, terms or factors than the limits above;
     - delays that together span more than 50 periods;

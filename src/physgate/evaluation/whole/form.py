@@ -129,7 +129,8 @@ REFUSED: tuple[Rule, ...] = (
     Rule("out_of_range", "a number outside its range"),
     Rule(
         "delay_below_one_sample",
-        "$SampledLaw_sensor_delay times $rate_of_the_sensor is less than 1",
+        "$SampledLaw_sensor_delay times $rate_of_the_sensor is less than "
+        "1 - 10^-$delay_slack_digits",
         answer_module.SENSOR_DELAY_BELOW_ONE_SAMPLE,
     ),
     Rule("not_whole", "a setting that must be a whole number ($whole_names) and is not"),
@@ -333,10 +334,11 @@ _RATE = (
 )
 _FLOOR = (
     '"$SampledLaw_sensor_delay" is not below 1 / "$rate_of_the_sensor", the time between two '
-    "readings of the sensor. The rule is decided exactly, on the two numbers as you write them: "
-    '"$SampledLaw_sensor_delay" times "$rate_of_the_sensor" is 1 or more. Where the division does '
-    "not come out even, round the delay up, never down: the quotient a program prints is often "
-    "just below the floor."
+    "readings of the sensor, by more than one part in 10^$delay_slack_digits. The rule is decided "
+    'exactly, on the two numbers as you write them: "$SampledLaw_sensor_delay" times '
+    '"$rate_of_the_sensor" is at least 1 - 10^-$delay_slack_digits. A quotient a program '
+    "works out in double precision and prints in full passes. Where you write fewer "
+    "digits, round the delay up, never down."
 )
 _UNIT_RULES = (
     "Two writings with the same symbols and powers are one unit. A state's or a line's unit is at "
@@ -771,6 +773,7 @@ def _facts() -> _Facts:
             "digits": str(SIGNIFICANT_DIGITS),
             "parameters": _parameters(told),
             "structure_value": _literal(answer_module.SampledLaw, "structure"),
+            "delay_slack_digits": str(answer_module.SENSOR_DELAY_SLACK_DIGITS),
             "delay_samples": _n(answer_module.MAX_DELAY_SAMPLES),
             "max_coefficients": _n(law_module.MAX_COEFFICIENTS),
             "name_head": _class_words(_name_pattern()[0]),

@@ -1029,17 +1029,30 @@ def test_a_stated_delay_below_the_interface_s_is_still_the_harness_s_own_refusal
 
 
 @pytest.mark.parametrize("interface", [None, {"interface.imu": {"output_data_rate": (120, "Hz")}}])
-def test_a_held_delay_just_below_one_sample_as_written_is_refused_and_never_rounded_up(
-    tmp_path: Path, interface: dict[str, Values] | None
+@pytest.mark.parametrize(
+    ("delay", "refusal"),
+    [
+        (0.008333333333333333, None),
+        (0.008333333333325, None),  # times 120 it is 1 - 10^-12 exactly
+        (0.00833333333332499, "below"),
+    ],
+)
+def test_a_held_delay_is_copied_as_it_is_or_refused_and_never_rounded_up(
+    tmp_path: Path, delay: float, refusal: str | None, interface: dict[str, Values] | None
 ) -> None:
-    """The graph's own number is copied or refused: a raw answer with it is refused as well."""
-    held = {
-        **COEFFICIENTS,
-        "output_data_rate": (120, "Hz"),
-        "sensor_age": (0.008333333333333333, "s"),
-    }
+    """The graph's own number is what a raw answer with it states, and is held to the same rule."""
+    held = {**COEFFICIENTS, "output_data_rate": (120, "Hz"), "sensor_age": (delay, "s")}
     law = _bytes({**_file(), "sensor_delay": {"quantity": "sensor_age"}})
     record, out, _, _ = _export(tmp_path, law, coefficients=held, interface=interface)
+    if refusal is None:
+        assert record.status == "exported", (record.law_reason, record.law_detail)
+        answer = json.loads(out.read_bytes())
+        assert repr(answer["controller"]["sensor_delay"]["value"]) == repr(delay)
+        return
     assert record.status == "law_unverified"
-    assert record.law_reason == "sensor_delay_below_one_sample"
+    assert record.law_reason == (
+        "sensor_delay_below_one_sample"
+        if interface is None
+        else "delay_or_limit_not_stated_by_the_interface"
+    )
     _nothing_written(out)
