@@ -5,7 +5,11 @@ met the account's usage limit can stand still until the clock comes, and then th
 the arm, ended its work. In a round begun now the round asks the session's record the question the
 harness asks of its own sessions, with the same code: where the limit had blocked the session the
 round waits for the reset and runs the entry again, as for a limit that ended a session by itself.
-Nothing else beside the clock changes its end, and a session stopped at its cap keeps its own.
+A session stopped at its cap keeps its own end.
+
+Under this rule alone nothing else beside the clock changes its end. A round begun now records a
+second rule beside it, for a refused credential and a machine fault, with rows of its own; the
+rows here that hold the first to its own meaning begin their rounds as they were begun before it.
 
 The rule is recorded as the round begins. A round that records none goes on without it, and raw
 rounds that differ in it are not gathered into one cell.
@@ -105,6 +109,12 @@ def _before_the_rule(patched: pytest.MonkeyPatch) -> None:
     patched.setattr(runner, "AT_THE_CLOCK_IN_A_NEW_ROUND", None)
 
 
+@pytest.fixture
+def the_limit_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Begin rounds under the usage limit's rule alone, as before the second one existed."""
+    monkeypatch.setattr(runner, "AT_THE_CLOCK_IN_A_NEW_ROUND", "wait")
+
+
 # -- the limit beside the clock --------------------------------------------------------------------
 
 
@@ -165,6 +175,7 @@ BESIDE_THE_CLOCK: dict[str, tuple[list[dict[str, Any]], bool]] = {
 }
 
 
+@pytest.mark.usefixtures("the_limit_alone")
 @pytest.mark.parametrize("beside", list(BESIDE_THE_CLOCK))
 def test_the_clock_stays_the_end_beside_anything_but_the_limit_that_blocked_the_session(
     tmp_path: Path, store: StandInStore, beside: str
@@ -187,6 +198,7 @@ def test_the_clock_stays_the_end_beside_anything_but_the_limit_that_blocked_the_
     assert (end.cause == "usage_limit") is blocked
 
 
+@pytest.mark.usefixtures("the_limit_alone")
 def test_a_session_no_model_answered_waits_only_where_the_limit_refused_it(
     tmp_path: Path, store: StandInStore
 ) -> None:
@@ -292,6 +304,7 @@ def test_a_round_begun_before_the_rule_goes_on_without_it_and_audits_clean(
     assert _audit(store, runs, out) == []
 
 
+@pytest.mark.usefixtures("the_limit_alone")
 @pytest.mark.parametrize(
     ("named", "because"), [(None, "inputs_changed"), ("never", "ledger_unread")]
 )

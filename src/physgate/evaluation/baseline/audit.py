@@ -62,6 +62,7 @@ from physgate.evaluation.baseline.record import (
 from physgate.evaluation.baseline.runner import (
     BASELINE_DIR,
     CAP,
+    MACHINE_END_AT_THE_CLOCK,
     PLACE,
     TRIALS,
     USAGE_LIMIT_AT_THE_CLOCK,
@@ -77,6 +78,7 @@ from physgate.evaluation.baseline.runner import (
     _tasks,
     dropped_sessions,
     machine_end,
+    named_at_the_clock,
     next_step,
     own_places,
     plan,
@@ -474,9 +476,11 @@ def audit_raw(
     by_index = {trial.index: trial for trial in planned}
     baseline = _written(out)
     stating = _stating(baseline)
-    if baseline is not None and baseline.pins.get(USAGE_LIMIT_AT_THE_CLOCK) != at_the_clock:
-        # The record says another rule for a session its clock stopped than the round ran by.
-        found += [Difference("raw", t, "ledger", None, USAGE_LIMIT_AT_THE_CLOCK) for t in counted]
+    ran_by = named_at_the_clock(at_the_clock)
+    for name in (USAGE_LIMIT_AT_THE_CLOCK, MACHINE_END_AT_THE_CLOCK):
+        if baseline is not None and baseline.pins.get(name) != ran_by.get(name):
+            # The record says another rule for a session its clock stopped than the round ran by.
+            found += [Difference("raw", t, "ledger", None, name) for t in counted]
     for tier in counted:
         found += compare("raw", tier, derived[tier], written[tier], states_dropped=tier in stating)
         on_the_ledger = sum(

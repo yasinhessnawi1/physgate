@@ -130,8 +130,8 @@ RUN_FIELDS: dict[str, RunFieldClass] = {
     "review_input_bound": "harness",
     "review_earlier_sessions": "harness",
     # Whether a role session at its own limit spent its attempt: the raw arm has no attempts. Its
-    # session at a limit is its own end, but one the usage limit had blocked at its clock, by the
-    # raw round's own recorded rule.
+    # session at a limit is its own end, but one the usage limit, a refused credential or a
+    # machine fault had ended by its clock, by the raw round's own recorded rule.
     "session_limit_end": "harness",
     # The harness's own limits and its autonomy level: the raw arm has neither.
     "limits": "harness",
