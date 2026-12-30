@@ -1253,8 +1253,8 @@ def _model(version: object, versions: tuple[int, ...], where: str) -> type[Answe
     if versions == (ANSWER_VERSION,) and stated in EARLIER_VERSIONS:
         msg = (
             f"{EARLIER_FORM}: the answer is written in version {stated} of the form; this scorer "
-            f"reads version {ANSWER_VERSION} alone, whose rule on the sensor delay an earlier "
-            "version does not hold"
+            f"reads version {ANSWER_VERSION} alone, whose rules on the sensor delay and on a "
+            "number's digits an earlier version does not hold"
         )
         raise AnswerRefused(msg, name=EARLIER_FORM, where=where)
     if stated == 3 and 3 in versions:

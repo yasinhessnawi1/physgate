@@ -295,6 +295,17 @@ def test_an_answer_of_an_earlier_version_is_read_as_before_and_refused_in_a_new_
     assert _reading(raw, earlier_forms=False) == "earlier_answer_form"
 
 
+@pytest.mark.parametrize("version", [2, 3])
+def test_the_refusal_of_an_earlier_version_names_both_rules_it_was_never_told(
+    version: int,
+) -> None:
+    with pytest.raises(AnswerRefused) as refusal:
+        parse_answer_scoped(_earlier(version), earlier_forms=False)
+    said = str(refusal.value)
+    assert f"written in version {version} of the form" in said
+    assert "rules on the sensor delay and on a number's digits" in said
+
+
 def test_an_earlier_version_is_refused_before_its_law_is_found_out_of_scope() -> None:
     doc = example()
     doc["version"] = 3
