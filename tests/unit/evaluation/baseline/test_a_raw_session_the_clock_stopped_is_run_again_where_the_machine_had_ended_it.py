@@ -148,6 +148,7 @@ FAULTS: dict[str, tuple[Lines, bool]] = {
     "no model answered": ([], True),
     "no model answered, still retrying": (OUTAGE, True),
     "no model answered, no sandbox": ([NO_SANDBOX], True),
+    "no model answered, though its result says completed": ([COMPLETED], True),
 }
 
 
@@ -272,6 +273,26 @@ def test_a_wrong_model_that_did_answer_is_refused_whatever_the_clock_fell_beside
     arm = StandInArm(stopped={1: (CLOCK, lines)}, answered={1: "claude-other-1"})
     refused = _refused(store, runs, out, arm, at=BEFORE)
     assert refused.context["refused_because"] == "pair_differs" and len(arm.calls) == 1
+
+
+def test_a_silent_session_that_used_up_its_turns_keeps_the_clock_and_stops_the_round(
+    tmp_path: Path, store: StandInStore
+) -> None:
+    out, runs = tmp_path / "round", _one(tmp_path, store)
+    arm = StandInArm(stopped={1: (CLOCK, [TURNS])}, unanswered={1})
+    refused = _refused(store, runs, out, arm, at=BEFORE)
+    assert refused.context["refused_because"] == "pair_differs" and len(arm.calls) == 1
+
+
+@pytest.mark.parametrize(("status", "end"), [(0, None), (1, "machine"), (-15, "machine")])
+def test_a_silent_session_s_completed_result_counts_only_with_exit_status_0(
+    tmp_path: Path, status: int, end: str | None
+) -> None:
+    arm, work = StandInArm(stopped={1: (CLOCK, [COMPLETED])}, unanswered={1}), tmp_path / "work"
+    record = arm(TASK, _setup(tmp_path, _script(tmp_path / "claude", "exit 0\n")), work, cap=10**9)
+    stream = work / "session" / "stdout.jsonl"
+    read = machine_end({**record, "exit_code": status}, stream, TASK, at_the_clock="run_again")
+    assert read == (end, None)
 
 
 @pytest.mark.parametrize("beside", [*FAULTS, *OWN])

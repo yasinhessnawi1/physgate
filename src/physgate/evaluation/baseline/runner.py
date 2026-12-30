@@ -432,7 +432,10 @@ def _end_beside_the_clock(
     One that another model than its pin answered is neither of the two: the pair check refuses
     it, as it does a session that was at work. Any other end the
     record names beside the clock (its turns, a completed session, a sandbox that would not
-    start though a model had answered) leaves the clock the arm's own end.
+    start though a model had answered) leaves the clock the arm's own end. A result that says
+    the session completed counts as that only with exit status 0. With any other status, as a
+    client the clock stopped leaves, the stream is read instead: a session no model answered is
+    ``machine`` there, whatever its result says of completion.
     """
     captured = read_captured(stream)
     end, limit = end_at_the_clock(
