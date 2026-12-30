@@ -24,7 +24,23 @@ from physgate.orchestrator.events import (
     parse_events,
 )
 from physgate.orchestrator.gate_events import NodeGate, node_gates
-from physgate.orchestrator.protocols import CheckRecord, PassDetails, UncheckedDetails
+from physgate.orchestrator.protocols import (
+    CheckDetails,
+    CheckRecord,
+    ConservationDetails,
+    EquilibriumDetails,
+    LawDetails,
+    LawInput,
+    NumericOutput,
+    PassDetails,
+    PowerDetails,
+    PropagationDetails,
+    ReactionValue,
+    Term,
+    TimingDetails,
+    UncheckedDetails,
+    UnitDetails,
+)
 
 A, B = "electrical.battery", "electrical.driver"
 RECORDED = sorted(
@@ -46,7 +62,10 @@ class Run(Log):
 
     def judged(self, subtask: str, attempt: int, *records: CheckRecord) -> int:
         """A gate line with ``records``, or a pass over one thing; its sequence number."""
-        checks = records or (record("pass", None, mode=self.mode),)
+        checks = tuple(
+            r.model_copy(update={"gate_mode": self.mode})
+            for r in records or (record("pass", None),)
+        )
         line = GateRan(
             **self.env(), subtask_id=subtask, attempt=attempt, result=result(checks, self.mode)
         )
@@ -302,6 +321,165 @@ def test_a_later_finding_on_no_part_leaves_what_is_shown_today() -> None:
     run.accepted("s1", 1, {A: 1})
     run.integration(record("fail", None, scope="system"))
     assert run.of({A: 1}) == {}
+
+
+def test_a_later_follow_up_does_not_hide_what_the_same_module_s_earlier_call_found() -> None:
+    """Nothing says the part was checked again, and it has not changed since the finding."""
+    run = Run(mode="observe")
+    run.accepted("s1", 1, {A: 1})
+    found = run.accepted("s2", 1, {B: 2}, record("fail", A))
+    run.accepted("s2", 2, {B: 3})
+    assert run.of({A: 1, B: 3})[A] == _named(found)
+    run = Run(mode="on")
+    run.accepted("s1", 1, {A: 1})
+    found = run.accepted("s2", 1, {B: 2}, record("pass", None), _noted("warn", A))
+    run.accepted("s2", 2, {B: 3})
+    assert run.of({A: 1, B: 3})[A] == _named(found)
+
+
+@pytest.mark.parametrize("outcome", ["fail", "warn"])
+def test_a_finding_of_another_module_s_attempt_that_was_never_merged_is_doubt(outcome: str) -> None:
+    """It may be about the value already accepted, and the log does not say."""
+    run = Run(mode="on")
+    seq = run.accepted("s1", 1, {A: 1, B: 2})
+    run.session("s2", 1)
+    record_ = record("fail", A) if outcome == "fail" else _noted("warn", A)
+    run.judged("s2", 1, record("pass", None), record_)
+    assert run.of({A: 1, B: 2}) == {B: _together(seq)}
+    run.accepted("s3", 1, {})
+    assert run.of({A: 1, B: 2}) == {B: _together(seq)}, "another module's merge settles nothing"
+    run.accepted("s2", 2, {})
+    assert run.of({A: 1, B: 2}) == {A: _together(seq), B: _together(seq)}, "its own does"
+
+
+def test_a_never_merged_finding_does_not_take_a_graver_record_off_the_part() -> None:
+    run = Run()
+    seq = run.accepted("s1", 1, {A: 1}, record("fail", A))
+    run.session("s2", 1)
+    run.judged("s2", 1, record("pass", None), _noted("warn", A))
+    assert run.of({A: 1}) == {A: _named(seq)}
+    run = Run()
+    run.accepted("s1", 1, {A: 1}, record("pass", None), _noted("warn", A))
+    run.refused("s2", 1, A)
+    assert run.of({A: 1}) == {}, "a lighter record does not cover the failure"
+
+
+def test_a_never_merged_finding_from_before_the_part_was_written_is_not_of_it() -> None:
+    run = Run(mode="on")
+    run.refused("s2", 1, A)
+    seq = run.accepted("s1", 1, {A: 1})
+    assert run.of({A: 1}) == {A: _together(seq)}
+
+
+def test_a_never_merged_finding_on_a_later_design_leaves_an_older_revision_alone() -> None:
+    run = Run(mode="on")
+    seq = run.accepted("s1", 1, {A: 1})
+    run.accepted("s3", 1, {B: 2})
+    run.refused("s2", 1, A)
+    assert run.of({A: 1}) == {A: _together(seq)}
+    assert A not in run.of({A: 1, B: 2})
+
+
+# -- a finding about several parts ----------------------------------------------------------------
+
+VOLT = NumericOutput(value=1, unit="V")
+INPUT = LawInput(
+    node_id=A, name="voltage", declared=VOLT, canonical=VOLT, source="s", written_by="w"
+)
+#: One finding per form that can list a part beside the one it names, each listing A.
+LISTING: dict[str, tuple[int, CheckDetails]] = {
+    "units": (
+        1,
+        UnitDetails(expression=f"voltage({B}) == 2 * voltage({A})", left_unit="V", right_unit="A"),
+    ),
+    "equilibrium": (
+        3,
+        EquilibriumDetails(
+            solved=(),
+            declared=(ReactionValue(support=A, force=VOLT, moment=None),),
+            residual_force=None,
+            residual_moment=None,
+            solver="s",
+        ),
+    ),
+    "power": (4, PowerDetails(deficit=VOLT, contributing=(B, A))),
+    "conservation": (
+        5,
+        ConservationDetails(imbalance=VOLT, terms=(Term(node_id=A, name="voltage", value=VOLT),)),
+    ),
+    "propagation": (7, PropagationDetails(unwritten=(f"{B}->{A}",))),
+    "laws": (
+        8,
+        LawDetails(
+            law_id="l",
+            statement="s",
+            source="s",
+            law_status="block",
+            expression="e",
+            inputs=(INPUT,),
+            left=VOLT,
+            right=VOLT,
+            comparator="<=",
+            tolerance="inequality",
+            residual=VOLT,
+            allowance=None,
+            laws_sha256="d" * 64,
+            evaluated=1,
+        ),
+    ),
+    "timing": (
+        9,
+        TimingDetails(
+            rule="update_fits_period",
+            statement="s",
+            source="s",
+            expression="e",
+            inputs=(INPUT,),
+            left=VOLT,
+            right=VOLT,
+            excess=VOLT,
+            evaluated=1,
+        ),
+    ),
+}
+
+
+def _listing(name: str, outcome: str = "fail") -> CheckRecord:
+    """A finding that names the driver and lists the battery."""
+    number, details = LISTING[name]
+    return CheckRecord(
+        **{
+            **dict(record("fail", B, scope="system")),
+            "check": number,
+            "name": name,
+            "outcome": outcome,
+            "blocking": outcome == "fail",
+            "details": details,
+        }
+    )
+
+
+@pytest.mark.parametrize("name", sorted(LISTING))
+@pytest.mark.parametrize("outcome", ["fail", "warn"])
+def test_a_part_a_later_finding_lists_is_not_said_to_have_nothing_found_on_it(
+    name: str, outcome: str
+) -> None:
+    run = Run()
+    seq = run.accepted("s1", 1, {A: 1, B: 2, "electrical.fuse": 3})
+    run.integration(_listing(name, outcome))
+    found = run.of({A: 1, B: 2, "electrical.fuse": 3})
+    assert found == {B: _named(run.lines[-1].seq), "electrical.fuse": _together(seq)}
+
+
+def test_a_part_its_own_call_s_warning_lists_is_left_out_and_a_record_that_names_it_is_shown() -> (
+    None
+):
+    run = Run()
+    run.accepted("s1", 1, {A: 1}, record("pass", None), _listing("power", "warn"))
+    assert run.of({A: 1}) == {}
+    run = Run()
+    seq = run.accepted("s1", 1, {A: 1}, record("fail", A), _listing("power", "warn"))
+    assert run.of({A: 1}) == {A: _named(seq)}
 
 
 # -- the call is not known, or not to be told apart ------------------------------------------------

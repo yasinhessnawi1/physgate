@@ -267,7 +267,7 @@ def _judged(
     """
     try:
         log = _log(context, run_dir)
-    except (NotFoundError, CorruptEventLogError):
+    except (NotFoundError, CorruptEventLogError, OSError):
         return {}
     return {
         node_id: gate.model_dump(mode="json")

@@ -314,6 +314,18 @@ def test_the_graph_is_served_and_names_no_call_where_the_log_cannot_be_read(
     assert served["nodes"] and served["judged"] == {}
 
 
+def test_the_graph_is_served_where_the_system_refuses_to_read_the_log(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(_: Path) -> list[object]:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("physgate.ui.readers.read_events", refused)
+    for route in ("graph", "graph/at/1"):
+        served = _json(live, "drive-observe", route)
+        assert served["nodes"] and served["judged"] == {}
+
+
 def test_a_revision_the_journal_lacks_or_a_backwards_diff_is_not_found(live: Live) -> None:
     for route in (
         "graph/at/999",
