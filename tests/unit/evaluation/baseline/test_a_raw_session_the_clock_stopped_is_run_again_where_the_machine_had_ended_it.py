@@ -185,6 +185,30 @@ def test_a_second_machine_fault_is_recorded_unscored_and_never_run_again(
     assert _audit(store, runs, out) == []
 
 
+@pytest.mark.parametrize("step", ["_after_session", "_record_line"])
+def test_a_fault_beside_the_clock_a_kill_left_with_its_record_is_read_by_the_same_rule(
+    tmp_path: Path, store: StandInStore, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    """Killed before the round read the session, or once it was moved and before its line."""
+
+    class Killed(BaseException):
+        pass
+
+    def killed(*_a: Any, **_k: Any) -> None:  # noqa: ANN401
+        raise Killed
+
+    out, runs = tmp_path / "round", _one(tmp_path, store)
+    arm = StandInArm(stopped={1: (CLOCK, OUTAGE), 2: (CLOCK, OUTAGE)})
+    with monkeypatch.context() as patched:
+        patched.setattr(runner, step, killed)
+        with pytest.raises(Killed):
+            _start(store, runs, out, arm, at=BEFORE)
+    record = _start(store, runs, out, arm, at=BEFORE, resume=True)
+    assert record.counts["visible"].unscored == 1 and len(arm.calls) == 2
+    assert _kinds(out).count("machine") == 1
+    assert _audit(store, runs, out) == []
+
+
 def test_a_fault_that_ended_a_session_by_itself_spent_the_go_the_clock_s_would_take(
     tmp_path: Path, store: StandInStore
 ) -> None:
