@@ -66,7 +66,12 @@ test("a running log is followed: a half-written line is never shown, and shown o
   const answers: string[] = [];
   page.on("response", (response) => {
     if (FOLLOWED.test(new URL(response.url()).pathname))
-      void response.text().then((body) => answers.push(body));
+      // The browser may have let a body go before it is read here. That one is not counted: the
+      // test waits below until it has read three.
+      response.text().then(
+        (body) => answers.push(body),
+        () => undefined,
+      );
   });
   await open(page, "light");
   await expect(page.locator('[aria-label="The run shown"]')).toContainText("In progress · partial");
