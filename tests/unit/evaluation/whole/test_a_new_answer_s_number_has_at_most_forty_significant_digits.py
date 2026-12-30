@@ -244,9 +244,8 @@ def test_a_version_written_as_text_is_not_the_present_version_however_long_a_num
 def test_an_answer_of_an_earlier_version_is_read_as_it_was() -> None:
     third = {**example(), "version": 3}
     raw = _written(COEFFICIENT, f"0.{MORE}", third)
-    read = parse_answer(raw)
-    assert read.version == 3
-    law = read.controller
+    assert _reading(raw) == 3
+    law = parse_answer(raw).controller
     assert isinstance(law, answer_module.SampledLaw) and law.written is not None
     assert law.written.coefficients["k_angle"] == law_module.exact(Decimal(f"0.{MORE}"))
     assert _reading(raw, earlier_forms=False) == "earlier_answer_form"
@@ -266,6 +265,7 @@ def test_an_answer_of_an_earlier_version_is_read_as_it_was() -> None:
         "speed_gain": {"value": 1.3, "unit": "s/m"},
     }
     raw = _written(("controller", "rate_gain", "value"), f"0.{MORE}", second)
+    assert _reading(raw) == 2
     assert parse_whole_run(raw).version == parse_answer(raw).version == 2
 
 
