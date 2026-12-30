@@ -544,6 +544,38 @@ test("under a domain filter the nodes table resolves every edge over the whole g
   expect(seen.outbound).toEqual([]);
 });
 
+test("a part its call names nowhere says so on its card, in the list, the panel and the search", async ({
+  page,
+}) => {
+  const words = "checked together with others, nothing found on it";
+  await watch(page);
+  const run = "/orchestration/design-graph?run=0/domains";
+  await open(page, "light", `${run}&node=electrical.supply`, 1280);
+  const card = page.locator("button.pg-node", {
+    has: page.locator(".pg-node-id", { hasText: /^electrical\.supply$/ }),
+  });
+  await expect(card).toContainText(words);
+  await expect(card.locator('[class*="pg-verdict"]')).toHaveCount(0);
+  await nodesWhole(page);
+  const panel = page.locator('aside[aria-label="Node inspector"]');
+  await expect(panel.locator('[data-gate-note="together"]')).toHaveText(
+    "Checked together with others, nothing found on it.",
+  );
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("electrical.supply");
+  const entry = page.locator('dialog.pg-palette [role="option"]', {
+    hasText: "electrical.supply",
+  });
+  await expect(entry.first()).toContainText(words);
+  await page.keyboard.press("Escape");
+  await open(page, "light", `${run}&view=table`, 1280);
+  await expect(
+    page.locator('section[aria-label="Nodes"] tbody tr', {
+      has: page.getByRole("link", { name: "Supply", exact: true }),
+    }),
+  ).toContainText(words);
+});
+
 test("the command palette finds the graph's nodes by label, key and verdict", async ({ page }) => {
   await watch(page);
   await open(page, "light", "/orchestration/design-graph?run=0/drive-observe");
