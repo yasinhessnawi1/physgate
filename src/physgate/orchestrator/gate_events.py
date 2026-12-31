@@ -39,7 +39,9 @@ number in this codebase already does.
 **Which call judged a node as a design holds it** is read from the same log
 (:func:`node_gates`). A pass names no node, so the last record that names one may be of a value
 that was repaired since. The call that judged a node is the one its accepted attempt was merged
-on, and only where the log leaves no doubt which that is.
+on, and only where the log leaves no doubt which that is. A part whose values a person stated is
+written by no attempt, and the gate's call at the parts' release judged it. That call is no gate
+event and is counted nowhere (:func:`release_checks`).
 """
 
 from __future__ import annotations
@@ -59,6 +61,8 @@ from physgate.orchestrator.events import (
     GateRan,
     IntegrationGateRan,
     Merged,
+    PartsGateRan,
+    PartsWriteDone,
     Resumed,
     ReviewRan,
     RunStarted,
@@ -86,7 +90,7 @@ from physgate.orchestrator.protocols import (
     TimingDetails,
     UnitDetails,
 )
-from physgate.orchestrator.queue import INTEGRATION
+from physgate.orchestrator.queue import INTEGRATION, PARTS
 from physgate.orchestrator.run_config import load_run_config
 
 #: How a gate event found the review it was stamped from.
@@ -188,6 +192,76 @@ def gate_checks(events: Iterable[Event], manifest_id: str) -> list[GateCheck]:
     ]
 
 
+def release_checks(events: Iterable[Event], manifest_id: str) -> list[GateCheck]:
+    """Every check of the gate's calls at the parts' release, in log order.
+
+    That call judges the values a person stated before any session, so it belongs to no try and
+    no review. It is no gate event: :func:`gate_events` and :func:`gate_checks` leave it out, so
+    nothing printed and no count reads it. The design graph's page shows it.
+    """
+    log = list(events)
+    opening = _opening(log)
+    return [
+        GateCheck(
+            event=_event(
+                event, event.result, record, manifest_id=manifest_id, opening=opening, subtask=PARTS
+            ),
+            expected=record.expected,
+            message=record.message,
+            details=record.details,
+        )
+        for event in log
+        if isinstance(event, PartsGateRan) and event.result is not None
+        for record in event.result.checks
+    ]
+
+
+def _opening(log: Sequence[Event]) -> RunStarted | None:
+    return next((e for e in log if isinstance(e, RunStarted)), None)
+
+
+def _event(
+    line: Event,
+    result: GateResult,
+    record: CheckRecord,
+    *,
+    manifest_id: str,
+    opening: RunStarted | None,
+    subtask: str,
+    attempt: int | None = None,
+    reviewed: tuple[ReviewRan, ReviewerBasis] | None = None,
+) -> GateEvent:
+    """The event of one check record of the gate line ``line``, stamped from ``reviewed``."""
+    review, basis = (None, None) if reviewed is None else reviewed
+    return GateEvent(
+        run_id=line.run_id,
+        manifest_id=manifest_id,
+        seq=line.seq,
+        ts=line.ts,
+        gate_mode=result.mode,
+        subtask_id=subtask,
+        attempt=attempt,
+        check=record.check,
+        name=record.name,
+        scope=record.scope,
+        outcome=record.outcome,
+        blocking=record.blocking,
+        value=record.value,
+        node=record.node,
+        module=record.module,
+        evaluated=record.details.evaluated if isinstance(record.details, PassDetails) else None,
+        catalogue_sha256=result.catalogue_sha256,
+        reviewer_had_passed=None if review is None else review.result.verdict == "pass",
+        reviewer_basis=basis,
+        review_seq=None if review is None else review.seq,
+        reviewed_subtask=None if review is None else review.subtask_id,
+        reviewed_attempt=None if review is None else review.attempt,
+        reviewers=opening.reviewers if opening is not None else None,
+        skills=opening.skills if opening is not None else None,
+        hooks=opening.hooks if opening is not None else None,
+    )
+
+
 def _derived(events: Iterable[Event], manifest_id: str) -> Iterator[tuple[GateEvent, CheckRecord]]:
     """Each gate event, derived from the log, with the check record it came from.
 
@@ -195,7 +269,7 @@ def _derived(events: Iterable[Event], manifest_id: str) -> Iterator[tuple[GateEv
     come from two different walks of the log.
     """
     log = list(events)
-    opening = next((e for e in log if isinstance(e, RunStarted)), None)
+    opening = _opening(log)
     for index, event in enumerate(log):
         if isinstance(event, GateRan):
             subtask, attempt = event.subtask_id, event.attempt
@@ -214,36 +288,15 @@ def _derived(events: Iterable[Event], manifest_id: str) -> Iterator[tuple[GateEv
                 # Blocked is neither a pass nor a fail: catch accounting records none.
                 review = None
             yield (
-                GateEvent(
-                    run_id=event.run_id,
+                _event(
+                    event,
+                    event.result,
+                    record,
                     manifest_id=manifest_id,
-                    seq=event.seq,
-                    ts=event.ts,
-                    gate_mode=event.result.mode,
-                    subtask_id=subtask,
+                    opening=opening,
+                    subtask=subtask,
                     attempt=attempt,
-                    check=record.check,
-                    name=record.name,
-                    scope=record.scope,
-                    outcome=record.outcome,
-                    blocking=record.blocking,
-                    value=record.value,
-                    node=record.node,
-                    module=record.module,
-                    evaluated=(
-                        record.details.evaluated
-                        if isinstance(record.details, PassDetails)
-                        else None
-                    ),
-                    catalogue_sha256=event.result.catalogue_sha256,
-                    reviewer_had_passed=None if review is None else review.result.verdict == "pass",
-                    reviewer_basis=None if review is None else basis,
-                    review_seq=None if review is None else review.seq,
-                    reviewed_subtask=None if review is None else review.subtask_id,
-                    reviewed_attempt=None if review is None else review.attempt,
-                    reviewers=opening.reviewers if opening is not None else None,
-                    skills=opening.skills if opening is not None else None,
-                    hooks=opening.hooks if opening is not None else None,
+                    reviewed=None if review is None else (review, basis),
                 ),
                 record,
             )
@@ -349,8 +402,17 @@ class _Write:
 
     seq: int
     node: str
-    by: tuple[str, int]
-    call: GateRan | None
+    #: The attempt that made it; ``None`` for a part whose values a person stated.
+    by: tuple[str, int] | None
+    call: GateRan | None = None
+
+
+@dataclass(frozen=True)
+class _Release:
+    """One call of the gate at the parts' release, which judges every stated value again."""
+
+    seq: int
+    result: GateResult
 
 
 @dataclass
@@ -366,6 +428,9 @@ class _Accepted:
     #: Every attempt's call, merged or not, in log order.
     calls: list[GateRan] = field(default_factory=list)
     integrations: list[IntegrationGateRan] = field(default_factory=list)
+    #: Each revision's write of a person's stated values; ``None`` where two lines claim it.
+    stated: dict[int, _Write | None] = field(default_factory=dict)
+    releases: list[_Release] = field(default_factory=list)
 
     @classmethod
     def of(cls, events: Iterable[Event]) -> _Accepted:
@@ -384,6 +449,15 @@ class _Accepted:
             elif isinstance(event, GateRan):
                 read.calls.append(event)
                 standing.setdefault((event.subtask_id, event.attempt), []).append(event)
+            elif isinstance(event, PartsWriteDone):
+                read.stated[event.revision] = (
+                    None
+                    if event.revision in read.stated
+                    else _Write(seq=event.seq, node=event.node_id, by=None)
+                )
+            elif isinstance(event, PartsGateRan):
+                if event.result is not None:
+                    read.releases.append(_Release(seq=event.seq, result=event.result))
             elif isinstance(event, SessionEnded | AttemptReturned) or (
                 isinstance(event, Resumed) and event.point != "diff"
             ):
@@ -410,8 +484,47 @@ class _Accepted:
         write = self.writes.get(revision)
         if write is None or write.node != node:
             return None
-        call = self.merged.get(write.by)
+        call = None if write.by is None else self.merged.get(write.by)
         return (write, call) if call is not None and call is write.call else None
+
+    def release(self, head: int) -> _Release | None:
+        """The last call at the parts' release that judged nothing above ``head``."""
+        above = [
+            write.seq
+            for revision, write in (*self.writes.items(), *self.stated.items())
+            if write is not None and revision > head
+        ]
+        fits = [call for call in self.releases if call.seq < min(above, default=call.seq + 1)]
+        return fits[-1] if fits else None
+
+    def release_call(self, node: str, revision: int, head: int) -> tuple[_Write, _Release] | None:
+        """The write that stated ``node`` at ``revision`` and the release's call that judged it.
+
+        ``None`` where a try wrote that revision, or no line says who did, or no call followed.
+        """
+        write = None if revision in self.writes else self.stated.get(revision)
+        call = self.release(head)
+        if write is None or write.node != node or call is None or call.seq < write.seq:
+            return None
+        return write, call
+
+    def release_finding(self, node: str, revision: int, head: int) -> int | None:
+        """The release's call where it is the last to name ``node``, which no try wrote.
+
+        For a stated part that some doubt keeps from being given its call, and for a part of the
+        given design. What the release says of one of those is then its latest record, as any
+        other call's would be.
+        """
+        call = self.release(head)
+        if call is None or all(r.node != node for r in call.result.checks):
+            return None
+        if self.release_call(node, revision, head) is None and any(
+            w is None or w.node == node for w in (*self.writes.values(), *self.stated.values())
+        ):
+            return None
+        others: list[GateRan | IntegrationGateRan] = [*self.calls, *self.integrations]
+        named = any(r.node == node for c in others if c.seq > call.seq for r in c.result.checks)
+        return None if named else call.seq
 
     def later_calls(self, write: _Write, head: int) -> list[GateRan | IntegrationGateRan] | None:
         """The accepted calls after ``write`` on the design up to ``head``, which holds the write.
@@ -446,7 +559,11 @@ class _Accepted:
         up to ``head``, is open until a later attempt of its subtask is merged. A subtask that
         wrote the node itself is taken to have proposed the value it was refused for.
         """
-        writers = {w.by[0] for w in self.writes.values() if w is not None and w.node == write.node}
+        writers = {
+            w.by[0]
+            for w in self.writes.values()
+            if w is not None and w.by is not None and w.node == write.node
+        }
         settled = {
             call.subtask_id: call.seq
             for call in sorted((c for c in self.merged.values() if c), key=lambda c: c.seq)
@@ -479,7 +596,9 @@ def node_gates(
     ``design`` is each node's revision in the design shown, and ``head`` the design's own
     revision. A node is judged by the call its accepted attempt was merged on: the attempt whose
     recorded write put it at that revision. An attempt that was refused or is still open judges
-    nothing, and nothing that came after ``head`` does.
+    nothing, and nothing that came after ``head`` does. A part whose values a person stated, and
+    that no attempt has written since, is judged by the last call at the parts' release, which
+    judges every stated value again.
 
     A finding is never lost by that. Where an accepted call after it judged the node at that
     same revision and names it (another module's, or the call on the whole design), the gravest
@@ -490,32 +609,44 @@ def node_gates(
     has a failure or a warning that names no node; an attempt that was never merged has a graver
     finding on it than any that counts (:meth:`_Accepted.open_finding`); or no record names the
     node, and its call failed or checked nothing, or a finding that names another node lists it.
+    Even then a node no attempt wrote is given the release's call where that names it and no
+    later call does (:meth:`_Accepted.release_finding`).
     """
     read = _Accepted.of(events)
     found: dict[str, NodeGate] = {}
     for node, revision in design.items():
-        own = read.own_call(node, revision)
-        if own is None:
-            continue
-        write, call = own
-        later = read.later_calls(write, head)
-        if later is None or any(_finds_on_no_node(c.result) for c in (call, *later)):
-            continue
-        calls = [call, *later]
-        naming = [
-            (_GRAVITY[r.outcome], c.seq) for c in calls for r in c.result.checks if r.node == node
-        ]
-        if read.open_finding(write, head) > max(naming, default=(0, 0))[0]:
-            continue
-        if naming:
-            found[node] = NodeGate(seq=max(naming)[1], named=True)
-        elif (
-            call.result.verdict == "pass"
-            and _checked_something(call.result)
-            and not any(node in _listed(c.result) for c in calls)
-        ):
-            found[node] = NodeGate(seq=call.seq, named=False)
+        own = read.own_call(node, revision) or read.release_call(node, revision, head)
+        gate = None if own is None else _gate_of(read, node, own, head)
+        if gate is None and (seq := read.release_finding(node, revision, head)) is not None:
+            gate = NodeGate(seq=seq, named=True)
+        if gate is not None:
+            found[node] = gate
     return found
+
+
+def _gate_of(
+    read: _Accepted, node: str, own: tuple[_Write, GateRan | _Release], head: int
+) -> NodeGate | None:
+    """The call that counts for ``node``, given its write and that write's call, or ``None``."""
+    write, call = own
+    later = read.later_calls(write, head)
+    if later is None or any(_finds_on_no_node(c.result) for c in (call, *later)):
+        return None
+    calls = [call, *later]
+    naming = [
+        (_GRAVITY[r.outcome], c.seq) for c in calls for r in c.result.checks if r.node == node
+    ]
+    if read.open_finding(write, head) > max(naming, default=(0, 0))[0]:
+        return None
+    if naming:
+        return NodeGate(seq=max(naming)[1], named=True)
+    if (
+        call.result.verdict == "pass"
+        and _checked_something(call.result)
+        and not any(node in _listed(c.result) for c in calls)
+    ):
+        return NodeGate(seq=call.seq, named=False)
+    return None
 
 
 def _finds_on_no_node(result: GateResult) -> bool:
