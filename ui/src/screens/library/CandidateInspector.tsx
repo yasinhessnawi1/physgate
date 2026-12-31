@@ -16,7 +16,13 @@ import { Quantity } from "../../design/components/data/Quantity";
 import { sourceAttribute } from "../../design/components/data/source";
 import { Inspector, InspectorSection } from "../../design/components/layout/Inspector";
 import { ErrorState, LoadingState } from "../../design/components/status/States";
-import { candidateLabel, EFFECT_WORDS, LIBRARY_COPY, writtenWords } from "../../words/library";
+import {
+  candidateLabel,
+  EFFECT_WORDS,
+  LIBRARY_COPY,
+  madeAlready,
+  writtenWords,
+} from "../../words/library";
 import { useJson } from "../common/read";
 import { diffRows } from "./model";
 import { RoleTag, Technical, useFocusOnOpen } from "./parts";
@@ -124,7 +130,11 @@ export function CandidateInspector({ id }: { readonly id: string }) {
         <LoadingState reading={LIBRARY_COPY.reading} rows={3} />
       ) : !read.result.ok ? (
         <ErrorState
-          title={LIBRARY_COPY.candidateError}
+          title={
+            madeAlready(read.result.refusal.error)
+              ? LIBRARY_COPY.alreadyMade
+              : LIBRARY_COPY.candidateError
+          }
           {...read.result.refusal}
           route={read.route}
           onRetry={read.again}

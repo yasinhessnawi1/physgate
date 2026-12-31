@@ -41,7 +41,7 @@ from physgate.gate import catalogue
 from physgate.gate.bounds_table import KNOWLEDGE_DIR, load_table
 from physgate.gate.catalogue import QUANTITIES, STORE_CLASSES, Entry, catalogue_digest
 from physgate.gate.laws import LAWS_PATH, PROMOTIONS_PATH, load_laws
-from physgate.knowledge.promote import PROMOTIONS_NAME, _apply, canaries
+from physgate.knowledge.promote import PROMOTIONS_NAME, PromotionError, _apply, canaries
 from physgate.knowledge.staging import Candidate
 from physgate.orchestrator.credentials import KEY_FILE, KEY_HELPER, LOGIN_FILE
 from physgate.ui import assets, guard
@@ -466,6 +466,89 @@ def test_a_candidate_promotion_refuses_is_an_error_row_and_never_described_as_a_
         status, answer = answers[_candidate(name)]
         assert status == 422, answer
         assert said in json.dumps(answer)
+
+
+def _killed_in_its_last_step(lib: Path, candidate_id: str) -> tuple[Path, str]:
+    """Promote ``candidate_id`` and put its staged file back, as a process killed there leaves it.
+
+    Returns the staged file and what the terminal then says to the same promotion.
+    """
+    [staged] = lib.glob(f"staging/*/{candidate_id}.json")
+    held = staged.read_bytes()
+
+    def promote() -> None:
+        _apply(
+            candidate_id,
+            by="a person",
+            staging_root=lib / "staging",
+            knowledge_root=lib,
+            promotions_path=lib / PROMOTIONS_NAME,
+            rubric_staging_root=lib / "reviewers" / "staging",
+        )
+
+    promote()
+    # A promotion run in the checkout records its destination under the library's own folder name.
+    log = lib / PROMOTIONS_NAME
+    log.write_text(log.read_text().replace(f"{lib}/", "knowledge/"))
+    staged.write_bytes(held)
+    with pytest.raises(PromotionError) as refused:
+        promote()
+    return staged, str(refused.value)
+
+
+@pytest.mark.parametrize("candidate_id", [STANDARDS_CANDIDATE, SKILL_CANDIDATE])
+def test_a_candidate_whose_promotion_was_made_is_refused_in_the_terminal_s_own_words(
+    world: dict[str, Any], candidate_id: str
+) -> None:
+    """The kill left only the staged file: it is named as the library names it, and not offered."""
+    staged, said = _killed_in_its_last_step(world["lib"], candidate_id)
+    shown = f"knowledge/{staged.relative_to(world['lib'])}"
+    assert said.endswith(f"delete the staged file {staged}")
+    words = said.replace(str(staged), shown)
+    answers = _ask_all(world, [LISTING, STAGED, _candidate(candidate_id)])
+    rows = {row["name"]: row for row in answers[STAGED][1]["candidates"]}
+    assert rows[staged.name] == {"name": staged.name, "kind": staged.parent.name, "error": words}
+    assert [name for name, row in rows.items() if "error" in row] == [staged.name]
+    assert answers[LISTING][1]["staged"] == 3, "it is no longer counted as waiting"
+    status, answer = answers[_candidate(candidate_id)]
+    assert (status, answer.get("error")) == (422, words)
+    assert "lines" not in answer and "after" not in answer
+    assert str(world["lib"]) not in json.dumps([answers[STAGED], answer])
+
+
+def test_a_candidate_whose_file_changed_since_its_promotion_is_still_described(
+    world: dict[str, Any],
+) -> None:
+    """The terminal would make that promotion again, so the page still shows what it would write."""
+    _killed_in_its_last_step(world["lib"], STANDARDS_CANDIDATE)
+    (world["lib"] / "control/standards.md").write_bytes(CONTROL_STANDARDS)
+    answers = _ask_all(world, [LISTING, STAGED, _candidate(STANDARDS_CANDIDATE)])
+    assert answers[LISTING][1]["staged"] == 4
+    assert all("error" not in row for row in answers[STAGED][1]["candidates"])
+    assert answers[_candidate(STANDARDS_CANDIDATE)][0] == 200
+
+
+def test_a_record_line_that_does_not_read_refuses_a_candidate_as_the_terminal_does(
+    world: dict[str, Any],
+) -> None:
+    lib = world["lib"]
+    with (lib / PROMOTIONS_NAME).open("a") as log:
+        log.write("{torn\n")
+    with pytest.raises(PromotionError) as refused:
+        _apply(
+            STANDARDS_CANDIDATE,
+            by="a person",
+            staging_root=lib / "staging",
+            knowledge_root=lib,
+            promotions_path=lib / PROMOTIONS_NAME,
+            rubric_staging_root=lib / "reviewers" / "staging",
+        )
+    answers = _ask_all(world, [STAGED, _candidate(STANDARDS_CANDIDATE)])
+    rows = {row["name"]: row for row in answers[STAGED][1]["candidates"]}
+    assert rows[f"{STANDARDS_CANDIDATE}.json"].get("error") == str(refused.value)
+    status, answer = answers[_candidate(STANDARDS_CANDIDATE)]
+    assert (status, answer.get("error")) == (422, str(refused.value))
+    assert answer["path"] == "knowledge/promotions.jsonl"
 
 
 def test_the_changed_lines_are_a_unified_diff_of_the_file_now_and_after(

@@ -802,6 +802,25 @@ describe("one proposed change, in the inspector", () => {
     expect(namesACommand(panel.textContent)).toBe(false);
   });
 
+  it("a promotion made already is refused in the server's words, with nothing it would add", async () => {
+    const error =
+      "this promotion was made already: the record names the candidate and the file holds what it wrote, so nothing was changed. Only the staged candidate was left behind: delete the staged file knowledge/staging/standards/cand-standards-control.json";
+    const name = "cand-standards-control.json";
+    serve({
+      "/api/library/staged": [200, { candidates: [{ name, kind: "standards", error }] }],
+      "/api/library/staged/cand-standards-control": [422, { error }],
+    });
+    const host = await mount(OPEN);
+    const alert = inspector().querySelector('[role="alert"]');
+    expect(alert?.querySelector("h2")?.textContent).toBe("This change was approved already.");
+    expect(alert?.textContent).toContain(error);
+    expect(inspector().querySelector('[aria-label="Changed lines"]')).toBeNull();
+    const row = rows(host, "Proposed changes")[0];
+    expect(row?.textContent).toContain(`T${error.slice(1)}`);
+    expect(row?.querySelector("a")).toBeNull();
+    expect(namesACommand(error)).toBe(false);
+  });
+
   it("a candidate that creates its file has no file now", async () => {
     serve({
       "/api/library/staged/cand-standards-control": [

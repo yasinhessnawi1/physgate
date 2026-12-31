@@ -26,6 +26,10 @@ it was approved; where it has none, whether it changed cannot be told. A file th
 approval while a later line approved other text is an earlier approved version, and is sent with
 that later line, the newest one with a digest.
 
+**A candidate whose promotion was made already is refused, not described.** A process killed in
+its last step leaves only the staged file behind. Promotion's own function says so here as it
+does at the terminal, naming the staged file as the log would.
+
 **What is never sent:** a canary (every promotion line is sent without one, whatever its kind);
 any byte of the reviewers' folder (the allowlist withholds it; the rubrics are listed from the
 promotion log alone); the target of a link (a link inside the library is refused, as the
@@ -68,8 +72,10 @@ from physgate.knowledge.promote import (
     PROMOTIONS_NAME,
     SKILL_NAME,
     STANDARDS_NAME,
+    PromotionError,
     find_staged,
     promotion_bytes,
+    refuse_made_already,
     staged_refusal,
 )
 from physgate.knowledge.staging import Candidate, Kind
@@ -526,7 +532,31 @@ def _destination(candidate: Candidate, kind: Kind) -> str:
     return f"{RECORDED_ROOT}/{candidate.domain}/{name}"
 
 
+def _placed(library: Path, destination: str) -> Path:
+    """The library file a recorded ``destination`` names."""
+    return library.joinpath(*destination.split("/")[1:])
+
+
+def _refuse_made(
+    library: Path, candidate: Candidate, kind: Kind, now: bytes | None, record: bytes | None
+) -> None:
+    """Refuse ``candidate`` where its promotion was made already, as the terminal refuses it.
+
+    Raises:
+        PromotionError: promotion's own refusal, naming both files as the log would.
+    """
+    staged_file = library / STAGING_DIR / kind / f"{candidate.candidate_id}.json"
+    refuse_made_already(
+        candidate.candidate_id,
+        _recorded(library, staged_file),
+        now,
+        b"" if record is None else record,
+        promotions_name=_recorded(library, library / PROMOTIONS_NAME),
+    )
+
+
 def _staged_rows(context: Context, library: Path) -> list[dict[str, Any]]:
+    record = _read(context, library, library / PROMOTIONS_NAME)
     rows: list[dict[str, Any]] = []
     for kind in STAGED_KINDS:
         folder = library / STAGING_DIR / kind
@@ -545,7 +575,7 @@ def _staged_rows(context: Context, library: Path) -> list[dict[str, Any]]:
         for name in sorted(names):
             if not name.endswith(".json"):
                 continue
-            rows.append(_staged_row(context, library, folder / name, kind))
+            rows.append(_staged_row(context, library, folder / name, kind, record))
     return rows
 
 
@@ -569,7 +599,9 @@ def _read_folder(context: Context, library: Path, folder: Path) -> Path | None:
     return folder
 
 
-def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict[str, Any]:
+def _staged_row(
+    context: Context, library: Path, path: Path, kind: Kind, record: bytes | None
+) -> dict[str, Any]:
     row: dict[str, Any] = {"name": path.name, "kind": kind}
     if PARAMETERS["candidate"].fullmatch(path.stem) is None:
         return {**row, "error": "the file is not named as staging names a candidate"}
@@ -588,6 +620,18 @@ def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict
     refused = staged_refusal(path.stem, candidate, kind)
     if refused is not None:
         return {**row, "error": refused}
+    destination = _destination(candidate, kind)
+    try:
+        now = _read(context, library, _placed(library, destination))
+    except GuardRefusedError:
+        raise
+    except UIError:
+        # A destination that cannot be read is said where the candidate is opened.
+        now = None
+    try:
+        _refuse_made(library, candidate, kind, now, record)
+    except PromotionError as exc:
+        return {**row, "error": str(exc)}
     return {
         **row,
         "candidate_id": candidate.candidate_id,
@@ -595,7 +639,7 @@ def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict
         "episode_id": candidate.episode_id,
         "written": candidate.written,
         "replaces": candidate.replaces,
-        "destination": _destination(candidate, kind),
+        "destination": destination,
         **_fingerprint(data),
     }
 
@@ -670,8 +714,9 @@ def candidate(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
         raise NotFoundError(msg, candidate_id=candidate_id)
     kind, staged_candidate, _ = found
     destination = _destination(staged_candidate, kind)
-    path = library.joinpath(*destination.split("/")[1:])
-    now = _read(context, library, path)
+    now = _read(context, library, _placed(library, destination))
+    record = _read(context, library, library / PROMOTIONS_NAME)
+    _refuse_made(library, staged_candidate, kind, now, record)
     after, whole = promotion_bytes(staged_candidate, kind, now)
     if now is None:
         effect = "creates"

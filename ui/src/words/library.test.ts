@@ -245,6 +245,12 @@ describe("a row's own error is a sentence", () => {
     expect(candidateErrorWords("the file is not named as staging names a candidate")).toBe(
       "This file is not named as staging names a candidate, so promotion would not find it.",
     );
+    // Promotion's own refusals of a candidate it would not take again, in its own words.
+    const made =
+      "this promotion was made already: the record names the candidate, so delete the staged file knowledge/staging/skill/x.json";
+    expect(candidateErrorWords(made)).toBe(`T${made.slice(1)}`);
+    const torn = "line 3 of the promotion record does not read, so whether it was made is not told";
+    expect(candidateErrorWords(torn)).toBe(`L${torn.slice(1)}`);
     expect(candidateErrorWords("the file has more than one name on disk")).toBe(
       "This candidate cannot be read here: the file has more than one name on disk.",
     );

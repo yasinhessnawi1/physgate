@@ -123,6 +123,7 @@ export const LIBRARY_COPY = {
   fileError: "The file could not be read.",
   stagedError: "The proposed changes could not be read.",
   candidateError: "The proposed change could not be read.",
+  alreadyMade: "This change was approved already.",
   ratingsError: "The data-sheet ratings could not be read.",
   changes: "Proposed changes",
   antipatterns: "Proposed antipatterns",
@@ -208,6 +209,16 @@ const NOT_A_CANDIDATE = /^the file does not read as a candidate: (.*)$/s;
 /** A staged file whose name is not a candidate's. */
 const MISNAMED = /^the file is not named as staging names a candidate/;
 
+/** Promotion's own refusal of a candidate whose promotion the record holds already. */
+const MADE_ALREADY = /^this promotion was made already/;
+/** Its refusal where a line of the record does not read, so that cannot be told. */
+const RECORD_LINE = /^line \d+ of the promotion record does not read/;
+
+/** Whether ``error`` refuses a candidate because its promotion was made already. */
+export function madeAlready(error: string): boolean {
+  return MADE_ALREADY.test(error);
+}
+
 /** A library file's row error, as a sentence. */
 export function documentErrorWords(error: string): string {
   if (A_LINK.test(error)) return "This file is a link, so it is not read.";
@@ -222,6 +233,9 @@ export function candidateErrorWords(error: string): string {
     return "This candidate's kind is not the kind of the folder it is in, so promotion would refuse it.";
   if (MISNAMED.test(error))
     return "This file is not named as staging names a candidate, so promotion would not find it.";
+  // These say everything themselves, and one ends in a file's name: they are kept as they came.
+  if (madeAlready(error) || RECORD_LINE.test(error))
+    return `${error.charAt(0).toUpperCase()}${error.slice(1)}`;
   const found = NOT_A_CANDIDATE.exec(error);
   if (found !== null)
     return `This candidate does not read as a candidate: ${sentence(found[1] ?? "")}`;
