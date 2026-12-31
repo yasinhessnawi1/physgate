@@ -10,8 +10,9 @@
 //! nothing.
 //!
 //! Only a build file of the running server is saved this way: the trusted origin, judged by the
-//! same gate as a navigation, and a path of one of the server's two download routes. Anything
-//! else a page starts as a download is refused, so a page can save nothing else to the disk.
+//! same gate as a navigation, and a path of one of the server's three download routes. Anything
+//! else a page starts as a download is refused, so a page can save nothing else to the disk. A
+//! refusal is said in a dialog, as a save that failed is; only a cancelled one is not.
 //! The served page calls no command of the app for this: the shell decides it, as it decides
 //! every navigation, and the app's capabilities are unchanged.
 
@@ -40,16 +41,20 @@ fn plain(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-/// Whether `path` is one of the server's two download routes: one build file by its sha256,
-/// or all of them as a zip (`/api/runs/<root>/<run>/build-files/<sha256>` or `.../all`).
+/// Whether `path` is one of the server's three download routes: one build file by its sha256,
+/// or all of them as a zip (`/api/runs/<root>/<run>/build-files/<sha256>` or `.../all`), or one
+/// file of the run's build guide by its sha256 (`.../build-guide/files/<sha256>`, with no form
+/// for all of them).
 fn build_file_path(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    let ["", "api", "runs", root, run, "build-files", id] = parts.as_slice() else {
-        return false;
+    let (root, run, id, all) = match parts.as_slice() {
+        ["", "api", "runs", root, run, "build-files", id] => (root, run, id, *id == "all"),
+        ["", "api", "runs", root, run, "build-guide", "files", id] => (root, run, id, false),
+        _ => return false,
     };
     let digits = !root.is_empty() && root.len() <= 4 && root.bytes().all(|b| b.is_ascii_digit());
     let sha256 = id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    digits && plain(run) && (*id == "all" || sha256)
+    digits && plain(run) && (all || sha256)
 }
 
 /// Whether the webview may save what `url` serves: a build file of the running server alone.
@@ -187,6 +192,36 @@ impl Downloads {
     }
 }
 
+/// Why a download was not begun.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotBegun {
+    /// The person closed the save dialog. They know, so nothing is said.
+    Cancelled,
+    /// The app refused it, for the reason given.
+    Refused(String),
+}
+
+impl NotBegun {
+    /// Why, as the log has it.
+    pub fn why(&self) -> &str {
+        match self {
+            Self::Cancelled => "the person cancelled",
+            Self::Refused(why) => why,
+        }
+    }
+
+    /// What the person is told of it; `None` when they cancelled it themselves.
+    pub fn told(&self) -> Option<String> {
+        match self {
+            Self::Cancelled => None,
+            Self::Refused(why) => Some(format!(
+                "The build file was not saved: {why}.\n\nNothing was written. Reload the page \
+                 and try again; View → Show Server Log has what the server said."
+            )),
+        }
+    }
+}
+
 /// What the person is told when a file they chose a place for was not saved.
 pub fn not_saved(why: &str) -> String {
     format!(
@@ -197,23 +232,24 @@ pub fn not_saved(why: &str) -> String {
 
 /// Decide one download the webview asks about: refuse it, or point `destination` at a new file
 /// beside the place the person chose through `choose` (the save dialog, given the folder it opens
-/// in and the name it offers). `Err` says why nothing is written.
+/// in and the name it offers). `Err` says why nothing is written, and whether to say so.
 pub fn requested(
     gate: &Gate,
     url: &Url,
     destination: &mut PathBuf,
     choose: impl FnOnce(&Path, &str) -> Option<PathBuf>,
-) -> Result<Saving, String> {
+) -> Result<Saving, NotBegun> {
+    let refused = |why: &str| NotBegun::Refused(why.to_string());
     if !offered(gate, url) {
-        return Err("not a build file of the running server".to_string());
+        return Err(refused("it is not a build file of the running server"));
     }
     let name = suggested_name(destination)
-        .ok_or_else(|| "the server gave the file no plain name".to_string())?;
+        .ok_or_else(|| refused("the server gave the file no plain name"))?;
     let folder = destination
         .parent()
         .map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
-    let chosen = choose(&folder, &name).ok_or_else(|| "the person cancelled".to_string())?;
-    let partial = beside(&chosen)?;
+    let chosen = choose(&folder, &name).ok_or(NotBegun::Cancelled)?;
+    let partial = beside(&chosen).map_err(NotBegun::Refused)?;
     destination.clone_from(&partial);
     Ok(Saving {
         url: url.clone(),
@@ -255,6 +291,7 @@ mod tests {
         for allowed in [
             format!("http://127.0.0.1:52011/api/runs/0/run-7/build-files/{SHA}"),
             "http://127.0.0.1:52011/api/runs/0/run-7/build-files/all".to_string(),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{SHA}"),
         ] {
             assert!(offered(&gate, &url(&allowed)), "{allowed}");
         }
@@ -279,6 +316,30 @@ mod tests {
             format!("http://127.0.0.1:52011/api/runs/0/run-7/build-files/{SHA}/x"),
             format!("http://127.0.0.1:52011/api/runs/0/run-7/build-files/{SHA}?x=1"),
             format!("http://127.0.0.1:52011/api/runs/0/run-7/build-files/{SHA}#x"),
+            // A guide's file: its one address form, by its sha256 alone, on the server alone.
+            format!("http://127.0.0.1:52012/api/runs/0/run-7/build-guide/files/{SHA}"),
+            format!("https://example.com/api/runs/0/run-7/build-guide/files/{SHA}"),
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide".to_string(),
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files".to_string(),
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/".to_string(),
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/all".to_string(),
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/all".to_string(),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/{SHA}"),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/shapes/{SHA}"),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-files/files/{SHA}"),
+            format!(
+                "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{}",
+                &SHA[1..]
+            ),
+            format!(
+                "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{}",
+                SHA.to_uppercase()
+            ),
+            format!("http://127.0.0.1:52011/api/runs/x/run-7/build-guide/files/{SHA}"),
+            format!("http://127.0.0.1:52011/api/runs/0/.hidden/build-guide/files/{SHA}"),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{SHA}/x"),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{SHA}?x=1"),
+            format!("http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{SHA}#x"),
             "data:application/zip,PK".to_string(),
             "blob:http://127.0.0.1:52011/4f1c".to_string(),
         ] {
@@ -344,7 +405,8 @@ mod tests {
         // Cancelled: refused, and the destination is never pointed anywhere.
         let mut untouched = PathBuf::from("/Users/someone/Downloads/plate.svg");
         let said = requested(&gate, &file, &mut untouched, |_, _| None).unwrap_err();
-        assert!(said.contains("cancelled"), "{said}");
+        assert_eq!(said, NotBegun::Cancelled);
+        assert_eq!(said.told(), None, "the person knows");
         assert_eq!(
             untouched,
             PathBuf::from("/Users/someone/Downloads/plate.svg")
@@ -359,6 +421,73 @@ mod tests {
         })
         .is_err());
         assert!(!asked);
+    }
+
+    #[test]
+    fn a_save_that_is_refused_is_said_in_plain_words_for_both_address_forms() {
+        let gate = serving();
+        let dir = TestDir::new("download-refused");
+        for form in ["build-files", "build-guide/files"] {
+            let file = url(&format!(
+                "http://127.0.0.1:52011/api/runs/0/run-7/{form}/{SHA}"
+            ));
+            let not_whole = url(&format!("http://127.0.0.1:52011/api/runs/0/run-7/{form}/x"));
+            let named = "/Users/someone/Downloads/plate.svg";
+            for (address, suggested, chosen, why) in [
+                (&not_whole, named, None, "not a build file"),
+                (
+                    &file,
+                    "/Users/someone/Downloads/a b.svg",
+                    None,
+                    "no plain name",
+                ),
+                // The person chose a folder.
+                (&file, named, Some(dir.path().to_path_buf()), "is a folder"),
+            ] {
+                let mut destination = PathBuf::from(suggested);
+                let refused =
+                    requested(&gate, address, &mut destination, |_, _| chosen).unwrap_err();
+                assert!(refused.why().contains(why), "{refused:?}");
+                assert_eq!(destination, PathBuf::from(suggested), "pointed nowhere");
+                let told = refused.told().unwrap_or_default();
+                assert!(
+                    told.contains("was not saved") && told.contains(why),
+                    "{form}, {why}: told {told:?}"
+                );
+                assert!(!crate::commands::names_a_command(&told), "{told}");
+                assert!(!told.contains(SHA), "{told}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_of_the_guide_takes_its_place_only_when_it_is_the_one_its_address_names() {
+        let dir = TestDir::new("download-guide");
+        let kept = dir.path().join("program.ino");
+        let downloads = Downloads::default();
+        let file = url(&format!(
+            "http://127.0.0.1:52011/api/runs/0/run-7/build-guide/files/{HELLO}"
+        ));
+        let save = |sent: &[u8]| {
+            let mut written = PathBuf::from("/Users/someone/Downloads/program.ino");
+            let saving =
+                requested(&serving(), &file, &mut written, |_, _| Some(kept.clone())).unwrap();
+            downloads.begun(saving);
+            fs::write(&written, sent).unwrap();
+            downloads.finished(&file, true).unwrap()
+        };
+        for sent in [
+            &b"hello"[..],
+            b"",
+            b"PK\x03\x04 a zip",
+            b"{\"error\": \"x\"}",
+        ] {
+            let why = save(sent).unwrap_err();
+            assert!(why.contains("not the file that was asked for"), "{why}");
+            assert!(names(dir.path()).is_empty(), "nothing is left");
+        }
+        assert_eq!(save(b"hello\n"), Ok(kept.clone()));
+        assert_eq!(fs::read(&kept).unwrap(), b"hello\n");
     }
 
     /// The sha256 of `hello\n`.

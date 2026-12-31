@@ -116,6 +116,11 @@ fn claim_or_exit(paths: &Paths) -> (Option<std::os::unix::net::UnixListener>, Op
     }
 }
 
+/// Run in every page of the window before its own scripts: a mark by which the operator UI knows
+/// that it is shown in the app, where an outside address leads nowhere, and shows such an
+/// address as text to copy. It gives the page no way to call the app.
+const IN_THE_APP: &str = "Object.defineProperty(window, '__physgateApp', { value: true });";
+
 /// The one window, with its navigation gate: it goes only where the gate allows, opens no
 /// other window, saves only a build file of the running server to the place the person chose,
 /// and logs every refusal with any action token withheld.
@@ -138,6 +143,7 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
         // page was opened at (it carries the action token), reaches WebKit's caches, whatever
         // a server sends.
         .incognito(true)
+        .initialization_script(IN_THE_APP)
         .on_navigation(move |url| {
             let decision = gate.decide(url);
             if decision == navigation::Decision::Refused {
@@ -157,7 +163,8 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
         })
         // A build file the served page saves: WebKit asks where, on the main thread, and the
         // person chooses in the save dialog; anything else is refused and nothing is written.
-        // What arrived takes the chosen place only once it is the file that was asked for.
+        // What arrived takes the chosen place only once it is the file that was asked for. A
+        // save that is refused or fails is said in a dialog.
         .on_download(move |_, event| match event {
             DownloadEvent::Requested { url, destination } => {
                 match download::requested(&download_gate, &url, destination, download::save_dialog)
@@ -166,11 +173,12 @@ fn build_window(app: &tauri::App, shell: &Shell) -> tauri::Result<()> {
                         saves.begun(saving);
                         true
                     }
-                    Err(why) => {
-                        config::note(
-                            &downloads,
-                            &format!("download refused: {}: {why}", navigation::loggable(&url)),
-                        );
+                    Err(not_begun) => {
+                        let (shown, why) = (navigation::loggable(&url), not_begun.why());
+                        config::note(&downloads, &format!("download refused: {shown}: {why}"));
+                        if let Some(text) = not_begun.told() {
+                            menu::tell_not_saved(&telling, text);
+                        }
                         false
                     }
                 }
@@ -382,6 +390,21 @@ mod tests {
             said(3)
         );
         assert!(!said(3).contains("/kept"), "{}", said(3));
+    }
+
+    #[test]
+    fn a_page_is_told_it_is_in_the_app_and_nothing_else() {
+        // The one script the window is always built with: a fixed mark that reads nothing and
+        // calls nothing, and that a page cannot change.
+        assert_eq!(
+            IN_THE_APP,
+            "Object.defineProperty(window, '__physgateApp', { value: true });"
+        );
+        let source = include_str!("main.rs");
+        let code = &source[..source.find("mod tests {").unwrap()];
+        assert!(code.contains(".initialization_script(IN_THE_APP)"));
+        // The operator UI reads the mark under the same name.
+        assert!(include_str!("../../../ui/src/shell/inApp.ts").contains("__physgateApp"));
     }
 
     #[test]

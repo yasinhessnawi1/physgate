@@ -259,7 +259,13 @@ the commands live here, in this README.
   they are. Its Content-Security-Policy is untouched.
 - **The page gets nothing from the app.** No capability is granted to any remote address,
   so every call into the app from the served page is refused. Every control is in the
-  native menu bar, resuming and stopping a run included.
+  native menu bar, resuming and stopping a run included. The app tells the page one thing,
+  that it is shown in the app; the page can neither change that nor answer it.
+- **The page saves only a run's build files.** One file by its sha256 or all of them in a zip,
+  and one file of the build guide by its sha256, from the running server alone. You choose the
+  place in the save dialog, and the file takes it only when its sha256 is the one in its
+  address (the zip, when it is a zip). A save that is refused or fails is said in a dialog, and
+  `shell.log` has a line of it.
 - **The window goes only where the app sends it.** Every navigation the webview starts is
   decided first:
   - **The server's origin:** scheme, host and port, compared whole. This is the origin the
@@ -270,7 +276,9 @@ the commands live here, in this README.
 
   Everything else is refused and logged in `shell.log`, and the window stays put: links,
   scripts and redirects alike, `data:` and `file:` addresses, another port, and `localhost`
-  by name. New windows (`window.open`, `target=_blank`) are refused too.
+  by name. New windows (`window.open`, `target=_blank`) are refused too. The app never opens
+  your browser: where the build guide links a shop or a maker, the app shows the address as
+  text you can select and copy.
 - **Held-out paths and answer keys** in the settings are passed to the server as
   `--held-out` and `--answer-key`. The app never opens them. The server's own refusals
   (the checkout's `corpora`, credentials) stand whatever the settings say.

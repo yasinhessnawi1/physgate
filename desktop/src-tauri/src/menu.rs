@@ -346,7 +346,7 @@ fn remove_folder(settings: &mut Settings, folder: &Path) {
     settings.run_folders.retain(|served| served != folder);
 }
 
-/// Tell the person that a build file they chose a place for was not saved. On a thread of its
+/// Tell the person that a build file they asked for was not saved. On a thread of its
 /// own: the webview says so on the main one.
 pub fn tell_not_saved(app: &AppHandle, text: String) {
     let app = app.clone();
