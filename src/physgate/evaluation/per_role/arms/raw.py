@@ -23,8 +23,9 @@ such. It is an assumption, not a proof that neither bound binds before the cap: 
 can give a role more sessions than the budget (attempts past it, infrastructure retries, several
 subtasks of the same role), so a long raw session can meet its turn or clock bound first. Such
 an end is the arm's own spending (``wall_clock``), recorded, never trimmed or re-run, but where
-the session's record shows that the account's usage limit had blocked it by then and the round's
-own rule is to wait for the reset (:data:`.baseline.runner.USAGE_LIMIT_AT_THE_CLOCK`).
+the session's record shows that the account's usage limit, a refused credential or a machine
+fault had ended its work by then and the round's own rule is to run it again
+(:data:`.baseline.runner.USAGE_LIMIT_AT_THE_CLOCK`, ``MACHINE_END_AT_THE_CLOCK``).
 
 **Its tools** are the harness run's: the tool environment the run recorded, held before the
 session and scanned again after it as a role session's is, with its programs first on the

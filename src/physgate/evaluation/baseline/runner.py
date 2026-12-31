@@ -108,7 +108,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, NoReturn, get_args
+from typing import Annotated, Any, Literal, NoReturn, cast, get_args
 
 from pydantic import Field, StringConstraints
 
@@ -282,14 +282,32 @@ EXIT_WAITING_FOR_A_PERSON = 77
 #: The causes a raw session's end is waited on for, as the harness arm names them.
 USAGE_LIMIT = "usage_limit"
 CREDENTIAL_REFUSED = "credential_refused"
-#: The round's own rule for a session its wall clock stopped, named on the ledger's first line and
-#: in the pin set of its ``baseline.json``: with ``wait``, one the account's usage limit had
-#: blocked by then waits for the reset and is run again. A round that names none reads every such
-#: session as the arm's own end, as every round did before the rule existed.
+#: The round's own rule for a session its wall clock stopped, under two names, each on the
+#: ledger's first line and in the pin set of its ``baseline.json``. The first, ``wait``: one the
+#: account's usage limit had blocked by then waits for the reset and is run again. A round that
+#: names none reads every such session as the arm's own end, as every round did before the rule.
 USAGE_LIMIT_AT_THE_CLOCK = "usage_limit_at_the_clock"
-AtTheClock = Literal["wait"]
+#: The second, ``run_again``, never without the first: one whose credential was refused by then,
+#: that had met an API error it had not come back from, or that no model ever answered, is run
+#: again as where that ended a session by itself. A name of its own, since the first one speaks
+#: of the usage limit alone, and a round that records only that one keeps exactly its meaning.
+MACHINE_END_AT_THE_CLOCK = "machine_end_at_the_clock"
+#: The rule by the last name a round records of it: ``run_again`` holds ``wait`` as well.
+AtTheClock = Literal["wait", "run_again"]
 #: What a round begun now records for it.
-AT_THE_CLOCK_IN_A_NEW_ROUND: AtTheClock | None = "wait"
+AT_THE_CLOCK_IN_A_NEW_ROUND: AtTheClock | None = "run_again"
+
+
+def named_at_the_clock(rule: AtTheClock | None) -> dict[str, str]:
+    """``rule`` as a round's records name it: each name and its value; empty for no rule."""
+    if rule is None:
+        return {}
+    named = {USAGE_LIMIT_AT_THE_CLOCK: "wait"}
+    if rule == "run_again":
+        named[MACHINE_END_AT_THE_CLOCK] = "run_again"
+    return named
+
+
 #: How a round left off: every trial recorded, waiting for the account's usage limit to reset,
 #: or waiting for a person. The harness round driver's words.
 Status = Literal["done", "waiting_for_limit", "waiting_for_a_person"]
@@ -364,10 +382,8 @@ def machine_end(
     else its stream says; one whose record says a canary showed never comes this far, since the
     round stops on it first (:func:`_after_session`). Of
     the rest, a session the arm itself stopped (its cap, its wall clock) is the arm's own end,
-    but one: where the round's rule is to ``wait`` (``at_the_clock``), a session stopped at its
-    wall clock is asked what the harness asks of its own
-    (:func:`.orchestrator.usage_limit.end_at_the_clock`), and is the limit where the account's
-    usage limit had blocked it. Any other end that shows beside the clock leaves it the arm's.
+    but where the round has a rule for its wall clock (``at_the_clock``) and the session's
+    record shows that something else had ended its work by then (:func:`_end_beside_the_clock`).
     Every other session is read as the harness arm reads a role session's end
     (:func:`.orchestrator.usage_limit.session_end`, on the stream's bytes): an end the stream
     names as the account's usage limit is the limit, with the limit as the stream gave it, and
@@ -385,14 +401,7 @@ def machine_end(
     if record.get("end") in OWN_ENDS:
         if at_the_clock is None or record.get("end") != "wall_clock":
             return None, None
-        end, limit = end_at_the_clock(
-            read_stream_file(stream),
-            read_captured(stream).result,
-            exit_code=record.get("exit_code"),
-            claude_version=record["pins"].get("claude_version"),
-        )
-        blocked = end.cause == USAGE_LIMIT and limit is not None
-        return ("usage_limit", limit) if blocked else (None, None)
+        return _end_beside_the_clock(record, stream, at_the_clock)
     end, limit = session_end(
         read_stream_file(stream),
         read_captured(stream).result,
@@ -404,6 +413,49 @@ def machine_end(
     if end.cause == CREDENTIAL_REFUSED:
         return "credential_refused", None
     return ("machine" if machine else None), None
+
+
+def _end_beside_the_clock(
+    record: Mapping[str, Any], stream: Path, rule: AtTheClock
+) -> tuple[MachineEnd | None, UsageLimit | None]:
+    """What had ended a session's work by the time its wall clock stopped it; ``None`` for nothing.
+
+    The session is asked what the harness asks of its own
+    (:func:`.orchestrator.usage_limit.end_at_the_clock`), and only what its record shows counts:
+    the usage limit under either rule, and under ``run_again`` alone these besides:
+
+    - its credential was refused, whether or not it wrote an answer first;
+    - it met an API error it had not come back from, or no model ever answered it, where it left
+      no answer: ``machine``, as such an end is where it ended a session by itself. A session
+      that did leave one is scored on it, there as here.
+
+    One that another model than its pin answered is neither of the two: the pair check refuses
+    it, as it does a session that was at work. Any other end the
+    record names beside the clock (its turns, a completed session, a sandbox that would not
+    start though a model had answered) leaves the clock the arm's own end. A result that says
+    the session completed counts as that only with exit status 0. With any other status, as a
+    client the clock stopped leaves, the stream is read instead: a session no model answered is
+    ``machine`` there, whatever its result says of completion.
+    """
+    captured = read_captured(stream)
+    end, limit = end_at_the_clock(
+        read_stream_file(stream),
+        captured.result,
+        exit_code=record.get("exit_code"),
+        claude_version=record["pins"].get("claude_version"),
+    )
+    if end.cause == USAGE_LIMIT:
+        return ("usage_limit", limit) if limit is not None else (None, None)
+    models = answering_models(captured.answered)
+    if rule != "run_again" or models not in ([], [record["pins"]["model"]]):
+        return None, None
+    if end.cause == CREDENTIAL_REFUSED:
+        return "credential_refused", None
+    faulted = end.cause in ("api_error", "no_result")
+    unanswered = end.cause == "sandbox_unavailable" and not models
+    if (faulted or unanswered) and record.get("answer") != "found":
+        return "machine", None
+    return None, None
 
 
 def next_step(end: MachineEnd | None, once_more_spent: bool) -> Step:
@@ -1357,8 +1409,7 @@ def _inputs_sha256(
         given["shakedown"] = True
     if rerun_of is not None:
         given["rerun_of"] = rerun_of
-    if at_the_clock is not None:
-        given[USAGE_LIMIT_AT_THE_CLOCK] = at_the_clock
+    given.update(named_at_the_clock(at_the_clock))
     return hashlib.sha256(canonical_json(given)).hexdigest()
 
 
@@ -1464,11 +1515,18 @@ class Ledger:
         """The round's rule for a session its wall clock stopped, as it began; ``None`` for none.
 
         Raises:
-            BaselineError: the first line names a rule not known here (``ledger_unread``).
+            BaselineError: the first line names a rule not known here, or the second name
+                without the first (``ledger_unread``).
         """
-        named = self.lines[0].get(USAGE_LIMIT_AT_THE_CLOCK)
-        if named is None or named == "wait":
-            return named
+        first = self.lines[0]
+        named = {
+            name: first[name]
+            for name in (USAGE_LIMIT_AT_THE_CLOCK, MACHINE_END_AT_THE_CLOCK)
+            if first.get(name) is not None
+        }
+        for rule in (None, *get_args(AtTheClock)):
+            if named == named_at_the_clock(rule):
+                return cast("AtTheClock | None", rule)
         msg = "the round's ledger names a rule for a session its clock stopped that is not known"
         raise BaselineError(msg, refused_because="ledger_unread")
 
@@ -1715,7 +1773,10 @@ def run_baseline(
     stops the round as waiting for the reset (:class:`RoundWaits`, ``waiting_for_limit``), and
     so does one the limit had blocked when the arm's wall clock stopped it, in a round whose first
     line says so (:data:`USAGE_LIMIT_AT_THE_CLOCK`; every round begun now); one
-    whose credential was refused stops it as waiting for a person (``waiting_for_a_person``).
+    whose credential was refused stops it as waiting for a person (``waiting_for_a_person``), and
+    so does one it was refused by the time its clock came, in a round whose first line says that
+    (:data:`MACHINE_END_AT_THE_CLOCK`; every round begun now). By the same line a machine fault
+    beside the clock takes the entry's one more go, as one that ended a session by itself does.
     Each is kept where a finished trial lies, named in the ledger with its spend, and is no
     trial: it has no trial record, is never scored, and spends neither the entry's one more go
     nor anything else, however often it comes. Started again with ``resume``, the round runs that
@@ -1881,8 +1942,7 @@ def run_baseline(
                 # The run set itself, so a later round of one of its entries can name this one.
                 "runs": runs.model_dump(mode="json"),
             }
-            if at_the_clock is not None:
-                first[USAGE_LIMIT_AT_THE_CLOCK] = at_the_clock
+            first.update(named_at_the_clock(at_the_clock))
             if link is not None:
                 first["rerun_of"] = link
             ledger.add(first)
@@ -2008,10 +2068,7 @@ def run_baseline(
     assert held.pins is not None  # the run set holds at least one trial
     # The round's own rule beside what its sessions ran under: two rounds that differ in it
     # count a session differently, so they are bound to two pin sets.
-    pins = {
-        **held.pins,
-        **({} if at_the_clock is None else {USAGE_LIMIT_AT_THE_CLOCK: at_the_clock}),
-    }
+    pins = {**held.pins, **named_at_the_clock(at_the_clock)}
     tallies = _tallies(ledger, planned, counted, out, protected_root)
     external_set = source if isinstance(source, ExternalSetRecord) else None
     # The record the plan held each flagged digest to one held-out task with.

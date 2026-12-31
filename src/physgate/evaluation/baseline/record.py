@@ -22,8 +22,9 @@ alone: the set is a source of its own, never a fourth tier of a version.
 
 The pin set is every pin the raw arm records but those that name the task (its brief's digest
 and its answer contract), which differ from trial to trial by design, and the round's own rule for
-a session its wall clock stopped (``usage_limit_at_the_clock``), left out where the round records
-none. Every trial of a round ran under one pin set, or the round is refused.
+a session its wall clock stopped (``usage_limit_at_the_clock``, ``machine_end_at_the_clock``),
+each name left out where the round does not record it. Every trial of a round ran under one pin
+set, or the round is refused.
 
 Nothing here names a task: a held-out or validation task's id, brief, answer or outcome lies
 beneath the role's withheld root only (:mod:`.runner`).

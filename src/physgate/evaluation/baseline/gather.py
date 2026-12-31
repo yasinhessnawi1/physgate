@@ -31,8 +31,9 @@ file of trial records, the per-role report's input, and refuses a cell that cann
   two commits refuse the cell (``harness_commit_differs``, naming both), and a record that names
   none refuses it too. A practice round is held the same.
 - **One rule for the clock.** The cell's raw rounds read a session their wall clock stopped by one
-  rule: rounds that wait where the usage limit had blocked it and rounds that do not count such a
-  session differently, and refuse the cell (``raw_rounds_differ``).
+  rule: a round that runs one again where the usage limit, a refused credential or a machine
+  fault had ended its work, one that does so for the usage limit alone and one that never does
+  count such a session differently, and refuse the cell (``raw_rounds_differ``).
 
 What it prints is counts and digests: never an outcome, a task or a score. A protected tier's
 gathered records are written beneath the role's withheld root, or not at all.
@@ -62,8 +63,10 @@ from physgate.evaluation.baseline.runner import (
     BASELINE_DIR,
     HARNESS,
     LEDGER,
+    MACHINE_END_AT_THE_CLOCK,
     USAGE_LIMIT_AT_THE_CLOCK,
     WORK,
+    AtTheClock,
     BaselineError,
     Ledger,
     RunSet,
@@ -71,6 +74,7 @@ from physgate.evaluation.baseline.runner import (
     _earlier_line,
     _require_unexposed,
     _tasks,
+    named_at_the_clock,
     read_record,
 )
 from physgate.evaluation.per_role.assemble import ExcludedTrial
@@ -176,7 +180,7 @@ def gather(
     harness: list[TrialRecord] = []
     raw: list[TrialRecord] = []
     raw_rounds: list[str] = []
-    rules: dict[str | None, str] = {}
+    rules: dict[AtTheClock | None, str] = {}
     for at, line in enumerate(first.held.tier_set(tier)):
         where = {"place": str(at)}
         record = line["record"]
@@ -207,9 +211,15 @@ def gather(
         named = " and ".join(sorted(rules.values()))
         msg = (
             "the cell's raw rounds read a session their clock stopped by different rules "
-            f"({named}): one waits where the usage limit had blocked it and the other does not"
+            f"({named}): one runs it again for an end of the machine's that another does not"
         )
-        raise _refuse("raw_rounds_differ", msg, rounds=named, field=USAGE_LIMIT_AT_THE_CLOCK)
+        by = [named_at_the_clock(rule) for rule in rules]
+        differ = [
+            name
+            for name in (USAGE_LIMIT_AT_THE_CLOCK, MACHINE_END_AT_THE_CLOCK)
+            if len({one.get(name) for one in by}) > 1
+        ]
+        raise _refuse("raw_rounds_differ", msg, rounds=named, field=",".join(differ))
     return Gathered(
         tier=tier,
         harness_round=first.held.round_id,
@@ -265,7 +275,7 @@ def _raw_record(
     kept: dict[str, Any],
     tier: str,
     where: dict[str, str],
-) -> tuple[TrialRecord, str, str | None, str | None]:
+) -> tuple[TrialRecord, str, str | None, AtTheClock | None]:
     """The pair's one counted raw record, its round, its harness commit and the round's rule.
 
     The commit is the one its session names; the rule is the round's for a session its wall clock
