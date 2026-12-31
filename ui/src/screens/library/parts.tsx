@@ -11,7 +11,7 @@ import { ActorBadge } from "../../design/components/actor/ActorBadge";
 import { DOMAIN_KINDS, type Domain, DomainChip } from "../../design/components/data/DomainChip";
 import { Icon } from "../../design/components/icons/Icon";
 import { hrefFor } from "../../shell/route";
-import { LIBRARY_COPY, roleWord, STATE_FLAGS } from "../../words/library";
+import { earlierVersionWords, LIBRARY_COPY, roleWord, STATE_FLAGS } from "../../words/library";
 import { dayAndMinute, utc } from "../../words/runs";
 import { STATE_TAGS } from "./model";
 
@@ -51,11 +51,19 @@ export function RoleTag({ role }: { readonly role: string }) {
 }
 
 /**
- * A file's state, only where it says something. A file whose bytes match its approval shows
- * nothing. A file changed after its approval is a red tag with its icon and words, its sentence on
+ * A file's state, only where it says something. A file whose bytes match its newest approval shows
+ * nothing. One put back to an older approval is a neutral tag, its sentence with the ``newer``
+ * approval's date on hover and to a screen reader. A file changed after its approval is a red tag with its icon and words, its sentence on
  * hover and to a screen reader. Never approved, or not checkable, is a neutral tag.
  */
-export function StateFlag({ state }: { readonly state: FileState }) {
+export function StateFlag({
+  state,
+  newer,
+}: {
+  readonly state: FileState;
+  /** The newest approval of other text, where the file is an earlier approved version. */
+  readonly newer: PromotionLine | null;
+}) {
   if (state === "matches") return null;
   if (state === "differs")
     return (
@@ -70,6 +78,22 @@ export function StateFlag({ state }: { readonly state: FileState }) {
         {STATE_FLAGS.differs}
       </span>
     );
+  if (state === "earlier") {
+    const words = earlierVersionWords(newer?.promoted ?? null);
+    return (
+      <span
+        className="pg-status"
+        data-status-kind={STATE_TAGS.earlier}
+        data-state={state}
+        title={words}
+        role="note"
+        aria-label={`${STATE_FLAGS.earlier}. ${words}`}
+      >
+        <Icon name="clock" size={12} />
+        {STATE_FLAGS.earlier}
+      </span>
+    );
+  }
   return (
     <span className="pg-status" data-status-kind={STATE_TAGS[state]} data-state={state}>
       <Icon name="minus" size={12} />

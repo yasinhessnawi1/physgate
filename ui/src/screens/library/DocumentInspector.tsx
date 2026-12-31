@@ -1,10 +1,11 @@
 /**
  * One library file in the inspector: its label, a red sentence first when the file changed after
- * its approval, its text shown as text (never rendered as markup), and every approval line naming
- * it in log order, the one that wrote these bytes marked. Its path, size and digest with the file
- * as its source, and each line's digest (or that it has none), are in the technical details.
+ * its approval, or a plain one when it is an earlier approved version, its text shown as text
+ * (never rendered as markup), and every approval line naming it in log order, the one that wrote
+ * these bytes marked. Its path, size and digest with the file as its source, and each line's
+ * digest (or that it has none), are in the technical details.
  */
-import { fileRoute, type LibraryFile, libraryFile } from "../../api/library";
+import { fileRoute, type LibraryFile, libraryFile, type PromotionLine } from "../../api/library";
 import { Id } from "../../design/components/data/Id";
 import { Quantity } from "../../design/components/data/Quantity";
 import { SourceChip } from "../../design/components/data/SourceChip";
@@ -12,7 +13,7 @@ import { sourceAttribute } from "../../design/components/data/source";
 import { Inspector, InspectorSection } from "../../design/components/layout/Inspector";
 import { ErrorState, LoadingState } from "../../design/components/status/States";
 import { StatusTag } from "../../design/components/status/StatusTag";
-import { documentLabel, LIBRARY_COPY } from "../../words/library";
+import { documentLabel, earlierVersionWords, LIBRARY_COPY } from "../../words/library";
 import { useJson } from "../common/read";
 import {
   PromotedAt,
@@ -47,7 +48,7 @@ export function DocumentInspector({
       badges={
         <>
           <RoleTag role={role} />
-          {file !== null && <StateFlag state={file.state} />}
+          {file !== null && <StateFlag state={file.state} newer={newerApproval(file)} />}
         </>
       }
     >
@@ -67,12 +68,22 @@ export function DocumentInspector({
   );
 }
 
+/** The newer approval of an earlier approved version, or ``null``. */
+function newerApproval(file: LibraryFile): PromotionLine | null {
+  return file.newer === null ? null : (file.promotions[file.newer] ?? null);
+}
+
 function FileBody({ file }: { readonly file: LibraryFile }) {
   return (
     <div data-source={sourceAttribute({ id: file.path, commit: null })}>
       {file.state === "differs" && (
         <p className="pg-banner pg-banner-error" role="note" data-state="differs">
           {LIBRARY_COPY.changedSinceApproved}
+        </p>
+      )}
+      {file.state === "earlier" && (
+        <p className="pg-banner pg-banner-queued" role="note" data-state="earlier">
+          {earlierVersionWords(newerApproval(file)?.promoted ?? null)}
         </p>
       )}
       <InspectorSection label="Text">

@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { namesACommand } from "../../rules/commands";
 import { InspectorContext } from "../../shell/inspector";
-import { candidateLabel, EFFECT_WORDS, LIBRARY_COPY, libraryErrorTitle } from "../../words/library";
+import {
+  candidateLabel,
+  earlierVersionWords,
+  EFFECT_WORDS,
+  LIBRARY_COPY,
+  libraryErrorTitle,
+} from "../../words/library";
 import Library from "./Library";
 import { diffRows, parseOpen, parseTab } from "./model";
 
@@ -469,6 +475,28 @@ describe("standards and skills", () => {
     expect(never?.closest("details")).toBeNull();
   });
 
+  it("a file put back to an older approval says so in its row, with the newer one's date", async () => {
+    const newer = line({ sha256: SHA("b"), promoted: "2026-11-03T09:00:00Z" });
+    serve({
+      "/api/library": [
+        200,
+        {
+          ...LISTING,
+          documents: [doc("standards", "control", "earlier", { promotion: line(), newer })],
+        },
+      ],
+    });
+    const host = await mount();
+    const tag = rows(host, "Standards")[0]?.querySelector('[data-state="earlier"]');
+    expect(tag?.textContent).toBe("Earlier approved version");
+    expect(tag?.closest("details")).toBeNull();
+    expect(tag?.getAttribute("title")).toBe(earlierVersionWords("2026-11-03T09:00:00Z"));
+    // When it was approved itself stays in the row.
+    expect(rows(host, "Standards")[0]?.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-10-21T15:07:08Z",
+    );
+  });
+
   it("keeps a row it could not read, with its reason as a sentence, and every other row", async () => {
     const host = await mount();
     const refused = rows(host, "Standards")[4];
@@ -585,6 +613,24 @@ describe("one file, in the inspector", () => {
     expect(banner?.textContent).toBe(LIBRARY_COPY.changedSinceApproved);
     expect(banner?.closest("details")).toBeNull();
     expect(panel.querySelector(".pg-lib-changed")?.textContent).toBe("Changed since approved");
+  });
+
+  it("an earlier approved version says so first, with the newer approval's date", async () => {
+    serve({
+      "/api/library/files/standards/control": [
+        200,
+        { ...FILE, state: "earlier", wrote: 1, newer: 2 },
+      ],
+    });
+    await mount("open=file:standards/control");
+    const panel = inspector();
+    const banner = panel.querySelector('[role="note"][data-state="earlier"].pg-banner');
+    expect(banner?.textContent).toBe(earlierVersionWords("2026-10-21T15:07:08Z"));
+    expect(banner?.closest("details")).toBeNull();
+    expect(panel.querySelector(".pg-lib-changed")).toBeNull();
+    expect(panel.querySelector(".pg-status[data-state]")?.textContent).toBe(
+      "Earlier approved version",
+    );
   });
 
   it("names the file as its source, with no commit, dashed", async () => {

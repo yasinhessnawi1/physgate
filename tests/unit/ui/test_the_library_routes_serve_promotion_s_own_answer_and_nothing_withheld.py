@@ -252,8 +252,8 @@ def test_the_newest_approval_decides_whether_a_changed_file_can_be_checked(
     assert _electrical(world) == ("no-digest", None), "its newest line has none again"
     _approved(world, now, promoted=later)
     assert _electrical(world) == ("matches", 3), "approved again as it stands"
-    _approved(world, OTHER, None, promoted=later)
-    assert _electrical(world) == ("matches", 3), "a file that matches any approval still matches"
+    _approved(world, OTHER, promoted=later)
+    assert _electrical(world) == ("earlier", 3), "the newest line approved other text"
 
 
 @pytest.mark.parametrize("promoted", ["2026-11-02T09:00:00Z", "2026-01-01T00:00:00Z", ""])
@@ -265,6 +265,47 @@ def test_the_newest_approval_is_the_last_line_of_the_log_whatever_its_time_says(
     assert _electrical(world) == ("differs", None)
     _approved(world, None, promoted=promoted)
     assert _electrical(world) == ("no-digest", None)
+
+
+def _newer(world: dict[str, Any]) -> dict[str, Any] | None:
+    """The newer approval both routes name for the electrical standards, one and the same."""
+    answers = _ask_all(world, [LISTING, _file("standards", "electrical")])
+    row = _row(answers[LISTING][1], "standards", "electrical")
+    one = answers[_file("standards", "electrical")][1]
+    listed: dict[str, Any] | None = row["newer"]
+    assert listed == (None if one["newer"] is None else one["promotions"][one["newer"]])
+    return listed
+
+
+def test_a_file_put_back_to_an_older_approval_is_an_earlier_version_and_names_the_newer_one(
+    world: dict[str, Any],
+) -> None:
+    """The older approval's bytes are what a run reads, and the page calls them an older version."""
+    now = hashlib.sha256((world["lib"] / "electrical/standards.md").read_bytes()).hexdigest()
+    _approved(world, now, promoted="2026-11-02T09:00:00Z")
+    assert (_electrical(world), _newer(world)) == (("matches", 1), None)
+    _approved(world, OLDER, promoted="2026-11-03T09:00:00Z")
+    # The newest line decides, though its time is before the others'.
+    _approved(world, OTHER, promoted="2026-11-01T09:00:00Z")
+    assert _electrical(world) == ("earlier", 1)
+    newer = _newer(world)
+    assert newer is not None
+    assert (newer["sha256"], newer["promoted"]) == (OTHER, "2026-11-01T09:00:00Z")
+    _approved(world, now, promoted="2026-11-04T09:00:00Z")
+    assert (_electrical(world), _newer(world)) == (("matches", 4), None), "approved again later"
+
+
+def test_a_newer_approval_that_recorded_no_digest_does_not_hide_one_of_other_text(
+    world: dict[str, Any],
+) -> None:
+    """What a line without a digest approved cannot be told: alone it makes no file an older one."""
+    now = hashlib.sha256((world["lib"] / "electrical/standards.md").read_bytes()).hexdigest()
+    _approved(world, now, None, promoted="2026-11-02T09:00:00Z")
+    assert (_electrical(world), _newer(world)) == (("matches", 1), None)
+    _approved(world, OTHER, None, promoted="2026-11-03T09:00:00Z")
+    assert _electrical(world) == ("earlier", 1)
+    newer = _newer(world)
+    assert newer is not None and newer["sha256"] == OTHER
 
 
 def test_another_file_s_newer_approval_decides_nothing_for_this_one(world: dict[str, Any]) -> None:

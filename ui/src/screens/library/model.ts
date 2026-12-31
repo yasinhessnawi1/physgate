@@ -63,6 +63,7 @@ export function openValue(open: Open): string {
 /** The neutral tag for each state a file is in. */
 export const STATE_TAGS: Readonly<Record<FileState, StatusKind>> = {
   matches: "promotion-matches",
+  earlier: "promotion-earlier",
   differs: "promotion-differs",
   "never-promoted": "never-promoted",
   "no-digest": "no-digest",

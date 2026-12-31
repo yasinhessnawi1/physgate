@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { namesACommand } from "../rules/commands";
 import { bannedIn } from "./queue";
+import { dayAndMinute } from "./runs";
 import {
   approvalsCount,
   candidateErrorWords,
   candidateLabel,
   documentErrorWords,
   documentLabel,
+  earlierVersionWords,
   EFFECT_WORDS,
   LIBRARY_COPY,
   libraryErrorTitle,
@@ -101,6 +103,7 @@ describe("the states, the effects and the sentences", () => {
   it("names each state the server chooses by bytes", () => {
     expect(STATE_WORDS).toEqual({
       matches: "Matches its promotion",
+      earlier: "Matches an earlier promotion",
       differs: "Differs from every promotion",
       "never-promoted": "Never promoted",
       "no-digest": "No digest recorded",
@@ -109,6 +112,7 @@ describe("the states, the effects and the sentences", () => {
 
   it("tags a state in a row only where it says something, the changed file plainly", () => {
     expect(STATE_FLAGS).toEqual({
+      earlier: "Earlier approved version",
       differs: "Changed since approved",
       "never-promoted": "Not approved",
       "no-digest": "Cannot be checked against its approval",
@@ -116,6 +120,18 @@ describe("the states, the effects and the sentences", () => {
     expect(LIBRARY_COPY.changedSinceApproved).toBe(
       "This rule file changed after it was approved. A run reads the changed file, not the approved one.",
     );
+  });
+
+  it("says a file is an earlier approved version, and the newer one's date where there is one", () => {
+    const newer = "2026-11-03T09:00:00Z";
+    expect(earlierVersionWords(newer)).toBe(
+      `This rule file is an earlier approved version, and a run reads it as it is. A newer version was approved on ${dayAndMinute(newer)}.`,
+    );
+    for (const none of [null, "", "soon"])
+      expect(earlierVersionWords(none)).toBe(
+        "This rule file is an earlier approved version, and a run reads it as it is. A newer version was approved, on a date the record does not hold.",
+      );
+    expect(bannedIn(earlierVersionWords(newer))).toEqual([]);
   });
 
   it("names each effect a promotion would have", () => {

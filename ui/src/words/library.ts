@@ -8,6 +8,7 @@
  * can show a proposed change but cannot make it.
  */
 import type { Effect, FileState } from "../api/library";
+import { dayAndMinute, instant } from "./runs";
 
 /** Each role's word, as it leads a label. A role the table does not hold is shown as written. */
 export const ROLE_WORDS: Readonly<Record<string, string>> = {
@@ -70,6 +71,7 @@ export function stagedErrorLabel(kind: string): string {
 /** The states the server chooses by a file's bytes, never by time. None is a verdict. */
 export const STATE_WORDS: Readonly<Record<FileState, string>> = {
   matches: "Matches its promotion",
+  earlier: "Matches an earlier promotion",
   differs: "Differs from every promotion",
   "never-promoted": "Never promoted",
   "no-digest": "No digest recorded",
@@ -77,9 +79,10 @@ export const STATE_WORDS: Readonly<Record<FileState, string>> = {
 
 /**
  * A file's state as the tag its row shows, only where it says something: a file whose bytes
- * match its approval says nothing. A file changed after its approval is the loud one.
+ * match its newest approval says nothing. A file changed after its approval is the loud one.
  */
 export const STATE_FLAGS: Readonly<Record<Exclude<FileState, "matches">, string>> = {
+  earlier: "Earlier approved version",
   differs: "Changed since approved",
   "never-promoted": "Not approved",
   "no-digest": "Cannot be checked against its approval",
@@ -144,6 +147,18 @@ export const LIBRARY_COPY = {
 /** "from 9 laws in knowledge/laws/laws.toml": what the gate's digest was taken over. */
 export function lawsCount(n: number, file: string): string {
   return `from ${String(n)} law${n === 1 ? "" : "s"} in ${file}`;
+}
+
+/**
+ * What is said of a file whose bytes an older approval wrote: that it is an earlier version, and
+ * when the newer one was approved, where its line holds a time that can be read.
+ */
+export function earlierVersionWords(newer: string | null): string {
+  const when =
+    newer === null || Number.isNaN(instant(newer))
+      ? ", on a date the record does not hold"
+      : ` on ${dayAndMinute(newer)}`;
+  return `This rule file is an earlier approved version, and a run reads it as it is. A newer version was approved${when}.`;
 }
 
 /** "57 promotions recorded": a count, never a percentage. */

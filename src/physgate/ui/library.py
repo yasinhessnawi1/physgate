@@ -22,7 +22,9 @@ but its timestamps are not in order. The promotion that wrote a file is the last
 order, that names the file and whose digest equals the file's bytes now. A line that recorded no
 digest never wrote anything that can be shown. A file no line's digest equals is held to the
 newest line naming it, the last in log order: where that line has a digest, the file changed since
-it was approved; where it has none, whether it changed cannot be told.
+it was approved; where it has none, whether it changed cannot be told. A file that equals an
+approval while a later line approved other text is an earlier approved version, and is sent with
+that later line, the newest one with a digest.
 
 **What is never sent:** a canary (every promotion line is sent without one, whatever its kind);
 any byte of the reviewers' folder (the allowlist withholds it; the rubrics are listed from the
@@ -358,8 +360,22 @@ def _wrote(lines: list[dict[str, Any]], sha256: str) -> int | None:
     return found
 
 
+def _newer(history: list[dict[str, Any]], wrote: int | None) -> int | None:
+    """The index of the newest approval of other text than the file holds, or ``None``.
+
+    Asked only of a file whose bytes a line wrote. That line is the last with the file's digest,
+    so any digest after it is another text's. A later line without one says nothing of its text.
+    """
+    if wrote is None:
+        return None
+    later = range(len(history) - 1, wrote, -1)
+    return next((i for i in later if isinstance(history[i].get("sha256"), str)), None)
+
+
 def _state(history: list[dict[str, Any]], wrote: int | None) -> str:
     """A file's state from the lines naming it, in log order, and the one that wrote its bytes.
+
+    Where a line wrote them, the file is as it was approved, or as it was before a newer approval.
 
     Where none wrote them, the newest line decides: the last in the log, whatever its time says.
     With a digest, the file is not what was last approved. Without one, it cannot be told.
@@ -367,7 +383,7 @@ def _state(history: list[dict[str, Any]], wrote: int | None) -> str:
     if not history:
         return "never-promoted"
     if wrote is not None:
-        return "matches"
+        return "matches" if _newer(history, wrote) is None else "earlier"
     return "differs" if isinstance(history[-1].get("sha256"), str) else "no-digest"
 
 
@@ -439,11 +455,13 @@ def listing(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
                 continue
             history = [line for line in lines if _names(line, row["path"])]
             wrote = _wrote(history, hashlib.sha256(data).hexdigest())
+            newer = _newer(history, wrote)
             documents.append(
                 {
                     **row,
                     **_fingerprint(data),
                     "promotion": None if wrote is None else history[wrote],
+                    "newer": None if newer is None else history[newer],
                     "state": _state(history, wrote),
                 }
             )
@@ -494,6 +512,7 @@ def document(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
         "text": text,
         "promotions": history,
         "wrote": wrote,
+        "newer": _newer(history, wrote),
         "state": _state(history, wrote),
     }
 
