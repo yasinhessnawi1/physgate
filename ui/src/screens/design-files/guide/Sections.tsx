@@ -21,6 +21,7 @@ import {
   FileLinks,
   NoPicture,
   Nothing,
+  Outside,
   PartPicture,
   Picture,
   RightWhen,
@@ -326,9 +327,9 @@ function Line({ item }: { readonly item: ShoppingItem }) {
           shop.url === null ? (
             <span key={shop.name}>{shop.name}</span>
           ) : (
-            <a key={shop.name} href={shop.url} target="_blank" rel="noreferrer">
-              {shop.name} <Icon name="external-link" size={12} />
-            </a>
+            <Outside key={shop.name} url={shop.url} icon>
+              {shop.name}
+            </Outside>
           ),
         )}
       </div>
