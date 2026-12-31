@@ -119,8 +119,9 @@ def test_a_halted_run_is_compared_with_another_only_where_nobody_may_take_it_on(
     if case in FOR_NOBODY:
         require_ended(tmp_path)
         return
-    with pytest.raises(NotEndedError, match="physgate incident resolve"):
+    with pytest.raises(NotEndedError, match="physgate incident resolve") as refused:
         require_ended(tmp_path)
+    assert refused.value.context.get("stopped_on") == "person"
 
 
 def _review_that_saw_other_limits(root: Path) -> Rig:

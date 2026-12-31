@@ -118,7 +118,10 @@ with exit 2, and the refusal says what to do. The variance over repeats holds it
 runs to the same rule. `physgate rerun` asks it of the recorded run before it
 makes anything, and of the rerun before it compares. A paused rerun can be taken to
 its end with `physgate resume`, and `physgate variance --runs` then reads it beside the
-recorded run; for the rerun's own verdict, make the rerun again under a new run id.
+recorded run; for the rerun's own verdict, make the rerun again under a new run id. That
+holds for the usage limit alone. A rerun that stopped where a person is needed is kept
+and is not replaced by another try: where the recorded run did not stop there, that is
+where the two part. It is refused with no verdict, and is not reported as not reproduced.
 
 A rerun is refused, before anything runs, when any of these differs from what the
 run recorded: the brief, the harness checkout, the target's head, the endpoint,

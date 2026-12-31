@@ -33,7 +33,7 @@ import io
 import json
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -90,11 +90,25 @@ MEASURED = frozenset(
 UNRECORDED_ACCOUNT = "not-recorded"
 
 
-#: What a rerun that paused adds to its refusal: the command compares only what it made itself.
-MAKE_ANOTHER = (
-    "This command compares only a rerun it has just made: for its verdict, make the rerun again "
-    "under a new run id"
+#: What the refusal of a rerun that stopped short adds: the command compares only what it made.
+ONLY_ITS_OWN = "This command compares only a rerun it has just made"
+#: Said of a run that stopped for a person. Where the run it was made from did not, the stop is
+#: itself where the two part, and trying again until one passes would hide it.
+KEPT = (
+    "It is kept and is not replaced by another try: it stopped where a person is needed, which "
+    "can itself be where it parts from the recorded run"
 )
+#: By what the rerun stopped on. Another try is offered only where the account's usage limit
+#: stopped it, which says nothing of what the rerun decided.
+RERUN_ADVICE: Mapping[str, str] = {
+    "usage_limit": (f"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id"),
+    "plan_usage_limit": (
+        f"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id"
+    ),
+    "person": f"{KEPT}. {ONLY_ITS_OWN}, and gives no verdict on this one",
+    "fault": f"{ONLY_ITS_OWN}, and gives no verdict on this one",
+    "midway": f"{ONLY_ITS_OWN}, and gives no verdict on this one",
+}
 
 #: How a comparison is judged: exactly; exactly up to where a second process took
 #: the run over; or on its decisions alone.
@@ -308,6 +322,7 @@ def through_the_command(registrations: Registrations | None = None) -> Driver:
                         PLAN_MADE_AGAIN,
                         run_dir=str(plan.run_dir),
                         run_id=plan.run_id,
+                        stopped_on="plan_usage_limit",
                         detail=err.getvalue().strip(),
                     )
                 if name == "decompose" and code != 0:
@@ -326,15 +341,18 @@ def rerun(
     install: Path,
     review_root: Path,
     driver: Driver | None = None,
+    advice: Mapping[str, str] = RERUN_ADVICE,
 ) -> Comparison:
     """Make the recorded run again under ``run_id`` and compare the two.
+
+    ``advice`` is what the refusal of a rerun that stopped short adds, by what it stopped on.
 
     Raises:
         RerunError: the brief, the harness, the target head, the endpoint, the tool
             environment or the role interpreter is not what the run recorded, the run id
             is the recorded one, or the orchestrator refused the rerun.
         NotEndedError: the recorded run has not ended, which is found before anything is made,
-            or the rerun paused.
+            or the rerun stopped short of its end.
         ManifestError: the recorded run is not a complete run.
     """
     config = read_manifest(recorded_dir).config
@@ -374,7 +392,7 @@ def rerun(
         return compare_runs(recorded_dir, plan.run_dir)
     except NotEndedError as exc:
         # The recorded run had ended before the rerun was made, so it is the rerun that has not.
-        msg = f"{exc}. {MAKE_ANOTHER}"
+        msg = f"{exc}. {advice[exc.context['stopped_on']]}"
         raise NotEndedError(msg, **exc.context) from None
 
 

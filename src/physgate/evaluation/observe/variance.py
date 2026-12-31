@@ -61,7 +61,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from physgate.evaluation.observe.cost import require_ended
 from physgate.evaluation.observe.exceptions import VarianceError
 from physgate.evaluation.observe.manifest import read_manifest, read_run_events
-from physgate.evaluation.observe.rerun import Driver, rerun
+from physgate.evaluation.observe.rerun import KEPT, Driver, rerun
 from physgate.orchestrator.run_config import RunConfig
 
 End = Literal["merged", "rejected", "infrastructure", "open"]
@@ -237,6 +237,25 @@ def measure_variance(run_dirs: Sequence[Path]) -> VarianceReport:
     )
 
 
+_NO_MORE = "No more repeats are made, and no variance is given"
+_MEASURED_LATER = (
+    "When this one has ended, `physgate variance --runs` measures it with the recorded run and "
+    "the repeats made before it"
+)
+#: What the refusal of a repeat that stopped short adds, by what it stopped on. The command names
+#: the repeats itself, so none is asked for under another run id.
+REPEAT_ADVICE: Mapping[str, str] = {
+    "usage_limit": f"{_NO_MORE}. {_MEASURED_LATER}",
+    "plan_usage_limit": (
+        f"{_NO_MORE}. `physgate variance --runs` measures the recorded run with the repeats made "
+        "before it"
+    ),
+    "person": f"{KEPT}. {_NO_MORE}. {_MEASURED_LATER}",
+    "fault": f"{_NO_MORE}. {_MEASURED_LATER}",
+    "midway": f"{_NO_MORE}. {_MEASURED_LATER}",
+}
+
+
 def repeat_run(
     recorded: Path,
     *,
@@ -257,7 +276,8 @@ def repeat_run(
     Raises:
         VarianceError: ``n`` is below two.
         RerunError: a repeat could not be made from the recorded run.
-        NotEndedError: the recorded run has not ended, or a repeat paused; no more are made.
+        NotEndedError: the recorded run has not ended, or a repeat stopped short; no more
+            are made.
     """
     if n < 2:
         msg = "a variance needs at least two runs"
@@ -275,6 +295,7 @@ def repeat_run(
             install=install,
             review_root=review_root,
             driver=driver,
+            advice=REPEAT_ADVICE,
         )
         repeats.append(Path(runs_dir) / run_id)
     return measure_variance([Path(recorded), *repeats])

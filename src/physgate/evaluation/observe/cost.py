@@ -985,27 +985,36 @@ PLAN_MADE_AGAIN = (
 )
 
 
-def _what_to_do(state: RunState, step: str) -> str:
-    """What stopped a run that has not ended, and what takes it on."""
+#: What a run that has not ended stopped on: the limit, the limit in its plan's call (which is made
+#: again and not resumed), a person's decision, a fault a resume goes on from, or nothing it wrote.
+StoppedOn = Literal["usage_limit", "plan_usage_limit", "person", "fault", "midway"]
+
+
+def _what_to_do(state: RunState, step: str) -> tuple[StoppedOn, str]:
+    """What stopped a run that has not ended, and in plain words what takes it on."""
     halted = state.halted
     if step == "halted" and halted is not None:
         if halted.reason == "usage_limit":
-            return (
+            return "usage_limit", (
                 "it paused on the account's usage limit. When the limit has reset, "
                 "take it on with `physgate resume`"
             )
         if state.halt_resumable():
-            return f"it halted ({halted.reason}). Repair the cause, then run `physgate resume`"
-        return (
+            return "fault", (
+                f"it halted ({halted.reason}). Repair the cause, then run `physgate resume`"
+            )
+        return "person", (
             "it halted on an incident a person may resolve. Resolve it with "
             "`physgate incident resolve`, then run `physgate resume`"
         )
     if step == "wait":
-        return (
+        return "person", (
             "it waits for a person. Decide its open items (`physgate queue list` names them), "
             "then run `physgate resume`"
         )
-    return "it is still going, or was stopped midway. Let it end, or run `physgate resume`"
+    return "midway", (
+        "it is still going, or was stopped midway. Let it end, or run `physgate resume`"
+    )
 
 
 def require_ended(run_dir: Path) -> None:
@@ -1019,7 +1028,7 @@ def require_ended(run_dir: Path) -> None:
 
     Raises:
         NotEndedError: the run paused, waits, was stopped midway or is still going. It names the
-            run and says what to do.
+            run, what it stopped on (``stopped_on``) and says what to do.
         ManifestError: the run's log is missing or damaged, or is not one a run could have left.
     """
     events = read_run_events(run_dir)
@@ -1038,13 +1047,18 @@ def require_ended(run_dir: Path) -> None:
         "next_step": step,
     }
     if _plan_waits_for_the_limit(state) and halted is not None:
-        raise NotEndedError(PLAN_MADE_AGAIN, **named, resume_after=resume_after(halted.ts, limit))
+        named |= {
+            "stopped_on": "plan_usage_limit",
+            "resume_after": resume_after(halted.ts, limit),
+        }
+        raise NotEndedError(PLAN_MADE_AGAIN, **named)
     if step == "halted" and _ended_for_good(state):
         return
     if halted is not None and halted.reason == "usage_limit":
         named["resume_after"] = resume_after(halted.ts, limit)
-    msg = f"the run has not ended, so it is not compared with another: {_what_to_do(state, step)}"
-    raise NotEndedError(msg, **named)
+    stopped_on, what_to_do = _what_to_do(state, step)
+    msg = f"the run has not ended, so it is not compared with another: {what_to_do}"
+    raise NotEndedError(msg, **named, stopped_on=stopped_on)
 
 
 def append_cost_line(path: Path, line: CostLine, *, known: dict[str, str] | None = None) -> None:

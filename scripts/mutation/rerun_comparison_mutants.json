@@ -231,8 +231,8 @@
  {
   "name": "a_plan_on_the_limit_is_told_as_ended",
   "file": "src/physgate/evaluation/observe/cost.py",
-  "old": "    if _plan_waits_for_the_limit(state) and halted is not None:\n        raise NotEndedError",
-  "new": "    if False:\n        raise NotEndedError",
+  "old": "    if _plan_waits_for_the_limit(state) and halted is not None:\n        named |= {",
+  "new": "    if False:\n        named |= {",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],
@@ -329,6 +329,118 @@
   "file": "src/physgate/evaluation/observe/variance.py",
   "old": "    for run_dir in run_dirs:\n        require_ended",
   "new": "    for run_dir in run_dirs[:1]:\n        require_ended",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_rerun_that_waits_is_offered_another_try",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "\"person\": f\"{KEPT}. {ONLY_ITS_OWN}, and gives no verdict on this one\"",
+  "new": "\"person\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_rerun_a_fault_stopped_is_offered_another_try",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "\"fault\": f\"{ONLY_ITS_OWN}, and gives no verdict on this one\"",
+  "new": "\"fault\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_wait_is_taken_for_the_usage_limit",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "return \"person\", (\n            \"it waits",
+  "new": "return \"usage_limit\", (\n            \"it waits",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "an_incident_is_taken_for_a_fault",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "return \"person\", (\n            \"it halted",
+  "new": "return \"fault\", (\n            \"it halted",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_is_given_the_words_of_a_rerun",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "            advice=REPEAT_ADVICE,\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_that_waits_is_not_said_to_be_kept",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "\"person\": f\"{KEPT}. {_NO_MORE}.",
+  "new": "\"person\": f\"{_NO_MORE}.",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_s_stopped_plan_is_taken_for_a_pause",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "\"stopped_on\": \"plan_usage_limit\"",
+  "new": "\"stopped_on\": \"usage_limit\"",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],

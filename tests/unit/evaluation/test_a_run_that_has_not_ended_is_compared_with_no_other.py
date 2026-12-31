@@ -171,8 +171,94 @@ def test_a_repeat_that_pauses_stops_the_repeats_and_no_variance_is_given(
         )
     )
     assert said.context["run_id"] == "run-a-repeat-1"
-    assert "under a new run id" in str(said)  # the command makes a rerun, and reads no other
+    # The repeats are named by the command, so no run id is asked for: what reads them is named.
+    assert "new run id" not in str(said) and "physgate variance --runs" in str(said)
     assert [p.name for p in runs.iterdir() if p.name.startswith("run-a")] == ["run-a-repeat-1"]
+
+
+def halted_on(run: Path, reason: str) -> Path:
+    """The run cut at its first session's end, and halted there for ``reason``."""
+    log = cut(run) / "events.jsonl"
+    last = json.loads(log.read_text().splitlines()[-1])
+    halt = {k: last[k] for k in ("ts", "run_id", "gate_mode")}
+    halt |= {"seq": last["seq"] + 1, "kind": "halted", "reason": reason, "detail": "it stopped"}
+    with log.open("a") as out:
+        out.write(json.dumps(halt) + "\n")
+    return run
+
+
+#: How a rerun can stop short, and whether its refusal offers another try and says it is kept.
+#: One that stopped for a person may have parted there: trying again until one passes would hide it.
+STOPPED: dict[str, tuple[Callable[[Path, Path, str], Path], bool, bool]] = {
+    "on_the_usage_limit": (paused, True, False),
+    "where_it_waits_for_a_person": (
+        lambda root, repo, run_id: waiting(root / run_id),
+        False,
+        True,
+    ),
+    "on_a_refused_credential": (
+        lambda root, repo, run_id: halted_on(whole(root, repo, run_id), "credential_refused"),
+        False,
+        False,
+    ),
+}
+
+
+def waiting(run: Path) -> Path:
+    """A run that acts on its queue and stands waiting for a person's sign-off."""
+    run.mkdir(parents=True)
+    log = "unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl"
+    shutil.copy(TESTS / log, run / "events.jsonl")
+    return run
+
+
+@pytest.mark.parametrize("how", STOPPED)
+def test_another_try_is_offered_for_a_rerun_the_usage_limit_paused_and_for_no_other(
+    tmp_path: Path, repo: Path, brief: Path, how: str
+) -> None:
+    leaves, another, kept = STOPPED[how]
+    recorded, made = whole(tmp_path, repo, "run-a"), tmp_path / "made"
+    made.mkdir()
+    given: dict[str, Any] = {
+        "brief": brief,
+        "target": repo,
+        "install": tmp_path / "install",
+        "review_root": tmp_path / "reviews",
+        "driver": lambda plan: leaves(made, repo, plan.run_id),
+    }
+    one = refusal(lambda: rerun(recorded, run_id="run-r", run_dir=made / "run-r", **given))
+    assert ("make the rerun again under a new run id" in str(one)) is another
+    assert ("is kept and is not replaced by another try" in str(one)) is kept
+    assert "only a rerun it has just made" in str(one)
+    # A repeat is named by the command, so its refusal never asks for a run id.
+    repeat = refusal(lambda: repeat_run(recorded, n=3, runs_dir=made, **given))
+    assert "run id" not in str(repeat) and "physgate variance --runs" in str(repeat)
+    assert ("is kept and is not replaced by another try" in str(repeat)) is kept
+
+
+def test_a_repeat_whose_plan_the_limit_stopped_is_not_said_to_be_taken_on(
+    tmp_path: Path, repo: Path, brief: Path
+) -> None:
+    recorded, made = whole(tmp_path, repo, "run-a"), tmp_path / "made"
+    made.mkdir()
+
+    def stopped(plan: RerunPlan) -> None:
+        _plan_failed(made, repo, plan.run_id, "usage_limit")
+
+    said = refusal(
+        lambda: repeat_run(
+            recorded,
+            n=2,
+            brief=brief,
+            target=repo,
+            install=tmp_path / "install",
+            review_root=tmp_path / "reviews",
+            runs_dir=made,
+            driver=stopped,
+        )
+    )
+    assert "made again" in str(said) and "When this one has ended" not in str(said)
+    assert "the repeats made before it" in str(said)
 
 
 def test_the_commands_print_the_refusal_and_exit_2(
@@ -284,13 +370,7 @@ def test_a_paused_run_resumed_to_its_end_is_compared(
 def test_a_halt_a_resume_goes_on_from_is_no_end_and_one_that_nothing_lifts_is(
     tmp_path: Path, repo: Path, reason: str, says: str | None
 ) -> None:
-    run = cut(whole(tmp_path, repo, "run-a"))
-    log = run / "events.jsonl"
-    last = json.loads(log.read_text().splitlines()[-1])
-    halt = {k: last[k] for k in ("ts", "run_id", "gate_mode")}
-    halt |= {"seq": last["seq"] + 1, "kind": "halted", "reason": reason, "detail": "it stopped"}
-    with log.open("a") as out:
-        out.write(json.dumps(halt) + "\n")
+    run = halted_on(whole(tmp_path, repo, "run-a"), reason)
     if says is None:
         require_ended(run)
     else:
