@@ -72,12 +72,26 @@ def _law(edit: Callable[[dict[str, Any]], None]) -> bytes:
     return raw
 
 
+def _ended(export: Callable[[], Any]) -> Any:  # noqa: ANN401
+    """What the export gave; a number's error out of it is a failed row, said as one."""
+    try:
+        return export()
+    except (ArithmeticError, ValueError) as exc:
+        msg = f"the export ended in a Python error: {exc!r}"
+        raise AssertionError(msg) from exc
+
+
+def _export(tmp_path: Path, law: bytes | None = None, **kwargs: Any) -> Any:  # noqa: ANN401
+    """The export of the recorded design's graph and law file, a row changing one thing of it."""
+    return _ended(lambda: helpers._export(tmp_path, law, **kwargs))
+
+
 def _export_named(tmp_path: Path, controller: dict[str, Any], **kwargs: Any) -> tuple[Any, Path]:
     """The export of a graph with a named structure and no law file."""
     repo, (commit,) = helpers._repo(tmp_path, None)
     run = helpers._run(tmp_path, commit, coefficients=controller, **{"settings": PRESENT, **kwargs})
     out = helpers._out(tmp_path)
-    return helpers.export_whole_run(run, out, repository=repo), out
+    return _ended(lambda: helpers.export_whole_run(run, out, repository=repo)), out
 
 
 # -- a law file's numbers, and the graph's it names ------------------------------------------------
@@ -89,22 +103,20 @@ def test_a_coefficient_past_a_float_is_refused_and_named(
     tmp_path: Path, name: str, value: int
 ) -> None:
     unit = COEFFICIENTS[name][1]
-    record, out, _, _ = helpers._export(
-        tmp_path, coefficients={**COEFFICIENTS, name: (value, unit)}
-    )
+    record, out, _, _ = _export(tmp_path, coefficients={**COEFFICIENTS, name: (value, unit)})
     _refused(record, out, "law_unverified", f"the coefficient {name!r}")
 
 
 def test_a_command_limit_past_a_float_is_refused_and_named(tmp_path: Path) -> None:
     held = {**COEFFICIENTS, "duty_cycle": (HUGE, "1")}
-    record, out, _, _ = helpers._export(tmp_path, coefficients=held)
+    record, out, _, _ = _export(tmp_path, coefficients=held)
     _refused(record, out, "law_unverified", "the command limit")
 
 
 def test_a_period_past_a_float_is_refused_and_named(tmp_path: Path) -> None:
     held = {**COEFFICIENTS, "my_period": (HUGE, "s")}
     law = _law(lambda d: d.update(period={"quantity": "my_period"}))
-    record, out, _, _ = helpers._export(tmp_path, law, coefficients=held)
+    record, out, _, _ = _export(tmp_path, law, coefficients=held)
     _refused(record, out, "law_unverified", "the period")
 
 
@@ -119,7 +131,7 @@ def test_a_sum_past_a_float_is_refused_and_named(
         "computation_delay_bound": (bounds[0], "s"),
         "update_lateness_bound": (bounds[1], "s"),
     }
-    record, out, _, _ = helpers._export(tmp_path, coefficients=held)
+    record, out, _, _ = _export(tmp_path, coefficients=held)
     _refused(record, out, "law_unverified", "the compute delay")
 
 
@@ -131,13 +143,13 @@ def test_a_rate_whose_reciprocal_no_float_holds_is_refused_and_named(
 ) -> None:
     settings = {**SETTINGS, **({rate: (TINY, "Hz")} if rate in SETTINGS else {})}
     held = {**COEFFICIENTS, rate: (TINY, "Hz")}
-    record, out, _, _ = helpers._export(tmp_path, coefficients=held, settings=settings)
+    record, out, _, _ = _export(tmp_path, coefficients=held, settings=settings)
     _refused(record, out, "law_unverified", said)
 
 
 def test_a_pwm_full_scale_past_a_float_is_refused_and_named(tmp_path: Path) -> None:
     settings = {**SETTINGS, "pwm_full_scale": (HUGE, "count")}
-    record, out, _, _ = helpers._export(tmp_path, settings=settings)
+    record, out, _, _ = _export(tmp_path, settings=settings)
     _refused(record, out, "law_unverified", "the PWM full scale")
 
 
@@ -145,7 +157,7 @@ def test_a_term_s_number_past_a_float_in_the_law_file_is_refused_and_named(tmp_p
     def edit(document: dict[str, Any]) -> None:
         document["lines"][-1]["terms"][1]["number"] = HUGE
 
-    record, out, _, _ = helpers._export(tmp_path, _law(edit))
+    record, out, _, _ = _export(tmp_path, _law(edit))
     _refused(record, out, "law_unverified", "the number of term 2 of line 'command'")
 
 
@@ -153,7 +165,7 @@ def test_a_term_out_of_scope_does_not_cover_a_number_past_a_float(tmp_path: Path
     def edit(document: dict[str, Any]) -> None:
         document["lines"][-1]["terms"].append({"sign": 1, "number": HUGE, "of": "accelerometer"})
 
-    record, out, _, _ = helpers._export(tmp_path, _law(edit))
+    record, out, _, _ = _export(tmp_path, _law(edit))
     _refused(record, out, "law_unverified", "the number of term 7 of line 'command'")
 
 
@@ -173,7 +185,7 @@ def test_a_law_whose_floats_leave_a_float_s_range_on_a_row_is_refused(
             for term in document["lines"][-1]["terms"]:
                 term["number"] = 1e200
 
-    record, out, _, _ = helpers._export(tmp_path, _law(edit), coefficients=held, settings=settings)
+    record, out, _, _ = _export(tmp_path, _law(edit), coefficients=held, settings=settings)
     _refused(record, out, "law_unverified", "on a test vector")
 
 
@@ -183,7 +195,7 @@ def test_a_number_the_interface_states_past_a_float_is_refused_for_a_law(
 ) -> None:
     held = {**COEFFICIENTS, "my_limit": (0.9425, "1"), "duty_cycle": (limit, "1")}
     law = _law(lambda d: d.update(command_limit={"quantity": "my_limit"}))
-    record, out, _, _ = helpers._export(
+    record, out, _, _ = _export(
         tmp_path,
         law,
         coefficients=held,
@@ -198,7 +210,7 @@ def test_a_supplied_setting_past_a_float_is_refused_as_any_out_of_its_bound(
 ) -> None:
     settings = {k: v for k, v in SETTINGS.items() if k != "pwm_full_scale"}
     with pytest.raises(ExportError, match="'pwm_full_scale' is refused: .* is beyond 1e"):
-        helpers._export(tmp_path, settings=settings, supplied={"pwm_full_scale": (value, "count")})
+        _export(tmp_path, settings=settings, supplied={"pwm_full_scale": (value, "count")})
     assert not helpers._out(tmp_path).exists()
 
 
@@ -271,7 +283,7 @@ def test_a_number_the_export_only_copies_is_exported_as_it_was(
 
 
 def test_the_recorded_law_is_exported_to_the_bytes_it_was(tmp_path: Path) -> None:
-    record, out, _, _ = helpers._export(tmp_path)
+    record, out, _, _ = _export(tmp_path)
     assert (record.status, hashlib.sha256(out.read_bytes()).hexdigest()) == (
         "exported",
         "4009b0086623bda8b881bdaf26f9287bc17a9d298abdb860ce24dc9e73d51a70",
