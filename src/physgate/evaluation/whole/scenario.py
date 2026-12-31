@@ -47,12 +47,13 @@ law with a term out of scope in the primary controller; and a headline row that 
 law out of scope or with other lines or coefficients, corners that disagree, so a law that is
 unstable at one corner and not another can end there).
 
-**The version of the form.** Two rules on a whole answer fail it as a named ``refusal``: a sensor
+**The version of the form.** Three rules on a whole answer fail it as a named ``refusal``: a sensor
 delay below one sample of the answer's own sensor by more than one part in 10^12
-(``sensor_delay_below_one_sample``), and an answer written in an earlier version of the form
-(``earlier_answer_form``). A scenario reads the present version alone, because the rule on the
-delay is that version's and an answer states its own version: were an earlier one taken, writing
-the older number would be a way round the rule. A recorded answer of an earlier version is scored
+(``sensor_delay_below_one_sample``), a number written with more than 40 significant digits
+(``number_too_long``), and an answer written in an earlier version of the form
+(``earlier_answer_form``). A scenario reads the present version alone, because the first two rules
+are that version's and an answer states its own version: were an earlier one taken, writing
+the older number would be a way round them. A recorded answer of an earlier version is scored
 again as it always was only where the caller says so (``earlier_forms``), never because the answer
 does.
 
@@ -124,15 +125,26 @@ from physgate.evaluation.whole.plant import (
 
 Kind = Literal["static", "computed", "dynamic", "dynamic_linear"]
 Verdict = Literal["pass", "fail", "unscored"]
-#: The version of the measure: what is read from an answer, and how. 1.1.0 changes one reading.
-#: ``phase_margin`` of a stable loop is its distance to the critical point, either way round, where
-#: 1.0.0 gave each gain crossing a sign and took the smallest, so a stable loop with a crossing
-#: more than 180 degrees past -180 read as far below zero.
-MEASURE_VERSION = "1.1.0"
+#: The version of the measure: what is read from an answer, and how.
+#:
+#: 1.2.0 changes one reading. ``command_limit_counts``, the command limit times the full scale, is
+#: read as a whole number of counts where it is within one part in 10^12 of it (:func:`_in_counts`),
+#: where 1.1.0 took the product of the two floats, which can miss the whole count by its rounding:
+#: 0.55 of 400 counts was 220.00000000000003.
+#:
+#: 1.1.0 changed one reading. ``phase_margin`` of a stable loop is its distance to the
+#: critical point, either way round, where 1.0.0 gave each gain crossing a sign and took the
+#: smallest, so a stable loop with a crossing more than 180 degrees past -180 read as far below
+#: zero.
+MEASURE_VERSION = "1.2.0"
 #: The version of a record that names none: every one written before the field was.
 UNNAMED_MEASURE = "1.0.0"
 #: The outcome (and the verdict of every row) of a score the scorer itself got wrong.
 SCORER_FAULT = "scorer_fault"
+#: How far from a whole count a command limit in counts may lie and still be read as that count: one
+#: part in 10 to this power of the count. A float's product is off by about one part in 10^16, and
+#: a limit written with the 15 digits the form asks for by at most one in 10^14.
+COUNT_SLACK_DIGITS = 12
 
 #: Every metric the scenario computes: its unit and its class.
 METRICS: dict[str, tuple[str, Kind]] = {
@@ -255,6 +267,21 @@ def _relative(a: float, b: float) -> float:
     return abs(a - b) / abs(b)
 
 
+def _in_counts(limit: float, full_scale: float) -> float:
+    """The command limit ``limit`` (a duty, above 0) in counts of ``full_scale``.
+
+    The two numbers are multiplied exactly, each float taken as the shortest decimal that reads back
+    as it, which is the number as written for one of up to 15 digits. Within one part in 10 to the
+    power :data:`COUNT_SLACK_DIGITS` of a whole count the limit is that count; any other keeps the
+    float product. This is the one place the metric is read, whatever structure states the limit.
+    """
+    exact = law_module.exact(limit) * law_module.exact(full_scale)
+    whole = round(exact)
+    if abs(exact - whole) * 10**COUNT_SLACK_DIGITS <= whole:
+        return float(whole)
+    return limit * full_scale
+
+
 def _static(
     answer: Answer, metric: str, refused: OutsideScope | None = None
 ) -> tuple[float | None, str | None]:
@@ -264,7 +291,7 @@ def _static(
     full_scale = float(p.pwm_full_scale.value)
     values: dict[str, Callable[[], float]] = {
         "command_limit": lambda: si.command_limit,
-        "command_limit_counts": lambda: si.command_limit * full_scale,
+        "command_limit_counts": lambda: _in_counts(si.command_limit, full_scale),
         "update_rate": lambda: float(p.update_rate.value),
         "controller_rate": lambda: 1.0 / si.period,
         "gyro_output_data_rate": lambda: float(_output_data_rate(p).value),

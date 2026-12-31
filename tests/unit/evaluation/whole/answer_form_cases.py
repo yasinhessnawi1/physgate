@@ -258,6 +258,11 @@ def cases() -> dict[str, list[Case]]:
                 _put(("parameters", "output_data_rate", "value"), 99.9),
             ),
         ],
+        "long_number": [
+            _text("a coefficient of 41 digits", "0.8", "0.8" + "0" * 39 + "1"),
+            _text("a coefficient of 41 digits, zeros at its end", "0.8", "0.8" + "0" * 40),
+            _text("a setting written with 45 zeros", "10000", "1" + "0" * 49 + "e-45"),
+        ],
         "not_whole": [
             _refused(
                 "a PWM full scale of 255.5", _put(("parameters", "pwm_full_scale", "value"), 255.5)
@@ -455,15 +460,19 @@ def stated_and_refused() -> dict[str, Case]:
 def accepted_gaps() -> list[Case]:
     """Answers that break a rule the block states, which the scorer reads without refusing.
 
-    The block says no more than the scorer does: it asks for this to be written correctly and
-    never says it is refused. One is left: a number of a law written with more significant digits
-    than the block asks for, which the scorer reads and decides as written (refusing it would also
-    refuse a harness answer whose period the exporter takes as a rate's reciprocal, a number no
-    designer wrote). The rows that hold it to ``parses`` and to a valid record are the ones to
-    change when the scorer changes. ``outcome`` is the scorer's: ``valid``.
+    The block says no more than the scorer does: it asks for this to be written correctly and never
+    says it is refused. One is left: a number of a law written with more significant digits than the
+    block asks for, up to the limit past which it is refused. The scorer reads such a number and
+    decides it as written (refusing it would also refuse a harness answer whose period the exporter
+    takes as a rate's reciprocal, a number no designer wrote). The rows that hold it to ``parses``
+    and to a valid record are the ones to change when the scorer changes. ``outcome`` is the
+    scorer's: ``valid``.
     """
     return [
         _text("a number of 16 significant digits", "0.8", "0.8000000000000001", "parses", "valid"),
+        _text(
+            "a number of 40 significant digits", "0.8", "0.8" + "0" * 38 + "1", "parses", "valid"
+        ),
     ]
 
 

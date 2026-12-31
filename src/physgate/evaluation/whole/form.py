@@ -22,10 +22,11 @@ kinds are not held that way and are read another way, each held by a row:
 - the names the scorer reports for a refusal (:data:`REFUSED`, :data:`NOT_JUDGED`) are literals in
   the scorer; a row scores an answer built to break each rule and holds the name it reports to the
   one printed here;
-- the number of significant digits a law's numbers may carry (:data:`SIGNIFICANT_DIGITS`) is stated
-  in the law module's own text and held there by a row. That is a tie to a sentence, not to
-  behaviour: the scorer accepts a number with more digits and decides it as written, so the block
-  asks for at most that many and never says more is refused;
+- the number of significant digits a law's numbers are asked to carry (:data:`SIGNIFICANT_DIGITS`)
+  is stated in the law module's own text and held there by a row. That is a tie to a sentence, not
+  to behaviour: the scorer accepts a number with more digits, up to the answer module's own limit
+  (``MAX_SIGNIFICANT_DIGITS``), and decides it as written. The block asks for the first number and
+  says that more than the second is refused;
 - the name's character classes and the set of a term's signs are read from the schema's own
   pattern and ``Literal`` (:func:`_name_pattern`, :func:`_signs`), and the symbols of a unit from
   the dimensions of the signals' units and the period's (:func:`_unit_symbols`).
@@ -35,9 +36,9 @@ that rule alone, and never claims that a rule it states is refused when it is no
 ``true`` is refused as a sign that is not 1 or -1, as the list says; more than one state marked
 ``applied`` and a key written twice in one object are refused too, each with a reason that names
 the rule, and the block both states those rules ("only on the one state", "each key once") and
-lists them as refused. A number with more significant digits than the block asks for is still
-read and decided as written, so the block asks for at most that many and says nothing of a
-refusal (the rows that hold each of these are named in the tests).
+lists them as refused. A number with more significant digits than the block asks for, and no more
+than its limit, is still read and decided as written, so the block asks for the fewer and lists only
+more than the limit as refused (the rows that hold each of these are named in the tests).
 
 What is **not told** to a designer is listed, each with its reason, in :data:`NOT_TOLD`; a row
 holds every field and bound of the answer's models to being named in the block or listed there.
@@ -132,6 +133,11 @@ REFUSED: tuple[Rule, ...] = (
         "$SampledLaw_sensor_delay times $rate_of_the_sensor is less than "
         "1 - 10^-$delay_slack_digits",
         answer_module.SENSOR_DELAY_BELOW_ONE_SAMPLE,
+    ),
+    Rule(
+        "long_number",
+        "a number, anywhere in the answer, written with more than $most_digits significant digits",
+        answer_module.NUMBER_TOO_LONG,
     ),
     Rule("not_whole", "a setting that must be a whole number ($whole_names) and is not"),
     Rule(
@@ -325,7 +331,10 @@ _NUMBERS = (
     '"$Measure_unit": "U"}; a bare number there is refused. A number is a finite JSON number. For '
     "the settings and the timing fields, the unit is spelt exactly as given here; any other "
     "spelling of the same unit is refused. Units inside the law are written as UNITS IN THE LAW "
-    "says. Write each number of a law with at most $digits significant digits, and each key once."
+    "says. Write each number of a law with at most $digits significant digits, and each key once. "
+    "No number of the answer may have more than $most_digits. The digits are counted as you write "
+    "them, from the first that is not 0 to the last, zeros at the end included; the sign, the "
+    "point and the exponent are not counted."
 )
 
 _RATE = (
@@ -771,6 +780,7 @@ def _facts() -> _Facts:
             "key_count": _count(len(keys)),
             "keys": "\n".join(keys),
             "digits": str(SIGNIFICANT_DIGITS),
+            "most_digits": str(answer_module.MAX_SIGNIFICANT_DIGITS),
             "parameters": _parameters(told),
             "structure_value": _literal(answer_module.SampledLaw, "structure"),
             "delay_slack_digits": str(answer_module.SENSOR_DELAY_SLACK_DIGITS),

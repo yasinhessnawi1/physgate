@@ -17,7 +17,9 @@ Every setting, every timing field and every coefficient is {"value": N, "unit": 
 there is refused. A number is a finite JSON number. For the settings and the timing fields, the unit
 is spelt exactly as given here; any other spelling of the same unit is refused. Units inside the law
 are written as UNITS IN THE LAW says. Write each number of a law with at most 15 significant digits,
-and each key once.
+and each key once. No number of the answer may have more than 40. The digits are counted as you
+write them, from the first that is not 0 to the last, zeros at the end included; the sign, the point
+and the exponent are not counted.
 
 PARAMETERS (all six, each in its one unit, within its range)
   update_rate                          Hz     from 1 to 1000
@@ -125,6 +127,8 @@ WHAT IS REFUSED, AND WHAT IS NOT JUDGED
     - a setting or a timing field in any unit but the one given, however equivalent;
     - a number outside its range;
     - sensor_delay times output_data_rate is less than 1 - 10^-12 (sensor_delay_below_one_sample);
+    - a number, anywhere in the answer, written with more than 40 significant digits
+      (number_too_long);
     - a setting that must be a whole number (pwm_full_scale) and is not;
     - more coefficients, states, lines, terms or factors than the limits above;
     - delays that together span more than 50 periods;

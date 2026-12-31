@@ -8,11 +8,11 @@ to two limits first.
 
 **The length of the rows** (:data:`MAX_EXACT_BITS`): the numbers the exact decision is solved with.
 
-**The work of making them** (:data:`MAX_EXACT_WORK`). A number may be written with thousands of
-digits, since only the size of the answer bounds it, and a chain that divides by one makes numbers
-of a million bits before any row can be measured, or in a line that no row reads. So the rows are
-made with the work counted, and the count is held before each step. It is a count and not a time,
-so a law has the same verdict on every machine.
+**The work of making them** (:data:`MAX_EXACT_WORK`). In an earlier version of the answer's form a
+number may be written with thousands of digits, since only the size of the answer bounds it, and a
+chain that divides by one makes numbers of a million bits before any row can be measured, or in a
+line that no row reads. So the rows are made with the work counted, and the count is held before
+each step. It is a count and not a time, so a law has the same verdict on every machine.
 
 Measured on a laptop, making the rows once: a law of full size with fifteen-digit numbers takes a
 third of a second, and the slowest laws found (one divisor of 8,000 to 16,000 digits, in a chain
@@ -26,9 +26,16 @@ twenty lines that divide four times by 1e-300 reach 80,000. The bound is not far
 of the closed form, though: 8 states and 31 lines of fourteen terms, each with two divisors of
 fifteen digits, reach 8,221 bits, take 15 s and are refused.
 
-**What is not bounded** is the time of the solution itself. Neither limit holds it: 8 states whose
-rows divide by many different numbers of 100 digits are inside both and take about 20 s to decide,
-and with 400 digits more than two minutes.
+**What neither limit holds** is the time of the solution itself. What keeps it short is a rule of
+the answer's reader: a number of an answer in the present form has at most 40 significant digits
+(:data:`~physgate.evaluation.whole.answer.MAX_SIGNIFICANT_DIGITS`), and a longer one is refused
+before this module sees it. Measured on a laptop, one decision on random laws of 8 states, dense,
+that divide by up to four different coefficients in each term, all inside both limits: up to 5.3 s
+with fifteen digits, 17.2 s with 40 (a chain of lines, its numbers from 1e-100 to 1e6), and 42.1 s
+with 100, which only an earlier form can write. These are the slowest laws found and not a proven
+worst case: the time of a decision has no bound of its own. The size of a number is not limited by
+its digits, so 1e-300 is a short number with a long exact form, and the limit on the rows is what
+stops many of those.
 """
 
 from __future__ import annotations

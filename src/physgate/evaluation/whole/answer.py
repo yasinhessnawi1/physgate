@@ -49,20 +49,26 @@ failure of the answer, never an error of the scorer.
   (:mod:`physgate.evaluation.whole.law`). Version 2 is read exactly as it was; a version 2
   answer is never read as a version 3 one nor the reverse.
 
-**Version 4** has the fields of version 3 and one rule more, which the form's text tells: the
-sensor delay is not below 1 / the output data rate among the answer's own parameters, by more
-than one part in 10^12 (:func:`below_one_sample`). A measurement is at worst one sample old when it
-is read, so a shorter delay describes a kinder loop than the sensor gives. The rule holds the answer
-of either arm and every structure, since it reads the answer alone. It is decided on the two numbers
-as the text wrote them, in exact arithmetic, so a delay exactly at the bound passes. The one part in
-10^12 is there for the last digit: a program prints 1 / 120 as 0.008333333333333333, which is just
-below it, and no margin can show the difference. The delay is measured with as it was written. The
-compute delay has no such floor: nothing in an answer shows one.
+**Version 4** has the fields of version 3 and two rules more, which the form's text tells. The
+first: the sensor delay is not below 1 / the output data rate among the answer's own parameters, by
+more than one part in 10^12 (:func:`below_one_sample`). A measurement is at worst one sample old
+when it is read, so a shorter delay describes a kinder loop than the sensor gives. The rule holds
+the answer of either arm and every structure, since it reads the answer alone. It is decided on the
+two numbers as the text wrote them, in exact arithmetic, so a delay exactly at the bound passes. The
+one part in 10^12 is there for the last digit: a program prints 1 / 120 as 0.008333333333333333,
+which is just below it, and no margin can show the difference. The delay is measured with as it was
+written. The compute delay has no such floor: nothing in an answer shows one.
 
-**An answer tells its form by ``version``**, the field that always told it, and the rule is
-version 4's alone: an answer written for version 2 or 3 was never told it, and is read as it
-always was. The version is the writer's word, so it cannot be what decides whether the rule
-holds: whoever scores a new round reads version 4 alone, and an earlier version is then refused
+The second: no number of the answer is written with more than :data:`MAX_SIGNIFICANT_DIGITS`
+significant digits (:func:`significant_digits` says what one is). A law is decided in exact
+arithmetic on its numbers as written, whose time grows with their length, so an answer that
+writes a longer one is refused by the name :data:`NUMBER_TOO_LONG` before any exact number is made
+of it. A float printed in the fewest digits that read back as it has 17 at most.
+
+**An answer tells its form by ``version``**, the field that always told it, and the two rules are
+version 4's alone: an answer written for version 2 or 3 was never told them, and is read as it
+always was. The version is the writer's word, so it cannot be what decides whether the rules
+hold: whoever scores a new round reads version 4 alone, and an earlier version is then refused
 by the name :data:`EARLIER_FORM` (``earlier_forms=False``).
 
 In each, the measurements used at update ``k`` were taken ``sensor_delay`` earlier, and the
@@ -859,10 +865,11 @@ class WholeRunV3(CatalogueNamed):
 
 
 class WholeRunV4(CatalogueNamed):
-    """One whole-run answer of version 4: version 3's fields, and a floor under the sensor delay.
+    """One whole-run answer of version 4: version 3's fields, and two rules on what is written.
 
-    The floor is not a rule of this model but of its reader (:func:`parse_answer`), which has the
-    two numbers as the text wrote them; a model has only the floats they were read into.
+    The floor under the sensor delay and the limit on a number's digits are not rules of this model
+    but of its reader (:func:`parse_answer`), which has the numbers as the text wrote them; a model
+    has only the floats they were read into.
     """
 
     version: Literal[4]
@@ -903,6 +910,11 @@ class OutsideScope(TaskFormatError):  # noqa: N818 - a refusal by name, not an e
 SENSOR_DELAY_SLACK_DIGITS = 12
 #: A version 4 answer whose sensor delay is below one sample of its own sensor.
 SENSOR_DELAY_BELOW_ONE_SAMPLE = "sensor_delay_below_one_sample"
+#: The most significant digits any number of a version 4 answer is written with. The form asks for
+#: 15 in a law, and a float printed in full has 17, so no honest answer comes near it.
+MAX_SIGNIFICANT_DIGITS = 40
+#: A version 4 answer that writes a number with more digits than that.
+NUMBER_TOO_LONG = "number_too_long"
 #: An answer of an earlier version where only the present one is read.
 EARLIER_FORM = "earlier_answer_form"
 
@@ -914,6 +926,55 @@ class AnswerRefused(TaskFormatError):  # noqa: N818 - a refusal by name, not an 
         """Keep the refusal's ``name`` with the message and ``context``."""
         super().__init__(message, **context)
         self.name = name
+
+
+def significant_digits(written: str) -> int:
+    """How many significant digits the JSON number ``written`` has, as it is written.
+
+    Every digit from the first that is not 0 to the last one written, zeros at the end included,
+    in ``100`` (3) as in ``1.00`` (3). The sign, the point, the exponent and the zeros in front are
+    not counted, so ``0.007`` and ``1e300`` have 1, and a zero has none. This is the one
+    statement of what a significant digit is. Zeros at the end count so that no way of writing a
+    number is longer than its count says: the digits of an integer are its length in exact
+    arithmetic, whatever they are.
+    """
+    mantissa = written.lower().partition("e")[0]
+    return len(mantissa.lstrip("-").replace(".", "").lstrip("0"))
+
+
+def _refuse_a_long_number(text: str, where: str) -> None:
+    """Refuse by name a version 4 answer that writes a number with too many significant digits.
+
+    The text is read with every number left as it is written, so no number is made of a long one,
+    not even an integer past the digits Python's own reader takes. Every number of the answer is
+    held, wherever it stands. A text that cannot be read at all is left to the reading that
+    follows, which refuses it.
+
+    Raises:
+        AnswerRefused: :data:`NUMBER_TOO_LONG`.
+    """
+    long: list[str] = []
+
+    def keep(written: str) -> tuple[str]:
+        # A tuple, which no JSON value is read as: a number is never taken for a text.
+        if not long and significant_digits(written) > MAX_SIGNIFICANT_DIGITS:
+            long.append(written)
+        return (written,)
+
+    try:
+        document = json.loads(text, parse_float=keep, parse_int=keep)
+    except (ValueError, RecursionError):
+        return
+    version = document.get("version") if isinstance(document, dict) else None
+    if not long or not isinstance(version, tuple) or float(version[0]) != ANSWER_VERSION:
+        return
+    msg = (
+        f"{NUMBER_TOO_LONG}: a number is written as {_as_text(long[0])}, with "
+        f"{significant_digits(long[0])} significant digits; a number of an answer has at most "
+        f"{MAX_SIGNIFICANT_DIGITS}, counted from its first digit that is not 0 to the last one "
+        "written, zeros at the end included"
+    )
+    raise AnswerRefused(msg, name=NUMBER_TOO_LONG, where=where)
 
 
 def samples_spanned(delay: float | Decimal, rate: float | Decimal) -> Fraction:
@@ -1150,7 +1211,8 @@ def parse_answer(raw: bytes, *, where: str = "answer") -> Answer:
 
     Raises:
         TaskFormatError: it is too large, not UTF-8, not JSON, or not a whole-run answer.
-        AnswerRefused: a version 4 answer's sensor delay is below one sample.
+        AnswerRefused: a version 4 answer's sensor delay is below one sample, or it writes a number
+            with too many digits.
     """
     return _parse(raw, where, versions=(*EARLIER_VERSIONS, ANSWER_VERSION))[0]
 
@@ -1171,8 +1233,9 @@ def parse_answer_scoped(
     Raises:
         OutsideScope: the primary controller is out of the scorer's reach, the rest being valid.
         TaskFormatError: it is too large, not UTF-8, not JSON, or not a whole-run answer.
-        AnswerRefused: a version 4 answer's sensor delay is below one sample, or the answer is of
-            an earlier version and ``earlier_forms`` is false.
+        AnswerRefused: a version 4 answer's sensor delay is below one sample, or it writes a number
+            with too many digits; or the answer is of an earlier version and ``earlier_forms`` is
+            false.
     """
     versions = (*EARLIER_VERSIONS, ANSWER_VERSION) if earlier_forms else (ANSWER_VERSION,)
     return _parse(raw, where, versions=versions, tolerate_analysed=True)
@@ -1190,8 +1253,8 @@ def _model(version: object, versions: tuple[int, ...], where: str) -> type[Answe
     if versions == (ANSWER_VERSION,) and stated in EARLIER_VERSIONS:
         msg = (
             f"{EARLIER_FORM}: the answer is written in version {stated} of the form; this scorer "
-            f"reads version {ANSWER_VERSION} alone, whose rule on the sensor delay an earlier "
-            "version does not hold"
+            f"reads version {ANSWER_VERSION} alone, whose rules on the sensor delay and on a "
+            "number's digits an earlier version does not hold"
         )
         raise AnswerRefused(msg, name=EARLIER_FORM, where=where)
     if stated == 3 and 3 in versions:
@@ -1213,6 +1276,8 @@ def _parse(
         msg = "the answer is not UTF-8 text"
         raise TaskFormatError(msg, where=where) from exc
     _refuse_a_key_written_twice(text, where)
+    if ANSWER_VERSION in versions:
+        _refuse_a_long_number(text, where)
     document = _document(text)
     model = _model(document.get("version"), versions, where)
     if model is WholeRun:

@@ -129,6 +129,7 @@ TOLD_CONSTANTS: dict[str, Callable[[Any], str]] = {
     "answer.MAX_ANSWER_BYTES": lambda v: f"at most {_n(v)} bytes",
     "answer.MAX_DELAY_SECONDS": lambda v: f"to {_n(v)}.",
     "answer.SENSOR_DELAY_SLACK_DIGITS": lambda v: f"more than one part in 10^{v}.",
+    "answer.MAX_SIGNIFICANT_DIGITS": lambda v: f"may have more than {v}. The digits are counted",
     "answer.MAX_DELAY_SAMPLES": lambda v: f"at most {_n(v)} periods",
     "answer.LAW_MAGNITUDE": lambda v: f"at most {_n(v)}",
     "law.MAX_MEMORY": lambda v: f"at most {_n(v)} states",

@@ -136,6 +136,7 @@ def test_the_names_the_block_prints_are_each_one_the_scorer_gave_in_a_case() -> 
     assert names == {
         "malformed",
         "key_written_twice",
+        "number_too_long",
         "units_do_not_balance",
         "zero_divisor",
         "sensor_delay_below_one_sample",
