@@ -23,16 +23,22 @@ from ui_three_mode_rig import three_mode_runs
 
 from physgate.evaluation.observe.sequence import decisions
 from physgate.orchestrator.accounting import TokenAccount
+from physgate.orchestrator.common import render_jsonl
 from physgate.orchestrator.events import (
     Decomposed,
+    Event,
     EventLog,
+    GateRan,
     Halted,
+    PartsGateRan,
+    PartsWriteDone,
     StageEntered,
     WriteDone,
     read_events,
 )
-from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks
+from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks, release_checks
 from physgate.orchestrator.replay import replay
+from physgate.orchestrator.run_config import load_run_config
 from physgate.state.schema import validate_node
 from physgate.state.store import Store
 
@@ -298,6 +304,70 @@ def test_the_real_gate_s_failures_on_the_merged_design_stay_on_their_parts(live:
     assert _json(live, "drive-off", "graph")["judged"] == {}, "no gate ran"
 
 
+@pytest.fixture
+def stated(world: dict[str, Path], tmp_path: Path) -> Path:
+    """A run whose graph a person's stated parts wrote, its log ending with the release's check."""
+    root = tmp_path / "runs"
+    shutil.copytree(world["root"] / "drive-observe", root / "drive-observe", symlinks=True)
+    path = root / "drive-observe" / "events.jsonl"
+    recorded = read_events(path)
+    opening = recorded[0]
+    # What the real gate said of this design, with a failure on the drive among it.
+    failed = next(
+        e.result
+        for e in recorded
+        if isinstance(e, GateRan) and "electrical.drive" in {r.node for r in e.result.checks}
+    )
+    with_store = Store(root / "drive-observe" / "store")
+    revisions = {c.node_id: with_store.history(c.node_id)[-1] for c in with_store.diff(0)}
+    with_store.close()
+    env: dict[str, Any] = {
+        "ts": opening.ts,
+        "run_id": opening.run_id,
+        "gate_mode": opening.gate_mode,
+    }
+    lines: list[Event] = [opening]
+    for node_id, revision in sorted(revisions.items(), key=lambda one: one[1]):
+        lines.append(PartsWriteDone(**env, seq=len(lines), node_id=node_id, revision=revision))
+    lines.append(PartsGateRan(**env, seq=len(lines), base_revision=0, result=failed))
+    path.write_text(render_jsonl(lines))
+    return root
+
+
+def test_the_graph_serves_the_release_s_check_and_no_other_route_lists_it(
+    world: dict[str, Path], stated: Path
+) -> None:
+    run_dir = stated / "drive-observe"
+    log = read_events(run_dir / "events.jsonl")
+    want = release_checks(log, load_run_config(run_dir / "run.json").sha256())
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        head = _json(server, "drive-observe", "graph")
+        assert _json(server, "drive-observe", f"graph/at/{head['head_revision']}") == {
+            **head,
+            "revision": head["head_revision"],
+        }
+        for route in ("gate-events", "gate-checks"):
+            assert _get(server, "drive-observe", route) == (200, b"")
+    assert head["release_checks"] == [check.model_dump(mode="json") for check in want]
+    assert "electrical.drive" in {c.event.node for c in want if c.event.outcome == "fail"}
+    assert head["judged"]["electrical.drive"] == {"seq": log[-1].seq, "named": True}
+    assert _cli("gate-events", "--run-dir", str(run_dir)) == b""
+
+
+def test_the_graph_is_served_without_the_release_s_check_where_the_configuration_is_gone(
+    world: dict[str, Path], stated: Path
+) -> None:
+    (stated / "drive-observe" / "run.json").write_text("{}")
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        served = _json(server, "drive-observe", "graph")
+    assert served["nodes"] and served["release_checks"] == []
+
+
+@pytest.mark.parametrize("run", RUNS)
+def test_a_run_with_no_release_check_lists_none_beside_its_graph(live: Live, run: str) -> None:
+    assert _json(live, run, "graph")["release_checks"] == []
+
+
 @pytest.mark.parametrize("log", ["torn", "missing"])
 def test_the_graph_is_served_and_names_no_call_where_the_log_cannot_be_read(
     world: dict[str, Path], tmp_path: Path, log: str
@@ -311,7 +381,7 @@ def test_the_graph_is_served_and_names_no_call_where_the_log_cannot_be_read(
         path.unlink()
     with serving(context_over(root, ui_root=world["ui"])) as server:
         served = _json(server, "drive-observe", "graph")
-    assert served["nodes"] and served["judged"] == {}
+    assert served["nodes"] and served["judged"] == {} and served["release_checks"] == []
 
 
 def test_the_graph_is_served_where_the_system_refuses_to_read_the_log(

@@ -13,7 +13,8 @@ the allowlist, then handed to the package's own reader for that format:
   exactly what ``physgate ledger`` prints;
 - the gate events: ``recorded_gate_events``, exactly what ``physgate gate-events`` prints;
 - the graph: ``GraphView.read``, the gate's own read-only view of the journal, and beside it the
-  gate call that judged each node as the graph holds it: ``node_gates``, from the event log;
+  gate call that judged each node as the graph holds it: ``node_gates``, from the event log, with
+  the gate's checks at the parts' release, which are no gate events: ``release_checks``;
 - a session's trajectory: ``read_sealed``, held to the seal its session's end recorded;
 - the cost: ``price_events`` at a recorded price sheet, without the manifest's git checks,
   since the server starts no process, with each call's result in the run directory read
@@ -72,14 +73,21 @@ from physgate.orchestrator.events import (
     Incident,
     InfraRetryScheduled,
     IntegrationGateRan,
+    PartsGateRan,
     RunStarted,
     SessionEnded,
     SessionSpawned,
     parse_events,
     read_events,
 )
-from physgate.orchestrator.exceptions import CorruptEventLogError
-from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks, recorded_gate_events
+from physgate.orchestrator.exceptions import CorruptEventLogError, RunConfigError
+from physgate.orchestrator.gate_events import (
+    GateCheck,
+    node_gates,
+    recorded_gate_checks,
+    recorded_gate_events,
+    release_checks,
+)
 from physgate.orchestrator.queue import (
     DECOMPOSITION_STREAM,
     item_view,
@@ -260,18 +268,35 @@ def gate_events(context: Context, params: Mapping[str, str]) -> Response:
 def _judged(
     context: Context, run_dir: Path, design: Mapping[str, int], head: int
 ) -> dict[str, object]:
-    """The gate call that judged each node as this design holds it, by node (``node_gates``).
+    """The gate call that judged each node as this design holds it, and the release's checks.
+
+    ``judged`` is by node (``node_gates``). ``release_checks`` is the checks of the gate's calls
+    at the parts' release, which the gate checks' own route leaves out because they are no gate
+    events: a node judged by one of those calls is read from them.
 
     A graph is shown whether or not its run's log can be read: without one, no node is said to be
-    judged, and the page reads the gate's records as they stand.
+    judged, and the page reads the gate's records as they stand. The run's configuration is read
+    only where the log holds a call at the release, and without it none is shown.
     """
     try:
         log = _log(context, run_dir)
     except (NotFoundError, CorruptEventLogError, OSError):
-        return {}
+        return {"judged": {}, "release_checks": []}
+    listed: list[GateCheck] = []
+    if any(isinstance(event, PartsGateRan) for event in log):
+        try:
+            recorded = load_run_config(_file(context, run_dir, RUN_CONFIG))
+        except (RunConfigError, OSError):
+            # The page says itself that the configuration cannot be read.
+            pass
+        else:
+            listed = release_checks(log, recorded.sha256())
     return {
-        node_id: gate.model_dump(mode="json")
-        for node_id, gate in node_gates(log, design, head).items()
+        "judged": {
+            node_id: gate.model_dump(mode="json")
+            for node_id, gate in node_gates(log, design, head).items()
+        },
+        "release_checks": [check.model_dump(mode="json") for check in listed],
     }
 
 
@@ -285,7 +310,7 @@ def graph(context: Context, params: Mapping[str, str]) -> Response:
     return json_response(
         {
             "head_revision": head,
-            "judged": _judged(context, run_dir, view.revisions, head),
+            **_judged(context, run_dir, view.revisions, head),
             "nodes": {
                 node_id: {"revision": view.revisions[node_id], "node": node.model_dump(mode="json")}
                 for node_id, node in sorted(view.nodes.items())
@@ -637,7 +662,7 @@ def graph_at_revision(context: Context, params: Mapping[str, str]) -> Response:
         {
             "revision": revision,
             "head_revision": len(journal_records_after(store, 0)),
-            "judged": _judged(
+            **_judged(
                 context, run_dir, {node_id: line.rev for node_id, line in at.items()}, revision
             ),
             "nodes": {

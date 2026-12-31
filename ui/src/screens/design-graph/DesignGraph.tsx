@@ -158,7 +158,10 @@ function Explorer({
     domain === null ? graph.nodes : graph.nodes.filter((n) => n.domain === domain);
   const selectedId = query.get("node");
   const selected = graph.nodes.find((n) => n.id === selectedId) ?? null;
-  const verdicts = useMemo(() => nodeVerdicts(checks, graph.judged), [checks, graph.judged]);
+  const verdicts = useMemo(
+    () => nodeVerdicts(checks, graph.judged, graph.releaseChecks),
+    [checks, graph.judged, graph.releaseChecks],
+  );
   const history = useJson(
     selected === null ? null : `${base}/graph/history/${encodeURIComponent(selected.id)}`,
     nodeHistory,
@@ -336,6 +339,7 @@ function Explorer({
             nodes={graph.nodes}
             checks={checks}
             judged={graph.judged}
+            releaseChecks={graph.releaseChecks}
             config={config}
             history={history.result}
             historyRoute={history.route}

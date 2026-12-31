@@ -7,6 +7,9 @@
  * nothing was found on it, which is never a pass. Every other node is read from the latest gate
  * line that names it, as is a node whose call the records read here do not hold yet.
  *
+ * The checks at the parts' release judge the values a person stated. They are read only for a node
+ * the server names that call of, so a node a try wrote is never read from them.
+ *
  * Fail if any record there failed, else warn, else pass; unchecked when every record there is
  * unchecked. A verdict over records of which some were left unchecked says so beside it ("pass ·
  * part unchecked"), since a pass over part of a node is not a pass over the node. A node no record
@@ -38,13 +41,15 @@ export function checksOf(
   node: string,
   checks: readonly GateCheck[],
   judged: Judged = NONE,
+  release: readonly GateCheck[] = [],
 ): readonly GateCheck[] | typeof TOGETHER {
   const mine = checks.filter((c) => c.node === node);
   const gate = judged.get(node);
   if (gate !== undefined) {
-    const own = mine.filter((c) => c.seq === gate.seq);
+    const call = [...checks, ...release].filter((c) => c.seq === gate.seq);
+    const own = call.filter((c) => c.node === node);
     if (gate.named && own.length > 0) return own;
-    if (!gate.named && own.length === 0 && checks.some((c) => c.seq === gate.seq)) return TOGETHER;
+    if (!gate.named && own.length === 0 && call.length > 0) return TOGETHER;
   }
   const latest = Math.max(-1, ...mine.map((c) => c.seq));
   return mine.filter((c) => c.seq === latest);
@@ -53,12 +58,13 @@ export function checksOf(
 export function nodeVerdicts(
   checks: readonly GateCheck[],
   judged: Judged = NONE,
+  release: readonly GateCheck[] = [],
 ): ReadonlyMap<string, NodeStanding> {
   const nodes = new Set(judged.keys());
   for (const c of checks) if (c.node !== null) nodes.add(c.node);
   const found = new Map<string, NodeStanding>();
   for (const node of nodes) {
-    const own = checksOf(node, checks, judged);
+    const own = checksOf(node, checks, judged, release);
     if (own === TOGETHER) {
       found.set(node, TOGETHER);
       continue;
