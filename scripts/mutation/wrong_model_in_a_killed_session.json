@@ -39,7 +39,7 @@
     ],
     "args": [
       "-k",
-      "next_start_stops or cut_anywhere or may_be_an_exposure"
+      "next_start_stops"
     ]
   },
   {
@@ -254,7 +254,7 @@
     ],
     "args": [
       "-k",
-      "next_start_stops or finishes_the_stop"
+      "next_start_stops"
     ]
   },
   {
@@ -641,7 +641,7 @@
     ],
     "args": [
       "-k",
-      "next_start_stops or cut_anywhere or may_be_an_exposure"
+      "next_start_stops"
     ]
   }
 ]
