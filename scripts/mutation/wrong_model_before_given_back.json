@@ -1,0 +1,266 @@
+[
+  {
+    "name": "baseline_first",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "no_model_is_asked_for",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _a_wrong_model_answered(trial, held.role, stream):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "only_the_limit_is_held",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _a_wrong_model_answered(trial, held.role, stream):\n",
+    "new": "    if _a_wrong_model_answered(trial, held.role, stream) and end == \"usage_limit\":\n",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "only_the_one_more_go_is_held",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _a_wrong_model_answered(trial, held.role, stream):\n",
+    "new": "    if _a_wrong_model_answered(trial, held.role, stream) and step == \"once_more\":\n",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "a_refused_credential_is_let_by",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _a_wrong_model_answered(trial, held.role, stream):\n",
+    "new": "    if _a_wrong_model_answered(trial, held.role, stream) and step != \"wait_for_a_person\":\n",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "a_session_beside_its_clock_is_let_by",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _a_wrong_model_answered(trial, held.role, stream):\n",
+    "new": "    if _a_wrong_model_answered(trial, held.role, stream) and record.get(\"end\") != \"wall_clock\":\n",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "one_pinned_answer_is_enough",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "return any(model != pinned for model in answering_models(read_captured(stream).answered))",
+    "new": "answered = answering_models(read_captured(stream).answered)\n    return bool(answered) and pinned not in answered",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "the_client_s_messages_are_a_model_s",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "return any(model != pinned for model in answering_models(read_captured(stream).answered))",
+    "new": "return any(model != pinned for model in read_captured(stream).answered)",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "no_answer_is_a_wrong_one",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "return any(model != pinned for model in answering_models(read_captured(stream).answered))",
+    "new": "return answering_models(read_captured(stream).answered) != [pinned]",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "an_empty_name_is_no_model",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "return any(model != pinned for model in answering_models(read_captured(stream).answered))",
+    "new": "return any(model and model != pinned for model in answering_models(read_captured(stream).answered))",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  },
+  {
+    "name": "baseline_last",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/baseline/test_a_session_a_wrong_model_answered_is_refused_before_it_is_given_back.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_trial_is_run_once_more_only_as_a_new_round_of_its_one_entry.py",
+      "tests/unit/evaluation/baseline/test_the_record_audit_re_derives_every_record_and_names_each_difference.py",
+      "tests/unit/evaluation/baseline/test_the_usage_limit_and_a_refused_credential_stop_the_round_and_spend_nothing.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ]
+  }
+]

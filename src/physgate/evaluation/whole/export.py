@@ -90,7 +90,7 @@ import os
 import subprocess
 import tempfile
 import typing
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -100,6 +100,7 @@ from pydantic import BaseModel, ConfigDict
 from physgate.evaluation.per_role.exceptions import TaskFormatError
 from physgate.evaluation.whole import law as law_module
 from physgate.evaluation.whole.answer import (
+    OVERFLOWS,
     AnswerRefused,
     Controller,
     NativeRisingOffset,
@@ -471,14 +472,41 @@ def _law_source(state: RunState, commit: str | None, repository: Path) -> _LawSo
     )
 
 
+def _past_a_float(what: str) -> law_module.LawRefused:
+    """The refusal of a number no float holds, by the name an answer's own is refused by."""
+    msg = f"{what} is past the largest number a float holds; nothing can be worked out with it"
+    return law_module.LawRefused(OVERFLOWS, msg)
+
+
+@contextlib.contextmanager
+def _in_floats(what: str) -> Iterator[None]:
+    """Refuse ``what`` by name where working it out as a float overflows.
+
+    A graph or a law file may hold an integer of any length, and Python then raises where the
+    integer meets a float, is made one or is printed as one.
+    """
+    try:
+        yield
+    except OverflowError:
+        raise _past_a_float(what) from None
+
+
+def _as_float(value: float | int, what: str) -> float:
+    with _in_floats(what):
+        return float(value)
+
+
 def _one_sample(rate: float) -> float:
     """1 / ``rate`` as a float that is not below it as the answer writes the two numbers.
 
     The float nearest 1 / ``rate`` can be written as a decimal just below it: the next float up is
     then taken. The answer's rule on the sensor delay takes either; a delay this module works out
-    is written as at least one whole sample.
+    is written as at least one whole sample. A rate so small that its reciprocal is infinite as a
+    float gives that infinity, which the caller refuses.
     """
     value = 1 / rate
+    if math.isinf(value):
+        return value
     while samples_spanned(value, rate) < 1:
         value = math.nextafter(value, math.inf)
     return value
@@ -497,7 +525,8 @@ def _quantity(
     Nothing is converted: a reciprocal takes a rate in ``Hz`` to a time in ``s`` (the one
     identity between those units), and a sum needs every term in one unit. A reciprocal is the
     nearest float, or one not below it as written where the answer holds the quantity to that
-    floor (``floored``). A number the graph holds is never rounded.
+    floor (``floored``). A number the graph holds is never rounded. A sum or a reciprocal no float
+    holds is refused by name (``number_overflows``).
     """
     if source.quantity is not None:
         value, held, _ = found[source.quantity]
@@ -517,10 +546,13 @@ def _quantity(
             msg = f"{what} adds quantities in different units ({', '.join(sorted(units))})"
             raise law_module.LawRefused("units_do_not_balance", msg)
         held = units.pop()
-        value = sum(found[name][0] for name in source.sum_of)
+        with _in_floats(what):
+            value = sum(found[name][0] for name in source.sum_of)
     if law_module.dimension(held) != law_module.dimension(unit):
         msg = f"{what} is held in {held!r}; the loop takes it in {unit!r}"
         raise law_module.LawRefused("units_do_not_balance", msg)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise _past_a_float(what)
     return {"value": value, "unit": held}
 
 
@@ -938,7 +970,7 @@ def _timing(
         for key, (source, unit) in sources.items()
     }
     names = {key: source.names() for key, (source, _) in sources.items()}
-    return timing, _held_to_the_interface(timing, names, found, nodes, "a law file")
+    return timing, _each_held_to_the_interface(timing, names, found, nodes, "a law file")
 
 
 def _said(key: str) -> str:
@@ -958,7 +990,7 @@ def _named_timing(
     a unit its field does not take is not compared: the scorer refuses that answer.
 
     Raises:
-        law_module.LawRefused: as :func:`_held_to_the_interface`.
+        law_module.LawRefused: as :func:`_each_held_to_the_interface`.
     """
     timing: dict[str, dict[str, Any]] = {}
     names: dict[str, tuple[str, ...]] = {}
@@ -975,12 +1007,34 @@ def _named_timing(
         limit, limit_unit, _ = found["motor_speed_limit"]
         scale, scale_unit, _ = found["pwm_full_scale"]
         if time_unit == "ms":
-            timing["period"] = {"value": time / 1000, "unit": "s"}
+            with _in_floats(_said("period")):
+                timing["period"] = {"value": time / 1000, "unit": "s"}
             names["period"] = ("update_time",)
         if limit_unit == scale_unit == "count" and scale > 0:
-            timing["command_limit"] = {"value": limit / scale, "unit": "1"}
+            with _in_floats(_said("command_limit")):
+                timing["command_limit"] = {"value": limit / scale, "unit": "1"}
             names["command_limit"] = ("motor_speed_limit", "pwm_full_scale")
-    return _held_to_the_interface(timing, names, found, nodes, "a controller")
+    return _each_held_to_the_interface(timing, names, found, nodes, "a controller")
+
+
+def _each_held_to_the_interface(
+    timing: Mapping[str, dict[str, Any]],
+    named: Mapping[str, tuple[str, ...]],
+    found: Mapping[str, tuple[Any, str, tuple[str, ...]]],
+    nodes: Mapping[str, dict[str, Any]],
+    who: str,
+) -> dict[str, dict[str, Any]]:
+    """:func:`_held_to_the_interface` on each quantity in turn, one no float holds refused by name.
+
+    Raises:
+        law_module.LawRefused: as it raises; or ``number_overflows``: the quantity, or the number
+            the interface states for it, cannot be compared as a float.
+    """
+    report: dict[str, dict[str, Any]] = {}
+    for key, measure in timing.items():
+        with _in_floats(f"{_said(key)}, or what the run's interface states for it,"):
+            report.update(_held_to_the_interface({key: measure}, named, found, nodes, who))
+    return report
 
 
 def _held_to_the_interface(
@@ -1124,32 +1178,40 @@ def _law_controller(
 
     Raises:
         law_module.LawRefused: the units do not balance, the timing is not the interface's, a term
-            divides by zero, a term is out of scope, a vector is not reproduced, or the law's
-            exact numbers are too long to decide on (``work_bound``).
+            divides by zero, a term is out of scope, a vector is not reproduced, the law's
+            exact numbers are too long to decide on (``work_bound``), or a number of the graph or
+            the file is past any float, or takes the law past one on its vectors
+            (``number_overflows``).
     """
     timing, report = _timing(file, found, nodes)
     coefficients = {
         name: {"value": found[quantity][0], "unit": found[quantity][1]}
         for name, quantity in sorted(file.coefficients.items())
     }
-    values = {name: float(m["value"]) for name, m in coefficients.items()}
+    values = {
+        name: _as_float(m["value"], f"the coefficient {name!r}") for name, m in coefficients.items()
+    }
     divisors = law_module.zero_divisors(file, values)
     if divisors:
         raise law_module.zero_refusal(divisors[0])
     law_module.check(file, {name: m["unit"] for name, m in coefficients.items()})
-    period = float(timing["period"]["value"])
-    verified = law_module.verify(
-        file,
-        values,
-        file.vectors,
-        period=period,
-        limit=float(timing["command_limit"]["value"]),
-        full_scale=float(
-            found["pwm_full_scale"][0]
-            if "pwm_full_scale" in found
-            else supplied["pwm_full_scale"][0]
-        ),
+    for line in file.lines:
+        for at, term in enumerate(line.terms, 1):
+            _as_float(term.number, f"the number of term {at} of line {line.name!r}")
+    period = _as_float(timing["period"]["value"], _said("period"))
+    limit = _as_float(timing["command_limit"]["value"], _said("command_limit"))
+    full_scale = _as_float(
+        found["pwm_full_scale"][0] if "pwm_full_scale" in found else supplied["pwm_full_scale"][0],
+        "the PWM full scale",
     )
+    try:
+        verified = law_module.verify(
+            file, values, file.vectors, period=period, limit=limit, full_scale=full_scale
+        )
+    except (OverflowError, ValueError):
+        # Each number is a float, and what the law makes of them on a row is infinite, or not a
+        # number: no whole count can be read from it, and nothing else in the check raises these.
+        raise _past_a_float("what the law makes of its numbers on a test vector") from None
     if file.outside:
         # Every line that holds no marked term was held to the vectors above; the lines that do
         # (and the lines that only feed them) cannot be pinned, and the refusal says which.

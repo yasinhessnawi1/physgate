@@ -430,7 +430,8 @@ def _end_beside_the_clock(
       that did leave one is scored on it, there as here.
 
     One that another model than its pin answered is neither of the two: the pair check refuses
-    it, as it does a session that was at work. Any other end the
+    it, as it does a session that was at work, and as the round has it refuse one the limit had
+    blocked (:func:`_after_session`). Any other end the
     record names beside the clock (its turns, a completed session, a sandbox that would not
     start though a model had answered) leaves the clock the arm's own end. A result that says
     the session completed counts as that only with exit status 0. With any other status, as a
@@ -5938,6 +5939,16 @@ def _withheld_clean(trial: Planned, held: _Round) -> None:
         ) from None
 
 
+def _a_wrong_model_answered(trial: Planned, role: Role, stream: Path) -> bool:
+    """Whether a model other than the one the harness run pinned for the role answered a session.
+
+    Who answered is read as the pair check reads it (:func:`.per_role.arms.compare.differences`):
+    the client's own messages are no model's. A session no model answered had no wrong one.
+    """
+    pinned = trial.config.models.roles.get(role)
+    return any(model != pinned for model in answering_models(read_captured(stream).answered))
+
+
 def _after_session(
     trial: Planned,
     held: _Round,
@@ -5949,6 +5960,14 @@ def _after_session(
     halted_at: str | None,
 ) -> Ended | Literal["again"]:
     """What follows a session that ended with ``record``, its directory still in the work root.
+
+    A session that another model than its pin answered is never given back here, whether the
+    usage limit, a refused credential or an API error ended it: it goes to the pair check, which
+    stops the round on it, as it does on one that ran to its end. One a kill or a stop signal
+    ended left no record, does not come here, and is not asked who answered it
+    (:func:`_killed`). No round records the rule on its ledger: it changes no trial that is
+    recorded, only whether the round goes on, and a line that says such a session was given back
+    before the rule stands as it was written.
 
     ``halted_at``: when a session finished from its files ended (its record's time), where a
     limit's reset given only as wall-clock text is read from; ``None`` for now.
@@ -5984,6 +6003,8 @@ def _after_session(
         raise _moved_under_its_canary(trial, held, session, trial_dir, working, shown)
     end, limit = machine_end(record, stream, task, at_the_clock=ledger.at_the_clock())
     step = next_step(end, ledger.once_more_spent(index))
+    if _a_wrong_model_answered(trial, held.role, stream):
+        step = "record"  # never a wait and never a once more: the pair check below refuses it
     spent = {"index": index, "session": session, "tokens": int(record.get("tokens", 0))}
     # From here on the session's record was read and says no canary showed and no halt: each
     # line below that the round goes on from says so (:data:`READ`), in its own write.

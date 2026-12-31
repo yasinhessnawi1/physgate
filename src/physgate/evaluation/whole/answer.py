@@ -725,7 +725,10 @@ def setting_problem(name: str, value: object, unit: object) -> str | None:
     if name not in SETTINGS:
         return f"{name!r} is not a setting of the answer"
     expected, bound = SETTINGS[name]
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return f"{name} is {value!r}; it is a finite number"
+    if isinstance(value, float) and not math.isfinite(value):
+        # An integer is always finite; one past any float is refused by its bound below.
         return f"{name} is {value!r}; it is a finite number"
     if not isinstance(unit, str):
         return f"{name} is in {unit!r}; it is given in {expected!r}"
