@@ -149,9 +149,11 @@ physgate resume --run-dir ~/physgate-runs/<id> --target <repository> --install <
 - **The run finds Claude Code and the history tool the way a terminal command does.** An
   app opened from the Dock or Finder has only the system's short `PATH`, so once per
   launch the app asks your login shell (`zsh -l`) for its `PATH`, and nothing else of its
-  environment, and gives that to each run it starts. If the login shell gives none, the
-  run gets the app's own, and so it does if that `PATH` holds an empty or relative entry
-  (`shell.log` says which of the two it was). If the harness then finds no Claude Code, or one
+  environment, and gives that to each run it starts. Only the absolute entries are kept, in
+  their order; an empty or relative one is left out, and `shell.log` says how many were, not
+  which. If the login shell gives no `PATH`, the run gets the app's own, and so it does if that
+  `PATH` holds a character that does not show, is too long, or has no absolute entry
+  (`shell.log` says so). If the harness then finds no Claude Code, or one
   other than the run recorded, it refuses and the app shows why.
 
 ### Deciding from the app

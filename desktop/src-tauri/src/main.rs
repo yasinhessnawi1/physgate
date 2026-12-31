@@ -207,15 +207,21 @@ fn hand_over(app: &tauri::AppHandle) {
         .note("a second launch was handed to this one");
 }
 
-/// What the log says of the `PATH` runs started from the menu get.
+/// What the log says of the `PATH` runs started from the menu get: of entries left out of it,
+/// how many, never which.
 fn login_path_said(asked: &steering::LoginPath) -> String {
     match asked {
-        steering::LoginPath::Found(_) => {
-            "runs started from the menu get the login shell's PATH".into()
+        steering::LoginPath::Found { dropped, .. } => {
+            let said = "runs started from the menu get the login shell's PATH";
+            match dropped {
+                0 => said.into(),
+                1 => format!("{said}; 1 empty or relative entry of it was left out"),
+                n => format!("{said}; {n} empty or relative entries of it were left out"),
+            }
         }
         steering::LoginPath::NotUsable => {
-            "the login shell's PATH is not used: it holds an empty or relative entry, or a \
-             character that does not show; runs started from the menu get the app's own"
+            "the login shell's PATH is not used: it holds a character that does not \
+             show, is too long, or has no absolute entry; runs started from the menu get the app's own"
                 .into()
         }
         steering::LoginPath::TimedOut => format!(
@@ -351,9 +357,31 @@ mod tests {
     #[test]
     fn a_login_path_that_is_not_used_is_not_said_to_be_missing() {
         let said = login_path_said(&steering::LoginPath::NotUsable);
-        assert!(said.contains("empty or relative entry"), "{said}");
+        assert!(said.contains("no absolute entry"), "{said}");
         assert!(!said.contains("gave no PATH"), "{said}");
         assert!(login_path_said(&steering::LoginPath::NotGiven).contains("gave no PATH"));
+    }
+
+    #[test]
+    fn the_log_says_how_many_entries_of_the_login_path_were_left_out_and_never_which() {
+        let said = |dropped| {
+            login_path_said(&steering::LoginPath::Found {
+                path: "/kept/folder".into(),
+                dropped,
+            })
+        };
+        assert!(!said(0).contains("left out"), "{}", said(0));
+        assert!(
+            said(1).contains("1 empty or relative entry of it was left out"),
+            "{}",
+            said(1)
+        );
+        assert!(
+            said(3).contains("3 empty or relative entries of it were left out"),
+            "{}",
+            said(3)
+        );
+        assert!(!said(3).contains("/kept"), "{}", said(3));
     }
 
     #[test]
