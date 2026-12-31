@@ -26,8 +26,9 @@ jobs:
     # this release's builds.
     runs-on: ubuntu-24.04
     # Building the environment takes minutes when the cache misses; the tests are a few
-    # sessions. The ceiling stops a hung session from holding a runner.
-    timeout-minutes: 45
+    # sessions. On a slow runner the whole job has taken more than 45 minutes with no test
+    # failing. The ceiling stops a hung session from holding a runner.
+    timeout-minutes: 75
     env:
       # Outside the checkout, the temporary directories and the tests' own trees: a run
       # refuses a tool environment that lies in any of them.
