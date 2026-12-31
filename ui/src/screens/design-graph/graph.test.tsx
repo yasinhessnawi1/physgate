@@ -212,7 +212,7 @@ describe("a part is read from the call that judged it as the graph holds it", ()
       expect(panel).toContain("Checked together with others, nothing found on it.");
       const list = table(REPAIRED, judged, config);
       expect(list).toContain(words);
-      expect(list.match(/not checked/g)).toHaveLength(NODES.length - 1);
+      expect(list.match(/no check on record/g)).toHaveLength(NODES.length - 1);
       expect(list).not.toContain(GATE_NOTES.unchecked);
       // The column's own explanation is the glossary's, so only the rows are read.
       for (const html of [panel, list.slice(list.indexOf("<tbody>"))]) {
@@ -227,6 +227,19 @@ describe("a part is read from the call that judged it as the graph holds it", ()
     );
     expect(card).toContain(words);
     expect(card).not.toMatch(/pg-verdict|✓|\bpass/i);
+  });
+
+  it("no record names it and no call is known for it: no check of it is on record", () => {
+    const panel = inspect([check(20, null, "pass")], new Map());
+    expect(panel).toContain("No check of these values is on record.");
+    expect(panel).not.toContain("does not check these values");
+    // The gate has no rule for it: its own unchecked record says so, with the reason.
+    const unchecked = inspect([check(20, "electrical.drive", "unchecked")], new Map());
+    expect(unchecked).toContain("Why not checked?");
+    expect(unchecked).not.toContain("on record");
+    const off = inspect([], new Map(), { ...CONFIG, gateMode: "off" });
+    expect(off).toContain("The physics gate was off in this run.");
+    expect(off).not.toContain("on record");
   });
 
   it("a record of that call names it: that record is shown, not a later try's", () => {
@@ -550,12 +563,31 @@ describe("the table's gate column says something or is not there", () => {
       new Map([
         ["electrical.drive", { verdict: "unchecked", partUnchecked: false }],
         ["electrical.battery", { verdict: "unchecked", partUnchecked: false }],
+        ["electrical.motor", { verdict: "unchecked", partUnchecked: false }],
       ]),
     );
     expect(html).toContain(GATE_NOTES.unchecked);
     expect(html.match(/The physics gate does not check these values yet/g)).toHaveLength(1);
     expect(html).not.toContain("pg-verdict-unchecked");
     expect(html).not.toContain("Physics gate</button></th>");
+  });
+
+  it("no record names any row: no check of them is on record, not that the gate has no rule", () => {
+    const html = table(new Map());
+    expect(html).toContain("No check of these values is on record.");
+    expect(html).not.toContain(GATE_NOTES.unchecked);
+    expect(html).not.toContain("Physics gate</button></th>");
+  });
+
+  it("some rows unchecked and the others named nowhere: one sentence says both", () => {
+    const html = table(
+      new Map([["electrical.drive", { verdict: "unchecked", partUnchecked: false }]]),
+    );
+    expect(html).toContain(
+      "The physics gate does not check some of these values yet, and no check of the others is on record.",
+    );
+    expect(html).not.toContain(GATE_NOTES.unchecked);
+    expect(html).not.toContain(GATE_NOTES.unrecorded);
   });
 
   it("one fail among unchecked rows: the fail shows loudly on its row, never folded", () => {
