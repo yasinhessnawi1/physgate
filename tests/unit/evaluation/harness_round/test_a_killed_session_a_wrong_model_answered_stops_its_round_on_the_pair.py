@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 import round_walk
-from round_rig import Killed, Rig, make_rig
+from round_rig import Killed, Rig, make_rig, setup_for
 from round_walk import Walk
 
 from physgate.evaluation.baseline import runner
@@ -232,10 +232,8 @@ def test_a_survey_that_cannot_be_taken_names_no_stop_and_the_next_start_names_it
 
 
 def _replaced(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = round_walk.setup_for
-
     def setup(config: Any, role: Any) -> Any:  # noqa: ANN401
-        return replace(real(config, role), credential=Credential("subscription", "new-one"))
+        return replace(setup_for(config, role), credential=Credential("subscription", "new-one"))
 
     monkeypatch.setattr(round_walk, "setup_for", setup)
 
