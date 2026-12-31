@@ -5961,9 +5961,11 @@ def _after_session(
 ) -> Ended | Literal["again"]:
     """What follows a session that ended with ``record``, its directory still in the work root.
 
-    A session that another model than its pin answered is never given back, whatever of the
-    machine's ended it: it goes to the pair check, which stops the round on it, as it does on
-    one that ran to its end. No round records the rule on its ledger: it changes no trial that is
+    A session that another model than its pin answered is never given back here, whether the
+    usage limit, a refused credential or an API error ended it: it goes to the pair check, which
+    stops the round on it, as it does on one that ran to its end. One a kill or a stop signal
+    ended left no record, does not come here, and is not asked who answered it
+    (:func:`_killed`). No round records the rule on its ledger: it changes no trial that is
     recorded, only whether the round goes on, and a line that says such a session was given back
     before the rule stands as it was written.
 

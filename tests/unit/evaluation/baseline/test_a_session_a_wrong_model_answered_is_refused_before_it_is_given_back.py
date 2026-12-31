@@ -1,11 +1,12 @@
-"""A raw session that another model than the pinned one answered is refused, whatever ended it.
+"""A raw session another model than the pinned one answered is refused before it is given back.
 
 A raw round gives a session back, and runs its entry again, where something of the machine's
 ended it: the account's usage limit, a refused credential, or an API error met before an answer
 existed, each by itself or by the time its wall clock came. Before it gives one back it asks which
 models answered. Where one of them is not the pinned one, the round stops on the pair, exactly as
 it does for such a session that ran to its end: the fault is the setup's, and the next session
-would most likely meet it too.
+may meet it too. A session a kill or a stop signal ended before its record was written is not
+asked who answered it, and no row here says it is.
 
 Who answered is read as everywhere else. The client's own messages (``<synthetic>``) are no
 model's, so a session they alone fill was answered by none and is given back as before. Every
