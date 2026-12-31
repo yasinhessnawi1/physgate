@@ -24,6 +24,10 @@ class TrendError(ObserveError):
     """The cost trend file refuses a line, or holds one it could not have written."""
 
 
+class NotEndedError(ObserveError):
+    """A run handed to a comparison or a variance has not ended; it is named, with what to do."""
+
+
 class RerunError(ObserveError):
     """A rerun cannot be made from the recorded run as asked."""
 

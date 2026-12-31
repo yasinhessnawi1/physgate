@@ -17,7 +17,10 @@ is what an orchestrator decides.
 - ``rejected``, when the gate, the reviewer or a check refused it;
 - ``infrastructure``, when its session ended on an infrastructure cause and
   nothing decided on it;
-- ``open``, when the run stopped before anything decided on it.
+- ``open``, when the run ended before anything decided on it.
+
+A run that has not ended is refused (``cost.require_ended``, the rule of a rerun's
+comparison): the attempts it has yet to make would count as differences.
 
 **The two numbers**, over the n runs of one configuration, are means over all
 n(n-1)/2 pairs of runs:
@@ -55,6 +58,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from physgate.evaluation.observe.cost import require_ended
 from physgate.evaluation.observe.exceptions import VarianceError
 from physgate.evaluation.observe.manifest import read_manifest, read_run_events
 from physgate.evaluation.observe.rerun import Driver, rerun
@@ -182,11 +186,14 @@ def measure_variance(run_dirs: Sequence[Path]) -> VarianceReport:
     Raises:
         VarianceError: no run was given, one was given twice, or two runs differ in
             anything but their run id: they are not repeats of one configuration.
+        NotEndedError: a run has not ended.
         ManifestError: a directory does not hold a complete run.
     """
     if not run_dirs:
         msg = "a variance needs at least one run"
         raise VarianceError(msg)
+    for run_dir in run_dirs:
+        require_ended(run_dir)
     runs: list[RunDecisions] = []
     first: dict[str, Any] | None = None
     manifests = [(run_dir, read_manifest(run_dir)) for run_dir in run_dirs]
@@ -250,6 +257,7 @@ def repeat_run(
     Raises:
         VarianceError: ``n`` is below two.
         RerunError: a repeat could not be made from the recorded run.
+        NotEndedError: the recorded run has not ended, or a repeat paused; no more are made.
     """
     if n < 2:
         msg = "a variance needs at least two runs"

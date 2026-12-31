@@ -48,6 +48,7 @@ from sizing_restart_rig import (
 from test_a_person_restarts_a_module_that_ended_without_a_merge import Store
 
 from physgate.contracts.pairs import ContractPair, Side
+from physgate.evaluation.observe.cost import require_ended
 from physgate.orchestrator import restart_rules
 from physgate.orchestrator.decompose import _closing_spec, _Issued, _line_of, respecified
 from physgate.orchestrator.events import (
@@ -98,6 +99,11 @@ def _held(tmp_path: Path, **fields: Any) -> Rig:  # noqa: ANN401 - the rig's own
     run = rig(tmp_path / "run", hold=True, reviewer=FakeReviewer(verdicts=list(FAILS)), **fields)
     assert first_pass_rejected(run, decomposed=DECOMPOSED).kind == "restart_owed"
     return run
+
+
+def test_a_run_that_ends_owing_the_restart_has_ended_and_may_be_compared(tmp_path: Path) -> None:
+    """It goes no further by itself, and a run a person restarted is never made again."""
+    require_ended(_held(tmp_path).run_dir)
 
 
 def _issued(entry: PlanEntry, module: str) -> _Issued:

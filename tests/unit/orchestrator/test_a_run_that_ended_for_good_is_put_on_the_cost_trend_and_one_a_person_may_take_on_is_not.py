@@ -31,8 +31,8 @@ from test_a_run_stopped_before_a_session_s_first_hook_is_released_by_a_person_on
 )
 from unreconciled_rig import STREAM_BYTES, UnreconciledDispatcher, drive, rig
 
-from physgate.evaluation.observe.cost import require_over
-from physgate.evaluation.observe.exceptions import TrendError
+from physgate.evaluation.observe.cost import require_ended, require_over
+from physgate.evaluation.observe.exceptions import NotEndedError, TrendError
 from physgate.orchestrator.exceptions import RunStateError
 from physgate.orchestrator.incident import record_resolution
 
@@ -109,6 +109,18 @@ def test_a_run_halted_on_an_incident_a_person_may_resolve_is_not_over(
     _resolve(tmp_path)
     assert _refused(tmp_path) is not None
     assert outcome_of(lambda: drive(made, resume=True)) in ("done", "halted")
+
+
+@pytest.mark.parametrize("case", [*FOR_A_PERSON, *FOR_NOBODY])
+def test_a_halted_run_is_compared_with_another_only_where_nobody_may_take_it_on(
+    tmp_path: Path, case: str
+) -> None:
+    assert drive((FOR_A_PERSON | FOR_NOBODY)[case](tmp_path)) == "halted"
+    if case in FOR_NOBODY:
+        require_ended(tmp_path)
+        return
+    with pytest.raises(NotEndedError, match="physgate incident resolve"):
+        require_ended(tmp_path)
 
 
 def _review_that_saw_other_limits(root: Path) -> Rig:

@@ -17,7 +17,7 @@ configuration the run did not start under.
 | `manifest.py` | `read_manifest(run_dir)` → `RunManifest`: the resolved configuration, the request fields the pinned binary sends that no setting pins (thinking, context management, beta list, measured per version), the served catalog and flags the decomposition call observed, the policy-limits digest, the machine each driving process recorded, and every artefact by content hash. The artefacts are the brief, the specification commit and tree, each merged attempt's commit and merge with their trees, the run branch's head and tree, the journal's digest and head revision, the store's last commit and tree, each trajectory's seal, each sealed simulation record's seal (`series`, empty for a run that recorded none), and the installation manifests. A commit git cannot find is an error, never a blank |
 | `trace.py` | `read_traces(run_dir)` → `RunTrace`: per stage of each attempt, in the log's order (by the sequence number of its line, never by its timestamp), when it began and how long it took; per session, how it ended, its tokens, whether any were partial, and its wall clock from the spawn line to its end line. That wall clock **includes the orchestrator's setup for the session**. It also gives decomposition, reviewer and routing tokens, and every gate check through the gate's own reader. Derived from the log, never written beside it |
 | `calls.py` | `read_call(stream, session_id)` → `RecordedCall`, `run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))`: each call's cache writes by time to live and the binary's own figure, from its result event, a stream held to the seal its session's end recorded (one that is not is not read, and its call is named in `seal_broken`). A review resumed to repair its verdict is read over every stream its resumes wrote. A plan call is read from the one stream that says it is its session's, wherever its round, its second call or its re-plan ran. `unnamed_plan_calls(run_dir, events, attributions)`: the plan calls, the first among them, that were started and are on no line of the log |
-| `cost.py` | `load_price_sheet(date)`, `price_run(run_dir, sheet, review_roots=…)` → `CostLine`, `append_cost_line(trend, line)`, `append_ratio_line(trend, line)`, `read_trend_lines(trend)`, `read_trend(trend)`. See *Cost* below |
+| `cost.py` | `load_price_sheet(date)`, `price_run(run_dir, sheet, review_roots=…)` → `CostLine`, `append_cost_line(trend, line)`, `append_ratio_line(trend, line)`, `read_trend_lines(trend)`, `read_trend(trend)`; and the two rules for a run that is over, `require_over(run_dir)` for the trend and `require_ended(run_dir)` for a comparison. See *Cost* below |
 | `ratio.py` | `Ratio`, `ReviewCost`, `RatioLine`: the ratio and its trend line |
 | `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, and `level_of`. See *Reproduction* below |
 | `rerun.py` | `rerun(recorded, …)` makes the run again through `physgate decompose` and `physgate run`, and `compare_runs(a, b)` → `Comparison` |
@@ -81,8 +81,11 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
       scratch `graph_root`, trajectory seals, a spawned process's pid and
       start time and its role prompt's digest and length (the prompt can name
       the session's own directory, and a run recorded before them has none),
+      when a proposed plan's call and that plan's review began and ended, the
+      seal of the call's stream on the review's line,
       and the first line's configuration digest.
-- **Decisions**, for a real model. Only the decision sequence is scored: each
+- **Decisions**, for a real model. Only the decision sequence is scored: the
+  verdict of the plan's review and of the gate on the declared parts; each
   planned subtask; per attempt the gate verdict and failing check (or why it was
   skipped), the review verdict, and how the attempt ended; the integration gate;
   and a halt.
@@ -101,6 +104,21 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
 A divergence names its record, its position, the event line it stands for, the
 first differing field, and the subtask, attempt and stage. A comparison says
 which rule judged it (`exact`, `exact_to_resume` or `decisions`).
+
+**What is compared is changed by a dated decision**, kept in `sequence.py`. The
+clock times and the seal of a reviewed plan's lines, and the two verdicts given
+before any attempt, date from 31.12.2026. A comparison reported before then is not
+made again. The variance of repeated runs is not made from the decision sequence, and
+did not change.
+
+**A run that has not ended is compared with no other** (`cost.require_ended`). One
+that paused on the account's usage limit, waits for a person, halted where a
+resume or a person may still take it on, or was stopped midway is refused by name,
+with exit 2, and the refusal says what to do. The variance over repeats holds its
+runs to the same rule. `physgate rerun` asks it of the recorded run before it
+makes anything, and of the rerun before it compares. A paused rerun can be taken to
+its end with `physgate resume`, and `physgate variance --runs` then reads it beside the
+recorded run; for the rerun's own verdict, make the rerun again under a new run id.
 
 A rerun is refused, before anything runs, when any of these differs from what the
 run recorded: the brief, the harness checkout, the target's head, the endpoint,

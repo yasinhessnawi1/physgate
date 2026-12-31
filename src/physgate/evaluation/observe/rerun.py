@@ -19,6 +19,10 @@ rule, ``exact_to_resume``: the ledger, the queue and its decisions, the graph
 journal, every git tree and the decision sequence exactly; the event log exactly
 up to the first ``resumed`` line, whose position must be the log's first
 divergence. Anything that parts earlier fails.
+
+**A run that has not ended is compared with no other** (``cost.require_ended``): one
+that paused on the account's usage limit, waits for a person or was stopped midway
+lacks steps it has yet to take, and each would read as a difference.
 """
 
 from __future__ import annotations
@@ -36,7 +40,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from physgate.evaluation.observe.exceptions import RerunError
+from physgate.evaluation.observe.cost import PLAN_MADE_AGAIN, require_ended
+from physgate.evaluation.observe.exceptions import NotEndedError, RerunError
 from physgate.evaluation.observe.manifest import read_manifest
 from physgate.evaluation.observe.sequence import (
     RECORDS,
@@ -61,6 +66,7 @@ from physgate.orchestrator.run_config import (
     require_harness,
 )
 from physgate.orchestrator.tool_environment import forbidden_places, hold_before_session
+from physgate.orchestrator.waiting import EXIT_WAITING_FOR_LIMIT
 from physgate.oslayer.harness_temp import harness_temp_dir
 
 #: The configuration fields ``decompose`` measures or is given on its command line;
@@ -83,6 +89,12 @@ MEASURED = frozenset(
 #: The account a rerun names when the recorded run predates the field and named none.
 UNRECORDED_ACCOUNT = "not-recorded"
 
+
+#: What a rerun that paused adds to its refusal: the command compares only what it made itself.
+MAKE_ANOTHER = (
+    "This command compares only a rerun it has just made: for its verdict, make the rerun again "
+    "under a new run id"
+)
 
 #: How a comparison is judged: exactly; exactly up to where a second process took
 #: the run over; or on its decisions alone.
@@ -151,8 +163,11 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
     """Compare a rerun's records with the recorded run's.
 
     Raises:
+        NotEndedError: either run has not ended.
         ManifestError: either directory does not hold a complete run.
     """
+    for run_dir in (recorded, rerun):
+        require_ended(run_dir)
     mine, theirs = read_manifest(recorded), read_manifest(rerun)
     a, b = RunView(recorded), RunView(rerun)
     ra, rb = a.records(), b.records()
@@ -287,6 +302,14 @@ def through_the_command(registrations: Registrations | None = None) -> Driver:
                 if code == 2:  # a refusal: the rerun did not happen as recorded
                     msg = "the orchestrator refused the rerun"
                     raise RerunError(msg, step=name, detail=err.getvalue().strip())
+                if name == "decompose" and code == EXIT_WAITING_FOR_LIMIT:
+                    # Rounds of a reviewed plan that ended on the limit leave no run to ask.
+                    raise NotEndedError(
+                        PLAN_MADE_AGAIN,
+                        run_dir=str(plan.run_dir),
+                        run_id=plan.run_id,
+                        detail=err.getvalue().strip(),
+                    )
                 if name == "decompose" and code != 0:
                     return  # decomposition failed; the comparison says where
 
@@ -310,6 +333,8 @@ def rerun(
         RerunError: the brief, the harness, the target head, the endpoint, the tool
             environment or the role interpreter is not what the run recorded, the run id
             is the recorded one, or the orchestrator refused the rerun.
+        NotEndedError: the recorded run has not ended, which is found before anything is made,
+            or the rerun paused.
         ManifestError: the recorded run is not a complete run.
     """
     config = read_manifest(recorded_dir).config
@@ -320,6 +345,7 @@ def rerun(
         # A person's restart is an input no rerun is given: what it changed cannot be made again.
         msg = "a run a person restarted a module of is not made again by a rerun"
         raise RerunError(msg, run_id=config.run_id)
+    require_ended(recorded_dir)
     digest = hashlib.sha256(Path(brief).read_bytes()).hexdigest()
     if digest != config.brief_sha256:
         msg = "the brief is not the one the recorded run was decomposed from"
@@ -344,7 +370,12 @@ def rerun(
     )
     _hold_tools(plan)
     (driver or through_the_command())(plan)
-    return compare_runs(recorded_dir, plan.run_dir)
+    try:
+        return compare_runs(recorded_dir, plan.run_dir)
+    except NotEndedError as exc:
+        # The recorded run had ended before the rerun was made, so it is the rerun that has not.
+        msg = f"{exc}. {MAKE_ANOTHER}"
+        raise NotEndedError(msg, **exc.context) from None
 
 
 def _hold_tools(plan: RerunPlan) -> None:
