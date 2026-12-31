@@ -78,9 +78,12 @@ const MOST_OFFERED: usize = 20;
 const MOST_LISTED: usize = 500;
 /// The login shell asked for the user's `PATH`.
 const LOGIN_SHELL: &str = "/bin/zsh";
-/// What the login shell is asked: its `PATH`, on a line of its own after anything its profile
-/// prints, then a line that ends the answer; nothing else of its environment.
-const PATH_ASKED: &str = "printf '\\n%s\\n%s\\n' \"$PATH\" physgate-path-end";
+/// What the login shell is asked: its `PATH`, between a line that begins the answer, after
+/// anything its profile prints, and a line that ends it; nothing else of its environment.
+const PATH_ASKED: &str =
+    "printf '\\n%s\\n%s\\n%s\\n' physgate-path-start \"$PATH\" physgate-path-end";
+/// The line that begins the login shell's answer: whatever it prints before it is not read.
+const PATH_START: &str = "physgate-path-start";
 /// The line that ends the login shell's answer: whatever it prints after it is not read.
 const PATH_END: &str = "physgate-path-end";
 /// The longest `PATH` taken from the login shell.
@@ -513,7 +516,8 @@ fn absolute_entries(path: &str) -> Option<(String, usize)> {
 }
 
 /// Ask the login shell `command` for its `PATH`, waiting at most `limit` for the line that
-/// ends its answer. The answer is the line before that one; nothing printed later is read, and
+/// ends its answer. The answer is everything between the line that begins it and that one, so
+/// a list with a line break in it is seen whole; nothing printed before or later is read, and
 /// a job the profile left holding the shell's output cannot make anything wait past `limit`.
 fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     let Ok(mut child) = command
@@ -531,14 +535,19 @@ fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     };
     let (answer, answered) = mpsc::channel();
     thread::spawn(move || {
-        let mut previous: Option<String> = None;
-        for line in BufReader::new(output).lines() {
+        // Split at the line feed alone: a carriage return before one is part of the list.
+        let mut list: Option<Vec<Vec<u8>>> = None;
+        for line in BufReader::new(output).split(b'\n') {
             let Ok(line) = line else { break };
-            if line == PATH_END {
-                let _ = answer.send(previous.take());
-                return;
+            match &mut list {
+                None if line == PATH_START.as_bytes() => list = Some(Vec::new()),
+                None => {}
+                Some(lines) if line == PATH_END.as_bytes() => {
+                    let _ = answer.send(String::from_utf8(lines.join(&b'\n')).ok());
+                    return;
+                }
+                Some(lines) => lines.push(line),
             }
-            previous = Some(line);
         }
         let _ = answer.send(None);
     });
@@ -2424,10 +2433,10 @@ mod tests {
         assert_eq!(command.get_program(), LOGIN_SHELL);
         let words: Vec<&OsStr> = command.get_args().collect();
         assert_eq!(words, [OsStr::new("-lc"), OsStr::new(PATH_ASKED)]);
-        // One variable is read, and it is PATH; the answer ends with a line of its own.
+        // One variable is read, and it is PATH, between the two lines that mark the answer.
         assert_eq!(PATH_ASKED.matches('$').count(), 1);
         assert!(PATH_ASKED.ends_with(PATH_END));
-        assert!(PATH_ASKED.contains("\"$PATH\""));
+        assert!(PATH_ASKED.contains(&format!("{PATH_START} \"$PATH\" {PATH_END}")));
         // The shell gets neither credential variable.
         let dropped: Vec<String> = command
             .get_envs()
@@ -2442,18 +2451,22 @@ mod tests {
     fn the_absolute_entries_of_the_login_path_are_kept_and_the_others_counted() {
         let dir = TestDir::new("login-path-shapes");
         let root = fs::canonicalize(dir.path()).unwrap();
+        // A profile that prints lines before and after what the shell is asked for.
         let printing = |printed: &str| {
             let shell = root.join("printing-shell");
             fs::write(
                 &shell,
-                format!("#!/bin/sh\nprintf 'noise\\n%s\\n{PATH_END}\\nlater\\n' '{printed}'\n"),
+                format!(
+                    "#!/bin/sh\necho /noise\nPATH='{printed}'; export PATH\n\
+                     /bin/sh -c \"$2\"\necho /later\n"
+                ),
             )
             .unwrap();
             fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
             ask_login_path(login_shell_command(&shell), LOGIN_PATH_LIMIT)
         };
         for (printed, kept, dropped) in [
-            // The line before the end, not what is printed after it.
+            // The list alone, not what is printed before or after it.
             ("/user/bin:/usr/bin", "/user/bin:/usr/bin", 0),
             ("relative/bin:/usr/bin", "/usr/bin", 1),
             ("/usr/bin::/bin", "/usr/bin:/bin", 1),
@@ -2484,6 +2497,12 @@ mod tests {
             "/a\u{2028}b",
             "/usr/bin:relative\tbin",
             "relative\u{200b}bin:/usr/bin",
+            // A line break is such a character: no line of the list is taken for the whole.
+            "/opt/tools/bin:/opt/more\nnotes:/usr/bin",
+            "/opt/tools/bin\n/usr/bin",
+            "/usr/bin\n",
+            "\n/usr/bin",
+            "/usr/bin\r",
             too_long.as_str(),
         ] {
             assert_eq!(printing(printed), LoginPath::NotUsable, "{printed:?}");
