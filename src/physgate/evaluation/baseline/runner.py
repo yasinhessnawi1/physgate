@@ -4801,7 +4801,8 @@ def _once_more_words(ledger: Ledger, index: int, *, gone: bool = False) -> str |
             "of this round has taken the withheld-file survey its session is owed, with "
             "every held-out root in place and nothing removed"
         )
-    if whys & {"pair", "pins"} and not _checked_clean(ledger, index, session):
+    surveyed = any(line.get(SURVEY_OWED) == CLEAN for line in stops)
+    if whys & {"pair", "pins"} and not (surveyed or _checked_clean(ledger, index, session)):
         return (
             "and it is run once more, as a new round of its one entry, only once a resume of "
             "this round has moved its trial and kept the check after the move, with every "
@@ -5021,6 +5022,16 @@ def _killed(
     is moved with its record of work kept, whatever tier it is on: nothing starts on the store
     until a person has looked.
 
+    **Who answered it** is asked once its stream showed no canary and its sentinel and the
+    survey found nothing (:func:`_a_wrong_model_answered`), and before its streams may be
+    removed. A session another model than the pinned one answered is not run again: the round
+    stops on its pair, as on one that ended. The stream may be cut anywhere. A last line that
+    is cut is no message, and each whole one before it counts; a session no model answered is
+    run again. The stop's line says what was read and that the survey was clean, so the entry
+    can be run once more as a new round of its own, and a start killed after that line is
+    finished by the next (:func:`_moved_for_its_once_more`). A stream that an earlier start
+    read and removed can no longer be asked, and the entry then goes on.
+
     **What it proves, on its own line.** The entry is run again only through the one door
     (:func:`session_of`), on what the ``killed`` line says this start read: the session never
     left its hold (the ledger holds no :data:`RELEASED` line of it and its place nothing of a
@@ -5033,8 +5044,9 @@ def _killed(
     Raises:
         BaselineError: the place could not be cleared or moved (``left_session_not_cleared``,
             ``move``), its stream showed a held-out canary (``held_out_seen``), its sentinel
-            halted on the withheld-file check (``withheld_halt``), its stream cannot be read
-            whole (:data:`STREAM_UNREAD`), or what it left is gone (:data:`NOT_KEPT`).
+            halted on the withheld-file check (``withheld_halt``), another model than the pinned
+            one answered it (``pair_differs``), its stream cannot be read whole
+            (:data:`STREAM_UNREAD`), or what it left is gone (:data:`NOT_KEPT`).
     """
     index, ledger = trial.index, held.ledger
     place = held.place(index, session)
@@ -5063,6 +5075,7 @@ def _killed(
         _not_kept(trial, held, session)
     seen: bool | None = False
     halted: bool | None = False
+    differs = False
     if left["process"]:
         # It left its process facts, so it left the hold and ran: it must be known to have ended.
         living = living_session(held.store, held.role)
@@ -5122,6 +5135,23 @@ def _killed(
             # its mark is made in this start, and its refusal is the one said. That the
             # survey could not be taken is kept on the session's line.
             left[SURVEY_OWED] = NOT_TAKEN
+        if not seen and halted is False and os.path.lexists(stream):
+            differs = _a_wrong_model_answered(trial, held.role, stream)
+        if differs:
+            # Before the streams are removed and before the ``killed`` line, as the canary's
+            # stop is: a kill after either must leave an entry that is stopped. What was read
+            # and surveyed is on the stop's own line, since the ``killed`` line may never come.
+            ledger.add(
+                {
+                    "kind": "stopped",
+                    "index": index,
+                    "session": session,
+                    "because": "pair",
+                    "fields": ["answered_by"],
+                    READ: READ_STREAM,
+                    SURVEY_OWED: CLEAN,
+                }
+            )
         if started.get("credential") != fingerprint(setup.credential):
             for name in ("stdout.jsonl", "stderr.txt"):
                 with contextlib.suppress(FileNotFoundError):
@@ -5165,6 +5195,19 @@ def _killed(
         held.working(index, session).unlink(missing_ok=True)
     if stands:
         raise halt or _halted_on_the_withheld_check(index, surveyed=halted is True)
+    if differs:
+        raise _pair_differs(index, ["answered_by"])
+
+
+def _pair_differs(index: int, named: Sequence[str]) -> BaselineError:
+    """The refusal of a round whose raw session differs from its harness run in ``named``."""
+    msg = "the raw arm differs from the harness run in more than the harness: "
+    return BaselineError(
+        msg + ", ".join(named),
+        entry=str(index),
+        refused_because="pair_differs",
+        session_started="true",
+    )
 
 
 @dataclass(frozen=True)
@@ -5848,9 +5891,15 @@ def _moved_for_its_once_more(trial: Planned, held: _Round) -> None:
     moved as a finished trial is, checked, and its record of work removed; one that was moved
     and whose check kept nothing is checked again.
 
+    A session a kill left, stopped on its pair from its stream (:func:`_killed`), has no record
+    beside it: its stop says that its stream was read. What the start that named the stop did
+    not come to is finished here: its ``killed`` line, its move, the check after it, and the
+    removal of its record of work.
+
     Raises:
         BaselineError: the move, or a check around it, refused again, under its own name; the
-            trial is where it was, with its record of work.
+            trial is where it was, with its record of work. Or a session a kill left is not
+            cleared of its credential yet (``left_session_not_cleared``).
     """
     index, ledger = trial.index, held.ledger
     standing = {str(line.get("because")) for line in ledger.stops(index)}
@@ -5863,7 +5912,69 @@ def _moved_for_its_once_more(trial: Planned, held: _Round) -> None:
     if os.path.lexists(place / HARNESS / "raw.json"):
         with _work_root_held(held.store, held.role):
             _move_if_left(trial, held, session)
+    elif any(
+        line.get("session") == session and line.get(READ) == READ_STREAM
+        for line in ledger.stops(index)
+    ) and (os.path.lexists(place) or os.path.lexists(held.working(index, session))):
+        with _work_root_held(held.store, held.role):
+            _say_killed(trial, held, session)
+            _move_if_left(trial, held, session)
     _check_again(trial, held, session)
+
+
+def _say_killed(trial: Planned, held: _Round, session: int) -> None:
+    """Write the ``killed`` line of a session stopped on its pair, where a kill came before it.
+
+    The round's start has cleared such a session by now, and removed its streams, since it has
+    no credential in hand to scrub them with (:func:`_clear_what_stops_left`). One that is not
+    cleared is not moved. What the line says was read and surveyed is what the stop's says.
+
+    Raises:
+        BaselineError: the session is not cleared (``left_session_not_cleared``).
+    """
+    index, ledger = trial.index, held.ledger
+    last = ledger.last(index, skipping=STANDING)
+    if last is None or last["kind"] != "started":
+        return
+    place = held.place(index, session)
+    sdir = place / PLACE / "session"
+    cleared = [
+        line
+        for line in ledger.of(index)
+        if line["kind"] == LEFT_CLEARED
+        and line.get("session") == session
+        and line.get("cleared") is True
+    ]
+    if os.path.lexists(sdir) and not cleared:
+        msg = (
+            "a session a kill left could not be cleared of its credential; it is left where it "
+            "ran for a person to look at"
+        )
+        raise BaselineError(
+            msg,
+            entry=str(index),
+            refused_because="left_session_not_cleared",
+            session_started="true",
+        )
+    left: dict[str, Any] = {
+        "place": os.path.lexists(place),
+        "session": os.path.lexists(sdir),
+        "process": os.path.lexists(sdir / "process.json"),
+        "stream": os.path.lexists(sdir / "stdout.jsonl"),
+    }
+    if any(line.get("streams_removed") for line in cleared):
+        left["streams_removed"] = True
+    ledger.add(
+        {
+            "kind": "killed",
+            "index": index,
+            "session": session,
+            "left": left,
+            "held_out_seen": False,
+            READ: READ_STREAM,
+            SURVEY_OWED: CLEAN,
+        }
+    )
 
 
 def _name_the_stop(trial: Planned, held: _Round, session: int, exc: BaselineError) -> None:
@@ -5964,8 +6075,8 @@ def _after_session(
     A session that another model than its pin answered is never given back here, whether the
     usage limit, a refused credential or an API error ended it: it goes to the pair check, which
     stops the round on it, as it does on one that ran to its end. One a kill or a stop signal
-    ended left no record, does not come here, and is not asked who answered it
-    (:func:`_killed`). No round records the rule on its ledger: it changes no trial that is
+    ended left no record and does not come here: it is asked the same of its stream where it is
+    settled (:func:`_killed`). No round records the rule on its ledger: it changes no trial that is
     recorded, only whether the round goes on, and a line that says such a session was given back
     before the rule stands as it was written.
 
@@ -6077,13 +6188,7 @@ def _after_session(
             }
         )
         _move_or_stop(trial, held, session, trial_dir, working)
-        msg = "the raw arm differs from the harness run in more than the harness: "
-        raise BaselineError(
-            msg + ", ".join(named),
-            entry=str(index),
-            refused_because="pair_differs",
-            session_started="true",
-        )
+        raise _pair_differs(index, named)
     these = pin_set(record["pins"])
     if held.pins is not None and these != held.pins:
         _stop_settled(trial, held, session)

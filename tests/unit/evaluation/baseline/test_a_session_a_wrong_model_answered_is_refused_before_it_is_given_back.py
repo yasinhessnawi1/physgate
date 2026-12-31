@@ -5,8 +5,8 @@ ended it: the account's usage limit, a refused credential, or an API error met b
 existed, each by itself or by the time its wall clock came. Before it gives one back it asks which
 models answered. Where one of them is not the pinned one, the round stops on the pair, exactly as
 it does for such a session that ran to its end: the fault is the setup's, and the next session
-may meet it too. A session a kill or a stop signal ended before its record was written is not
-asked who answered it, and no row here says it is.
+may meet it too. A session a kill or a stop signal ended before its record was written is asked
+the same of its stream at the next start; the rows that walk a round hold that.
 
 Who answered is read as everywhere else. The client's own messages (``<synthetic>``) are no
 model's, so a session they alone fill was answered by none and is given back as before. Every
