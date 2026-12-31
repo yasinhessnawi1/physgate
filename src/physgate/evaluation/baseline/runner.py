@@ -5907,17 +5907,17 @@ def _moved_for_its_once_more(trial: Planned, held: _Round) -> None:
         return
     session = ledger.sessions(index)
     place = held.place(index, session)
-    # Only a trial as the round left it: with the record its stop was named from. One whose
-    # record is gone is not moved by a start that cannot say what became of it.
-    if os.path.lexists(place / HARNESS / "raw.json"):
-        with _work_root_held(held.store, held.role):
-            _move_if_left(trial, held, session)
-    elif any(
+    if any(
         line.get("session") == session and line.get(READ) == READ_STREAM
         for line in ledger.stops(index)
     ) and (os.path.lexists(place) or os.path.lexists(held.working(index, session))):
         with _work_root_held(held.store, held.role):
             _say_killed(trial, held, session)
+            _move_if_left(trial, held, session)
+    # Only a trial as the round left it: with the record its stop was named from. One whose
+    # record is gone is not moved by a start that cannot say what became of it.
+    if os.path.lexists(place / HARNESS / "raw.json"):
+        with _work_root_held(held.store, held.role):
             _move_if_left(trial, held, session)
     _check_again(trial, held, session)
 

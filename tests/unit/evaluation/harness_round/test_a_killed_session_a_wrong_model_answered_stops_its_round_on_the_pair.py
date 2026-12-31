@@ -105,6 +105,9 @@ def _ends_on_its_pair(walk: Walk) -> None:
     kept = walk._where(walk.sessions[0])
     assert kept is not None and kept != walk.sessions[0].work.parent
     assert not (kept / "place" / "session" / "config" / ".credentials.json").exists()
+    # Its stream is kept where its credential could be scrubbed from it, and its line says so.
+    kept_stream = (kept / "place" / "session" / "stdout.jsonl").exists()
+    assert killed["left"].get("streams_removed", False) is not kept_stream
     for path in kept.rglob("*"):
         assert not path.is_file() or SECRET not in path.read_text(errors="replace"), path
     once = walk.step("once_more", out="once", plan=["clean"])
