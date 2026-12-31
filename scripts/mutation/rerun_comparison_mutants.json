@@ -1,0 +1,475 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "new": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py",
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py",
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py",
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py",
+   "tests/unit/orchestrator/test_a_rejected_first_sizing_pass_holds_the_modules_that_read_it_and_may_be_restarted.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "proposal_line_keeps_a_clock",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "new": "    \"plan_proposed\": frozenset({\"started\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "proposal_line_drops_the_plan_s_digest",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "new": "    \"plan_proposed\": frozenset({\"started\", \"ended\", \"plan_sha256\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "review_line_keeps_the_seal",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"design_review_ran\": frozenset({\"started\", \"ended\", \"stream_seal\"}),\n",
+  "new": "    \"design_review_ran\": frozenset({\"started\", \"ended\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "review_line_drops_the_result",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"design_review_ran\": frozenset({\"started\", \"ended\", \"stream_seal\"}),\n",
+  "new": "    \"design_review_ran\": frozenset({\"started\", \"ended\", \"stream_seal\", \"result\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "clocks_dropped_on_every_line",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"ts\"})\n",
+  "new": "frozenset({\"ts\", \"started\", \"ended\"})\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "plan_review_is_no_step",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if kind == \"design_review_ran\":",
+  "new": "if kind == \"design_review_ran_\":",
+  "tests": [
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "plan_review_s_step_is_always_a_pass",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "{\"step\": \"plan_review\", \"verdict\": result[\"verdict\"] if result else None}",
+  "new": "{\"step\": \"plan_review\", \"verdict\": \"pass\" if result else None}",
+  "tests": [
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "parts_gate_is_no_step",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "elif kind == \"parts_gate_ran\" and e[\"result\"] is not None:",
+  "new": "elif kind == \"parts_gate_ran_\" and e[\"result\"] is not None:",
+  "tests": [
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "parts_gate_s_step_is_always_a_pass",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "{\"step\": \"parts_gate\", \"verdict\": result[\"verdict\"]}",
+  "new": "{\"step\": \"parts_gate\", \"verdict\": \"pass\"}",
+  "tests": [
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "any_halted_run_has_ended",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if step in OVER or step == RESTART:\n",
+  "new": "    if step in OVER or step in (RESTART, \"halted\"):\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_run_that_waits_has_ended",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if step in OVER or step == RESTART:\n",
+  "new": "    if step in OVER or step in (RESTART, \"wait\"):\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_run_that_owes_a_restart_has_not_ended",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if step in OVER or step == RESTART:\n",
+  "new": "    if step in OVER:\n",
+  "tests": [
+   "tests/unit/orchestrator/test_a_rejected_first_sizing_pass_holds_the_modules_that_read_it_and_may_be_restarted.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_run_ended_for_good_has_not_ended",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if step == \"halted\" and _ended_for_good(state):\n        return\n    if halted",
+  "new": "    if halted",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py",
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_plan_on_the_limit_is_told_as_ended",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "    if _plan_waits_for_the_limit(state) and halted is not None:\n        named |= {",
+  "new": "    if False:\n        named |= {",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "the_rerun_is_not_asked",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    for run_dir in (recorded, rerun):\n",
+  "new": "    for run_dir in (recorded,):\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "the_recorded_run_is_not_asked",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    for run_dir in (recorded, rerun):\n",
+  "new": "    for run_dir in (rerun,):\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_rerun_is_made_of_a_paused_run",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    require_ended(recorded_dir)\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "decompose_on_the_limit_is_compared",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "if name == \"decompose\" and code == EXIT_WAITING_FOR_LIMIT:",
+  "new": "if name == \"decompose\" and code == 2:",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "the_variance_asks_nothing",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "    for run_dir in run_dirs:\n        require_ended(run_dir)\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "the_variance_asks_the_first_run_alone",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "    for run_dir in run_dirs:\n        require_ended",
+  "new": "    for run_dir in run_dirs[:1]:\n        require_ended",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_rerun_that_waits_is_offered_another_try",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "\"person\": f\"{KEPT}. {ONLY_ITS_OWN}, and gives no verdict on this one\"",
+  "new": "\"person\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_rerun_a_fault_stopped_is_offered_another_try",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "\"fault\": f\"{ONLY_ITS_OWN}, and gives no verdict on this one\"",
+  "new": "\"fault\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_wait_is_taken_for_the_usage_limit",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "return \"person\", (\n            \"it waits",
+  "new": "return \"usage_limit\", (\n            \"it waits",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "an_incident_is_taken_for_a_fault",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "return \"person\", (\n            \"it halted",
+  "new": "return \"fault\", (\n            \"it halted",
+  "tests": [
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_is_given_the_words_of_a_rerun",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "            advice=REPEAT_ADVICE,\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_that_waits_is_not_said_to_be_kept",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "\"person\": f\"{KEPT}. {_NO_MORE}.",
+  "new": "\"person\": f\"{_NO_MORE}.",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "a_repeat_s_stopped_plan_is_taken_for_a_pause",
+  "file": "src/physgate/evaluation/observe/cost.py",
+  "old": "\"stopped_on\": \"plan_usage_limit\"",
+  "new": "\"stopped_on\": \"usage_limit\"",
+  "tests": [
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "new": "    \"plan_proposed\": frozenset({\"started\", \"ended\"}),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_reviewed_plan_s_lines_are_compared_but_for_their_clocks_and_its_seal.py",
+   "tests/unit/evaluation/test_a_plan_review_s_and_the_parts_gate_s_verdicts_are_steps_of_the_decisions.py",
+   "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py",
+   "tests/unit/orchestrator/test_a_run_that_ended_for_good_is_put_on_the_cost_trend_and_one_a_person_may_take_on_is_not.py",
+   "tests/unit/orchestrator/test_a_rejected_first_sizing_pass_holds_the_modules_that_read_it_and_may_be_restarted.py"
+  ],
+  "paths": [
+   "tests/unit/orchestrator",
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/decisions_of_the_recorded_logs.json",
+   "tests/unit/evaluation/whole/recorded_runs",
+   "tests/unit/manual/assembly_fixture"
+  ]
+ }
+]

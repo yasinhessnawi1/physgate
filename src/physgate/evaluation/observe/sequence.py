@@ -18,8 +18,10 @@ The binary exposes no seed and no temperature, so there are two levels:
     cache a session's binary held, which the provider's side changes between sessions; a
     spawned process's pid and start time, and its role prompt's digest and length (the prompt
     can name the session's own directory, and a run recorded before them has none); the
-    escalation decision's latency; and the first line's configuration digest,
-    which is replaced by comparing the two configurations with the run id mapped.
+    escalation decision's latency; when a proposed plan's call and that plan's review began
+    and ended, and the seal of the call's stream on the review's line; and the first
+    line's configuration digest, which is replaced by comparing the two configurations
+    with the run id mapped.
 
   Then these must be equal: the configuration, every event line field by field,
   the ledger, the approval queue and its decisions, the graph journal raw, and
@@ -28,14 +30,24 @@ The binary exposes no seed and no temperature, so there are two levels:
 - **decisions**, for a run on a real model. Its prompt differs between reruns
   (the binary's own context names the run's branch, a short commit id and the
   date) and it has no seed, so what must match is the sequence of decisions
-  only: each planned subtask; per attempt the gate verdict and failing check, or
+  only: the verdict of the plan's review, and of the gate on the declared parts;
+  each planned subtask; per attempt the gate verdict and failing check, or
   why the gate was skipped, the review verdict, how the attempt ended, and the
   escalation decision's answer, confidence, backend and route; the
   integration gate; and a halt. Tokens, trees, trajectories and durations are
   reported as measured differences and never scored.
 
 The lists below are data. Adding a field to them after comparisons exist changes
-what those comparisons meant, so it is a decision, not an edit.
+what those comparisons meant, so it is a decision, not an edit. The decisions so far:
+
+- **31.12.2026**, two changes, approved by the project's owner. *The exact
+  comparison leaves out the clock times of a proposed plan and of its review, and
+  the seal on the review's line.* No two runs share them, so a run whose plan was
+  reviewed was never reproduced. *The verdict of the plan's review and that of the
+  parts gate are steps of the decision sequence.* Where the two only observe,
+  nothing after them shows how they came out, so a rerun in which one failed that
+  had passed was called reproduced. A comparison reported before that day was made
+  without the two steps and is not made again.
 """
 
 from __future__ import annotations
@@ -77,6 +89,11 @@ DROPPED: dict[str, frozenset[str]] = {
     "write_done": frozenset({"journal_sha256"}),
     "parts_write_done": frozenset({"journal_sha256"}),
     "leftover_read": frozenset({"trajectory_seal"}),
+    # When the plan's call, and the plan's review, began and ended, on the wall clock; and the
+    # seal of the call's stream, which carries ids and durations as a trajectory's does. The
+    # plan's digest, the review's result and why there is none are compared.
+    "plan_proposed": frozenset({"started", "ended"}),
+    "design_review_ran": frozenset({"started", "ended", "stream_seal"}),
     # The restart allowance is written by code from the configuration, as its digest is: a run
     # recorded before the allowance existed and its rerun today differ there and nowhere else.
     "run_started": frozenset({"config_sha256", "restarts"}),
@@ -413,7 +430,16 @@ def decisions(events: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     for e in events:
         kind, at = e.get("kind"), {"subtask_id": e.get("subtask_id"), "attempt": e.get("attempt")}
         step: dict[str, Any] | None = None
-        if kind == "subtask_planned":
+        if kind == "design_review_ran":
+            # One step per round; a review that came to no verdict says so with a null.
+            result = e.get("result")
+            step = {"step": "plan_review", "verdict": result["verdict"] if result else None}
+        elif kind == "parts_gate_ran" and e["result"] is not None:
+            # As the gate's other two steps; with the gate off there is no verdict and no step.
+            result = e["result"]
+            step = {"step": "parts_gate", "verdict": result["verdict"]}
+            step["failing_check"] = result["failing_check"]
+        elif kind == "subtask_planned":
             step = {"step": "planned", "subtask_id": e["subtask_id"]}
         elif kind == "gate_ran":
             result = e["result"]

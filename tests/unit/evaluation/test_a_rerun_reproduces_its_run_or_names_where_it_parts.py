@@ -421,10 +421,13 @@ def test_the_decision_sequence_names_each_escalation_decision_and_not_its_latenc
     lines = [json.loads(x) for x in log.read_text().splitlines()]
     (line,) = [e for e in lines if e["kind"] == "escalation_decided"]
     line["decision"].update(answer="yes", basis="answer")
-    log.write_text("".join(json.dumps(e, separators=(",", ":")) + "\n" for e in lines))
-    parted = compare_runs(a, b)
-    assert not parted.reproduced and parted.decisions is not None
-    assert (parted.decisions.field, parted.decisions.rerun) == ("answer", '"yes"')
+    # Compared as lines: a log with this answer and the attempt that followed the other one is
+    # no run's, and two runs are compared only where each log replays.
+    answered = [{k: v for k, v in d.items() if k != "seq"} for d in sequence.decisions(lines)]
+    parted = sequence.first_divergence(
+        "decisions", [{k: v for k, v in d.items() if k != "seq"} for d in steps], answered
+    )
+    assert parted is not None and (parted.field, parted.rerun) == ("answer", '"yes"')
 
 
 def test_a_review_that_never_got_a_session_names_none_and_two_runs_are_still_compared(

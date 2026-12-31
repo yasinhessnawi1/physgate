@@ -64,7 +64,12 @@ from physgate.evaluation.observe.calls import (
     stream_seals,
     unnamed_plan_calls,
 )
-from physgate.evaluation.observe.exceptions import ManifestError, PriceSheetError, TrendError
+from physgate.evaluation.observe.exceptions import (
+    ManifestError,
+    NotEndedError,
+    PriceSheetError,
+    TrendError,
+)
 from physgate.evaluation.observe.manifest import Sha256, read_manifest, read_run_events
 from physgate.evaluation.observe.ratio import RATIO_KIND, RatioLine
 from physgate.orchestrator.accounting import TokenAccount
@@ -88,11 +93,13 @@ from physgate.orchestrator.events import (
     TokensUsed,
     planned_subtasks,
 )
-from physgate.orchestrator.exceptions import RunStateError
+from physgate.orchestrator.exceptions import OrchestratorError, RunStateError
 from physgate.orchestrator.protocols import Usage
 from physgate.orchestrator.replay import RunState, replay
 from physgate.orchestrator.run_config import RunConfig
 from physgate.orchestrator.session_ends import halted_with, open_sessions
+from physgate.orchestrator.usage_limit import resume_after
+from physgate.orchestrator.waiting import RESTART
 
 PRICES = Path(__file__).resolve().parent / "prices"
 
@@ -969,6 +976,89 @@ def require_over(run_dir: Path) -> None:
         "printed without a trend to append to"
     )
     raise TrendError(msg, run_dir=str(run_dir), next_step=step)
+
+
+#: What is said of a plan the usage limit stopped: nothing resumes it.
+PLAN_MADE_AGAIN = (
+    "the run has not ended: the account's usage limit stopped its plan, which is made again and "
+    "never resumed. When the limit has reset, make the run again in a new run directory"
+)
+
+
+#: What a run that has not ended stopped on: the limit, the limit in its plan's call (which is made
+#: again and not resumed), a person's decision, a fault a resume goes on from, or nothing it wrote.
+StoppedOn = Literal["usage_limit", "plan_usage_limit", "person", "fault", "midway"]
+
+
+def _what_to_do(state: RunState, step: str) -> tuple[StoppedOn, str]:
+    """What stopped a run that has not ended, and in plain words what takes it on."""
+    halted = state.halted
+    if step == "halted" and halted is not None:
+        if halted.reason == "usage_limit":
+            return "usage_limit", (
+                "it paused on the account's usage limit. When the limit has reset, "
+                "take it on with `physgate resume`"
+            )
+        if state.halt_resumable():
+            return "fault", (
+                f"it halted ({halted.reason}). Repair the cause, then run `physgate resume`"
+            )
+        return "person", (
+            "it halted on an incident a person may resolve. Resolve it with "
+            "`physgate incident resolve`, then run `physgate resume`"
+        )
+    if step == "wait":
+        return "person", (
+            "it waits for a person. Decide its open items (`physgate queue list` names them), "
+            "then run `physgate resume`"
+        )
+    return "midway", (
+        "it is still going, or was stopped midway. Let it end, or run `physgate resume`"
+    )
+
+
+def require_ended(run_dir: Path) -> None:
+    """Refuse a run that has not ended, before it is compared with another.
+
+    The one rule for the comparison of a rerun and for the variance over repeats. A run that
+    paused has made some of its decisions and not the rest, so what it lacks would be read as
+    a difference. Over are the steps in :data:`OVER`, a halt that nothing lifts, and the end of a
+    run that owes a restart of its first sizing pass: it goes no further unless a person orders
+    one, and a run with a restart is never made again by a rerun.
+
+    Raises:
+        NotEndedError: the run paused, waits, was stopped midway or is still going. It names the
+            run, what it stopped on (``stopped_on``) and says what to do.
+        ManifestError: the run's log is missing or damaged, or is not one a run could have left.
+    """
+    events = read_run_events(run_dir)
+    try:
+        state = replay(events)
+        step = state.next_step().kind
+    except OrchestratorError as exc:
+        raise ManifestError(str(exc), **exc.context) from None
+    if step in OVER or step == RESTART:
+        return
+    halted = state.halted
+    limit = halted.usage_limit if halted is not None else None
+    named = {
+        "run_dir": str(run_dir),
+        "run_id": events[0].run_id if events else "",
+        "next_step": step,
+    }
+    if _plan_waits_for_the_limit(state) and halted is not None:
+        named |= {
+            "stopped_on": "plan_usage_limit",
+            "resume_after": resume_after(halted.ts, limit),
+        }
+        raise NotEndedError(PLAN_MADE_AGAIN, **named)
+    if step == "halted" and _ended_for_good(state):
+        return
+    if halted is not None and halted.reason == "usage_limit":
+        named["resume_after"] = resume_after(halted.ts, limit)
+    stopped_on, what_to_do = _what_to_do(state, step)
+    msg = f"the run has not ended, so it is not compared with another: {what_to_do}"
+    raise NotEndedError(msg, **named, stopped_on=stopped_on)
 
 
 def append_cost_line(path: Path, line: CostLine, *, known: dict[str, str] | None = None) -> None:
