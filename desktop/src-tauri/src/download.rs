@@ -214,9 +214,9 @@ impl NotBegun {
     pub fn told(&self) -> Option<String> {
         match self {
             Self::Cancelled => None,
+            // Decided before the server is asked for the file, so its log has nothing of it.
             Self::Refused(why) => Some(format!(
-                "The build file was not saved: {why}.\n\nNothing was written. Reload the page \
-                 and try again; View → Show Server Log has what the server said."
+                "The build file was not saved: {why}.\n\nNothing was written."
             )),
         }
     }
@@ -456,6 +456,10 @@ mod tests {
                 );
                 assert!(!crate::commands::names_a_command(&told), "{told}");
                 assert!(!told.contains(SHA), "{told}");
+                // The server was not asked, so its log and a reload have nothing to give.
+                assert!(told.contains("Nothing was written"), "{told}");
+                assert!(!told.contains("Reload"), "{told}");
+                assert!(!told.contains("Server Log"), "{told}");
             }
         }
     }

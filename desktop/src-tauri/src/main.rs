@@ -393,6 +393,29 @@ mod tests {
     }
 
     #[test]
+    fn a_save_that_is_refused_or_fails_is_shown_in_a_dialog() {
+        // Read from the source, so that neither dialog can become a line of the log alone.
+        let source = include_str!("main.rs");
+        let code = &source[..source.find("mod tests {").unwrap()];
+        let from = |text: &str, mark: &str| text[text.find(mark).expect(mark)..].to_string();
+        let refused = from(code, "Err(not_begun) => {");
+        let refused = &refused[..refused.find("DownloadEvent::Finished").unwrap()];
+        let shown: String = refused.split_whitespace().collect();
+        assert!(
+            shown.contains(
+                "ifletSome(text)=not_begun.told(){menu::tell_not_saved(&telling,text);}false"
+            ),
+            "{refused}"
+        );
+        let failed = from(code, "Some(Err(why)) => {");
+        let failed = &failed[..failed.find("_ => false").unwrap()];
+        assert!(
+            failed.contains("menu::tell_not_saved(&telling, download::not_saved(&why));"),
+            "{failed}"
+        );
+    }
+
+    #[test]
     fn a_page_is_told_it_is_in_the_app_and_nothing_else() {
         // The one script the window is always built with: a fixed mark that reads nothing and
         // calls nothing, and that a page cannot change.
