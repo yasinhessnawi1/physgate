@@ -78,9 +78,12 @@ const MOST_OFFERED: usize = 20;
 const MOST_LISTED: usize = 500;
 /// The login shell asked for the user's `PATH`.
 const LOGIN_SHELL: &str = "/bin/zsh";
-/// What the login shell is asked: its `PATH`, on a line of its own after anything its profile
-/// prints, then a line that ends the answer; nothing else of its environment.
-const PATH_ASKED: &str = "printf '\\n%s\\n%s\\n' \"$PATH\" physgate-path-end";
+/// What the login shell is asked: its `PATH`, between a line that begins the answer, after
+/// anything its profile prints, and a line that ends it; nothing else of its environment.
+const PATH_ASKED: &str =
+    "printf '\\n%s\\n%s\\n%s\\n' physgate-path-start \"$PATH\" physgate-path-end";
+/// The line that begins the login shell's answer: whatever it prints before it is not read.
+const PATH_START: &str = "physgate-path-start";
 /// The line that ends the login shell's answer: whatever it prints after it is not read.
 const PATH_END: &str = "physgate-path-end";
 /// The longest `PATH` taken from the login shell.
@@ -487,27 +490,34 @@ fn login_shell_command(shell: &Path) -> Command {
 /// What the login shell answered when asked for its `PATH`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoginPath {
-    /// Its `PATH`, a list of absolute folders.
-    Found(OsString),
+    /// The absolute folders of its `PATH`, in their order, and how many empty or relative
+    /// entries were left out of it.
+    Found { path: OsString, dropped: usize },
     /// No answer within the limit: runs get the app's own `PATH`.
     TimedOut,
-    /// It answered with something that is no such list, an empty or relative entry in it
-    /// included: runs get the app's own.
+    /// It answered with something no list is taken from: a character in it does not show, it is
+    /// too long, or no entry of it is absolute. Runs get the app's own.
     NotUsable,
     /// It failed, or gave none: runs get the app's own.
     NotGiven,
 }
 
-/// Whether `path` is a list of absolute folders with nothing in it that hides or breaks.
-fn is_path_list(path: &str) -> bool {
-    !path.is_empty()
-        && path.len() <= LONGEST_PATH
-        && !path.chars().any(hides_or_breaks)
-        && path.split(':').all(|entry| entry.starts_with('/'))
+/// The absolute entries of `path`, in their order, and how many others were left out: an empty
+/// or relative entry means the folder a command happens to run in, so none is handed on. `None`
+/// for a list with a character in it that hides or breaks, wherever it stands, for one that is
+/// too long, and for one with no absolute entry.
+fn absolute_entries(path: &str) -> Option<(String, usize)> {
+    if path.len() > LONGEST_PATH || path.chars().any(hides_or_breaks) {
+        return None;
+    }
+    let (kept, left_out): (Vec<&str>, Vec<&str>) =
+        path.split(':').partition(|entry| entry.starts_with('/'));
+    (!kept.is_empty()).then(|| (kept.join(":"), left_out.len()))
 }
 
 /// Ask the login shell `command` for its `PATH`, waiting at most `limit` for the line that
-/// ends its answer. The answer is the line before that one; nothing printed later is read, and
+/// ends its answer. The answer is everything between the line that begins it and that one, so
+/// a list with a line break in it is seen whole; nothing printed before or later is read, and
 /// a job the profile left holding the shell's output cannot make anything wait past `limit`.
 fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     let Ok(mut child) = command
@@ -525,14 +535,19 @@ fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     };
     let (answer, answered) = mpsc::channel();
     thread::spawn(move || {
-        let mut previous: Option<String> = None;
-        for line in BufReader::new(output).lines() {
+        // Split at the line feed alone: a carriage return before one is part of the list.
+        let mut list: Option<Vec<Vec<u8>>> = None;
+        for line in BufReader::new(output).split(b'\n') {
             let Ok(line) = line else { break };
-            if line == PATH_END {
-                let _ = answer.send(previous.take());
-                return;
+            match &mut list {
+                None if line == PATH_START.as_bytes() => list = Some(Vec::new()),
+                None => {}
+                Some(lines) if line == PATH_END.as_bytes() => {
+                    let _ = answer.send(String::from_utf8(lines.join(&b'\n')).ok());
+                    return;
+                }
+                Some(lines) => lines.push(line),
             }
-            previous = Some(line);
         }
         let _ = answer.send(None);
     });
@@ -540,8 +555,14 @@ fn ask_login_path(mut command: Command, limit: Duration) -> LoginPath {
     let _ = child.kill();
     let _ = child.wait();
     match got {
-        Ok(Some(path)) if is_path_list(&path) => LoginPath::Found(OsString::from(path)),
-        Ok(Some(path)) if !path.is_empty() => LoginPath::NotUsable,
+        Ok(Some(path)) if !path.is_empty() => {
+            absolute_entries(&path).map_or(LoginPath::NotUsable, |(path, dropped)| {
+                LoginPath::Found {
+                    path: OsString::from(path),
+                    dropped,
+                }
+            })
+        }
         Ok(_) => LoginPath::NotGiven,
         Err(_) => LoginPath::TimedOut,
     }
@@ -985,7 +1006,10 @@ impl Steering {
     #[cfg(test)]
     pub fn with_path(path: Option<OsString>) -> Self {
         let steering = Self::default();
-        let asked = path.map_or(LoginPath::NotGiven, LoginPath::Found);
+        let asked = path.map_or(LoginPath::NotGiven, |path| LoginPath::Found {
+            path,
+            dropped: 0,
+        });
         steering
             .path
             .set(asked)
@@ -1002,7 +1026,7 @@ impl Steering {
     /// and runs then get the app's own.
     pub fn child_path(&self) -> Option<&OsStr> {
         match self.login_path() {
-            LoginPath::Found(path) => Some(path),
+            LoginPath::Found { path, .. } => Some(path),
             LoginPath::TimedOut | LoginPath::NotUsable | LoginPath::NotGiven => None,
         }
     }
@@ -2363,7 +2387,11 @@ mod tests {
         // The login shell is asked from an app with Finder's short PATH.
         let mut asked = login_shell_command(&login_shell(&fixture.root, &bin));
         asked.env("PATH", FINDER_PATH);
-        let LoginPath::Found(resolved) = ask_login_path(asked, LOGIN_PATH_LIMIT) else {
+        let LoginPath::Found {
+            path: resolved,
+            dropped: 0,
+        } = ask_login_path(asked, LOGIN_PATH_LIMIT)
+        else {
             panic!("the login shell gave no PATH");
         };
         assert_eq!(
@@ -2405,10 +2433,10 @@ mod tests {
         assert_eq!(command.get_program(), LOGIN_SHELL);
         let words: Vec<&OsStr> = command.get_args().collect();
         assert_eq!(words, [OsStr::new("-lc"), OsStr::new(PATH_ASKED)]);
-        // One variable is read, and it is PATH; the answer ends with a line of its own.
+        // One variable is read, and it is PATH, between the two lines that mark the answer.
         assert_eq!(PATH_ASKED.matches('$').count(), 1);
         assert!(PATH_ASKED.ends_with(PATH_END));
-        assert!(PATH_ASKED.contains("\"$PATH\""));
+        assert!(PATH_ASKED.contains(&format!("{PATH_START} \"$PATH\" {PATH_END}")));
         // The shell gets neither credential variable.
         let dropped: Vec<String> = command
             .get_envs()
@@ -2416,29 +2444,66 @@ mod tests {
             .map(|(name, _)| name.to_string_lossy().into_owned())
             .collect();
         assert_eq!(dropped, ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
-        // What is not a list of absolute folders is not taken.
+        assert_eq!(Steering::with_path(None).child_path(), None);
+    }
+
+    #[test]
+    fn the_absolute_entries_of_the_login_path_are_kept_and_the_others_counted() {
         let dir = TestDir::new("login-path-shapes");
         let root = fs::canonicalize(dir.path()).unwrap();
+        // A profile that prints lines before and after what the shell is asked for.
         let printing = |printed: &str| {
             let shell = root.join("printing-shell");
             fs::write(
                 &shell,
-                format!("#!/bin/sh\nprintf 'noise\\n%s\\n{PATH_END}\\nlater\\n' '{printed}'\n"),
+                format!(
+                    "#!/bin/sh\necho /noise\nPATH='{printed}'; export PATH\n\
+                     /bin/sh -c \"$2\"\necho /later\n"
+                ),
             )
             .unwrap();
             fs::set_permissions(&shell, fs::Permissions::from_mode(0o700)).unwrap();
             ask_login_path(login_shell_command(&shell), LOGIN_PATH_LIMIT)
         };
-        assert_eq!(
-            printing("/user/bin:/usr/bin"),
-            LoginPath::Found("/user/bin:/usr/bin".into()),
-            "the line before the end, not what is printed after it"
-        );
+        for (printed, kept, dropped) in [
+            // The list alone, not what is printed before or after it.
+            ("/user/bin:/usr/bin", "/user/bin:/usr/bin", 0),
+            ("relative/bin:/usr/bin", "/usr/bin", 1),
+            ("/usr/bin::/bin", "/usr/bin:/bin", 1),
+            (
+                ":/z/bin:.:/a/bin:~/bin:../b:/z/bin:",
+                "/z/bin:/a/bin:/z/bin",
+                5,
+            ),
+        ] {
+            assert_eq!(
+                printing(printed),
+                LoginPath::Found {
+                    path: kept.into(),
+                    dropped
+                },
+                "{printed:?}"
+            );
+        }
+        let too_long = format!("/{}", "a".repeat(LONGEST_PATH));
         for printed in [
-            "relative/bin:/usr/bin",
-            "/usr/bin::/bin",
+            // No absolute entry is left.
+            "relative/bin",
+            ".",
+            "::",
+            // A character that does not show refuses the whole list, in an entry that would
+            // have been left out too.
             "/a\tb",
             "/a\u{2028}b",
+            "/usr/bin:relative\tbin",
+            "relative\u{200b}bin:/usr/bin",
+            // A line break is such a character: no line of the list is taken for the whole.
+            "/opt/tools/bin:/opt/more\nnotes:/usr/bin",
+            "/opt/tools/bin\n/usr/bin",
+            "/usr/bin\n",
+            "\n/usr/bin",
+            "/usr/bin\r",
+            too_long.as_str(),
         ] {
             assert_eq!(printing(printed), LoginPath::NotUsable, "{printed:?}");
         }
@@ -2448,7 +2513,6 @@ mod tests {
             ask_login_path(login_shell_command(&root.join("absent")), LOGIN_PATH_LIMIT),
             LoginPath::NotGiven
         );
-        assert_eq!(Steering::with_path(None).child_path(), None);
     }
 
     #[test]
@@ -2477,7 +2541,7 @@ mod tests {
             shell("answering", "( sleep 6 ) &\nexec /bin/sh -c \"$2\""),
             limit,
         );
-        assert!(matches!(asked, LoginPath::Found(_)), "{asked:?}");
+        assert!(matches!(asked, LoginPath::Found { .. }), "{asked:?}");
         assert!(
             began.elapsed() < Duration::from_secs(4),
             "{:?}",

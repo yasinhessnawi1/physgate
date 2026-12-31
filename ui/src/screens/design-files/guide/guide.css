@@ -316,6 +316,14 @@
   overflow-wrap: anywhere;
 }
 
+/* An outside address in the desktop app: one click selects the whole of it, to copy. */
+.pg-guide-address {
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* -- one assembly step ------------------------------------------------------------------------ */
 .pg-guide-assembly {
   display: grid;

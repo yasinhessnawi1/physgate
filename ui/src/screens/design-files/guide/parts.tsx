@@ -27,6 +27,7 @@ import type { Quantity } from "../../../design/quantity";
 import { unitSymbol, valueLabel } from "../../../design/quantity";
 import type { Theme } from "../../../design/tokens";
 import type { Shop } from "../../../guide3d/engine";
+import { inApp } from "../../../shell/inApp";
 import { useTicks } from "./ticks";
 import { buildSays, GUIDE_COPY as COPY } from "./words";
 
@@ -246,6 +247,38 @@ export function RightWhen({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/**
+ * A page outside this server, a shop's or a maker's. In a browser it is a link. The desktop app
+ * opens no other address and no browser, so there it is the address itself, to select and copy.
+ */
+export function Outside({
+  url,
+  icon = false,
+  children,
+}: {
+  readonly url: string;
+  readonly icon?: boolean;
+  readonly children: ReactNode;
+}) {
+  if (inApp())
+    return (
+      <span>
+        {children} <span className="mono pg-guide-address">{url}</span>
+      </span>
+    );
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {children}
+      {icon && (
+        <>
+          {" "}
+          <Icon name="external-link" size={12} />
+        </>
+      )}
+    </a>
+  );
+}
+
 function sourceKey(source: Source): string {
   if (source.kind === "run") return `run ${source.file}`;
   if (source.kind === "run_log") return `log ${String(source.line)}`;
@@ -279,9 +312,7 @@ export function Sources({
                 {COPY.fromRun}: <span className="mono">{one.file}</span>
               </>
             ) : one.kind === "maker" ? (
-              <a href={one.url} target="_blank" rel="noreferrer">
-                {one.title}
-              </a>
+              <Outside url={one.url}>{one.title}</Outside>
             ) : one.kind === "run_log" ? (
               COPY.fromLog(one.line)
             ) : one.kind === "arranged_after_the_run" ? (

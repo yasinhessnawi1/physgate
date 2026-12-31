@@ -709,6 +709,58 @@ describe("the other sections", () => {
     await open("&section=get");
     const link = box.querySelector<HTMLAnchorElement>('a[href="https://shop.example/sensor"]');
     expect(link?.rel).toBe("noreferrer");
+    expect(link?.target).toBe("_blank");
+    expect(link?.textContent.trim()).toBe("A shop");
+  });
+
+  describe("in the desktop app, which opens no outside address", () => {
+    const mark = (value: unknown) => {
+      Object.defineProperty(window, "__physgateApp", { value, configurable: true });
+    };
+    afterEach(() => {
+      Reflect.deleteProperty(window, "__physgateApp");
+    });
+    const outside = () => [...box.querySelectorAll('a[href^="http"], a[target]')];
+    const addresses = () =>
+      [...box.querySelectorAll(".pg-guide-address")].map((one) => one.textContent);
+
+    it("shows a shop's address as text, with its name", async () => {
+      mark(true);
+      await open("&section=get");
+      expect(outside()).toEqual([]);
+      expect(addresses()).toContain("https://shop.example/sensor");
+      expect(text()).toContain("A shop https://shop.example/sensor");
+    });
+
+    it("shows a maker's address as text, in every section that names one", async () => {
+      const named = new Set<string>();
+      for (const section of ["get", "print", "assemble", "assemble&step=2", "assemble&step=3"]) {
+        mark(false);
+        await open(`&section=${section}`);
+        const links = outside().map((one) => one.getAttribute("href"));
+        act(() => root?.unmount());
+        root = null;
+        mark(true);
+        await open(`&section=${section}`);
+        expect(outside()).toEqual([]);
+        expect(addresses()).toEqual(links);
+        links.forEach((one) => named.add(one ?? ""));
+        act(() => root?.unmount());
+        root = null;
+      }
+      expect([...named].sort()).toEqual([
+        "https://maker.example/part",
+        "https://shop.example/sensor",
+      ]);
+    });
+
+    it("still saves the guide's files by the server's own address", async () => {
+      mark(true);
+      await open("&section=program");
+      const saves = [...box.querySelectorAll("a[download]")].map((a) => a.getAttribute("href"));
+      expect(saves.length).toBeGreaterThan(0);
+      for (const one of saves) expect(one).toMatch(/^\/api\/runs\/0\/run-7\/build-guide\/files\/[0-9a-f]{64}$/); // prettier-ignore
+    });
   });
 });
 
