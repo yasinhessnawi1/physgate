@@ -22,7 +22,13 @@ but its timestamps are not in order. The promotion that wrote a file is the last
 order, that names the file and whose digest equals the file's bytes now. A line that recorded no
 digest never wrote anything that can be shown. A file no line's digest equals is held to the
 newest line naming it, the last in log order: where that line has a digest, the file changed since
-it was approved; where it has none, whether it changed cannot be told.
+it was approved; where it has none, whether it changed cannot be told. A file that equals an
+approval while a later line approved other text is an earlier approved version, and is sent with
+that later line, the newest one with a digest.
+
+**A candidate whose promotion was made already is refused, not described.** A process killed in
+its last step leaves only the staged file behind. Promotion's own function says so here as it
+does at the terminal, naming the staged file as the log would.
 
 **What is never sent:** a canary (every promotion line is sent without one, whatever its kind);
 any byte of the reviewers' folder (the allowlist withholds it; the rubrics are listed from the
@@ -66,8 +72,10 @@ from physgate.knowledge.promote import (
     PROMOTIONS_NAME,
     SKILL_NAME,
     STANDARDS_NAME,
+    PromotionError,
     find_staged,
     promotion_bytes,
+    refuse_made_already,
     staged_refusal,
 )
 from physgate.knowledge.staging import Candidate, Kind
@@ -358,8 +366,22 @@ def _wrote(lines: list[dict[str, Any]], sha256: str) -> int | None:
     return found
 
 
+def _newer(history: list[dict[str, Any]], wrote: int | None) -> int | None:
+    """The index of the newest approval of other text than the file holds, or ``None``.
+
+    Asked only of a file whose bytes a line wrote. That line is the last with the file's digest,
+    so any digest after it is another text's. A later line without one says nothing of its text.
+    """
+    if wrote is None:
+        return None
+    later = range(len(history) - 1, wrote, -1)
+    return next((i for i in later if isinstance(history[i].get("sha256"), str)), None)
+
+
 def _state(history: list[dict[str, Any]], wrote: int | None) -> str:
     """A file's state from the lines naming it, in log order, and the one that wrote its bytes.
+
+    Where a line wrote them, the file is as it was approved, or as it was before a newer approval.
 
     Where none wrote them, the newest line decides: the last in the log, whatever its time says.
     With a digest, the file is not what was last approved. Without one, it cannot be told.
@@ -367,7 +389,7 @@ def _state(history: list[dict[str, Any]], wrote: int | None) -> str:
     if not history:
         return "never-promoted"
     if wrote is not None:
-        return "matches"
+        return "matches" if _newer(history, wrote) is None else "earlier"
     return "differs" if isinstance(history[-1].get("sha256"), str) else "no-digest"
 
 
@@ -439,11 +461,13 @@ def listing(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
                 continue
             history = [line for line in lines if _names(line, row["path"])]
             wrote = _wrote(history, hashlib.sha256(data).hexdigest())
+            newer = _newer(history, wrote)
             documents.append(
                 {
                     **row,
                     **_fingerprint(data),
                     "promotion": None if wrote is None else history[wrote],
+                    "newer": None if newer is None else history[newer],
                     "state": _state(history, wrote),
                 }
             )
@@ -494,6 +518,7 @@ def document(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
         "text": text,
         "promotions": history,
         "wrote": wrote,
+        "newer": _newer(history, wrote),
         "state": _state(history, wrote),
     }
 
@@ -507,7 +532,31 @@ def _destination(candidate: Candidate, kind: Kind) -> str:
     return f"{RECORDED_ROOT}/{candidate.domain}/{name}"
 
 
+def _placed(library: Path, destination: str) -> Path:
+    """The library file a recorded ``destination`` names."""
+    return library.joinpath(*destination.split("/")[1:])
+
+
+def _refuse_made(
+    library: Path, candidate: Candidate, kind: Kind, now: bytes | None, record: bytes | None
+) -> None:
+    """Refuse ``candidate`` where its promotion was made already, as the terminal refuses it.
+
+    Raises:
+        PromotionError: promotion's own refusal, naming both files as the log would.
+    """
+    staged_file = library / STAGING_DIR / kind / f"{candidate.candidate_id}.json"
+    refuse_made_already(
+        candidate.candidate_id,
+        _recorded(library, staged_file),
+        now,
+        b"" if record is None else record,
+        promotions_name=_recorded(library, library / PROMOTIONS_NAME),
+    )
+
+
 def _staged_rows(context: Context, library: Path) -> list[dict[str, Any]]:
+    record = _read(context, library, library / PROMOTIONS_NAME)
     rows: list[dict[str, Any]] = []
     for kind in STAGED_KINDS:
         folder = library / STAGING_DIR / kind
@@ -526,7 +575,7 @@ def _staged_rows(context: Context, library: Path) -> list[dict[str, Any]]:
         for name in sorted(names):
             if not name.endswith(".json"):
                 continue
-            rows.append(_staged_row(context, library, folder / name, kind))
+            rows.append(_staged_row(context, library, folder / name, kind, record))
     return rows
 
 
@@ -550,7 +599,9 @@ def _read_folder(context: Context, library: Path, folder: Path) -> Path | None:
     return folder
 
 
-def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict[str, Any]:
+def _staged_row(
+    context: Context, library: Path, path: Path, kind: Kind, record: bytes | None
+) -> dict[str, Any]:
     row: dict[str, Any] = {"name": path.name, "kind": kind}
     if PARAMETERS["candidate"].fullmatch(path.stem) is None:
         return {**row, "error": "the file is not named as staging names a candidate"}
@@ -569,6 +620,18 @@ def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict
     refused = staged_refusal(path.stem, candidate, kind)
     if refused is not None:
         return {**row, "error": refused}
+    destination = _destination(candidate, kind)
+    try:
+        now = _read(context, library, _placed(library, destination))
+    except GuardRefusedError:
+        raise
+    except UIError:
+        # A destination that cannot be read is said where the candidate is opened.
+        now = None
+    try:
+        _refuse_made(library, candidate, kind, now, record)
+    except PromotionError as exc:
+        return {**row, "error": str(exc)}
     return {
         **row,
         "candidate_id": candidate.candidate_id,
@@ -576,7 +639,7 @@ def _staged_row(context: Context, library: Path, path: Path, kind: Kind) -> dict
         "episode_id": candidate.episode_id,
         "written": candidate.written,
         "replaces": candidate.replaces,
-        "destination": _destination(candidate, kind),
+        "destination": destination,
         **_fingerprint(data),
     }
 
@@ -651,8 +714,9 @@ def candidate(context: Context, params: Mapping[str, str]) -> dict[str, Any]:
         raise NotFoundError(msg, candidate_id=candidate_id)
     kind, staged_candidate, _ = found
     destination = _destination(staged_candidate, kind)
-    path = library.joinpath(*destination.split("/")[1:])
-    now = _read(context, library, path)
+    now = _read(context, library, _placed(library, destination))
+    record = _read(context, library, library / PROMOTIONS_NAME)
+    _refuse_made(library, staged_candidate, kind, now, record)
     after, whole = promotion_bytes(staged_candidate, kind, now)
     if now is None:
         effect = "creates"

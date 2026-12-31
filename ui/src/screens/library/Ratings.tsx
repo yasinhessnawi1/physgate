@@ -180,7 +180,7 @@ export function RatingsSection({
               data-source={sourceAttribute({ id: table.path, commit: null })}
             >
               <h2 className="pg-panel-title">
-                {name} {file?.error === null && <StateFlag state={file.state} />}
+                {name} {file?.error === null && <StateFlag state={file.state} newer={file.newer} />}
               </h2>
               <h3 className="pg-section-label">Ranges</h3>
               {table.ranges.length === 0 ? (

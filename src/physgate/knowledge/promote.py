@@ -440,7 +440,35 @@ def _refuse_links(destination: Path, knowledge_root: Path) -> None:
 def _refuse_on_record(
     candidate_id: str, staged: Path, current: bytes | None, promotions_path: Path
 ) -> None:
+    """Refuse a promotion the record at ``promotions_path`` holds (:func:`refuse_made_already`).
+
+    A record that is a link, no regular file or not readable is left to the write, which
+    refuses it in its own words (:func:`_open_record`), and so is a last line with no line end.
+    """
+    if current is None or promotions_path.is_symlink() or not promotions_path.is_file():
+        return
+    try:
+        record = promotions_path.read_bytes()
+    except OSError:
+        return
+    refuse_made_already(
+        candidate_id, str(staged), current, record, promotions_name=str(promotions_path)
+    )
+
+
+def refuse_made_already(
+    candidate_id: str,
+    staged_name: str,
+    current: bytes | None,
+    record: bytes,
+    *,
+    promotions_name: str,
+) -> None:
     """Refuse a promotion that was made already, while its candidate is still staged.
+
+    Public so that a reader describing a promotion refuses it in the write's own words.
+    ``current`` is what the destination holds now and ``record`` the promotion record's bytes;
+    ``staged_name`` and ``promotions_name`` are how the refusal names the two files.
 
     A process killed between putting the file in place and removing the staged candidate leaves
     both. The promotion is on record where a line names this candidate and the digest of what the
@@ -448,19 +476,13 @@ def _refuse_on_record(
     file does not have, and is finished by making it again. So does one whose file was changed
     afterwards, by a later promotion or by hand: that one is not refused here.
 
-    A record that is a link, no regular file or not readable is left to the write, which
-    refuses it in its own words (:func:`_open_record`), and so is a last line with no line end.
-
     Raises:
         PromotionError: the promotion is on record; or a line does not read, so whether it is
             this promotion's cannot be told.
     """
-    if current is None or promotions_path.is_symlink() or not promotions_path.is_file():
+    if current is None:
         return
-    try:
-        lines = promotions_path.read_bytes().split(b"\n")[:-1]
-    except OSError:
-        return
+    lines = record.split(b"\n")[:-1]
     digest = hashlib.sha256(current).hexdigest()
     for number, line in enumerate(lines, start=1):
         if not line:
@@ -474,14 +496,14 @@ def _refuse_on_record(
                 f"line {number} of the promotion record does not read, so whether this promotion "
                 "was made already cannot be told, and nothing was changed: a person looks at it"
             )
-            raise PromotionError(msg, candidate_id=candidate_id, path=str(promotions_path))
+            raise PromotionError(msg, candidate_id=candidate_id, path=promotions_name)
         if event.get("candidate_id") == candidate_id and event.get("sha256") == digest:
             msg = (
                 "this promotion was made already: the record names the candidate and the file "
                 "holds what it wrote, so nothing was changed. Only the staged candidate was "
-                f"left behind: delete the staged file {staged}"
+                f"left behind: delete the staged file {staged_name}"
             )
-            raise PromotionError(msg, candidate_id=candidate_id, staged=str(staged))
+            raise PromotionError(msg, candidate_id=candidate_id, staged=staged_name)
 
 
 def _text(candidate: Candidate) -> bytes:

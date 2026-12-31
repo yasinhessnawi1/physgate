@@ -81,6 +81,7 @@ describe("the listing", () => {
       error: null,
       size: 52,
       sha256: DIGEST,
+      newer: null,
       state: "matches",
       promotion: {
         candidateId: "abc",
@@ -123,6 +124,17 @@ describe("the listing", () => {
     expect(doc.promotion?.replaces).toBe(true);
   });
 
+  it("an earlier approved version comes with the newer approval, and no other state does", () => {
+    const with_ = (over: Record<string, unknown>) =>
+      libraryListing({ ...LISTING, documents: [{ ...LISTING.documents[0], ...over }] })
+        .documents[0];
+    const doc = with_({ state: "earlier", newer: line({ sha256: OTHER }) });
+    if (doc === undefined || doc.error !== null) throw new Error("the file was not read");
+    expect(doc.newer?.sha256).toBe(OTHER);
+    expect(() => with_({ state: "earlier", newer: null })).toThrow(ShapeError);
+    expect(() => with_({ state: "matches", newer: line() })).toThrow(ShapeError);
+  });
+
   it("refuses a state the server never sends, a size that is not a count, and a short digest", () => {
     const with_ = (over: Record<string, unknown>) => ({
       ...LISTING,
@@ -157,6 +169,14 @@ describe("one library file", () => {
     expect(read.promotions.map((p) => p.sha256)).toEqual([OTHER, DIGEST]);
     expect(read.wrote).toBe(1);
     expect(libraryFile({ ...FILE, wrote: null, state: "differs" }).wrote).toBeNull();
+  });
+
+  it("an earlier approved version names the newer approval by its index", () => {
+    const earlier = { ...FILE, wrote: 0, state: "earlier" };
+    expect(libraryFile({ ...earlier, newer: 1 }).newer).toBe(1);
+    expect(libraryFile(FILE).newer).toBeNull();
+    expect(() => libraryFile({ ...earlier, newer: 2 })).toThrow(ShapeError);
+    expect(() => libraryFile(earlier)).toThrow(ShapeError);
   });
 
   it("refuses an index outside the history", () => {

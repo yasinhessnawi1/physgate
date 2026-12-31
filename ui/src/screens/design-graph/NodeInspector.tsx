@@ -30,6 +30,7 @@ import { termForNode, termForQuantity } from "../../words/terms";
 import { ActorTag } from "../common/ActorTag";
 import { CheckName, checkId } from "../common/checks";
 import { type EdgeEnd, edgesOf } from "./edges";
+import { GATE_NOTES } from "./NodesTable";
 import { checksOf, nodeVerdicts, TOGETHER } from "./verdicts";
 
 /** The attempt that wrote the node's current revision, or ``null`` (decomposition, unread). */
@@ -240,7 +241,9 @@ export function NodeInspector({
           ) : own === TOGETHER ? (
             <p data-gate-note="together">{sentenceCase(TOGETHER_WORDS)}.</p>
           ) : latest.length === 0 ? (
-            <p className="pg-muted">The physics gate does not check these values yet.</p>
+            <p className="pg-muted" data-gate-note="unrecorded">
+              {GATE_NOTES.unrecorded}
+            </p>
           ) : (
             <>
               <ul className="pg-list">

@@ -1,9 +1,9 @@
 /**
  * One kind of library file, a row per role: its label first, with a tag beside it only when its
- * state says something (a file changed after its approval in red), the role, and when and by
- * whom it was approved. A file that matches its approval says nothing more. Its path and
- * fingerprint are in the inspector's technical details. A file the server could not read keeps
- * its row, with the reason as a sentence.
+ * state says something (a file changed after its approval in red, an earlier approved version in
+ * plain ink), the role, and when and by whom it was approved. A file that matches its newest
+ * approval says nothing more. Its path and fingerprint are in the inspector's technical details.
+ * A file the server could not read keeps its row, with the reason as a sentence.
  */
 import type { LibraryDocument } from "../../api/library";
 import { DataTable } from "../../design/components/layout/DataTable";
@@ -46,7 +46,7 @@ export function DocumentsTable({
             <span className="pg-lib-doc">
               <span className="pg-lib-head">
                 <span className="pg-lib-label">{documentLabel(d.kind, d.role)}</span>
-                {d.error === null && <StateFlag state={d.state} />}
+                {d.error === null && <StateFlag state={d.state} newer={d.newer} />}
               </span>
               {d.error !== null && (
                 <span className="pg-lib-row-error">

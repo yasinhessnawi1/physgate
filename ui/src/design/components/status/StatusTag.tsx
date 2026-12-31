@@ -29,6 +29,7 @@ export const STATUS_KINDS = {
   "concept-withheld": ["lock", "Withheld"],
   // A library file's state, chosen by its bytes against the promotion log: none is a verdict.
   "promotion-matches": ["circle-dot", STATE_WORDS.matches],
+  "promotion-earlier": ["clock", STATE_WORDS.earlier],
   "promotion-differs": ["git-compare", STATE_WORDS.differs],
   "never-promoted": ["minus", STATE_WORDS["never-promoted"]],
   "no-digest": ["minus", STATE_WORDS["no-digest"]],

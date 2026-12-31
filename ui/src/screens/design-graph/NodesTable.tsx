@@ -28,11 +28,30 @@ export function kindWords(kind: string): string {
   return KIND_WORDS[kind] ?? kind;
 }
 
-/** What the table says once, above it, when the gate's column would say nothing on any row. */
+/**
+ * What the table says once, above it, when the gate's column would say nothing on any row. That
+ * the gate does not check a value yet is said only where its own record says so. Where no record
+ * names a part, the gate may have read it beside others, so only the record is spoken of.
+ */
 export const GATE_NOTES = {
   off: "The physics gate was off in this run, so none of these values was checked.",
   unchecked: "The physics gate does not check these values yet.",
+  unrecorded: "No check of these values is on record.",
+  mixed:
+    "The physics gate does not check some of these values yet, and no check of the others is on record.",
 } as const;
+
+/** Which of the notes is true of ``nodes``, none of which the gate judged. */
+function gateNote(
+  nodes: readonly NodeRecord[],
+  verdicts: ReadonlyMap<string, NodeStanding>,
+  gateMode: GateMode,
+): keyof typeof GATE_NOTES {
+  if (gateMode === "off") return "off";
+  const named = nodes.filter((n) => verdicts.has(n.id)).length;
+  if (named === 0) return "unrecorded";
+  return named === nodes.length ? "unchecked" : "mixed";
+}
 
 /**
  * Whether the gate says anything of any of ``nodes``: a pass, a warn or a fail, not only
@@ -79,11 +98,12 @@ export function NodesTable({
 }) {
   const sorted = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
   const judged = anyJudged(nodes, verdicts, gateMode);
+  const note = gateNote(nodes, verdicts, gateMode);
   return (
     <section className="pg-card pg-panel" aria-label="Nodes" data-source={sourceAttribute(source)}>
       {!judged && (
-        <p className="pg-panel-note" data-gate-note={gateMode === "off" ? "off" : "unchecked"}>
-          {gateMode === "off" ? GATE_NOTES.off : GATE_NOTES.unchecked}
+        <p className="pg-panel-note" data-gate-note={note}>
+          {GATE_NOTES[note]}
         </p>
       )}
       <div
@@ -126,7 +146,7 @@ export function NodesTable({
                   {judged && (
                     <td className={found === TOGETHER ? "pg-wrap" : undefined}>
                       {found === undefined ? (
-                        <span className="pg-muted">not checked</span>
+                        <span className="pg-muted">no check on record</span>
                       ) : found === TOGETHER ? (
                         <span className="pg-node-part">{TOGETHER_WORDS}</span>
                       ) : (

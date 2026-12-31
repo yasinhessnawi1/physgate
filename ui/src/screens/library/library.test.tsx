@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { namesACommand } from "../../rules/commands";
 import { InspectorContext } from "../../shell/inspector";
-import { candidateLabel, EFFECT_WORDS, LIBRARY_COPY, libraryErrorTitle } from "../../words/library";
+import {
+  candidateLabel,
+  earlierVersionWords,
+  EFFECT_WORDS,
+  LIBRARY_COPY,
+  libraryErrorTitle,
+} from "../../words/library";
 import Library from "./Library";
 import { diffRows, parseOpen, parseTab } from "./model";
 
@@ -469,6 +475,28 @@ describe("standards and skills", () => {
     expect(never?.closest("details")).toBeNull();
   });
 
+  it("a file put back to an older approval says so in its row, with the newer one's date", async () => {
+    const newer = line({ sha256: SHA("b"), promoted: "2026-11-03T09:00:00Z" });
+    serve({
+      "/api/library": [
+        200,
+        {
+          ...LISTING,
+          documents: [doc("standards", "control", "earlier", { promotion: line(), newer })],
+        },
+      ],
+    });
+    const host = await mount();
+    const tag = rows(host, "Standards")[0]?.querySelector('[data-state="earlier"]');
+    expect(tag?.textContent).toBe("Earlier approved version");
+    expect(tag?.closest("details")).toBeNull();
+    expect(tag?.getAttribute("title")).toBe(earlierVersionWords("2026-11-03T09:00:00Z"));
+    // When it was approved itself stays in the row.
+    expect(rows(host, "Standards")[0]?.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-10-21T15:07:08Z",
+    );
+  });
+
   it("keeps a row it could not read, with its reason as a sentence, and every other row", async () => {
     const host = await mount();
     const refused = rows(host, "Standards")[4];
@@ -585,6 +613,30 @@ describe("one file, in the inspector", () => {
     expect(banner?.textContent).toBe(LIBRARY_COPY.changedSinceApproved);
     expect(banner?.closest("details")).toBeNull();
     expect(panel.querySelector(".pg-lib-changed")?.textContent).toBe("Changed since approved");
+  });
+
+  it("an earlier approved version says so first, with the newer approval's date", async () => {
+    // Each approval has its own date, so the date of the file's own approval is not taken for it.
+    const promotions = [
+      line({ sha256: SHA("9"), promoted: "2026-10-20T05:58:48Z" }),
+      line({ promoted: "2026-10-21T15:07:08Z" }),
+      line({ sha256: SHA("b"), promoted: "2026-10-23T09:12:31Z" }),
+    ];
+    serve({
+      "/api/library/files/standards/control": [
+        200,
+        { ...FILE, promotions, state: "earlier", wrote: 1, newer: 2 },
+      ],
+    });
+    await mount("open=file:standards/control");
+    const panel = inspector();
+    const banner = panel.querySelector('[role="note"][data-state="earlier"].pg-banner');
+    expect(banner?.textContent).toBe(earlierVersionWords("2026-10-23T09:12:31Z"));
+    expect(banner?.closest("details")).toBeNull();
+    expect(panel.querySelector(".pg-lib-changed")).toBeNull();
+    expect(panel.querySelector(".pg-status[data-state]")?.textContent).toBe(
+      "Earlier approved version",
+    );
   });
 
   it("names the file as its source, with no commit, dashed", async () => {
@@ -754,6 +806,25 @@ describe("one proposed change, in the inspector", () => {
     expect(controls.filter((t) => /promote|discard/i.test(t))).toEqual([]);
     expect(panel.querySelector(".pg-btn-act")).toBeNull();
     expect(namesACommand(panel.textContent)).toBe(false);
+  });
+
+  it("a promotion made already is refused in the server's words, with nothing it would add", async () => {
+    const error =
+      "this promotion was made already: the record names the candidate and the file holds what it wrote, so nothing was changed. Only the staged candidate was left behind: delete the staged file knowledge/staging/standards/cand-standards-control.json";
+    const name = "cand-standards-control.json";
+    serve({
+      "/api/library/staged": [200, { candidates: [{ name, kind: "standards", error }] }],
+      "/api/library/staged/cand-standards-control": [422, { error }],
+    });
+    const host = await mount(OPEN);
+    const alert = inspector().querySelector('[role="alert"]');
+    expect(alert?.querySelector("h2")?.textContent).toBe("This change was approved already.");
+    expect(alert?.textContent).toContain(error);
+    expect(inspector().querySelector('[aria-label="Changed lines"]')).toBeNull();
+    const row = rows(host, "Proposed changes")[0];
+    expect(row?.textContent).toContain(`T${error.slice(1)}`);
+    expect(row?.querySelector("a")).toBeNull();
+    expect(namesACommand(error)).toBe(false);
   });
 
   it("a candidate that creates its file has no file now", async () => {

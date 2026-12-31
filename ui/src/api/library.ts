@@ -29,7 +29,13 @@ export function candidateRoute(id: string): string {
   return `/api/library/staged/${encodeURIComponent(id)}`;
 }
 
-export const FILE_STATES = ["matches", "differs", "never-promoted", "no-digest"] as const;
+export const FILE_STATES = [
+  "matches",
+  "earlier",
+  "differs",
+  "never-promoted",
+  "no-digest",
+] as const;
 export type FileState = (typeof FILE_STATES)[number];
 
 export const EFFECTS = ["creates", "adds to", "replaces whole"] as const;
@@ -124,8 +130,10 @@ export interface ReadDocument extends Located {
   readonly error: null;
   readonly size: number;
   readonly sha256: string;
-  /** The line that wrote these bytes; ``null`` unless the state is ``matches``. */
+  /** The line that wrote these bytes; ``null`` unless the state is ``matches`` or ``earlier``. */
   readonly promotion: PromotionLine | null;
+  /** The newest approval of other text; ``null`` unless the state is ``earlier``. */
+  readonly newer: PromotionLine | null;
   readonly state: FileState;
 }
 
@@ -155,6 +163,12 @@ export interface LibraryListing {
   readonly staged: number;
 }
 
+/** Hold a state to its newer approval: an earlier version has one, and no other state does. */
+function heldTo<T>(state: FileState, newer: T | null): T | null {
+  if ((state === "earlier") !== (newer !== null)) throw new ShapeError("a file's newer approval");
+  return newer;
+}
+
 function libraryDocument(value: unknown): LibraryDocument {
   const raw = object(value, "a library file");
   const located = {
@@ -163,13 +177,16 @@ function libraryDocument(value: unknown): LibraryDocument {
     path: text(raw.path, "a library path"),
   };
   if (raw.error !== undefined) return { ...located, error: text(raw.error, "a refusal") };
+  const state = oneOf(raw.state, FILE_STATES, "a library file's state");
+  const newer = raw.newer === undefined || raw.newer === null ? null : promotionLine(raw.newer);
   return {
     ...located,
     error: null,
     size: count(raw.size, "a size in bytes"),
     sha256: digest(raw.sha256),
     promotion: raw.promotion === null ? null : promotionLine(raw.promotion),
-    state: oneOf(raw.state, FILE_STATES, "a library file's state"),
+    newer: heldTo(state, newer),
+    state,
   };
 }
 
@@ -200,6 +217,8 @@ export interface LibraryFile extends Located {
   readonly promotions: readonly PromotionLine[];
   /** The index in ``promotions`` of the line that wrote these bytes, or ``null``. */
   readonly wrote: number | null;
+  /** The index of the newest approval of other text; ``null`` unless the state is ``earlier``. */
+  readonly newer: number | null;
   readonly state: FileState;
 }
 
@@ -207,8 +226,14 @@ export function libraryFile(value: unknown): LibraryFile {
   const answer = object(value, "a library file");
   const promotions = list(answer.promotions, "a file's promotions").map(promotionLine);
   const wrote = answer.wrote === null ? null : count(answer.wrote, "a line's position");
-  if (wrote !== null && wrote >= promotions.length)
-    throw new ShapeError("a position in the file's promotions");
+  const newer =
+    answer.newer === undefined || answer.newer === null
+      ? null
+      : count(answer.newer, "a line's position");
+  for (const index of [wrote, newer])
+    if (index !== null && index >= promotions.length)
+      throw new ShapeError("a position in the file's promotions");
+  const state = oneOf(answer.state, FILE_STATES, "a library file's state");
   return {
     kind: text(answer.kind, "a library file's kind"),
     role: text(answer.role, "a role"),
@@ -218,7 +243,8 @@ export function libraryFile(value: unknown): LibraryFile {
     text: text(answer.text, "a file's text"),
     promotions,
     wrote,
-    state: oneOf(answer.state, FILE_STATES, "a library file's state"),
+    newer: heldTo(state, newer),
+    state,
   };
 }
 
