@@ -616,16 +616,22 @@ describe("one file, in the inspector", () => {
   });
 
   it("an earlier approved version says so first, with the newer approval's date", async () => {
+    // Each approval has its own date, so the date of the file's own approval is not taken for it.
+    const promotions = [
+      line({ sha256: SHA("9"), promoted: "2026-10-20T05:58:48Z" }),
+      line({ promoted: "2026-10-21T15:07:08Z" }),
+      line({ sha256: SHA("b"), promoted: "2026-10-23T09:12:31Z" }),
+    ];
     serve({
       "/api/library/files/standards/control": [
         200,
-        { ...FILE, state: "earlier", wrote: 1, newer: 2 },
+        { ...FILE, promotions, state: "earlier", wrote: 1, newer: 2 },
       ],
     });
     await mount("open=file:standards/control");
     const panel = inspector();
     const banner = panel.querySelector('[role="note"][data-state="earlier"].pg-banner');
-    expect(banner?.textContent).toBe(earlierVersionWords("2026-10-21T15:07:08Z"));
+    expect(banner?.textContent).toBe(earlierVersionWords("2026-10-23T09:12:31Z"));
     expect(banner?.closest("details")).toBeNull();
     expect(panel.querySelector(".pg-lib-changed")).toBeNull();
     expect(panel.querySelector(".pg-status[data-state]")?.textContent).toBe(
