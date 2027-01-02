@@ -22,7 +22,6 @@ import { type PaletteEntry, usePaletteEntries } from "../../shell/palette";
 import type { ViewProps } from "../../shell/header";
 import { InspectorPortal } from "../../shell/inspector";
 import { hrefFor } from "../../shell/route";
-import { TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { recordAddress } from "../common/addresses";
 import { useJson, useLines } from "../common/read";
@@ -32,7 +31,7 @@ import { DiffView } from "./DiffView";
 import { missingTargets } from "./edges";
 import { NodeInspector } from "./NodeInspector";
 import { NodesTable } from "./NodesTable";
-import { nodeVerdicts, TOGETHER, verdictWords } from "./verdicts";
+import { NO_VERDICT_WORDS, nodeVerdicts, noVerdict, verdictWords } from "./verdicts";
 
 const AREA = "orchestration";
 const SLUG = "design-graph";
@@ -159,8 +158,8 @@ function Explorer({
   const selectedId = query.get("node");
   const selected = graph.nodes.find((n) => n.id === selectedId) ?? null;
   const verdicts = useMemo(
-    () => nodeVerdicts(checks, graph.judged, graph.releaseChecks),
-    [checks, graph.judged, graph.releaseChecks],
+    () => nodeVerdicts(checks, graph.judged, graph.releaseChecks, graph.leftOpen),
+    [checks, graph.judged, graph.releaseChecks, graph.leftOpen],
   );
   const history = useJson(
     selected === null ? null : `${base}/graph/history/${encodeURIComponent(selected.id)}`,
@@ -195,8 +194,8 @@ function Explorer({
       })),
       ...(found === undefined
         ? {}
-        : found === TOGETHER
-          ? { note: TOGETHER_WORDS }
+        : noVerdict(found)
+          ? { note: NO_VERDICT_WORDS[found] }
           : { verdict: found.verdict, partUnchecked: found.partUnchecked }),
     };
   });
@@ -340,6 +339,7 @@ function Explorer({
             checks={checks}
             judged={graph.judged}
             releaseChecks={graph.releaseChecks}
+            leftOpen={graph.leftOpen}
             config={config}
             history={history.result}
             historyRoute={history.route}

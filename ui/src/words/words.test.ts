@@ -5,6 +5,8 @@ import { SOURCES } from "../api/queue";
 import { agentOf, aiAgentOf, eventActor, writerActor } from "./actors";
 import { CHECK_WORDS, checkWords } from "./checks";
 import { modelName, modelNames, nodeLabel, quantityLabel, VOCABULARY, word } from "./humanise";
+import { PERSON_STATED } from "./actors";
+import { LEFT_OPEN_SENTENCE, LEFT_OPEN_WORDS, RELEASE_GROUP } from "./checks";
 import {
   BANNED_DECISION_WORDS,
   bannedIn,
@@ -98,6 +100,21 @@ describe("the decision copy says only what the harness does", () => {
       ...SOURCES.map((s) => SOURCE_WORDS[s].kind),
     ];
     for (const sentence of all) expect(bannedIn(sentence), sentence).toEqual([]);
+  });
+
+  it("holds none, and no id, in what is said of the parts a person stated", () => {
+    const all = [
+      PERSON_STATED,
+      LEFT_OPEN_WORDS,
+      LEFT_OPEN_SENTENCE,
+      ...Object.values(RELEASE_GROUP),
+    ];
+    for (const sentence of all) {
+      expect(bannedIn(sentence), sentence).toEqual([]);
+      expect(sentence).not.toMatch(/_|\b(seq|subtask|node|red|green|amber|grey|blue)\b/i);
+    }
+    for (const sentence of [LEFT_OPEN_WORDS, LEFT_OPEN_SENTENCE])
+      expect(sentence).not.toMatch(/pass|fail|fault|wrong/i);
   });
 
   it("would find each banned phrase", () => {

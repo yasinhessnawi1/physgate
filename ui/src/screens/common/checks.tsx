@@ -13,10 +13,16 @@ export function sentenceOf(message: string): string {
   return `${(message[0] ?? "").toUpperCase()}${message.slice(1)}`;
 }
 
+/** Whether the check is of the gate's call when the parts were released, which is of no try. */
+export function atRelease(check: GateCheck): boolean {
+  return check.subtask === "parts" && check.attempt === null;
+}
+
 /** What the check looked at: a node in words, or the subtask or module it ran over. */
 export function subjectOf(check: GateCheck): string {
   if (check.node !== null) return nodeLabel(check.node);
   if (check.subtask === "integration") return "the whole design";
+  if (atRelease(check)) return "the stated parts";
   return `the ${check.scope}`;
 }
 

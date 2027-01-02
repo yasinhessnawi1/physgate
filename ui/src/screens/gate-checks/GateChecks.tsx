@@ -2,7 +2,8 @@
  * The gate's per-check records for one run, in its mode, read first as pictures: one line of
  * figures (what passed on a real value, what failed, what the gate could not judge), one card per
  * kind of check, then the table of what failed or warned, with every record one filter away. How
- * the gate counted, and where the records come from, are in folds at the foot. Beside it, the
+ * the gate counted, and where the records come from, are in folds at the foot. The gate's check of
+ * the values a person stated is a group of its own below, which no figure counts. Beside it, the
  * same brief run with the gate in another mode, when the person picks one. A run whose gate was
  * off says so and shows no result.
  */
@@ -23,7 +24,7 @@ import { Tally } from "../../design/components/verdict/Tally";
 import { tallyOfChecks } from "../../design/tally";
 import type { ViewProps } from "../../shell/header";
 import { hrefFor } from "../../shell/route";
-import { checkWords } from "../../words/checks";
+import { checkWords, RELEASE_GROUP } from "../../words/checks";
 import { reviewersOff } from "../../words/runSettings";
 import { useConfigs } from "../common/configs";
 import { useLines } from "../common/read";
@@ -38,6 +39,7 @@ import {
   type Filter,
   headlineOf,
   kept,
+  ReleaseChecks,
 } from "./ChecksTable";
 import "./gate-checks.css";
 import { PairedRun } from "./PairedRun";
@@ -50,6 +52,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const chosen = useChosenRun(query);
   const { runs, config, status, base, label } = chosen;
   const checks = useLines(base === null ? null : `${base}/gate-checks`, gateCheck);
+  const release = useLines(base === null ? null : `${base}/release-checks`, gateCheck);
   const events = useLines(base === null ? null : `${base}/events`, runEvent);
   const configs = useConfigs(runs?.ok === true ? runs.value : null);
   const [filter, setFilter] = useState<Filter>("problems");
@@ -103,7 +106,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
       showAll={chosen.showAll}
     />
   );
-  if (config === null || checks.result === null)
+  if (config === null || checks.result === null || release.result === null)
     return (
       <div className="pg-screen">
         {switcher}
@@ -136,6 +139,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
   const cfg = config.value;
   const source = runSource(cfg);
   const all = checks.result.value;
+  const released = release.result.ok ? release.result.value : [];
   const names =
     events.result?.ok === true ? subtaskNames(events.result.value) : new Map<string, string>();
   // A kind pressed on another run that this one has no record of would hide every check here.
@@ -176,7 +180,7 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
             </EmptyState>
           ) : all.length === 0 ? (
             <EmptyState title="No gate checks recorded">
-              The gate has not run in this run.
+              {released.length === 0 ? "The gate has not run in this run." : RELEASE_GROUP.onlyThis}
             </EmptyState>
           ) : (
             <>
@@ -225,6 +229,16 @@ export default function GateChecks({ setHeader, query }: ViewProps) {
                 />
               </details>
             </>
+          )}
+          {release.result.ok ? (
+            <ReleaseChecks checks={released} />
+          ) : (
+            <ErrorState
+              title={RELEASE_GROUP.unread}
+              {...release.result.refusal}
+              route={release.route}
+              onRetry={release.again}
+            />
           )}
           <details className="pg-details pg-technical">
             <summary>Technical details</summary>

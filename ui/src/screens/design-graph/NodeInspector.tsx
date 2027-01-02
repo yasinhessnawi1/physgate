@@ -23,17 +23,17 @@ import { Inspector, InspectorSection } from "../../design/components/layout/Insp
 import { ErrorState, LoadingState } from "../../design/components/status/States";
 import { GateOutcome } from "../../design/components/verdict/GateMode";
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
-import { type Actor, agentOf, writerActor } from "../../words/actors";
-import { TOGETHER_WORDS } from "../../words/checks";
+import { type Actor, agentOf, PERSON_STATED, writerActor } from "../../words/actors";
+import { LEFT_OPEN_SENTENCE, TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { termForNode, termForQuantity } from "../../words/terms";
 import { ActorTag } from "../common/ActorTag";
 import { CheckName, checkId } from "../common/checks";
 import { type EdgeEnd, edgesOf } from "./edges";
 import { GATE_NOTES } from "./NodesTable";
-import { checksOf, nodeVerdicts, TOGETHER } from "./verdicts";
+import { checksOf, LEFT_OPEN, nodeVerdicts, noVerdict, TOGETHER } from "./verdicts";
 
-/** The attempt that wrote the node's current revision, or ``null`` (decomposition, unread). */
+/** The attempt that wrote the node's current revision, or ``null`` (no attempt, unread). */
 export function currentAttempt(
   history: Result<NodeHistory> | null,
   node: NodeRecord,
@@ -41,7 +41,7 @@ export function currentAttempt(
   if (history === null || !history.ok) return null;
   const entry = history.value.history.find((e) => e.revision === node.revision);
   const writer = entry?.writtenBy ?? null;
-  return writer === null || writer === "decomposition" ? null : writer;
+  return typeof writer === "string" ? null : writer;
 }
 
 /** A label with its glossary hover, when a line explains it; the label alone otherwise. */
@@ -65,7 +65,7 @@ function sentenceCase(words: string): string {
 
 /** Who wrote a revision of a node, from the journal's writer and the run's roles. */
 function historyActor(writer: Writer, node: NodeRecord, config: RunConfig): Actor | null {
-  if (writer === null) return null;
+  if (writer === null || writer === "person") return null;
   if (writer === "decomposition") return writerActor("decomposition", config);
   return agentOf(node.owner, config.roleModels[node.owner]);
 }
@@ -105,6 +105,7 @@ export function NodeInspector({
   checks,
   judged: judgedBy,
   releaseChecks,
+  leftOpen,
   config,
   history,
   historyRoute,
@@ -123,6 +124,8 @@ export function NodeInspector({
   readonly judged?: ReadonlyMap<string, NodeGate>;
   /** The gate's checks at the parts' release, of the values a person stated. */
   readonly releaseChecks?: readonly GateCheck[];
+  /** The parts whose stated values that check left in doubt. */
+  readonly leftOpen?: ReadonlySet<string>;
   readonly config: RunConfig;
   readonly history: Result<NodeHistory> | null;
   readonly historyRoute: string | null;
@@ -143,9 +146,9 @@ export function NodeInspector({
   const found =
     config.gateMode === "off"
       ? undefined
-      : nodeVerdicts(checks, judgedBy, releaseChecks).get(node.id);
-  const own = checksOf(node.id, checks, judgedBy, releaseChecks);
-  const latest = own === TOGETHER ? [] : own;
+      : nodeVerdicts(checks, judgedBy, releaseChecks, leftOpen).get(node.id);
+  const own = checksOf(node.id, checks, judgedBy, releaseChecks, leftOpen);
+  const latest = noVerdict(own) ? [] : own;
   const judged = latest.filter((c) => c.outcome !== "unchecked");
   const unchecked = latest.filter((c) => c.outcome === "unchecked");
   const writer = currentAttempt(history, node);
@@ -160,7 +163,7 @@ export function NodeInspector({
           <DomainChip domain={node.domain} />
           {nodeTerm !== null && <Term term={nodeTerm}>{GLOSSARY[nodeTerm].term}</Term>}
           {node.kind === "interface" && <Term term="interface">Agreed values</Term>}
-          {found !== undefined && found !== TOGETHER && found.verdict !== "unchecked" && (
+          {found !== undefined && !noVerdict(found) && found.verdict !== "unchecked" && (
             <span className="pg-node-verdict">
               <GateOutcome mode={config.gateMode} outcome={found.verdict} />
               {found.partUnchecked && <span className="pg-node-part">· part unchecked</span>}
@@ -246,6 +249,8 @@ export function NodeInspector({
             <p className="pg-muted">The physics gate was off in this run.</p>
           ) : own === TOGETHER ? (
             <p data-gate-note="together">{sentenceCase(TOGETHER_WORDS)}.</p>
+          ) : own === LEFT_OPEN ? (
+            <p data-gate-note="left-open">{LEFT_OPEN_SENTENCE}</p>
           ) : latest.length === 0 ? (
             <p className="pg-muted" data-gate-note="unrecorded">
               {GATE_NOTES.unrecorded}
@@ -331,11 +336,13 @@ export function NodeInspector({
                             ? "Rolled back"
                             : "Changed"}{" "}
                         at revision r{entry.revision}
-                        {entry.writtenBy !== null && entry.writtenBy !== "decomposition"
+                        {entry.writtenBy !== null && typeof entry.writtenBy !== "string"
                           ? `, by try ${String(entry.writtenBy.attempt)}`
                           : ""}
                       </span>
-                      {by === null ? (
+                      {entry.writtenBy === "person" ? (
+                        <span className="pg-panel-note">{PERSON_STATED}</span>
+                      ) : by === null ? (
                         <span className="pg-panel-note">no write recorded in the run's log</span>
                       ) : (
                         <ActorTag actor={by} size="sm" />

@@ -24,6 +24,9 @@ export interface Models {
 export const ORCHESTRATOR: Actor = { kind: "deterministic", name: "System" };
 export const GATE: Actor = { kind: "deterministic", name: "Physics gate" };
 
+/** Who wrote a part's values where a person did: no agent and no try wrote them. */
+export const PERSON_STATED = "a person stated these values";
+
 function capital(text: string): string {
   return `${(text[0] ?? "").toUpperCase()}${text.slice(1)}`;
 }

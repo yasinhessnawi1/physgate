@@ -16,9 +16,9 @@ import type { Quantity } from "../../design/quantity";
 import { quantityRows, recordedPairDiffers } from "./compare";
 import { DiffView } from "./DiffView";
 import { edgesOf, missingTargets } from "./edges";
-import { NodeInspector } from "./NodeInspector";
+import { currentAttempt, NodeInspector } from "./NodeInspector";
 import { GATE_NOTES, NodesTable } from "./NodesTable";
-import { checksOf, nodeVerdicts, TOGETHER, verdictWords } from "./verdicts";
+import { checksOf, nodeVerdicts, noVerdict, TOGETHER, verdictWords } from "./verdicts";
 
 const SOURCE = { id: "run r-1", commit: "0123456789abcdef" };
 
@@ -126,7 +126,7 @@ describe("a node's verdict is the gate's latest record of it, and none is never 
     });
     expect(verdicts.has("electrical.motor")).toBe(false);
     const latest = checksOf("electrical.drive", checks);
-    if (latest === TOGETHER) throw new Error("no call was named");
+    if (noVerdict(latest)) throw new Error("no call was named");
     expect(latest.map((c) => c.seq)).toEqual([20, 20]);
   });
 
@@ -334,6 +334,27 @@ describe("a part a person stated is read from the gate's check at its release", 
       verdict: "fail",
       partUnchecked: false,
     });
+  });
+});
+
+describe("the try that wrote a part's present values", () => {
+  const wrote = (writtenBy: Writer) =>
+    currentAttempt(
+      {
+        ok: true,
+        value: {
+          nodeId: DRIVE.id,
+          baseline: 0,
+          history: [{ revision: DRIVE.revision, op: "write", version: 1, writtenBy, node: DRIVE }],
+        },
+      },
+      DRIVE,
+    );
+
+  it("is no try where a person stated them, the plan gave them, or nobody is recorded", () => {
+    expect(wrote({ subtask: "s1", attempt: 2 })).toEqual({ subtask: "s1", attempt: 2 });
+    for (const writer of ["person", "decomposition", null] as const)
+      expect(wrote(writer)).toBeNull();
   });
 });
 

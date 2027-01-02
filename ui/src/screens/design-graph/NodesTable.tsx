@@ -13,10 +13,9 @@ import { SourceChip } from "../../design/components/data/SourceChip";
 import { type Source, sourceAttribute } from "../../design/components/data/source";
 import { Term } from "../../design/components/help/Term";
 import { type GateMode, GateOutcome } from "../../design/components/verdict/GateMode";
-import { TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel } from "../../words/humanise";
 import { type EdgeEnd, edgesOf } from "./edges";
-import { type NodeStanding, TOGETHER } from "./verdicts";
+import { NO_VERDICT_WORDS, type NodeStanding, noVerdict } from "./verdicts";
 
 /** A node's kind in words: a part, or values two design areas agree on; any other as written. */
 export const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -55,7 +54,7 @@ function gateNote(
 
 /**
  * Whether the gate says anything of any of ``nodes``: a pass, a warn or a fail, not only
- * unchecked, or that it checked one together with others.
+ * unchecked, or what its call said of one without a verdict.
  */
 export function anyJudged(
   nodes: readonly NodeRecord[],
@@ -65,7 +64,7 @@ export function anyJudged(
   if (gateMode === "off") return false;
   return nodes.some((n) => {
     const v = verdicts.get(n.id);
-    return v !== undefined && (v === TOGETHER || v.verdict !== "unchecked");
+    return v !== undefined && (noVerdict(v) || v.verdict !== "unchecked");
   });
 }
 
@@ -144,11 +143,11 @@ export function NodesTable({
                     <DomainChip domain={node.domain} />
                   </td>
                   {judged && (
-                    <td className={found === TOGETHER ? "pg-wrap" : undefined}>
+                    <td className={found !== undefined && noVerdict(found) ? "pg-wrap" : undefined}>
                       {found === undefined ? (
                         <span className="pg-muted">no check on record</span>
-                      ) : found === TOGETHER ? (
-                        <span className="pg-node-part">{TOGETHER_WORDS}</span>
+                      ) : noVerdict(found) ? (
+                        <span className="pg-node-part">{NO_VERDICT_WORDS[found]}</span>
                       ) : (
                         <span className="pg-node-verdict">
                           <GateOutcome mode={gateMode} outcome={found.verdict} />

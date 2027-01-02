@@ -126,6 +126,8 @@ export interface GraphAt {
    * before any design task ran. They are not among the run's gate checks, which are counted.
    */
   readonly releaseChecks: readonly GateCheck[];
+  /** The parts whose stated values the last of those calls checked and left in doubt, by id. */
+  readonly leftOpen: ReadonlySet<string>;
   readonly nodes: readonly NodeRecord[];
 }
 
@@ -157,12 +159,18 @@ export function graphAt(value: unknown): GraphAt {
       graph.release_checks === undefined
         ? []
         : list(graph.release_checks, "the checks at the parts' release").map(gateCheck),
+    leftOpen: new Set(
+      graph.left_open === undefined
+        ? []
+        : list(graph.left_open, "the parts left open").map((id) => text(id, "a node id")),
+    ),
     nodes: Object.values(object(graph.nodes, "the graph's nodes")).map(nodeAt),
   };
 }
 
+/** ``person``: a person stated the revision's values, before any try. ``null``: not recorded. */
 export type Writer =
-  "decomposition" | { readonly subtask: string; readonly attempt: number } | null;
+  "decomposition" | "person" | { readonly subtask: string; readonly attempt: number } | null;
 
 export interface HistoryEntry {
   readonly revision: number;
@@ -180,7 +188,7 @@ export interface NodeHistory {
 
 function writer(value: unknown): Writer {
   if (value === null) return null;
-  if (value === "decomposition") return "decomposition";
+  if (value === "decomposition" || value === "person") return value;
   const by = object(value, "a writer");
   return { subtask: text(by.subtask_id, "a subtask id"), attempt: count(by.attempt, "an attempt") };
 }
