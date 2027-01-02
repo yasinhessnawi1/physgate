@@ -230,9 +230,9 @@ class Comparison(_Frozen):
                 "the event logs are not compared past the first line that differs"
             )
             said.append(
-                "the two runs took the same decision steps but for where one of them stopped, or "
-                "for what it took again after that, which the rule that judged them counts as a "
-                f"difference; {covers}"
+                "the two runs took the same decision steps but for where one of them stopped or "
+                "had a session fail, or for what it took again after that, which the rule that "
+                f"judged them counts as a difference; {covers}"
             )
         if self.answered_otherwise:
             said.append(

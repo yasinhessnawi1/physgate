@@ -101,14 +101,17 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
     on, and whose line on the log gives one of three reasons:
     - the account's usage limit;
     - a refused credential;
-    - a failed machine: the OS layer would not start, or the retries ran out on an API error or,
-      for a review, on a full disk. An API error is recorded with no status, so what was wrong
-      with the service is not known, and the cause is named in the note.
+    - a failed machine: the OS layer would not start, or every try of a review ended on a full
+      disk until its retries ran out.
   - Each pause left out is in `pauses_recorded` or `pauses_rerun` and in the notes, with its kind,
     whatever the verdict is.
   - **Every other stop is a difference**: an incident, and a halt whose retries ran out on an end
     that is the session's own (its turns, its time, its prompt, its refused calls) or that does
-    not say whose it was (no result, an unexpected exit). So are the steps a resume took again
+    not say whose it was (no result, an unexpected exit, an API error). The log calls it an API
+    error alike when the service was down, when it refused a request for what was in it, and when
+    an answer was cut at the output cap, so a run that halted on an outage is a difference too.
+    A review's halt names the cause of its last try alone, so one whose tries did not all end
+    alike is in doubt and a difference. So are the steps a resume took again
     after one of these or after a kill, and a failed session the loop tried again with no halt.
   - A queue item's id begins with the run's own id, which is replaced by a placeholder on both
     sides, here and in the decision sequence of the exact level. The rest of the id is compared,

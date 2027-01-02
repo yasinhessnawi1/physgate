@@ -21,7 +21,7 @@ import physgate.evaluation.observe.rerun as observe_rerun
 from physgate.cli import main
 from physgate.evaluation.observe.rerun import Comparison, compare_runs
 from physgate.evaluation.observe.sequence import decisions, log_lines, scored_steps
-from physgate.orchestrator.budget import InfraCause, SessionEnd
+from physgate.orchestrator.budget import InfraCause, SessionEnd, classify_session_end
 from physgate.orchestrator.exceptions import ReviewUnavailableError
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.protocols import Artefact, ReviewResult
@@ -35,10 +35,11 @@ PAUSES: dict[str, tuple[InfraCause, str, str]] = {
     "usage_limit": ("usage_limit", "usage_limit", "the account's usage limit"),
     "credential_refused": ("credential_refused", "credential_refused", "a refused credential"),
     "no_os_layer": ("sandbox_unavailable", "machine", "a failed machine (sandbox_unavailable)"),
-    "retries_ran_out": ("api_error", "machine", "a failed machine (api_error)"),
 }
-#: Ends that are the session's own, or whose cause the record does not say.
+#: Ends that are the session's own, or that the log does not clearly say the machine caused. An
+#: API error is one: a service that was down and an answer cut at the output cap read the same.
 DOUBTFUL: tuple[InfraCause, ...] = (
+    "api_error",
     "no_result",
     "unexpected_exit",
     "turn_limit",
@@ -185,6 +186,7 @@ def test_a_halt_whose_record_does_not_say_the_machine_failed_is_a_difference(
         ("credential_refused", "credential_refused"),
         ("sandbox_unavailable", "os_layer_unavailable"),
         ("disk_full", "infrastructure_exhausted"),
+        ("api_error", None),
         ("no_result", None),
         (None, None),
     ],
@@ -350,37 +352,97 @@ def test_an_attempt_that_had_ended_is_not_taken_out_by_a_later_pause() -> None:
 def test_only_the_failed_sessions_the_pause_was_for_are_left_out() -> None:
     limited = (failed("usage_limit"), LIMITED, resumed(), *WHOLE)
     assert steps(*limited) == SAME
-    exhausted = (ran_out("api_error"), resumed(), *WHOLE)
-    assert steps(failed("api_error"), failed("api_error"), *exhausted) == SAME
+    # As the loop halted before an OS layer that would not start had a reason of its own.
+    exhausted = (ran_out("sandbox_unavailable"), resumed(), *WHOLE)
+    assert steps(failed("sandbox_unavailable"), failed("sandbox_unavailable"), *exhausted) == SAME
     # One that ended for another cause, one the loop had tried again and got an answer from, one
     # of another attempt and one before an earlier resume: none of them is what the run paused on.
     for before in (
-        (failed("unexpected_exit"), failed("api_error")),
-        (failed("api_error"), DONE),
-        (failed("api_error", attempt=2), failed("api_error")),
-        (failed("api_error", "s2"), failed("api_error")),
-        (failed("api_error"), resumed(), failed("api_error")),
+        (failed("unexpected_exit"), failed("sandbox_unavailable")),
+        (failed("sandbox_unavailable"), DONE),
+        (failed("sandbox_unavailable", attempt=2), failed("sandbox_unavailable")),
+        (failed("sandbox_unavailable", "s2"), failed("sandbox_unavailable")),
+        (failed("sandbox_unavailable"), resumed(), failed("sandbox_unavailable")),
     ):
         assert steps(*before, *exhausted) == ["infrastructure", *SAME]
 
 
-def test_a_failed_session_the_loop_tried_again_with_no_halt_is_a_difference() -> None:
-    assert steps(failed("api_error"), *WHOLE) == ["infrastructure", *SAME]
+def test_a_failed_session_the_loop_tried_again_with_no_halt_is_a_difference(
+    compared_logs: Any,  # noqa: ANN401
+) -> None:
+    again = (failed("api_error"), *WHOLE)
+    assert steps(*again) == ["infrastructure", *SAME]
+    # No run stopped for it, so the sentence on what parts them names a failed session too.
+    limited = (failed("usage_limit"), LIMITED, resumed(), *again)
+    compared = compared_logs(log(*WHOLE), log(*limited, run_id="run-b"))
+    assert (compared.reproduced, compared.same_beside_stops) == (False, True)
+    assert any("or had a session fail" in note for note in compared.notes)
+
+
+def test_an_answer_cut_at_the_output_cap_is_the_session_s_own_end_and_a_difference() -> None:
+    """The log calls it an API error, as it calls a service that was down."""
+    result = {
+        **{"type": "result", "is_error": True, "terminal_reason": "api_error"},
+        "api_error": "max_output_tokens",
+    }
+    cause = classify_session_end(result, exit_code=1, stopped_at_wall_clock=False).cause
+    assert cause is not None
+    lines = (failed(cause), failed(cause), ran_out(cause), resumed(), *WHOLE)
+    assert steps(*lines) == ["infrastructure", "infrastructure", "halted", *SAME]
+    assert left_out(*lines) == 0
+
+
+OWED = "; the run halts infrastructure_exhausted, the review owed again at its resume"
+LOST = "the binary could not save the session's own transcript (ENOSPC)"
+TIMED_OUT = "the session ended with wall_clock"
+
+
+def tried(said: str, attempt: int = 1, subtask: str = "s1") -> Line:
+    return at("review_unavailable", subtask, attempt, retry=True, detail=said)
+
+
+REVIEW_RAN_OUT: Line = {
+    "kind": "halted",
+    "reason": "infrastructure_exhausted",
+    "detail": "subtask s1 attempt 1: review session r ended with disk_full after 2 infrastructure "
+    "retries of its review; resume (its review is still owed)",
+}
+
+
+def test_a_review_s_halt_is_a_pause_only_where_every_try_ended_alike() -> None:
+    """The halt names the last try's cause alone, and each try's own line says how it ended."""
+
+    def after(*tries: Line) -> int:
+        return left_out(DONE, gate(), *tries, REVIEW_RAN_OUT, resumed(), *WHOLE)
+
+    last = tried(LOST + OWED)
+    assert after(tried(LOST), tried(LOST), last) == 1
+    # Another try of another attempt, or of another module, is not this review's.
+    assert after(tried(TIMED_OUT, 2), tried(TIMED_OUT, 1, "s2"), tried(LOST), last) == 1
+    assert after(tried(TIMED_OUT), tried(LOST), last) == 0
+    assert after(tried(LOST), tried(TIMED_OUT), last) == 0
+    # One taken before an earlier resume is not of this ladder.
+    limited = (tried(TIMED_OUT), LIMITED, resumed(), DONE, gate())
+    assert after(*limited, tried(LOST), last) == 2
+    # A log that does not say how the last try ended leaves it in doubt.
+    assert after() == 0
+    assert after(tried(LOST), tried(LOST)) == 0
 
 
 @pytest.mark.parametrize(
     "detail",
     [
         "it stopped",
-        "subtask s1 attempt 1: api_error after 2 infrastructure retries\n",
-        "subtask s1 attempt 1: api_error after 2 infrastructure retries, or something else",
+        "subtask s1 attempt 1: sandbox_unavailable after 2 infrastructure retries\n",
+        "subtask s1 attempt 1: sandbox_unavailable after 2 infrastructure retries, or so",
         "subtask s1 attempt 1: review session r ended with an infrastructure end after 2 "
         "infrastructure retries of its review; resume (its review is still owed)",
         "subtask s1 attempt 1: unknown after 2 infrastructure retries",
+        "subtask s1 attempt 1: api_error after 2 infrastructure retries",
     ],
 )
 def test_a_halt_in_other_words_is_in_doubt_and_a_difference(detail: str) -> None:
-    halt = {**ran_out("api_error"), "detail": detail}
+    halt = {**ran_out("sandbox_unavailable"), "detail": detail}
     assert steps(halt, resumed(), *WHOLE) == ["halted", *SAME]
 
 

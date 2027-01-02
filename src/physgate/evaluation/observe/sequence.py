@@ -190,16 +190,19 @@ _PAUSED_FOR: dict[str, tuple[PauseKind, str]] = {
     "credential_refused": ("credential_refused", "credential_refused"),
     "os_layer_unavailable": ("machine", "sandbox_unavailable"),
 }
-#: The causes that name a failure of the machine or of the service it calls, where the retries of
-#: a session ran out. Every other cause is the session's own (its turns, its time, its prompt, its
-#: refused calls) or does not say whose it was (no result, an unexpected exit).
-_MACHINE_CAUSES: frozenset[str] = frozenset({"api_error", "sandbox_unavailable", "disk_full"})
+#: The causes that clearly name a failed machine, where the retries of a session ran out. Every
+#: other cause is the session's own (its turns, its time, its prompt, its refused calls) or does
+#: not say whose it was: no result, an unexpected exit, and an API error, which is logged alike
+#: for a service that was down, a request refused for what it held and an answer cut at the cap.
+_MACHINE_CAUSES: frozenset[str] = frozenset({"sandbox_unavailable", "disk_full"})
 #: The words of a halt whose retries ran out, a role session's and a review's: the one place the
 #: log names what ended a review.
 _RETRIES_RAN_OUT = re.compile(
-    r"subtask \S+ attempt \d+: (?:review session \S+ ended with )?(?P<cause>[a-z_]+) after \d+ "
-    r"infrastructure retries(?: of its review; resume \(its review is still owed\))?"
+    r"subtask \S+ attempt \d+: (?P<review>review session \S+ ended with )?(?P<cause>[a-z_]+) "
+    r"after \d+ infrastructure retries(?: of its review; resume \(its review is still owed\))?"
 )
+#: How the last try of such a review ends its own line, after the words on how it ended.
+_OWED_AGAIN = "; the run halts infrastructure_exhausted, the review owed again at its resume"
 
 
 class _Frozen(BaseModel):
@@ -718,16 +721,31 @@ def item_ids_replaced(
     return [swap(step) for step in steps]
 
 
-def _paused_for(halted: dict[str, Any]) -> tuple[PauseKind, str] | None:
+def _ended_alike(tries: Sequence[dict[str, Any]]) -> bool:
+    """Whether every try of a review that halted its run ended in the same words as the last."""
+    said = [str(line.get("detail")) for line in tries]
+    if not said or not said[-1].endswith(_OWED_AGAIN):
+        return False
+    last = said[-1].removesuffix(_OWED_AGAIN)
+    return all(other == last for other in said[:-1])
+
+
+def _paused_for(
+    halted: dict[str, Any], tries: Sequence[dict[str, Any]]
+) -> tuple[PauseKind, str] | None:
     """What a halt's line says it paused for, and the cause; ``None`` where it is no such pause.
 
     An incident is none. Neither is a halt whose retries ran out on a cause that is the session's
-    own, or that does not clearly say the machine failed.
+    own, or that does not clearly say the machine failed. A review's halt names the cause of its
+    last try alone, and its tries are no decision steps, so one of ``tries``, the review's since
+    the run was last taken on, that ended otherwise leaves it in doubt.
     """
     if halted.get("reason") != "infrastructure_exhausted":
         return _PAUSED_FOR.get(str(halted.get("reason")))
     said = _RETRIES_RAN_OUT.fullmatch(str(halted.get("detail")))
     if said is None or said["cause"] not in _MACHINE_CAUSES:
+        return None
+    if said["review"] is not None and not _ended_alike(tries):
         return None
     return "machine", said["cause"]
 
@@ -751,6 +769,7 @@ def scored_steps(
     pauses: list[Pause] = []
     attempt_steps: dict[Any, list[int]] = {}
     failed: list[dict[str, Any]] = []
+    tries: list[dict[str, Any]] = []
     halt: dict[str, Any] | None = None
     for line in events:
         kind, subtask = line.get("kind"), line.get("subtask_id")
@@ -758,13 +777,17 @@ def scored_steps(
             attempt_steps.pop(subtask, None)
         elif kind == "session_ended":
             failed = [*failed, line] if line.get("cause") is not None else []
+        elif kind == "review_unavailable":
+            tries.append(line)
         elif kind == "halted":
             halt = line
         elif kind == "resumed":
             again = [] if line.get("point") == "diff" else attempt_steps.pop(subtask, [])
-            paused = None if halt is None else _paused_for(halt)
+            here = (subtask, line.get("attempt"))
+            reviewed = [t for t in tries if (t["subtask_id"], t["attempt"]) == here]
+            paused = None if halt is None else _paused_for(halt, reviewed)
             if halt is not None and paused is not None:
-                of = (subtask, line.get("attempt"), paused[1])
+                of = (*here, paused[1])
                 ended = [
                     at[e["seq"]]
                     for e in failed
@@ -780,7 +803,7 @@ def scored_steps(
                         taken_again=len(again),
                     )
                 )
-            halt, failed = None, []
+            halt, failed, tries = None, [], []
         place = at.get(line.get("seq"))
         if place is not None and steps[place]["step"] in IN_ATTEMPT:
             attempt_steps.setdefault(subtask, []).append(place)
