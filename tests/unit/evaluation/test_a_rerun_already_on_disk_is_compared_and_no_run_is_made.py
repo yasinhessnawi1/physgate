@@ -350,6 +350,8 @@ def test_an_account_is_held_by_its_name_and_not_by_its_credential(
     real = {"endpoint": "default"}
     run, again = (made(tmp_path, repo, name, overrides=real) for name in ("run-a", "run-b"))
     rewritten(run, {"account": RunAccount(name="main", token_sha256_prefix="a" * 12)})
+    code, shown = compared(capsys, run, again)  # one record names it and the other does not
+    assert (code, "the account" in shown["not_recorded"]) == (0, True)
     rewritten(again, {"account": RunAccount(name="main", token_sha256_prefix="b" * 12)})
     assert compared(capsys, run, again)[0] == 0
     rewritten(again, {"account": RunAccount(name="other", token_sha256_prefix="a" * 12)})
