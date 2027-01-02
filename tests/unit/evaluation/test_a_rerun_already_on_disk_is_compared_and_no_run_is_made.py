@@ -25,6 +25,7 @@ from physgate.orchestrator.events import RestartReplanned
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.role_python import RolePython
 from physgate.orchestrator.run_config import HarnessState, RunAccount
+from physgate.orchestrator.trajectory import Seal
 from physgate.orchestrator.usage_limit import UsageLimit
 from physgate.oslayer.probe import Present
 from physgate.toolenv.record import Distribution, ToolEnvironment
@@ -99,7 +100,7 @@ def paused_and_resumed(
 
 
 def compared(
-    capsys: pytest.CaptureFixture[str], recorded: Path, rerun: Path, *more: str
+    capsys: pytest.CaptureFixture[str], recorded: Path, rerun: Path, more: tuple[str, ...] = ()
 ) -> tuple[int, dict[str, Any]]:
     capsys.readouterr()
     try:
@@ -248,8 +249,8 @@ def test_a_second_run_from_other_inputs_is_no_rerun(
 def test_what_the_records_do_not_hold_is_named_and_what_they_hold_is_not(
     tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    runs = [made(tmp_path, repo, name) for name in ("run-a", "run-b")]
-    code, shown = compared(capsys, *runs)
+    run, again = (made(tmp_path, repo, name) for name in ("run-a", "run-b"))
+    code, shown = compared(capsys, run, again)
     assert code == 0
     names = ("tool environment", "role interpreter", "account")
     assert [n for n in names if any(n in one for one in shown["not_recorded"])] == list(names)
@@ -258,7 +259,7 @@ def test_what_the_records_do_not_hold_is_named_and_what_they_hold_is_not(
         "role_python": PYTHON,
         "account": RunAccount(name="main", token_sha256_prefix="a" * 12),
     }
-    code, shown = compared(capsys, *(rewritten(run, held) for run in runs))
+    code, shown = compared(capsys, rewritten(run, held), rewritten(again, held))
     assert code == 0
     assert [n for n in names if any(n in one for one in shown["not_recorded"])] == [names[0]]
 
@@ -267,8 +268,8 @@ def test_a_harness_with_no_commit_is_named_as_not_recorded(
     tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     nowhere = {"harness": HarnessState(commit=None, clean=False, uncommitted_sha256=None)}
-    runs = [rewritten(made(tmp_path, repo, name), nowhere) for name in ("run-a", "run-b")]
-    _, shown = compared(capsys, *runs)
+    run, again = (rewritten(made(tmp_path, repo, name), nowhere) for name in ("run-a", "run-b"))
+    _, shown = compared(capsys, run, again)
     assert any("harness's commit" in one for one in shown["not_recorded"])
     assert HARNESS.commit is not None
 
@@ -292,7 +293,7 @@ def test_a_run_a_person_restarted_a_module_of_is_refused_on_either_side(
         num_turns=0,
         prompt_sha256="a" * 64,
         prompt_bytes=1,
-        stream_seal={"sha256": "a" * 64, "length": 1},
+        stream_seal=Seal(sha256="a" * 64, length=1),
         brief_sha256=BRIEF_SHA,
         proposal_sha256="a" * 64,
         by="a person",
@@ -312,7 +313,7 @@ def test_what_a_new_rerun_is_made_from_is_refused_beside_it(
 ) -> None:
     run, again = made(tmp_path, repo, "run-a"), made(tmp_path, repo, "run-b")
     for flag in ("--brief", "--run-id", "--run-dir", "--target", "--install", "--review-root"):
-        code, said = compared(capsys, run, again, flag, "x")
+        code, said = compared(capsys, run, again, (flag, "x"))
         assert (code, said.get("refused")) == (2, flag)
 
 

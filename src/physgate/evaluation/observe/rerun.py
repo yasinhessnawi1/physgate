@@ -460,7 +460,7 @@ def rerun(
     if run_id == config.run_id:
         msg = "a rerun needs a run id of its own"
         raise RerunError(msg, run_id=run_id)
-    if restarted(recorded_dir):
+    if restarted(Path(recorded_dir) / "events.jsonl"):
         # A person's restart is an input no rerun is given: what it changed cannot be made again.
         msg = "a run a person restarted a module of is not made again by a rerun"
         raise RerunError(msg, run_id=config.run_id)
@@ -527,12 +527,11 @@ def _hold_tools(plan: RerunPlan) -> None:
         raise RerunError(str(exc), **exc.context) from None
 
 
-def restarted(run_dir: Path) -> bool:
+def restarted(log: Path) -> bool:
     """Whether the run's log holds a person's restart of a module, or a restart's re-plan.
 
     A re-plan is a model call no rerun makes, whether or not a restart followed it.
     """
-    log = Path(run_dir) / "events.jsonl"
     if not log.is_file():
         return False
     return any(isinstance(e, SubtaskRestarted | RestartReplanned) for e in read_events(log))

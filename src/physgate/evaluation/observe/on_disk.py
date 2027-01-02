@@ -70,7 +70,7 @@ def compare_on_disk(recorded: Path, rerun: Path) -> Comparison:
     mine, theirs = _config(recorded), _config(rerun)
     _two_runs((mine, read_run_events(recorded)), (theirs, read_run_events(rerun)))
     for run_dir, config in ((recorded, mine), (rerun, theirs)):
-        if restarted(run_dir):
+        if restarted(run_dir / "events.jsonl"):
             msg = "a run a person restarted a module of is no rerun, and has none"
             raise RerunError(msg, run_id=config.run_id, run_dir=str(run_dir))
     _same_inputs(mine, theirs)
