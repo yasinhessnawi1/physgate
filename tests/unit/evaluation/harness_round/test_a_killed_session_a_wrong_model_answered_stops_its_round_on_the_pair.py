@@ -354,7 +354,8 @@ def test_a_failing_start_that_cannot_survey_names_the_error_and_no_pair(
 def test_a_session_the_arm_raised_over_stands_under_its_error(rig: Rig) -> None:
     walk = Walk(rig)
     found = walk.step("start", plan=["error_after_other_model"])
-    assert isinstance(found, BaselineError) and found.context["refused_because"] == "error"
+    assert isinstance(found, BaselineError)
+    assert found.context["refused_because"] == "error"
     assert [x["because"] for x in _stops(walk)] == ["error"]
 
 

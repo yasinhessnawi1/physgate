@@ -326,8 +326,8 @@ class WalkArm(StandInArm):
         (work / "session" / "process.json").write_text(json.dumps(FACTS))
         if "other_model" in kind:
             other = {"type": "assistant", "message": {"id": "o", "model": "claude-other-1"}}
-            with stream.open("a") as more:
-                more.write(json.dumps(other) + "\n")
+            # Before the result: what stands after it is a forged tail, and no answer.
+            stream.write_text(json.dumps(other) + "\n" + stream.read_text())
         if "planted" in kind:
             # A second name beneath the role's withheld root: what a withheld-file survey finds.
             made.planted = True
