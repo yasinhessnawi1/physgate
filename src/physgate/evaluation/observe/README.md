@@ -138,6 +138,14 @@ has not ended.
 - From the first decision a person gave in either run on, what the loop does next depends on
   when it was given. From there each module's attempts are compared with the same module's
   alone, and no order among modules is a difference.
+- From there on a contract's test, its rulings and the integration gate are compared only where
+  both runs had merged the same attempts in the same order, since the result depends on them.
+  **Not compared from there on** are the steps that follow from what the person answered and
+  when: a module sent to a person, reopened, returned, held, released or completed, a follow-up
+  ended, and a sign-off or a contract's item raised.
+- What a person answered is given to a run and is no step. Where both runs' people answered one
+  item otherwise, `answered_otherwise` and a note name it, here and for two ended runs. It
+  decides nothing.
 - Where nothing differs there is no verdict, and exit 2. So it is for a rerun killed or
   still going, for a plan the usage limit stopped, and where the recorded run has not ended.
 - The variance over repeats keeps refusing every run that has not ended.
@@ -150,14 +158,19 @@ the one thing it needs besides the recorded run. What a new rerun is made from (
 - The two records are held to each other on what a new rerun is held to: the brief, the
   harness checkout, the target's head, the endpoint, the binary's version, the seed and the
   other parameters, and the tool environment, the role interpreter and the account's name.
-- What a record does not hold is named in `not_recorded` and in the notes. What a rerun
-  measures again and is not held to, and came out otherwise, is named in `measured_otherwise`.
+- What a record does not hold is named in `not_recorded` and in the notes, also where a rerun
+  only measures it again (the git program, the OS layer, whether a network limit is enforced, the
+  binary's own bytes). Where both records hold one of those and differ, it is named in
+  `measured_otherwise`: a rerun is not held to it.
 - A run compared with itself or with a copy of itself is refused, a copy whose run id was
   changed among them (it holds the same sessions, or began at the same instant). So is a run
   in which a person restarted a module, on either side.
 - A rerun that was resumed is judged by the rule above for its level. Both count the pause
   that was resumed as a difference, since it is a step only one run holds.
-  `same_beside_stops` says whether the two decided the same but for that. It decides nothing.
+  `same_beside_stops` says whether the two took the same decision steps but for that, and at the
+  exact level whether every record but the event log is the same too. It decides nothing.
+- A last log line with no newline is a write a kill cut short, and is left out. Any other record
+  that cannot be read is refused with exit 2, and never read as a difference.
 
 A new rerun is refused, before anything runs, when any of these differs from what the
 run recorded: the brief, the harness checkout, the target's head, the endpoint,

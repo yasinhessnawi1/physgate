@@ -77,9 +77,10 @@ def paused_and_resumed(
     root: Path,
     repo: Path,
     run_id: str,
+    resumed: dict[str, Any] | None = None,
     **overrides: Any,  # noqa: ANN401
 ) -> Path:
-    """A run the usage limit paused in its first session, taken on to its end."""
+    """A run the usage limit paused in its first session, then taken on as ``resumed`` says."""
     cfg = start(root, run_id, repo, brief_sha256=BRIEF_SHA, **overrides)
     real = FakeSession.run
 
@@ -95,7 +96,7 @@ def paused_and_resumed(
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(FakeSession, "run", limited)
         assert drive(root, cfg, repo) == "halted"
-    assert drive(root, cfg, repo, resume=True) == "done"
+    assert drive(root, cfg, repo, resume=True, **(resumed or {})) == "done"
     return root / run_id
 
 
@@ -107,6 +108,8 @@ def compared(
         code = main(["rerun", str(recorded), "--compare-only", str(rerun), *more])
     except SystemExit as exc:
         pytest.fail(f"the command line was refused with {exc.code}: {capsys.readouterr().err}")
+    except ValueError as exc:  # one that is no refusal leaves the command as Python's own error
+        raise AssertionError("the command ended on an error of its own") from exc
     shown = capsys.readouterr()
     assert (shown.out == "") is (code == 2), shown
     return code, json.loads(shown.err if code == 2 else shown.out)
@@ -161,7 +164,26 @@ def test_a_rerun_that_paused_and_was_resumed_is_judged_by_the_rule_there_is(
     assert (code, shown["rule"], shown["reproduced"]) == (1, rule, False)
     assert shown["decisions"]["rerun"] == '"infrastructure"'
     assert shown["same_beside_stops"] is True
-    assert any("the two runs decided the same" in note for note in shown["notes"])
+    note = " ".join(n for n in shown["notes"] if "the same decision steps" in n)
+    assert note
+    # What the sentence covers is said in it: the other records are scored at the exact level alone.
+    assert ("the ledger, the queue, the journal and the git trees" in note) is (
+        rule == "exact_to_resume"
+    )
+    assert ("the decision steps alone" in note) is (rule == "decisions")
+
+
+def test_a_resumed_rerun_that_wrote_other_bytes_is_not_said_to_part_at_its_pause_alone(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It decided the same. Without its pause the exact rule would not call it reproduced either."""
+    other = {"session_content": {1: "x = 2\n"}}
+    run = made(tmp_path, repo, "run-a")
+    code, shown = compared(capsys, run, paused_and_resumed(tmp_path, repo, "run-b", resumed=other))
+    assert (code, shown["rule"]) == (1, "exact_to_resume")
+    assert shown["exact"]["git"] is not None
+    assert shown["same_beside_stops"] is False
+    assert not any("the same decision steps" in note for note in shown["notes"])
 
 
 def test_a_resumed_rerun_that_decided_otherwise_is_not_said_to_part_at_its_pause_alone(
@@ -173,7 +195,7 @@ def test_a_resumed_rerun_that_decided_otherwise_is_not_said_to_part_at_its_pause
         capsys, run, paused_and_resumed(tmp_path, repo, "run-b", endpoint="default")
     )
     assert (code, shown["same_beside_stops"]) == (1, False)
-    assert not any("decided the same" in note for note in shown["notes"])
+    assert not any("the same decision steps" in note for note in shown["notes"])
 
 
 @pytest.mark.parametrize("how", ["itself", "a_link_to_itself", "a_copy", "a_copy_renamed"])
@@ -340,8 +362,9 @@ def test_what_a_rerun_measures_again_is_said_and_not_refused(
     tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run, again = made(tmp_path, repo, "run-a"), made(tmp_path, repo, "run-b")
-    layer = Present(mechanism="seatbelt", claude_version="2.1.272")
-    code, shown = compared(capsys, run, rewritten(again, {"os_layer": layer}))
+    layers = [Present(mechanism="seatbelt", claude_version=v) for v in ("2.1.272", "2.1.273")]
+    rewritten(run, {"os_layer": layers[0]})
+    code, shown = compared(capsys, run, rewritten(again, {"os_layer": layers[1]}))
     assert code == 1  # at the exact level the configurations are compared whole
     assert shown["measured_otherwise"] == ["the OS layer"]
     assert any("the OS layer" in note and "measures again" in note for note in shown["notes"])
@@ -374,3 +397,53 @@ def test_a_copy_with_no_session_in_it_is_known_by_when_it_began(
     second.write_text(second.read_text().replace(other, began, 1))
     code, said = compared(capsys, first.parent, second.parent)
     assert code == 2 and "is a copy of the recorded one" in said["error"]
+
+
+MEASURED_AGAIN = ("the git program", "the OS layer", "the binary's own bytes")
+
+
+def test_what_a_rerun_measures_again_and_a_record_lacks_is_not_said_to_differ(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run, again = made(tmp_path, repo, "run-a"), made(tmp_path, repo, "run-b")
+    lacking = {"git_binary": None, "os_layer": None, "binary": None}
+    for one in (run, again):
+        rewritten(one, lacking)
+    _, shown = compared(capsys, run, again)
+    assert [n for n in shown["not_recorded"] if n in MEASURED_AGAIN] == list(MEASURED_AGAIN)
+    layer = Present(mechanism="seatbelt", claude_version="2.1.272")
+    _, shown = compared(capsys, run, rewritten(again, {"os_layer": layer}))
+    assert "the OS layer" in shown["not_recorded"] and shown["measured_otherwise"] == []
+    _, shown = compared(capsys, rewritten(run, {"os_layer": layer}), again)
+    assert "the OS layer" not in shown["not_recorded"]
+    # An open network has no limit to enforce, and its record lacks nothing.
+    limit = "whether the network limit is enforced"
+    assert limit not in shown["not_recorded"]
+    for one in (run, again):
+        rewritten(one, {**lacking, "network": "none"})
+    assert limit in compared(capsys, run, again)[1]["not_recorded"]
+
+
+def test_a_line_cut_short_at_the_end_of_an_ended_run_s_log_is_no_part_of_it(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run, again = made(tmp_path, repo, "run-a"), made(tmp_path, repo, "run-b")
+    with (again / "events.jsonl").open("ab") as out:
+        out.write(b'{"kind":"resu')
+    assert compared(capsys, run, again)[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("record", "cut"),
+    [("ledger.jsonl", b'{"kind":"'), ("ledger.jsonl", b"\xff"), ("store/journal.jsonl", b"\xff")],
+    ids=["a_ledger_cut_short", "a_ledger_not_text", "a_journal_not_text"],
+)
+def test_a_record_that_cannot_be_read_gives_no_verdict(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str], record: str, cut: bytes
+) -> None:
+    """An error that left the command as it is would exit 1, which says not reproduced."""
+    run, again = made(tmp_path, repo, "run-a"), made(tmp_path, repo, "run-b")
+    with (again / record).open("ab") as out:
+        out.write(cut)
+    code, said = compared(capsys, run, again)
+    assert code == 2 and said["path"] == str(again / record)

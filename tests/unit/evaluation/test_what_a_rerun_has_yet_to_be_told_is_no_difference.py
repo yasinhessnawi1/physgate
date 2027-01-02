@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from physgate.evaluation.observe.sequence import (
+    answered_otherwise,
     decisions,
     parted_before_stop,
     same_beside_stops,
@@ -165,3 +166,103 @@ def test_the_run_s_own_id_is_taken_from_an_item_s_id_and_from_nothing_else() -> 
     ((_, step),) = settled_steps(lines, ended=True)
     assert step["raised"] == [{"item_id": "<run>-SIGNOFF", "module": "run-ab"}]
     assert step["subtask_id"] == "x-run-a-s1"
+
+
+def test_two_runs_that_part_at_an_item_s_id_are_not_said_to_part_by_a_stop_alone() -> None:
+    """The comparison of two ended runs reads the id as it is, so the stop is not all there is."""
+
+    def ran(run_id: str, *more: Line) -> list[Line]:
+        raised = raises("sign_offs_raised", "s1")
+        raised["raised"] = [{"item_id": f"{run_id}-SIGNOFF", "module": "m"}]
+        return log(*whole("s1"), raised, *more, *whole("s2"), run_id=run_id)
+
+    assert same_beside_stops(ran("run-a"), ran("run-b", HALT)) is False
+    assert same_beside_stops(ran("run-a"), ran("run-a", HALT)) is True
+
+
+def contract(pair: str, verdict: str = "pass", *, first: bool = True) -> Line:
+    return {"kind": "contract_tested", "first": first, "result": {"pair": pair, "outcome": verdict}}
+
+
+def ruled(quantity: str, level: int = 3) -> Line:
+    conflict = {"interface": "i", "quantity": quantity}
+    return {"kind": "contract_ruled", "conflict": conflict, "level": level}
+
+
+def integration(verdict: str = "pass") -> Line:
+    failing = None if verdict == "pass" else "mass"
+    return {
+        "kind": "integration_gate_ran",
+        "result": {"verdict": verdict, "failing_check": failing},
+    }
+
+
+SKIPPED: Line = {"kind": "integration_gate_skipped", "reason": "not_all_merged"}
+
+
+@pytest.mark.parametrize(
+    ("mine", "theirs", "shown"),
+    [
+        ((contract("p"),), (contract("p", "fail"),), ("verdict", '"pass"', '"fail"')),
+        (
+            (contract("p", "fail"), ruled("mass")),
+            (contract("p", "fail"), ruled("force")),
+            ("quantity", '"mass"', '"force"'),
+        ),
+        ((integration(),), (integration("fail"),), ("failing_check", "null", '"mass"')),
+        ((integration(),), (SKIPPED,), ("step", '"integration_gate"', '"integration_skipped"')),
+    ],
+    ids=["a_contract", "a_ruling", "the_integration_gate", "an_integration_gate_skipped"],
+)
+def test_a_result_on_the_same_merges_after_a_decision_is_compared(
+    mine: tuple[Line, ...], theirs: tuple[Line, ...], shown: tuple[str, str, str]
+) -> None:
+    before = (*whole("s1"), contract("z"), DECIDED, *whole("s2"))
+    recorded, rerun = log(*before, *mine), log(*before, *theirs, HALT)
+    parted, compared = parted_before_stop(recorded, rerun)
+    assert parted is not None
+    assert (parted.field, parted.recorded, parted.rerun) == shown
+    assert parted.seq == len(before) + len(mine) - 1
+    assert decisions(recorded)[parted.index]["seq"] == parted.seq
+    # Each step once: the contract before the decision is compared in its order and not again.
+    assert compared == len(before) - 1 + len(mine)
+    assert parted_before_stop(recorded, log(*before, *mine, HALT)) == (None, compared)
+
+
+def test_a_result_on_other_merges_after_a_decision_is_not_compared() -> None:
+    """A contract tested before a module's second attempt and one tested after it are two tests."""
+    asked = (*whole("s1"), DECIDED, *whole("s2"))
+    recorded = log(*asked, contract("p"), integration())
+    again = log(*asked, *whole("s1", 2), contract("p", "fail"), integration("fail"), HALT)
+    assert parted_before_stop(recorded, again)[0] is None
+    # Another pair's result on the same merges is another test too.
+    other = log(*asked, contract("q", "fail"), HALT)
+    assert parted_before_stop(recorded, other)[0] is None
+
+
+def test_the_earliest_difference_of_the_recorded_run_is_the_one_named() -> None:
+    asked = (*whole("s1"), DECIDED, *whole("s2"))
+    recorded = log(*asked, contract("p"), *whole("s3"))
+    rerun = log(*asked, contract("p", "fail"), *blocked("s3"))
+    parted, _ = parted_before_stop(recorded, rerun)
+    assert parted is not None and parted.index == len(whole("s1") + whole("s2"))
+
+
+def answer(item: str, verb: str | None, position: str | None = None) -> Line:
+    line = {"kind": "decision_taken", "subtask_id": "s1", "item_id": item, "verb": verb}
+    return line if position is None else {**line, "position": position}
+
+
+def test_an_item_two_people_answered_otherwise_is_named() -> None:
+    mine = log(answer("run-a-s1", "approve"), answer("run-a-s2", "choose", "sizing"))
+    same = log(
+        answer("run-b-s2", "choose", "sizing"), answer("run-b-s1", "approve"), run_id="run-b"
+    )
+    assert answered_otherwise(mine, same) == ()
+    verb = log(answer("run-b-s1", "reject"), run_id="run-b")
+    assert answered_otherwise(mine, verb) == ("<run>-s1",)
+    position = log(answer("run-b-s2", "choose", "domain"), run_id="run-b")
+    assert answered_otherwise(mine, position) == ("<run>-s2",)
+    # What only one of the two was asked is no other answer.
+    assert answered_otherwise(mine, log(run_id="run-b")) == ()
+    assert answered_otherwise(mine, log(answer("run-b-s3", "reject"), run_id="run-b")) == ()

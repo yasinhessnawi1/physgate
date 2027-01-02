@@ -45,6 +45,7 @@ INPUTS: dict[str, str] = {
     "seed": "seed",
 }
 #: Measured again when a rerun is made and held to nothing: a difference is said, not refused.
+#: Where a record lacks one there is no difference to say, and it is named as not recorded.
 MEASURED_AGAIN: dict[str, str] = {
     "git_binary": "the git program",
     "os_layer": "the OS layer",
@@ -85,7 +86,7 @@ def compare_on_disk(recorded: Path, rerun: Path) -> Comparison:
             "measured_otherwise": tuple(
                 name
                 for field, name in MEASURED_AGAIN.items()
-                if getattr(mine, field) != getattr(theirs, field)
+                if None not in (a := getattr(mine, field), b := getattr(theirs, field)) and a != b
             ),
         }
     )
@@ -153,7 +154,7 @@ def _short(value: Any) -> str:  # noqa: ANN401 - a field of the configuration, o
 
 
 def _not_recorded(recorded: RunConfig, rerun: RunConfig) -> tuple[str, ...]:
-    """What a rerun is held to and a record of the two does not hold, as the answer names it."""
+    """What a rerun is held to or measures, and a record of the two does not hold, by name."""
     sides = (recorded, rerun)
     said = {
         "the harness's commit": any(c.harness.commit is None for c in sides),
@@ -161,4 +162,8 @@ def _not_recorded(recorded: RunConfig, rerun: RunConfig) -> tuple[str, ...]:
         "the role interpreter": any(c.role_python is None for c in sides),
         "the account": any(c.account is None for c in sides),
     }
+    for field, name in MEASURED_AGAIN.items():
+        # A run whose network is open has no limit to enforce, and its record lacks nothing.
+        asked = (c for c in sides if field != "network_enforced" or c.network == "none")
+        said[name] = any(getattr(c, field) is None for c in asked)
     return tuple(name for name, missing in said.items() if missing)

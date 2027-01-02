@@ -160,6 +160,8 @@ _ENDS_ATTEMPT: frozenset[str] = frozenset(
         "subtask_rejected",
     }
 )
+#: The results on the whole design, at most one a run: the gate's, or why it did not run.
+_INTEGRATION: frozenset[str] = frozenset({"integration_gate", "integration_skipped"})
 #: The steps compared module by module once a person has decided something: an attempt's own, and
 #: how it ended.
 _OF_AN_ATTEMPT: frozenset[str] = IN_ATTEMPT | {"merged", "rejected", "escalation"}
@@ -196,13 +198,36 @@ def level_of(config: RunConfig) -> Level:
     return "exact" if _LOOPBACK.fullmatch(config.endpoint) else "decisions"
 
 
-def _lines(path: Path) -> list[dict[str, Any]]:
+def _text_lines(data: bytes, path: Path) -> list[str]:
+    """The lines of ``data``, a record's bytes read from ``path``, which a refusal names."""
+    try:
+        return split_lines(data.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        msg = "a record is not text"
+        raise ManifestError(msg, path=str(path), detail=str(exc)) from None
+
+
+def _lines(path: Path, *, torn_tail: bool = False) -> list[dict[str, Any]]:
+    """The record at ``path`` as its lines; one that is not there has none.
+
+    With ``torn_tail`` what follows the last newline is left out: a write a kill cut short.
+
+    Raises:
+        ManifestError: the record is not text, or a line of it is not a JSON object.
+    """
     if not path.exists():
         return []
+    data = path.read_bytes()
+    if torn_tail:
+        data = data[: data.rfind(b"\n") + 1]
     out: list[dict[str, Any]] = []
-    for raw in split_lines(path.read_text()):
+    for raw in _text_lines(data, path):
         if raw.strip():
-            line = json.loads(raw)
+            try:
+                line = json.loads(raw)
+            except ValueError as exc:
+                msg = "a record holds a line that is not JSON"
+                raise ManifestError(msg, path=str(path), detail=str(exc)) from None
             if not isinstance(line, dict):
                 msg = "a record holds a line that is not an object"
                 raise ManifestError(msg, path=str(path))
@@ -232,7 +257,7 @@ class RunView:
             msg = "the run directory holds no configuration"
             raise ManifestError(msg, run_dir=str(self.run_dir)) from None
         self.run_id: str = self.config["run_id"]
-        self.events = _lines(self.run_dir / "events.jsonl")
+        self.events = log_lines(self.run_dir)
         self.sessions: dict[str, str] = {}
         for line in self.events:
             for key, value in _walk(line):
@@ -345,7 +370,7 @@ class RunView:
             ],
             "journal": [
                 {"raw": raw}
-                for raw in (split_lines(journal.read_text()) if journal.exists() else [])
+                for raw in (_text_lines(journal.read_bytes(), journal) if journal.exists() else [])
             ],
             "git": self.git_trees(),
         }
@@ -578,8 +603,12 @@ def decisions(events: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def log_lines(run_dir: Path) -> list[dict[str, Any]]:
-    """The run's event log as its lines, in order; a run with no log has none."""
-    return _lines(Path(run_dir) / "events.jsonl")
+    """The run's event log as its lines, in order; a run with no log has none.
+
+    A last line with no newline is a write a kill cut short. It is left out, as every reader of
+    the log leaves it out.
+    """
+    return _lines(Path(run_dir) / "events.jsonl", torn_tail=True)
 
 
 def settled_steps(
@@ -627,15 +656,44 @@ def same_beside_stops(
 ) -> bool | None:
     """Whether two runs that ended decided the same, their stops and what those repeated aside.
 
-    ``None`` where neither stopped, and there is nothing to set aside.
+    ``None`` where neither stopped, and there is nothing to set aside. The ids of queue items are
+    compared as they are, as the comparison of two ended runs compares them: where that parts at
+    an id, the stop is not all that parts them.
     """
     sides = (recorded, rerun)
     if not any(e.get("kind") == "resumed" for side in sides for e in side) and not any(
         step["step"] in STOPS for side in sides for step in decisions(side)
     ):
         return None
-    mine, theirs = ([_bare(s) for _, s in settled_steps(side, ended=True)] for side in sides)
+    kept = []
+    for side in sides:
+        steps = decisions(side)
+        kept.append([_bare(steps[i]) for i, _ in settled_steps(side, ended=True)])
+    mine, theirs = kept
     return mine == theirs
+
+
+def answered_otherwise(
+    recorded: Sequence[dict[str, Any]], rerun: Sequence[dict[str, Any]]
+) -> tuple[str, ...]:
+    """The queue items a person answered in both runs and not alike, by their ids.
+
+    What a person answers is given to a run and not decided by it, so it is no step. An item only
+    one of the two was asked, or has an answer to, is not named.
+    """
+    answers = []
+    for log in (recorded, rerun):
+        own = f"{log[0].get('run_id')}-" if log else ""
+        # A held decision is taken twice, and the line that confirms it says the same again.
+        answers.append(
+            {
+                _without_run_id(e["item_id"], own): (e.get("verb"), e.get("position"))
+                for e in log
+                if e.get("kind") == "decision_taken"
+            }
+        )
+    mine, theirs = answers
+    return tuple(item for item in mine if item in theirs and mine[item] != theirs[item])
 
 
 def parted_before_stop(
@@ -652,6 +710,13 @@ def parted_before_stop(
     person did, and a rerun that still waits for that word goes on with another module first. From
     the first decision taken in either run on, each module's attempts are compared with the same
     module's alone, and their order among the modules is not.
+
+    A result on the design as it stands (a contract's test and its rulings, the integration gate)
+    depends on what had merged by then. It is compared where both runs had merged the same
+    attempts in the same order, and nowhere else. The other steps that are no attempt's (a module
+    sent to a person, reopened, returned, held or completed, a follow-up ended, a sign-off or a
+    contract's item raised) follow from what the person answered and when, and are not compared
+    from there on.
     """
     sides = []
     raises = {s["step"] for log in (recorded, rerun) for s in decisions(log)} & _RAISES
@@ -675,13 +740,20 @@ def parted_before_stop(
     else:
         return None, compared
     parted = []
-    for module in dict.fromkeys(a.get("subtask_id") for _, a in mine[compared:]):
-        rows = (_attempts_of(module, side[compared:]) for side in (mine, theirs))
+    compared_in_order = compared
+    for module in dict.fromkeys(a.get("subtask_id") for _, a in mine[compared_in_order:]):
+        rows = (_attempts_of(module, side[compared_in_order:]) for side in (mine, theirs))
         for (i, a), (_, b) in zip(*rows, strict=False):
             compared += 1
             if _bare(a) != _bare(b):
                 parted.append((i, a, b))
                 break
+    found, others = (_on_the_design(side, compared_in_order) for side in (mine, theirs))
+    for key, (i, a) in found.items():
+        if key in others:
+            compared += 1
+            if _bare(a) != _bare(others[key][1]):
+                parted.append((i, a, others[key][1]))
     if not parted:
         return None, compared
     return _parted(recorded, *min(parted, key=lambda found: found[0])), compared
@@ -696,6 +768,37 @@ def _attempts_of(
         for i, s in steps
         if module is not None and s.get("subtask_id") == module and s["step"] in _OF_AN_ATTEMPT
     ]
+
+
+def _on_the_design(
+    steps: Sequence[tuple[int, dict[str, Any]]], start: int
+) -> dict[tuple[Any, ...], tuple[int, dict[str, Any]]]:
+    """The results on the design from place ``start`` on, by what each is of and what had merged.
+
+    A contract's rulings are written straight after its test, so each is known by the pair tested
+    last and its place among that test's rulings.
+    """
+    found: dict[tuple[Any, ...], tuple[int, dict[str, Any]]] = {}
+    merged: tuple[tuple[str, int], ...] = ()
+    pair, rulings = "", 0
+    for place, (i, step) in enumerate(steps):
+        kind = step["step"]
+        if kind == "merged":
+            merged = (*merged, (step["subtask_id"], step["attempt"]))
+            continue
+        if kind == "contract":
+            pair, rulings = json.dumps(step["pair"], sort_keys=True), 0
+            of: tuple[Any, ...] = (kind, pair)
+        elif kind == "contract_ruled":
+            rulings += 1
+            of = (kind, pair, rulings)
+        elif kind in _INTEGRATION:
+            of = ("integration",)
+        else:
+            continue
+        if place >= start:
+            found[(*of, merged)] = (i, step)
+    return found
 
 
 def _bare(step: dict[str, Any]) -> dict[str, Any]:

@@ -285,3 +285,34 @@ def test_a_rerun_just_made_is_judged_the_same_and_a_repeat_is_not(
     with pytest.raises(NotEndedError, match="No more repeats"):
         repeat_run(run, n=3, runs_dir=tmp_path / "made", **given)
     assert not (tmp_path / "made" / "run-a-repeat-2").exists()
+
+
+def test_a_line_cut_short_by_a_kill_does_not_take_the_verdict_away(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A resume killed while it wrote its first line leaves one that no reader of the log counts."""
+    run = whole(tmp_path, repo, "run-a")
+    parted = stopped(tmp_path, repo, "run-b", call=2, gate=Gate(fail_on={1}))
+    with (parted / "events.jsonl").open("ab") as out:
+        out.write(b'{"kind":"resumed","detail":"\xc3')
+    capsys.readouterr()
+    try:
+        code = main(["rerun", str(run), "--compare-only", str(parted)])
+    except ValueError as exc:
+        raise AssertionError("the command ended on an error of its own") from exc
+    assert code == 1
+    assert json.loads(capsys.readouterr().out)["rule"] == "decisions_to_stop"
+
+
+def test_a_note_says_where_a_person_answered_otherwise_and_the_verdict_stands(
+    tmp_path: Path, repo: Path
+) -> None:
+    compared = verdict(
+        whole(tmp_path, repo, "run-a"),
+        stopped(tmp_path, repo, "run-b", call=2, gate=Gate(fail_on={1})),
+    )
+    assert compared.answered_otherwise == ()
+    assert not any("a person answered" in note for note in compared.notes)
+    told = compared.model_copy(update={"answered_otherwise": ("<run>-s1",)})
+    assert any("a person answered" in n and "<run>-s1" in n for n in told.notes)
+    assert (told.reproduced, told.first) == (compared.reproduced, compared.first)

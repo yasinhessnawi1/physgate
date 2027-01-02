@@ -58,6 +58,7 @@ from physgate.evaluation.observe.sequence import (
     Divergence,
     Level,
     RunView,
+    answered_otherwise,
     decisions,
     event_position,
     first_divergence,
@@ -160,10 +161,14 @@ class Comparison(_Frozen):
     resumed_at: Annotated[int, Field(ge=0)] | None
     #: What a rerun that has not ended stopped on; ``None`` for one that has ended.
     stopped_on: StoppedOn | None = None
-    #: Whether two ended runs decided the same with their stops, and what a resume took again,
-    #: left out; ``None`` where neither stopped, or the rerun has not ended. It is said beside
-    #: the verdict and decides nothing.
+    #: Whether two ended runs took the same decision steps with their stops, and what a resume
+    #: took again, left out, and at the exact level whether every record but the event log is the
+    #: same too; ``None`` where neither stopped, or the rerun has not ended. It is said beside the
+    #: verdict and decides nothing.
     same_beside_stops: bool | None = None
+    #: The queue items a person answered in both runs and not alike, the run's own id left out of
+    #: theirs. It is said beside the verdict and decides nothing.
+    answered_otherwise: tuple[str, ...] = ()
     #: What neither record, or only one, holds, so that it could not be held equal. Found only
     #: for a rerun read from disk.
     not_recorded: tuple[str, ...] = ()
@@ -185,9 +190,20 @@ class Comparison(_Frozen):
                 "whole, and it had decided otherwise before it stopped"
             )
         if self.same_beside_stops and not self.reproduced:
+            covers = (
+                "this is said of the decision steps alone"
+                if self.level == "decisions"
+                else "the ledger, the queue, the journal and the git trees are the same too, and "
+                "the event logs are not compared past the first line that differs"
+            )
             said.append(
-                "the two runs decided the same but for where one of them paused or halted, and "
-                "the rule that judged them counts that as a difference"
+                "the two runs took the same decision steps but for where one of them paused or "
+                f"halted, which the rule that judged them counts as a difference; {covers}"
+            )
+        if self.answered_otherwise:
+            said.append(
+                f"a person answered {', '.join(self.answered_otherwise)} otherwise in the two "
+                "runs: what differs after that can follow from the answer"
             )
         if self.not_recorded:
             said.append(
@@ -261,6 +277,11 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
         where = event_position(ra["events"]) if name == "events" else None
         exact[name] = first_divergence(name, ra[name], rb[name], where)
     da, db = decisions(a.events), decisions(b.events)
+    level = level_of(mine.config)
+    same = same_beside_stops(a.events, b.events)
+    if same and level == "exact":
+        # The exact rule holds the other records too, and a stop explains none of them.
+        same = all(found is None for name, found in exact.items() if name != "events")
     resumes = [
         next((i for i, e in enumerate(view.events) if e.get("kind") == "resumed"), None)
         for view in (a, b)
@@ -271,7 +292,7 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
         rerun_manifest_id=theirs.manifest_id,
         recorded_run_id=mine.config.run_id,
         rerun_run_id=theirs.config.run_id,
-        level=level_of(mine.config),
+        level=level,
         exact=exact,
         decisions=first_divergence(
             "decisions",
@@ -280,7 +301,8 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
             event_position(a.events, [d["seq"] for d in da]),
         ),
         decisions_compared=max(len(da), len(db)),
-        same_beside_stops=same_beside_stops(a.events, b.events),
+        same_beside_stops=same,
+        answered_otherwise=answered_otherwise(a.events, b.events),
     )
 
 
@@ -310,6 +332,7 @@ def _compare_stopped(recorded: Path, rerun: Path, refused: NotEndedError) -> Com
         decisions=parted,
         decisions_compared=compared,
         stopped_on=stopped_on,
+        answered_otherwise=answered_otherwise(mine, theirs),
     )
 
 
