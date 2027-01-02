@@ -170,16 +170,16 @@ def test_the_run_s_own_id_is_taken_from_an_item_s_id_and_from_nothing_else() -> 
     assert step["subtask_id"] == "x-run-a-s1"
 
 
-def test_two_runs_that_part_at_an_item_s_id_are_not_said_to_part_by_a_stop_alone() -> None:
-    """The comparison of two ended runs reads the id as it is, so the stop is not all there is."""
+def test_the_run_s_own_id_in_an_item_s_id_is_not_what_parts_two_runs_beside_a_stop() -> None:
+    """As the comparison of two ended runs reads the id: the rest of it still parts them."""
 
-    def ran(run_id: str, *more: Line) -> list[Line]:
+    def ran(run_id: str, *more: Line, item: str = "SIGNOFF") -> list[Line]:
         raised = raises("sign_offs_raised", "s1")
-        raised["raised"] = [{"item_id": f"{run_id}-SIGNOFF", "module": "m"}]
+        raised["raised"] = [{"item_id": f"{run_id}-{item}", "module": "m"}]
         return log(*whole("s1"), raised, *more, *whole("s2"), run_id=run_id)
 
-    assert same_beside_stops(ran("run-a"), ran("run-b", HALT)) is False
-    assert same_beside_stops(ran("run-a"), ran("run-a", HALT)) is True
+    assert same_beside_stops(ran("run-a"), ran("run-b", HALT)) is True
+    assert same_beside_stops(ran("run-a"), ran("run-b", HALT, item="OTHER")) is False
 
 
 def contract(pair: str, verdict: str = "pass", *, first: bool = True) -> Line:

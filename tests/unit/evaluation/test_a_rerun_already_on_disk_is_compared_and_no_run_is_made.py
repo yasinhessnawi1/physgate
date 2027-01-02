@@ -146,31 +146,31 @@ def test_a_rerun_on_disk_that_parts_is_not_reproduced(
     assert shown["first"] is not None
 
 
-@pytest.mark.parametrize(
-    ("endpoint", "rule"),
-    [("http://127.0.0.1:9", "exact_to_resume"), ("default", "decisions")],
-)
-def test_a_rerun_that_paused_and_was_resumed_is_judged_by_the_rule_there_is(
-    tmp_path: Path,
-    repo: Path,
-    capsys: pytest.CaptureFixture[str],
-    endpoint: str,
-    rule: str,
+def test_a_rerun_that_paused_and_was_resumed_is_judged_by_the_exact_rule_there_is(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """That rule counts the pause as a difference, and the answer says that nothing else parts."""
-    run = made(tmp_path, repo, "run-a", overrides={"endpoint": endpoint})
-    again = paused_and_resumed(tmp_path, repo, "run-b", endpoint=endpoint)
-    code, shown = compared(capsys, run, again)
-    assert (code, shown["rule"], shown["reproduced"]) == (1, rule, False)
+    run = made(tmp_path, repo, "run-a")
+    code, shown = compared(capsys, run, paused_and_resumed(tmp_path, repo, "run-b"))
+    assert (code, shown["rule"], shown["reproduced"]) == (1, "exact_to_resume", False)
     assert shown["decisions"]["rerun"] == '"infrastructure"'
     assert shown["same_beside_stops"] is True
     note = " ".join(n for n in shown["notes"] if "the same decision steps" in n)
-    assert note
     # What the sentence covers is said in it: the other records are scored at the exact level alone.
-    assert ("the ledger, the queue, the journal and the git trees" in note) is (
-        rule == "exact_to_resume"
-    )
-    assert ("the decision steps alone" in note) is (rule == "decisions")
+    assert "the ledger, the queue, the journal and the git trees" in note
+
+
+def test_a_rerun_on_a_real_model_that_paused_and_was_resumed_is_reproduced_and_it_is_said(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real: dict[str, Any] = {"endpoint": "default"}
+    run = made(tmp_path, repo, "run-a", overrides=real)
+    code, shown = compared(capsys, run, paused_and_resumed(tmp_path, repo, "run-b", **real))
+    assert (code, shown["rule"], shown["reproduced"]) == (0, "decisions", True)
+    assert [p["kind"] for p in shown["pauses_rerun"]] == ["usage_limit"]
+    assert any("left out" in note and "usage limit" in note for note in shown["notes"])
+    # Nothing is left that only a stop explains, so the sentence on that is not said.
+    assert not any("the same decision steps" in note for note in shown["notes"])
 
 
 def test_a_resumed_rerun_that_wrote_other_bytes_is_not_said_to_part_at_its_pause_alone(
