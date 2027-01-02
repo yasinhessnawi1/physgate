@@ -48,6 +48,10 @@ what those comparisons meant, so it is a decision, not an edit. The decisions so
   nothing after them shows how they came out, so a rerun in which one failed that
   had passed was called reproduced. A comparison reported before that day was made
   without the two steps and is not made again.
+- **31.12.2026**, approved by the project's owner. *A rerun that stopped for a
+  person, or halted, is judged on the steps both runs hold* (:func:`parted_before_stop`).
+  It was refused as not ended, also where it had already decided otherwise, so the
+  difference was reported nowhere.
 """
 
 from __future__ import annotations
@@ -132,6 +136,35 @@ _ABSENT = "<absent>"
 _FIRST = ("kind", "step")
 _COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
 _LOOPBACK = re.compile(r"^https?://(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:\d+)?(/.*)?$")
+
+
+#: The steps that say a run stopped or a session failed, and not what was decided: a pause, a
+#: fault of the machine, an incident. One run can hold them and the other not with every
+#: decision the same.
+STOPS: frozenset[str] = frozenset({"infrastructure", "incident", "halted"})
+#: The steps an attempt takes before it ends. A resume takes them again from the attempt's
+#: checkpoint, and an attempt that has not ended has not yet decided by them.
+IN_ATTEMPT: frozenset[str] = frozenset(
+    {"declared", "disputed", "gate", "gate_skipped", "arbitrated", "review"}
+)
+#: The lines that end an attempt: its merge, its rejection, and for one that ended without
+#: either (a blocked review, a review with no verdict, a dispute for a person) what follows it.
+_ENDS_ATTEMPT: frozenset[str] = frozenset(
+    {
+        "merged",
+        "attempt_rejected",
+        "escalation_decided",
+        "escalated",
+        "follow_up_ended",
+        "sign_off_fix_ended",
+        "subtask_rejected",
+    }
+)
+#: The steps compared module by module once a person has decided something: an attempt's own, and
+#: how it ended.
+_OF_AN_ATTEMPT: frozenset[str] = IN_ATTEMPT | {"merged", "rejected", "escalation"}
+#: A sign-off's raise, and the raise of one a halt lost: two lines for one thing.
+_RAISES: frozenset[str] = frozenset({"sign_offs_raised", "sign_off_raised_again"})
 
 
 class _Frozen(BaseModel):
@@ -542,3 +575,137 @@ def decisions(events: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         if step is not None:
             out.append({**step, "seq": e["seq"]})
     return out
+
+
+def log_lines(run_dir: Path) -> list[dict[str, Any]]:
+    """The run's event log as its lines, in order; a run with no log has none."""
+    return _lines(Path(run_dir) / "events.jsonl")
+
+
+def settled_steps(
+    events: Sequence[dict[str, Any]], *, ended: bool
+) -> list[tuple[int, dict[str, Any]]]:
+    """The run's decisions without what a stop left behind, each with its place in ``decisions``.
+
+    Left out are the stops themselves (:data:`STOPS`) and the steps of an attempt that a resume
+    took again from its checkpoint, which the log then holds twice. Of a run that has not
+    ``ended``, so are the steps of an attempt still open. The run id at the head of a queue item's
+    id is replaced, since no two runs share it.
+    """
+    steps = decisions(events)
+    at = {step["seq"]: i for i, step in enumerate(steps)}
+    gone = {i for i, step in enumerate(steps) if step["step"] in STOPS}
+    under_way: dict[Any, list[int]] = {}
+    for line in events:
+        kind, subtask = line.get("kind"), line.get("subtask_id")
+        if kind in _ENDS_ATTEMPT:
+            under_way.pop(subtask, None)
+        elif kind == "resumed" and line.get("point") != "diff":
+            gone.update(under_way.pop(subtask, ()))
+        place = at.get(line.get("seq"))
+        if place is not None and steps[place]["step"] in IN_ATTEMPT:
+            under_way.setdefault(subtask, []).append(place)
+    if not ended:
+        gone.update(i for places in under_way.values() for i in places)
+    own = f"{events[0].get('run_id')}-" if events else ""
+    return [(i, _without_run_id(step, own)) for i, step in enumerate(steps) if i not in gone]
+
+
+def _without_run_id(value: Any, own: str) -> Any:  # noqa: ANN401 - JSON of any shape
+    """``value`` with the run's own id at the head of a string replaced by a placeholder."""
+    if isinstance(value, str):
+        return f"<run>-{value[len(own) :]}" if own and value.startswith(own) else value
+    if isinstance(value, list):
+        return [_without_run_id(item, own) for item in value]
+    if isinstance(value, dict):
+        return {k: _without_run_id(v, own) for k, v in value.items()}
+    return value
+
+
+def same_beside_stops(
+    recorded: Sequence[dict[str, Any]], rerun: Sequence[dict[str, Any]]
+) -> bool | None:
+    """Whether two runs that ended decided the same, their stops and what those repeated aside.
+
+    ``None`` where neither stopped, and there is nothing to set aside.
+    """
+    sides = (recorded, rerun)
+    if not any(e.get("kind") == "resumed" for side in sides for e in side) and not any(
+        step["step"] in STOPS for side in sides for step in decisions(side)
+    ):
+        return None
+    mine, theirs = ([_bare(s) for _, s in settled_steps(side, ended=True)] for side in sides)
+    return mine == theirs
+
+
+def parted_before_stop(
+    recorded: Sequence[dict[str, Any]], rerun: Sequence[dict[str, Any]]
+) -> tuple[Divergence | None, int]:
+    """Where a rerun that stopped had already decided otherwise, and how many steps were compared.
+
+    Only steps that both runs hold are compared, and only whole ones (:func:`settled_steps`). One
+    process takes one attempt at a time, in an order the plan and the decisions so far give. So,
+    as in the comparison of two whole runs, the steps are compared in their order, and an order
+    that differs is a difference.
+
+    That holds until a person decides something. What the loop does next then depends on when the
+    person did, and a rerun that still waits for that word goes on with another module first. From
+    the first decision taken in either run on, each module's attempts are compared with the same
+    module's alone, and their order among the modules is not.
+    """
+    sides = []
+    raises = {s["step"] for log in (recorded, rerun) for s in decisions(log)} & _RAISES
+    for log in (recorded, rerun):
+        steps = settled_steps(log, ended=False)
+        if "sign_off_raised_again" in raises:
+            # A halt lost a raise, and the resume made it on another line, at another place.
+            steps = [(i, s) for i, s in steps if s["step"] not in _RAISES]
+        first = next((e["seq"] for e in log if e.get("kind") == "decision_taken"), None)
+        sides.append((steps, first))
+    (mine, mine_asked), (theirs, theirs_asked) = sides
+    compared = 0
+    for (i, a), (_, b) in zip(mine, theirs, strict=False):
+        if (mine_asked is not None and a["seq"] > mine_asked) or (
+            theirs_asked is not None and b["seq"] > theirs_asked
+        ):
+            break
+        compared += 1
+        if _bare(a) != _bare(b):
+            return _parted(recorded, i, a, b), compared
+    else:
+        return None, compared
+    parted = []
+    for module in dict.fromkeys(a.get("subtask_id") for _, a in mine[compared:]):
+        rows = (_attempts_of(module, side[compared:]) for side in (mine, theirs))
+        for (i, a), (_, b) in zip(*rows, strict=False):
+            compared += 1
+            if _bare(a) != _bare(b):
+                parted.append((i, a, b))
+                break
+    if not parted:
+        return None, compared
+    return _parted(recorded, *min(parted, key=lambda found: found[0])), compared
+
+
+def _attempts_of(
+    module: str | None, steps: Sequence[tuple[int, dict[str, Any]]]
+) -> list[tuple[int, dict[str, Any]]]:
+    """The steps of one module's attempts; a step that names no module is in no attempt."""
+    return [
+        (i, s)
+        for i, s in steps
+        if module is not None and s.get("subtask_id") == module and s["step"] in _OF_AN_ATTEMPT
+    ]
+
+
+def _bare(step: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in step.items() if k != "seq"}
+
+
+def _parted(
+    recorded: Sequence[dict[str, Any]], index: int, mine: dict[str, Any], theirs: dict[str, Any]
+) -> Divergence | None:
+    """The difference between two steps, at the recorded run's place ``index``."""
+    where = event_position(recorded, [mine["seq"]])
+    found = first_divergence("decisions", [_bare(mine)], [_bare(theirs)], where)
+    return None if found is None else found.model_copy(update={"index": index})

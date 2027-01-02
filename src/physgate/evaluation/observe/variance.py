@@ -59,9 +59,9 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from physgate.evaluation.observe.cost import require_ended
-from physgate.evaluation.observe.exceptions import VarianceError
+from physgate.evaluation.observe.exceptions import NotEndedError, VarianceError
 from physgate.evaluation.observe.manifest import read_manifest, read_run_events
-from physgate.evaluation.observe.rerun import KEPT, Driver, rerun
+from physgate.evaluation.observe.rerun import KEPT, Driver, advised, rerun
 from physgate.orchestrator.run_config import RunConfig
 
 End = Literal["merged", "rejected", "infrastructure", "open"]
@@ -286,7 +286,7 @@ def repeat_run(
     repeats = []
     for k in range(1, n):
         run_id = f"{base}-repeat-{k}"
-        rerun(
+        made = rerun(
             recorded,
             brief=brief,
             run_id=run_id,
@@ -297,5 +297,11 @@ def repeat_run(
             driver=driver,
             advice=REPEAT_ADVICE,
         )
+        if not made.rerun_ended:
+            # It has a verdict as a rerun, and lacks attempts a variance would count.
+            try:
+                require_ended(Path(runs_dir) / run_id)
+            except NotEndedError as exc:
+                raise advised(exc, REPEAT_ADVICE) from None
         repeats.append(Path(runs_dir) / run_id)
     return measure_variance([Path(recorded), *repeats])
