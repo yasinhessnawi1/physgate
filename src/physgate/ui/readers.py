@@ -63,7 +63,7 @@ from physgate.evaluation.observe.trace import read_traces
 from physgate.evaluation.whole.whatif import whole_design as whole_design
 from physgate.gate.graph import GraphView
 from physgate.orchestrator.accounting import TokenAccount
-from physgate.orchestrator.change_sets import change_history, stated_writes
+from physgate.orchestrator.change_sets import change_history, stated_by, stated_writes
 from physgate.orchestrator.closing_wait import closing_waits
 from physgate.orchestrator.common import render_jsonl, utc_now
 from physgate.orchestrator.completion import open_preconditions
@@ -695,8 +695,9 @@ def history(context: Context, params: Mapping[str, str]) -> Response:
     """One node's every revision, oldest first, each with who wrote it.
 
     A revision at or below the head decomposition recorded is the given design's. One whose
-    values a person stated, before any attempt, is a ``person``'s. Any other belongs to the merged
-    attempt whose writes the event log names.
+    values a part's decision stated, before any attempt, is a ``person``'s, or a ``rule``'s where
+    a rule of the run decided and no person signed. Any other belongs to the merged attempt whose
+    writes the event log names.
     """
     run_dir = run_dir_of(context, params)
     store = _journal(context, run_dir)
@@ -707,9 +708,9 @@ def history(context: Context, params: Mapping[str, str]) -> Response:
         raise NotFoundError(msg, node=node_id)
     log = _log(context, run_dir)
     baseline, change_sets = change_history(log)
-    stated = stated_writes(log)
+    stated, by = stated_writes(log), stated_by(log)
     writer: dict[int, object] = {
-        line.rev: "person" for line in lines if stated.get(line.rev) == node_id
+        line.rev: by.get(line.rev) for line in lines if stated.get(line.rev) == node_id
     }
     writer |= {
         revision: {"subtask_id": change.subtask_id, "attempt": change.attempt}

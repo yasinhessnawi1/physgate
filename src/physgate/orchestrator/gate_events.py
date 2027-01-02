@@ -659,7 +659,7 @@ def node_gates(
 def left_open(events: Iterable[Event], design: Mapping[str, int], head: int) -> tuple[str, ...]:
     """The stated parts of a design that the gate's call at the release judged and left in doubt.
 
-    ``design`` and ``head`` are :func:`node_gates`'s. A part is named where a person stated its
+    ``design`` and ``head`` are :func:`node_gates`'s. A part is named where a decision stated its
     values as the design holds them, the release's call judged them, :func:`node_gates` names no
     call for it, and the doubt is that call's own: it failed, it has a failure or a warning that
     names no node, or one that lists the part beside another. The part was then neither shown to

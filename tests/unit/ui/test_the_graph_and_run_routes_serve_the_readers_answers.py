@@ -26,6 +26,8 @@ from physgate.evaluation.observe.sequence import decisions
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.common import render_jsonl
 from physgate.orchestrator.events import (
+    LEVEL5_BY,
+    DecisionTaken,
     Decomposed,
     Event,
     EventLog,
@@ -35,6 +37,7 @@ from physgate.orchestrator.events import (
     PartsWriteDone,
     PartsWriteIntended,
     StageEntered,
+    StatedPart,
     WriteDone,
     read_events,
 )
@@ -393,49 +396,84 @@ def test_the_graph_names_the_parts_the_release_s_check_left_open(
         assert _json(live, run, "graph")["left_open"] == []
 
 
-def test_a_node_s_history_says_a_person_stated_the_values_its_log_line_names(
-    world: dict[str, Path], stated: Path
+def _decided(path: Path, by: str) -> list[Event]:
+    """The log at ``path`` with each parts write behind its decision, taken by ``by``, and intent.
+
+    The values a decision stated are not read here, so each states none.
+    """
+    lines: list[Event] = []
+    for event in read_events(path):
+        if isinstance(event, PartsWriteDone):
+            env: dict[str, Any] = {
+                "ts": event.ts,
+                "run_id": event.run_id,
+                "gate_mode": event.gate_mode,
+                "seq": 0,
+            }
+            item_id = f"run-1-parts-{event.revision}"
+            lines += [
+                DecisionTaken(
+                    **env,
+                    subtask_id=None,
+                    item_id=item_id,
+                    verb="choose",
+                    position="have",
+                    note=None,
+                    resolved_by=by,
+                    decided_ts=event.ts,
+                    decision_offset=0,
+                    shown_sha256=None,
+                    attempt=None,
+                    attempt_commit=None,
+                    effect="declare",
+                    acts=True,
+                    why_not=None,
+                    parts_sha256="b" * 64,
+                ),
+                PartsWriteIntended(
+                    **env,
+                    node_id=event.node_id,
+                    item_id=item_id,
+                    parts=StatedPart(declared={}, texts=()),
+                    actor_role="electrical",
+                    payload_sha256="a" * 64,
+                    expected_revision=event.revision,
+                ),
+            ]
+        lines.append(event)
+    numbered = [e.model_copy(update={"seq": seq}) for seq, e in enumerate(lines)]
+    path.write_text(render_jsonl(numbered))
+    return numbered
+
+
+@pytest.mark.parametrize(("by", "writer"), [("kari", "person"), (LEVEL5_BY, "rule")])
+def test_a_node_s_history_says_who_stated_the_values_its_log_line_names(
+    world: dict[str, Path], stated: Path, by: str, writer: str
 ) -> None:
-    path = stated / "drive-observe" / "events.jsonl"
-    log = read_events(path)
+    log = _decided(stated / "drive-observe" / "events.jsonl", by)
     wrote = {e.node_id: e.revision for e in log if isinstance(e, PartsWriteDone)}
     with serving(context_over(stated, ui_root=world["ui"])) as server:
         for node_id, revision in wrote.items():
             served = _json(server, "drive-observe", f"graph/history/{node_id}")["history"]
-            assert {h["revision"]: h["written_by"] for h in served}[revision] == "person"
+            assert {h["revision"]: h["written_by"] for h in served}[revision] == writer
             # A revision no line of this log names is nobody's that is known.
             assert {h["written_by"] for h in served if h["revision"] != revision} <= {None}
 
 
 @pytest.mark.parametrize("line", ["of another node", "that took the values off"])
-def test_a_node_s_history_names_no_person_for_a_line(
+def test_a_node_s_history_names_nobody_for_a_line(
     world: dict[str, Path], stated: Path, line: str
 ) -> None:
     path = stated / "drive-observe" / "events.jsonl"
-    log = read_events(path)
-    wrote = next(e for e in log if isinstance(e, PartsWriteDone))
-    lines: list[Event] = []
-    for event in log:
-        if event is wrote and line == "of another node":
-            lines.append(wrote.model_copy(update={"node_id": "electrical.other"}))
-            continue
-        if event is wrote:
-            owed = PartsWriteIntended(
-                ts=wrote.ts,
-                run_id=wrote.run_id,
-                gate_mode=wrote.gate_mode,
-                seq=0,
-                node_id=wrote.node_id,
-                item_id="run-1-parts-1",
-                actor_role="electrical",
-                payload_sha256="a" * 64,
-                expected_revision=wrote.revision,
-            )
-            lines.append(owed)
-        lines.append(event)
-    path.write_text(
-        render_jsonl([e.model_copy(update={"seq": seq}) for seq, e in enumerate(lines)])
-    )
+    log = _decided(path, "kari")
+    at = next(i for i, e in enumerate(log) if isinstance(e, PartsWriteDone))
+    wrote = log[at]
+    assert isinstance(wrote, PartsWriteDone)
+    if line == "of another node":
+        log[at] = wrote.model_copy(update={"node_id": "electrical.other"})
+    else:
+        log[at - 1] = log[at - 1].model_copy(update={"parts": None})
+    path.write_text(render_jsonl(log))
     with serving(context_over(stated, ui_root=world["ui"])) as server:
         served = _json(server, "drive-observe", f"graph/history/{wrote.node_id}")["history"]
     assert {h["revision"]: h["written_by"] for h in served}[wrote.revision] is None

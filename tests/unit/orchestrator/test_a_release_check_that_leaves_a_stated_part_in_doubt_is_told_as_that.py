@@ -12,8 +12,10 @@ from pathlib import Path
 import pytest
 from synthetic_ledger import Log, record, result
 
-from physgate.orchestrator.change_sets import stated_writes
+from physgate.orchestrator.change_sets import stated_by, stated_writes
 from physgate.orchestrator.events import (
+    LEVEL5_BY,
+    DecisionTaken,
     GateRan,
     Merged,
     PartsGateRan,
@@ -46,12 +48,40 @@ class Run(Log):
     def stated(self, node: str, revision: int) -> None:
         self.lines.append(PartsWriteDone(**self.env(), node_id=node, revision=revision))
 
-    def intended(self, node: str, revision: int, stated: StatedPart | None) -> None:
+    def decided(self, item_id: str, by: str) -> None:
+        self.lines.append(
+            DecisionTaken(
+                **self.env(),
+                subtask_id=None,
+                item_id=item_id,
+                verb="choose",
+                position="have",
+                note=None,
+                resolved_by=by,
+                decided_ts=self.env()["ts"],
+                decision_offset=0,
+                shown_sha256=None,
+                attempt=None,
+                attempt_commit=None,
+                effect="declare",
+                acts=True,
+                why_not=None,
+                parts_sha256="b" * 64,
+            )
+        )
+
+    def intended(
+        self,
+        node: str,
+        revision: int,
+        stated: StatedPart | None,
+        item_id: str = "run-1-parts-1",
+    ) -> None:
         self.lines.append(
             PartsWriteIntended(
                 **self.env(),
                 node_id=node,
-                item_id="run-1-parts-1",
+                item_id=item_id,
                 parts=stated,
                 actor_role="electrical",
                 payload_sha256="a" * 64,
@@ -199,6 +229,22 @@ def test_a_revision_two_lines_claim_is_no_person_s() -> None:
     assert stated_writes(run.lines) == {3: B}
 
 
+def test_each_stated_write_is_by_whoever_decided_its_part_before_it() -> None:
+    values = StatedPart(declared={}, texts=("three cells",))
+    run = Run()
+    run.decided("parts-1", LEVEL5_BY)
+    run.decided("parts-2", "kari")
+    run.intended(A, 1, values, "parts-1")
+    run.intended(B, 2, values, "parts-2")
+    run.decided("parts-1", "kari")
+    run.intended(A, 3, values, "parts-1")
+    run.intended("electrical.fuse", 4, values, "parts-3")
+    assert stated_by(run.lines) == {1: "rule", 2: "person", 3: "person"}, "none decided parts-3"
+    run.intended(B, 5, None, "parts-2")
+    run.wrote("s1", 1, A, 3)
+    assert stated_by(run.lines) == {1: "rule", 2: "person"}, "taken off, and claimed twice"
+
+
 def test_every_recorded_log_names_its_stated_writes_and_leaves_no_part_open() -> None:
     assert len(RECORDED) > 8
     held = 0
@@ -207,6 +253,7 @@ def test_every_recorded_log_names_its_stated_writes_and_leaves_no_part_open() ->
         stated = {e.revision: e.node_id for e in events if isinstance(e, PartsWriteDone)}
         held += len(stated)
         assert stated_writes(events) == stated, path.name
+        assert stated_by(events) == dict.fromkeys(stated, "person"), path.name
         design = {e.node_id: e.revision for e in events if isinstance(e, WriteDone)}
         design |= {node: revision for revision, node in stated.items()}
         assert left_open(events, design, max(design.values(), default=0)) == (), path.name
