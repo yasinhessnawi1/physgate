@@ -256,7 +256,6 @@ The work folder must be new, on the same disk as the run, and outside the folder
 ### Open the operator interface
 
 ```sh
-(cd ui && pnpm install)
 scripts/build-ui.sh
 uv run physgate ui --root <folder with runs>
 ```
