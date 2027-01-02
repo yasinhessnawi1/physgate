@@ -359,7 +359,7 @@ def test_an_account_is_held_by_its_name_and_not_by_its_credential(
     assert compared(capsys, run, again)[0] == 0
     rewritten(again, {"account": RunAccount(name="other", token_sha256_prefix="a" * 12)})
     code, said = compared(capsys, run, again)
-    assert (code, said["changed"]) == (2, "account")
+    assert (code, said.get("changed")) == (2, "account")
 
 
 def test_a_copy_with_no_session_in_it_is_known_by_when_it_began(
