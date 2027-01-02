@@ -319,6 +319,10 @@ def test_what_a_resume_took_again_after_an_incident_or_a_kill_is_a_difference() 
         "gate",
         *SAME,
     ]
+    # Nor does a pause that was taken on before the kill excuse what the kill did.
+    then_killed = (DONE, gate(), LIMITED, resumed(), DONE, gate(), resumed(), *WHOLE)
+    assert steps(*then_killed) == ["gate", *SAME]
+    assert left_out(*then_killed) == 1
     # A halt found while a paused run was taken on is the one the resume took on from.
     found = (DONE, gate(), LIMITED, *INCIDENT, resumed(), *WHOLE)
     assert steps(*found) == ["gate", "halted", "incident", "halted", *SAME]
