@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from observe_rig import HARNESS, FakeSession, Gate, drive, fake_run, start, target_repo
+from observe_rig import FakeSession, Gate, drive, fake_run, start, target_repo
 
 import physgate.orchestrator.decompose as decompose
 from physgate.cli import main
@@ -267,11 +267,13 @@ def test_what_the_records_do_not_hold_is_named_and_what_they_hold_is_not(
 def test_a_harness_with_no_commit_is_named_as_not_recorded(
     tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    nowhere = {"harness": HarnessState(commit=None, clean=False, uncommitted_sha256=None)}
-    run, again = (rewritten(made(tmp_path, repo, name), nowhere) for name in ("run-a", "run-b"))
-    _, shown = compared(capsys, run, again)
-    assert any("harness's commit" in one for one in shown["not_recorded"])
-    assert HARNESS.commit is not None
+    run, again = (made(tmp_path, repo, name) for name in ("run-a", "run-b"))
+    for commit in (None, "1" * 40):
+        state = HarnessState(commit=commit, clean=commit is not None, uncommitted_sha256=None)
+        for one in (run, again):
+            rewritten(one, {"harness": state})
+        _, shown = compared(capsys, run, again)
+        assert ("the harness's commit" in shown["not_recorded"]) is (commit is None)
 
 
 @pytest.mark.parametrize("which", ["recorded", "rerun"])
