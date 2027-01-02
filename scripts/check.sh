@@ -35,8 +35,17 @@ MATRIX=tests/unit/orchestrator/test_every_combination_of_the_ablation_switches_r
 
 gate_tests() {
   echo "== tests =="
-  local rc=0
-  uv run pytest -q -n auto --dist loadgroup --ignore="$MATRIX" || rc=$?
+  # CI runs the tests in shards of whole files: PHYSGATE_TESTS_SHARD=INDEX/COUNT names one
+  # (scripts/suite_shard.py deals the files and proves the deal complete). Unset, every file runs.
+  # The matrix's file is dealt like any other and left out of the shard that holds it.
+  local rc=0 targets=() dealt
+  if [ -n "${PHYSGATE_TESTS_SHARD:-}" ]; then
+    uv run python scripts/suite_shard.py VERIFY tests "${PHYSGATE_TESTS_SHARD#*/}" || fail "tests shards"
+    dealt=$(uv run python scripts/suite_shard.py FILES tests "${PHYSGATE_TESTS_SHARD%/*}" "${PHYSGATE_TESTS_SHARD#*/}") \
+      || fail "tests shard"
+    targets=($(grep -vxF "$MATRIX" <<< "$dealt")) || fail "tests shard"
+  fi
+  uv run pytest -q -n auto --dist loadgroup --ignore="$MATRIX" ${targets[@]+"${targets[@]}"} || rc=$?
   # Exit code 5 is "nothing ran". It cannot tell an empty collection apart from
   # every test having been deselected by the marker filter, so this does not
   # claim to know which it was. Both are failures: a suite that sees nothing
@@ -66,11 +75,11 @@ gate_scoring() {
   echo "== scoring tests (evaluation environment) =="
   local rc=0 targets=(tests/scoring)
   # CI runs the scoring tests in shards of whole files: PHYSGATE_SCORING_SHARD=INDEX/COUNT
-  # names one (scripts/scoring_shard.py deals the files and proves the deal complete). Unset,
+  # names one (scripts/suite_shard.py deals the files and proves the deal complete). Unset,
   # every file runs, as always.
   if [ -n "${PHYSGATE_SCORING_SHARD:-}" ]; then
-    uv run python scripts/scoring_shard.py VERIFY "${PHYSGATE_SCORING_SHARD#*/}" || fail "scoring shards"
-    targets=($(uv run python scripts/scoring_shard.py FILES "${PHYSGATE_SCORING_SHARD%/*}" "${PHYSGATE_SCORING_SHARD#*/}")) \
+    uv run python scripts/suite_shard.py VERIFY scoring "${PHYSGATE_SCORING_SHARD#*/}" || fail "scoring shards"
+    targets=($(uv run python scripts/suite_shard.py FILES scoring "${PHYSGATE_SCORING_SHARD%/*}" "${PHYSGATE_SCORING_SHARD#*/}")) \
       || fail "scoring shard"
   fi
   UV_PROJECT_ENVIRONMENT=.venv-evaluation uv run --frozen --group evaluation \
