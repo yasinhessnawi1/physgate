@@ -19,7 +19,7 @@ configuration the run did not start under.
 | `calls.py` | `read_call(stream, session_id)` → `RecordedCall`, `run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))`: each call's cache writes by time to live and the binary's own figure, from its result event, a stream held to the seal its session's end recorded (one that is not is not read, and its call is named in `seal_broken`). A review resumed to repair its verdict is read over every stream its resumes wrote. A plan call is read from the one stream that says it is its session's, wherever its round, its second call or its re-plan ran. `unnamed_plan_calls(run_dir, events, attributions)`: the plan calls, the first among them, that were started and are on no line of the log |
 | `cost.py` | `load_price_sheet(date)`, `price_run(run_dir, sheet, review_roots=…)` → `CostLine`, `append_cost_line(trend, line)`, `append_ratio_line(trend, line)`, `read_trend_lines(trend)`, `read_trend(trend)`; and the two rules for a run that is over, `require_over(run_dir)` for the trend and `require_ended(run_dir)` for a comparison. See *Cost* below |
 | `ratio.py` | `Ratio`, `ReviewCost`, `RatioLine`: the ratio and its trend line |
-| `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, `level_of`, and `parted_before_stop` for a rerun that stopped. See *Reproduction* below |
+| `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, `level_of`, `scored_steps` for the steps and the pauses of an ended run, and `parted_before_stop` for a rerun that stopped. See *Reproduction* below |
 | `rerun.py` | `rerun(recorded, …)` makes the run again through `physgate decompose` and `physgate run`, and `compare_runs(a, b)` → `Comparison` |
 | `on_disk.py` | `compare_on_disk(recorded, rerun)` → `Comparison`: the same for a rerun made before, with the inputs of the two held to each other from their records. It makes nothing and writes nothing |
 | `variance.py` | Ordering and merge-decision variance (definitions in the module docstring): `measure_variance(run_dirs)` over recorded runs, and `repeat_run(recorded, n=…)` to make the repeats as reruns |
@@ -95,6 +95,27 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
   - The exact records are still compared and reported, as measured differences.
   - The prompt itself differs between reruns: the binary's own context carries
     the branch, a short commit id and the date.
+  - **A pause is no difference** between two ended runs, in either of them. Left out are the
+    halt, the failed sessions right before it that it was written for, and the steps of the
+    attempt that the resume took again from its checkpoint. A pause is a halt that a resume took
+    on, and whose line on the log gives one of three reasons:
+    - the account's usage limit;
+    - a refused credential;
+    - a failed machine: the OS layer would not start, or every try of a review ended on a full
+      disk until its retries ran out.
+  - Each pause left out is in `pauses_recorded` or `pauses_rerun` and in the notes, with its kind,
+    whatever the verdict is.
+  - **Every other stop is a difference**: an incident, and a halt whose retries ran out on an end
+    that is the session's own (its turns, its time, its prompt, its refused calls) or that does
+    not say whose it was (no result, an unexpected exit, an API error). The log calls it an API
+    error alike when the service was down, when it refused a request for what was in it, and when
+    an answer was cut at the output cap, so a run that halted on an outage is a difference too.
+    A review's halt names the cause of its last try alone, so one whose tries did not all end
+    alike is in doubt and a difference. So are the steps a resume took again
+    after one of these or after a kill, and a failed session the loop tried again with no halt.
+  - A queue item's id begins with the run's own id, which is replaced by a placeholder on both
+    sides, here and in the decision sequence of the exact level. The rest of the id is compared,
+    and another run's id in it is not replaced.
 
 - **Exact up to a resume**, at the exact level, when either run's log holds a
   `resumed` line: a second process took that run over. The two logs cannot match
@@ -112,7 +133,10 @@ rerun that has not ended).
 **What is compared is changed by a dated decision**, kept in `sequence.py`. The
 clock times and the seal of a reviewed plan's lines, and the two verdicts given
 before any attempt, date from 31.12.2026. So does the verdict on a rerun that
-stopped after it had decided otherwise. A comparison reported before then is not made again. The variance of repeated runs is not made from the decision sequence, and
+stopped after it had decided otherwise. Two more date from 02.01.2027, approved by the project's
+owner: a pause is no difference between two ended runs on a real model, and the run's own id at
+the head of a queue item's id is replaced. A comparison reported before a change is not made
+again. The variance of repeated runs is not made from the decision sequence, and
 did not change.
 
 **A run that has not ended is compared with no other** (`cost.require_ended`). One
@@ -165,10 +189,11 @@ the one thing it needs besides the recorded run. What a new rerun is made from (
 - A run compared with itself or with a copy of itself is refused, a copy whose run id was
   changed among them (it holds the same sessions, or began at the same instant). So is a run
   in which a person restarted a module, on either side.
-- A rerun that was resumed is judged by the rule above for its level. Both count the pause
-  that was resumed as a difference, since it is a step only one run holds.
-  `same_beside_stops` says whether the two took the same decision steps but for that, and at the
-  exact level whether every record but the event log is the same too. It decides nothing.
+- A rerun that was resumed is judged by the rule above for its level. The exact level counts a
+  pause as a difference, since it is a step only one run holds. The decisions level leaves it out.
+  `same_beside_stops` says whether the two took the same decision steps with every stop left out,
+  an incident among them, and at the exact level whether every record but the event log is the
+  same too. It decides nothing, and its note is given only where the runs are not reproduced.
 - A last log line with no newline is a write a kill cut short, and is left out. Any other record
   that cannot be read is refused with exit 2, and never read as a difference.
 

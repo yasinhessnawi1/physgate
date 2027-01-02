@@ -52,6 +52,18 @@ what those comparisons meant, so it is a decision, not an edit. The decisions so
   person, or halted, is judged on the steps both runs hold* (:func:`parted_before_stop`).
   It was refused as not ended, also where it had already decided otherwise, so the
   difference was reported nowhere.
+- **02.01.2027**, two changes, approved by the project's owner. *Between two ended
+  runs on a real model a pause is no difference* (:func:`scored_steps`): a halt on the
+  account's usage limit, on a refused credential or on a failed machine that a resume
+  took on, the failed sessions it was written for, and the steps the resume took again
+  from the attempt's checkpoint. None of them says what was decided, and a rerun that
+  had only waited was never reproduced. An incident, and every stop the record does not
+  clearly give one of those three reasons for, is still a difference. What was left out
+  is said beside the verdict. The exact level leaves out no stop. *The run's own id at
+  the head of a queue item's id is replaced* (:func:`item_ids_replaced`) where the
+  decisions of two ended runs are compared, as the exact records have it replaced: no
+  two runs share it, so a run that raised an item was never reproduced. A comparison
+  reported before that day is not made again.
 """
 
 from __future__ import annotations
@@ -169,8 +181,46 @@ _OF_AN_ATTEMPT: frozenset[str] = IN_ATTEMPT | {"merged", "rejected", "escalation
 _RAISES: frozenset[str] = frozenset({"sign_offs_raised", "sign_off_raised_again"})
 
 
+#: What a pause that is no difference was for: the account's usage limit, a credential the API
+#: refused, or a machine that failed.
+PauseKind = Literal["usage_limit", "credential_refused", "machine"]
+#: The halts whose reason alone says which, each with the cause of the session's end it follows.
+_PAUSED_FOR: dict[str, tuple[PauseKind, str]] = {
+    "usage_limit": ("usage_limit", "usage_limit"),
+    "credential_refused": ("credential_refused", "credential_refused"),
+    "os_layer_unavailable": ("machine", "sandbox_unavailable"),
+}
+#: The causes that clearly name a failed machine, where the retries of a session ran out. Every
+#: other cause is the session's own (its turns, its time, its prompt, its refused calls) or does
+#: not say whose it was: no result, an unexpected exit, and an API error, which is logged alike
+#: for a service that was down, a request refused for what it held and an answer cut at the cap.
+_MACHINE_CAUSES: frozenset[str] = frozenset({"sandbox_unavailable", "disk_full"})
+#: The words of a halt whose retries ran out, a role session's and a review's: the one place the
+#: log names what ended a review.
+_RETRIES_RAN_OUT = re.compile(
+    r"subtask \S+ attempt \d+: (?P<review>review session \S+ ended with )?(?P<cause>[a-z_]+) "
+    r"after \d+ infrastructure retries(?: of its review; resume \(its review is still owed\))?"
+)
+#: How the last try of such a review ends its own line, after the words on how it ended.
+_OWED_AGAIN = "; the run halts infrastructure_exhausted, the review owed again at its resume"
+
+
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+
+class Pause(_Frozen):
+    """A pause a run was taken on from, left out of the comparison of its decisions."""
+
+    kind: PauseKind
+    #: The cause as the log names it.
+    cause: str
+    #: The sequence number of the halt's line.
+    seq: Annotated[int, Field(ge=0)]
+    subtask_id: str
+    #: How many decision steps the resume took again from the attempt's checkpoint, which are
+    #: left out with it as they stood before the pause.
+    taken_again: Annotated[int, Field(ge=0)]
 
 
 class Divergence(_Frozen):
@@ -651,14 +701,123 @@ def _without_run_id(value: Any, own: str) -> Any:  # noqa: ANN401 - JSON of any 
     return value
 
 
+def item_ids_replaced(
+    steps: Sequence[dict[str, Any]], events: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """``steps`` with the run's own id at the head of each queue item's id a placeholder.
+
+    The item's id and nothing else: a module's name may begin as the run's id does, and both runs
+    have that name alike. The rest of the item's id stays, and so does another run's.
+    """
+    own = f"{events[0].get('run_id')}-" if events else ""
+
+    def swap(value: Any) -> Any:  # noqa: ANN401 - JSON of any shape
+        if isinstance(value, dict):
+            return {
+                k: _without_run_id(v, own) if k == "item_id" else swap(v) for k, v in value.items()
+            }
+        return [swap(item) for item in value] if isinstance(value, list) else value
+
+    return [swap(step) for step in steps]
+
+
+def _ended_alike(tries: Sequence[dict[str, Any]]) -> bool:
+    """Whether every try of a review that halted its run ended in the same words as the last."""
+    said = [str(line.get("detail")) for line in tries]
+    if not said or not said[-1].endswith(_OWED_AGAIN):
+        return False
+    last = said[-1].removesuffix(_OWED_AGAIN)
+    return all(other == last for other in said[:-1])
+
+
+def _paused_for(
+    halted: dict[str, Any], tries: Sequence[dict[str, Any]]
+) -> tuple[PauseKind, str] | None:
+    """What a halt's line says it paused for, and the cause; ``None`` where it is no such pause.
+
+    An incident is none. Neither is a halt whose retries ran out on a cause that is the session's
+    own, or that does not clearly say the machine failed. A review's halt names the cause of its
+    last try alone, and its tries are no decision steps, so one of ``tries``, the review's since
+    the run was last taken on, that ended otherwise leaves it in doubt.
+    """
+    if halted.get("reason") != "infrastructure_exhausted":
+        return _PAUSED_FOR.get(str(halted.get("reason")))
+    said = _RETRIES_RAN_OUT.fullmatch(str(halted.get("detail")))
+    if said is None or said["cause"] not in _MACHINE_CAUSES:
+        return None
+    if said["review"] is not None and not _ended_alike(tries):
+        return None
+    return "machine", said["cause"]
+
+
+def scored_steps(
+    events: Sequence[dict[str, Any]], level: Level
+) -> tuple[list[tuple[int, dict[str, Any]]], tuple[Pause, ...]]:
+    """The steps an ended run is compared on, each with its place in ``decisions``; its pauses.
+
+    Every item's id is as :func:`item_ids_replaced` has it. At the exact level that is all. At the
+    decisions level a pause (:func:`_paused_for`) that a resume took on is left out: its halt, the
+    failed sessions right before it that ended for the same cause, and the steps the attempt had
+    taken, where the resume took them again. What a resume took again after any other stop stays,
+    and so does a failed session that the loop tried again with no halt: the run did not pause.
+    """
+    steps = item_ids_replaced(decisions(events), events)
+    if level == "exact":
+        return list(enumerate(steps)), ()
+    at = {step["seq"]: i for i, step in enumerate(steps)}
+    gone: set[int] = set()
+    pauses: list[Pause] = []
+    attempt_steps: dict[Any, list[int]] = {}
+    failed: list[dict[str, Any]] = []
+    tries: list[dict[str, Any]] = []
+    halt: dict[str, Any] | None = None
+    for line in events:
+        kind, subtask = line.get("kind"), line.get("subtask_id")
+        if kind in _ENDS_ATTEMPT:
+            attempt_steps.pop(subtask, None)
+        elif kind == "session_ended":
+            failed = [*failed, line] if line.get("cause") is not None else []
+        elif kind == "review_unavailable":
+            tries.append(line)
+        elif kind == "halted":
+            halt = line
+        elif kind == "resumed":
+            again = [] if line.get("point") == "diff" else attempt_steps.pop(subtask, [])
+            here = (subtask, line.get("attempt"))
+            reviewed = [t for t in tries if (t["subtask_id"], t["attempt"]) == here]
+            paused = None if halt is None else _paused_for(halt, reviewed)
+            if halt is not None and paused is not None:
+                of = (*here, paused[1])
+                ended = [
+                    at[e["seq"]]
+                    for e in failed
+                    if (e["subtask_id"], e["attempt"], e["cause"]) == of
+                ]
+                gone.update((at[halt["seq"]], *ended, *again))
+                pauses.append(
+                    Pause(
+                        kind=paused[0],
+                        cause=paused[1],
+                        seq=halt["seq"],
+                        subtask_id=line["subtask_id"],
+                        taken_again=len(again),
+                    )
+                )
+            halt, failed, tries = None, [], []
+        place = at.get(line.get("seq"))
+        if place is not None and steps[place]["step"] in IN_ATTEMPT:
+            attempt_steps.setdefault(subtask, []).append(place)
+    return [(i, step) for i, step in enumerate(steps) if i not in gone], tuple(pauses)
+
+
 def same_beside_stops(
     recorded: Sequence[dict[str, Any]], rerun: Sequence[dict[str, Any]]
 ) -> bool | None:
     """Whether two runs that ended decided the same, their stops and what those repeated aside.
 
-    ``None`` where neither stopped, and there is nothing to set aside. The ids of queue items are
-    compared as they are, as the comparison of two ended runs compares them: where that parts at
-    an id, the stop is not all that parts them.
+    ``None`` where neither stopped, and there is nothing to set aside. Every stop is set aside
+    here, an incident among them, and everything a resume took again. The ids of queue items are
+    compared as the comparison of two ended runs compares them (:func:`item_ids_replaced`).
     """
     sides = (recorded, rerun)
     if not any(e.get("kind") == "resumed" for side in sides for e in side) and not any(
@@ -667,7 +826,7 @@ def same_beside_stops(
         return None
     kept = []
     for side in sides:
-        steps = decisions(side)
+        steps = item_ids_replaced(decisions(side), side)
         kept.append([_bare(steps[i]) for i, _ in settled_steps(side, ended=True)])
     mine, theirs = kept
     return mine == theirs

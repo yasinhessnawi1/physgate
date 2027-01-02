@@ -359,8 +359,8 @@
  {
   "name": "a_rerun_a_fault_stopped_is_offered_another_try",
   "file": "src/physgate/evaluation/observe/rerun.py",
-  "old": "\"fault\": f\"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the halt as a difference\"",
-  "new": "\"fault\": f\"{ONCE_ENDED}. Or make the rerun again under a new run id\"",
+  "old": "\"fault\": (\n        f\"{NOTHING_DIFFERS}. {ONCE_ENDED}. The halt",
+  "new": "\"fault\": (\n        f\"{ONCE_ENDED}. Or make the rerun again under a new run id. The halt",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],

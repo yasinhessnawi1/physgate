@@ -20,6 +20,11 @@ journal, every git tree and the decision sequence exactly; the event log exactly
 up to the first ``resumed`` line, whose position must be the log's first
 divergence. Anything that parts earlier fails.
 
+**At the decisions level a pause is no difference** between two ended runs: a halt on the
+account's usage limit, on a refused credential or on a failed machine that a resume took on, with
+what the resume took again (``sequence.scored_steps``). Each one left out is named in the
+comparison and said beside the verdict. Any other stop is a difference.
+
 **A run that has not ended is compared with no other** (``cost.require_ended``): one
 that paused on the account's usage limit, waits for a person or was stopped midway
 lacks steps it has yet to take, and each would read as a difference.
@@ -57,6 +62,8 @@ from physgate.evaluation.observe.sequence import (
     RECORDS,
     Divergence,
     Level,
+    Pause,
+    PauseKind,
     RunView,
     answered_otherwise,
     decisions,
@@ -66,6 +73,7 @@ from physgate.evaluation.observe.sequence import (
     log_lines,
     parted_before_stop,
     same_beside_stops,
+    scored_steps,
 )
 from physgate.orchestrator.cli import Registrations, _harness_root
 from physgate.orchestrator.dispatch import probe_interpreter
@@ -121,17 +129,28 @@ NOTHING_DIFFERS = "No decision step that both runs hold differs, so there is no 
 #: stopped it, which says nothing of what the rerun decided.
 RERUN_ADVICE: Mapping[str, str] = {
     "usage_limit": (
-        f"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the pause as a difference. For a verdict "
-        "with no pause in it, make the rerun again under a new run id"
+        f"{NOTHING_DIFFERS}. {ONCE_ENDED}. For a run on a real model the pause is then left out "
+        "and said beside the verdict. For one on a scripted endpoint it counts as a difference: "
+        "for a verdict with no pause in it, make the rerun again under a new run id"
     ),
     "plan_usage_limit": "For its verdict, make the rerun again under a new run id",
     "person": f"{NOTHING_DIFFERS}. {KEPT}. {ONCE_ENDED}",
-    "fault": f"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the halt as a difference",
+    "fault": (
+        f"{NOTHING_DIFFERS}. {ONCE_ENDED}. The halt then counts as a difference, but for a run on "
+        "a real model whose record says that the credential was refused or the machine failed: "
+        "there it is left out and said beside the verdict"
+    ),
     "midway": ONCE_ENDED,
 }
 #: What a rerun can have stopped on and still be judged on what it did: it wrote that it stopped.
 #: One stopped midway may still be going, and a plan the limit stopped is made again.
 JUDGED_STOPS: frozenset[StoppedOn] = frozenset({"usage_limit", "person", "fault"})
+#: How a pause that was left out is said, by what it was for.
+PAUSED_FOR: Mapping[PauseKind, str] = {
+    "usage_limit": "the account's usage limit",
+    "credential_refused": "a refused credential",
+    "machine": "a failed machine",
+}
 #: How a comparison is judged: exactly; exactly up to where a second process took
 #: the run over; on its decisions alone; or, for a rerun that stopped and has not ended, on the
 #: decisions both runs hold.
@@ -161,7 +180,11 @@ class Comparison(_Frozen):
     resumed_at: Annotated[int, Field(ge=0)] | None
     #: What a rerun that has not ended stopped on; ``None`` for one that has ended.
     stopped_on: StoppedOn | None = None
-    #: Whether two ended runs took the same decision steps with their stops, and what a resume
+    #: The pauses left out of the comparison of two ended runs' decisions, each run's own. Always
+    #: empty at the exact level, which leaves none out.
+    pauses_recorded: tuple[Pause, ...] = ()
+    pauses_rerun: tuple[Pause, ...] = ()
+    #: Whether two ended runs took the same decision steps with every stop, and what a resume
     #: took again, left out, and at the exact level whether every record but the event log is the
     #: same too; ``None`` where neither stopped, or the rerun has not ended. It is said beside the
     #: verdict and decides nothing.
@@ -189,6 +212,16 @@ class Comparison(_Frozen):
                 "the rerun has not ended: it was judged on the decision steps that both runs hold "
                 "whole, and it had decided otherwise before it stopped"
             )
+        if self.pauses_recorded or self.pauses_rerun:
+            named = "; ".join(
+                _said_of(pause, run)
+                for run, pauses in (
+                    ("the recorded run", self.pauses_recorded),
+                    ("the rerun", self.pauses_rerun),
+                )
+                for pause in pauses
+            )
+            said.append(f"left out of the comparison, as no difference: {named}")
         if self.same_beside_stops and not self.reproduced:
             covers = (
                 "this is said of the decision steps alone"
@@ -197,8 +230,9 @@ class Comparison(_Frozen):
                 "the event logs are not compared past the first line that differs"
             )
             said.append(
-                "the two runs took the same decision steps but for where one of them paused or "
-                f"halted, which the rule that judged them counts as a difference; {covers}"
+                "the two runs took the same decision steps but for where one of them stopped or "
+                "had a session fail, or for what it took again after that, which the rule that "
+                f"judged them counts as a difference; {covers}"
             )
         if self.answered_otherwise:
             said.append(
@@ -256,6 +290,19 @@ class Comparison(_Frozen):
         return self.decisions
 
 
+def _said_of(pause: Pause, run: str) -> str:
+    """One pause in plain words: whose, what for, where, and what was taken again after it."""
+    what = PAUSED_FOR[pause.kind]
+    if pause.kind == "machine":
+        what = f"{what} ({pause.cause})"
+    again = pause.taken_again
+    steps = f", with {again} decision step{'s' * (again != 1)} taken again after it"
+    return (
+        f"a pause of {run} on {what}, in {pause.subtask_id} at event line {pause.seq}"
+        f"{steps if again else ''}"
+    )
+
+
 def compare_runs(recorded: Path, rerun: Path) -> Comparison:
     """Compare a rerun's records with the recorded run's.
 
@@ -276,8 +323,18 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
     for name in RECORDS:
         where = event_position(ra["events"]) if name == "events" else None
         exact[name] = first_divergence(name, ra[name], rb[name], where)
-    da, db = decisions(a.events), decisions(b.events)
     level = level_of(mine.config)
+    (da, paused), (db, paused_again) = (scored_steps(v.events, level) for v in (a, b))
+    parted = first_divergence(
+        "decisions",
+        [{k: v for k, v in d.items() if k != "seq"} for _, d in da],
+        [{k: v for k, v in d.items() if k != "seq"} for _, d in db],
+        event_position(a.events, [d["seq"] for _, d in da]),
+    )
+    if parted is not None:
+        # Its place among all the decisions of the recorded run, those left out among them.
+        places = [*(i for i, _ in da), len(decisions(a.events))]
+        parted = parted.model_copy(update={"index": places[parted.index]})
     same = same_beside_stops(a.events, b.events)
     if same and level == "exact":
         # The exact rule holds the other records too, and a stop explains none of them.
@@ -294,13 +351,10 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
         rerun_run_id=theirs.config.run_id,
         level=level,
         exact=exact,
-        decisions=first_divergence(
-            "decisions",
-            [{k: v for k, v in d.items() if k != "seq"} for d in da],
-            [{k: v for k, v in d.items() if k != "seq"} for d in db],
-            event_position(a.events, [d["seq"] for d in da]),
-        ),
+        decisions=parted,
         decisions_compared=max(len(da), len(db)),
+        pauses_recorded=paused,
+        pauses_rerun=paused_again,
         same_beside_stops=same,
         answered_otherwise=answered_otherwise(a.events, b.events),
     )
