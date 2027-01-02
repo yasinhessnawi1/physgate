@@ -6,6 +6,7 @@ an attempt again from its checkpoint. Logs here are the lines the comparison rea
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,6 +14,7 @@ import pytest
 from physgate.evaluation.observe.sequence import (
     answered_otherwise,
     decisions,
+    log_lines,
     parted_before_stop,
     same_beside_stops,
     settled_steps,
@@ -266,3 +268,9 @@ def test_an_item_two_people_answered_otherwise_is_named() -> None:
     # What only one of the two was asked is no other answer.
     assert answered_otherwise(mine, log(run_id="run-b")) == ()
     assert answered_otherwise(mine, log(answer("run-b-s3", "reject"), run_id="run-b")) == ()
+
+
+@pytest.mark.parametrize("cut", ["", '{"seq":2', '{"seq":2}'])
+def test_a_log_is_read_to_its_last_newline(tmp_path: Path, cut: str) -> None:
+    (tmp_path / "events.jsonl").write_text('{"seq":0}\n{"seq":1}\n' + cut)
+    assert log_lines(tmp_path) == [{"seq": 0}, {"seq": 1}]
