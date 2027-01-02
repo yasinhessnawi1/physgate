@@ -24,6 +24,16 @@ export interface Models {
 export const ORCHESTRATOR: Actor = { kind: "deterministic", name: "System" };
 export const GATE: Actor = { kind: "deterministic", name: "Physics gate" };
 
+/** The name the harness's fixed rules sign a decision with. A Python test holds it to theirs. */
+export const RULE_SIGNS_AS = "no person signed (level 5)";
+
+/** Who decided a queue item: a rule, where the record holds the rules' name, or the person named. */
+export function deciderActor(resolvedBy: string): Actor {
+  return resolvedBy === RULE_SIGNS_AS
+    ? { kind: "deterministic", name: "A rule" }
+    : { kind: "human", name: resolvedBy };
+}
+
 function capital(text: string): string {
   return `${(text[0] ?? "").toUpperCase()}${text.slice(1)}`;
 }
