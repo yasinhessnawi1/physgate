@@ -168,9 +168,12 @@ export function graphAt(value: unknown): GraphAt {
   };
 }
 
-/** ``person``: a person stated the revision's values, before any try. ``null``: not recorded. */
+/** Who stated a part's values before any try: a person, or a rule of the run where none decides. */
+export type Stater = "person" | "rule";
+
+/** Who wrote a revision. ``null``: not recorded. */
 export type Writer =
-  "decomposition" | "person" | { readonly subtask: string; readonly attempt: number } | null;
+  "decomposition" | Stater | { readonly subtask: string; readonly attempt: number } | null;
 
 export interface HistoryEntry {
   readonly revision: number;
@@ -188,7 +191,7 @@ export interface NodeHistory {
 
 function writer(value: unknown): Writer {
   if (value === null) return null;
-  if (value === "decomposition" || value === "person") return value;
+  if (value === "decomposition" || value === "person" || value === "rule") return value;
   const by = object(value, "a writer");
   return { subtask: text(by.subtask_id, "a subtask id"), attempt: count(by.attempt, "an attempt") };
 }

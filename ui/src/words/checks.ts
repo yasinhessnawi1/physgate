@@ -34,16 +34,19 @@ export const LEFT_OPEN_WORDS = "left open by the check when the parts were relea
 export const LEFT_OPEN_SENTENCE =
   "The gate checked these values when the parts were released, and it is still open whether they are right.";
 
-/** The Gate checks page's group for the gate's check of the values a person stated. */
+/**
+ * The Gate checks page's group for the gate's check when the parts were released. Who stated their
+ * values, a person or a rule of the run, is not said: the check is the same for both.
+ */
 export const RELEASE_GROUP = {
   title: "Check when the parts were released",
   about:
-    "Before any design task started, the gate checked the values a person stated for the parts. " +
+    "Before any design task started, the gate checked the values stated for the parts. " +
     "This check is shown on its own and is not counted in any total on this page.",
-  /** What the group's table says the check looked at. */
-  call: "The values a person stated",
+  /** What the group's table says the check looked at: true of a round that took values off too. */
+  call: "The parts at their release",
   /** Said where the page would otherwise say that the gate has not run at all. */
-  onlyThis: "The gate has checked only the values a person stated, shown below.",
+  onlyThis: "The gate has checked only the parts when they were released, shown below.",
   unread: "The check when the parts were released could not be read",
 } as const;
 

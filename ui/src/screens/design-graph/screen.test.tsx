@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InspectorContext } from "../../shell/inspector";
-import { PERSON_STATED } from "../../words/actors";
+import { STATED_BY } from "../../words/actors";
 import { LEFT_OPEN_SENTENCE, LEFT_OPEN_WORDS, TOGETHER_WORDS } from "../../words/checks";
 import DesignGraph from "./DesignGraph";
 
@@ -236,6 +236,19 @@ describe("the Design graph page over a part the release's check left open", () =
 describe("the history of a part a person stated", () => {
   const NO_WRITE = "no write recorded in the run's log";
 
+  it("says no person signed values a rule of the run took from the parts sheet", async () => {
+    ANSWERS = {
+      ...RECORDED,
+      [historyOf(DRIVE)]: { node_id: DRIVE, baseline: 0, history: [written(DRIVE, 2, "rule")] },
+    };
+    await show(DRIVE);
+    const entry = panel.querySelector(".pg-history-entry");
+    expect(entry?.textContent).toContain(STATED_BY.rule);
+    expect(entry?.textContent).not.toContain(STATED_BY.person);
+    expect(entry?.textContent).not.toMatch(/by try|agent/);
+    expect(panel.textContent).not.toContain(NO_WRITE);
+  });
+
   it("says a person stated the values, and names no try and no role for them", async () => {
     ANSWERS = {
       ...RECORDED,
@@ -248,10 +261,10 @@ describe("the history of a part a person stated", () => {
     await show(DRIVE);
     const [changed, created] = [...panel.querySelectorAll(".pg-history-entry")];
     expect(created?.textContent).toContain("Created at revision r1");
-    expect(created?.textContent).toContain(PERSON_STATED);
+    expect(created?.textContent).toContain(STATED_BY.person);
     expect(created?.textContent).not.toMatch(/by try|agent/);
     expect(changed?.textContent).toContain("by try 2");
-    expect(changed?.textContent).not.toContain(PERSON_STATED);
+    expect(changed?.textContent).not.toContain(STATED_BY.person);
     expect(panel.textContent).not.toContain(NO_WRITE);
   });
 
@@ -262,6 +275,6 @@ describe("the history of a part a person stated", () => {
     };
     await show(DRIVE);
     expect(panel.textContent).toContain(NO_WRITE);
-    expect(panel.textContent).not.toContain(PERSON_STATED);
+    expect(panel.textContent).not.toContain(STATED_BY.person);
   });
 });

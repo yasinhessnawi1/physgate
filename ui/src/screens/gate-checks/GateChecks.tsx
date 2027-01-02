@@ -3,7 +3,7 @@
  * figures (what passed on a real value, what failed, what the gate could not judge), one card per
  * kind of check, then the table of what failed or warned, with every record one filter away. How
  * the gate counted, and where the records come from, are in folds at the foot. The gate's check of
- * the values a person stated is a group of its own below, which no figure counts. Beside it, the
+ * the values stated for the parts is a group of its own below, which no figure counts. Beside it, the
  * same brief run with the gate in another mode, when the person picks one. A run whose gate was
  * off says so and shows no result.
  */

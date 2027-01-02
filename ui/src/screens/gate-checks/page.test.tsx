@@ -237,7 +237,10 @@ describe("the gate's check when the parts were released, on the Gate checks page
           ?.click();
       });
       expect(group()?.textContent).toContain("The values do not add up");
-      expect(group()?.textContent).toContain("the stated parts");
+      const finding = group()?.querySelector("tbody tr:not(.pg-group-row)");
+      expect(finding?.textContent).toContain("the parts");
+      // At a later round a part's stated values may have been taken off again.
+      expect(finding?.textContent).not.toContain("stated");
       expect(group()?.querySelector(".pg-verdict-warn")).not.toBeNull();
     }
     expect(group()?.textContent).not.toMatch(/try|subtask/);

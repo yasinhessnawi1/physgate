@@ -147,8 +147,8 @@ describe("who wrote a revision in a node's history", () => {
       })),
     }).history.map((h) => h.writtenBy);
 
-  it("is a person, where the server says so", () => {
-    expect(writers("person")).toEqual(["person"]);
+  it("is a person, or a rule of the run, where the server says so", () => {
+    expect(writers("person", "rule")).toEqual(["person", "rule"]);
   });
 
   it("reads an answer that knows no person as before, and no writer it does not know", () => {

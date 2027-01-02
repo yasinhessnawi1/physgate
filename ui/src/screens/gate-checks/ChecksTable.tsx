@@ -372,8 +372,8 @@ export function ChecksTable({
 }
 
 /**
- * The gate's check of the values a person stated, made once when the parts were released and again
- * where a value had to be stated again. It belongs to no design task and is no gate event, so it
+ * The gate's check of the values stated for the parts, made once when they were released and again
+ * where a part had to be decided again. It belongs to no design task and is no gate event, so it
  * stands apart from the table above, outside every filter, and the group says it is not counted.
  * Every record is shown, a finding that names no part among them. Nothing where there is none.
  */

@@ -23,7 +23,7 @@ import { Inspector, InspectorSection } from "../../design/components/layout/Insp
 import { ErrorState, LoadingState } from "../../design/components/status/States";
 import { GateOutcome } from "../../design/components/verdict/GateMode";
 import { VerdictBadge } from "../../design/components/verdict/VerdictBadge";
-import { type Actor, agentOf, PERSON_STATED, writerActor } from "../../words/actors";
+import { type Actor, agentOf, STATED_BY, writerActor } from "../../words/actors";
 import { LEFT_OPEN_SENTENCE, TOGETHER_WORDS } from "../../words/checks";
 import { nodeLabel, quantityLabel } from "../../words/humanise";
 import { termForNode, termForQuantity } from "../../words/terms";
@@ -65,7 +65,7 @@ function sentenceCase(words: string): string {
 
 /** Who wrote a revision of a node, from the journal's writer and the run's roles. */
 function historyActor(writer: Writer, node: NodeRecord, config: RunConfig): Actor | null {
-  if (writer === null || writer === "person") return null;
+  if (writer === null || writer === "person" || writer === "rule") return null;
   if (writer === "decomposition") return writerActor("decomposition", config);
   return agentOf(node.owner, config.roleModels[node.owner]);
 }
@@ -122,7 +122,7 @@ export function NodeInspector({
   readonly checks: readonly GateCheck[];
   /** The gate call that judged each node as the graph shown holds it, where it is known. */
   readonly judged?: ReadonlyMap<string, NodeGate>;
-  /** The gate's checks at the parts' release, of the values a person stated. */
+  /** The gate's checks at the parts' release, of the values stated for them. */
   readonly releaseChecks?: readonly GateCheck[];
   /** The parts whose stated values that check left in doubt. */
   readonly leftOpen?: ReadonlySet<string>;
@@ -340,8 +340,8 @@ export function NodeInspector({
                           ? `, by try ${String(entry.writtenBy.attempt)}`
                           : ""}
                       </span>
-                      {entry.writtenBy === "person" ? (
-                        <span className="pg-panel-note">{PERSON_STATED}</span>
+                      {entry.writtenBy === "person" || entry.writtenBy === "rule" ? (
+                        <span className="pg-panel-note">{STATED_BY[entry.writtenBy]}</span>
                       ) : by === null ? (
                         <span className="pg-panel-note">no write recorded in the run's log</span>
                       ) : (

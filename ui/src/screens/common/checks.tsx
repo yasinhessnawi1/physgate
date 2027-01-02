@@ -22,7 +22,7 @@ export function atRelease(check: GateCheck): boolean {
 export function subjectOf(check: GateCheck): string {
   if (check.node !== null) return nodeLabel(check.node);
   if (check.subtask === "integration") return "the whole design";
-  if (atRelease(check)) return "the stated parts";
+  if (atRelease(check)) return "the parts";
   return `the ${check.scope}`;
 }
 

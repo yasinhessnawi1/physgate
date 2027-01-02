@@ -8,6 +8,7 @@
  * never assigned a kind it may not have.
  */
 import type { RunEvent } from "../api/events";
+import type { Stater } from "../api/graph";
 import type { ActorBadgeProps } from "../design/components/actor/ActorBadge";
 
 /** An actor the record maps to a kind, or one shown as written. */
@@ -24,8 +25,14 @@ export interface Models {
 export const ORCHESTRATOR: Actor = { kind: "deterministic", name: "System" };
 export const GATE: Actor = { kind: "deterministic", name: "Physics gate" };
 
-/** Who wrote a part's values where a person did: no agent and no try wrote them. */
-export const PERSON_STATED = "a person stated these values";
+/**
+ * Who stated a part's values, where no agent and no try wrote them. A rule's are never told as a
+ * person's: it took them from the parts sheet.
+ */
+export const STATED_BY: Readonly<Record<Stater, string>> = {
+  person: "a person stated these values",
+  rule: "a fixed rule of the run took these values from the parts sheet; no person signed them",
+};
 
 function capital(text: string): string {
   return `${(text[0] ?? "").toUpperCase()}${text.slice(1)}`;

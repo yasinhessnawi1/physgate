@@ -351,9 +351,9 @@ describe("the try that wrote a part's present values", () => {
       DRIVE,
     );
 
-  it("is no try where a person stated them, the plan gave them, or nobody is recorded", () => {
+  it("is no try where a person or a rule stated them, the plan gave them, or nobody is recorded", () => {
     expect(wrote({ subtask: "s1", attempt: 2 })).toEqual({ subtask: "s1", attempt: 2 });
-    for (const writer of ["person", "decomposition", null] as const)
+    for (const writer of ["person", "rule", "decomposition", null] as const)
       expect(wrote(writer)).toBeNull();
   });
 });
