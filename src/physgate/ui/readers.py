@@ -14,7 +14,8 @@ the allowlist, then handed to the package's own reader for that format:
 - the gate events: ``recorded_gate_events``, exactly what ``physgate gate-events`` prints;
 - the graph: ``GraphView.read``, the gate's own read-only view of the journal, and beside it the
   gate call that judged each node as the graph holds it: ``node_gates``, from the event log, with
-  the gate's checks at the parts' release, which are no gate events: ``release_checks``;
+  the gate's checks at the parts' release, which are no gate events: ``release_checks``, and the
+  stated parts that call left in doubt: ``left_open``;
 - a session's trajectory: ``read_sealed``, held to the seal its session's end recorded;
 - the cost: ``price_events`` at a recorded price sheet, without the manifest's git checks,
   since the server starts no process, with each call's result in the run directory read
@@ -62,7 +63,7 @@ from physgate.evaluation.observe.trace import read_traces
 from physgate.evaluation.whole.whatif import whole_design as whole_design
 from physgate.gate.graph import GraphView
 from physgate.orchestrator.accounting import TokenAccount
-from physgate.orchestrator.change_sets import change_history
+from physgate.orchestrator.change_sets import change_history, stated_by, stated_writes
 from physgate.orchestrator.closing_wait import closing_waits
 from physgate.orchestrator.common import render_jsonl, utc_now
 from physgate.orchestrator.completion import open_preconditions
@@ -83,9 +84,11 @@ from physgate.orchestrator.events import (
 from physgate.orchestrator.exceptions import CorruptEventLogError, RunConfigError
 from physgate.orchestrator.gate_events import (
     GateCheck,
+    left_open,
     node_gates,
     recorded_gate_checks,
     recorded_gate_events,
+    recorded_release_checks,
     release_checks,
 )
 from physgate.orchestrator.queue import (
@@ -272,7 +275,8 @@ def _judged(
 
     ``judged`` is by node (``node_gates``). ``release_checks`` is the checks of the gate's calls
     at the parts' release, which the gate checks' own route leaves out because they are no gate
-    events: a node judged by one of those calls is read from them.
+    events: a node judged by one of those calls is read from them. ``left_open`` is the parts whose
+    stated values the last of those calls judged and left in doubt (``left_open``), by node id.
 
     A graph is shown whether or not its run's log can be read: without one, no node is said to be
     judged, and the page reads the gate's records as they stand. The run's configuration is read
@@ -281,7 +285,7 @@ def _judged(
     try:
         log = _log(context, run_dir)
     except (NotFoundError, CorruptEventLogError, OSError):
-        return {"judged": {}, "release_checks": []}
+        return {"judged": {}, "left_open": [], "release_checks": []}
     listed: list[GateCheck] = []
     if any(isinstance(event, PartsGateRan) for event in log):
         try:
@@ -296,6 +300,7 @@ def _judged(
             node_id: gate.model_dump(mode="json")
             for node_id, gate in node_gates(log, design, head).items()
         },
+        "left_open": list(left_open(log, design, head)),
         "release_checks": [check.model_dump(mode="json") for check in listed],
     }
 
@@ -634,6 +639,19 @@ def gate_checks(context: Context, params: Mapping[str, str]) -> Response:
     return _lines(render_jsonl(found))
 
 
+def release_checks_alone(context: Context, params: Mapping[str, str]) -> Response:
+    """Every check of the gate's calls at the parts' release, one per line, and nothing else.
+
+    They are no gate events, so the gate checks' route leaves them out and no count reads them.
+    The Gate checks page shows them in a group of their own.
+    """
+    run_dir = run_dir_of(context, params)
+    found = recorded_release_checks(
+        _file(context, run_dir, EVENTS), _file(context, run_dir, RUN_CONFIG)
+    )
+    return _lines(render_jsonl(found))
+
+
 def _journal(context: Context, run_dir: Path) -> Path:
     """The run's graph directory, with its journal held to the allowlist first."""
     store = _file(context, run_dir, STORE)
@@ -674,10 +692,12 @@ def graph_at_revision(context: Context, params: Mapping[str, str]) -> Response:
 
 
 def history(context: Context, params: Mapping[str, str]) -> Response:
-    """One node's every revision, oldest first, each with the attempt that wrote it.
+    """One node's every revision, oldest first, each with who wrote it.
 
-    A revision at or below the head decomposition recorded is the given design's; any
-    other belongs to the merged attempt whose writes the event log names.
+    A revision at or below the head decomposition recorded is the given design's. One whose
+    values a part's decision stated, before any attempt, is a ``person``'s, or a ``rule``'s where
+    a rule of the run decided and no person signed. Any other belongs to the merged attempt whose
+    writes the event log names.
     """
     run_dir = run_dir_of(context, params)
     store = _journal(context, run_dir)
@@ -686,8 +706,13 @@ def history(context: Context, params: Mapping[str, str]) -> Response:
     if not lines:
         msg = "the run's journal holds no such node"
         raise NotFoundError(msg, node=node_id)
-    baseline, change_sets = change_history(_log(context, run_dir))
-    writer = {
+    log = _log(context, run_dir)
+    baseline, change_sets = change_history(log)
+    stated, by = stated_writes(log), stated_by(log)
+    writer: dict[int, object] = {
+        line.rev: by.get(line.rev) for line in lines if stated.get(line.rev) == node_id
+    }
+    writer |= {
         revision: {"subtask_id": change.subtask_id, "attempt": change.attempt}
         for change in change_sets
         for revision in change.revisions

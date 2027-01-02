@@ -15,7 +15,7 @@ import type { Source } from "../../design/components/data/source";
 import { Icon } from "../../design/components/icons/Icon";
 import { GateOutcome } from "../../design/components/verdict/GateMode";
 import { tallyOfChecks } from "../../design/tally";
-import { CHECK_WORDS } from "../../words/checks";
+import { CHECK_WORDS, RELEASE_GROUP } from "../../words/checks";
 import { Bound, CheckName, checkId, Measured, sentenceOf, subjectOf } from "../common/checks";
 
 /**
@@ -322,10 +322,18 @@ function CheckRow({ row }: { readonly row: readonly GateCheck[] }) {
 export function ChecksTable({
   checks,
   names,
+  callLabel = (check) => callOf(check, names),
+  label = "Gate checks",
+  region = "Gate checks, by design task",
 }: {
   readonly checks: readonly GateCheck[];
   /** Each subtask's name as a person reads it. */
   readonly names: ReadonlyMap<string, string>;
+  /** What a gate call's own row says, from the first of its records. */
+  readonly callLabel?: (check: GateCheck) => string;
+  /** The table's name, and that of the region it scrolls in. */
+  readonly label?: string;
+  readonly region?: string;
   /** Where the records come from: the panel around the table shows it once. */
   readonly source?: Source;
 }) {
@@ -334,16 +342,11 @@ export function ChecksTable({
     const key = String(check.seq);
     const last = calls.at(-1);
     if (last?.key === key) last.rows.push(check);
-    else calls.push({ key, label: callOf(check, names), rows: [check] });
+    else calls.push({ key, label: callLabel(check), rows: [check] });
   }
   return (
-    <div
-      className="pg-table-wrap"
-      role="region"
-      aria-label="Gate checks, by design task"
-      tabIndex={0}
-    >
-      <table className="pg-table pg-checks-table pg-checks-table-plain" aria-label="Gate checks">
+    <div className="pg-table-wrap" role="region" aria-label={region} tabIndex={0}>
+      <table className="pg-table pg-checks-table pg-checks-table-plain" aria-label={label}>
         <thead>
           <tr>
             <th scope="col">Check</th>
@@ -365,5 +368,33 @@ export function ChecksTable({
         ))}
       </table>
     </div>
+  );
+}
+
+/**
+ * The gate's check of the values stated for the parts, made once when they were released and again
+ * where a part had to be decided again. It belongs to no design task and is no gate event, so it
+ * stands apart from the table above, outside every filter, and the group says it is not counted.
+ * Every record is shown, a finding that names no part among them. Nothing where there is none.
+ */
+export function ReleaseChecks({ checks }: { readonly checks: readonly GateCheck[] }) {
+  if (checks.length === 0) return null;
+  const rounds = [...new Set(checks.map((c) => c.seq))];
+  return (
+    <section className="pg-release-checks" aria-label={RELEASE_GROUP.title}>
+      <h3 className="pg-panel-title">{RELEASE_GROUP.title}</h3>
+      <p className="pg-panel-note">{RELEASE_GROUP.about}</p>
+      <ChecksTable
+        checks={checks}
+        names={new Map()}
+        label={RELEASE_GROUP.title}
+        region={`${RELEASE_GROUP.title}, as a table`}
+        callLabel={(check) =>
+          rounds.length === 1
+            ? RELEASE_GROUP.call
+            : `${RELEASE_GROUP.call}, check ${String(rounds.indexOf(check.seq) + 1)} of ${String(rounds.length)}`
+        }
+      />
+    </section>
   );
 }

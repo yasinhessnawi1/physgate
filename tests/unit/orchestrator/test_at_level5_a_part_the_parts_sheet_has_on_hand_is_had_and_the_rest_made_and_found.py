@@ -34,6 +34,7 @@ from physgate.orchestrator.autonomy import (
     read_parts_sheet,
     rule_counts,
 )
+from physgate.orchestrator.change_sets import stated_by, stated_writes
 from physgate.orchestrator.events import DecisionTaken, RuleApplied, read_events
 from physgate.orchestrator.exceptions import CorruptEventLogError, OrchestratorError
 from physgate.orchestrator.loop import Loop
@@ -284,6 +285,17 @@ def test_a_had_part_the_release_blocks_is_made_and_found_its_values_taken_off(
         "part_make_and_find": 2,
         "part_blocked_make_and_find": 1,
     }
+
+
+def test_the_values_a_rule_took_from_the_sheet_are_never_said_to_be_a_person_s(
+    tmp_path: Path,
+) -> None:
+    the_rig = _blocked(tmp_path)
+    events = read_events(the_rig.run_dir / "events.jsonl")
+    stated = stated_writes(events)
+    assert sorted(stated.values()) == sorted([MOTOR.node, SIZING_NODE])
+    # The writes that took the values off again state nothing, so nobody is named for them.
+    assert stated_by(events) == dict.fromkeys(stated, "rule")
 
 
 def test_a_part_found_after_its_values_were_written_is_refused_at_level4(

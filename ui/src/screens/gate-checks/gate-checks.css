@@ -165,6 +165,13 @@
   width: 18rem;
 }
 
+/* The check when the parts were released: apart from the checks the figures count. */
+.pg-release-checks {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
 .pg-technical {
   margin-top: var(--space-4);
 }

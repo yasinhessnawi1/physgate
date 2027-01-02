@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { graphAt, nodeAt } from "./graph";
+import { graphAt, nodeAt, nodeHistory } from "./graph";
 
 const node = (quantity: Record<string, unknown>) => ({
   revision: 4,
@@ -117,5 +117,46 @@ describe("the gate call that judged each node", () => {
   it("is refused when it is not a line's number and a yes or no", () => {
     for (const raw of [null, { seq: -1, named: true }, { seq: 3 }, { seq: 3, named: "no" }])
       expect(() => graph({ judged: { "control.loop": raw } })).toThrow();
+  });
+});
+
+describe("the parts the release's check left open", () => {
+  const graph = (more: object) => graphAt({ head_revision: 1, nodes: {}, ...more });
+
+  it("are read by name, and none where the answer names none", () => {
+    expect([...graph({ left_open: ["electrical.driver"] }).leftOpen]).toEqual([
+      "electrical.driver",
+    ]);
+    expect(graph({ left_open: [] }).leftOpen.size).toBe(0);
+    expect(graph({}).leftOpen.size).toBe(0);
+    expect(() => graph({ left_open: [1] })).toThrow();
+  });
+});
+
+describe("who wrote a revision in a node's history", () => {
+  const writers = (...by: unknown[]) =>
+    nodeHistory({
+      node_id: "control.loop",
+      baseline: 1,
+      history: by.map((written_by, i) => ({
+        revision: i + 1,
+        op: "write",
+        version: i + 1,
+        written_by,
+        node: node(PHASE).node,
+      })),
+    }).history.map((h) => h.writtenBy);
+
+  it("is a person, or a rule of the run, where the server says so", () => {
+    expect(writers("person", "rule")).toEqual(["person", "rule"]);
+  });
+
+  it("reads an answer that knows no person as before, and no writer it does not know", () => {
+    expect(writers("decomposition", { subtask_id: "s1", attempt: 2 }, null)).toEqual([
+      "decomposition",
+      { subtask: "s1", attempt: 2 },
+      null,
+    ]);
+    expect(() => writers("somebody")).toThrow();
   });
 });

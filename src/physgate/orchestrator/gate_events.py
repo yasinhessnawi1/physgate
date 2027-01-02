@@ -41,7 +41,8 @@ number in this codebase already does.
 that was repaired since. The call that judged a node is the one its accepted attempt was merged
 on, and only where the log leaves no doubt which that is. A part whose values a person stated is
 written by no attempt, and the gate's call at the parts' release judged it. That call is no gate
-event and is counted nowhere (:func:`release_checks`).
+event and is counted nowhere (:func:`release_checks`). Where that call left a stated part in
+doubt, no call is named for the part, and :func:`left_open` says that the call ran.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from physgate.orchestrator.change_sets import stated_writes
 from physgate.orchestrator.common import NonEmptyStr, Timestamp
 from physgate.orchestrator.events import (
     AttemptReturned,
@@ -197,7 +199,7 @@ def release_checks(events: Iterable[Event], manifest_id: str) -> list[GateCheck]
 
     That call judges the values a person stated before any session, so it belongs to no try and
     no review. It is no gate event: :func:`gate_events` and :func:`gate_checks` leave it out, so
-    nothing printed and no count reads it. The design graph's page shows it.
+    nothing printed and no count reads it. The operator UI shows it, apart from the gate events.
     """
     log = list(events)
     opening = _opening(log)
@@ -328,6 +330,17 @@ def recorded_gate_checks(events: Path, config: Path) -> list[GateCheck]:
     """
     log = read_events(events)
     return gate_checks(log, load_run_config(config).sha256())
+
+
+def recorded_release_checks(events: Path, config: Path) -> list[GateCheck]:
+    """The run's checks at the parts' release, from its event log and its recorded configuration.
+
+    Raises:
+        CorruptEventLogError: the log holds a line this package could not have written.
+        RunConfigError: there is no recorded configuration, or it is not valid.
+    """
+    log = read_events(events)
+    return release_checks(log, load_run_config(config).sha256())
 
 
 def _bounds(event: Event, subtask: str, attempt: int) -> bool:
@@ -641,6 +654,33 @@ def node_gates(
         if gate is not None:
             found[node] = gate
     return found
+
+
+def left_open(events: Iterable[Event], design: Mapping[str, int], head: int) -> tuple[str, ...]:
+    """The stated parts of a design that the gate's call at the release judged and left in doubt.
+
+    ``design`` and ``head`` are :func:`node_gates`'s. A part is named where a decision stated its
+    values as the design holds them, the release's call judged them, :func:`node_gates` names no
+    call for it, and the doubt is that call's own: it failed, it has a failure or a warning that
+    names no node, or one that lists the part beside another. The part was then neither shown to
+    be right nor found at fault. A call that checked nothing leaves nothing open: no check was
+    made. A doubt only a later call raised is not the release's, so that part is not named.
+    """
+    log = list(events)
+    read = _Accepted.of(log)
+    stated = stated_writes(log)
+    judged = node_gates(log, design, head)
+    found: list[str] = []
+    for node, revision in sorted(design.items()):
+        if node in judged or stated.get(revision) != node:
+            continue
+        own = read.release_call(node, revision, head)
+        if own is None:
+            continue
+        result = own[1].result
+        if result.verdict != "pass" or _finds_on_no_node(result) or node in _listed(result):
+            found.append(node)
+    return tuple(found)
 
 
 def _gate_of(

@@ -18,8 +18,17 @@ running loop's memory, means a fresh process after a kill derives the same one.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Literal
 
-from physgate.orchestrator.events import Decomposed, Event, PartsWriteDone, WriteDone
+from physgate.orchestrator.events import (
+    LEVEL5_BY,
+    DecisionTaken,
+    Decomposed,
+    Event,
+    PartsWriteDone,
+    PartsWriteIntended,
+    WriteDone,
+)
 from physgate.orchestrator.protocols import ChangeSet
 
 
@@ -65,3 +74,55 @@ def integration_history(events: Iterable[Event]) -> tuple[int, tuple[ChangeSet, 
         if isinstance(event, PartsWriteDone) and event.revision == baseline + 1:
             baseline = event.revision
     return baseline, change_sets
+
+
+def stated_writes(events: Iterable[Event]) -> dict[int, str]:
+    """The node each revision wrote with values a part's decision stated, by revision.
+
+    Such a write has a line of its own kind and belongs to no attempt. A write that took the
+    stated values off a node again, because the part is now to be found, is left out: that
+    revision holds none. So is a revision that two lines claim.
+    """
+    stated: dict[int, str] = {}
+    taken_off: set[tuple[int, str]] = set()
+    claimed: set[int] = set()
+    twice: set[int] = set()
+    for event in events:
+        if isinstance(event, PartsWriteIntended) and event.parts is None:
+            taken_off.add((event.expected_revision, event.node_id))
+        elif isinstance(event, PartsWriteDone | WriteDone):
+            if event.revision in claimed:
+                twice.add(event.revision)
+            claimed.add(event.revision)
+            if isinstance(event, PartsWriteDone):
+                stated[event.revision] = event.node_id
+    return {
+        revision: node
+        for revision, node in stated.items()
+        if revision not in twice and (revision, node) not in taken_off
+    }
+
+
+def stated_by(events: Iterable[Event]) -> dict[int, Literal["person", "rule"]]:
+    """Who stated the values each of :func:`stated_writes`'s revisions wrote, by revision.
+
+    The decision on the part is what stated them, so it is whoever the last decision before the
+    write names. Where no person decides, a rule of the run takes the values from the parts sheet
+    and its decision says that no person signed: that is never told as a person's. A revision
+    whose decision the log does not hold is left out: nobody is known to have stated it.
+    """
+    log = list(events)
+    stated = stated_writes(log)
+    decided: dict[str, str] = {}
+    found: dict[int, Literal["person", "rule"]] = {}
+    for event in log:
+        if isinstance(event, DecisionTaken):
+            decided[event.item_id] = event.resolved_by
+        elif (
+            isinstance(event, PartsWriteIntended)
+            and event.item_id in decided
+            and stated.get(event.expected_revision) == event.node_id
+        ):
+            by_rule = decided[event.item_id] == LEVEL5_BY
+            found[event.expected_revision] = "rule" if by_rule else "person"
+    return found

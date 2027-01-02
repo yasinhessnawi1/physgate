@@ -5,6 +5,8 @@ import { SOURCES } from "../api/queue";
 import { agentOf, aiAgentOf, eventActor, writerActor } from "./actors";
 import { CHECK_WORDS, checkWords } from "./checks";
 import { modelName, modelNames, nodeLabel, quantityLabel, VOCABULARY, word } from "./humanise";
+import { STATED_BY } from "./actors";
+import { LEFT_OPEN_SENTENCE, LEFT_OPEN_WORDS, RELEASE_GROUP } from "./checks";
 import {
   BANNED_DECISION_WORDS,
   bannedIn,
@@ -98,6 +100,30 @@ describe("the decision copy says only what the harness does", () => {
       ...SOURCES.map((s) => SOURCE_WORDS[s].kind),
     ];
     for (const sentence of all) expect(bannedIn(sentence), sentence).toEqual([]);
+  });
+
+  it("holds none, and no id, in what is said of the parts a person stated", () => {
+    const all = [
+      ...Object.values(STATED_BY),
+      LEFT_OPEN_WORDS,
+      LEFT_OPEN_SENTENCE,
+      ...Object.values(RELEASE_GROUP),
+    ];
+    for (const sentence of all) {
+      expect(bannedIn(sentence), sentence).toEqual([]);
+      expect(sentence).not.toMatch(/_|\b(seq|subtask|node|red|green|amber|grey|blue)\b/i);
+    }
+    for (const sentence of [LEFT_OPEN_WORDS, LEFT_OPEN_SENTENCE])
+      expect(sentence).not.toMatch(/pass|fail|fault|wrong/i);
+  });
+
+  it("says of no check at the release that a person stated what it looked at", () => {
+    // Where no person decides, a rule takes the values from the parts sheet.
+    for (const sentence of Object.values(RELEASE_GROUP)) expect(sentence).not.toMatch(/person/i);
+    // A later round may check parts whose stated values were all taken off again.
+    expect(RELEASE_GROUP.call).not.toMatch(/stated/i);
+    expect(STATED_BY.rule).toContain("no person signed");
+    expect(STATED_BY.rule).not.toContain("a person");
   });
 
   it("would find each banned phrase", () => {
