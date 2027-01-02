@@ -33,11 +33,17 @@ from physgate.orchestrator.events import (
     Halted,
     PartsGateRan,
     PartsWriteDone,
+    PartsWriteIntended,
     StageEntered,
     WriteDone,
     read_events,
 )
-from physgate.orchestrator.gate_events import node_gates, recorded_gate_checks, release_checks
+from physgate.orchestrator.gate_events import (
+    left_open,
+    node_gates,
+    recorded_gate_checks,
+    release_checks,
+)
 from physgate.orchestrator.replay import replay
 from physgate.orchestrator.run_config import load_run_config
 from physgate.state.schema import validate_node
@@ -355,6 +361,86 @@ def test_the_graph_serves_the_release_s_check_and_no_other_route_lists_it(
     assert _cli("gate-events", "--run-dir", str(run_dir)) == b""
 
 
+def test_the_release_s_check_has_a_route_of_its_own_and_an_empty_answer_without_one(
+    world: dict[str, Path], stated: Path, live: Live
+) -> None:
+    run_dir = stated / "drive-observe"
+    want = release_checks(
+        read_events(run_dir / "events.jsonl"), load_run_config(run_dir / "run.json").sha256()
+    )
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        status, body = _get(server, "drive-observe", "release-checks")
+    assert status == 200 and body.decode() == render_jsonl(want)
+    assert {c.event.subtask_id for c in want} == {"parts"}
+    for run in RUNS:
+        assert _get(live, run, "release-checks") == (200, b"")
+
+
+def test_the_graph_names_the_parts_the_release_s_check_left_open(
+    world: dict[str, Path], stated: Path, live: Live
+) -> None:
+    log = read_events(stated / "drive-observe" / "events.jsonl")
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        served = _json(server, "drive-observe", "graph")
+        head = served["head_revision"]
+        design = {node_id: entry["revision"] for node_id, entry in served["nodes"].items()}
+        want = list(left_open(log, design, head))
+        assert served["left_open"] == want
+        assert _json(server, "drive-observe", f"graph/at/{head}")["left_open"] == want
+    assert want and set(want) | set(served["judged"]) == set(design)
+    assert not set(want) & set(served["judged"])
+    for run in RUNS:
+        assert _json(live, run, "graph")["left_open"] == []
+
+
+def test_a_node_s_history_says_a_person_stated_the_values_its_log_line_names(
+    world: dict[str, Path], stated: Path
+) -> None:
+    path = stated / "drive-observe" / "events.jsonl"
+    log = read_events(path)
+    wrote = {e.node_id: e.revision for e in log if isinstance(e, PartsWriteDone)}
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        for node_id, revision in wrote.items():
+            served = _json(server, "drive-observe", f"graph/history/{node_id}")["history"]
+            assert {h["revision"]: h["written_by"] for h in served}[revision] == "person"
+            # A revision no line of this log names is nobody's that is known.
+            assert {h["written_by"] for h in served if h["revision"] != revision} <= {None}
+
+
+@pytest.mark.parametrize("line", ["of another node", "that took the values off"])
+def test_a_node_s_history_names_no_person_for_a_line(
+    world: dict[str, Path], stated: Path, line: str
+) -> None:
+    path = stated / "drive-observe" / "events.jsonl"
+    log = read_events(path)
+    wrote = next(e for e in log if isinstance(e, PartsWriteDone))
+    lines: list[Event] = []
+    for event in log:
+        if event is wrote and line == "of another node":
+            lines.append(wrote.model_copy(update={"node_id": "electrical.other"}))
+            continue
+        if event is wrote:
+            owed = PartsWriteIntended(
+                ts=wrote.ts,
+                run_id=wrote.run_id,
+                gate_mode=wrote.gate_mode,
+                seq=0,
+                node_id=wrote.node_id,
+                item_id="run-1-parts-1",
+                actor_role="electrical",
+                payload_sha256="a" * 64,
+                expected_revision=wrote.revision,
+            )
+            lines.append(owed)
+        lines.append(event)
+    path.write_text(
+        render_jsonl([e.model_copy(update={"seq": seq}) for seq, e in enumerate(lines)])
+    )
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        served = _json(server, "drive-observe", f"graph/history/{wrote.node_id}")["history"]
+    assert {h["revision"]: h["written_by"] for h in served}[wrote.revision] is None
+
+
 def test_the_graph_is_served_without_the_release_s_check_where_the_configuration_is_gone(
     world: dict[str, Path], stated: Path
 ) -> None:
@@ -400,6 +486,7 @@ def test_the_graph_is_served_and_names_no_call_where_the_log_cannot_be_read(
     with serving(context_over(root, ui_root=world["ui"])) as server:
         served = _json(server, "drive-observe", "graph")
     assert served["nodes"] and served["judged"] == {} and served["release_checks"] == []
+    assert served["left_open"] == []
 
 
 def test_the_graph_is_served_where_the_system_refuses_to_read_the_log(

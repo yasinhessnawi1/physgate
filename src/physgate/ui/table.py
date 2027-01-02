@@ -69,6 +69,8 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{RUN}/status", "read", readers.status),
     Route("GET", f"{RUN}/tokens", "read", readers.tokens),
     Route("GET", f"{RUN}/gate-checks", "read", readers.gate_checks),
+    # The gate's checks at the parts' release: no gate events, so never among the ones above.
+    Route("GET", f"{RUN}/release-checks", "read", readers.release_checks_alone),
     Route("GET", f"{RUN}/graph/at/{{revision:revision}}", "read", readers.graph_at_revision),
     Route("GET", f"{RUN}/graph/history/{{node:node}}", "read", readers.history),
     Route("GET", f"{RUN}/graph/diff/{{from:revision}}/{{to:revision}}", "read", readers.diff),
