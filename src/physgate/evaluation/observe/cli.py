@@ -3,9 +3,11 @@
 Each command reads through the one reader of its format and prints JSON. A
 refusal, or a record that does not hold, prints the error and its context on
 standard error and exits 2, as the orchestrator's commands do. ``rerun`` prints
-the rule that judged it and the divergence that decided, and exits 1 when the
-rerun did not reproduce the run. ``cost`` exits 1 when a call's price disagrees with
-the binary's own figure, or when its figure is a lower bound.
+the rule that judged it and the divergence that decided. It exits 0 when the rerun
+reproduced the run, 1 when it did not, and 2 when there is no verdict. With
+``--compare-only`` it compares a rerun that is already on disk and makes none.
+``cost`` exits 1 when a call's price disagrees with the binary's own figure, or when
+its figure is a lower bound.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from physgate.evaluation.observe.cost import (
 )
 from physgate.evaluation.observe.exceptions import ObserveError
 from physgate.evaluation.observe.manifest import read_manifest
+from physgate.evaluation.observe.on_disk import compare_on_disk
 from physgate.evaluation.observe.rerun import rerun, through_the_command
 from physgate.evaluation.observe.trace import read_traces
 from physgate.evaluation.observe.variance import measure_variance, repeat_run
@@ -131,22 +134,44 @@ def _ratio(args: argparse.Namespace) -> int:
     return 0
 
 
-def _rerun(args: argparse.Namespace, *, registrations: Registrations | None) -> int:
-    result = rerun(
-        args.recorded,
-        brief=args.brief,
-        run_id=args.run_id,
-        run_dir=args.run_dir,
-        target=args.target,
-        install=args.install,
-        review_root=args.review_root,
-        driver=through_the_command(registrations),
-    )
+#: What a new rerun is made from: needed to make one, and refused beside ``--compare-only``.
+NEW_RERUN = ("--brief", "--run-id", "--run-dir", "--target", "--install", "--review-root")
+
+
+def _rerun(
+    args: argparse.Namespace,
+    *,
+    parser: argparse.ArgumentParser,
+    registrations: Registrations | None,
+) -> int:
+    given = {flag: getattr(args, flag[2:].replace("-", "_")) for flag in NEW_RERUN}
+    if args.compare_only is not None:
+        beside = [flag for flag, value in given.items() if value is not None]
+        if beside:
+            msg = "--compare-only makes no rerun, so what a new one is made from is not given to it"
+            raise ObserveError(msg, refused=",".join(beside))
+        result = compare_on_disk(args.recorded, args.compare_only)
+    else:
+        missing = [flag for flag, value in given.items() if value is None]
+        if missing:
+            parser.error(f"the following arguments are required: {', '.join(missing)}")
+        result = rerun(
+            args.recorded,
+            brief=args.brief,
+            run_id=args.run_id,
+            run_dir=args.run_dir,
+            target=args.target,
+            install=args.install,
+            review_root=args.review_root,
+            driver=through_the_command(registrations),
+        )
     first = result.first
     _print(
         result,
         reproduced=result.reproduced,
         rule=result.rule,
+        rerun_ended=result.rerun_ended,
+        notes=list(result.notes),
         first=None if first is None else json.loads(first.model_dump_json()),
     )
     return 0 if result.reproduced else 1
@@ -216,16 +241,33 @@ def add_parsers(
     c.set_defaults(func=_guarded(_cost))
 
     r = subparsers.add_parser(
-        "rerun", help="make a recorded run again from its record and compare the two"
+        "rerun",
+        help="make a recorded run again from its record and compare the two",
+        description=(
+            "Make a recorded run again from its record and compare the two. With --compare-only, "
+            "compare a rerun that is already on disk: no model is called and nothing is written."
+        ),
+        epilog=(
+            "exit codes: 0, reproduced; 1, not reproduced; 2, no verdict (a refusal, or a run "
+            "that has not ended). A rerun that stopped for a person, or halted, after it had "
+            "decided otherwise is not reproduced."
+        ),
     )
     r.add_argument("recorded", type=Path, help="the recorded run's directory")
-    r.add_argument("--brief", required=True, type=Path)
-    r.add_argument("--run-id", required=True, help="the rerun's own run id")
-    r.add_argument("--run-dir", required=True, type=Path, help="the rerun's run directory")
-    r.add_argument("--target", required=True, type=Path, help="the target repository")
-    r.add_argument("--install", required=True, type=Path, help="the hooks' installation")
-    r.add_argument("--review-root", required=True, type=Path, help="where reviews are prepared")
-    r.set_defaults(func=_guarded(functools.partial(_rerun, registrations=registrations)))
+    r.add_argument(
+        "--compare-only",
+        type=Path,
+        metavar="RERUN",
+        help="the directory of a rerun made before: compare it and make none",
+    )
+    new = r.add_argument_group("a new rerun", "all needed to make one; refused with --compare-only")
+    new.add_argument("--brief", type=Path, help="the recorded run's brief")
+    new.add_argument("--run-id", help="the rerun's own run id")
+    new.add_argument("--run-dir", type=Path, help="the rerun's run directory")
+    new.add_argument("--target", type=Path, help="the target repository")
+    new.add_argument("--install", type=Path, help="the hooks' installation")
+    new.add_argument("--review-root", type=Path, help="where reviews are prepared")
+    r.set_defaults(func=_guarded(functools.partial(_rerun, parser=r, registrations=registrations)))
 
     v = subparsers.add_parser(
         "variance", help="ordering and merge-decision variance over repeated runs"
