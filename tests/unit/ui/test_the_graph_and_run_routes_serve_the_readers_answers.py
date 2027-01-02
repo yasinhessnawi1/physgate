@@ -10,6 +10,7 @@ the decisions to the sequence read from the raw log; the status to the loop's ow
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -359,6 +360,23 @@ def test_the_graph_is_served_without_the_release_s_check_where_the_configuration
 ) -> None:
     (stated / "drive-observe" / "run.json").write_text("{}")
     with serving(context_over(stated, ui_root=world["ui"])) as server:
+        served = _json(server, "drive-observe", "graph")
+    assert served["nodes"] and served["release_checks"] == []
+
+
+@pytest.mark.parametrize("how", ["a second name", "a link out of the roots"])
+def test_the_graph_is_served_without_the_release_s_check_where_its_configuration_is_refused(
+    world: dict[str, Path], stated: Path, tmp_path: Path, how: str
+) -> None:
+    config = stated / "drive-observe" / "run.json"
+    outside = tmp_path / "elsewhere.json"
+    if how == "a second name":
+        os.link(config, outside)
+    else:
+        config.rename(outside)
+        config.symlink_to(outside)
+    with serving(context_over(stated, ui_root=world["ui"])) as server:
+        assert _get(server, "drive-observe", "config")[0] == 403
         served = _json(server, "drive-observe", "graph")
     assert served["nodes"] and served["release_checks"] == []
 

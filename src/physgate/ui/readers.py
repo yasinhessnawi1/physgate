@@ -286,8 +286,8 @@ def _judged(
     if any(isinstance(event, PartsGateRan) for event in log):
         try:
             recorded = load_run_config(_file(context, run_dir, RUN_CONFIG))
-        except (RunConfigError, OSError):
-            # The page says itself that the configuration cannot be read.
+        except (RunConfigError, PathRefusedError, OSError):
+            # The page says itself that the configuration cannot be read, or is refused.
             pass
         else:
             listed = release_checks(log, recorded.sha256())
