@@ -31,7 +31,7 @@ from physgate.orchestrator.gate_events import (
     node_gates,
     release_checks,
 )
-from physgate.orchestrator.protocols import CheckRecord, PropagationDetails
+from physgate.orchestrator.protocols import CheckRecord, PropagationDetails, UncheckedDetails
 
 A, B, GIVEN = "electrical.battery", "electrical.driver", "iface.bus"
 MANIFEST = "e" * 64
@@ -63,6 +63,16 @@ WITH_A_RELEASE = UNIT / "manual/assembly_fixture/events.jsonl"
 
 def _warned(node: str) -> CheckRecord:
     return record("fail", node).model_copy(update={"outcome": "warn", "blocking": False})
+
+
+def _unchecked(node: str) -> CheckRecord:
+    return record("fail", node).model_copy(
+        update={
+            "outcome": "unchecked",
+            "blocking": False,
+            "details": UncheckedDetails(quantities=("current_draw",)),
+        }
+    )
 
 
 class Run(Log):
@@ -215,6 +225,46 @@ def test_a_finding_of_the_release_check_stays_where_a_later_call_leaves_doubt() 
     assert A not in run.of({**design, "electrical.relay": 4}), "the later record that names it"
 
 
+FUSE = "electrical.fuse"
+
+
+@pytest.mark.parametrize(
+    ("found", "later"),
+    [
+        (_warned(A), _unchecked(A)),
+        (record("fail", A), _unchecked(A)),
+        (record("fail", A), _warned(A)),
+    ],
+    ids=["warned then unchecked", "failed then unchecked", "failed then warned"],
+)
+def test_a_finding_of_the_release_check_gives_way_to_no_milder_record(
+    found: CheckRecord, later: CheckRecord
+) -> None:
+    """The page would read the later record instead, and the release's finding would be gone."""
+    merged = Run()
+    merged.stated(A, 1)
+    seq = merged.release(found)
+    merged.tried("s1", {FUSE: 2}, record("fail", None), later)
+    assert merged.of({A: 1, FUSE: 2}) == {A: _named(seq)}
+    refused = Run()
+    refused.stated(A, 1)
+    seq = refused.release(found)
+    refused.session("s1", 1)
+    refused.refused("s1", record("fail", A))
+    refused.session("s2", 1)
+    refused.refused("s2", later)
+    assert refused.of({A: 1}) == {A: _named(seq)}, "the page reads the last record, not the gravest"
+
+
+def test_a_finding_of_the_release_check_gives_way_to_a_graver_record() -> None:
+    run = Run()
+    run.stated(A, 1)
+    run.release(_warned(A))
+    run.session("s1", 1)
+    run.refused("s1", _unchecked(A), record("fail", A))
+    assert run.of({A: 1}) == {}, "the page reads the later failure"
+
+
 def test_a_given_part_is_shown_a_finding_of_the_release_check_and_never_a_clean_one() -> None:
     """The release judges the stated values alone, so its silence says nothing of a given one."""
     run = Run()
@@ -225,6 +275,56 @@ def test_a_given_part_is_shown_a_finding_of_the_release_check_and_never_a_clean_
     run.stated(A, 2)
     seq = run.release()
     assert run.of({GIVEN: 1, A: 2}) == {A: _together(seq)}
+
+
+def test_a_given_part_a_try_changed_is_not_shown_the_finding_on_its_old_values() -> None:
+    run = Run()
+    run.stated(A, 2)
+    seq = run.release(record("pass", None), _warned(GIVEN))
+    run.tried("s1", {GIVEN: 3}, record("fail", None), record("fail", GIVEN))
+    assert GIVEN not in run.of({GIVEN: 3, A: 2}), "in doubt, and no longer what was released"
+    assert run.of({GIVEN: 1, A: 2}) == {GIVEN: _named(seq), A: _together(seq)}, "before the try"
+
+
+def test_a_given_part_a_try_changed_is_not_shown_it_where_no_later_call_names_the_part() -> None:
+    """The release judged the values before the try, so its finding says nothing of the new ones."""
+    for later in ((record("fail", None),), (record("fail", None), _unchecked(GIVEN))):
+        run = Run()
+        run.stated(A, 2)
+        run.release(record("pass", None), _warned(GIVEN))
+        run.tried("s1", {GIVEN: 3}, *later)
+        assert GIVEN not in run.of({GIVEN: 3, A: 2})
+
+
+def test_a_call_on_a_later_design_takes_no_finding_from_an_earlier_one() -> None:
+    run = Run()
+    run.stated(A, 2)
+    seq = run.release(record("pass", None), _warned(GIVEN))
+    run.tried("s1", {FUSE: 3})
+    run.integration(_warned(GIVEN))
+    assert run.of({GIVEN: 1, A: 2})[GIVEN] == _named(seq), "the whole design held the fuse"
+    assert GIVEN not in run.of({GIVEN: 1, A: 2, FUSE: 3}), "the design that call judged"
+
+
+def test_a_given_part_named_by_the_whole_design_s_call_is_read_from_that() -> None:
+    run = Run()
+    run.stated(A, 2)
+    run.release(record("pass", None), _warned(GIVEN))
+    run.integration(_warned(GIVEN))
+    assert GIVEN not in run.of({GIVEN: 1, A: 2})
+
+
+def test_a_revision_another_part_or_two_parts_claim_is_judged_by_no_release() -> None:
+    run = Run()
+    run.stated(A, 1)
+    run.stated(B, 2)
+    run.release()
+    assert run.of({A: 2}) == {}, "the log says that revision is of another part"
+    run = Run()
+    run.stated(A, 1)
+    run.stated(B, 1)
+    run.release()
+    assert run.of({A: 1, B: 1}) == {}, "two lines claim the revision"
 
 
 def test_a_stated_part_a_warning_lists_beside_another_is_not_called_clean() -> None:

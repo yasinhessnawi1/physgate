@@ -489,13 +489,15 @@ class _Accepted:
 
     def release(self, head: int) -> _Release | None:
         """The last call at the parts' release that judged nothing above ``head``."""
-        above = [
-            write.seq
-            for revision, write in (*self.writes.items(), *self.stated.items())
-            if write is not None and revision > head
-        ]
-        fits = [call for call in self.releases if call.seq < min(above, default=call.seq + 1)]
+        fits = [call for call in self.releases if self._before_any_above(call.seq, head)]
         return fits[-1] if fits else None
+
+    def _before_any_above(self, seq: int, head: int) -> bool:
+        """Whether the line ``seq`` came before every write above ``head``."""
+        return all(
+            write is None or revision <= head or seq < write.seq
+            for revision, write in (*self.writes.items(), *self.stated.items())
+        )
 
     def release_call(self, node: str, revision: int, head: int) -> tuple[_Write, _Release] | None:
         """The write that stated ``node`` at ``revision`` and the release's call that judged it.
@@ -509,22 +511,39 @@ class _Accepted:
         return write, call
 
     def release_finding(self, node: str, revision: int, head: int) -> int | None:
-        """The release's call where it is the last to name ``node``, which no try wrote.
+        """The release's call where its finding on ``node``, which no try wrote, still stands.
 
         For a stated part that some doubt keeps from being given its call, and for a part of the
-        given design. What the release says of one of those is then its latest record, as any
-        other call's would be.
+        given design. A part given no call is read from the last record in the log that names it.
+        So the release gives way only to that record, and only where it is of the design up to
+        ``head`` and at least as grave. A milder one would hide what the release found.
         """
         call = self.release(head)
-        if call is None or all(r.node != node for r in call.result.checks):
+        grave = 0 if call is None else _gravest(call.result, node)
+        if call is None or grave == 0:
             return None
         if self.release_call(node, revision, head) is None and any(
-            w is None or w.node == node for w in (*self.writes.values(), *self.stated.values())
+            at <= head and (write is None or write.node == node)
+            for at, write in (*self.writes.items(), *self.stated.items())
         ):
             return None
         others: list[GateRan | IntegrationGateRan] = [*self.calls, *self.integrations]
-        named = any(r.node == node for c in others if c.seq > call.seq for r in c.result.checks)
-        return None if named else call.seq
+        last = max(
+            (c for c in others if c.seq > call.seq and _gravest(c.result, node) > 0),
+            key=lambda c: c.seq,
+            default=None,
+        )
+        if last is None or _gravest(last.result, node) < grave:
+            return call.seq
+        return None if self._of_the_design(last, head) else call.seq
+
+    def _of_the_design(self, call: GateRan | IntegrationGateRan, head: int) -> bool:
+        """Whether ``call`` judged no write above ``head``, and its own attempt made none."""
+        made = isinstance(call, GateRan) and any(
+            write is not None and write.by == (call.subtask_id, call.attempt) and revision > head
+            for revision, write in self.writes.items()
+        )
+        return not made and self._before_any_above(call.seq, head)
 
     def later_calls(self, write: _Write, head: int) -> list[GateRan | IntegrationGateRan] | None:
         """The accepted calls after ``write`` on the design up to ``head``, which holds the write.
@@ -609,8 +628,8 @@ def node_gates(
     has a failure or a warning that names no node; an attempt that was never merged has a graver
     finding on it than any that counts (:meth:`_Accepted.open_finding`); or no record names the
     node, and its call failed or checked nothing, or a finding that names another node lists it.
-    Even then a node no attempt wrote is given the release's call where that names it and no
-    later call does (:meth:`_Accepted.release_finding`).
+    Even then a node no attempt wrote is given the release's call where that names it, unless the
+    last call to name it is at least as grave (:meth:`_Accepted.release_finding`).
     """
     read = _Accepted.of(events)
     found: dict[str, NodeGate] = {}
@@ -647,6 +666,11 @@ def _gate_of(
     ):
         return NodeGate(seq=call.seq, named=False)
     return None
+
+
+def _gravest(result: GateResult, node: str) -> int:
+    """How grave the call's worst record that names ``node`` is; 0 where none names it."""
+    return max((_GRAVITY[r.outcome] for r in result.checks if r.node == node), default=0)
 
 
 def _finds_on_no_node(result: GateResult) -> bool:
