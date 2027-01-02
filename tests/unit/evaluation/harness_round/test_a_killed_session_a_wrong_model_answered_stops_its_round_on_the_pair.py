@@ -61,13 +61,22 @@ def _stops(walk: Walk, out: str = "raw") -> list[dict[str, Any]]:
     return [x for x in walk._ledger(out) if x["kind"] == "stopped"]
 
 
-def _is_the_pair_s(found: object) -> None:
+#: What the stop's line says of such a session.
+STOP = {
+    "kind": "stopped",
+    "index": 0,
+    "session": 1,
+    "because": "pair",
+    "fields": ["answered_by"],
+    "read": "stream",
+    "survey": "clean",
+}
+
+
+def _is_the_pair_s(found: object, under: str | None = None) -> None:
     assert isinstance(found, BaselineError), found
-    assert found.context == {
-        "entry": "0",
-        "refused_because": "pair_differs",
-        "session_started": "true",
-    }
+    said = {"entry": "0", "refused_because": "pair_differs", "session_started": "true"}
+    assert found.context == (said if under is None else {**said, "under": under})
     assert str(found) == (
         "the raw arm differs from the harness run in more than the harness: answered_by"
     )
@@ -79,7 +88,7 @@ def _left_in_the_store(walk: Walk) -> list[str]:
     return left + [p.name for p in root.iterdir() if p.name.endswith(WORKING)]
 
 
-def _ends_on_its_pair(walk: Walk) -> None:
+def _ends_on_its_pair(walk: Walk, said: dict[str, Any] = STOP) -> None:
     """However the round came here: stopped on the pair for good, and run once more by itself."""
     again = walk.step("start", plan=["clean"])
     assert isinstance(again, BaselineError), again
@@ -88,15 +97,7 @@ def _ends_on_its_pair(walk: Walk) -> None:
     assert "only once more as a new round of its one entry" in str(again)
     assert len(walk.sessions) == 1
     (stop,) = _stops(walk)
-    assert stop == {
-        "kind": "stopped",
-        "index": 0,
-        "session": 1,
-        "because": "pair",
-        "fields": ["answered_by"],
-        "read": "stream",
-        "survey": "clean",
-    }
+    assert stop == said
     (killed,) = [x for x in walk._ledger("raw") if x["kind"] == "killed"]
     assert (killed["held_out_seen"], killed["read"], killed["survey"]) == (False, "stream", "clean")
     assert killed["left"]["place"] is True
@@ -271,6 +272,115 @@ def test_a_session_an_earlier_start_said_killed_before_the_rule_is_not_asked_aga
     assert [x["kind"] for x in walk._ledger("raw")].count("killed") == 1
     assert isinstance(walk.step("start", plan=["clean"]), BaselineRecord)
     assert _stops(walk) == [] and len(walk.sessions) == 2
+
+
+# -- a start that fails before it settles the session ----------------------------------------------
+
+#: What the stop says where the next start failed before it came to settle the session.
+UNDER = {**STOP, "error": "RuntimeError"}
+
+
+@PLACES
+@pytest.mark.parametrize("kind", [KILLED, SIGNALLED])
+def test_a_start_that_fails_before_it_settles_the_session_still_asks_who_answered(
+    rig: Rig, kind: str, place: str
+) -> None:
+    walk = Walk(rig, place)
+    walk.step("start", plan=[kind])
+    found = walk.step("start", error="setup")
+    _is_the_pair_s(found, under="RuntimeError")
+    # The error's own words may name the task: kept beside a visible trial's refusal alone.
+    assert (found.__cause__ is not None) is (place == "visible")
+    assert _stops(walk) == [UNDER]
+    # It had no credential in hand to scrub the stream with: asked before it was removed.
+    assert not _stream(walk).exists()
+    _ends_on_its_pair(walk, UNDER)
+
+
+@pytest.mark.parametrize("after", [False, True], ids=["before", "after"])
+@pytest.mark.parametrize("line", ["stopped", "left_cleared", "killed"])
+def test_such_a_start_or_the_one_after_it_may_be_killed_too(
+    rig: Rig, line: str, after: bool
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[KILLED])
+    if line == "killed":
+        walk.step("start", error="setup")
+        assert walk.step("start", kill_kind=line, after=after) == "killed"
+    else:
+        assert walk.step("start", error="setup", kill_kind=line, after=after) == "killed"
+    if not _stops(walk):
+        _is_the_pair_s(walk.step("start", plan=["clean"]))
+        _ends_on_its_pair(walk)
+        return
+    _ends_on_its_pair(walk, UNDER)
+
+
+@pytest.mark.parametrize(
+    ("kind", "why"),
+    [
+        ("killed_after_other_model_canary", "held_out_seen"),
+        ("killed_after_other_model_planted", "withheld_halt"),
+        ("killed_after", "error"),
+    ],
+)
+def test_a_failing_start_names_an_exposure_first_and_the_error_where_no_wrong_model_answered(
+    rig: Rig, kind: str, why: str
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[kind])
+    found = walk.step("start", error="setup")
+    assert isinstance(found, BaselineError) and found.context["refused_because"] == why
+    assert [x["because"] for x in _stops(walk)] == [why]
+
+
+def test_a_failing_start_that_cannot_survey_names_the_error_and_no_pair(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[KILLED])
+
+    def not_taken(*_a: object, **_k: object) -> bool:
+        raise BaselineError("not taken", refused_because="left_survey_not_taken")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(runner, "_left_halted", not_taken)
+        found = walk.step("start", error="setup")
+    assert isinstance(found, BaselineError) and found.context["refused_because"] == "error"
+    (stop,) = _stops(walk)
+    assert (stop["because"], stop["survey"]) == ("error", "not_taken")
+
+
+def test_a_session_the_arm_raised_over_stands_under_its_error(rig: Rig) -> None:
+    walk = Walk(rig)
+    found = walk.step("start", plan=["error_after_other_model"])
+    assert isinstance(found, BaselineError) and found.context["refused_because"] == "error"
+    assert [x["because"] for x in _stops(walk)] == ["error"]
+
+
+@pytest.mark.parametrize("error", [None, "setup"])
+def test_one_the_arm_raised_over_in_an_earlier_start_stands_under_its_error_too(
+    rig: Rig, error: str | None
+) -> None:
+    walk = Walk(rig)
+    found = walk.step("start", plan=["error_after_closed_other_model"])
+    assert isinstance(found, BaselineError)
+    assert found.context["refused_because"] == "stream_unread"
+    _stream(walk).chmod(0o600)
+    walk.step("start", error=error)
+    assert [x["because"] for x in _stops(walk)] == ["error"]
+
+
+def test_messages_that_cannot_be_read_stop_the_entry_on_the_error(rig: Rig) -> None:
+    walk = Walk(rig)
+    walk.step("start", plan=[KILLED])
+    message = {"id": "m", "model": OTHER, "usage": 7}
+    _stream(walk).write_text(json.dumps({"type": "assistant", "message": message}) + "\n")
+    found = walk.step("start", plan=["clean"])
+    assert isinstance(found, BaselineError) and found.context["refused_because"] == "error"
+    (stop,) = _stops(walk)
+    assert (stop["because"], stop["error"]) == ("error", "TypeError")
+    assert len(walk.sessions) == 1
 
 
 # -- a kill at every step --------------------------------------------------------------------------

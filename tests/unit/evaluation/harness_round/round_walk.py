@@ -114,9 +114,12 @@ KILLS = (
     "signalled_after",
 )
 #: A session another model than the pinned one answered, killed or stopped before its record was
-#: written; with a canary, or a second name beneath a held-out root, besides. Played by rows of
-#: their own and drawn by no random walk, so each seed walks as it did.
+#: written, or that the arm raised over; with a canary, or a second name beneath a held-out
+#: root, besides. Played by rows of their own and drawn by no random walk, so each seed walks
+#: as it did.
 OTHER_MODEL = (
+    "error_after_other_model",
+    "error_after_closed_other_model",
     "killed_after_other_model",
     "signalled_after_other_model",
     "killed_after_other_model_canary",
@@ -321,6 +324,10 @@ class WalkArm(StandInArm):
         made.recorded = False
         (kept / "raw.json").unlink()
         (work / "session" / "process.json").write_text(json.dumps(FACTS))
+        if "other_model" in kind:
+            other = {"type": "assistant", "message": {"id": "o", "model": "claude-other-1"}}
+            with stream.open("a") as more:
+                more.write(json.dumps(other) + "\n")
         if "planted" in kind:
             # A second name beneath the role's withheld root: what a withheld-file survey finds.
             made.planted = True

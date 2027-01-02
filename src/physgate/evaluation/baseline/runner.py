@@ -2021,6 +2021,10 @@ def run_baseline(
                     raise refusal from None
                 if halt is not None:
                     raise halt from None
+                pair = _other_model_under_an_error(trial, held, exc, read=read, survey=survey)
+                if pair is not None:
+                    # As an error's own words: chained beside a visible trial's refusal alone.
+                    raise pair from (None if protected else exc)
                 started = _stopped_on_an_error(
                     ledger,
                     trial.index,
@@ -3308,6 +3312,61 @@ def _halted_under_an_error(
         }
     )
     return _halted_on_the_withheld_check(index, surveyed=left is True and not said), None
+
+
+def _other_model_under_an_error(
+    trial: Planned, held: _Round, exc: Exception, *, read: str | None, survey: str | None
+) -> BaselineError | None:
+    """The pair's refusal where a start failed over a killed session a wrong model answered.
+
+    A start can fail before it settles the session a kill left (no credential in hand, a setup
+    that raises). The error alone would name a stop a trial is run once more for, and the
+    session's streams are then removed, with nobody told who answered. So it is asked here as
+    where the session is settled (:func:`_killed`), and the pair is the stop that is named, with
+    the error's kind beside it. The next start that comes to the entry finishes it.
+
+    Asked only once the stream was read whole with no canary in it (``read``) and the survey was
+    taken and clean (``survey``), since the stop says both. A session the arm itself raised over,
+    in this start or an earlier one, is an error's and not one a kill left: it stands under its
+    error. So does one whose messages cannot be read: nothing says who answered it.
+    """
+    index, ledger = trial.index, held.ledger
+    session = ledger.sessions(index)
+    if read != READ_STREAM or survey != CLEAN:
+        return None
+    if held.arm_raised == (index, session):
+        return None
+    if _arm_error_noted(ledger, index, session) is not None:
+        return None
+    stream = held.place(index, session) / PLACE / "session" / "stdout.jsonl"
+    try:
+        differs = _a_wrong_model_answered(trial, held.role, stream)
+    except Exception:  # noqa: BLE001 - whatever kept them from being read, the error stands
+        return None
+    if not differs:
+        return None
+    _name_the_wrong_model(ledger, index, session, error=_kind_of(exc))
+    refusal = _pair_differs(index, ["answered_by"])
+    refusal.context["under"] = _kind_of(exc)
+    return refusal
+
+
+def _name_the_wrong_model(
+    ledger: Ledger, index: int, session: int, *, error: str | None = None
+) -> None:
+    """Name the pair's stop of a session a kill left, with what was read and surveyed of it."""
+    line: dict[str, Any] = {
+        "kind": "stopped",
+        "index": index,
+        "session": session,
+        "because": "pair",
+        "fields": ["answered_by"],
+        READ: READ_STREAM,
+        SURVEY_OWED: CLEAN,
+    }
+    if error is not None:
+        line["error"] = error
+    ledger.add(line)
 
 
 #: The ledger line that keeps the withheld-file survey taken for a session a kill left, at the
@@ -5029,7 +5088,8 @@ def _killed(
     is cut is no message, and each whole one before it counts; a session no model answered is
     run again. The stop's line says what was read and that the survey was clean, so the entry
     can be run once more as a new round of its own, and a start killed after that line is
-    finished by the next (:func:`_moved_for_its_once_more`). A stream that an earlier start
+    finished by the next (:func:`_moved_for_its_once_more`). A start that fails before it comes
+    here asks the same (:func:`_other_model_under_an_error`). A stream that an earlier start
     read and removed can no longer be asked, and the entry then goes on.
 
     **What it proves, on its own line.** The entry is run again only through the one door
@@ -5141,17 +5201,7 @@ def _killed(
             # Before the streams are removed and before the ``killed`` line, as the canary's
             # stop is: a kill after either must leave an entry that is stopped. What was read
             # and surveyed is on the stop's own line, since the ``killed`` line may never come.
-            ledger.add(
-                {
-                    "kind": "stopped",
-                    "index": index,
-                    "session": session,
-                    "because": "pair",
-                    "fields": ["answered_by"],
-                    READ: READ_STREAM,
-                    SURVEY_OWED: CLEAN,
-                }
-            )
+            _name_the_wrong_model(ledger, index, session)
         if started.get("credential") != fingerprint(setup.credential):
             for name in ("stdout.jsonl", "stderr.txt"):
                 with contextlib.suppress(FileNotFoundError):

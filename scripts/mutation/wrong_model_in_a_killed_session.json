@@ -174,8 +174,8 @@
   {
     "name": "the_stop_comes_after_the_streams_are_removed",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "        if differs:\n            # Before the streams are removed and before the ``killed`` line, as the canary's\n            # stop is: a kill after either must leave an entry that is stopped. What was read\n            # and surveyed is on the stop's own line, since the ``killed`` line may never come.\n            ledger.add(\n                {\n                    \"kind\": \"stopped\",\n                    \"index\": index,\n                    \"session\": session,\n                    \"because\": \"pair\",\n                    \"fields\": [\"answered_by\"],\n                    READ: READ_STREAM,\n                    SURVEY_OWED: CLEAN,\n                }\n            )\n        if started.get(\"credential\") != fingerprint(setup.credential):\n            for name in (\"stdout.jsonl\", \"stderr.txt\"):\n                with contextlib.suppress(FileNotFoundError):\n                    os.unlink(work / \"session\" / name)\n            left[\"streams_removed\"] = True\n",
-    "new": "        if started.get(\"credential\") != fingerprint(setup.credential):\n            for name in (\"stdout.jsonl\", \"stderr.txt\"):\n                with contextlib.suppress(FileNotFoundError):\n                    os.unlink(work / \"session\" / name)\n            left[\"streams_removed\"] = True\n        if differs:\n            # Before the streams are removed and before the ``killed`` line, as the canary's\n            # stop is: a kill after either must leave an entry that is stopped. What was read\n            # and surveyed is on the stop's own line, since the ``killed`` line may never come.\n            ledger.add(\n                {\n                    \"kind\": \"stopped\",\n                    \"index\": index,\n                    \"session\": session,\n                    \"because\": \"pair\",\n                    \"fields\": [\"answered_by\"],\n                    READ: READ_STREAM,\n                    SURVEY_OWED: CLEAN,\n                }\n            )\n",
+    "old": "        if differs:\n            # Before the streams are removed and before the ``killed`` line, as the canary's\n            # stop is: a kill after either must leave an entry that is stopped. What was read\n            # and surveyed is on the stop's own line, since the ``killed`` line may never come.\n            _name_the_wrong_model(ledger, index, session)\n        if started.get(\"credential\") != fingerprint(setup.credential):\n            for name in (\"stdout.jsonl\", \"stderr.txt\"):\n                with contextlib.suppress(FileNotFoundError):\n                    os.unlink(work / \"session\" / name)\n            left[\"streams_removed\"] = True\n",
+    "new": "        if started.get(\"credential\") != fingerprint(setup.credential):\n            for name in (\"stdout.jsonl\", \"stderr.txt\"):\n                with contextlib.suppress(FileNotFoundError):\n                    os.unlink(work / \"session\" / name)\n            left[\"streams_removed\"] = True\n        if differs:\n            # Before the streams are removed and before the ``killed`` line, as the canary's\n            # stop is: a kill after either must leave an entry that is stopped. What was read\n            # and surveyed is on the stop's own line, since the ``killed`` line may never come.\n            _name_the_wrong_model(ledger, index, session)\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
     ],
@@ -217,8 +217,8 @@
   {
     "name": "the_stop_does_not_say_the_stream_was_read",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                    \"fields\": [\"answered_by\"],\n                    READ: READ_STREAM,\n",
-    "new": "                    \"fields\": [\"answered_by\"],\n",
+    "old": "        \"fields\": [\"answered_by\"],\n        READ: READ_STREAM,\n",
+    "new": "        \"fields\": [\"answered_by\"],\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
     ],
@@ -260,8 +260,8 @@
   {
     "name": "the_stop_does_not_say_the_survey_was_clean",
     "file": "src/physgate/evaluation/baseline/runner.py",
-    "old": "                    \"fields\": [\"answered_by\"],\n                    READ: READ_STREAM,\n                    SURVEY_OWED: CLEAN,\n",
-    "new": "                    \"fields\": [\"answered_by\"],\n                    READ: READ_STREAM,\n",
+    "old": "        \"fields\": [\"answered_by\"],\n        READ: READ_STREAM,\n        SURVEY_OWED: CLEAN,\n",
+    "new": "        \"fields\": [\"answered_by\"],\n        READ: READ_STREAM,\n",
     "tests": [
       "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
     ],
@@ -599,6 +599,221 @@
     "args": [
       "-k",
       "person_took_out"
+    ]
+  },
+  {
+    "name": "a_failing_start_asks_for_no_model",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if read != READ_STREAM or survey != CLEAN:\n        return None\n    if held",
+    "new": "    if True:\n        return None\n    if held",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/round_walk.py",
+      "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+      "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+      "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
+      "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+      "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+      "tests/unit/evaluation/harness_round/walk_weakenings.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "args": [
+      "-k",
+      "start_that_fails_before"
+    ]
+  },
+  {
+    "name": "a_failing_start_names_the_pair_with_no_survey",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if read != READ_STREAM or survey != CLEAN:\n        return None\n    if held",
+    "new": "    if read != READ_STREAM:\n        return None\n    if held",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/round_walk.py",
+      "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+      "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+      "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
+      "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+      "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+      "tests/unit/evaluation/harness_round/walk_weakenings.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "args": [
+      "-k",
+      "cannot_survey"
+    ]
+  },
+  {
+    "name": "a_failing_start_names_the_pair_for_any_model",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if not differs:\n        return None\n    _name_the_wrong_model(",
+    "new": "    _name_the_wrong_model(",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/round_walk.py",
+      "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+      "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+      "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
+      "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+      "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+      "tests/unit/evaluation/harness_round/walk_weakenings.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "args": [
+      "-k",
+      "names_an_exposure_first"
+    ]
+  },
+  {
+    "name": "the_pair_is_named_over_an_error_of_the_arm_s",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if held.arm_raised == (index, session):\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/round_walk.py",
+      "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+      "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+      "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
+      "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+      "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+      "tests/unit/evaluation/harness_round/walk_weakenings.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "args": [
+      "-k",
+      "arm_raised_over"
+    ]
+  },
+  {
+    "name": "the_pair_is_named_over_an_earlier_error_of_the_arm_s",
+    "file": "src/physgate/evaluation/baseline/runner.py",
+    "old": "    if _arm_error_noted(ledger, index, session) is not None:\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests/unit/evaluation/harness_round/test_a_killed_session_a_wrong_model_answered_stops_its_round_on_the_pair.py"
+    ],
+    "data": [
+      "tests/unit/evaluation/baseline/baseline_fixtures.py",
+      "tests/unit/evaluation/baseline/test_a_raw_round_under_the_real_hooks_trips_the_withheld_check_only_where_a_session_made_its_cause.py",
+      "tests/unit/evaluation/harness_round/round_rig.py",
+      "tests/unit/evaluation/harness_round/round_walk.py",
+      "tests/unit/evaluation/harness_round/test_a_canary_in_any_raw_session_s_stream_stops_the_round_and_the_round_itself_marks_the_version.py",
+      "tests/unit/evaluation/harness_round/test_a_file_in_a_raw_trial_s_place_with_a_name_outside_it_is_never_removed_and_stops_the_round.py",
+      "tests/unit/evaluation/harness_round/test_a_held_out_raw_trial_leaves_the_register_readable_for_the_next_place.py",
+      "tests/unit/evaluation/harness_round/test_a_protected_raw_trial_leaves_the_withheld_check_clean_for_every_later_session.py",
+      "tests/unit/evaluation/harness_round/test_a_raw_trial_whose_session_halted_on_the_withheld_file_check_stops_the_round_and_is_never_run_once_more.py",
+      "tests/unit/evaluation/harness_round/test_a_second_session_is_given_only_on_proof_that_the_first_showed_nothing.py",
+      "tests/unit/evaluation/harness_round/test_a_session_that_halted_on_the_withheld_file_check_is_never_given_a_second_session_whatever_else_went_wrong.py",
+      "tests/unit/evaluation/harness_round/test_an_error_never_hides_what_a_session_showed_and_what_could_not_be_surveyed_is_no_finding.py",
+      "tests/unit/evaluation/harness_round/test_no_raw_trial_is_given_a_second_session_once_its_score_is_written.py",
+      "tests/unit/evaluation/harness_round/test_the_two_arms_wait_for_the_usage_limit_alike_and_count_a_pair_once.py",
+      "tests/unit/evaluation/harness_round/test_the_words_over_a_baseline_round_s_record_of_work_lead_out_of_every_stop.py",
+      "tests/unit/evaluation/harness_round/walk_weakenings.py",
+      "tests/unit/evaluation/observe_rig.py",
+      "tests/unit/evaluation/per_role/harness_rig.py",
+      "tests/unit/evaluation/per_role/task_fixtures.py",
+      "tests/unit/hooks/test_a_file_tool_writes_only_in_the_session_s_worktree.py",
+      "tests/unit/orchestrator/loop_fakes.py",
+      "tests/unit/orchestrator/orch_helpers.py",
+      "tests/unit/orchestrator/recorded/plan_call_at_the_output_cap_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/plan_call_whose_prompt_outgrew_the_window_2.1.301.stdout.jsonl",
+      "tests/unit/orchestrator/recorded/run_recorded_before_the_binding.json"
+    ],
+    "paths": [
+      "knowledge"
+    ],
+    "args": [
+      "-k",
+      "raised_over_in_an_earlier"
     ]
   },
   {
