@@ -44,7 +44,7 @@ from test_a_run_that_admits_assumptions_states_and_judges_them import (
 
 import physgate.orchestrator.replan as replan
 from physgate.evaluation.observe.calls import run_calls, stream_seals
-from physgate.evaluation.observe.rerun import _restarted
+from physgate.evaluation.observe.rerun import restarted
 from physgate.orchestrator.accounting import TokenAccount
 from physgate.orchestrator.credentials import LOGIN_FILE
 from physgate.orchestrator.decompose import SPEC_MAX_CHARS
@@ -322,9 +322,9 @@ def test_a_planted_link_named_as_a_replan_directory_is_never_followed(tmp_path: 
 def test_a_run_with_a_replan_and_no_restart_is_not_rerun(tmp_path: Path) -> None:
     rig = _rejected(tmp_path / "run")
     log = rig.run_dir / "events.jsonl"
-    assert not _restarted(log)
+    assert not restarted(log)
     _made(rig, _store(rig), Endpoint())
-    assert _restarted(log)
+    assert restarted(log)
 
 
 # -- an assumption the module's last attempt stated ----------------------------------------------

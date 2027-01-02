@@ -19,8 +19,9 @@ configuration the run did not start under.
 | `calls.py` | `read_call(stream, session_id)` → `RecordedCall`, `run_calls(run_dir, attributions, review_roots, seals=stream_seals(events))`: each call's cache writes by time to live and the binary's own figure, from its result event, a stream held to the seal its session's end recorded (one that is not is not read, and its call is named in `seal_broken`). A review resumed to repair its verdict is read over every stream its resumes wrote. A plan call is read from the one stream that says it is its session's, wherever its round, its second call or its re-plan ran. `unnamed_plan_calls(run_dir, events, attributions)`: the plan calls, the first among them, that were started and are on no line of the log |
 | `cost.py` | `load_price_sheet(date)`, `price_run(run_dir, sheet, review_roots=…)` → `CostLine`, `append_cost_line(trend, line)`, `append_ratio_line(trend, line)`, `read_trend_lines(trend)`, `read_trend(trend)`; and the two rules for a run that is over, `require_over(run_dir)` for the trend and `require_ended(run_dir)` for a comparison. See *Cost* below |
 | `ratio.py` | `Ratio`, `ReviewCost`, `RatioLine`: the ratio and its trend line |
-| `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, and `level_of`. See *Reproduction* below |
+| `sequence.py` | What a rerun compares: the normalisation, the exact records, the decision sequence, `first_divergence`, `level_of`, and `parted_before_stop` for a rerun that stopped. See *Reproduction* below |
 | `rerun.py` | `rerun(recorded, …)` makes the run again through `physgate decompose` and `physgate run`, and `compare_runs(a, b)` → `Comparison` |
+| `on_disk.py` | `compare_on_disk(recorded, rerun)` → `Comparison`: the same for a rerun made before, with the inputs of the two held to each other from their records. It makes nothing and writes nothing |
 | `variance.py` | Ordering and merge-decision variance (definitions in the module docstring): `measure_variance(run_dirs)` over recorded runs, and `repeat_run(recorded, n=…)` to make the repeats as reruns |
 | `compare.py` | `compare(baseline, candidate)` → `SideBySide`, refused across drifted pins: a model string, the effort level, the output-token limit, the binary version, the endpoint |
 | `cli.py` | The commands below |
@@ -33,7 +34,8 @@ configuration the run did not start under.
 physgate manifest --run-dir R
 physgate trace    --run-dir R
 physgate cost     --run-dir R --prices 2026-10-16 [--review-root RR …] [--append TREND]
-physgate rerun    R --brief B --run-id NEW --run-dir NEWDIR --target T --install I
+physgate rerun    R --brief B --run-id NEW --run-dir NEWDIR --target T --install I --review-root RR
+physgate rerun    R --compare-only RERUN
 physgate variance --runs R1 R2 …
 physgate variance --repeat R -n N --brief B --target T --install I --runs-dir D
 physgate compare  BASELINE CANDIDATE
@@ -41,8 +43,9 @@ physgate compare  BASELINE CANDIDATE
 
 Output is JSON on standard output. A refusal, or a record that does not hold,
 prints `{"error": …, <context>}` on standard error and exits 2. `rerun` prints
-the comparison with `reproduced`, the `rule` that judged it and the `first`
-divergence that decided, and exits 1 when the rerun did not reproduce the run.
+the comparison with `reproduced`, the `rule` that judged it, the `first`
+divergence that decided, `rerun_ended`, and `notes` in plain words. Its exit codes are
+0 for reproduced, 1 for not reproduced and 2 for no verdict.
 `cost` exits 1 when a call's price disagrees with the binary's own figure for it,
 or when the line is a lower bound (`lower_bound`: a call's cache lifetime was not
 read, or its result was not reached, as a review's is when no `--review-root` names
@@ -103,12 +106,13 @@ set by what is controllable, at two levels, chosen from the recorded endpoint.
 
 A divergence names its record, its position, the event line it stands for, the
 first differing field, and the subtask, attempt and stage. A comparison says
-which rule judged it (`exact`, `exact_to_resume` or `decisions`).
+which rule judged it (`exact`, `exact_to_resume`, `decisions`, or `decisions_to_stop` for a
+rerun that has not ended).
 
 **What is compared is changed by a dated decision**, kept in `sequence.py`. The
 clock times and the seal of a reviewed plan's lines, and the two verdicts given
-before any attempt, date from 31.12.2026. A comparison reported before then is not
-made again. The variance of repeated runs is not made from the decision sequence, and
+before any attempt, date from 31.12.2026. So does the verdict on a rerun that
+stopped after it had decided otherwise. A comparison reported before then is not made again. The variance of repeated runs is not made from the decision sequence, and
 did not change.
 
 **A run that has not ended is compared with no other** (`cost.require_ended`). One
@@ -116,14 +120,59 @@ that paused on the account's usage limit, waits for a person, halted where a
 resume or a person may still take it on, or was stopped midway is refused by name,
 with exit 2, and the refusal says what to do. The variance over repeats holds its
 runs to the same rule. `physgate rerun` asks it of the recorded run before it
-makes anything, and of the rerun before it compares. A paused rerun can be taken to
-its end with `physgate resume`, and `physgate variance --runs` then reads it beside the
-recorded run; for the rerun's own verdict, make the rerun again under a new run id. That
-holds for the usage limit alone. A rerun that stopped where a person is needed is kept
-and is not replaced by another try: where the recorded run did not stop there, that is
-where the two part. It is refused with no verdict, and is not reported as not reproduced.
+makes anything, and of the rerun before it compares. A rerun that stopped can be taken to
+its end with `physgate resume`, and `physgate rerun R --compare-only RERUN` then gives its
+verdict. A rerun that stopped where a person is needed is kept and is not replaced by
+another try, since the stop can itself be where the two part.
 
-A rerun is refused, before anything runs, when any of these differs from what the
+**One exception: a rerun that stopped after it had decided otherwise is not reproduced**
+(rule `decisions_to_stop`, exit 1). It holds for a rerun that wrote that it stopped: it
+paused, halted, or waits for a person. It is judged at either level on the decision steps
+that both runs hold, and the answer names the first that differs and says that the rerun
+has not ended.
+
+- Only whole steps count. Left out are the steps of an attempt still open, those a resume
+  took again, and the stops themselves: a pause, a failed session, an incident, a halt.
+- The steps are compared in their order, as in every other comparison. The loop takes one
+  attempt at a time, so the order is itself decided by the plan and the steps before.
+- From the first decision a person gave in either run on, what the loop does next depends on
+  when it was given. From there each module's attempts are compared with the same module's
+  alone, and no order among modules is a difference.
+- From there on a contract's test, its rulings and the integration gate are compared only where
+  both runs had merged the same attempts in the same order, since the result depends on them.
+  **Not compared from there on** are the steps that follow from what the person answered and
+  when: a module sent to a person, reopened, returned, held, released or completed, a follow-up
+  ended, and a sign-off or a contract's item raised.
+- What a person answered is given to a run and is no step. Where both runs' people answered one
+  item otherwise, `answered_otherwise` and a note name it, here and for two ended runs. It
+  decides nothing.
+- Where nothing differs there is no verdict, and exit 2. So it is for a rerun killed or
+  still going, for a plan the usage limit stopped, and where the recorded run has not ended.
+- The variance over repeats keeps refusing every run that has not ended.
+
+**A rerun already on disk** is compared with `--compare-only`. It is an option of `rerun`
+because it gives the same verdict in the same form with the same exit codes, and its value is
+the one thing it needs besides the recorded run. What a new rerun is made from (`--brief`,
+`--run-id` and the rest) is refused beside it, since nothing is made.
+
+- The two records are held to each other on what a new rerun is held to: the brief, the
+  harness checkout, the target's head, the endpoint, the binary's version, the seed and the
+  other parameters, and the tool environment, the role interpreter and the account's name.
+- What a record does not hold is named in `not_recorded` and in the notes, also where a rerun
+  only measures it again (the git program, the OS layer, whether a network limit is enforced, the
+  binary's own bytes). Where both records hold one of those and differ, it is named in
+  `measured_otherwise`: a rerun is not held to it.
+- A run compared with itself or with a copy of itself is refused, a copy whose run id was
+  changed among them (it holds the same sessions, or began at the same instant). So is a run
+  in which a person restarted a module, on either side.
+- A rerun that was resumed is judged by the rule above for its level. Both count the pause
+  that was resumed as a difference, since it is a step only one run holds.
+  `same_beside_stops` says whether the two took the same decision steps but for that, and at the
+  exact level whether every record but the event log is the same too. It decides nothing.
+- A last log line with no newline is a write a kill cut short, and is left out. Any other record
+  that cannot be read is refused with exit 2, and never read as a difference.
+
+A new rerun is refused, before anything runs, when any of these differs from what the
 run recorded: the brief, the harness checkout, the target's head, the endpoint,
 or the binary's version. It is also refused when it would reuse the recorded
 run id.
@@ -183,7 +232,7 @@ the files.
 | a price sheet | `PriceSheet` in `DatedSheet` | `cost.load_price_sheet` |
 | a cost line and the trend | `CostLine`, `RatioLine` | `cost.price_run`, `cost.read_trend_lines` |
 | the paired-versus-generalist ratio | `Ratio` in `RatioLine` | `generalist.ratio_line_from` |
-| a rerun's comparison | `Comparison` | `rerun.compare_runs` |
+| a rerun's comparison | `Comparison` | `rerun.compare_runs`, `on_disk.compare_on_disk` |
 | variance over runs | `VarianceReport` | `variance.measure_variance` |
 | two runs side by side | `SideBySide` | `compare.compare` |
 

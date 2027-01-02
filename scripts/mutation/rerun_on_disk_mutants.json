@@ -1,0 +1,471 @@
+[
+ {
+  "name": "a_halt_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "STOPS: frozenset[str] = frozenset({\"infrastructure\", \"incident\", \"halted\"})",
+  "new": "STOPS: frozenset[str] = frozenset({\"infrastructure\", \"incident\"})",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_failed_session_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "STOPS: frozenset[str] = frozenset({\"infrastructure\", \"incident\", \"halted\"})",
+  "new": "STOPS: frozenset[str] = frozenset({\"incident\", \"halted\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "an_open_attempt_is_judged",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if not ended:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "every_attempt_reads_as_open",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "        \"merged\",\n        \"attempt_rejected\",\n        \"escalation_decided\",\n        \"escalated\",\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "what_a_resume_took_again_counts_twice",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "elif kind == \"resumed\" and line.get(\"point\") != \"diff\":",
+  "new": "elif False:",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_resume_at_the_diff_drops_what_was_decided",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "elif kind == \"resumed\" and line.get(\"point\") != \"diff\":",
+  "new": "elif kind == \"resumed\":",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "no_decision_of_a_person_is_seen",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "first = next((e[\"seq\"] for e in log if e.get(\"kind\") == \"decision_taken\"), None)",
+  "new": "first = next((e[\"seq\"] for e in log if e.get(\"kind\") == \"none\"), None)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_decision_in_the_recorded_run_is_not_seen",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "(mine_asked is not None and a[\"seq\"] > mine_asked)",
+  "new": "(False)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_decision_in_the_rerun_is_not_seen",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "theirs_asked is not None and b[\"seq\"] > theirs_asked",
+  "new": "False",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "nothing_is_judged_after_a_decision",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if not parted:\n",
+  "new": "    if True:\n",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_lost_raise_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if \"sign_off_raised_again\" in raises:",
+  "new": "if False:",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "no_raise_is_ever_compared",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if \"sign_off_raised_again\" in raises:",
+  "new": "if True:",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "every_two_runs_are_the_same_beside_their_stops",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    return mine == theirs\n",
+  "new": "    return True\n",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_rerun_killed_midway_is_judged",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "frozenset({\"usage_limit\", \"person\", \"fault\"})",
+  "new": "frozenset({\"usage_limit\", \"person\", \"fault\", \"midway\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "a_stopped_rerun_is_not_said_to_be_one",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "            return \"decisions_to_stop\"\n",
+  "new": "            return \"decisions\"\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "the_recorded_run_need_not_have_ended",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    require_ended(recorded)\n    try:\n        require_ended(rerun)\n",
+  "new": "    try:\n        require_ended(rerun)\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "a_repeat_that_stopped_is_taken",
+  "file": "src/physgate/evaluation/observe/variance.py",
+  "old": "        if not made.rerun_ended:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "a_run_is_compared_with_itself",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "    if recorded == rerun:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "one_run_id_is_taken_for_two",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "    if mine.run_id == theirs.run_id:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_copy_is_taken_for_a_rerun",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "    if shared or (events and others and events[0].ts == others[0].ts):\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_copy_with_no_session_is_taken_for_a_rerun",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "    if shared or (events and others and events[0].ts == others[0].ts):\n",
+  "new": "    if shared:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_restart_in_the_recorded_run_is_taken",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "((recorded, mine), (rerun, theirs))",
+  "new": "((rerun, theirs),)",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_restart_in_the_rerun_is_taken",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "((recorded, mine), (rerun, theirs))",
+  "new": "((recorded, mine),)",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "an_input_only_one_record_holds_is_taken_for_equal",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "        if mine != theirs:\n",
+  "new": "        if None not in (mine, theirs) and mine != theirs:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "no_input_is_held",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "        if mine != theirs:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "no_parameter_is_held",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "    if changed:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "the_account_s_name_is_not_held",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "recorded.account.name != rerun.account.name",
+  "new": "False",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "what_one_record_lacks_is_not_said",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "any(c.account is None for c in sides)",
+  "new": "all(c.account is None for c in sides)",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "what_no_record_holds_is_not_said",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "any(c.role_python is None for c in sides)",
+  "new": "False",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "what_is_measured_again_is_not_said",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "b := getattr(theirs, field)) and a != b",
+  "new": "b := getattr(theirs, field)) and False",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_rerun_that_parts_exits_0",
+  "file": "src/physgate/evaluation/observe/cli.py",
+  "old": "    return 0 if result.reproduced else 1\n",
+  "new": "    return 0\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py",
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "what_makes_a_new_rerun_is_ignored_beside_it",
+  "file": "src/physgate/evaluation/observe/cli.py",
+  "old": "        if beside:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "other_records_are_not_asked_beside_a_stop",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    if same and level == \"exact\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "the_event_log_is_asked_beside_a_stop",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "for name, found in exact.items() if name != \"events\")",
+  "new": "for name, found in exact.items())",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "an_item_s_id_is_replaced_beside_a_stop",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "kept.append([_bare(steps[i]) for i, _ in settled_steps(side, ended=True)])",
+  "new": "kept.append([_bare(s) for _, s in settled_steps(side, ended=True)])",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "the_note_covers_more_than_the_decision_steps",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "if self.level == \"decisions\"\n                else \"the ledger",
+  "new": "if False\n                else \"the ledger",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_line_a_kill_cut_short_is_read",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "\"events.jsonl\", torn_tail=True)",
+  "new": "\"events.jsonl\")",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_that_stopped_after_it_went_another_way_is_not_reproduced.py"
+  ]
+ },
+ {
+  "name": "the_last_whole_line_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "data[: data.rfind(b\"\\n\") + 1]",
+  "new": "data[: data.rfind(b\"\\n\", 0, -1) + 1]",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_line_that_is_no_json_is_an_error_of_python_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "            except ValueError as exc:\n",
+  "new": "            except KeyError as exc:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_record_that_is_no_text_is_an_error_of_python_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    except UnicodeDecodeError as exc:\n",
+  "new": "    except KeyError as exc:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "no_result_on_the_design_is_compared_after_a_decision",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "        if key in others:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_result_on_other_merges_is_compared",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "found[(*of, merged)] = (i, step)",
+  "new": "found[of] = (i, step)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_contract_is_compared_with_another_pair_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "of: tuple[Any, ...] = (kind, pair)",
+  "new": "of: tuple[Any, ...] = (kind,)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_ruling_is_not_compared",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "elif kind == \"contract_ruled\":\n            rulings",
+  "new": "elif kind == \"none\":\n            rulings",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_skipped_integration_gate_is_not_compared",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"integration_gate\", \"integration_skipped\"})",
+  "new": "frozenset({\"integration_gate\"})",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "what_was_compared_in_order_is_compared_again",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "        if place >= start:\n",
+  "new": "        if True:\n",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "a_measure_one_record_lacks_is_said_to_differ",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "if None not in (a := getattr(mine, field), b := getattr(theirs, field)) and a != b",
+  "new": "if getattr(mine, field) != getattr(theirs, field)",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "a_measure_only_one_record_lacks_is_not_named",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "any(getattr(c, field) is None for c in asked)",
+  "new": "all(getattr(c, field) is None for c in asked)",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "an_open_network_is_named_as_not_recorded",
+  "file": "src/physgate/evaluation/observe/on_disk.py",
+  "old": "field != \"network_enforced\" or c.network == \"none\"",
+  "new": "True",
+  "tests": [
+   "tests/unit/evaluation/test_a_rerun_already_on_disk_is_compared_and_no_run_is_made.py"
+  ]
+ },
+ {
+  "name": "an_answer_s_verb_is_not_read",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "(e.get(\"verb\"), e.get(\"position\"))",
+  "new": "(e.get(\"position\"),)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "an_answer_s_position_is_not_read",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "(e.get(\"verb\"), e.get(\"position\"))",
+  "new": "(e.get(\"verb\"),)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ },
+ {
+  "name": "an_item_only_one_was_asked_is_named",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if item in theirs and mine[item] != theirs[item]",
+  "new": "if mine[item] != theirs.get(item)",
+  "tests": [
+   "tests/unit/evaluation/test_what_a_rerun_has_yet_to_be_told_is_no_difference.py"
+  ]
+ }
+]

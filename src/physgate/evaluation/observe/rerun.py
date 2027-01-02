@@ -23,6 +23,16 @@ divergence. Anything that parts earlier fails.
 **A run that has not ended is compared with no other** (``cost.require_ended``): one
 that paused on the account's usage limit, waits for a person or was stopped midway
 lacks steps it has yet to take, and each would read as a difference.
+
+**But a rerun that stopped after it had decided otherwise did not reproduce the run**, and
+nothing it does later changes that. Where it stopped for a person, or halted, it is judged by a
+rule of its own, ``decisions_to_stop``: on the decision steps that both runs hold whole, at
+either level (``sequence.parted_before_stop``). A step that differs there is a difference, with
+the rerun's stop said beside it. Where none does there is no verdict. The exact records are not
+compared, since the lines the rerun has yet to write would part them all. The recorded run must
+have ended, always.
+
+A rerun that is already on disk is compared by ``on_disk.compare_on_disk``.
 """
 
 from __future__ import annotations
@@ -36,11 +46,11 @@ import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from physgate.evaluation.observe.cost import PLAN_MADE_AGAIN, require_ended
+from physgate.evaluation.observe.cost import PLAN_MADE_AGAIN, StoppedOn, require_ended
 from physgate.evaluation.observe.exceptions import NotEndedError, RerunError
 from physgate.evaluation.observe.manifest import read_manifest
 from physgate.evaluation.observe.sequence import (
@@ -48,10 +58,14 @@ from physgate.evaluation.observe.sequence import (
     Divergence,
     Level,
     RunView,
+    answered_otherwise,
     decisions,
     event_position,
     first_divergence,
     level_of,
+    log_lines,
+    parted_before_stop,
+    same_beside_stops,
 )
 from physgate.orchestrator.cli import Registrations, _harness_root
 from physgate.orchestrator.dispatch import probe_interpreter
@@ -90,29 +104,38 @@ MEASURED = frozenset(
 UNRECORDED_ACCOUNT = "not-recorded"
 
 
-#: What the refusal of a rerun that stopped short adds: the command compares only what it made.
-ONLY_ITS_OWN = "This command compares only a rerun it has just made"
+#: How a rerun gets its verdict once it has ended, said where it has none yet.
+ONCE_ENDED = (
+    "Once it has ended, `physgate rerun <recorded> --compare-only <rerun>` compares it with the "
+    "recorded run, with no model call"
+)
 #: Said of a run that stopped for a person. Where the run it was made from did not, the stop is
 #: itself where the two part, and trying again until one passes would hide it.
 KEPT = (
     "It is kept and is not replaced by another try: it stopped where a person is needed, which "
     "can itself be where it parts from the recorded run"
 )
+#: Said of a rerun that wrote that it stopped: it was compared as far as it came.
+NOTHING_DIFFERS = "No decision step that both runs hold differs, so there is no verdict"
 #: By what the rerun stopped on. Another try is offered only where the account's usage limit
 #: stopped it, which says nothing of what the rerun decided.
 RERUN_ADVICE: Mapping[str, str] = {
-    "usage_limit": (f"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id"),
-    "plan_usage_limit": (
-        f"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id"
+    "usage_limit": (
+        f"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the pause as a difference. For a verdict "
+        "with no pause in it, make the rerun again under a new run id"
     ),
-    "person": f"{KEPT}. {ONLY_ITS_OWN}, and gives no verdict on this one",
-    "fault": f"{ONLY_ITS_OWN}, and gives no verdict on this one",
-    "midway": f"{ONLY_ITS_OWN}, and gives no verdict on this one",
+    "plan_usage_limit": "For its verdict, make the rerun again under a new run id",
+    "person": f"{NOTHING_DIFFERS}. {KEPT}. {ONCE_ENDED}",
+    "fault": f"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the halt as a difference",
+    "midway": ONCE_ENDED,
 }
-
+#: What a rerun can have stopped on and still be judged on what it did: it wrote that it stopped.
+#: One stopped midway may still be going, and a plan the limit stopped is made again.
+JUDGED_STOPS: frozenset[StoppedOn] = frozenset({"usage_limit", "person", "fault"})
 #: How a comparison is judged: exactly; exactly up to where a second process took
-#: the run over; or on its decisions alone.
-Rule = Literal["exact", "exact_to_resume", "decisions"]
+#: the run over; on its decisions alone; or, for a rerun that stopped and has not ended, on the
+#: decisions both runs hold.
+Rule = Literal["exact", "exact_to_resume", "decisions", "decisions_to_stop"]
 
 
 class _Frozen(BaseModel):
@@ -127,7 +150,8 @@ class Comparison(_Frozen):
     recorded_run_id: str
     rerun_run_id: str
     level: Level
-    #: Per record of the exact level, its first divergence, or ``None``.
+    #: Per record of the exact level, its first divergence, or ``None``. Empty for a rerun that
+    #: has not ended: the lines it has yet to write are no difference.
     exact: dict[str, Divergence | None]
     #: The first divergence in the decision sequence, or ``None``.
     decisions: Divergence | None
@@ -135,10 +159,69 @@ class Comparison(_Frozen):
     #: The position of the first ``resumed`` line in either run's log; ``None`` when
     #: neither run was taken over by a second process.
     resumed_at: Annotated[int, Field(ge=0)] | None
+    #: What a rerun that has not ended stopped on; ``None`` for one that has ended.
+    stopped_on: StoppedOn | None = None
+    #: Whether two ended runs took the same decision steps with their stops, and what a resume
+    #: took again, left out, and at the exact level whether every record but the event log is the
+    #: same too; ``None`` where neither stopped, or the rerun has not ended. It is said beside the
+    #: verdict and decides nothing.
+    same_beside_stops: bool | None = None
+    #: The queue items a person answered in both runs and not alike, the run's own id left out of
+    #: theirs. It is said beside the verdict and decides nothing.
+    answered_otherwise: tuple[str, ...] = ()
+    #: What neither record, or only one, holds, so that it could not be held equal. Found only
+    #: for a rerun read from disk.
+    not_recorded: tuple[str, ...] = ()
+    #: What the two records hold otherwise that no rerun is held to. As above.
+    measured_otherwise: tuple[str, ...] = ()
+
+    @property
+    def rerun_ended(self) -> bool:
+        """Whether the rerun has ended."""
+        return self.stopped_on is None
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        """What a reader of the verdict has to know beside it, in plain words."""
+        said = []
+        if self.stopped_on is not None:
+            said.append(
+                "the rerun has not ended: it was judged on the decision steps that both runs hold "
+                "whole, and it had decided otherwise before it stopped"
+            )
+        if self.same_beside_stops and not self.reproduced:
+            covers = (
+                "this is said of the decision steps alone"
+                if self.level == "decisions"
+                else "the ledger, the queue, the journal and the git trees are the same too, and "
+                "the event logs are not compared past the first line that differs"
+            )
+            said.append(
+                "the two runs took the same decision steps but for where one of them paused or "
+                f"halted, which the rule that judged them counts as a difference; {covers}"
+            )
+        if self.answered_otherwise:
+            said.append(
+                f"a person answered {', '.join(self.answered_otherwise)} otherwise in the two "
+                "runs: what differs after that can follow from the answer"
+            )
+        if self.not_recorded:
+            said.append(
+                f"the records do not hold {', '.join(self.not_recorded)}: whether the two runs "
+                "had the same could not be checked"
+            )
+        if self.measured_otherwise:
+            said.append(
+                f"the two records differ in {', '.join(self.measured_otherwise)}, which a rerun "
+                "measures again and is not held to"
+            )
+        return tuple(said)
 
     @property
     def rule(self) -> Rule:
-        """Which rule the verdict is given by: exact, exact up to a resume, or decisions."""
+        """Which rule the verdict is given by."""
+        if self.stopped_on is not None:
+            return "decisions_to_stop"
         if self.level == "decisions":
             return "decisions"
         return "exact" if self.resumed_at is None else "exact_to_resume"
@@ -153,7 +236,7 @@ class Comparison(_Frozen):
         in the log fails, and so does one after it that the log's first divergence
         hides from nothing else: the other records still have to match.
         """
-        if self.rule == "decisions":
+        if self.rule in ("decisions", "decisions_to_stop"):
             return self.decisions is None
         if self.decisions is not None:
             return False
@@ -167,7 +250,7 @@ class Comparison(_Frozen):
     @property
     def first(self) -> Divergence | None:
         """The divergence that decides the verdict, if there is one."""
-        if self.level == "exact":
+        if self.level == "exact" and self.stopped_on is None:
             found = next((self.exact[r] for r in RECORDS if self.exact[r] is not None), None)
             return found or self.decisions
         return self.decisions
@@ -177,11 +260,15 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
     """Compare a rerun's records with the recorded run's.
 
     Raises:
-        NotEndedError: either run has not ended.
+        NotEndedError: the recorded run has not ended; or the rerun has not, and it did not
+            stop for a person or halt, or no step that both hold differs.
         ManifestError: either directory does not hold a complete run.
     """
-    for run_dir in (recorded, rerun):
-        require_ended(run_dir)
+    require_ended(recorded)
+    try:
+        require_ended(rerun)
+    except NotEndedError as exc:
+        return _compare_stopped(recorded, rerun, exc)
     mine, theirs = read_manifest(recorded), read_manifest(rerun)
     a, b = RunView(recorded), RunView(rerun)
     ra, rb = a.records(), b.records()
@@ -190,6 +277,11 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
         where = event_position(ra["events"]) if name == "events" else None
         exact[name] = first_divergence(name, ra[name], rb[name], where)
     da, db = decisions(a.events), decisions(b.events)
+    level = level_of(mine.config)
+    same = same_beside_stops(a.events, b.events)
+    if same and level == "exact":
+        # The exact rule holds the other records too, and a stop explains none of them.
+        same = all(found is None for name, found in exact.items() if name != "events")
     resumes = [
         next((i for i, e in enumerate(view.events) if e.get("kind") == "resumed"), None)
         for view in (a, b)
@@ -200,7 +292,7 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
         rerun_manifest_id=theirs.manifest_id,
         recorded_run_id=mine.config.run_id,
         rerun_run_id=theirs.config.run_id,
-        level=level_of(mine.config),
+        level=level,
         exact=exact,
         decisions=first_divergence(
             "decisions",
@@ -209,6 +301,38 @@ def compare_runs(recorded: Path, rerun: Path) -> Comparison:
             event_position(a.events, [d["seq"] for d in da]),
         ),
         decisions_compared=max(len(da), len(db)),
+        same_beside_stops=same,
+        answered_otherwise=answered_otherwise(a.events, b.events),
+    )
+
+
+def _compare_stopped(recorded: Path, rerun: Path, refused: NotEndedError) -> Comparison:
+    """Compare a rerun that has not ended, as ``refused`` says, on the steps both runs hold.
+
+    Raises:
+        NotEndedError: it did not stop for a person or halt, or nothing that both hold differs.
+    """
+    stopped_on = next((s for s in get_args(StoppedOn) if s == refused.context["stopped_on"]), None)
+    if stopped_on not in JUDGED_STOPS:
+        raise refused
+    mine, theirs = log_lines(recorded), log_lines(rerun)
+    parted, compared = parted_before_stop(mine, theirs)
+    if parted is None:
+        raise refused
+    a, b = read_manifest(recorded), read_manifest(rerun)
+    resumes = (i for log in (mine, theirs) for i, e in enumerate(log) if e["kind"] == "resumed")
+    return Comparison(
+        resumed_at=min(resumes, default=None),
+        recorded_manifest_id=a.manifest_id,
+        rerun_manifest_id=b.manifest_id,
+        recorded_run_id=a.config.run_id,
+        rerun_run_id=b.config.run_id,
+        level=level_of(a.config),
+        exact={},
+        decisions=parted,
+        decisions_compared=compared,
+        stopped_on=stopped_on,
+        answered_otherwise=answered_otherwise(mine, theirs),
     )
 
 
@@ -352,14 +476,14 @@ def rerun(
             environment or the role interpreter is not what the run recorded, the run id
             is the recorded one, or the orchestrator refused the rerun.
         NotEndedError: the recorded run has not ended, which is found before anything is made,
-            or the rerun stopped short of its end.
+            or the rerun stopped short of its end with nothing decided otherwise.
         ManifestError: the recorded run is not a complete run.
     """
     config = read_manifest(recorded_dir).config
     if run_id == config.run_id:
         msg = "a rerun needs a run id of its own"
         raise RerunError(msg, run_id=run_id)
-    if _restarted(Path(recorded_dir) / "events.jsonl"):
+    if restarted(Path(recorded_dir) / "events.jsonl"):
         # A person's restart is an input no rerun is given: what it changed cannot be made again.
         msg = "a run a person restarted a module of is not made again by a rerun"
         raise RerunError(msg, run_id=config.run_id)
@@ -392,8 +516,12 @@ def rerun(
         return compare_runs(recorded_dir, plan.run_dir)
     except NotEndedError as exc:
         # The recorded run had ended before the rerun was made, so it is the rerun that has not.
-        msg = f"{exc}. {advice[exc.context['stopped_on']]}"
-        raise NotEndedError(msg, **exc.context) from None
+        raise advised(exc, advice) from None
+
+
+def advised(refused: NotEndedError, advice: Mapping[str, str]) -> NotEndedError:
+    """The refusal of a run that stopped short, with what ``advice`` says of what stopped it."""
+    return NotEndedError(f"{refused}. {advice[refused.context['stopped_on']]}", **refused.context)
 
 
 def _hold_tools(plan: RerunPlan) -> None:
@@ -422,7 +550,7 @@ def _hold_tools(plan: RerunPlan) -> None:
         raise RerunError(str(exc), **exc.context) from None
 
 
-def _restarted(log: Path) -> bool:
+def restarted(log: Path) -> bool:
     """Whether the run's log holds a person's restart of a module, or a restart's re-plan.
 
     A re-plan is a model call no rerun makes, whether or not a restart followed it.

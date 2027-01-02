@@ -247,8 +247,8 @@
  {
   "name": "the_rerun_is_not_asked",
   "file": "src/physgate/evaluation/observe/rerun.py",
-  "old": "    for run_dir in (recorded, rerun):\n",
-  "new": "    for run_dir in (recorded,):\n",
+  "old": "    except NotEndedError as exc:\n        return _compare_stopped(recorded, rerun, exc)\n",
+  "new": "    except NotEndedError:\n        pass\n",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],
@@ -263,8 +263,8 @@
  {
   "name": "the_recorded_run_is_not_asked",
   "file": "src/physgate/evaluation/observe/rerun.py",
-  "old": "    for run_dir in (recorded, rerun):\n",
-  "new": "    for run_dir in (rerun,):\n",
+  "old": "    require_ended(recorded)\n    try:\n        require_ended(rerun)\n",
+  "new": "    try:\n        require_ended(rerun)\n",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],
@@ -343,8 +343,8 @@
  {
   "name": "a_rerun_that_waits_is_offered_another_try",
   "file": "src/physgate/evaluation/observe/rerun.py",
-  "old": "\"person\": f\"{KEPT}. {ONLY_ITS_OWN}, and gives no verdict on this one\"",
-  "new": "\"person\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "old": "\"person\": f\"{NOTHING_DIFFERS}. {KEPT}. {ONCE_ENDED}\"",
+  "new": "\"person\": \"For its verdict, make the rerun again under a new run id\"",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],
@@ -359,8 +359,8 @@
  {
   "name": "a_rerun_a_fault_stopped_is_offered_another_try",
   "file": "src/physgate/evaluation/observe/rerun.py",
-  "old": "\"fault\": f\"{ONLY_ITS_OWN}, and gives no verdict on this one\"",
-  "new": "\"fault\": f\"{ONLY_ITS_OWN}: for its verdict, make the rerun again under a new run id\"",
+  "old": "\"fault\": f\"{NOTHING_DIFFERS}. {ONCE_ENDED}, and counts the halt as a difference\"",
+  "new": "\"fault\": f\"{ONCE_ENDED}. Or make the rerun again under a new run id\"",
   "tests": [
    "tests/unit/evaluation/test_a_run_that_has_not_ended_is_compared_with_no_other.py"
   ],

@@ -12,13 +12,27 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "orchestrator"))
+
+import design_review_rig as review_rig
 from knowledge_fixture import build_fixture_library
-from observe_rig import FakeSession, config, drive, fake_driver, fake_run, start, target_repo
+from observe_rig import (
+    HARNESS,
+    FakeSession,
+    config,
+    drive,
+    fake_driver,
+    fake_run,
+    start,
+    target_repo,
+)
 
 import physgate.cli
 import physgate.orchestrator.decompose as decompose
@@ -32,6 +46,7 @@ from physgate.orchestrator.budget import SessionEnd
 from physgate.orchestrator.decompose import Outcome, start_run
 from physgate.orchestrator.ports import SessionReport, SessionRequest, SpawnHook
 from physgate.orchestrator.usage_limit import UsageLimit
+from physgate.oslayer.probe import Present
 
 BRIEF = "Build two modules.\n"
 TESTS = Path(__file__).resolve().parents[2]
@@ -192,7 +207,9 @@ def halted_on(run: Path, reason: str) -> Path:
 STOPPED: dict[str, tuple[Callable[[Path, Path, str], Path], bool, bool]] = {
     "on_the_usage_limit": (paused, True, False),
     "where_it_waits_for_a_person": (
-        lambda root, repo, run_id: waiting(root / run_id),
+        lambda root, _, run_id: held_on_its_plan(
+            root / f"{run_id}-made", queue_decisions="act"
+        ).rename(root / run_id),
         False,
         True,
     ),
@@ -204,12 +221,23 @@ STOPPED: dict[str, tuple[Callable[[Path, Path, str], Path], bool, bool]] = {
 }
 
 
-def waiting(run: Path) -> Path:
-    """A run that acts on its queue and stands waiting for a person's sign-off."""
-    run.mkdir(parents=True)
-    log = "unit/evaluation/whole/recorded_runs/acts_waiting_on_a_sign_off.jsonl"
-    shutil.copy(TESTS / log, run / "events.jsonl")
-    return run
+def held_on_its_plan(root: Path, **overrides: Any) -> Path:  # noqa: ANN401
+    """A run whose plan's review failed: it ends there, or waits for a person where it acts."""
+    root.mkdir(parents=True)
+    given: dict[str, Any] = {
+        "brief_sha256": hashlib.sha256(BRIEF.encode()).hexdigest(),
+        "claude_version": "2.1.301",
+        "endpoint": "http://127.0.0.1:9",
+        "harness": HARNESS,
+        "os_layer": Present(mechanism="seatbelt", claude_version="2.1.301"),
+    }
+    return review_rig.started(
+        root,
+        "on",
+        review=lambda where: review_rig.reviewed(where, result=review_rig.result("fail")),
+        **given,
+        **overrides,
+    )
 
 
 @pytest.mark.parametrize("how", STOPPED)
@@ -217,11 +245,13 @@ def test_another_try_is_offered_for_a_rerun_the_usage_limit_paused_and_for_no_ot
     tmp_path: Path, repo: Path, brief: Path, how: str
 ) -> None:
     leaves, another, kept = STOPPED[how]
-    recorded, made = whole(tmp_path, repo, "run-a"), tmp_path / "made"
+    # The run decided the same as the rerun does, so that only the stop is left between them.
+    recorded = held_on_its_plan(tmp_path / "a") if kept else whole(tmp_path, repo, "run-a")
+    made = tmp_path / "made"
     made.mkdir()
     given: dict[str, Any] = {
         "brief": brief,
-        "target": repo,
+        "target": tmp_path / "a" / "target" if kept else repo,
         "install": tmp_path / "install",
         "review_root": tmp_path / "reviews",
         "driver": lambda plan: leaves(made, repo, plan.run_id),
@@ -229,7 +259,7 @@ def test_another_try_is_offered_for_a_rerun_the_usage_limit_paused_and_for_no_ot
     one = refusal(lambda: rerun(recorded, run_id="run-r", run_dir=made / "run-r", **given))
     assert ("make the rerun again under a new run id" in str(one)) is another
     assert ("is kept and is not replaced by another try" in str(one)) is kept
-    assert "only a rerun it has just made" in str(one)
+    assert "--compare-only" in str(one) and "only a rerun it has just made" not in str(one)
     # A repeat is named by the command, so its refusal never asks for a run id.
     repeat = refusal(lambda: repeat_run(recorded, n=3, runs_dir=made, **given))
     assert "run id" not in str(repeat) and "physgate variance --runs" in str(repeat)
