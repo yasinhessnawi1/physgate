@@ -1,0 +1,521 @@
+[
+ {
+  "name": "baseline_first",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if level == \"exact\":\n",
+  "new": "    if level == \"exact\":\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ]
+ },
+ {
+  "name": "no_pause_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if level == \"exact\":\n",
+  "new": "    if True:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "took_nothing_again or only_the_failed"
+  ]
+ },
+ {
+  "name": "the_exact_level_leaves_pauses_out_too",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if level == \"exact\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "exact_level_leaves_no_pause"
+  ]
+ },
+ {
+  "name": "an_incident_is_taken_for_a_pause",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"os_layer_unavailable\": (\"machine\", \"sandbox_unavailable\"),\n",
+  "new": "    \"os_layer_unavailable\": (\"machine\", \"sandbox_unavailable\"),\n    \"incident\": (\"machine\", \"incident\"),\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "an_incident"
+  ]
+ },
+ {
+  "name": "a_usage_limit_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"usage_limit\": (\"usage_limit\", \"usage_limit\"),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "at_the_diff"
+  ]
+ },
+ {
+  "name": "a_refused_credential_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"credential_refused\": (\"credential_refused\", \"credential_refused\"),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "recorded_run_or_in_both"
+  ]
+ },
+ {
+  "name": "an_os_layer_that_would_not_start_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    \"os_layer_unavailable\": (\"machine\", \"sandbox_unavailable\"),\n",
+  "new": "",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "no_os_layer"
+  ]
+ },
+ {
+  "name": "every_halt_whose_retries_ran_out_is_the_machine_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if said is None or said[\"cause\"] not in _MACHINE_CAUSES:",
+  "new": "if said is None:",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "other_words"
+  ]
+ },
+ {
+  "name": "an_api_error_is_not_the_machine_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "an_end_with_no_result_is_the_machine_s",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\", \"no_result\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "machine_failed and no_result"
+  ]
+ },
+ {
+  "name": "a_halt_s_words_are_read_to_any_end",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "_RETRIES_RAN_OUT.fullmatch(",
+  "new": "_RETRIES_RAN_OUT.match(",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "other_words"
+  ]
+ },
+ {
+  "name": "what_was_taken_again_after_a_pause_counts_twice",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "gone.update((at[halt[\"seq\"]], *ended, *again))",
+  "new": "gone.update((at[halt[\"seq\"]], *ended))",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "after_an_incident_or_a_kill"
+  ]
+ },
+ {
+  "name": "the_failed_session_stays_when_its_halt_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "gone.update((at[halt[\"seq\"]], *ended, *again))",
+  "new": "gone.update((at[halt[\"seq\"]], *again))",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_failed_session_of_another_cause_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if (e[\"subtask_id\"], e[\"attempt\"], e[\"cause\"]) == of",
+  "new": "if (e[\"subtask_id\"], e[\"attempt\"]) == of[:2]",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_failed_session_of_another_attempt_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if (e[\"subtask_id\"], e[\"attempt\"], e[\"cause\"]) == of",
+  "new": "if (e[\"subtask_id\"], e[\"cause\"]) == of[::2]",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_failed_session_of_another_module_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if (e[\"subtask_id\"], e[\"attempt\"], e[\"cause\"]) == of",
+  "new": "if (e[\"attempt\"], e[\"cause\"]) == of[1:]",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_failed_session_that_was_tried_again_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "failed = [*failed, line] if line.get(\"cause\") is not None else []",
+  "new": "failed = [*failed, line]",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_halt_an_earlier_resume_took_on_still_counts",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "            halt, failed = None, []\n",
+  "new": "            failed = []\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "or_a_kill"
+  ]
+ },
+ {
+  "name": "a_failed_session_before_an_earlier_resume_is_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "            halt, failed = None, []\n",
+  "new": "            halt = None\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "only_the_failed"
+  ]
+ },
+ {
+  "name": "a_resume_at_the_diff_took_steps_again",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "again = [] if line.get(\"point\") == \"diff\" else attempt_steps.pop(subtask, [])",
+  "new": "again = attempt_steps.pop(subtask, [])",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "at_the_diff"
+  ]
+ },
+ {
+  "name": "an_ended_attempt_s_steps_are_left_out",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "            attempt_steps.pop(subtask, None)\n",
+  "new": "            pass\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "had_ended"
+  ]
+ },
+ {
+  "name": "what_a_kill_had_repeated_is_left_out_with_a_later_pause",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "again = [] if line.get(\"point\") == \"diff\" else attempt_steps.pop(subtask, [])",
+  "new": "again = [] if line.get(\"point\") == \"diff\" else attempt_steps.get(subtask, [])",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "or_a_kill"
+  ]
+ },
+ {
+  "name": "an_item_s_id_keeps_the_run_s_own",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "k: _without_run_id(v, own) if k == \"item_id\" else swap(v)",
+  "new": "k: swap(v)",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "raised_items"
+  ]
+ },
+ {
+  "name": "the_run_s_id_is_replaced_in_every_name",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "k: _without_run_id(v, own) if k == \"item_id\" else swap(v)",
+  "new": "k: _without_run_id(v, own)",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "a_name_that_begins"
+  ]
+ },
+ {
+  "name": "an_item_s_id_is_not_compared_at_all",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "k: _without_run_id(v, own) if k == \"item_id\" else swap(v)",
+  "new": "k: \"<item>\" if k == \"item_id\" else swap(v)",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "the_rest_of"
+  ]
+ },
+ {
+  "name": "any_run_s_id_is_replaced_in_an_item_s_id",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "k: _without_run_id(v, own) if k == \"item_id\" else swap(v)",
+  "new": "k: str(v).replace(\"run-a-\", \"<run>-\").replace(\"run-b-\", \"<run>-\") if k == \"item_id\" else swap(v)",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "the_rest_of"
+  ]
+ },
+ {
+  "name": "the_runs_are_called_reproduced_in_silence",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "        if self.pauses_recorded or self.pauses_rerun:\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "recorded_run_or_in_both"
+  ]
+ },
+ {
+  "name": "the_kind_of_a_pause_is_not_said",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "    what = PAUSED_FOR[pause.kind]\n",
+  "new": "    what = \"a stop\"\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "decided_the_same and credential"
+  ]
+ },
+ {
+  "name": "a_pause_is_said_of_the_other_run",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "        pauses_recorded=paused,\n        pauses_rerun=paused_again,\n",
+  "new": "        pauses_recorded=paused_again,\n        pauses_rerun=paused,\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "recorded_run_or_in_both"
+  ]
+ },
+ {
+  "name": "a_difference_is_named_at_its_place_among_what_is_left",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "update={\"index\": places[parted.index]}",
+  "new": "update={\"index\": parted.index}",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "differs_after_a_pause"
+  ]
+ },
+ {
+  "name": "baseline_last",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    if level == \"exact\":\n",
+  "new": "    if level == \"exact\":\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ]
+ }
+]
