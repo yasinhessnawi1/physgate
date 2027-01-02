@@ -132,10 +132,27 @@
   ]
  },
  {
-  "name": "an_api_error_is_not_the_machine_s",
+  "name": "an_api_error_is_the_machine_s",
   "file": "src/physgate/evaluation/observe/sequence.py",
-  "old": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\"})",
-  "new": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "old": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "output_cap or other_words"
+  ]
+ },
+ {
+  "name": "an_older_halt_on_the_os_layer_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"disk_full\"})",
   "tests": [
    "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
   ],
@@ -149,10 +166,129 @@
   ]
  },
  {
+  "name": "a_full_disk_in_a_review_is_a_difference",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"sandbox_unavailable\"})",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "a_review_s_halt_is_judged_by_its_last_try",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "    return all(other == last for other in said[:-1])\n",
+  "new": "    return True or last\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "a_review_s_halt_is_judged_by_its_last_two_tries",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "for other in said[:-1])",
+  "new": "for other in said[-2:-1])",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "a_review_s_last_try_need_not_say_how_it_ended",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if not said or not said[-1].endswith(_OWED_AGAIN):",
+  "new": "if not said:",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "tries_of_another_review_count",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "if (t[\"subtask_id\"], t[\"attempt\"]) == here]",
+  "new": "]",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "tries_before_an_earlier_resume_count",
+  "file": "src/physgate/evaluation/observe/sequence.py",
+  "old": "            halt, failed, tries = None, [], []\n",
+  "new": "            halt, failed = None, []\n",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "every_try_ended_alike"
+  ]
+ },
+ {
+  "name": "a_failed_session_is_not_named_in_the_sentence_on_stops",
+  "file": "src/physgate/evaluation/observe/rerun.py",
+  "old": "had a session fail, or for",
+  "new": "nothing more, or for",
+  "tests": [
+   "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
+  ],
+  "paths": [
+   "tests/unit/evaluation/observe_rig.py",
+   "tests/unit/evaluation/whole/recorded_runs"
+  ],
+  "args": [
+   "-k",
+   "tried_again_with_no_halt"
+  ]
+ },
+ {
   "name": "an_end_with_no_result_is_the_machine_s",
   "file": "src/physgate/evaluation/observe/sequence.py",
-  "old": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\"})",
-  "new": "frozenset({\"api_error\", \"sandbox_unavailable\", \"disk_full\", \"no_result\"})",
+  "old": "frozenset({\"sandbox_unavailable\", \"disk_full\"})",
+  "new": "frozenset({\"sandbox_unavailable\", \"disk_full\", \"no_result\"})",
   "tests": [
    "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
   ],
@@ -287,8 +423,8 @@
  {
   "name": "a_halt_an_earlier_resume_took_on_still_counts",
   "file": "src/physgate/evaluation/observe/sequence.py",
-  "old": "            halt, failed = None, []\n",
-  "new": "            failed = []\n",
+  "old": "            halt, failed, tries = None, [], []\n",
+  "new": "            failed, tries = [], []\n",
   "tests": [
    "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
   ],
@@ -304,8 +440,8 @@
  {
   "name": "a_failed_session_before_an_earlier_resume_is_left_out",
   "file": "src/physgate/evaluation/observe/sequence.py",
-  "old": "            halt, failed = None, []\n",
-  "new": "            halt = None\n",
+  "old": "            halt, failed, tries = None, [], []\n",
+  "new": "            halt, tries = None, []\n",
   "tests": [
    "tests/unit/evaluation/test_a_pause_is_no_difference_between_two_ended_runs_on_a_real_model.py"
   ],
