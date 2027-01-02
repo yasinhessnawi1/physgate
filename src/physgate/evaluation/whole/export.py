@@ -1178,7 +1178,8 @@ def _law_controller(
 
     Raises:
         law_module.LawRefused: the units do not balance, the timing is not the interface's, a term
-            divides by zero, a term is out of scope, a vector is not reproduced, the law's
+            divides by zero, the PWM full scale the graph holds is 0 or below
+            (``answer_not_valid``), a term is out of scope, a vector is not reproduced, the law's
             exact numbers are too long to decide on (``work_bound``), or a number of the graph or
             the file is past any float, or takes the law past one on its vectors
             (``number_overflows``).
@@ -1204,6 +1205,13 @@ def _law_controller(
         found["pwm_full_scale"][0] if "pwm_full_scale" in found else supplied["pwm_full_scale"][0],
         "the PWM full scale",
     )
+    if not full_scale > 0:
+        # The command is counted in it, and a command held in memory is divided by it. A supplied
+        # one was held to the setting's rule before; the graph's is held to the same here.
+        value, unit, _ = found["pwm_full_scale"]
+        problem = setting_problem("pwm_full_scale", value, unit)
+        msg = f"the PWM full scale the graph holds is refused: {problem}"
+        raise law_module.LawRefused("answer_not_valid", msg)
     try:
         verified = law_module.verify(
             file, values, file.vectors, period=period, limit=limit, full_scale=full_scale

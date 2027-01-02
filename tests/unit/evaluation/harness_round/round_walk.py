@@ -113,6 +113,18 @@ KILLS = (
     "killed_after_planted",
     "signalled_after",
 )
+#: A session another model than the pinned one answered, killed or stopped before its record was
+#: written, or that the arm raised over; with a canary, or a second name beneath a held-out
+#: root, besides. Played by rows of their own and drawn by no random walk, so each seed walks
+#: as it did.
+OTHER_MODEL = (
+    "error_after_other_model",
+    "error_after_closed_other_model",
+    "killed_after_other_model",
+    "signalled_after_other_model",
+    "killed_after_other_model_canary",
+    "killed_after_other_model_planted",
+)
 #: A session that ended and whose own check after its stop refused it: recorded excluded, for a
 #: reason not to trust its answer.
 UNTRUSTED = "untrusted"
@@ -134,6 +146,8 @@ OWED_A_VERDICT = frozenset(
         "killed_before",
         "killed_after",
         "signalled_after",
+        "killed_after_other_model",
+        "signalled_after_other_model",
     }
 )
 #: The kinds of ledger line a start may be killed at, or fail to write.
@@ -241,7 +255,7 @@ class WalkArm(StandInArm):
         if kind == "killed_before":
             self.calls.append((task.id, cap, work))
             raise Killed
-        if kind.startswith("killed_after") or kind == "signalled_after":
+        if kind.startswith(("killed_after", "signalled_after")):
             self.calls.append((task.id, cap, work))
             # The stream is open before the process is spawned and the round is told, as
             # the real arm has it: a kill right after the round's word leaves an empty one.
@@ -252,6 +266,15 @@ class WalkArm(StandInArm):
             (work / "worktree").mkdir()
             (sdir / "process.json").write_text(json.dumps(FACTS))
             lines: list[dict[str, Any]] = [{"type": "user"}]
+            if "other_model" in kind:
+                # With the credential its place and its stream may hold when a kill comes.
+                (sdir / "config").mkdir()
+                held = json.dumps({"token": setup.credential.secret})
+                (sdir / "config" / ".credentials.json").write_text(held)
+                lines[0]["message"] = {"content": f"tool output {setup.credential.secret}"}
+                lines.append(
+                    {"type": "assistant", "message": {"id": "m", "model": "claude-other-1"}}
+                )
             if "canary" in kind:
                 lines.append(said)
                 made.showed = True
@@ -261,7 +284,7 @@ class WalkArm(StandInArm):
             if "planted" in kind:
                 made.planted = True
                 os.link(walk.rig.params, Path(walk.held_out[0]) / f"planted-{len(walk.sessions)}")
-            if kind == "signalled_after":
+            if kind.startswith("signalled_after"):
                 raise runner.Stopped(signal.SIGTERM)
             raise Killed
         if kind == "machine":
@@ -301,6 +324,10 @@ class WalkArm(StandInArm):
         made.recorded = False
         (kept / "raw.json").unlink()
         (work / "session" / "process.json").write_text(json.dumps(FACTS))
+        if "other_model" in kind:
+            other = {"type": "assistant", "message": {"id": "o", "model": "claude-other-1"}}
+            # Before the result: what stands after it is a forged tail, and no answer.
+            stream.write_text(json.dumps(other) + "\n" + stream.read_text())
         if "planted" in kind:
             # A second name beneath the role's withheld root: what a withheld-file survey finds.
             made.planted = True
