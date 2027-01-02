@@ -6,6 +6,7 @@
 import type { Quantity } from "../design/quantity";
 import { requireQuantity } from "../design/quantity";
 import { count, flag, list, object, oneOf, optionalText, text } from "./check";
+import { type GateCheck, gateCheck } from "./run";
 
 export const DOMAINS = ["mechanical", "electrical", "control", "firmware", "cross"] as const;
 export type Domain = (typeof DOMAINS)[number];
@@ -120,6 +121,11 @@ export interface GraphAt {
   readonly headRevision: number;
   /** By node id. A node the run's log leaves in doubt is not in it. */
   readonly judged: ReadonlyMap<string, NodeGate>;
+  /**
+   * The checks of the gate's calls at the parts' release, which judged the values a person stated
+   * before any design task ran. They are not among the run's gate checks, which are counted.
+   */
+  readonly releaseChecks: readonly GateCheck[];
   readonly nodes: readonly NodeRecord[];
 }
 
@@ -147,6 +153,10 @@ export function graphAt(value: unknown): GraphAt {
     revision: graph.revision === undefined ? head : count(graph.revision, "a revision"),
     headRevision: head,
     judged: judgedOf(graph.judged),
+    releaseChecks:
+      graph.release_checks === undefined
+        ? []
+        : list(graph.release_checks, "the checks at the parts' release").map(gateCheck),
     nodes: Object.values(object(graph.nodes, "the graph's nodes")).map(nodeAt),
   };
 }

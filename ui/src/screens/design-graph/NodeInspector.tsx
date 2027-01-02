@@ -104,6 +104,7 @@ export function NodeInspector({
   nodes,
   checks,
   judged: judgedBy,
+  releaseChecks,
   config,
   history,
   historyRoute,
@@ -120,6 +121,8 @@ export function NodeInspector({
   readonly checks: readonly GateCheck[];
   /** The gate call that judged each node as the graph shown holds it, where it is known. */
   readonly judged?: ReadonlyMap<string, NodeGate>;
+  /** The gate's checks at the parts' release, of the values a person stated. */
+  readonly releaseChecks?: readonly GateCheck[];
   readonly config: RunConfig;
   readonly history: Result<NodeHistory> | null;
   readonly historyRoute: string | null;
@@ -137,8 +140,11 @@ export function NodeInspector({
   readonly itemHref?: (itemId: string) => string;
 }) {
   const edges = edgesOf(node.id, nodes);
-  const found = config.gateMode === "off" ? undefined : nodeVerdicts(checks, judgedBy).get(node.id);
-  const own = checksOf(node.id, checks, judgedBy);
+  const found =
+    config.gateMode === "off"
+      ? undefined
+      : nodeVerdicts(checks, judgedBy, releaseChecks).get(node.id);
+  const own = checksOf(node.id, checks, judgedBy, releaseChecks);
   const latest = own === TOGETHER ? [] : own;
   const judged = latest.filter((c) => c.outcome !== "unchecked");
   const unchecked = latest.filter((c) => c.outcome === "unchecked");

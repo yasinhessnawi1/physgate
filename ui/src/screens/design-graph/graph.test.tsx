@@ -283,6 +283,60 @@ describe("a part is read from the call that judged it as the graph holds it", ()
   });
 });
 
+describe("a part a person stated is read from the gate's check at its release", () => {
+  const by = (seq: number, named: boolean): ReadonlyMap<string, NodeGate> =>
+    new Map([["electrical.drive", { seq, named }]]);
+  const clean = [check(5, null, "pass")];
+  const found = [check(5, null, "pass"), check(5, "electrical.drive", "warn")];
+  const inspect = (
+    checks: GateCheck[],
+    judged: ReadonlyMap<string, NodeGate>,
+    release: GateCheck[],
+  ) =>
+    renderToStaticMarkup(
+      <NodeInspector
+        node={DRIVE}
+        nodes={NODES}
+        checks={checks}
+        judged={judged}
+        releaseChecks={release}
+        config={CONFIG}
+        history={null}
+        historyRoute={null}
+        onHistoryAgain={() => undefined}
+        source={SOURCE}
+        runLabel="Run 1"
+        diffHref={() => "#"}
+        nodeHref={() => "#"}
+      />,
+    );
+
+  it("nothing found on it: said as of any part, never as a pass", () => {
+    expect(nodeVerdicts([], by(5, false), clean).get("electrical.drive")).toBe(TOGETHER);
+    const panel = inspect([], by(5, false), clean);
+    expect(panel).toContain("Checked together with others, nothing found on it.");
+    expect(panel).not.toContain("pg-verdict-");
+  });
+
+  it("a finding on it is shown as any other finding", () => {
+    expect(nodeVerdicts([], by(5, true), found).get("electrical.drive")).toEqual({
+      verdict: "warn",
+      partUnchecked: false,
+    });
+    expect(inspect([], by(5, true), found)).toContain("pg-verdict-warn");
+  });
+
+  it("a part the server names no such call of is never read from it", () => {
+    expect(nodeVerdicts([], new Map(), found).has("electrical.drive")).toBe(false);
+    expect(inspect([], new Map(), found)).toContain("No check of these values is on record.");
+    const tried = [check(3, "electrical.drive", "fail")];
+    expect(nodeVerdicts(tried, new Map(), found).get("electrical.drive")).toEqual({
+      verdict: "fail",
+      partUnchecked: false,
+    });
+  });
+});
+
 describe("the node inspector", () => {
   const html = renderToStaticMarkup(
     <NodeInspector

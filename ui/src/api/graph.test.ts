@@ -84,6 +84,36 @@ describe("the gate call that judged each node", () => {
     expect(graph({}).judged.size).toBe(0);
   });
 
+  it("the checks at the parts' release are read beside it, and are none where a graph names none", () => {
+    const line = {
+      event: {
+        seq: 12,
+        subtask_id: "parts",
+        attempt: null,
+        name: "units",
+        check: 1,
+        ts: null,
+        scope: "subtask",
+        gate_mode: "on",
+        outcome: "pass",
+        blocking: true,
+        value: null,
+        node: null,
+        evaluated: 1,
+        reviewer_had_passed: null,
+      },
+      expected: null,
+      message: "every unit is consistent",
+      details: { form: "pass", evaluated: 1 },
+    };
+    expect(graph({ release_checks: [line] }).releaseChecks.map((c) => [c.seq, c.outcome])).toEqual([
+      [12, "pass"],
+    ]);
+    expect(graph({ release_checks: [] }).releaseChecks).toEqual([]);
+    expect(graph({}).releaseChecks).toEqual([]);
+    expect(() => graph({ release_checks: [{}] })).toThrow();
+  });
+
   it("is refused when it is not a line's number and a yes or no", () => {
     for (const raw of [null, { seq: -1, named: true }, { seq: 3 }, { seq: 3, named: "no" }])
       expect(() => graph({ judged: { "control.loop": raw } })).toThrow();
